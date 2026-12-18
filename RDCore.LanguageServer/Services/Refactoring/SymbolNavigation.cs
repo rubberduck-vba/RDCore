@@ -251,22 +251,6 @@ public static class SymbolNavigation
         return new SymbolNavigationTarget(origin, symbol, Ordered(sites));
     }
 
-    // whether the member named at a position is a member of a class that a class of the workspace implements as an interface.
-    internal static bool IsInterfaceMemberAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
-        => RenameBinding.SymbolAt(context, module, position, document) is { Symbol: VBTypeMemberSymbol member }
-            && NameOccurrences.SymbolOf(context, new SemanticId(NameOccurrences.ModuleOf(member.Uri))) is VBClassModuleSymbol owner
-            && ImplementersOf(context, owner).Any();
-
-    // the members of interfaces that the procedure named at a position implements (MS-VBAL §5.3.1.9), each with where it is declared.
-    internal static IReadOnlyList<ImplementedMember> ImplementedAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
-        => RenameBinding.SymbolAt(context, module, position, document) is { Symbol: VBTypeMemberSymbol procedure }
-            ? [.. InterfaceMembersImplementedBy(context, procedure)
-                .Select(member => (Member: member, Sites: Definitions(member)))
-                .Where(found => found.Sites.Count > 0)
-                .Select(found => new ImplementedMember(SymbolUri.ModuleNameOf(NameOccurrences.ModuleOf(found.Member.Uri)), found.Member.Name,
-                    found.Sites[0]))]
-            : [];
-
     // the classes of the workspace that implement a class as an interface.
     internal static IEnumerable<VBClassModuleSymbol> ImplementersOf(RenameContext context, VBClassModuleSymbol implemented)
         => context.Modules
@@ -280,26 +264,38 @@ public static class SymbolNavigation
             ? ImplementersOf(context, owner).Select(implementer => implementer.FindImplementation(owner, member, AccessOf(member))).OfType<Symbol>()
             : [];
 
-    // the members of the interfaces of its class that a procedure implements (MS-VBAL §5.3.1.9): each one whose implementation it is.
-    private static IEnumerable<Symbol> InterfaceMembersImplementedBy(RenameContext context, VBTypeMemberSymbol procedure)
+    // the members of the interfaces of a class that each of its procedures implements (MS-VBAL §5.3.1.9), by the procedure, each procedure's in the order its
+    // interfaces and their members are declared: the member each one is the implementation of.
+    internal static IReadOnlyDictionary<SemanticId, List<Symbol>> InterfaceMembersImplementedBy(RenameContext context, VBClassModuleSymbol owner)
     {
-        if (NameOccurrences.SymbolOf(context, new SemanticId(NameOccurrences.ModuleOf(procedure.Uri))) is not VBClassModuleSymbol owner)
+        var implemented = new Dictionary<SemanticId, List<Symbol>>();
+        foreach (var @interface in owner.ImplementedInterfaces)
         {
-            yield break;
-        }
-
-        foreach (var implemented in owner.ImplementedInterfaces)
-        {
-            foreach (var member in implemented.DefaultInterfaceMembers.OfType<VBTypeMemberSymbol>())
+            foreach (var member in @interface.DefaultInterfaceMembers.OfType<VBTypeMemberSymbol>())
             {
-                if (owner.FindImplementation(implemented, member, AccessOf(member)) is { } implementation
-                    && implementation.SemanticId == procedure.SemanticId)
+                if (owner.FindImplementation(@interface, member, AccessOf(member)) is not { } implementation)
                 {
-                    yield return NameOccurrences.SymbolOf(context, member.SemanticId) ?? member;
+                    continue;
                 }
+
+                if (!implemented.TryGetValue(implementation.SemanticId, out var members))
+                {
+                    implemented[implementation.SemanticId] = members = [];
+                }
+
+                members.Add(NameOccurrences.SymbolOf(context, member.SemanticId) ?? member);
             }
         }
+
+        return implemented;
     }
+
+    // the members of interfaces a procedure implements, each with where it is declared; a member with no declaration of the workspace is left out.
+    internal static IReadOnlyList<ImplementedMember> ImplementedMembers(IEnumerable<Symbol> members)
+        => [.. members
+            .Select(member => (Member: member, Sites: Definitions(member)))
+            .Where(found => found.Sites.Count > 0)
+            .Select(found => new ImplementedMember(SymbolUri.ModuleNameOf(NameOccurrences.ModuleOf(found.Member.Uri)), found.Member.Name, found.Sites[0]))];
 
     // which procedure of an implementation implements an accessor of a property: the one of its kind.
     private static ImplementationAccess AccessOf(VBTypeMemberSymbol member) => member switch

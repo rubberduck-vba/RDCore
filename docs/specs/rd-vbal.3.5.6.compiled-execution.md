@@ -362,9 +362,7 @@ and reads its elements as `Variant`s: an element of a scalar type as a `Variant`
 - It finds an element in the array the frame, the field, the record or the `Variant` holds (**MS-VBAL §5.6.13**). It keeps that array from one element to the
   next while nothing it runs can give the variable another array: a `Let` of a scalar, of a `String` or of an element, a branch, a loop. After a statement
   that can (a `ReDim`, an `Erase`, a `Let` of the whole array, a call, anything the interpreter runs) it finds the array again, so after a `ReDim` it
-  finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. It also finds
-  the array again after a function of the standard library is given a `Variant`, since the function reads the default member of an object the `Variant`
-  holds. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
+  finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
 - A `Let` whose value reads the element it writes, at the same subscripts (`V(R, C) = V(R, C) * 2`), finds that element once. An element read at
   other subscripts (`A(R) = A(R - 1) + A(R)`) is found at its own.
 - An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
@@ -415,7 +413,8 @@ Compiled code calls a function inside an expression, such as `X = F(A) + 1`, `If
   found, as the interpreter finds it: a subscript is read as the call left it. When the target cannot be assigned after the call, because a subscript
   is out of range or the object variable holds `Nothing`, the interpreter raises the error, given what was evaluated, and the call is not made again;
 - a `Let` of an element whose subscripts call, whatever the value (`this.State(Position.X, Position.Y) = Hit`). A value that calls is evaluated
-  first, as above. A value that calls nothing is read after the subscripts and their calls, as the interpreter reads it. An element of the array a
+  first, as above. A value that calls nothing is evaluated first too, as the interpreter evaluates it, but for a variable alone, which is read after the calls of
+  the subscripts. An element of the array a
   `Variant` holds is assigned as MS-VBA assigns a `Property Let`: the calls of its subscripts are made before the value is evaluated. When the value
   calls too (`V(F(1)) = G(5)`), the interpreter runs the `Let` for compiled code;
 - a call statement;
@@ -504,10 +503,15 @@ Compiled code calls these functions of the standard library inside an expression
 Each argument is a number, a `Boolean` or a `Date` that compiled code evaluates, or a `Variant` that holds one. Compiled code calls the function as the
 interpreter does, through the same binding and with the session's locale. When a `Variant` argument that compiled code evaluates holds anything else,
 such as a `String`, the interpreter runs the statement on its own. A `Variant` parameter of the function is given what the argument holds, as the
-interpreter gives it (**MS-VBAL §5.3.1.11**), a `String`, `Empty`, `Null`, an error or an object among them, when the argument is a `Variant`
+interpreter gives it (**MS-VBAL §5.3.1.11**), a `String`, `Empty`, `Null` or an error among them, when the argument is a `Variant`
 parameter or variable of the procedure, an element of one of its arrays of `Variant`s, or an element of the array one of its `Variant`s holds. An
 element that holds an array or a record is the interpreter's. An error the function raises, such as the overflow of `CByte(300)`, is raised where the
 interpreter raises it.
+
+A function given an object reads its default member (**MS-VBAL §5.5.1.2.13**), which is code of the workspace. When a `Variant` argument holds an object,
+the interpreter runs the statement on its own from its start, so the member is called once, whatever the rest of the statement does. `IsObject` and
+`TypeName` look at the object itself, and compiled code calls them.
+
 `Abs` of the least value of a type, on which the function overflows, is the interpreter's: compiled code hands it the statement, and the interpreter
 decides the result by how the argument is written. Of the least `Long` written as a constant expression (`Abs(CLng(-2147483647) - 1)`) it is that
 `Long`, of a `Variant` it is the next wider type, and of a `Long` variable it is error 6.
@@ -525,9 +529,9 @@ them: a call in a part is not made twice.
 
 `IsEmpty`, `IsNull` and `VarType` of a `Variant` parameter or variable of the procedure, or of an element of one of its arrays of `Variant`s, are read in
 the `Variant` (**MS-VBAL §6.1.2.7.1.4**, **§6.1.2.7.1.7**, **§6.1.2.7.1.13**) when it holds a number, a `Boolean`, a `Date`, `Empty`, `Null`, a
-`String` or an error, and `IsEmpty` also when it holds an array, which is not `Empty`. For a `Variant` that holds an object, and for `IsNull` and
-`VarType` of one that holds an array, compiled code calls the standard library's function, as it calls the functions above, and an object is judged by
-its default member's value. The interpreter runs the statement where compiled code cannot, as for `IsNull` or `VarType` of an element that holds an
+`String` or an error, and `IsEmpty` also when it holds an array, which is not `Empty`. For `IsNull` and
+`VarType` of one that holds an array, compiled code calls the standard library's function, as it calls the functions above. An object is judged by its
+default member's value, which the interpreter reads: it runs the statement where compiled code cannot, as for `IsNull` or `VarType` of an element that holds an
 array. Compiled code runs a single-line `If` such as `If Not IsEmpty(V(R, C)) Then V(R, C) = V(R, C) * 2` whole.
 
 `Rnd` moves the random number generator at each call, so compiled code calls it only in a statement listed under Calls inside an expression, above. When
@@ -688,7 +692,9 @@ When an operation fails or declines, compiled code hands the activation to the i
 cell, the function result into its variable, the state of each `For` loop whose `For` statement ran, and the selector of each `Select Case` whose `Select`
 ran, into the frame. A loop that ended keeps the end and the step it last had, as it does in the interpreter: a `Resume` can go back into it, and its `For`
 statement can fail when it runs again. The interpreter then evaluates the instruction as it always does, so the error raised, its message and its location
-are the interpreter's. The rest of the activation runs in the interpreter.
+are the interpreter's. The rest of the activation runs in the interpreter, except after a `For` or a `Select Case` statement the interpreter ran
+for compiled code: compiled code goes on from there with the end and the step of the loop, or the selector, as the interpreter holds them, so its `Next`
+and its `Case`s stay compiled.
 
 A `Variant` that holds what compiled code does not evaluate is the exception: the interpreter runs that one statement, whether it assigns, tests a
 condition or ends a loop, and compiled code goes on after it, as described above.

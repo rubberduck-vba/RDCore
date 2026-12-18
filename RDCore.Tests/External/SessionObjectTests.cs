@@ -186,9 +186,14 @@ public sealed class SessionObjectTests
     // platform's own, which no server holds.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
-    [DataRow(false, DisplayName = "in the process")]
-    [DataRow(true, DisplayName = "through an external host")]
-    public async Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBack(bool external)
+    public Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBack() => AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBackAsync(false);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [OSCondition(OperatingSystems.Windows)]
+    public Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBack_ThroughAnExternalHost() => AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBackAsync(true);
+
+    private async Task AnObjectOfTheProgram_HeldByAServer_IsItselfWhenItComesBackAsync(bool external)
     {
         var printed = await RunAsync(external,
             "Dim s As Object",

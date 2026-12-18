@@ -99,6 +99,7 @@ public sealed class ExternalHostTests
     }
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [OSCondition(OperatingSystems.Windows)]
     public async Task AnObjectOfAnExternalHostThatStopped_IsNoLongerAvailable_AndTheNextCallStartsAnother()
     {

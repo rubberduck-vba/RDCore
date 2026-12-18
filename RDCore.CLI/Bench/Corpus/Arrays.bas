@@ -5,6 +5,12 @@ Option Explicit
 
 ' <Declarations>
 Private Const Size As Long = 30000
+
+Private Type OrderLine
+    Quantity As Long
+    Price As Double
+    Total As Double
+End Type
 ' </Declarations>
 
 ' <BenchArrayFillAndSum>
@@ -61,4 +67,44 @@ Public Sub BenchVariantHeldArray2D()
         Next
     Next
 End Sub
-' </BenchVariantHeldArray2D>
+' </BenchVariantHeldArray2D>
+
+' <BenchRecordArray>
+' the lines of an order in an array of records: every line filled, then totalled from its own fields.
+Public Sub BenchRecordArray()
+    Dim Lines() As OrderLine
+    ReDim Lines(1 To Size)
+    Dim I As Long
+    For I = 1 To Size
+        Lines(I).Quantity = I Mod 10 + 1
+        Lines(I).Price = I * 0.25
+    Next
+    Dim Total As Double
+    For I = 1 To Size
+        Lines(I).Total = Lines(I).Quantity * Lines(I).Price
+        Total = Total + Lines(I).Total
+    Next
+End Sub
+' </BenchRecordArray>
+
+' <BenchObjectArray>
+' 1000 objects in an array of their class, and 100 passes that read two fields of each.
+Public Sub BenchObjectArray()
+    Dim Points() As Point
+    ReDim Points(1 To 1000)
+    Dim I As Long
+    For I = 1 To 1000
+        Set Points(I) = New Point
+        Points(I).X = I
+        Points(I).Y = 2 * I
+    Next
+    Dim Pass As Long
+    Dim S As Long
+    For Pass = 1 To 100
+        S = 0
+        For I = 1 To 1000
+            S = S + Points(I).X + Points(I).Y
+        Next
+    Next
+End Sub
+' </BenchObjectArray>

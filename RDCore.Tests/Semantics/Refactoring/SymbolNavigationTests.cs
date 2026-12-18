@@ -147,6 +147,22 @@ public sealed class SymbolNavigationTests
         Assert.AreEqual("Total", Selected(context, site));
     }
 
+    // MS-VBAL §5.6.12: the Enum, and its module, qualify a member of it.
+    [TestMethod]
+    [DataRow("Debug.Print Color.Red", DisplayName = "after its Enum")]
+    [DataRow("Debug.Print Paints.Color.Red", DisplayName = "after its module and its Enum")]
+    public void AMemberOfAnEnum_IsDefinedInTheEnum_HoweverItIsQualified(string line)
+    {
+        var context = Compose(
+            ("Paints", Module("Paints", "Public Enum Color", "    Red", "End Enum")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")));
+
+        var site = SingleSite(context, "Main", line, "Red");
+
+        Assert.AreEqual("#Paints", site.Module.Fragment);
+        Assert.AreEqual(At(context, "Paints", "    Red", "Red").Line, site.SelectionRange.Start.Line);
+    }
+
     [TestMethod]
     public void AParameter_IsDefinedInTheSignature()
     {
@@ -516,6 +532,17 @@ public sealed class SymbolNavigationTests
     }
 
     [TestMethod]
+    public void ANameWrittenInBrackets_IsReferredToWithThem()
+    {
+        var context = Compose(("Main", Module("Main", "Public Sub Run()", "    Dim Moved As Long", "    [Moved] = 1", "End Sub")));
+
+        var target = SymbolNavigation.OccurrencesAt(context, ModuleUri("Main"), At(context, "Main", "Dim Moved", "Moved"));
+
+        Assert.IsNotNull(target);
+        CollectionAssert.AreEqual(new[] { "Moved", "[Moved]" }, target.Sites.Select(site => Selected(context, site)).ToArray());
+    }
+
+    [TestMethod]
     public void AClass_IsReferredTo_WhereATypeNamesIt()
     {
         var context = Workspace();
@@ -527,4 +554,96 @@ public sealed class SymbolNavigationTests
     [TestMethod]
     public void ALateBoundMember_HasNoReferences()
         => Assert.IsNull(SymbolNavigation.ReferencesAt(Workspace(), ModuleUri("Program"), At(Workspace(), "Program", "o.Value = 1", "Value")));
+
+    // a class whose event has the name of a Sub of the class, of a local and of a parameter, and of another class.
+    private static RenameContext Raising() => Compose(
+        ("Spinner", Lines(
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Spinner\"",
+            "Public Event Changed(ByVal amount As Long)",
+            "Public Sub Changed()",
+            "End Sub",
+            "Public Sub Go(ByVal n As Long)",
+            "    Changed",
+            "    RaiseEvent Changed(n)",
+            "End Sub",
+            "Public Sub Local()",
+            "    Dim Changed As Long",
+            "    RaiseEvent changed(Changed + 1)",
+            "End Sub",
+            "Public Sub Given(ByVal Changed As Long)",
+            "    If Changed > 1 Then RaiseEvent [Changed](2)",
+            "End Sub")),
+        ("Changed", Lines(
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Changed\"",
+            "Public Event Changed()",
+            "Public Sub Go()",
+            "    RaiseEvent Changed",
+            "End Sub")));
+
+    private static readonly string[] Raises = ["Spinner:RaiseEvent Changed(n)", "Spinner:RaiseEvent changed(Changed + 1)", "Spinner:If Changed > 1 Then RaiseEvent [Changed](2)"];
+
+    // MS-VBAL §5.4.2.20: whatever else has the event's name where it is raised.
+    [TestMethod]
+    [DataRow("RaiseEvent Changed(n)", "Changed", DisplayName = "a Sub of the class has the event's name")]
+    [DataRow("RaiseEvent changed", "changed", DisplayName = "a local has the event's name")]
+    [DataRow("RaiseEvent [Changed]", "[Changed", DisplayName = "a parameter has the event's name")]
+    public void ARaiseEvent_NamesTheEventOfItsClass(string line, string text)
+    {
+        var context = Raising();
+        var at = At(context, "Spinner", line, text);
+
+        var definition = SymbolNavigation.DefinitionsAt(context, ModuleUri("Spinner"), at);
+        Assert.AreEqual(At(context, "Spinner", "Public Event Changed", "Changed").Line, definition?.Sites.Single().SelectionRange.Start.Line, "the event is found");
+        CollectionAssert.AreEqual(Raises, Referenced(context, SymbolNavigation.ReferencesAt(context, ModuleUri("Spinner"), at, includeDeclaration: false)));
+    }
+
+    [TestMethod]
+    public void AnEvent_IsReferredToWhereItsClassRaisesIt_AsItsLensCounts()
+    {
+        var context = Raising();
+
+        CollectionAssert.AreEqual(Raises, Referenced(context,
+            SymbolNavigation.UsersAt(context, ModuleUri("Spinner"), At(context, "Spinner", "Public Event Changed", "Changed"))));
+        CollectionAssert.AreEqual(new[] { "Spinner:Changed" }, Referenced(context,
+            SymbolNavigation.UsersAt(context, ModuleUri("Spinner"), At(context, "Spinner", "Public Sub Changed", "Changed"))), "the Sub of the same name");
+        CollectionAssert.AreEqual(new[] { "Changed:RaiseEvent Changed" }, Referenced(context,
+            SymbolNavigation.UsersAt(context, ModuleUri("Changed"), At(context, "Changed", "Public Event Changed", "Changed"))), "the event of another class");
+    }
+
+    // a raised name is never a variable's, nor a class's: an event its class does not declare is none.
+    [TestMethod]
+    [DataRow("Public Sub Go()|    Dim Total As Long|    RaiseEvent Total|End Sub", "Total", DisplayName = "a local's")]
+    [DataRow("Public Sub Go()|    RaiseEvent Source|End Sub", "Source", DisplayName = "the class's own")]
+    public void ARaiseEvent_OfAnEventItsClassDoesNotDeclare_NamesNothing(string lines, string name)
+    {
+        var context = Compose(("Source", Lines([
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Source\"", .. lines.Split('|')])));
+
+        Assert.IsNull(SymbolNavigation.DefinitionsAt(context, ModuleUri("Source"), At(context, "Source", "RaiseEvent", name)));
+    }
+
+    // what an edit may change the meaning of, and is checked for, includes the event.
+    [TestMethod]
+    public void TheNamesARaiseEventWrites_AreItsEventAndItsArguments()
+    {
+        var context = Raising();
+        var line = At(context, "Spinner", "RaiseEvent Changed(n)", "Changed").Line;
+
+        CollectionAssert.AreEqual(new[] { "Changed", "n" },
+            NameOccurrences.NamesIn(context.Modules.Single(module => module.Module.Fragment == "#Spinner"), new SourceRange(line, 0, line + 1, 0)).ToArray());
+    }
+
+    // the types of a variable are none of an event's, declared or not.
+    [TestMethod]
+    public void TheNameARaiseEventWrites_HasNoCandidateTypes()
+    {
+        var context = Compose(("Source", Lines(
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Source\"", "Public Sub Go()", "    Dim Total As Object", "    Set Total = New Source",
+            "    RaiseEvent Total", "    RaiseEvent Other(Total)", "End Sub")));
+        NameCandidate? Candidates(string line) => NameCandidates.At(context, ModuleUri("Source"), At(context, "Source", line, "Total"), document: null, described: null);
+
+        Assert.IsNotNull(Candidates("Set Total"), "the variable has some");
+        Assert.IsNull(Candidates("RaiseEvent Total"));
+        Assert.IsNotNull(Candidates("RaiseEvent Other"), "the variable given to an event is the variable");
+    }
 }

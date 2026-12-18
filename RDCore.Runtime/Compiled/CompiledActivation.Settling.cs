@@ -16,7 +16,7 @@ public sealed partial class CompiledActivation
     /// <param name="callee">The number of the call among the body's callees.</param>
     public void BeginSettling(int callee)
     {
-        var settlements = _settlements ??= new CallSettlement?[_body.Callees.Count];
+        var settlements = _settlements ??= new CallSettlement?[_body.Callees.Length];
         (settlements[callee] ??= new CallSettlement()).Begin(_session.Objects.TemporaryCount);
     }
 

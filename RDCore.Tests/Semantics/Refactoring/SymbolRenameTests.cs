@@ -15,6 +15,7 @@ using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Symbols;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using RDCore.Runtime.LanguageCore.Refactoring;
 using MemberKind = RDCore.SDK.Runtime.Libraries.MemberKind;
 
@@ -561,6 +562,81 @@ public sealed class SymbolRenameTests
     }
 
     [TestMethod]
+    [DataRow("Main", "Red = 1", "Crimson", DisplayName = "at its declaration")]
+    [DataRow("Other", "Debug.Print Billing.Main.Color.Red", "Crimson", DisplayName = "where it is qualified")]
+    [DataRow("Main", "Red = 1", "RED", DisplayName = "to its name in another case")]
+    public void AMemberOfAnEnum_IsRenamedHoweverItIsQualified(string module, string line, string newName)
+    {
+        // MS-VBAL §5.6.12: the Enum, its module and its project each qualify it.
+        static string Main(string red) => Module("Main",
+            "Public Enum Color",
+            $"    {red} = 1",
+            $"    Green = Color.{red} + 1",
+            "End Enum",
+            $"Private Const First As Long = Color.{red}");
+        static string Other(string red) => Module("Other",
+            $"Private levels(0 To Color.{red}) As Long",
+            $"Public Sub One(Optional ByVal c As Long = Main.Color.{red})",
+            "    Select Case c",
+            $"        Case {red}, Color.{red}",
+            $"            Debug.Print Main.{red}; Main.Color.{red}; COLOR.{red}",
+            "    End Select",
+            $"    Debug.Print Billing.Main.Color.{red}; Billing.{red}",
+            "End Sub");
+        var context = ComposeReferencing([], [("Main", Main("Red")), ("Other", Other("Red"))], projectName: "Billing");
+
+        var plan = Rename(context, module, line, "Red", newName);
+
+        Assert.AreEqual(Main(newName), Renamed(context, plan, "Main"));
+        Assert.AreEqual(Other(newName), Renamed(context, plan, "Other"));
+    }
+
+    [TestMethod]
+    public void AMemberOfAnEnum_IsNotRenamedAfterAnotherEnumsName_NorAfterAVariableNamedAsItsEnum()
+    {
+        static string Main(string red) => Module("Main",
+            "Public Enum Color",
+            $"    {red} = 1",
+            "End Enum",
+            "Public Enum Wine",
+            "    Red = 2",
+            "End Enum",
+            "Private Type Paint",
+            "    Red As Long",
+            "End Type",
+            "Public Sub One()",
+            $"    Debug.Print Color.{red}; Wine.Red",
+            "End Sub",
+            "Public Sub Two()",
+            "    Dim Color As Paint",
+            $"    Color.Red = Main.Color.{red}",
+            "End Sub");
+        var context = Compose(("Main", Main("Red")));
+
+        var plan = Rename(context, "Main", "Red = 1", "Red", "Crimson");
+
+        Assert.AreEqual(Main("Crimson"), Renamed(context, plan, "Main"));
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print Billing.Red", DisplayName = "the renamed member is written after its project")]
+    [DataRow("Debug.Print Billing.Rose", DisplayName = "the other is")]
+    public void AMemberOfAnEnum_IsNotRenamedToANameItsProjectHas_WhereTheProjectQualifiesEither(string line)
+    {
+        // MS-VBAL §5.6.12: a name after its project's is one that a single module of the project declares.
+        var context = ComposeReferencing([],
+        [
+            ("Main", Module("Main", "Public Enum Color", "    Red", "End Enum")),
+            ("Wines", Module("Wines", "Public Enum Wine", "    Rose", "End Enum")),
+            ("Other", Module("Other", "Public Sub One()", $"    {line}", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Main", "    Red", "Red", "Rose");
+
+        Assert.AreEqual(RenameRefusalKind.Conflict, plan.Refusal?.Kind);
+    }
+
+    [TestMethod]
     [DataRow("IShape", "Public Sub Draw", "Draw", DisplayName = "at its declaration")]
     [DataRow("Square", "Private Sub IShape_Draw", "Draw", DisplayName = "at the part of an implementation's name that is the member's")]
     [DataRow("Square", "    IShape_Draw", "Draw", DisplayName = "where an implementation is called")]
@@ -633,6 +709,41 @@ public sealed class SymbolRenameTests
 
         Assert.AreEqual(Spinner.Replace("Spun", "Turned"), Renamed(context, plan, "Spinner"));
         Assert.AreEqual(Watcher.Replace("source_Spun", "source_Turned"), Renamed(context, plan, "Watcher"));
+    }
+
+    // MS-VBAL §5.4.2.20: the name after RaiseEvent is an event's, whatever is renamed from it or to it.
+    [TestMethod]
+    [DataRow("Dim Spun", "Spun", "total", "Dim total As Long|    total = 1|    RaiseEvent Spun(total)", "Dim Spun As Long|    Spun = 1|    RaiseEvent Spun(Spun)",
+        DisplayName = "a variable of the event's name is renamed")]
+    [DataRow("Dim total", "total", "Spun", "Dim Spun As Long|    Spun = 1|    RaiseEvent Spun(Spun)", "Dim total As Long|    total = 1|    RaiseEvent Spun(total)",
+        DisplayName = "a variable is renamed to the event's name")]
+    public void AVariable_AndTheEventOfItsName_AreRenamedApart(string line, string text, string newName, string expected, string body)
+    {
+        string Raiser(string lines) => Lines([
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"",
+            "Public Event Spun(ByVal amount As Long)", "Public Sub Go()", .. ("    " + lines).Split('|'), "End Sub"]);
+        var context = Compose(("Raiser", Raiser(body)));
+
+        Assert.AreEqual(Raiser(expected), Renamed(context, Rename(context, "Raiser", line, text, newName), "Raiser"));
+    }
+
+    // what a variable may hold says which calls of its members are renamed: a handler can give it another object where the RaiseEvent gives it the variable,
+    // and not where the event only has its name.
+    [TestMethod]
+    [DataRow("Public Event Spun()", "RaiseEvent Spun", "Other", DisplayName = "the event has the variable's name")]
+    [DataRow("Public Event Spun(given As Object)", "RaiseEvent Spun(Spun)", "Other, Raiser", DisplayName = "the event is given the variable")]
+    public void ACallOfAnObjectOfAnotherClass_IsRenamedOnlyWhereARaiseEventGivesTheVariable(string declared, string raised, string edited)
+    {
+        var context = Compose(
+            ("Widget", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Widget\"", "Public Sub Foo()", "End Sub")),
+            ("Other", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Foo()", "End Sub")),
+            ("Raiser", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Raiser\"", declared, "Public Sub Go()",
+                "    Dim Spun As Object", "    Set Spun = New Widget", "    Spun.Foo", $"    {raised}", "End Sub")));
+
+        var plan = Rename(context, "Other", "Public Sub Foo", "Foo", "Bar");
+
+        Assert.IsTrue(plan.IsValid);
+        Assert.AreEqual(edited, string.Join(", ", plan.Edits.Select(edit => SymbolUri.ModuleNameOf(edit.Module)).Order()));
     }
 
     [TestMethod]
@@ -1677,6 +1788,57 @@ public sealed class SymbolRenameTests
         StringAssert.Contains(Renamed(context, plan, "Main"), "    On Error GoTo CleanFail\r\n");
     }
 
+    // MS-VBAL §3.3.5.3: the brackets are how the name is written there, and are not part of it.
+    [TestMethod]
+    [DataRow("Private [Moved] As Long|Public Sub Run()|    [Moved] = Moved + 1|End Sub", "Moved", DisplayName = "a variable, in brackets or not")]
+    [DataRow("Public Sub Run()|    Dim [My Total] As Long|    [My Total] = [My Total] + 1|End Sub", "My Total", DisplayName = "a name that needs its brackets")]
+    [DataRow("Private Type Rec|    [Moved] As Long|End Type|Public Sub Run()|    Dim r As Rec|    r.[Moved] = 1|End Sub", "Moved", DisplayName = "a field of a Type")]
+    [DataRow("Private Enum [Moved]|    One = 1|End Enum|Public Sub Run()|    Debug.Print [Moved].One, Moved.One|End Sub", "Moved", DisplayName = "an Enum")]
+    [DataRow("Private Sub Take([Moved] As Long)|End Sub|Public Sub Run()|    Take [Moved]:=1|    Take Moved:=2|End Sub", "Moved", DisplayName = "a parameter, and the named arguments given to it")]
+    public void ANameWrittenInBrackets_IsRenamedInsideThem_FromEachPlace(string lines, string name)
+    {
+        var source = Module("Main", lines.Split('|'));
+        var context = Compose(("Main", source));
+        var written = source.Split("\r\n").SelectMany((line, index) => Regex.Matches(line, $@"\[?{name}\]?").Select(match => new SourcePosition(index, match.Index)));
+
+        foreach (var position in written)
+        {
+            var preparation = SymbolRename.Prepare(context, ModuleUri("Main"), position);
+            Assert.IsNotNull(preparation.Target, $"{position}: {preparation.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture)}");
+
+            Assert.AreEqual(source.Replace(name, "Altered"), Renamed(context, SymbolRename.Plan(context, preparation.Target, "Altered"), "Main"), $"from {position}");
+        }
+    }
+
+    [TestMethod]
+    public void ALateBoundAccess_WrittenInBrackets_IsRenamedInsideThem()
+    {
+        var caller = Module("Main", "Public Sub Run()", "    Dim o As Object", "    Set o = New Widget", "    o.[Moved]", "End Sub");
+        var context = Compose(
+            ("Widget", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Widget\"", "Public Sub Moved()", "End Sub")),
+            ("Main", caller));
+
+        Assert.AreEqual(caller.Replace("Moved", "Altered"), Renamed(context, Rename(context, "Widget", "Public Sub Moved", "Moved", "Altered"), "Main"));
+    }
+
+    // the part of a handler's name that is the variable's or the event's, and the interface an Implements names.
+    [TestMethod]
+    public void AHandlerAndAnInterface_NamedInBrackets_AreRenamedInsideThem()
+    {
+        var watcher = Watcher.Replace("    source_Spun", "    [source_Spun]");
+        var handled = Compose(("Spinner", Spinner), ("Watcher", watcher));
+        Assert.AreEqual(watcher.Replace("source", "watched"),
+            Renamed(handled, Rename(handled, "Watcher", "    [source_Spun]", "source", "watched"), "Watcher"));
+        var inside = At(handled, "Watcher", "    [source_Spun]", "Spun");
+        Assert.AreEqual(
+            new SourcePosition(inside.Line, inside.Character - 1), SymbolRename.Prepare(handled, ModuleUri("Watcher"), inside).Target?.Range.Start, "the event's part of the name");
+
+        var shape = ("IShape", Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"IShape\"", "Public Sub Draw()", "End Sub"));
+        var square = Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Square\"", "Implements [IShape]", "Private Sub IShape_Draw()", "End Sub");
+        var implemented = Compose(shape, ("Square", square));
+        Assert.AreEqual(square.Replace("IShape", "IFigure"), Renamed(implemented, Rename(implemented, "IShape", "Attribute VB_Name", "IShape", "IFigure"), "Square"));
+    }
+
     [TestMethod]
     public void ALabelWrittenInBrackets_StaysInBrackets()
     {
@@ -1800,6 +1962,23 @@ public sealed class SymbolRenameTests
             "Public Sub Main()",
             "    Invoicing.Tools.Go",
             "    Invoicing.Go",
+            "End Sub"), Renamed(context, plan, "Main"));
+    }
+
+    // MS-VBAL §3.3.5.3: the brackets are how the name is written, so a project written in them keeps them.
+    [TestMethod]
+    public void AProject_WrittenInBrackets_IsRenamedInsideThem()
+    {
+        var context = ComposeReferencing([], [Qualified[0], ("Main", Module("Main",
+            "Public Sub Main()",
+            "    [Billing].Tools.Go",
+            "End Sub"))], projectName: "Billing");
+
+        var plan = Rename(context, "Main", "[Billing].Tools.Go", "Billing", "Invoicing");
+
+        Assert.AreEqual(Module("Main",
+            "Public Sub Main()",
+            "    [Invoicing].Tools.Go",
             "End Sub"), Renamed(context, plan, "Main"));
     }
 

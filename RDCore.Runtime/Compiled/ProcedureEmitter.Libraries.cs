@@ -114,6 +114,7 @@ internal sealed partial class ProcedureEmitter
             {
                 payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
                 values[i] = EmitValueCall(valued, library, i, failure);
+                EmitDeclineObject(library, values[i]!, failure);
                 continue;
             }
 
@@ -136,6 +137,7 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Dup);
                 _il.Emit(OpCodes.Stloc, values[i]!);
                 _il.Emit(OpCodes.Brfalse, failure);
+                EmitDeclineObject(library, values[i]!, failure);
                 continue;
             }
 
@@ -151,6 +153,7 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Dup);
                 _il.Emit(OpCodes.Stloc, values[i]!);
                 _il.Emit(OpCodes.Brfalse, failure);
+                EmitDeclineObject(library, values[i]!, failure);
                 continue;
             }
 
@@ -171,13 +174,19 @@ internal sealed partial class ProcedureEmitter
             payloads[i] = EmitVariant(arguments[i], failure);
         }
 
-        // the function given an object reads its default member, which may give a holder another array: each is found in its holder again after the call.
-        if (arguments.Any(ProcedureAnalysis.GivesAVariant))
-        {
-            EmitForgetArrays();
-        }
-
         return (payloads, values);
+    }
+
+    // a function that reads the default member of an object is not given one: the instruction is the interpreter's from its start, or, after a call inside it,
+    // from where what was evaluated is known (CompiledLibraryCall.ReadsDefaultMembers).
+    private void EmitDeclineObject(int library, LocalBuilder value, Label failure)
+    {
+        if (_analysis.Libraries[library].ReadsDefaultMembers)
+        {
+            _il.Emit(OpCodes.Ldloc, value);
+            _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.IsAnObject))!);
+            _il.Emit(OpCodes.Brtrue, Fail(failure));
+        }
     }
 
     // the call made as a nested call is (EmitNestedCall), then what it returned taken and given to the parameter (CompiledActivation.TakeReturnedValue),

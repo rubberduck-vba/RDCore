@@ -17,6 +17,7 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Tests.Semantics.Flow;
 
 namespace RDCore.Tests.Semantics.Static;
 
@@ -221,4 +222,9 @@ public sealed class RaiseEventStaticSemanticsTests
 
         Assert.AreEqual(VBCompileErrorId.EventNotDefined, Evaluate(Compose(classModule: true).Context, nested).Single().VBCompileErrorId);
     }
+
+    // under Option Explicit, a name used before the ReDim that declares it is an error: the event's name does not use the array.
+    [TestMethod]
+    public void TheNameOfAnEvent_IsNoUseOfTheArrayAReDimDeclaresAfterIt()
+        => FlowFixture.Analyze("RaiseEvent Changed(1)\r\nReDim Changed(3)", classModule: true, declarations: "Public Event Changed(ByVal amount As Long)");
 }

@@ -1,3 +1,4 @@
+using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Directives;
@@ -25,6 +26,9 @@ internal enum OccurrenceKind
 
     // MS-VBAL §5.6.10
     Name,
+
+    // MS-VBAL §5.4.2.20: the name after RaiseEvent, which no scope but its module's declares.
+    RaisedEvent,
 
     // MS-VBAL §5.6.12
     Member,
@@ -59,6 +63,14 @@ internal readonly record struct NameOccurrence(
 {
     // what names the part of its module it is written in (RenameModule.Key): its range is a position of that part's document.
     public string Key => RenameModule.KeyOf(Module, Document ?? Module);
+
+    // MS-VBAL §3.3.5.3: whether the name is written in brackets, which the range covers and which are not part of the name.
+    public bool IsBracketed { get; init; }
+
+    // the name without its brackets: what a rename replaces.
+    public SourceRange NameRange => IsBracketed
+        ? new(new(Range.Start.Line, Range.Start.Character + 1), new(Range.End.Line, Range.End.Character - 1))
+        : Range;
 }
 
 internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occurrences, IReadOnlyList<NameOccurrence> Unknown)
@@ -166,13 +178,23 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     public static LexicalScope ScopeOf(RenameContext context, RenameModule module, SourcePosition position) => ScopeAt(context, module, position);
 
+    // the names under a node that the scopes they are written in find (MS-VBAL §5.6.10): neither the member a member access names nor the event a RaiseEvent
+    // raises (MS-VBAL §5.4.2.20) is one, which no local hides.
+    public static IEnumerable<SimpleNameExpressionNode> ScopedNamesOf(SyntaxNode node)
+    {
+        var nodes = node.Descendants().ToList();
+        var others = StatementStaticSemanticsEvaluator.RaisedNamesIn(nodes.Prepend(node));
+        others.UnionWith(nodes.OfType<MemberAccessExpressionNode>().Select(access => access.Member));
+        return nodes.OfType<SimpleNameExpressionNode>().Where(name => !others.Contains(name));
+    }
+
     public static IEnumerable<string> NamesIn(RenameModule module, SourceRange range)
     {
         var lines = LinesOf(module.Source);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
         {
-            if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Name or OccurrenceKind.Member } written
+            if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Member } written
                 && Contains(range, written.Range.Start) && seen.Add(written.Name))
             {
                 yield return written.Name;
@@ -257,10 +279,20 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
                 var scope = ScopeAt(context, module, written.Range.Start);
                 var (binding, known) = BindingOf(context, module, node, parent, facts, scope);
+
+                // the name of an event its module does not declare names nothing: no value, and no type.
+                if (written.Kind is OccurrenceKind.RaisedEvent && binding is null)
+                {
+                    continue;
+                }
+
                 var fact = facts.GetValueOrDefault(node.Identity);
                 var owner = node is MemberAccessExpressionNode { Owner: { } before } ? FactOf(context, before, facts, scope)?.Binding : null;
                 var occurrence = new NameOccurrence(
-                    module.Module, written.Range, binding, written.Kind, scope, Node: node, Fact: fact, Owner: owner, Document: module.Document);
+                    module.Module, written.Range, binding, written.Kind, scope, Node: node, Fact: fact, Owner: owner, Document: module.Document)
+                {
+                    IsBracketed = IsBracketed(lines, written.Range.Start),
+                };
                 (known ? occurrences : unknown).Add(occurrence);
             }
         }
@@ -359,6 +391,16 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             {
                 facts[node] = fact;
             }
+
+            // the name of the event a RaiseEvent raises is not an expression: the pass has no fact of it.
+            foreach (var statement in declaration.Descendants().OfType<KeywordStatementNode>())
+            {
+                if (statement is { Token: Tokens.RaiseEvent, Inputs: [SimpleNameExpressionNode name, ..] })
+                {
+                    facts[name.Identity] = new ExpressionFact(name.Identity, name.SourceLocation, null, ExpressionClassification.Unknown,
+                        StatementStaticSemanticsEvaluator.RaisedEventOf(scope, name)?.SemanticId, default);
+                }
+            }
         }
 
         return facts;
@@ -430,6 +472,12 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return evaluated.TryGet(expression.Identity, out var standalone) ? standalone : null;
     }
 
+    // the symbol a member of a module declares, from the scope tree: no body is analyzed. It is the one RenameBinding.SymbolAt finds at the member's name. A field of a Type has a parent that tells it apart, which this takes none of: it is for the members of a module.
+    public static Symbol? DeclaredBy(RenameContext context, RenameModule module, MemberDeclarationNode member)
+        => member.NameRange is { } name && DeclaredSymbol(context, module, member, null, ScopeAt(context, module, name.Start)) is { } declared
+            ? SymbolOf(context, declared.SemanticId)
+            : null;
+
     // the symbol a declaration declares: the one its scope declares by the name whose definition is where the declaration is.
     private static Symbol? DeclaredSymbol(RenameContext context, RenameModule module, SyntaxNode node, SyntaxNode? parent, LexicalScope scope)
     {
@@ -475,19 +523,31 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return null;
     }
 
-    // the name a node writes, and where: none for a node that writes no name, and none for the key of a dictionary access, which is a string written as a name.
+    // the name a node writes, and where, with the brackets it is written in (MS-VBAL §3.3.5.3).
     private static (string Name, SourceRange Range, OccurrenceKind Kind)? WrittenName(SyntaxNode node, SyntaxNode? parent, IReadOnlyList<string> lines)
+        => NameWrittenBy(node, parent, lines) is not { } written ? null
+            : IsBracketed(lines, written.Range.Start) ? written with { Range = NameRange(written.Range.Start, $"[{written.Name}]") }
+            : written;
+
+    private static bool IsBracketed(IReadOnlyList<string> lines, SourcePosition start) => TextAt(lines, start, 1) == "[";
+
+    // the name a node writes, and where it starts: none for a node that writes no name, and none for the key of a dictionary access, which is a string written
+    // as a name.
+    private static (string Name, SourceRange Range, OccurrenceKind Kind)? NameWrittenBy(SyntaxNode node, SyntaxNode? parent, IReadOnlyList<string> lines)
     {
         switch (node)
         {
+            case SimpleNameExpressionNode name when parent is KeywordStatementNode { Token: Tokens.RaiseEvent } raise && ReferenceEquals(raise.Inputs[0], name):
+                return (name.IdentifierName, NameRange(name.SourceLocation.Range.Start, name.IdentifierName), OccurrenceKind.RaisedEvent);
+
             case SimpleNameExpressionNode name when parent is not (MemberAccessExpressionNode or DictionaryAccessExpressionNode) || IsOwner(parent, name):
                 return (name.IdentifierName, NameRange(name.SourceLocation.Range.Start, name.IdentifierName), OccurrenceKind.Name);
 
             case MemberAccessExpressionNode access:
                 return (access.Member.IdentifierName, NameRange(access.Member.SourceLocation.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
 
-            case NamedArgumentNode argument when TextAt(lines, argument.SourceLocation.Range.Start, argument.Name.Length) is { } written
-                && string.Equals(written, argument.Name, StringComparison.OrdinalIgnoreCase):
+            case NamedArgumentNode argument when IsWrittenAt(lines, argument.SourceLocation.Range.Start, argument.Name)
+                || IsWrittenAt(lines, argument.SourceLocation.Range.Start, $"[{argument.Name}]"):
                 return (argument.Name, NameRange(argument.SourceLocation.Range.Start, argument.Name), OccurrenceKind.NamedArgument);
 
             case AttributeDirectiveNode { Binding: { } member } attribute
@@ -527,6 +587,9 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         var group = match.Groups[1];
         return new SourceRange(line, group.Index, line, group.Index + group.Length);
     }
+
+    private static bool IsWrittenAt(IReadOnlyList<string> lines, SourcePosition start, string text)
+        => string.Equals(TextAt(lines, start, text.Length), text, StringComparison.OrdinalIgnoreCase);
 
     private static string? TextAt(IReadOnlyList<string> lines, SourcePosition start, int length)
         => start.Line >= 0 && start.Line < lines.Count && start.Character + length <= lines[start.Line].Length

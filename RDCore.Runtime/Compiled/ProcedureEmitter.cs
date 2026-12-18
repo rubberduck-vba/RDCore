@@ -870,7 +870,9 @@ internal sealed partial class ProcedureEmitter
 
     // the instruction at offset run by the interpreter alone (CompiledActivation.Recover). When it falls through to the next instruction, nothing changed
     // the state of a loop of compiled code - only its statement does, and a Next, which jumps - and only the variables and the function result are read
-    // back; anywhere else, the activation goes on as it does after any recovery (EmitRecover).
+    // back; anywhere else, the activation goes on as it does after any recovery (EmitRecover). The exception is the opener of a For or a Select Case: the
+    // interpreter holds the loop's end and step, or the selector, and compiled code reads them back only by the full re-entry, so an opener goes there and
+    // its Next, or its Cases, stay compiled.
     private void EmitStepped(int offset)
     {
         _ = RecoverAt(offset);
@@ -879,6 +881,12 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4, offset);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Recover))!);
         _il.Emit(OpCodes.Stloc, _pc);
+        if (_analysis.Loops.Any(loop => loop.Opener == offset) || _analysis.Selects.Any(select => select.Opener == offset))
+        {
+            _il.Emit(OpCodes.Br, _recovered);
+            return;
+        }
+
         _il.Emit(OpCodes.Ldloc, _pc);
         _il.Emit(OpCodes.Ldc_I4, offset + 1);
         _il.Emit(OpCodes.Bne_Un, _recovered);
@@ -2018,13 +2026,13 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the array of a ParamArray, its elements given left to right, as the interpreter collects them: a variable by its cell, a value by a copy
-    // (CompiledActivation.BeginParamArray).
+    // (CompiledActivation.BeginParamArray). One it doesn't collect is the interpreter's, which makes no call of the arguments before it again (Fail).
     private void EmitParamArray(ParamArrayArgumentNode collected, Label failure)
     {
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, collected.Elements.Count);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BeginParamArray))!);
-        _il.Emit(OpCodes.Brfalse, failure);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
         for (var at = 0; at < collected.Elements.Count; at++)
         {
             switch (collected.Elements[at])
@@ -2042,7 +2050,7 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Ldc_I4, at);
                     _il.Emit(OpCodes.Ldloc, _variants[variant.Slot]);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CollectVariantReference))!);
-                    _il.Emit(OpCodes.Brfalse, failure);
+                    _il.Emit(OpCodes.Brfalse, Fail(failure));
                     break;
 
                 case TextArgumentNode text:

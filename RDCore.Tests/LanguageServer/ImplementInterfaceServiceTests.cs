@@ -415,6 +415,32 @@ public sealed class ImplementInterfaceServiceTests
         Assert.AreEqual(Version, edits.TextDocument.Version);
     }
 
+    // the action that fixes the diagnostic is a quick fix for a client that asks for fixes, once for one that asks for everything, and the refactoring for one that
+    // asks for refactorings. A client that asks for fixes is offered nothing where no diagnostic is fixed.
+    [TestMethod]
+    [DataRow("quickfix", "quickfix", false, DisplayName = "asked for the fixes")]
+    [DataRow("quickfix", "quickfix", true, DisplayName = "asked for the fixes, edit resolved")]
+    [DataRow(null, "quickfix", false, DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.ImplementInterface, false, DisplayName = "asked for the refactorings")]
+    public async Task TheCodeAction_FixesTheDiagnosticOfTheDirective_AsAQuickFix_UnlessOnlyRefactoringsAreAsked(string? only, string kind, bool resolvesEdits)
+    {
+        var notImplemented = new Diagnostic { Code = "VBC09329", Range = new Range(6, 0, 6, 17), Message = "not implemented" };
+
+        var handler = Handler(resolvesEdits: resolvesEdits);
+        var action = (await ActionsAsync(handler, only, Document("Square.cls"), new Range(6, 2, 6, 2), notImplemented)).Single();
+        if (resolvesEdits)
+        {
+            Assert.IsNull(action.Edit, "premise: the edit is made when the action is resolved");
+            action = await handler.Handle(action, CancellationToken.None);
+        }
+
+        var unfixed = await ActionsAsync(Handler(), "quickfix", Document("Square.cls"), new Range(6, 2, 6, 2));
+
+        Assert.AreEqual(kind, action.Kind.ToString());
+        Assert.AreSame(notImplemented, action.Diagnostics!.Single());
+        Assert.IsEmpty(unfixed);
+    }
+
     [TestMethod]
     public async Task TheCodeAction_IsResolvedToItsEdit_ForAClientThatResolvesIt()
     {
@@ -434,6 +460,36 @@ public sealed class ImplementInterfaceServiceTests
         var hidden = await ActionsAsync(Handler(), Document("Branchy.cls"), new Range(6, 0, 6, 0));
 
         StringAssert.Contains(shown.Disabled?.Reason, "#If");
+        Assert.IsEmpty(hidden);
+    }
+
+    // the finding is fixed for its own range, whatever range the request is for: a selection of the whole module is offered the one fix of it.
+    [TestMethod]
+    public async Task TheFixOfAFinding_IsOfferedOnce_ForARequestOverAWiderRangeThanTheFinding()
+    {
+        var notImplemented = new Diagnostic { Code = "VBC09329", Range = new Range(6, 0, 6, 17), Message = "not implemented" };
+
+        var actions = await ActionsAsync(Handler(), "quickfix", Document("Square.cls"), new Range(0, 0, 12, 0), notImplemented);
+
+        var action = actions.Single(each => each.Kind == CodeActionKind.QuickFix);
+        Assert.AreSame(notImplemented, action.Diagnostics!.Single());
+        Assert.IsNotNull(action.Edit);
+    }
+
+    // a refused implementation is the disabled quick fix of its finding, with why, to a client that shows it so.
+    [TestMethod]
+    public async Task ARefusedImplementation_IsTheDisabledQuickFixOfItsFinding_ToAClientThatShowsIt()
+    {
+        var notImplemented = new Diagnostic { Code = "VBC09329", Range = new Range(6, 0, 6, 17), Message = "not implemented" };
+
+        var shown = await ActionsAsync(Handler(showsDisabled: true), "quickfix", Document("Branchy.cls"), new Range(0, 0, 12, 0), notImplemented);
+        var hidden = await ActionsAsync(Handler(), "quickfix", Document("Branchy.cls"), new Range(0, 0, 12, 0), notImplemented);
+
+        var action = shown.Single();
+        Assert.AreEqual(CodeActionKind.QuickFix, action.Kind);
+        StringAssert.Contains(action.Disabled?.Reason, "#If");
+        Assert.AreSame(notImplemented, action.Diagnostics!.Single());
+        Assert.IsNull(action.Edit);
         Assert.IsEmpty(hidden);
     }
 
@@ -460,7 +516,11 @@ public sealed class ImplementInterfaceServiceTests
     }
 
     // the implementations a client is offered for a range, among the code actions of the document.
-    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Uri document, Range range, params Diagnostic[] diagnostics)
+    private static Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Uri document, Range range, params Diagnostic[] diagnostics)
+        => ActionsAsync(handler, RefactoringKinds.ImplementInterface, document, range, diagnostics);
+
+    // only: the kind the client asks for, none for every kind.
+    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, string? only, Uri document, Range range, params Diagnostic[] diagnostics)
     {
         var actions = await handler.Handle(new CodeActionParams
         {
@@ -469,7 +529,7 @@ public sealed class ImplementInterfaceServiceTests
             Context = new CodeActionContext
             {
                 Diagnostics = new Container<Diagnostic>(diagnostics),
-                Only = new Container<CodeActionKind>(new CodeActionKind(RefactoringKinds.ImplementInterface)),
+                Only = only is null ? null : new Container<CodeActionKind>(new CodeActionKind(only)),
             },
         }, CancellationToken.None);
         return [.. actions!.Select(action => action.CodeAction!)];

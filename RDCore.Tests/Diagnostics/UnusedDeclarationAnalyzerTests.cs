@@ -95,6 +95,22 @@ public sealed class UnusedDeclarationAnalyzerTests
     }
 
     [TestMethod]
+    public async Task AVariableNeverRead_IsNotUsed_WhereTheProcedureWritesAMemberAfterItsEnum()
+    {
+        var findings = await ProgramAsync(new VariableNotUsedAnalyzer(),
+            "Option Explicit",
+            "Private Enum Color",
+            "    Red",
+            "End Enum",
+            "Public Sub Main()",
+            "    Dim unused As Long",
+            "    Debug.Print Color.Red",
+            "End Sub");
+
+        CollectionAssert.AreEqual(new[] { 6 }, Lines(findings));
+    }
+
+    [TestMethod]
     public async Task AVariableNothingRefersTo_HasItsDeclarationRemoved()
     {
         string[] lines =
@@ -756,6 +772,30 @@ public sealed class UnusedDeclarationAnalyzerTests
         Assert.AreEqual(ModuleWorkspace.StandardModule("Program", after), fixedProgram);
         Assert.IsEmpty(await ProgramAsync(new AssignedByValParameterAnalyzer(), after), "the parameter is no longer assigned");
         CollectionAssert.AreEqual(await ModuleWorkspace.RunAsync([], program), await ModuleWorkspace.RunAsync([], fixedProgram), "the program prints the same");
+    }
+
+    // MS-VBAL §5.4.2.20: an event of the function's name does not use its return value.
+    [TestMethod]
+    [DataRow("Public Event Changed()", "    RaiseEvent Changed", true, DisplayName = "the event has the function's name")]
+    [DataRow("Public Event Changed(ByVal amount As Long)", "    RaiseEvent Changed(Changed)", false, DisplayName = "the event is given the return value")]
+    public async Task AFunctionThatRaisesAnEventOfItsName_CanBeMadeASub_UnlessItGivesItItsValue(string declared, string raised, bool canBe)
+    {
+        var finding = Assert.ContainsSingle(await ClassAsync(new FunctionReturnValueAlwaysDiscardedAnalyzer(), "Raiser",
+            declared, "Public Sub Go()", "    Changed", "End Sub",
+            "Private Function Changed() As Long", raised, "    Changed = 1", "End Function"));
+
+        Assert.AreEqual(canBe, finding.Fixes is not null);
+    }
+
+    // MS-VBAL §5.4.2.20: the event keeps its name.
+    [TestMethod]
+    public async Task TheFix_LeavesTheNameOfAnEventOfTheParametersName()
+    {
+        string[] before = ["Public Event Changed(ByVal n As Long)", "Public Sub Go(ByVal Changed As Long)", "    Changed = 2", "    RaiseEvent Changed(Changed)", "End Sub"];
+        var fix = Assert.ContainsSingle(await ClassAsync(new AssignedByValParameterAnalyzer(), "Raiser", before)).Fixes?.Edits.SingleOrDefault();
+
+        Assert.IsNotNull(fix);
+        StringAssert.Contains(WithEdits(ModuleWorkspace.ClassModule("Raiser", before), fix), "RaiseEvent Changed(localChanged)");
     }
 
     [TestMethod]

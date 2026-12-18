@@ -10,6 +10,7 @@ namespace RDCore.Tests.Cli;
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
+[TestCategory(TestCategories.Slow)]
 public sealed class CommandModeExternalHostTests
 {
     // a cap on a hang, not a budget: each wait is on the process itself, which a loaded machine starts and stops as late as it does.

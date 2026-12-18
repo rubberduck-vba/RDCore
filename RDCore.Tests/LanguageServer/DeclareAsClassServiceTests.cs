@@ -108,14 +108,14 @@ public sealed class DeclareAsClassServiceTests
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();
 
     private static (DeclareAsClassService Service, RenameService Rename, IWorkspaceDocumentService Documents, IParsingClientService Parsing) Workspace(
-        string program)
+        string program, string file = "Program.bas")
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
         documents.WorkspaceRoot.Returns(Root);
         WorkspaceDocument[] modules =
         [
-            new("Program.bas", Root, program, version: 3),
+            new(file, Root, program, version: 3),
             .. Classes.Select(each => new WorkspaceDocument(each.Name + ".cls", Root, each.Source, version: 1)),
         ];
         documents.GetAllDocuments().Returns(modules);
@@ -312,8 +312,13 @@ public sealed class DeclareAsClassServiceTests
 
     // ---- the code action ----
 
+    // a client asks for the fixes of a finding as quick fixes, and one that asks for the refactorings only is offered it as its own kind.
     [TestMethod]
-    public async Task TheDiagnosticOfRDC00311_IsFixedByThePreferredCodeAction()
+    [DataRow("quickfix", "quickfix", false, DisplayName = "asked for the fixes")]
+    [DataRow(null, "quickfix", false, DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.DeclareAsClass, false, DisplayName = "asked for the refactorings")]
+    [DataRow("quickfix", "quickfix", true, DisplayName = "asked for the fixes, edit resolved")]
+    public async Task TheDiagnosticOfRDC00311_IsFixedByThePreferredCodeAction(string? only, string kind, bool resolvesEdits)
     {
         var program = Program("    Dim s As Object", "    Set s = CreateObject(\"Lab.Shelf\")", "    Debug.Print s.Label");
         var at = At(program, "CreateObject(\"Lab.Shelf\")", "CreateObject");
@@ -326,11 +331,55 @@ public sealed class DeclareAsClassServiceTests
             Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.DeclareAsClass } }.ToData(),
         };
 
-        var action = (await ActionsAsync(Handler(Workspace(program)), new Range(at.Start.Line, 0, at.Start.Line, 0), diagnostic)).Single();
+        var handler = Handler(Workspace(program), resolvesEdits: resolvesEdits);
+        var action = (await ActionsAsync(handler, only, new Range(at.Start.Line, at.Start.Character, at.Start.Line, at.Start.Character), diagnostic)).Single();
+        if (resolvesEdits)
+        {
+            Assert.IsNull(action.Edit, "premise: the edit is made when the action is resolved");
+            action = await handler.Handle(action, CancellationToken.None);
+        }
+
 
         Assert.AreEqual(diagnostic, action.Diagnostics!.Single());
+        Assert.AreEqual(kind, action.Kind.ToString());
         Assert.IsTrue(action.IsPreferred);
         Assert.AreEqual(3, action.Edit!.DocumentChanges!.Single().TextDocumentEdit!.TextDocument.Version);
+    }
+
+
+    // a program of the BASIC is read as a module with a header its document does not have, and the declaration is planned in the lines of that module (BasicProgramText.HeaderLines):
+    // it is offered as it was, under its own kind, and not as the fix of the finding, until it is planned in the lines of the document.
+    private const string Basic = "10 Dim s As Object\r\n20 Set s = CreateObject(\"Lab.Shelf\")\r\n30 Debug.Print s.Label\r\n";
+
+    private static Diagnostic BasicFinding => new()
+    {
+        Range = new Range(1, 11, 1, 36),
+        Code = RDCoreDiagnosticId.EarlyBindingOpportunity.ToCode().ToString(),
+        Source = "RDCore",
+        Message = "CreateObject",
+        Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.DeclareAsClass } }.ToData(),
+    };
+
+    [TestMethod]
+    [DataRow("quickfix", null, DisplayName = "asked for the fixes: none")]
+    [DataRow("refactor", RefactoringKinds.DeclareAsClass, DisplayName = "asked for the refactorings: as it was")]
+    public async Task TheDiagnosticOfRDC00311_IsNotAQuickFix_OnAProgramOfTheBasic(string only, string? kind)
+    {
+        var actions = await ActionsAsync(Handler(Workspace(Basic, "Main.rdc")), only, "Main.rdc", new Range(1, 0, 1, 0), BasicFinding);
+
+        CollectionAssert.AreEqual(kind is null ? Array.Empty<string>() : [kind], actions.Select(action => action.Kind.ToString()).ToArray());
+    }
+
+    // the edit of a declaration is in the lines of the document, whatever kind it is offered under.
+    [TestMethod]
+    [Ignore("the declaration is planned in the lines of the module a program is read as, one line below those of its document (BasicProgramText.HeaderLines)")]
+    public async Task TheDeclarationOfRDC00311_OnAProgramOfTheBasic_IsMadeInTheLinesOfTheDocument()
+    {
+        var action = (await ActionsAsync(Handler(Workspace(Basic, "Main.rdc")), "refactor", "Main.rdc", new Range(1, 0, 1, 0), BasicFinding)).Single();
+
+        var edits = action.Edit!.DocumentChanges?.Single().TextDocumentEdit!.Edits ?? action.Edit.Changes!.Single().Value;
+        var shown = string.Join("; ", edits.Select(each => $"{each.Range.Start.Line}:{each.Range.Start.Character}-{each.Range.End.Line}:{each.Range.End.Character}='{each.NewText}'"));
+        Assert.AreEqual("0:9-0:18='As Lab.Shelf'; 1:11-1:36='New Lab.Shelf'", shown);
     }
 
     [TestMethod]
@@ -386,16 +435,23 @@ public sealed class DeclareAsClassServiceTests
     }
 
     // the declarations a client is offered for a range of the program, among its code actions.
-    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Range range, params Diagnostic[] diagnostics)
+    private static Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, Range range, params Diagnostic[] diagnostics)
+        => ActionsAsync(handler, RefactoringKinds.DeclareAsClass, range, diagnostics);
+
+    private static Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, string? only, Range range, params Diagnostic[] diagnostics)
+        => ActionsAsync(handler, only, "Program.bas", range, diagnostics);
+
+    // only: the kind the client asks for, none for every kind.
+    private static async Task<IReadOnlyList<CodeAction>> ActionsAsync(CodeActionHandler handler, string? only, string file, Range range, params Diagnostic[] diagnostics)
     {
         var actions = await handler.Handle(new CodeActionParams
         {
-            TextDocument = new TextDocumentIdentifier(DocumentUri.From(Document("Program.bas"))),
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(Document(file))),
             Range = range,
             Context = new CodeActionContext
             {
                 Diagnostics = new Container<Diagnostic>(diagnostics),
-                Only = new Container<CodeActionKind>(CodeActionHandler.RefactorDeclareAsClass),
+                Only = only is null ? null : new Container<CodeActionKind>(new CodeActionKind(only)),
             },
         }, CancellationToken.None);
         return [.. actions!.Select(action => action.CodeAction!)];

@@ -143,6 +143,79 @@ public sealed class CompiledDirectCallTests
         AssertCalls(300, (direct, indirect));
     }
 
+    // a loop of calls is made in one activation, begun again for each: what the first call left in it is not the next's. Each row's function leaves something
+    // when n is 1, and says what it finds (MS-VBAL §5.3.1: each activation has its own locals, result and error handling).
+    [TestMethod]
+    [DataRow("Dim v As Long: If n = 1 Then Bump v\r\nKept = v", "5  0  0", DisplayName = "a variable passed by reference")]
+    [DataRow("Dim t As String: If n = 1 Then t = \"abc\"\r\nKept = Len(t)", "3  0  0", DisplayName = "a String")]
+    [DataRow("If n = 1 Then On Error Resume Next\r\nKept = 1 \\ (n - n)\r\nKept = n: Err.Clear", "1  e11  e11", DisplayName = "On Error Resume Next")]
+    public async Task ACallMadeInTheLastCallsActivation_FindsNothingItLeft(string body, string expected)
+    {
+        var (observed, direct, _) = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As String",
+            "    Dim i As Long, r As Long, s As String",
+            "    On Error Resume Next",
+            "    For i = 1 To 3",
+            "        r = Kept(i)",
+            "        If Err.Number <> 0 Then s = s & \"e\" & Err.Number & \"  \" Else s = s & r & \"  \"",
+            "        Err.Clear",
+            "    Next",
+            "    Go = s",
+            "End Function",
+            "Private Sub Bump(ByRef x As Long)",
+            "    x = x + 5",
+            "End Sub",
+            "Private Function Kept(ByVal n As Long) As Long",
+            body,
+            "End Function"), "Go");
+
+        StringAssert.Contains(observed, $"| {expected} |");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(3L, direct, "Go calls Kept through its typed entry, which begins an activation again");
+        }
+    }
+
+    // the same of the variables given for a record and an array parameter, which the parameters are second names for (MS-VBAL §5.3.1.11): the second call, in
+    // the activation of the first, reads and writes its own.
+    [TestMethod]
+    public async Task ACallMadeInTheLastCallsActivation_ReadsAndWritesTheRecordAndTheArrayItIsGiven()
+    {
+        var (observed, direct, _) = await AssertAlikeAsync(Program(
+            "Private Type Pair",
+            "    A As Long",
+            "End Type",
+            "Public Sub Main()",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As String",
+            "    Dim p As Pair, q As Pair, x() As Long, y() As Long, r As Long, s As Long",
+            "    ReDim x(1 To 1)",
+            "    ReDim y(1 To 1)",
+            "    p.A = 1",
+            "    q.A = 2",
+            "    x(1) = 10",
+            "    y(1) = 20",
+            "    r = Mix(p, x)",
+            "    s = Mix(q, y)",
+            "    Go = r & \" \" & s & \" \" & p.A & \" \" & q.A & \" \" & x(1) & \" \" & y(1)",
+            "End Function",
+            "Private Function Mix(ByRef t As Pair, ByRef z() As Long) As Long",
+            "    Mix = t.A + z(1)",
+            "    t.A = t.A + 100",
+            "    z(1) = z(1) + 1000",
+            "End Function"), "Go");
+
+        StringAssert.Contains(observed, "| 11 22 101 102 1010 1020 |");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(2L, direct, "Go calls Mix through its typed entry, which begins an activation again");
+        }
+    }
+
     // a procedure that calls itself calls its own typed entry.
     [TestMethod]
     public async Task AProcedureThatCallsItself_CallsItsOwnTypedEntry()

@@ -3,8 +3,10 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using RDCore.External;
 using RDCore.Runtime.Support.Host;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Libraries;
+using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Model.Symbols;
@@ -66,6 +68,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "MakePoint", Kind = MemberKind.Method, Type = "Point", Parameters = [Text("Label")] },
                     new MemberDescription { Name = "Trace", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Tally", Kind = MemberKind.Method, Type = "Long" },
+                    new MemberDescription { Name = "Refuse", Kind = MemberKind.Method, Type = "Long" },
                     new MemberDescription { Name = "Quiet", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Unanswered", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Matches", Kind = MemberKind.Method, Parameters = [Text("Left"), Text("Right")] },
@@ -77,8 +80,8 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
     // the calls of Probe.Tally, Probe.Quiet and Probe.Unanswered made so far, which Tally returns, its own call counted.
     public int Counted { get; private set; }
 
-    // the bytes the thread of the run had allocated at each call of Probe.Mark, in order: what the program allocates between two calls is their difference.
-    public List<long> AllocatedAtMarks { get; } = [];
+    // the calls of Probe.Mark made so far.
+    public int Marked { get; private set; }
 
     // the depth of the stack at each call of Probe.Trace, which looks at every activation on it, as a debugger's view of the stack or an error's trace does.
     public List<int> Traced { get; } = [];
@@ -200,7 +203,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     return ObjectOf(resolver, new Point(TextOf(request.Arguments[0]), new Point("next", null)));
 
                 case "Mark":
-                    library.AllocatedAtMarks.Add(GC.GetAllocatedBytesForCurrentThread());
+                    library.Marked++;
                     runtime.Report("Passed", TextOf(request.Arguments[0]), request.CallSite);
                     return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
 
@@ -219,6 +222,11 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                 case "Tally":
                     library.Counted++;
                     return RuntimeSemanticsEvaluationResult.Success(new VBLongValue(library.Counted));
+
+                // a Function that counts its call and fails it: error 5.
+                case "Refuse":
+                    library.Counted++;
+                    return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, request.CallSite, "refused"));
 
                 // a Sub that counts its call.
                 case "Quiet":
