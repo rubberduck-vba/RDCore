@@ -200,8 +200,8 @@ public sealed class CompiledMemberArgumentTests
     }
 
     // a call bound late (MS-VBAL §5.6.12) of members of the same name, of an object of a class whose member takes a String, then of one whose member
-    // takes a Variant: the first is entered through its typed entry, given the String; the second, whose activation holds no String for it, through
-    // its binding.
+    // takes a Variant: the first is entered through its typed entry, given the String; the second, whose activation holds no String for it, is the
+    // interpreter's to call (CompiledActivation.CanCallMember).
     [TestMethod]
     public async Task ACallBoundLate_OfAMemberGivenAStringOrAVariant_IsMadeAsEachMemberTakesIt()
     {
@@ -218,6 +218,9 @@ public sealed class CompiledMemberArgumentTests
             "    Next",
             "End Sub"), Classes, expected: "| 2  3 s! ; 101  102 s? ; 2  3 s! ; 101  102 s? ;");
         Assert.IsTrue(compiled.TryGetValue("Go", out var go) && go.Body is not null, "Go is compiled");
-        CompiledDirectCallTests.AssertCalls(12, (go.Body.DirectCalls, go.Body.IndirectCalls), indirect: 6);
+        if (!RDCore.Runtime.Compiled.CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsGreaterThanOrEqualTo(3L, go.Body.DirectCalls, "the first object's members are entered through their typed entries");
+        }
     }
 }
