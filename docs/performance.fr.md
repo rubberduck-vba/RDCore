@@ -194,9 +194,10 @@ mesurés le 2026-12-12 au commit `eb0d111b62`, par rapport aux chiffres de MS-VB
   en premier aux rondes impaires et RD-VBA en premier aux rondes paires : le corpus en cinq rondes, les cas d'automatisation d'Excel en trois et les
   cas Declare en cinq. Chaque cas s'exécute sept fois par ronde (cinq pour l'automatisation d'Excel), et le chiffre retenu est l'exécution la plus
   rapide. Chaque section a sa propre date, et elle est mesurée de nouveau quand elle change.
-- **Mise en place du pipeline.** `rdc bench` met en place le pipeline d'exécution de chaque exécution avant de la chronométrer. Les temps de RD-VBA de
-  l'exécution de référence comprennent cette mise en place, que la compilation qui les a mesurés chronométrait; le temps de MS-VBA ne comprend aucune
-  étape semblable.
+- **L'appel est ce qui est chronométré, des deux côtés.** Le chiffre de MS-VBA est la durée d'un appel de la procédure du cas, lue entre deux lectures
+  de l'horloge dans le classeur. Celui de RD-VBA est le même : `rdc bench` lit son horloge dans l'exécution, juste avant l'appel de la procédure du cas
+  et juste après son retour. Ce qu'une exécution fait autour de l'appel n'est dans aucun des deux chiffres : le démarrage de l'exécution, la mise en
+  place de son pipeline d'exécution et le compte rendu de sa fin. Cela compte toujours dans ce qu'une exécution alloue (le coût fixe plus bas).
 - **À chaque fusion.** Une machine de compilation Windows exécute le corpus en trois rondes alternées avec deux compilations de `rdc` : celle de la
   fusion, et celle de l'exécution de référence. Le temps de RD-VBA pour un cas est celui de l'exécution de référence, multiplié par le rapport entre les
   deux compilations sur cette machine. Comparer les deux compilations sur une même machine écarte la vitesse propre de cette machine. Le fichier des

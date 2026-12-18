@@ -44,6 +44,9 @@ Avant ses exécutions chronométrées, chaque cas est exécuté sans chronomètr
 plusieurs fois plus de temps que les suivantes. La ligne `warm-up` du rapport donne le nombre
 d'exécutions non chronométrées de l'ensemble des cas, ou `none` avec `--no-warm-up`.
 
+Le temps d'une exécution est la durée de l'appel de la procédure du cas, lue dans l'exécution juste avant l'appel et juste après son retour, comme le
+classeur Excel chronomètre l'appel dans MS-VBA. Le démarrage et la fin de l'exécution n'y sont pas.
+
 Pour chaque cas, le rapport donne son exécution la plus rapide et sa médiane, ce qu'a alloué son exécution la plus rapide, et les collectes de
 mémoire de chaque génération faites pendant qu'elle s'exécutait. Avant les cas, il donne le temps qu'a pris le corpus pour être analysé
 syntaxiquement, chargé et analysé, et le coût fixe d'une exécution : ce qu'alloue une exécution d'une `Sub` vide, la plus petite d'au moins cinq
