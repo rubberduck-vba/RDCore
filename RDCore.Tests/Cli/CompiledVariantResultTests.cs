@@ -159,7 +159,7 @@ public sealed class CompiledVariantResultTests
 
     // a Variant function's result that holds an object: called as a statement, what it returned is let go of when the statement is over, which destroys the
     // object; assigned to a Variant, the object's default member is read and its value assigned, and the object is destroyed after that, at the end of the
-    // statement, before the next one runs. Each recovery is a String joined to Log.
+    // statement, before the next one runs. Nothing is recovered: a String joined to Log is compiled code's.
     [TestMethod]
     public async Task AnObjectAVariantResultHolds_IsLetGoOfWhenItsStatementIsOver()
         => await AssertRunAsync(Program(
