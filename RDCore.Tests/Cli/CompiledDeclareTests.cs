@@ -256,6 +256,28 @@ public sealed class CompiledDeclareTests
             "End Function"),
             "| 9 0 9 |", "Outside", calls: 1);
 
+    // arguments are evaluated right to left, as MS-VBA evaluates those that call nothing: of two that fail, the last one's error is raised, and nothing is
+    // called; the variable passed by reference holds what it held.
+    [TestMethod]
+    public async Task OfTwoArgumentsThatFail_TheLastOnesErrorIsRaised_AndNothingIsCalled()
+        => await AssertBothAsync(Program(
+            Declares(),
+            "Public Sub Main()",
+            "    Debug.Print Failing()",
+            "End Sub",
+            "Private Function Failing() As String",
+            "    Dim I1 As Integer, N As Integer, Z As Long",
+            "    On Error Resume Next",
+            "    N = 1",
+            "    I1 = 5",
+            "    CopyInteger I1, (N + 32767), 1 / Z",
+            "    Failing = Err.Number & \" \" & I1 & \" \"",
+            "    Err.Clear",
+            "    CopyInteger I1, (N + 6), 2",
+            "    Failing = Failing & Err.Number & \" \" & I1",
+            "End Function"),
+            "| 11 5 0 7 |", "Failing", calls: 1);
+
     // a library that is not there is error 53, and a function the library does not export is error 453, both trusted: the interpreter makes the call and
     // raises them, and the variable passed by reference holds what it held.
     [TestMethod]

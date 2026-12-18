@@ -6,7 +6,8 @@ namespace RDCore.Runtime.Compiled;
 internal sealed partial class ProcedureEmitter
 {
     // the call readied first (CompiledActivation.BindNative): one compiled code does not make, the interpreter runs the instruction of, alone, and the
-    // activation goes on compiled after it. Then the arguments evaluated, one that fails giving the interpreter the instruction before anything is called;
+    // activation goes on compiled after it. Then the arguments evaluated, one that fails raising its error, or giving the interpreter the instruction, before
+    // anything is called;
     // then each given to the call, a String or an array's elements compiled code copies nothing of giving the interpreter the instruction too; then the
     // call, which does not fail. What the function left in a variable passed by reference is the variable's, and what it returned, the variable's the
     // statement assigns.
@@ -18,10 +19,11 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BindNative))!);
         _il.Emit(OpCodes.Brfalse, declined);
 
+        // right to left, as MS-VBA evaluates arguments that call nothing (ArgumentOrder.InPlace): the error raised is the one the interpreter would raise.
         var failure = FailureAt(step.Offset);
         var operands = new Operand[step.Arguments.Count];
         var elements = new (LocalBuilder Array, LocalBuilder Index)?[step.Arguments.Count];
-        for (var i = 0; i < operands.Length; i++)
+        for (var i = operands.Length - 1; i >= 0; i--)
         {
             switch (step.Arguments[i])
             {
