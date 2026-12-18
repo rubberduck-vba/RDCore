@@ -634,7 +634,7 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     /// <param name="session">The session, whose regional settings the text is read by.</param>
     /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
     /// <param name="serial">The serial of the <c>Date</c>.</param>
-    /// <returns><see langword="false"/> for a text that is no date and no date's serial: <see cref="CDate"/> raises the error.</returns>
+    /// <returns><see langword="false"/> for a text that is neither a date nor a date's serial: <see cref="CDate"/> raises the error.</returns>
     [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CDate))]
     public static bool DateOf(IRuntimeSession session, string? text, [StdLibDate] out double serial)
         => ValueConversions.TextToDate(text, session.Environment.Regional, out serial) is null;

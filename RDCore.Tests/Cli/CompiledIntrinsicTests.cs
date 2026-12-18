@@ -214,7 +214,7 @@ public sealed class CompiledIntrinsicTests
 
     // MS-VBAL §6.1.2.3.1 and §5.5.1.2.4: a conversion of a String to a numeric type or a Date is the String let-coerced, read by the session's regional
     // settings, held in a variable of the type and in a Variant of it, rounded half to even to an integral type. A String that is no number raises 13, "True"
-    // and "False" included (MS-VBA, Excel, confirmed by the author 12-18), and one out of the type's range 6, where CDate raises 13 for either: the
+    // and "False" included (MS-VBA, Excel), and one out of the type's range 6, where CDate raises 13 for either: the
     // interpreter's, given the statement, which Resume Next goes on after.
     [TestMethod]
     [DataRow(".", ",", DisplayName = "en-US")]

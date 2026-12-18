@@ -120,7 +120,7 @@ public static partial class ValueConversions
     /// <param name="regional">The regional settings the text is read by.</param>
     /// <param name="serial">The serial of the <c>Date</c>.</param>
     /// <returns><see langword="null"/>; or error 13 (<em>Type mismatch</em>) for a text that is neither, a number too large for a <c>Double</c> and one
-    /// that is no date's serial included.</returns>
+    /// that is not a date's serial included.</returns>
     internal static VBRuntimeErrorId? TextToDate(string? text, RegionalSettings regional, out double serial)
     {
         if (TryDateSerialOf(text, regional, out serial))

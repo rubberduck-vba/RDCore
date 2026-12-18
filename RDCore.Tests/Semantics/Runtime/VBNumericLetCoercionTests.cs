@@ -64,7 +64,7 @@ public sealed class VBNumericLetCoercionTests : LetCoercionRuntimeSemanticsTests
     public void StringToInteger_RoundsBankers(string source, short expected)
         => AssertCoercedTo<VBIntegerValue>(Coerce(Sut(), new VBStringValue(source), VBIntegerType.TypeInfo), expected);
 
-    // "True" and "False" are no numbers to read: CInt("True") is a type mismatch (MS-VBA, Excel, confirmed by the author 12-18).
+    // "True" and "False" are not numbers to read: CInt("True") is a type mismatch (MS-VBA, Excel).
     [TestMethod]
     [DataRow("True")]
     [DataRow("False")]
