@@ -741,4 +741,184 @@ public sealed class CompiledByRefCallTests
         StringAssert.Contains(compiled, "t=\"x-\", a=\"y\", l=\"yz\", s=\"x-\" | s=\"w-\"");
         StringAssert.Contains(compiled, "w-yz");
     }
+
+    // the program run to its end in each engine, with a debugger attached and without: the same output, and what the engine made of it.
+    private static async Task<string> RunDebuggedAsync(string program, VBExecutionEngine engine, bool debug, IReadOnlyList<(string Name, string Source)>? classes = null)
+    {
+        var observed = string.Empty;
+        using var running = CompiledExecution.Running(engine);
+        await ModuleWorkspace.InspectAsync(classes ?? [], program, (_, run, _) =>
+        {
+            observed = Observed(run);
+            return Task.CompletedTask;
+        }, debug: debug, engine: engine);
+        return observed;
+    }
+
+    private static async Task AssertDebuggedLikeAsync(string expected, string program, IReadOnlyList<(string Name, string Source)>? classes = null)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var all = new List<string>();
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            foreach (var debug in new[] { false, true })
+            {
+                var observed = await RunDebuggedAsync(program, engine, debug, classes);
+                StringAssert.StartsWith(observed, "Completed |", $"{engine}, debugged: {debug}");
+                StringAssert.Contains(observed, $"| {expected} |", $"{engine}, debugged: {debug}");
+                all.Add(observed);
+            }
+        }
+
+        Assert.AreEqual(1, all.Distinct().Count(), string.Join("\r\n", all));
+    }
+
+    // a record passed by reference, under a debugger, is the caller's variable (MS-VBAL §5.3.1.11): the callee's frame is made as it is called there, and is
+    // given the caller's cell by the call.
+    [TestMethod]
+    public Task ARecordPassedByReference_IsTheCallersVariable_UnderADebugger() => AssertDebuggedLikeAsync("18", Program(
+        Record,
+        "Public Sub Main()",
+        "    Debug.Print Go()",
+        "End Sub",
+        "Private Function Go() As Long",
+        "    Dim v As Rec",
+        "    BR v",
+        "    BR v",
+        "    BR v",
+        "    Go = v.X",
+        "End Function",
+        "Private Sub BR(ByRef x As Rec)",
+        "    x.X = x.X + 6",
+        "End Sub"));
+
+    [TestMethod]
+    public Task TwoRecords_AndARecordWithALong_AreTheCallersVariables_UnderADebugger() => AssertDebuggedLikeAsync("5 7 12", Program(
+        Record,
+        "Public Sub Main()",
+        "    Dim a As Rec, b As Rec, n As Long",
+        "    Two a, b",
+        "    Mixed a, n, b",
+        "    Debug.Print a.X & \" \" & b.X & \" \" & n",
+        "End Sub",
+        "Private Sub Two(ByRef p As Rec, ByRef q As Rec)",
+        "    p.X = 1",
+        "    q.X = 2",
+        "End Sub",
+        "Private Sub Mixed(ByRef p As Rec, ByRef k As Long, ByRef q As Rec)",
+        "    p.X = p.X + 4",
+        "    q.X = q.X + 5",
+        "    k = p.X + q.X",
+        "End Sub"));
+
+    [TestMethod]
+    public Task TheSameRecordTwice_IsBothParameters_UnderADebugger() => AssertDebuggedLikeAsync("11", Program(
+        Record,
+        "Public Sub Main()",
+        "    Dim r As Rec",
+        "    r.X = 1",
+        "    Twice r, r",
+        "    Debug.Print r.X",
+        "End Sub",
+        "Private Sub Twice(ByRef p As Rec, ByRef q As Rec)",
+        "    p.X = p.X + 4",
+        "    q.X = q.X + 6",
+        "End Sub"));
+
+    [TestMethod]
+    public Task ARecursion_PassingARecordOn_WritesTheFirstCallersVariable_UnderADebugger() => AssertDebuggedLikeAsync("55", Program(
+        Record,
+        "Public Sub Main()",
+        "    Dim r As Rec",
+        "    Add 10, r",
+        "    Debug.Print r.X",
+        "End Sub",
+        "Private Sub Add(ByVal n As Long, ByRef r As Rec)",
+        "    If n > 0 Then",
+        "        r.X = r.X + n",
+        "        Add n - 1, r",
+        "    End If",
+        "End Sub"));
+
+    [TestMethod]
+    public Task AnArray_PassedByReference_IsTheCallersVariable_UnderADebugger() => AssertDebuggedLikeAsync("9 4 2", Program(
+        "Public Sub Main()",
+        "    Dim f(1 To 3) As Long, d() As Long",
+        "    ReDim d(1 To 2)",
+        "    Fill f, d",
+        "    Debug.Print f(2) & \" \" & UBound(d) & \" \" & (LBound(d) + 1)",
+        "End Sub",
+        "Private Sub Fill(ByRef a() As Long, ByRef b() As Long)",
+        "    a(2) = 9",
+        "    ReDim b(1 To 4)",
+        "End Sub"));
+
+    [TestMethod]
+    public Task ARecordPassedToAMemberOfAClass_IsTheCallersVariable_UnderADebugger() => AssertDebuggedLikeAsync("12", Program(
+        Record.Replace("Private", "Public"),
+        "Public Sub Main()",
+        "    Dim r As Rec, o As C",
+        "    Set o = New C",
+        "    o.Bump r",
+        "    o.Bump r",
+        "    Debug.Print r.X",
+        "End Sub"),
+        [("C", ModuleWorkspace.ClassModule("C",
+            "Option Explicit",
+            "",
+            "Public Sub Bump(ByRef x As Rec)",
+            "    x.X = x.X + 6",
+            "End Sub"))]);
+
+    // a breakpoint in a callee given a record by reference shows the parameter, and a Variant local beside it.
+    private static async Task<string> WaitedInRecordCalleeAsync(VBExecutionEngine engine)
+    {
+        var observed = string.Empty;
+        using var running = CompiledExecution.Running(engine);
+        await ModuleWorkspace.InspectAsync([], Program(
+            Record,
+            "Public Sub Main()",
+            "    Dim r As Rec",
+            "    BR r",
+            "    Debug.Print r.X",
+            "End Sub",
+            "Private Sub BR(ByRef x As Rec)",
+            "    Dim v As Variant",
+            "    v = 7",
+            "    x.X = x.X + 6",
+            "    Stop",
+            "End Sub"), async (provider, first, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
+            try
+            {
+                var frame = provider.Execution.Stack().Frames.Single(f => f.Procedure == "BR").Id;
+                var variables = provider.Execution.Variables(frame, DebugVariableScope.Locals, 0).Variables;
+                observed = string.Join(" ; ", variables.Select(variable => $"{variable.Name}={variable.Value}"));
+                Assert.IsTrue(variables.Any(variable => variable.Name == "x"), observed);
+                observed += " | " + Observed(await new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
+                    .Handle(new HostDebugResumeParams(), CancellationToken.None).WaitAsync(Patience));
+            }
+            finally
+            {
+                if (provider.Execution.State is not ProgramState.Idle)
+                {
+                    _ = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(Patience);
+                }
+            }
+        }, debug: true, engine: engine);
+        return observed;
+    }
+
+    [TestMethod]
+    public async Task ABreakpointInACalleeGivenARecord_ShowsTheParameter_AndAVariantLocal()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var interpreted = await WaitedInRecordCalleeAsync(VBExecutionEngine.Interpreter);
+        var compiled = await WaitedInRecordCalleeAsync(VBExecutionEngine.Compiled);
+
+        Assert.AreEqual(interpreted, compiled);
+        StringAssert.Contains(compiled, "v=7");
+        StringAssert.Contains(compiled, "| 6 |");
+    }
 }

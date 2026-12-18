@@ -95,7 +95,7 @@ public sealed record class NewExpressionRuntimeSemantics : RuntimeSemantics<Valu
     /// <c>As New ErrObject</c> (recorded in Excel). <see langword="null"/> for any other class.
     /// </summary>
     internal static RuntimeSemanticsEvaluationResult? CreationFailure(VBClassModuleSymbol classModule, SourceLocation site)
-        => classModule.GetProperty(SymbolProperties.Unregistered)
+        => Execution.ClassTraits.Of(classModule).IsUnregistered
             ? RuntimeSemanticsEvaluationResult.Error(VBApplicationErrorInfo.Raised(ClassNotRegistered, site,
                 string.Format(Exceptions.VBRuntimeError_ClassNotRegistered_CreationAlwaysFails_Verbose, classModule.Name,
                     classModule.GetProperty(SymbolProperties.Library)),

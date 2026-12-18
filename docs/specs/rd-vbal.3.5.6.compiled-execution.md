@@ -259,10 +259,10 @@ straight into the procedure's compiled code, which holds the reference the param
 that gives an object goes through the interpreter's binding of the member.
 
 When the member is compiled too, compiled code calls the member's compiled code directly. A member that keeps nothing in its frame but `Me`, values of
-scalar types and object references runs without a frame, as a compiled procedure called directly does. Its activation still holds `Me`, so an object
-is let go of, and its `Class_Terminate` runs, exactly when the interpreter would do it. The activation gets the frame the interpreter would have made as
-soon as anything needs it: an error, a statement the interpreter runs, another object's `Class_Terminate`. Under a debugger, every member gets its frame
-when it is called.
+scalar types and object references runs without a frame, as a compiled procedure called directly does. The object it runs on lives at least until the
+member returns, even when the last variable that held it lets go of it meanwhile: it is let go of, and its `Class_Terminate` runs, exactly when the
+interpreter would do it. The activation gets the frame the interpreter would have made as soon as anything needs it: an error, a statement the
+interpreter runs, another object's `Class_Terminate`. Under a debugger, every member gets its frame when it is called.
 
 Compiled code remembers where it last found an object's fields, and looks for them again for another object. An object keeps the same place for each
 field for as long as it lives, and a procedure is compiled again when its class is edited. What compiled code remembers never keeps an object alive: once
@@ -273,7 +273,9 @@ nothing else holds the object, it is gone.
 Compiled code reads and writes the fields of a record where the record is kept: a record parameter or variable of the procedure, where its frame keeps
 it, and a record field of `Me` (`this`, of `Private this As TState`) or of a standard module, where the interpreter keeps it. It finds the record each
 time it reads or writes one of its fields, so after the interpreter assigns the whole record (`A = B`, or `LSet A = B`) it reads the record as assigned. A
-field of a record that is itself a record (`P.Inner.X`) is read and written in place.
+field of a record that is itself a record (`P.Inner.X`) is read and written in place, and so is a field of a record that is an element of an array
+(`Points(I).X`, `this.Items(I).X`, `A(I).Items(J).X`): compiled code finds the element in its array each time, after it evaluates the value a `Let`
+assigns the field. A subscript that calls a procedure or may run a default member makes the statement the interpreter's.
 
 - A field of a scalar type is read and written as a variable of that type, and a `Variant` field as a `Variant` (see Variants, above).
 - An object field is compared with `Is`, tested with `TypeOf`, and Set as an object variable is (see Objects, above): to an object variable or field,
@@ -392,7 +394,7 @@ The interpreter does the rest on its own:
 - An element of a `ParamArray` given a variable of another type than `Variant`, which converts what is assigned to it to the variable's type.
 - A `Set` of an element of an array of objects.
 - An element passed `ByRef`: the array cannot be resized while the callee holds its element.
-- An element of an array of fixed-length `String`s or of records.
+- An element of an array of fixed-length `String`s, and an element of an array of records as a whole (its fields are compiled code's, see Records, above).
 - A `ReDim` or an `Erase` of an array field of a record (`ReDim Preserve this.Items(1 To N)`).
 
 ### Calls inside an expression

@@ -20,9 +20,12 @@ namespace RDCore.Runtime.Compiled;
 /// </remarks>
 public readonly struct VariantPayload
 {
-    internal VariantPayload(ScalarPayload value) => Value = value;
+    // the payload, read where it is by what is given the Variant's by reference.
+    internal readonly ScalarPayload Payload;
 
-    internal ScalarPayload Value { get; }
+    internal VariantPayload(ScalarPayload value) => Payload = value;
+
+    internal ScalarPayload Value => Payload;
 
     /// <summary>
     /// A payload of <paramref name="kind"/>, as a Variant holds it: of its own subtype (MS-VBAL §5.5.1.2.12).
@@ -66,26 +69,6 @@ public static class VariantOperations
         var read = Unsafe.As<VariantCell>(cell).TryRead(out var payload);
         value = new VariantPayload(payload);
         return read;
-    }
-
-    /// <summary>
-    /// The value of an element of an array of <c>Variant</c>s, in the cell <see cref="ArrayOperations.VariantElementToRead"/> found: the payload its
-    /// Variant holds, as <see cref="Read"/> reads it, or the value of the variable of a scalar type an element of a <c>ParamArray</c> refers to, as a
-    /// Variant holds it (<see cref="ScalarPayload.HeldByAVariant"/>), when it is known.
-    /// </summary>
-    /// <param name="cell">The cell found; <see langword="null"/> when there is none compiled code reads.</param>
-    /// <param name="value">The payload read.</param>
-    /// <returns>Whether the element holds a payload compiled code reads.</returns>
-    public static bool ReadElement(object? cell, out VariantPayload value)
-    {
-        if (cell is ScalarCell variable)
-        {
-            var known = variable.TryRead(out var payload);
-            value = new VariantPayload(payload.HeldByAVariant());
-            return known;
-        }
-
-        return Read(cell, out value);
     }
 
     /// <summary>
@@ -392,11 +375,11 @@ public static class VariantOperations
     /// <param name="right">The right operand.</param>
     /// <param name="result">The operation's result.</param>
     /// <returns><see langword="false"/> when it is the interpreter's: it raises an error, or its result is not a payload.</returns>
-    public static bool Binary(VariantOperator @operator, VariantPayload left, VariantPayload right, out VariantPayload result)
+    public static bool Binary(VariantOperator @operator, in VariantPayload left, in VariantPayload right, out VariantPayload result)
     {
-        var done = RuntimeExpressionEvaluator.TryOperateDeferred(@operator, left.Value, right.Value, out var payload);
-        result = new VariantPayload(payload);
-        return done;
+        // the result is written where it is read: a payload copied right after it is written has to wait for what was written.
+        Unsafe.SkipInit(out result);
+        return RuntimeExpressionEvaluator.TryOperateDeferred(@operator, in left.Payload, in right.Payload, out Unsafe.AsRef(in result.Payload));
     }
 
     /// <summary>
@@ -407,7 +390,7 @@ public static class VariantOperations
     /// <param name="ofAConstantExpression">Whether the operation is part of a constant expression.</param>
     /// <param name="result">The operation's result.</param>
     /// <returns>
-    /// <see langword="false"/> when it is the interpreter's, as <see cref="Binary(VariantOperator, VariantPayload, VariantPayload, out VariantPayload)"/> says.
+    /// <see langword="false"/> when it is the interpreter's, as <see cref="Binary"/> says.
     /// </returns>
     public static bool Unary(string token, VariantPayload operand, bool ofAConstantExpression, out VariantPayload result)
     {

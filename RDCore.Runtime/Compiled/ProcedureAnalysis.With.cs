@@ -93,7 +93,7 @@ internal sealed partial class ProcedureAnalysis
             return (new FieldPath(slot, [], declared), declared);
         }
 
-        return target is BoundMember && RecordFieldOf(target) is ({ IsBlock: false } path, VBUserDefinedType type) ? (path, type) : null;
+        return target is BoundMember && RecordFieldOf(target) is ({ IsBlock: false, Subscripts: null } path, VBUserDefinedType type) ? (path, type) : null;
     }
 
     // MS-VBAL §5.4.2.21: the subject of a record block that is an element of an array of records, or a field path through one (`With a(i)`, `With a(i).P`,

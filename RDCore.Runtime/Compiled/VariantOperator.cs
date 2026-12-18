@@ -4,7 +4,7 @@ namespace RDCore.Runtime.Compiled;
 
 /// <summary>
 /// A binary operator compiled code applies to <c>Variant</c> operands
-/// (<see cref="VariantOperations.Binary(VariantOperator, VariantPayload, VariantPayload, out VariantPayload)"/>): an arithmetic operator
+/// (<see cref="VariantOperations.Binary"/>): an arithmetic operator
 /// (<strong>MS-VBAL §5.6.9.3</strong>), a comparison (<strong>MS-VBAL §5.6.9.5</strong>) or a logical operator (<strong>MS-VBAL §5.6.9.8</strong>).
 /// An operation of any other operator of a <c>Variant</c> operand is the interpreter's.
 /// </summary>

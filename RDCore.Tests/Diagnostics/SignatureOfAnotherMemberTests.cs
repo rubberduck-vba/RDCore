@@ -73,10 +73,13 @@ public sealed class SignatureOfAnotherMemberTests
         return payload.Modules.Single(module => SymbolUri.ModuleNameOf(module.Module) == "Square");
     }
 
-    private static async Task<(string Source, ModuleSemanticsDto Model)> FormModelAsync(string body)
+    private static async Task<(string Source, ModuleSemanticsDto Model)> FormModelAsync(string body, bool withoutItsFrx = false)
     {
         var form = Form(body);
-        var payload = await ModuleWorkspace.SemanticsAsync([], Program, forms: [("Form1", form, Designer)]);
+
+        // the designer as the language server reads it: a form whose .frx is missing is still a form, with no controls
+        var designer = withoutItsFrx ? FormDesigner.Read(form, ReadOnlyMemory<byte>.Empty, out _)! : Designer;
+        var payload = await ModuleWorkspace.SemanticsAsync([], Program, forms: [("Form1", form, designer)]);
         return (form, payload.Modules.Single(module => SymbolUri.ModuleNameOf(module.Module) == "Form1"));
     }
 
@@ -122,6 +125,19 @@ public sealed class SignatureOfAnotherMemberTests
         var (form, model) = await FormModelAsync(
             "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)\r\nEnd Sub\r\n" +
             "Private Sub UserForm_Initialize(n As Integer)\r\nEnd Sub\r\n");
+
+        CollectionAssert.AreEqual(new[] { "Private Sub UserForm_Initialize(n As Integer)" }, Findings(new IntegerDataTypeAnalyzer(), form, model, "Form1.frm"));
+        CollectionAssert.AreEqual(new[] { "Private Sub UserForm_Initialize(n As Integer)" }, Findings(ImplicitByRef(), form, model, "Form1.frm"));
+    }
+
+    [TestMethod]
+    public async Task AUserFormsHandlerOfItsOwnEvent_HasItsSignature_WhereTheFrxIsMissing()
+    {
+        var (form, model) = await FormModelAsync(
+            "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)\r\nEnd Sub\r\n" +
+            "Private Sub UserForm_Click()\r\nEnd Sub\r\n" +
+            "Private Sub UserForm_Initialize(n As Integer)\r\nEnd Sub\r\n",
+            withoutItsFrx: true);
 
         CollectionAssert.AreEqual(new[] { "Private Sub UserForm_Initialize(n As Integer)" }, Findings(new IntegerDataTypeAnalyzer(), form, model, "Form1.frm"));
         CollectionAssert.AreEqual(new[] { "Private Sub UserForm_Initialize(n As Integer)" }, Findings(ImplicitByRef(), form, model, "Form1.frm"));

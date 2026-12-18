@@ -71,6 +71,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Refuse", Kind = MemberKind.Method, Type = "Long" },
                     new MemberDescription { Name = "Quiet", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Unanswered", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "CallBack", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Matches", Kind = MemberKind.Method, Parameters = [Text("Left"), Text("Right")] },
                 ],
             },
@@ -85,6 +86,10 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
 
     // the depth of the stack at each call of Probe.Trace, which looks at every activation on it, as a debugger's view of the stack or an error's trace does.
     public List<int> Traced { get; } = [];
+
+    // what a call of Probe.CallBack does: nothing when omitted. What it throws is an error of the call, but for an exception a process can't go on after,
+    // which the platform lets go by.
+    public Action? CalledBack { get; set; }
 
     // a call of Probe.Hold is made, and waits for Release.
     public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -217,6 +222,10 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
                 case "Hold":
                     library.Held.TrySetResult();
                     library.Release.Wait();
+                    return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
+
+                case "CallBack":
+                    library.CalledBack?.Invoke();
                     return RuntimeSemanticsEvaluationResult.Success(new VBEmptyValue());
 
                 case "Tally":

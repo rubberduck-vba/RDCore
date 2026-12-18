@@ -256,12 +256,13 @@ internal static class AutomationMarshaller
         _ => wrap(value, VBObjectType.TypeInfo),
     };
 
-    // an array of Variants, each element in a Variant's cell, as the elements of an array Array makes are (ElementCells.OfVariant): what compiled code
-    // reads and writes an element in. The elements are read in the order the array numbers them, the first subscript varying fastest.
+    // an array of Variants, each element in a Variant's cell, as the elements of an array Array makes are (ElementCells.OfVariant), or, for a number, a
+    // Boolean or a date of a block of cells, held in place (VBArrayValue.TryWriteVariantAt): where compiled code reads and writes an element. The elements
+    // are read in the order the array numbers them, the first subscript varying fastest.
     private static VBArrayValue FromAutomation(Array array, Func<object, VBType, VBTypedValue> wrap)
     {
         var bounds = Enumerable.Range(0, array.Rank).Select(dimension => (array.GetLowerBound(dimension), array.GetUpperBound(dimension))).ToArray();
-        var result = new VBResizableArrayValue(bounds, VBVariantType.TypeInfo);
+        var result = new VBResizableArrayValue(bounds, VBVariantType.TypeInfo, elementCell: ElementCells.Of(VBVariantType.TypeInfo));
 
         // the values of a block of cells (Range.Value), read without the subscripts of each element.
         if (array is object?[,] block)
@@ -271,7 +272,10 @@ internal static class AutomationMarshaller
             {
                 for (var row = block.GetLowerBound(0); row <= block.GetUpperBound(0); row++)
                 {
-                    _ = result.TrySetElementAt(index++, ElementCellOf(block[row, column], wrap));
+                    var element = block[row, column];
+                    _ = PayloadOf(element) is { Type: { } type } payload && result.TryWriteVariantAt(index, type, payload.Bits)
+                        || result.TrySetElementAt(index, ElementCellOf(element, wrap));
+                    index++;
                 }
             }
 

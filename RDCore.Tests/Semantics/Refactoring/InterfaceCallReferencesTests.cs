@@ -307,7 +307,7 @@ public sealed class InterfaceCallReferencesTests
 
     private static readonly string Twin = Class("Twin", "Option Explicit", "Implements IA", "Implements IA_B", "Private Sub IA_B_X()", "End Sub");
 
-    // members whose parameter or local has their own name: the name at the declaration is found as that parameter or local, not as the member, so they have no Implementations lens.
+    // members whose parameter or local has their own name: the name at the declaration is the member, as any other's.
     private static readonly string Hidden = Class("Hidden", "Option Explicit",
         "Public Property Let Name(ByVal Name As String)",
         "End Property",
@@ -453,11 +453,13 @@ public sealed class InterfaceCallReferencesTests
         ], LensesOf(Workspace(Hierarchy), "Twin"));
 
     [TestMethod]
-    public void AMemberWithAParameterOrALocalOfItsOwnName_HasNoImplementationsLens_AsTheOthersDo()
+    public void AMemberWithAParameterOrALocalOfItsOwnName_HasItsImplementationsLens_AsTheOthersDo()
         => AreLenses(
         [
             "Public Property Let Name(ByVal Name As String): References",
+            "Public Property Let Name(ByVal Name As String): Implementations",
             "Public Sub Move(): References",
+            "Public Sub Move(): Implementations",
             "Public Sub Visible(): References",
             "Public Sub Visible(): Implementations",
         ], LensesOf(Workspace(Hierarchy), "Hidden"));

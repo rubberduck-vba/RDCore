@@ -39,6 +39,8 @@
     <EmbeddedResource Include="Workspace\Forms\Fixtures\**" />
     <!-- Rubberduck's indenter test cases (GPLv3), as data: input, settings, expected output -->
     <EmbeddedResource Include="Formatting\Data\rubberduck-indenter-cases.json" LogicalName="RubberduckIndenterCases" />
+    <!-- the MS-VBA reference figures of rdc bench's corpus, as the bench job reads them -->
+    <EmbeddedResource Include="..\RDCore.CLI\Bench\Reference\msvba.json" LogicalName="BenchReferenceData" />
     <!-- a type library declared in terms of a library no machine has, loaded from its file by export-library -->
     <None Include="Cli\Data\Widgets.tlb" CopyToOutputDirectory="PreserveNewest" />
     <!-- the program that makes it, run on its own (dotnet run MakeWidgetsTlb.cs): not a source of the tests -->

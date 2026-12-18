@@ -64,6 +64,23 @@ public sealed class SessionSymbolsObjectInstanceTests
         Assert.IsFalse(instance.TryResolve(otherField, out _));
     }
 
+    // a class given another field while the program waits: an object made from then on has it.
+    [TestMethod]
+    public void CreateInstance_AfterTheClassIsGivenAField_MakesAnObjectThatHasIt()
+    {
+        var classModule = ClassModule();
+        var first = Field(classModule.Uri, "First");
+        var symbols = Compose(classModule, first);
+        _ = symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
+
+        var second = Field(classModule.Uri, "Second");
+        Assert.IsTrue(symbols.TryDefine(second, second.ScopeKind));
+        var instance = symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
+
+        CollectionAssert.AreEqual(new Symbol[] { first, second }, instance.Fields.ToArray());
+        Assert.IsTrue(instance.TryResolve(second, out _));
+    }
+
     [TestMethod]
     public void CreateInstance_TwoInstancesOfTheSameClass_GetIndependentBindingsForTheSameField()
     {

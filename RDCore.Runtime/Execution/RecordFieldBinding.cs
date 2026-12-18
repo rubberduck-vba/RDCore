@@ -1,4 +1,5 @@
-﻿using RDCore.SDK.Model.Types.Abstract;
+﻿using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -7,7 +8,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Runtime.Execution;
 
 /// <summary>
-/// The field of a record that is a record itself, or a <c>Variant</c>, as a variable a <c>ByRef</c> parameter is a second name for (<strong>MS-VBAL §5.3.1.11</strong>):
+/// The field of a record that is a record itself, a <c>Variant</c> or an array, as a variable a <c>ByRef</c> parameter is a second name for (<strong>MS-VBAL §5.3.1.11</strong>):
 /// what reads it reads what the field holds - the same record, whose own fields are written in place - and what assigns it replaces what the field holds.
 /// </summary>
 /// <remarks>
@@ -22,6 +23,13 @@ namespace RDCore.Runtime.Execution;
 /// <param name="fieldType">The type the field is declared as.</param>
 internal sealed class RecordFieldBinding(IRuntimeSession session, VBUserDefinedTypeValue record, int index, VBType fieldType) : IBindingHandle
 {
+    /// <summary>
+    /// Whether a field of <paramref name="fieldType"/> has no cell of its own that can be written, so a <c>ByRef</c> parameter is given this binding: the record
+    /// holds a record, a <c>Variant</c>'s value or an array itself, and an array's handle is not one a procedure's <c>ReDim</c> or element write can reach.
+    /// </summary>
+    /// <param name="fieldType">The type the field is declared as.</param>
+    internal static bool IsFor(VBType fieldType) => fieldType is VBUserDefinedType or VBVariantType or VBArrayType;
+
     /// <summary>
     /// The record whose field it is.
     /// </summary>

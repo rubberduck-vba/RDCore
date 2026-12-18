@@ -26,8 +26,8 @@ public sealed partial class CompiledActivation
     }
 
     // the cell of the caller's variable each record and array parameter of an activation without a frame is a second name for (CompiledBody.AliasSlots), by
-    // its number: given by the call (TakeAlias), and to the frame when it is made (MakeFrame). What it holds is the caller's: the activation lets go of nothing
-    // of it when it returns.
+    // its number: given by the call (TakeAlias), and to the frame when it is made (MakeFrame), or at once when the frame is already made (a debugged run).
+    // What it holds is the caller's: the activation lets go of nothing of it when it returns.
     private readonly IBindingHandle?[] _aliases;
 
     /// <summary>
@@ -37,7 +37,16 @@ public sealed partial class CompiledActivation
     /// </summary>
     /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.AliasSlots"/>).</param>
     /// <param name="cell">The cell of the caller's variable, as <see cref="RecordCellOf"/> or <see cref="ArrayCellOf"/> found it.</param>
-    public void TakeAlias(int slot, object cell) => _aliases[Array.IndexOf(_body.AliasSlots, slot)] = (IBindingHandle)cell;
+    public void TakeAlias(int slot, object cell)
+    {
+        _aliases[Array.IndexOf(_body.AliasSlots, slot)] = (IBindingHandle)cell;
+
+        // a debugged run makes the callee's frame as the call is made (EnterDirectly), before its caller gives the cell: nobody else gives it to the frame then.
+        if (_frame is { } frame)
+        {
+            GiveAliases(frame);
+        }
+    }
 
     // the cell the call gave the record or array parameter in slot, in an activation without a frame.
     private bool TryGetAlias(int slot, out IBindingHandle? cell)

@@ -244,7 +244,7 @@ internal sealed partial class ProcedureAnalysis
         // The interpreter makes it again when the instruction is handed to it (ProcedureAnalysis.LibraryMembers.cs).
         (BoundMember or BoundIndex) and var library when LibraryMemberCallOf(library) is { Arguments: var given } => given.Any(argument => Calls(argument.Value)),
         // the default member of an object of a class of the workspace is a call (ProcedureAnalysis.DefaultMembers.cs).
-        BoundMember or BoundIndex when DefaultCallOf(node) is not null => true,
+        BoundMember or BoundIndex or BoundDictionaryAccess when DefaultCallOf(node) is not null => true,
         BoundMember { Member: VBFunctionMemberSymbol or VBPropertyGetMemberSymbol } => true,
         // an element of an array field of a record, which calls what its subscripts call.
         BoundMember member when FieldElementOf(member) is { } element => Calls(element),

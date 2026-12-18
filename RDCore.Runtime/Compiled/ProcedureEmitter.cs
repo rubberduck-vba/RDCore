@@ -973,7 +973,7 @@ internal sealed partial class ProcedureEmitter
         // a member of an object: the object a variable, Me, an object field of a record (in the cell the record holds it in, as a variable's) or the With
         // block refers to, or what a call returned, in the cell compiled code took it into, and the member its class invokes, found before anything is
         // called. Nothing is the interpreter's, given the object, which raises error 91.
-        var held = call.ReceiverField is { } field ? EmitObjectFieldCell(new ObjectFieldNode(field)) : returnedTo;
+        var held = call.ReceiverField is { } field ? EmitObjectFieldCell(field, failure) : returnedTo;
         if (call.Receiver is not null || call.WithAt is not null || held is not null)
         {
             _il.Emit(OpCodes.Ldarg_0);
@@ -2636,11 +2636,10 @@ internal sealed partial class ProcedureEmitter
 
                 // the operator is given as its code, planned for the kinds of the operands.
                 _il.Emit(OpCodes.Ldc_I4, (int)binary.Operator);
-                _il.Emit(OpCodes.Ldloc, left);
-                _il.Emit(OpCodes.Ldloc, right);
+                _il.Emit(OpCodes.Ldloca, left);
+                _il.Emit(OpCodes.Ldloca, right);
                 _il.Emit(OpCodes.Ldloca, result);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Binary),
-                    [typeof(VariantOperator), typeof(VariantPayload), typeof(VariantPayload), typeof(VariantPayload).MakeByRefType()])!);
+                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.Binary))!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
             }

@@ -457,30 +457,33 @@ internal sealed class BenchRunner(
 
     private static bool Selected(string name, string? filter) => filter is not { Length: > 0 } || name.Contains(filter, StringComparison.OrdinalIgnoreCase);
 
-    // every Public Sub of a standard module that is named for a case and takes nothing, in the order the module declares them.
     private static IEnumerable<(string Name, VBTypeMemberSymbol EntryPoint)> Cases(IRuntimeSession session, IReadOnlyList<ParsedModule> modules)
     {
-        foreach (var module in modules.Where(loaded => loaded.Kind is ModuleType.StdModule))
+        foreach (var module in modules)
         {
             if (!session.Symbols.TryResolveValue(module.Name, GlobalSymbols.UnresolvedSymbol, out var symbol))
             {
                 continue;
             }
 
-            var procedures = session.Symbols.MembersOf(symbol.Uri)
-                .OfType<VBProcedureMemberSymbol>()
-                .Where(procedure => procedure is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-                    && procedure.Name.StartsWith(CasePrefix, StringComparison.OrdinalIgnoreCase)
-                    && procedure.AccessModifier is SDK.Model.AccessModifier.Public or SDK.Model.AccessModifier.Implicit
-                    && procedure.Parameters.IsEmpty)
-                .OrderBy(procedure => procedure.Range.Start.Line);
-
-            foreach (var procedure in procedures)
+            foreach (var procedure in CasesOf(module.Kind, session.Symbols.MembersOf(symbol.Uri)))
             {
                 yield return ($"{module.Name}.{procedure.Name}", procedure);
             }
         }
     }
+
+    // the cases of a module, among its members: every Public Sub of a standard module that is named for a case and takes nothing, in the order the module
+    // declares them.
+    internal static IEnumerable<VBProcedureMemberSymbol> CasesOf(ModuleType kind, IEnumerable<Symbol> members)
+        => kind is not ModuleType.StdModule
+            ? []
+            : members.OfType<VBProcedureMemberSymbol>()
+                .Where(procedure => procedure is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
+                    && procedure.Name.StartsWith(CasePrefix, StringComparison.OrdinalIgnoreCase)
+                    && procedure.AccessModifier is SDK.Model.AccessModifier.Public or SDK.Model.AccessModifier.Implicit
+                    && procedure.Parameters.IsEmpty)
+                .OrderBy(procedure => procedure.Range.Start.Line);
 
     private async Task<BenchCase> RunCaseAsync(
         EnvironmentSessionProvider provider, string name, VBTypeMemberSymbol entryPoint, int runs, BenchWarmUp? warmUp, CancellationToken token)
