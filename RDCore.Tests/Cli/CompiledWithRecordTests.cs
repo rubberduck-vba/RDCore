@@ -478,4 +478,26 @@ public sealed class CompiledWithRecordTests
             "    Say N",
             "    Say M",
             "End Sub");
+
+    // compiled code runs the With of a record without opening its block while nothing else runs in it (CompiledActivation.DefersRecordBlock): the
+    // interpreter, handed the activation at a statement of the block whose operation overflows, finds the block open, and raises the statement's error 6,
+    // not 91 for a block it does not know.
+    [TestMethod]
+    public async Task AStatementOfTheBlockTheInterpreterIsHanded_FindsTheBlockOpen()
+        => await AssertCompiledAsync("6|2147483647|", "Work", ["    With R", "        .X = 2147483647", "    End With"],
+            "Public Sub Main()",
+            "    Dim R As TP",
+            "    On Error Resume Next",
+            "    Work R",
+            "    Say Err.Number",
+            "    Say R.X",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Work(ByRef R As TP)",
+            "    With R",
+            "        .X = 2147483647",
+            "        .X = .X + 1",
+            "        .Y = 1",
+            "    End With",
+            "End Sub");
 }

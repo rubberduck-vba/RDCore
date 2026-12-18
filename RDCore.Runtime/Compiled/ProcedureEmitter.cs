@@ -1865,9 +1865,10 @@ internal sealed partial class ProcedureEmitter
 
     // every variable written into its cell, the function result into its variable, each loop that was ever opened into the frame - with the end and the step
     // it last had, as the interpreter keeps them (ExecuteForOpener). A variable held in a cell is in it already, and the frame holds the cell
-    // (CompiledActivation.TakeReference); a String appended to is given what its appender holds.
+    // (CompiledActivation.TakeReference); a String appended to is given what its appender holds. Each record block whose With did not open it is opened.
     private void EmitSpill()
     {
+        EmitOpenDeferredBlocks();
         EmitWriteAppended();
         foreach (var (slot, kind) in _analysis.Slots)
         {

@@ -185,7 +185,8 @@ internal sealed record class WithStep(int Offset, ObjectOperand? Source) : Compi
     /// <summary>
     /// The record the block is of, as a path from the holder of a record variable of the activation (MS-VBAL §5.4.2.21): the variable itself, with no
     /// index, or a field of it that is a record. The block's state is that record, in the block of the holder's record
-    /// (<c>CompiledActivation.TryWithRecord</c>); a member of the block is that field of the subject, bound as the analysis binds it
+    /// (<c>CompiledActivation.TryWithRecord</c>), which compiled code opens only when the interpreter or a debugger is given the activation before its
+    /// <c>End With</c> (<c>CompiledActivation.DefersRecordBlock</c>); a member of the block is that field of the subject, bound as the analysis binds it
     /// (<c>ProcedureAnalysis.RecordFieldOf</c>). For an element, or a path through one (<see cref="FieldPath.IsBlock"/>), the holder is the record of the
     /// block the statement opened: compiled code opens it for an <see cref="Element"/>, and the interpreter runs the statement as a support call for any
     /// other.
