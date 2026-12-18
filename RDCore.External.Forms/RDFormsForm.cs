@@ -188,14 +188,16 @@ internal sealed class RDFormsForm : IComponentEventSink
     // control reads back.
     public void Raise(ComponentInstance source, EventDefinition definition, FormValue[] arguments)
     {
-        // a VB6 form that is not ported is shown by the same controls, and its code names the events as VB6 does: Text1_Change for the Changed of a value, and a Click from a
-        // CheckBox or a list. An RDForms form hears the events its control's class declares, and nothing else.
-        if (!IsVisualBasic && !source.Class.Events.Any(declared => declared.Name == definition.Name))
+        // a VB6 form that is not ported is shown by the same controls, and hears the events VB6 raises, under VB6's names: Text1_Change, Check1_Click, and no Change
+        // where VB6 has none or for a choice. An RDForms form hears the events its control's class declares, and nothing else.
+        var name = IsVisualBasic
+            ? FormsPortMap.VB6.LegacyNameOf(source.Class, definition)
+            : source.Class.Events.Any(declared => declared.Name == definition.Name) ? definition.Name : null;
+        if (name is null)
         {
             return;
         }
 
-        var name = IsVisualBasic ? FormsPortMap.VB6.LegacyNameOf(definition) : definition.Name;
         // an element of an array raises its events to the array's sink, with its index before the event's own arguments, as VB6 calls the array's handler.
         var first = 0;
         object? element = null;
