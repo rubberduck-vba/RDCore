@@ -449,7 +449,7 @@ public sealed class CompiledRecordElementTests
     // found for the read.
     [TestMethod]
     [DataRow("N", "1 + Renewed()", "[3]3", DisplayName = "a Long")]
-    [DataRow("Text", "\"x\" & RenewedText()", "[x2]3", DisplayName = "a String")]
+    [DataRow("At.Y", "1 + Renewed()", "[3]3", DisplayName = "a Double of a record in the record")]
     [DataRow("V", "1 + Renewed()", "[3]3", DisplayName = "a Variant")]
     public async Task AFieldWrittenWithACallThatRedimensionsTheArray_IsWrittenInTheNewArray(string field, string value, string expected)
         => await AssertCompiledAsync(expected, "Assign",
@@ -467,8 +467,5 @@ public sealed class CompiledRecordElementTests
             "Private Function Renewed() As Long",
             "    ReDim A(1 To 3)",
             "    Renewed = 2",
-            "End Function",
-            "Private Function RenewedText() As String",
-            "    RenewedText = CStr(Renewed())",
             "End Function");
 }
