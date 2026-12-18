@@ -1173,7 +1173,7 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldloc, answer);
                 if (!ScalarKinds.IsIntegral(answered))
                 {
-                    _il.Emit(OpCodes.Call, typeof(BitConverter).GetMethod(nameof(BitConverter.Int64BitsToDouble))!);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.FromBits))!);
                 }
 
                 _il.Emit(OpCodes.Stloc, ScalarKinds.IsIntegral(answered) ? integral : floating);
@@ -1674,7 +1674,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloc, result);
             if (!ScalarKinds.IsIntegral(_analysis.ResultKind!.Value))
             {
-                _il.Emit(OpCodes.Call, typeof(BitConverter).GetMethod(nameof(BitConverter.DoubleToInt64Bits))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BitsOf))!);
             }
         }
         else

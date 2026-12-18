@@ -511,6 +511,14 @@ public sealed partial class CompiledActivation : ILightActivation
         return cell is not null;
     }
 
+    /// <summary>The bits of a floating-point result, the way a procedure's answer carries it.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static long BitsOf(double value) => BitConverter.DoubleToInt64Bits(value);
+
+    /// <summary>The floating-point result whose bits <see cref="BitsOf"/> gave.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static double FromBits(long bits) => BitConverter.Int64BitsToDouble(bits);
+
     /// <summary>The payload of a cell of an integral kind, when it holds one.</summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ReadIntegral(object cell, out long value)
