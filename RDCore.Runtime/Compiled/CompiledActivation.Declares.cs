@@ -374,13 +374,7 @@ internal sealed class NativeSite
             var left = Buffer.AsSpan(0, _length);
             if (_kind is ScalarKind.Boolean)
             {
-                for (var at = 0; at + 1 < left.Length; at += 2)
-                {
-                    if (left[at] != 0 || left[at + 1] != 0)
-                    {
-                        left[at] = left[at + 1] = 0xFF;
-                    }
-                }
+                Execution.External.Native.NativeRecords.TrueAsMinusOne(left);
             }
 
             _ = Array!.TryLetElementBytesFrom(left);

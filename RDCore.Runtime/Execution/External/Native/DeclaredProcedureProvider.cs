@@ -492,8 +492,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         array.TrySetElement(new ValueBindingHandle(value.RuntimeValue), subscripts);
     }
 
-    // what a function declared to return a type returns, natively.
-    private static NativeSlot? SlotOf(VBType declared) => declared switch
+    // what a function declared to return a type returns, natively: compiled code passes a number as what a function of its type returns
+    // (ProcedureAnalysis.Declares.cs).
+    internal static NativeSlot? SlotOf(VBType declared) => declared switch
     {
         VBVoidType => NativeSlot.Void,
         VBByteType => NativeSlot.Byte,

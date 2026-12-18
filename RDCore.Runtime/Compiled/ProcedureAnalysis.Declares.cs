@@ -1,6 +1,7 @@
 using RDCore.External.Protocol;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External;
+using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
@@ -44,7 +45,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var returned = member is VBExternalFunctionMemberSymbol { ResolvedType: var type } ? type : VBVoidType.TypeInfo;
-        var returns = NativeSlotOf(returned);
+        var returns = DeclaredProcedureProvider.SlotOf(returned);
         var kind = ScalarKinds.Of(returned);
         if (returns is null || returned is not VBVoidType && kind is null || resultKind is { } read && kind != read)
         {
@@ -113,7 +114,7 @@ internal sealed partial class ProcedureAnalysis
         if (!byReference)
         {
             return (any ? NumberOf(given) : ScalarKinds.Of(declared) is { } kind ? PayloadAs(given, kind) : null) is { } number
-                && NativeSlotOf(any ? ScalarKinds.TypeOf(number.Kind) : declared) is { } slot
+                && DeclaredProcedureProvider.SlotOf(any ? ScalarKinds.TypeOf(number.Kind) : declared) is { } slot
                     ? (slot, number)
                     : null;
         }
@@ -140,21 +141,6 @@ internal sealed partial class ProcedureAnalysis
                 ? (NativeSlot.Pointer, new TemporaryNode(copied))
                 : null;
     }
-
-    // what a value of the type is passed as, natively (NativeValues.Scalar, DeclaredProcedureProvider.SlotOf): a LongPtr as a pointer, a Boolean as a
-    // VARIANT_BOOL, a Currency as its scaled 64 bits, a Date as its serial; nothing for a Sub. None of a type that is no number.
-    internal static NativeSlot? NativeSlotOf(VBType type) => type switch
-    {
-        VBVoidType => NativeSlot.Void,
-        VBByteType => NativeSlot.Byte,
-        VBIntegerType or VBBooleanType => NativeSlot.Int16,
-        VBLongType or VBEnumType => NativeSlot.Int32,
-        VBLongLongType or VBCurrencyType => NativeSlot.Int64,
-        VBLongPtrType_x64 or VBLongPtrType_x86 => NativeSlot.Pointer,
-        VBSingleType => NativeSlot.Single,
-        VBDoubleType or VBDateType => NativeSlot.Double,
-        _ => null,
-    };
 }
 
 /// <summary>

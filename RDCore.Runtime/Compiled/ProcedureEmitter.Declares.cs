@@ -7,10 +7,9 @@ internal sealed partial class ProcedureEmitter
 {
     // the call readied first (CompiledActivation.BindNative): one compiled code does not make, the interpreter runs the instruction of, alone, and the
     // activation goes on compiled after it. Then the arguments evaluated, one that fails raising its error, or giving the interpreter the instruction, before
-    // anything is called;
-    // then each given to the call, a String or an array's elements compiled code copies nothing of giving the interpreter the instruction too; then the
-    // call, which does not fail. What the function left in a variable passed by reference is the variable's, and what it returned, the variable's the
-    // statement assigns.
+    // anything is called; then each given to the call, a String or an array's elements compiled code copies nothing of giving the interpreter the
+    // instruction too; then the call, which does not fail. What the function left in a variable passed by reference is the variable's, and what it
+    // returned, the variable's the statement assigns.
     private void EmitNativeCall(NativeCallStep step)
     {
         var declined = RecoverAt(step.Offset);
