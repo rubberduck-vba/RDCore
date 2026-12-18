@@ -21,6 +21,9 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
 {
     public const string Name = "Shelf";
 
+    // the text a member runs as a command, which is meant to be a constant (Shelf.Run, Box.Run).
+    private static readonly ParameterDescription Sql = new() { Name = "Sql", Type = "String", IsByVal = true, IsConstant = true };
+
     private static readonly LibraryDescription Description = new()
     {
         Name = Name,
@@ -34,6 +37,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Label", Kind = MemberKind.PropertyGet, Type = "String" },
                     new MemberDescription { Name = "Content", Kind = MemberKind.PropertyGet, Type = "Variant" },
                     new MemberDescription { Name = "Shake", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Run", Kind = MemberKind.Method, Parameters = [Sql] },
                 ],
             },
         ],
@@ -54,7 +58,25 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Twin", Kind = MemberKind.Method, Type = "Box" },
                     new MemberDescription { Name = "Crate", Kind = MemberKind.Method, Type = "Object" },
                     new MemberDescription { Name = "Witness", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Run", Kind = MemberKind.Method, Parameters = [Sql] },
                     new MemberDescription { Name = "Break", Kind = MemberKind.Method },
+                    new MemberDescription
+                    {
+                        Name = "Fail", Kind = MemberKind.Method,
+                        Parameters =
+                        [
+                            new() { Name = "Number", Type = "Long", IsByVal = true },
+                            new() { Name = "Description", IsByVal = true, IsOptional = true },
+                            new() { Name = "Source", IsByVal = true, IsOptional = true },
+                        ],
+                    },
+                    new MemberDescription { Name = "Json", Kind = MemberKind.Method, Type = "String", Parameters = [new() { Name = "Value", IsByVal = true }] },
+                    new MemberDescription { Name = "Typed", Kind = MemberKind.Method, Type = "Variant", Parameters = [new() { Name = "Value", IsByVal = true }] },
+                    new MemberDescription
+                    {
+                        Name = "Fill", Kind = MemberKind.Method, Type = "Object",
+                        Parameters = [new() { Name = "Into", Type = "Object", IsByVal = true }, new() { Name = "Json", Type = "String", IsByVal = true }],
+                    },
                 ],
             },
         ],
@@ -104,11 +126,23 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Twin") => Wrapped(new Box("twin", VBEmptyValue.Empty)),
                 ("Shelf", "Crate") => Success(runtime.Wrap(new object(), "Crate")),
                 ("Shelf", "Witness") => Witness(),
+                ("Shelf", "Run") => Success(VBEmptyValue.Empty),
                 ("Shelf", "Break") => Break(call),
+                ("Shelf", "Fail") => runtime.Error(Number(call, 0), Optional(call, 1), Optional(call, 2), request.CallSite, "the shelf failed"),
+                ("Shelf", "Json") => runtime.Json.ToJson(call.Value(0) ?? VBEmptyValue.Empty, typedLeaves: false, request.CallSite, out var json) is { } error
+                    ? RuntimeSemanticsEvaluationResult.Error(error)
+                    : Success(new VBStringValue(json?.ToJsonString() ?? "null")),
+                ("Shelf", "Typed") => runtime.Json.ToJson(call.Value(0) ?? VBEmptyValue.Empty, typedLeaves: true, request.CallSite, out var typed) is { } failed
+                    ? RuntimeSemanticsEvaluationResult.Error(failed)
+                    : runtime.Json.FromJson(typed, VBVariantType.TypeInfo, request.CallSite),
+                ("Shelf", "Fill") => call.Value(0) is VBObjectValue into
+                    ? runtime.Json.FromJson(System.Text.Json.Nodes.JsonNode.Parse(Text(call, 1)), into, options: null, request.CallSite)
+                    : call.InvalidArgument("no object to fill"),
                 ("Box", var member) when call.Receiver is { } receiver && runtime.TryUnwrap<Box>(receiver, out var self) => member switch
                 {
                     "Label" => Success(new VBStringValue(self.Label)),
                     "Content" => Success(self.Content),
+                    "Run" => Success(VBEmptyValue.Empty),
                     _ => call.NotSupported(),
                 },
                 _ => call.NotSupported(),
@@ -138,6 +172,13 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
             box.Content = runtime.Hold(box, item);
             return Success(wrapped);
         }
+
+        private static int Number(ExtensionCall call, int position)
+            => call.Coerce(position, VBLongType.TypeInfo) is { IsSuccess: true, Result: VBLongValue number } ? number.Value : 0;
+
+        // an Optional Variant left out is no text at all, which the runtime fills in.
+        private static string? Optional(ExtensionCall call, int position)
+            => call.Value(position) is VBStringValue text ? text.Value : null;
 
         private static string Text(ExtensionCall call, int position)
             => call.Coerce(position, VBStringType.TypeInfo) is { IsSuccess: true, Result: VBStringValue text } ? text.Value : string.Empty;

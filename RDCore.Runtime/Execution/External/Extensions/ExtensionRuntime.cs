@@ -1,10 +1,12 @@
 using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.Execution.Hosting.Json;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics.LetCoercion;
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Extensibility.Libraries;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -17,13 +19,14 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Nodes;
 
 namespace RDCore.Runtime.Execution.External.Extensions;
 
 // what the provider of one extension library reaches of RD-VBA in one session: the operators and the Let-coercion of the pipeline that runs, so that a
 // library compares and coerces exactly as the code that calls it does, and the objects of the session that the library's own objects are. A pipeline is
 // composed for each run of the session, and gives them as it is.
-internal sealed class ExtensionRuntime(IRuntimeSession session, string library) : IExtensionRuntime, IExtensionComparison, IExternalObjectOwner
+internal sealed class ExtensionRuntime(IRuntimeSession session, string library) : IExtensionRuntime, IExtensionComparison, IExtensionJson, IExternalObjectOwner
 {
     // the operands a library gives are values and not code: each is a literal of the library's, at no place in the program.
     private static readonly SourceLocation Origin = new(new Uri("rdcore-extension:///" + nameof(ExtensionRuntime)), SourceRange.Empty);
@@ -111,6 +114,27 @@ internal sealed class ExtensionRuntime(IRuntimeSession session, string library) 
 
     public RuntimeSemanticsEvaluationResult Error(int number, SourceLocation location, string verbose)
         => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)number, location, verbose));
+
+    // an error of the library's own, as Err.Raise raises one: no description is RD-VBA's for the number (Application-defined or object-defined error for one
+    // it does not describe), and no source is the project's name (SessionErrorState.Raise).
+    public RuntimeSemanticsEvaluationResult Error(int number, string? description, string? source, SourceLocation location, string verbose)
+        => RuntimeSemanticsEvaluationResult.Error(VBApplicationErrorInfo.Raised(number, location, verbose, description) with { Source = source });
+
+    public IExtensionJson Json => this;
+
+    // RDJson's own conversions (JsonValues), as JsonValue.Serialize and JsonValue.Deserialize make them.
+    public IVBRaisableError? ToJson(VBTypedValue value, bool typedLeaves, SourceLocation site, out JsonNode? json)
+        => new JsonValues(session, session.Symbols.Resolver, site: site, typed: typedLeaves).ToJson(value, out json);
+
+    public RuntimeSemanticsEvaluationResult FromJson(JsonNode? json, VBType declared, SourceLocation site)
+        => Converted(new JsonValues(session, session.Symbols.Resolver, site: site).FromJson(json, declared, out var value), value);
+
+    public RuntimeSemanticsEvaluationResult FromJson(JsonNode? json, VBObjectValue into, VBTypedValue? options, SourceLocation site)
+        => Converted(new JsonValues(session, session.Symbols.Resolver, JsonCallProvider.RulesOf(session, options), site).FromJson(json, into, out var value),
+            value);
+
+    private static RuntimeSemanticsEvaluationResult Converted(IVBRaisableError? error, VBTypedValue? value)
+        => error is null ? RuntimeSemanticsEvaluationResult.Success(value!) : RuntimeSemanticsEvaluationResult.Error(error);
 
     // the session let the object of a handle go: what it held is let go of, and then the library is told. The session tells an owner with the turn given up
     // (SessionExternalObjects), and the last reference to an object of the program runs its Class_Terminate, which is RD-VBA code: it runs with the turn, as

@@ -157,4 +157,48 @@ public sealed class ExtensionLibraryObjectTests
         Assert.AreEqual(ExecutionOutcome.RuntimeError, ran.Outcome, ran.ErrorMessage);
         StringAssert.Contains(ran.ErrorVerbose, $"'{ShelfLibrary.Name}'");
     }
+
+    // a library's own error is trapped as any other, with its number, description and source; with none given, the description is RD-VBA's for the
+    // number (Application-defined or object-defined error for one RD-VBA does not describe) and the source the project's, as Err.Raise gives them.
+    // "same" is what Err.Raise of the number with no description and no source gives.
+    [TestMethod]
+    [DataRow("vbObjectError + 4001", ", \"A row with this key already exists.\", \"RDData\"", "-2147217503|A row with this key already exists.|RDData")]
+    [DataRow("5", "", "5|same|same")]
+    [DataRow("vbObjectError + 4001", "", "-2147217503|same|same")]
+    [DataRow("vbObjectError + 4001", ", , \"RDData\"", "-2147217503|same|RDData")]
+    public async Task ALibrarysOwnError_HasItsNumberDescriptionAndSource_OrThoseOfErrRaise(string number, string rest, string expected)
+    {
+        var output = await RunAsync([], Program(
+            "Dim description As String, source As String",
+            "On Error Resume Next",
+            "Err.Raise " + number,
+            "description = Err.Description",
+            "source = Err.Source",
+            "Err.Clear",
+            "Shelf.Fail " + number + rest,
+            "Debug.Print Err.Number & \"|\" & IIf(Err.Description = description, \"same\", Err.Description) & \"|\" & IIf(Err.Source = source, \"same\", Err.Source)"),
+            new ShelfLibrary().Libraries);
+
+        CollectionAssert.AreEqual(new[] { expected }, output);
+    }
+
+    // RDJson's own conversions, given to the library: a Dictionary as the JSON text JsonValue.Serialize writes, a Date through typed leaves back as a
+    // Date (text would read back as a String), and an object of the workspace filled from a JSON object.
+    [TestMethod]
+    public async Task TheLibrarysJson_IsRDJsons()
+    {
+        (string, string)[] account = [("Account", ClassModule("Account", "Option Explicit", "Public Name As String"))];
+
+        var output = await RunAsync(account, Program(
+            "Dim d As Object",
+            "Set d = CreateObject(\"Scripting.Dictionary\")",
+            "d.Add \"a\", 1",
+            "Debug.Print Shelf.Json(d)",
+            "Debug.Print TypeName(Shelf.Typed(#12/18/2026 2:30:15 PM#)) & \" \" & Shelf.Typed(#12/18/2026 2:30:15 PM#)",
+            "Dim a As New Account",
+            "Shelf.Fill a, \"{\"\"Name\"\":\"\"x\"\",\"\"Unknown\"\":1}\"",
+            "Debug.Print a.Name"), new ShelfLibrary().Libraries);
+
+        CollectionAssert.AreEqual(new[] { "{\"a\":1}", "Date 12/18/2026 2:30:15 PM", "x" }, output);
+    }
 }

@@ -172,7 +172,7 @@ internal sealed class JsonCallProvider(IRuntimeSession session) : IExternalCallP
                 Verbose(Exceptions.JsonValues_NotJsonText_Verbose, (failure.LineNumber ?? 0) + 1, (failure.BytePositionInLine ?? 0) + 1));
         }
 
-        var rules = arguments.Length > 2 && OptionsOf(arguments[2]) is { } options ? options.Rules : default;
+        var rules = arguments.Length > 2 ? RulesOf(session, arguments[2]) : default;
         var values = new JsonValues(session, resolver, rules, request.CallSite);
         if (arguments.Length > 1 && Unwrapped(arguments[1]) is VBObjectValue into && !into.IsNothing())
         {
@@ -184,12 +184,17 @@ internal sealed class JsonCallProvider(IRuntimeSession session) : IExternalCallP
         return error is null ? Success(value!) : RuntimeSemanticsEvaluationResult.Error(error);
     }
 
+    // the rules of a JsonSerializationOptions object of the session, for a library's provider that fills an object as Deserialize does; the defaults for
+    // Nothing, for no object, and for any object that is not one, as Deserialize takes them.
+    internal static JsonMemberRules RulesOf(IRuntimeSession session, VBTypedValue? options)
+        => Unwrapped(options) is VBObjectValue { } reference && !reference.IsNothing()
+            && session.ExternalObjects.TryGet(reference.Value, out _, out var handle) && handle is Options held
+                ? held.Rules
+                : default;
+
     // the options object the receiver of a member's call is, when it is one of these.
     private Options? OptionsOf(ExternalCallRequest request)
         => request.Arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var receiver }, ..] ? OptionsOf(receiver) : null;
-
-    private Options? OptionsOf(VBTypedValue? value)
-        => Unwrapped(value) is VBObjectValue { } reference && !reference.IsNothing() ? OptionsOf(reference.Value) : null;
 
     private Options? OptionsOf(VBRuntimeObjectId identity)
         => session.ExternalObjects.TryGet(identity, out var owner, out var handle) && ReferenceEquals(owner, this) && handle is Options options
