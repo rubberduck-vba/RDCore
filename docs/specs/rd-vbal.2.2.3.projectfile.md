@@ -57,8 +57,8 @@ A change that an older RDCore can read, such as a new member, raises the second 
 RDCore opens a project file whatever version it says:
 
 - **The same format, or an older one.** The project opens. An older file is written in the current format the next time RDCore saves it.
-- **A newer second number** (`1.5` when RDCore writes `1.4`). The project opens, and RDCore notes it in its log. The members it does not know are kept as they are, and written back when it saves the file, along with the file's version: the RDCore that wrote them finds them there.
-- **A newer first number, or a version that is not one** (`2.0`, or `v1`). RDCore notes it in its log and reads the file as best it can. If it can read it, the project opens. When it saves the file, it keeps the file's version and the members it does not know, but it writes the members it knows the way its own format has them. If the newer format changed what one of those means, saving in the older RDCore loses that change.
+- **A newer second number** (`1.5` when RDCore writes `1.4`). The project opens, and RDCore notes it in its log and shows the user a warning. The members it does not know are kept as they are, and written back when it saves the file, along with the file's version: the RDCore that wrote them finds them there.
+- **A newer first number, or a version that is not one** (`2.0`, or `v1`). RDCore notes it in its log, shows the user a warning, and reads the file as best it can. If it can read it, the project opens. When it saves the file, it keeps the file's version and the members it does not know, but it writes the members it knows the way its own format has them. If the newer format changed what one of those means, saving in the older RDCore loses that change.
 
 Only the first two numbers count: `1.0.0` is the format `1.0`. Before the format had a version of its own, RDCore stamped a project file with its own version, `1.0.0` or a `0.1.x` version: those files are in the format `1.0`, and open. RDCore reads a `build` section in a file of the format `1.0` as the format `1.1` has it.
 
@@ -149,6 +149,8 @@ The object has these members:
 |`Minor`|number, optional|The _minor_ version number of the referenced type library. With a `Guid`, the description of exactly this minor version is the library, and otherwise the one of the highest minor version above it. With no `Minor`, the library is the description of the highest minor version of `Major`. A `Minor` with a `Guid` and no `Major` is not valid, and the reference is not resolved.|
 |`IsUnremovable`|boolean (`false`)|A _soft indicator_ marking the reference as _unremovable_ from an LSP _client_.|
 |`IsProject`|boolean (`false`)|Whether the reference is to another project of the workspace, by its `Name`, rather than to a library. Added in the format `1.3`.|
+
+A reference to a library that cannot be loaded does not stop the project from opening, and the types of that library are unknown to the project's code. The language server shows the user one warning with the project's name, each library with the reason it did not load, and the path of the `.rdproj`. It shows it again only when the project's references change.
 
 ### References to projects
 
