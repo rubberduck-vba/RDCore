@@ -115,8 +115,8 @@ internal sealed class ExtensionRuntime(IRuntimeSession session, string library) 
     public RuntimeSemanticsEvaluationResult Error(int number, SourceLocation location, string verbose)
         => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)number, location, verbose));
 
-    // an error of the library's own, as Err.Raise raises one: no description is RD-VBA's for the number (Application-defined or object-defined error for one
-    // it does not describe), and no source is the project's name (SessionErrorState.Raise).
+    // an error of the library's own, as Err.Raise raises one: with no description given, it has RD-VBA's for the number (Application-defined or object-defined
+    // error for one it does not describe), and with no source, the project's name (SessionErrorState.Raise).
     public RuntimeSemanticsEvaluationResult Error(int number, string? description, string? source, SourceLocation location, string verbose)
         => RuntimeSemanticsEvaluationResult.Error(VBApplicationErrorInfo.Raised(number, location, verbose, description) with { Source = source });
 
