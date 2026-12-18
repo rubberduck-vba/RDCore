@@ -859,7 +859,7 @@ internal sealed partial class ProcedureAnalysis
 
             // a String is assigned the text as it is, as TryAssignUnboxed assigns it; or what a call returns, once the call returned, as the interpreter
             // assigns it.
-            case BoundVariable variable when TextSlotOf(variable) is { } textSlot:
+            case BoundVariable variable when TextValueSlotOf(variable) is { } textSlot:
                 if (AssignedCallOf(assigned, offset) is { } textSlotAssigned)
                 {
                     return textSlotAssigned with { TextTarget = textSlot };

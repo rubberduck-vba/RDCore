@@ -189,7 +189,7 @@ public sealed class CompiledVariantResultTests
             "End Function",
             "Private Function Valued() As Variant",
             "    Set Valued = New Holder",
-            "End Function"), "a;gone 1;after made;b;value;holder gone;read;42;c;", ("Discarded", 1, 0), ("Read", 1, 0));
+            "End Function"), "a;gone 1;after made;b;value;holder gone;read;42;c;", ("Discarded", 0, 0), ("Read", 0, 0));
 
     // two calls in one statement, each returning a Variant that holds an object only it holds: both objects live until the statement is over, after its
     // assignment, and are let go of then, the first made first - none before the other call is made. Compiled code gives that statement to the interpreter;

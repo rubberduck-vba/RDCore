@@ -320,7 +320,7 @@ public sealed class CompiledMemberLetTests
             "Private Function Noted(ByVal K As Long) As Long",
             "    Log = Log & \"rhs \" & K & \";\"",
             "    Noted = K",
-            "End Function"), "364;rhs 1;rhs 2;", ("Tried", 4, 0), ("Noted", 2, 0));
+            "End Function"), "364;rhs 1;rhs 2;", ("Tried", 4, 0), ("Noted", 0, 0));
 
     // a call that gives the value Sets the variable the object is read from to another object: the member assigned is the new object's, as the value is
     // evaluated before the object. The recoveries are Swapped's: the 2 assignments of Log; its Set is a support call.
@@ -346,7 +346,7 @@ public sealed class CompiledMemberLetTests
             "    Log = Log & \"swapped \" & K & \";\"",
             "    If K = 1 Then Set Current = New Point",
             "    Swapped = K * 100",
-            "End Function"), "swapped 1;swapped 2;old 0 new 200", ("Assigned", 0, 0), ("Swapped", 2, 0));
+            "End Function"), "swapped 1;swapped 2;old 0 new 200", ("Assigned", 0, 0), ("Swapped", 0, 0));
 
     // a jump out of a With block, and back into it, finds the block's object: the block holds it until its End With, as in MS-VBA. A GoTo
     // out of a block is not compiled code's, so the procedure is the interpreter's; the Property Let it calls is compiled.
@@ -374,7 +374,7 @@ public sealed class CompiledMemberLetTests
             "Outside:",
             "    Log = Log & \"out;\"",
             "    GoTo Inside",
-            "End Sub"), "x=1;x=2;out;x=9;", ("Let X", 3, 0));
+            "End Sub"), "x=1;x=2;out;x=9;", ("Let X", 0, 0));
 
     // a jump into a With block whose With statement did not run: the block has no object, and a member of it is error 91, as in MS-VBA.
     // The recoveries are the GoTo, and at each pass the error and the assignment of Log; the Set and the calls of Err.Clear are support calls, and the End
@@ -401,7 +401,7 @@ public sealed class CompiledMemberLetTests
             "            Err.Clear",
             "        Next",
             "    End With",
-            "End Sub"), "91;91;", ("Into", 5, 0));
+            "End Sub"), "91;91;", ("Into", 3, 0));
 
     // the object of a With block is Nothing: a member of it is error 91. The recoveries are, at each pass, the 2 errors and the 2 assignments
     // of Log; the calls of Err.Clear are support calls, and the End With of a block of Nothing is compiled code's.
@@ -427,7 +427,7 @@ public sealed class CompiledMemberLetTests
             "            Err.Clear",
             "        Next",
             "    End With",
-            "End Sub"), "91;91;91;91;", ("Nothings", 8, 0));
+            "End Sub"), "91;91;91;91;", ("Nothings", 4, 0));
 
     // the object of a With block in error, which On Error Resume Next goes past: the block has no object, and a member of it is error 91. The recoveries
     // are the With, and at each pass the error and the assignment of Log; the calls of Err.Clear are support calls, and the End With of a block that holds
@@ -453,7 +453,7 @@ public sealed class CompiledMemberLetTests
             "End Sub",
             "Private Function Broken() As Point",
             "    Err.Raise 5",
-            "End Function"), "91;91;", ("PastTarget", 5, 0));
+            "End Function"), "91;91;", ("PastTarget", 3, 0));
 
     // an Exit Sub inside a With block of an object made with New, which only the block holds: it is destroyed as the procedure is left, before its caller
     // goes on. Nothing is handed to the interpreter.
@@ -504,5 +504,5 @@ public sealed class CompiledMemberLetTests
             "Handler:",
             "    Log = Log & \"handler;\"",
             "    Resume After",
-            "End Sub"), "a;handler;after;gone 2;b;", ("Resumes", 4, 0));
+            "End Sub"), "a;handler;after;gone 2;b;", ("Resumes", 2, 0));
 }

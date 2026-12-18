@@ -25,6 +25,10 @@ public sealed partial class CompiledActivation
 
         // an array is the ValueBindingHandle that holds it, as a variable of the activation's is (ArrayCellOf): what compiled code finds an element in.
         ValueBindingHandle cell when ((ITypedSymbol)field.Symbol).ResolvedType is VBArrayType => cell,
+
+        // a String of variable length is the ValueBindingHandle that holds its text, which StringOperations.TryRead reads and Write stores into, as for a String
+        // parameter by reference.
+        ValueBindingHandle cell when ProcedureAnalysis.IsText(((ITypedSymbol)field.Symbol).ResolvedType) => cell,
         _ => null,
     };
 }
