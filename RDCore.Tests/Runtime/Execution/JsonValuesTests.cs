@@ -62,12 +62,15 @@ public sealed class JsonValuesTests
 
     // reads json as the declared type in a session of its own, which the body then runs in with the value in V: what the program sees of it is printed.
     private static string[] Read(string json, Func<IRuntimeSession, VBType>? declared = null, params string[] body)
+        => Read(JsonNode.Parse(json), declared, body);
+
+    private static string[] Read(JsonNode? json, Func<IRuntimeSession, VBType>? declared = null, params string[] body)
     {
         var output = new RuntimeOutputBuffer();
         var (_, outcome) = RuntimeSourceHarness.Run(fileSystem: null, [V, C], output, standardLibrary: true, session =>
         {
             var type = declared?.Invoke(session) ?? VBVariantType.TypeInfo;
-            var error = new JsonValues(session, session.Symbols.Resolver).FromJson(JsonNode.Parse(json), type, out var value);
+            var error = new JsonValues(session, session.Symbols.Resolver).FromJson(json, type, out var value);
             Assert.IsNull(error, error?.Verbose);
             var held = type is VBVariantType ? value! : new VBVariantValue(value!);
             session.Symbols.Resolver.GetValue(V).SetValue(session.Symbols.Resolver, held.RuntimeValue);
@@ -79,11 +82,14 @@ public sealed class JsonValuesTests
 
     // reads json as the declared type in a session where nothing runs.
     private static (IVBRaisableError? Error, VBTypedValue? Value) Value(string json, Func<IRuntimeSession, VBType> declared)
+        => Value(JsonNode.Parse(json), declared);
+
+    private static (IVBRaisableError? Error, VBTypedValue? Value) Value(JsonNode? json, Func<IRuntimeSession, VBType> declared)
     {
         (IVBRaisableError?, VBTypedValue?) read = default;
         RuntimeSourceHarness.Run(fileSystem: null, [], output: null, standardLibrary: true, session =>
         {
-            var error = new JsonValues(session, session.Symbols.Resolver).FromJson(JsonNode.Parse(json), declared(session), out var value);
+            var error = new JsonValues(session, session.Symbols.Resolver).FromJson(json, declared(session), out var value);
             read = (error, value);
         }, "Debug.Print 1");
         return read;
@@ -394,4 +400,124 @@ public sealed class JsonValuesTests
     [DataRow("V = \"a\"\"b\"", "\"a\\u0022b\"")]
     public void AScalar_IsItsJsonValue(string assignment, string expected)
         => Assert.AreEqual(expected, Json(assignment));
+
+    private static readonly DateTime Afternoon = new(2026, 12, 18, 14, 30, 15);
+
+    // a typed leaf, as a library makes one: a JSON value that holds the .NET value, made with the overload of its own type.
+    private static JsonNode? TypedLeaf(string kind) => kind switch
+    {
+        "bool" => JsonValue.Create(true),
+        "byte" => JsonValue.Create((byte)200),
+        "sbyte" => JsonValue.Create((sbyte)-5),
+        "short" => JsonValue.Create((short)-5),
+        "ushort" => JsonValue.Create(ushort.MaxValue),
+        "int" => JsonValue.Create(5),
+        "uint" => JsonValue.Create(4000000000u),
+        "long" => JsonValue.Create(5L),
+        "ulong" => JsonValue.Create(5UL),
+        "ulong past LongLong" => JsonValue.Create(ulong.MaxValue),
+        "float" => JsonValue.Create(0.1f),
+        "float NaN" => JsonValue.Create(float.NaN),
+        "double" => JsonValue.Create(0.1),
+        "double infinity" => JsonValue.Create(double.PositiveInfinity),
+        "decimal" => JsonValue.Create(12345678901234567890.125m),
+        "DateTime" => JsonValue.Create(Afternoon),
+        "DateTime UTC" => JsonValue.Create(DateTime.SpecifyKind(Afternoon, DateTimeKind.Utc)),
+        "DateTime before 100" => JsonValue.Create(DateTime.MinValue),
+        "DateTimeOffset" => JsonValue.Create(new DateTimeOffset(Afternoon, TimeSpan.FromHours(-5))),
+        "TimeSpan" => JsonValue.Create(new TimeSpan(6, 0, 0)),
+        "TimeSpan of a day" => JsonValue.Create(TimeSpan.FromDays(1)),
+        "TimeSpan below zero" => JsonValue.Create(TimeSpan.FromSeconds(-1)),
+        "Guid" => JsonValue.Create(new Guid("0F8FAD5B-D9CB-469F-A165-70867728950E")),
+        "byte[]" => JsonValue.Create(new byte[] { 1, 2, 255 }),
+        "string" => JsonValue.Create("5"),
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+    };
+
+    // a typed leaf is the value of its .NET type, whatever its text would read as: an int is a Long where the text 5 is an Integer, and a DateTime a Date
+    // where text stays a String. A .NET string is read as text is.
+    [TestMethod]
+    [DataRow("bool", "Boolean True")]
+    [DataRow("byte", "Byte 200")]
+    [DataRow("sbyte", "Integer -5")]
+    [DataRow("short", "Integer -5")]
+    [DataRow("ushort", "Long 65535")]
+    [DataRow("int", "Long 5")]
+    [DataRow("uint", "LongLong 4000000000")]
+    [DataRow("long", "LongLong 5")]
+    [DataRow("ulong", "LongLong 5")]
+    [DataRow("float", "Single 0.1")]
+    [DataRow("double", "Double 0.1")]
+    [DataRow("decimal", "Decimal 12345678901234567890.125")]
+    [DataRow("DateTime", "Date 12/18/2026 2:30:15 PM")]
+    [DataRow("DateTime UTC", "Date 12/18/2026 2:30:15 PM")]
+    [DataRow("DateTimeOffset", "Date 12/18/2026 7:30:15 PM")]
+    [DataRow("TimeSpan", "Date 6:00:00 AM")]
+    [DataRow("Guid", "String 0f8fad5b-d9cb-469f-a165-70867728950e")]
+    [DataRow("string", "String 5")]
+    public void ATypedLeaf_InAVariant_IsTheValueOfItsNetType(string kind, string expected)
+        => CollectionAssert.AreEqual(new[] { expected }, Read(TypedLeaf(kind), body: "Debug.Print TypeName(V) & \" \" & CStr(V)"));
+
+    [TestMethod]
+    public void AByteArrayLeaf_IsAByteArrayFrom0_InAVariantAndForAByteArray()
+    {
+        const string Print = "Debug.Print TypeName(V) & \" \" & LBound(V) & \" \" & UBound(V) & \" \" & V(0) & \" \" & V(2)";
+
+        CollectionAssert.AreEqual(new[] { "Byte() 0 2 1 255" }, Read(TypedLeaf("byte[]"), body: Print));
+        CollectionAssert.AreEqual(new[] { "Byte() 0 2 1 255" }, Read(TypedLeaf("byte[]"), _ => new VBResizableArrayType(VBByteType.TypeInfo), Print));
+    }
+
+    // past what its type holds, a typed leaf is 6, as a value past a type's range is.
+    [TestMethod]
+    [DataRow("ulong past LongLong")]
+    [DataRow("float NaN")]
+    [DataRow("double infinity")]
+    [DataRow("DateTime before 100")]
+    [DataRow("TimeSpan of a day")]
+    [DataRow("TimeSpan below zero")]
+    public void ATypedLeaf_PastWhatTheLanguageHolds_IsAnOverflow(string kind)
+        => AssertError(VBRuntimeErrorId.Overflow, Value(TypedLeaf(kind), _ => VBVariantType.TypeInfo).Error);
+
+    // into a declared type, a typed leaf is let-coerced from its value: the Single 0.1 is a Double of the Single's digits, and a Date is a String as CStr
+    // gives it.
+    [TestMethod]
+    [DataRow("float", "Double", "0.100000001490116")]
+    [DataRow("DateTime", "Date", "12/18/2026 2:30:15 PM")]
+    [DataRow("DateTime", "String", "12/18/2026 2:30:15 PM")]
+    [DataRow("Guid", "String", "0f8fad5b-d9cb-469f-a165-70867728950e")]
+    [DataRow("bool", "Long", "-1")]
+    [DataRow("long", "Integer", "5")]
+    public void ATypedLeaf_ForADeclaredType_IsLetCoercedFromItsValue(string kind, string type, string expected)
+        => CollectionAssert.AreEqual(new[] { $"{type} {expected}" }, Read(TypedLeaf(kind), _ => type switch
+        {
+            "Double" => VBDoubleType.TypeInfo,
+            "Date" => VBDateType.TypeInfo,
+            "Long" => VBLongType.TypeInfo,
+            "Integer" => VBIntegerType.TypeInfo,
+            _ => VBStringType.TypeInfo,
+        }, "Debug.Print TypeName(V) & \" \" & CStr(V)"));
+
+    // typed, a Date is a DateTime and a Byte array a byte[], which read back as the same Date and Byte array; text JSON keeps its forms.
+    [TestMethod]
+    public void TypedJson_OfADateAndAByteArray_IsADateTimeAndAByteArray_ThatReadBack()
+    {
+        var output = new RuntimeOutputBuffer();
+        JsonNode? date = null, bytes = null, text = null;
+        RuntimeSourceHarness.Run(fileSystem: null, [V, C], output, standardLibrary: true, session =>
+        {
+            var typed = new JsonValues(session, session.Symbols.Resolver, typed: true);
+            Assert.IsNull(typed.ToJson(new VBDateValue(Afternoon.ToOADate()), out date));
+            Assert.IsNull(typed.ToJson(Bytes([1, 2, 255]), out bytes));
+            Assert.IsNull(new JsonValues(session, session.Symbols.Resolver).ToJson(Bytes([1, 2, 255]), out text));
+        }, "Debug.Print 1");
+
+        Assert.AreEqual(Afternoon, date!.GetValue<DateTime>());
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 255 }, bytes!.GetValue<byte[]>());
+        Assert.AreEqual("[1,2,255]", text!.ToJsonString());
+        CollectionAssert.AreEqual(new[] { "Date 12/18/2026 2:30:15 PM" }, Read(date, body: "Debug.Print TypeName(V) & \" \" & CStr(V)"));
+        CollectionAssert.AreEqual(new[] { "Byte() 2 255" }, Read(bytes, body: "Debug.Print TypeName(V) & \" \" & UBound(V) & \" \" & V(2)"));
+    }
+
+    private static VBResizableByteArrayValue Bytes(byte[] bytes)
+        => RDCore.Runtime.Semantics.Conversion.VBByteArrayCoercionHelpers.FromBytes(bytes);
 }
