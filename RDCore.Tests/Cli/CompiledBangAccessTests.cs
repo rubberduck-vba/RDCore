@@ -219,24 +219,27 @@ public sealed class CompiledBangAccessTests
         Assert.IsEmpty(failures, string.Join("\n", failures));
     }
 
-    // the case of the benchmark: a Collection's items read by name in a loop, inside an operation and assigned whole to a Variant, compiled with no
-    // statement stepped.
+    // the case of the benchmark: a Collection's items read by name in a loop, inside an operation and assigned whole to a Variant (a number, an array and
+    // a String), compiled with no statement stepped and nothing handed to the interpreter.
     [TestMethod]
     public async Task ADictionaryAccessOfACollection_IsCompiled()
     {
         var compiled = await AssertAlikeAsync(Program([
             "Public Sub Main()",
             .. Filled,
+            "    C.Add Array(1, 2), \"List\"",
             "    Debug.Print Total(C)",
             "End Sub",
             "Private Function Total(ByVal Prices As Collection) As Double",
-            "    Dim I As Long, V As Variant",
+            "    Dim I As Long, V As Variant, W As Variant, S As Variant",
             "    For I = 1 To 3",
             "        V = Prices!pear",
+            "        W = Prices!List",
+            "        S = Prices!Name",
             "        Total = Total + Prices!Apple + Prices![My Key] + V",
             "    Next",
-            "End Function"]), Classes, expected: " 21 ");
-        AssertNoneStepped(compiled, "Total");
+            "End Function"]), "Total", recoveries: 0, classes: Classes, expected: " 21 ");
+        Assert.IsEmpty(compiled.Stepped, string.Join("; ", compiled.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
 
     // the default member of a class of the workspace, given the name as the String it takes, returning a Variant or a Long, compiled with no statement
