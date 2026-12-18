@@ -29,7 +29,7 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // a Set compiled code assigns, as ExecuteSetAssignment assigns: an object variable of the activation - neither Me nor a parameter passed by reference,
-    // whose cell is its caller's - or an object field it reaches, or the function result variable of a function returning an object; or an object field of a
+    // whose cell is its caller's, or an object field it reaches, or the function result variable of a function returning an object; or an object field of a
     // record or an element of an array of objects, in its own cell (SetStep.Place), found once what it is given is evaluated, as the interpreter finds it
     // (SetField, AssignElementOf). What it is given (TryObjectSource) is Set-coerced to the declared type of what it is assigned to, at run time
     // (CompiledActivation.TrySet). A WithEvents variable has its handlers detached and attached again by the Set, which is the interpreter's. An object
