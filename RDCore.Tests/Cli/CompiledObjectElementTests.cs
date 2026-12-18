@@ -40,6 +40,14 @@ public sealed class CompiledObjectElementTests
             "Private Sub Class_Terminate()",
             "    Debug.Print \"-\"; Name;",
             "End Sub")),
+        ("Two", ClassModule("Two",
+            "Option Explicit",
+            "Public N As Long",
+            "Public Property Get Value() As Long",
+            "Attribute Value.VB_UserMemId = 0",
+            "    N = N + 1",
+            "    Value = 2",
+            "End Property")),
         ("Row", ClassModule("Row",
             "Option Explicit",
             "Public Property Get Item(ByVal Index As Long) As Long",
@@ -62,6 +70,42 @@ public sealed class CompiledObjectElementTests
             "End Function")),
     ];
 
+    // a class whose member lets go of the element it is called through (LetGo and Dropped, which each program using it declares).
+    private static readonly (string Name, string Source)[] WithDropping =
+    [
+        .. Classes,
+        ("Dropping", ClassModule("Dropping",
+            "Option Explicit",
+            "Public Name As String",
+            "Private Sub Class_Terminate()",
+            "    Debug.Print \"-\"; Name;",
+            "End Sub",
+            "Private Sub Class_Initialize()",
+            "    Dropped = Dropped + 1",
+            "    Name = Chr$(96 + Dropped)",
+            "End Sub",
+            "Public Sub Drop()",
+            "    Debug.Print \"in\";",
+            "    LetGo",
+            "    Debug.Print \"out\"; Name;",
+            "End Sub")),
+    ];
+
+    // a class whose default member a library function runs, which counts its calls and runs Moved (which each program using it declares).
+    private static readonly (string Name, string Source)[] WithCounter =
+    [
+        .. Classes,
+        ("Counter", ClassModule("Counter",
+            "Option Explicit",
+            "Public N As Long",
+            "Public Property Get Value() As String",
+            "Attribute Value.VB_UserMemId = 0",
+            "    N = N + 1",
+            "    Value = String$(N + 1, \"x\")",
+            "    Moved",
+            "End Property")),
+    ];
+
     private static string Module(params string[] lines) => Program([
         "Option Explicit",
         "Private Type TBox", "    Parts(1 To 3) As Part", "End Type",
@@ -79,8 +123,11 @@ public sealed class CompiledObjectElementTests
 
     // the program run both ways, printing expected; and procedure compiled, the interpreter running none of its statements.
     private static async Task AssertCompiledAsync(string expected, string procedure, params string[] lines)
+        => await AssertCompiledAsync(expected, procedure, Classes, lines);
+
+    private static async Task AssertCompiledAsync(string expected, string procedure, (string Name, string Source)[] classes, string[] lines)
     {
-        var compiled = await AssertAlikeAsync(Module(lines), Classes, expected: expected);
+        var compiled = await AssertAlikeAsync(Module(lines), classes, expected: expected);
         Assert.IsTrue(compiled.TryGetValue(procedure, out var result), $"{procedure} was not called");
         Assert.IsNotNull(result.Body, $"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
         Assert.AreEqual(string.Empty,
@@ -262,4 +309,134 @@ public sealed class CompiledObjectElementTests
             "    Set P = Items(2)",
             "    Debug.Print Items(1).Size; P Is Nothing; Items(3) Is Nothing; SizeOf(Items(4))",
             "End Sub"), Classes, expected: " 3 FalseFalse 0 ");
+
+    // a subscript that calls: the statement is the interpreter's, which makes the call once and finds the element in the array there was before it (the
+    // array it redimensions is a new one: card object-array-subscript-redims-array).
+    [TestMethod]
+    [DataRow("A(Drawn()).Size = Drawn()", " 2  4  1  1 ", DisplayName = "a variable written")]
+    [DataRow("A(2).Size = A(Drawn()).Size + A(Drawn()).Size + 5", " 2  4  1  8 ", DisplayName = "a variable read twice")]
+    [DataRow("A(Drawn()).Grow Drawn()", " 2  4  1  3 ", DisplayName = "a Sub called")]
+    [DataRow("Set A(Drawn()) = Made(Drawn())", " 2  4  1  1 ", DisplayName = "set")]
+    [DataRow("Set A(Renewed()) = Made(3)", " 0  5 -1  40 ", DisplayName = "set, the array redimensioned")]
+    public async Task ASubscriptThatCalls_IsEvaluatedOnce_InTheArrayThereWas(string statement, string expected)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    ReDim A(1 To 4)",
+            "    Set A(1) = Made(1)",
+            "    Set A(2) = Made(2)",
+            "    Assign",
+            "    Debug.Print I; UBound(A); SizeOf(A(1)); SizeOf(A(2))",
+            "End Sub",
+            "Private Sub Assign()",
+            $"    {statement}",
+            "End Sub",
+            "Private Function Drawn() As Long",
+            "    I = I + 1",
+            "    Drawn = I",
+            "End Function",
+            "Private Function Renewed() As Long",
+            "    ReDim A(1 To 5)",
+            "    Set A(2) = Made(40)",
+            "    Renewed = 2",
+            "End Function"), Classes, expected: expected);
+
+    // a function given the default member of an object (MS-VBAL §5.6.2.2), in a statement that names an element: the member is called once, and what the
+    // statement reads and writes is the element the interpreter finds, after the member moved the subscript or redimensioned the array.
+    [TestMethod]
+    [DataRow(0, "R = Len(CStr(X)) + A(1).Size", "R", " 0  1 |12", DisplayName = "read after it")]
+    [DataRow(0, "A(2).Size = Len(CStr(X)) + A(1).Size", "A(2).Size", " 0  1 |12", DisplayName = "written, read after it")]
+    [DataRow(2, "Set A(1) = Nothing: A(1).Grow Len(CStr(X))", "UBound(A)", " 91  1 |3", DisplayName = "an element holding Nothing, the array redimensioned")]
+    [DataRow(0, "R = Len(CStr(X)) + A(9).Size", "R", " 9  1 |", DisplayName = "an element outside its array")]
+    [DataRow(1, "R = A(I).Times(Len(CStr(X)))", "R", " 0  1 |20", DisplayName = "a Function of the element, the subscript moved")]
+    [DataRow(1, "A(I).Size = IIf(Len(CStr(X)) = 2, A(I).Size, 3)", "A(1).Size & \",\" & A(2).Size", " 0  1 |10,10", DisplayName = "a variable read in the value, the subscript moved")]
+    [DataRow(1, "A(I).Grow Len(CStr(X))", "A(1).Size & \",\" & A(2).Size", " 0  1 |12,20", DisplayName = "a Sub of the element, the subscript moved")]
+    [DataRow(1, "Set A(I) = Made(Len(CStr(X)))", "A(1).Size & \",\" & A(2).Size", " 0  1 |10,2", DisplayName = "set, the subscript moved")]
+    public async Task ADefaultMemberAFunctionReads_IsCalledOnce_InTheElementTheInterpreterFinds(int mode, string statement, string read, string expected)
+        => await AssertAlikeAsync(Module(
+            "Private Mode As Long",
+            "Public Sub Main()",
+            "    Dim X As Variant, R As Variant",
+            "    ReDim A(1 To 2)",
+            "    I = 1",
+            "    Set A(1) = Made(10)",
+            "    Set A(2) = Made(20)",
+            "    Set X = New Counter",
+            $"    Mode = {mode}",
+            "    On Error Resume Next",
+            $"    {statement}",
+            $"    Debug.Print Err.Number; X.N; \"|\" & {read}",
+            "End Sub",
+            "Public Sub Moved()",
+            "    If Mode = 1 Then I = 2",
+            "    If Mode = 2 Then ReDim A(1 To 3): Set A(1) = Made(5)",
+            "End Sub"), WithCounter, expected: expected);
+
+    // what a member called through an element does to the element and its array: the object it runs on lives until it returns, as in the interpreter.
+    [TestMethod]
+    [DataRow("Set Ns(1) = Nothing", "in 0 outa-a.", DisplayName = "the element let go of")]
+    [DataRow("Set Ns(1) = New Dropping", "in 0 outa-a.", DisplayName = "the element set to another object")]
+    [DataRow("ReDim Ns(1 To 2)", "in 0 outa-a.", DisplayName = "the array redimensioned")]
+    [DataRow("Erase Ns", "in 0 outa-a.", DisplayName = "the array erased")]
+    public async Task AnElementLetGoOfWhileItsMemberRuns_TerminatesAsTheInterpreterDoes(string letGo, string expected)
+        => await AssertCompiledAsync(expected, "Walk", WithDropping, [
+            "Private Ns() As Dropping",
+            "Public Dropped As Long",
+            "Public Sub Main()",
+            "    ReDim Ns(1 To 2)",
+            "    Walk",
+            "    Debug.Print \".\"",
+            "End Sub",
+            "Private Sub Walk()",
+            "    Set Ns(1) = New Dropping",
+            "    Ns(1).Drop",
+            "End Sub",
+            "Public Sub LetGo()",
+            "    On Error Resume Next",
+            $"    {letGo}",
+            "    Debug.Print Err.Number;",
+            "End Sub"]);
+
+    // a member of an element that holds Nothing: error 91, raised at the statement's line, after what the statements before it printed.
+    [TestMethod]
+    [DataRow("N = Items(2).Size", DisplayName = "a variable read")]
+    [DataRow("Items(2).Size = 1", DisplayName = "a variable written")]
+    [DataRow("Items(2).Grow 1", DisplayName = "a Sub called")]
+    [DataRow("N = Items(2).Times(1)", DisplayName = "a Function called")]
+    public async Task AMemberOfAnElementHoldingNothing_RaisesError91_AtItsLine(string statement)
+        => await AssertCompiledAsync("1 | 91 VBR00091", "Walk",
+            "Public Sub Main()",
+            "    Walk",
+            "End Sub",
+            "Private Sub Walk()",
+            "    Dim Items(1 To 3) As Part, N As Long",
+            "    Set Items(1) = New Part",
+            "    Items(1).Grow 1",
+            "    Debug.Print Items(1).Size;",
+            $"    {statement}",
+            "    Debug.Print \"past\"",
+            "End Sub");
+
+    // a subscript an object's default member gives, in a statement that calls inside an expression: the member is called once, and the call that changes
+    // the subscript's variable is not made again.
+    [TestMethod]
+    [DataRow("Items(V).Size = 1 + Lowered(K)", " 0  1  101  0  1 ", DisplayName = "a variable written")]
+    [DataRow("N = Items(V).Size + Lowered(K)", " 0  1  2  102  1 ", DisplayName = "a variable read")]
+    [DataRow("Items(V).Grow Lowered(K)", " 0  1  102  0  1 ", DisplayName = "a Sub called")]
+    [DataRow("Set Items(V) = Made(Lowered(K))", " 0  1  100  0  1 ", DisplayName = "set")]
+    public async Task ASubscriptADefaultMemberGives_MakesEachCallOnce(string statement, string expected)
+        => await AssertAlikeAsync(Module(
+            "Public Sub Main()",
+            "    Dim Items(1 To 2) As Part, V As Variant, K As Long, N As Long",
+            "    Set Items(1) = Made(1)",
+            "    Set Items(2) = Made(2)",
+            "    Set V = New Two",
+            "    K = 2",
+            "    On Error Resume Next",
+            $"    {statement}",
+            "    Debug.Print Err.Number; K; SizeOf(Items(2)); N; V.N",
+            "End Sub",
+            "Private Function Lowered(N As Long) As Long",
+            "    N = N - 1",
+            "    Lowered = 100",
+            "End Function"), Classes, expected: expected);
 }
