@@ -67,7 +67,8 @@ It runs three sections in MS-VBA, in a hidden Excel, and in RD-VBA: the corpus (
 (`declare`). Each section runs in alternated rounds of its own: MS-VBA first in odd rounds, RD-VBA first in even rounds. RD-VBA warms each case of
 the corpus up as `rdc bench` does; MS-VBA runs it twice untimed first, since it compiles a procedure once, the first time it is called. The command
 keeps the fastest run of each case on each side, over all the rounds, and writes the figures to `msvba.json`. Nothing is written unless every case
-has a figure on both sides. On 32-bit Excel the Declare section is not run, and the file keeps the one it has.
+has a figure on both sides. On 32-bit Excel the Declare section is not run, and the file keeps the one it has. The Declare cases are run with `kernel32` trusted by the platform's
+execution policy ([Declare calls](declare-calls.md#trusted-in-process)); the command does not set it.
 
 | Option | What it does |
 |---|---|

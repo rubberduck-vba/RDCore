@@ -291,81 +291,81 @@
   },
   "excel": {
     "reference": {
-      "commit": "8a7107fe4ae6f40e7bf40498e4f755403018a9a5",
-      "date": "2026-11-20",
-      "excel": "16.0 build 20527 (64-bit)",
+      "commit": "23988b4edefd789ee7a908d78ca26c2a10146c1b",
+      "date": "2026-12-18",
+      "excel": "16.0 build 20625 (64-bit)",
       "os": "Windows 11 x64",
       "cores": 12,
       "method": "alternated rounds on one machine: 3 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 5 runs a case, fastest run; MS-VBA runs the Excel automation cases from a second Excel instance, as RD-VBA runs them out of process, so both cross a process boundary"
     },
     "cases": {
       "Excel.Block1000x10.Read": {
-        "msvba": 4.007,
-        "rdvba": 44.687
+        "msvba": 4.169,
+        "rdvba": 16.302
       },
       "Excel.Block1000x10.Pass": {
-        "msvba": 0.673,
-        "rdvba": 3.073
+        "msvba": 0.674,
+        "rdvba": 3.637
       },
       "Excel.Block1000x10.Write": {
-        "msvba": 56.42,
-        "rdvba": 105.637
+        "msvba": 56.218,
+        "rdvba": 73.212
       },
       "Excel.Block1000x10.Total": {
-        "msvba": 61.22,
-        "rdvba": 167.74
+        "msvba": 61.769,
+        "rdvba": 95.773
       },
       "Excel.CellByCell1000x10.Total": {
-        "msvba": 22638.714,
-        "rdvba": 54373.213
+        "msvba": 24436.357,
+        "rdvba": 52655.92
       },
       "Excel.Block100000x10.Read": {
-        "msvba": 262.968,
-        "rdvba": 1940.987
+        "msvba": 288.546,
+        "rdvba": 769.03
       },
       "Excel.Block100000x10.Pass": {
-        "msvba": 68.058,
-        "rdvba": 44.514
+        "msvba": 67.615,
+        "rdvba": 268.713
       },
       "Excel.Block100000x10.Write": {
-        "msvba": 5490.199,
-        "rdvba": 8014.602
+        "msvba": 6393.526,
+        "rdvba": 7633.607
       },
       "Excel.Block100000x10.Total": {
-        "msvba": 5846.217,
-        "rdvba": 10129.76
+        "msvba": 6778.84,
+        "rdvba": 8902.106
       }
     }
   },
   "declare": {
     "reference": {
-      "commit": "0e6fdbdddbce50786fb278def5959ef8c76e993f",
-      "date": "2026-12-10",
+      "commit": "23988b4edefd789ee7a908d78ca26c2a10146c1b",
+      "date": "2026-12-18",
       "excel": "16.0 build 20625 (64-bit)",
       "os": "Windows 11 x64",
       "cores": 12,
-      "method": "alternated rounds on one machine: 5 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 7 runs a case, fastest run; each case makes one untimed call first, which checks its result"
+      "method": "alternated rounds on one machine: 5 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 7 runs a case, fastest run; each case makes one untimed call first, which checks its result; RD-VBA runs with kernel32 trusted by the execution policy, so it calls the library in its own process"
     },
     "cases": {
       "Declare.NoArguments": {
-        "msvba": 1.148,
-        "rdvba": 193.363
+        "msvba": 1.16,
+        "rdvba": 4.657
       },
       "Declare.ByRefScalar": {
-        "msvba": 1.088,
-        "rdvba": 209.661
+        "msvba": 1.185,
+        "rdvba": 6.985
       },
       "Declare.StringArgument": {
-        "msvba": 1.317,
-        "rdvba": 112.262
+        "msvba": 1.402,
+        "rdvba": 8.992
       },
       "Declare.ByteArray16": {
-        "msvba": 1.101,
-        "rdvba": 197.503
+        "msvba": 1.233,
+        "rdvba": 18.298
       },
       "Declare.ByteArray4096": {
-        "msvba": 0.113,
-        "rdvba": 2274.122
+        "msvba": 0.128,
+        "rdvba": 1.681
       }
     }
   }
