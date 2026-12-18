@@ -733,6 +733,43 @@ public sealed class BenchCommandTests
         }
     }
 
+    // the bench job counts every case of the corpus in its group's total, so the reference data has the corpus's cases, each timed on both sides, and no
+    // other (.github/scripts/bench-figures.ps1 fails the job otherwise).
+    [TestMethod]
+    public async Task TheReferenceData_HasAFigureOnBothSidesForEveryCaseOfTheBuiltInCorpus_AndNoOtherCase()
+    {
+        // the cases as rdc bench finds them (BenchRunner.CasesOf), among the members each module of the corpus declares: its parse alone, no session. The
+        // members are read only when CasesOf asks for them, so a module that has no case by its kind is not parsed.
+        var fileSystem = new MockFileSystem();
+        var corpus = await Load(fileSystem, BenchCommand.ExtractCorpus(fileSystem));
+
+        IEnumerable<RDCore.SDK.Model.Symbols.Abstract.Symbol> MembersOf(ProgramWorkspaceModule module)
+        {
+            var parse = new RDCore.Parsing.ModuleParser().Parse(corpus.DocumentOf(module), module.Source);
+            var uri = RDCore.SDK.Model.Symbols.SymbolUri.Module(corpus.RootUri, module.Name);
+            foreach (var member in new RDCore.Symbols.SyntaxTreeSymbolProvider(corpus.RootUri, uri, module.Type, parse,
+                new RDCore.Symbols.IntrinsicSymbolResolver(), withImplicitDeclarations: false).ProvideSymbols())
+            {
+                yield return member;
+            }
+        }
+
+        var listed = corpus.Modules
+            .SelectMany(module => BenchRunner.CasesOf(module.Type, MembersOf(module)).Select(procedure => $"{module.Name}.{procedure.Name}"))
+            .ToList();
+
+        using var stream = typeof(BenchCommandTests).Assembly.GetManifestResourceStream("BenchReferenceData")!;
+        using var reference = JsonDocument.Parse(stream);
+        var figures = reference.RootElement.GetProperty("cases");
+
+        static bool Timed(JsonElement figure, string side) => figure.TryGetProperty(side, out var time) && time.GetDouble() > 0;
+        var missing = listed.Where(name => !(figures.TryGetProperty(name, out var figure) && Timed(figure, "msvba") && Timed(figure, "rdvba")));
+        var other = figures.EnumerateObject().Select(figure => figure.Name).Except(listed);
+        Assert.IsNotEmpty(listed);
+        Assert.AreEqual(string.Empty, string.Join(", ", missing), "cases of the corpus with no figure on both sides");
+        Assert.AreEqual(string.Empty, string.Join(", ", other), "cases of the reference data the corpus does not have");
+    }
+
     // ---- rdc compilation ----
 
     [TestMethod]

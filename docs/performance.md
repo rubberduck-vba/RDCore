@@ -213,8 +213,10 @@ the external host ([Trusted, in process](benchmarks/declare-calls.md#trusted-in-
   the runtime fills the first time a case needs it stays in that case's net figure, which can be off by a few KB. On every merge, the figures file
   gives the fixed cost once (`runnerMergedFixedCostKB` in `bench.json`).
 - **Totals.** A section's total row is the sum of its cases' RD-VBA times over the sum of their MS-VBA times, so a long case weighs more than a short
-  one. Its Allocated is the sum of the cases' net figures, so the fixed cost is counted in no total, and its GC 0/1/2 is the sum of the cases'
-  collections. In the Excel automation section, a block's total row stands for its read, pass and write rows, so only it is summed.
+  one. Every case of the section counts in it. Its Allocated is the sum of the cases' net figures, so the fixed cost is counted in no total, and its
+  GC 0/1/2 is the sum of the cases' collections. In the Excel automation section, a block's total row stands for its read, pass and write rows, so
+  only it is summed. A merge whose corpus does not have the same cases as the reference run publishes no figures: the page keeps
+  those of the last merge that did, and the badge at its top names that run.
 - **Resolution.** `rdc bench` gives times to a tenth of a millisecond, so a case that takes under a millisecond is good to about ±0.05 ms.
 
 ## Writing code that runs well

@@ -221,9 +221,11 @@ mesurés le 2026-12-12 au commit `eb0d111b62`, par rapport aux chiffres de MS-VB
   net de ce cas, qui peut alors s'écarter de quelques Ko. À chaque fusion, le fichier des chiffres donne le coût fixe une fois
   (`runnerMergedFixedCostKB` dans `bench.json`).
 - **Totaux.** La ligne de total d'une section est la somme des temps de RD-VBA de ses cas sur la somme de leurs temps MS-VBA : un cas long pèse donc
-  plus qu'un cas court. Sa colonne Alloué est la somme des chiffres nets de ses cas, de sorte que le coût fixe n'entre dans aucun total, et sa colonne
-  GC 0/1/2 est la somme des récupérations des cas. Dans la section d'automatisation d'Excel, la ligne de total d'un bloc vaut pour ses lignes de
-  lecture, de parcours et d'écriture : seule elle est additionnée.
+  plus qu'un cas court. Chaque cas de la section y compte. Sa colonne Alloué est la somme des chiffres nets de ses cas, de sorte que le coût fixe
+  n'entre dans aucun total, et sa colonne GC 0/1/2 est la somme des récupérations des cas. Dans la section d'automatisation d'Excel, la ligne de total
+  d'un bloc vaut pour ses lignes de lecture, de parcours et d'écriture : seule elle est additionnée. Une fusion dont le corpus n'a pas les
+  mêmes cas que l'exécution de référence ne publie aucun chiffre : la page garde ceux de la dernière fusion qui en a publié, et le badge en haut de la
+  page nomme cette exécution.
 - **Résolution.** `rdc bench` donne les temps au dixième de milliseconde : un cas qui prend moins d'une milliseconde est juste à environ ±0,05 ms.
 
 ## Écrire du code qui s'exécute bien
