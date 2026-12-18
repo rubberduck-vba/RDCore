@@ -20,7 +20,7 @@ public sealed partial class CompiledActivation
     /// </summary>
     /// <param name="native">The number of the call among the body's.</param>
     /// <returns>
-    /// Whether compiled code makes the call. When not - the session's trusted libraries run in the external host, or the host has no such function - the
+    /// Whether compiled code makes the call. When not (the session's trusted libraries run in the external host, or the host has no such function), the
     /// interpreter runs the instruction, and makes the call as it always does, raising what it raises.
     /// </returns>
     public bool BindNative(int native)
