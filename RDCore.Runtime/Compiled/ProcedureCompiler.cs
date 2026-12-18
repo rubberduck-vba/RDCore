@@ -290,7 +290,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         foreach (var callee in analysis.Callees)
         {
             Append($"{callee.Procedure.SemanticId}|{string.Join(',', callee.Parameters)}|{callee.Result}|{callee.CallsOwnMember}"
-                + $"|{callee.DefaultOf is not null}|{string.Join(',', callee.TextSlots)}");
+                + $"|{callee.DefaultOf is not null}|{string.Join(',', callee.TextSlots)}|{string.Join(',', callee.ObjectSlots)}");
         }
 
         foreach (var library in analysis.Libraries)
@@ -388,8 +388,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     private DirectCall? Link(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol caller, MethodInfo entry, InstructionList list,
         CompiledCallee callee, bool callerNeedsFrame)
     {
-        // a member of an object, Me's own and a default member included, is called through its binding, the object given as Me
-        // (CompiledActivation.CallMember).
+        // a member of an object, Me's own and a default member included, is the object's class's to say: its entry is found as the call is made
+        // (CompiledActivation.EnterMemberDirectly), or it is called through its binding (CompiledActivation.CallMember).
         if (!callee.IsOfAModule || !callee.GivesWhatTheEntryTakes || evaluator.ScalarInvokerOf(callee.Procedure) is not { } invoker)
         {
             return null;

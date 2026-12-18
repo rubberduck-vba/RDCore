@@ -394,18 +394,18 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// Gives the <c>String</c> parameter in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>) the text of its
-    /// argument (MS-VBAL §5.3.1.11): a cell of the activation's own holding it, as the interpreter's callee makes one of a <c>String</c> given by value, or
-    /// of a value given to a parameter passed by reference.
+    /// Gives the <c>String</c> parameter in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>,
+    /// <see cref="EnterMemberDirectly"/>) the text of its argument (MS-VBAL §5.3.1.11): a cell of the activation's own holding it, as the interpreter's
+    /// callee makes one of a <c>String</c> given by value, or of a value given to a parameter passed by reference.
     /// </summary>
     /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.TextSlots"/>).</param>
     /// <param name="text">The text given; <see langword="null"/> for <c>vbNullString</c>.</param>
     public void TakeText(int slot, string? text) => HoldGivenText(slot, new TextCell(new VBRuntimeValue<string>(text!)), alias: false);
 
     /// <summary>
-    /// Gives the <c>String</c> parameter passed by reference in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>)
-    /// the cell of the caller's variable, a <see cref="TextCell"/>, which the parameter is a second name for (MS-VBAL §5.3.1.11): what it is assigned is
-    /// what the variable holds, and the variable has one address, whichever of its names is asked for it first.
+    /// Gives the <c>String</c> parameter passed by reference in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>,
+    /// <see cref="EnterMemberDirectly"/>) the cell of the caller's variable, a <see cref="TextCell"/>, which the parameter is a second name for
+    /// (MS-VBAL §5.3.1.11): what it is assigned is what the variable holds, and the variable has one address, whichever of its names is asked for it first.
     /// </summary>
     /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.TextSlots"/>).</param>
     /// <param name="cell">The cell of the caller's variable.</param>
@@ -967,6 +967,12 @@ public sealed partial class CompiledActivation : ILightActivation
             {
                 return false;
             }
+
+            // a String or an object a call made directly gives the member's activation is given in the slot the call has for it (TakeText, TakeObject):
+            // a parameter's slot is its position among the parameters (FrameLayout), Me's included, which is the same in both members.
+            var slot = text ? called.TextSlots[i] : i < called.ObjectSlots.Count ? called.ObjectSlots[i] : -1;
+            Debug.Assert(slot < 0 || LanguageCore.Binding.FrameLayout.For(member).ParameterSlots[i + 1] == slot,
+                "the member holds the parameter in the slot the call gives it in");
         }
 
         called.Implementation = member;
@@ -1517,7 +1523,7 @@ public sealed partial class CompiledActivation : ILightActivation
         var outcome = callee._endedWith ?? RuntimeExecutionOutcome.ExitProcedure;
         outcome = callee._entered is not { } member ? EndProcedure(callee, outcome)
             : callee._me is { } me && callee._frame is null ? EndMember(callee, me, outcome)
-            : _invoker.PopMemberActivation(callee._frame!, member, outcome);
+            : _invoker.PopMemberActivation(callee._frame!, member, outcome, callee.ArgumentsAsGiven());
         callee.LetGoOfMe();
         if (outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure)
         {
