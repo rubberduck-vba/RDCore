@@ -8,8 +8,8 @@ namespace RDCore.Tests.Parser;
 
 /// <summary>
 /// An annotation line is a comment (<strong>RD-VBAL §3.0.1.1</strong>): its annotations keep their arguments before a <c>'</c> or <c>:</c> comment and a
-/// comma after the last one, and an argument left out before a written one keeps its position. Such a line used to lose its every annotation without a
-/// syntax error, so that <c>'@Authorize "Admins" ' admins only</c> authorized nothing.
+/// comma after the last one, and an argument left out before a written one keeps its position: <c>'@Authorize "Admins" ' admins only</c> authorizes
+/// Admins.
 /// </summary>
 [TestClass]
 public sealed class AnnotationLineTests
@@ -100,7 +100,7 @@ public sealed class AnnotationLineTests
     public void ParenthesesAfterABlank_EncloseTheArguments_OnlyWhenTheyEndThem(string line, string expected)
         => Assert.AreEqual(expected, Annotations(line, Placements[0]));
 
-    // the forms that are no annotation stay a plain comment, now that the rest of an annotation line is one: a guard on the comment's own reading.
+    // a comment that writes no name right after its '@ is not an annotation: a guard on how the grammar tells the two apart.
     [TestMethod]
     [DataRow("' @Authorize \"Admins\"", DisplayName = "a blank before the @")]
     [DataRow("'@ Authorize", DisplayName = "a blank after the @")]
