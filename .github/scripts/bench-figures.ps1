@@ -3,9 +3,9 @@
 # this machine (ratio = rdvba / msvba * merged / reference). Writes a shields.io endpoint file per case (bench-<case>.json), the fastest case, the median
 # and the slowest case of each group (bench-<group>-best.json, bench-<group>-median.json, bench-<group>-worst.json), and bench.json with every figure. The
 # sections measured locally only, Excel automation and Declare calls, are the reference run's own figures, each labeled with the date of its own stamp: no
-# Excel runs here. Every case counts in its group's figures: a case of the merged commit that is in no group, has no figure in the reference data or is
-# not in the reference commit's report, and a case of the reference data the merged commit no longer has, fail the script, which names them. A case that
-# failed, or a report with no case in it, fails the script too.
+# Excel runs here. Every case counts in its group's figures, so the script fails, and names the cases, when a case of the merged commit is in no group, has
+# no figure in the reference data or is not in the reference commit's report, or when a case of the reference data is not in the merged commit's report.
+# A case that failed, or a report with no case in it, fails the script too.
 # Where the merged commit's report gives them, bench.json also has what the case's fastest run on this machine allocated and the collections made
 # while it ran (runnerMergedAllocatedKB, runnerMergedCollections): they do not depend on the machine's speed. They have badges of their own
 # (bench-<case>-allocated.json, bench-<case>-collections.json). Where the report gives them, bench.json has the run's fixed cost once
@@ -224,7 +224,9 @@ $unmatched = @(foreach ($name in ($merged.Keys | Sort-Object)) {
 $unmatched += @($data.cases.PSObject.Properties.Name | Where-Object { -not $merged.ContainsKey($_) } |
     ForEach-Object { "$_ (not in the merged commit's report)" })
 if ($unmatched.Count -gt 0) {
-    throw "the reference data does not match the corpus: $($unmatched -join ', ')"
+    throw ("the reference data does not match the corpus: $($unmatched -join ', '). A case in no group needs its module in `$groups of bench-figures.ps1. " +
+        "For any other case, run 'rdc bench-msvba --only corpus' at a commit that has the corpus's cases, and commit the msvba.json it writes " +
+        "(docs/benchmarks/index.md, Measuring MS-VBA).")
 }
 
 $cases = @()

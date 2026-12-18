@@ -86,8 +86,9 @@ côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichi
 Chaque section du fichier a son propre en-tête : le commit de `rdc`, la date, l'Excel, la machine, et une ligne `method` qui dit comment ses rondes ont
 été exécutées. L'en-tête du corpus est la `reference` du fichier, et ses chiffres sont `cases`; `excel` et `declare` ont chacune leurs propres
 `reference` et `cases`. Les chiffres de MS-VBA du site viennent de `RDCore.CLI/Bench/Reference/msvba.json`. Sa section du corpus a les cas du corpus
-intégré, chacun avec un chiffre des deux côtés, et aucune fusion ne publie de chiffres tant que ce n'est pas le cas : un cas ajouté ou renommé
-demande d'exécuter de nouveau la section du corpus (`--only corpus`) à un commit qui l'a, et les chiffres d'un cas retiré sont retirés.
+intégré, chacun avec un chiffre des deux côtés, et aucune fusion ne publie de chiffres tant que ce n'est pas le cas : un cas ajouté,
+renommé ou retiré demande d'exécuter de nouveau la section du corpus (`--only corpus`) à un commit qui a les cas du corpus, ce qui remplace les chiffres
+de la section.
 
 ## Voir aussi
 

@@ -81,8 +81,8 @@ has a figure on both sides. On 32-bit Excel the Declare section is not run, and 
 Each section of the file has its own stamp: the commit of `rdc`, the date, the Excel, the machine, and a `method` line that says how its rounds were
 run. The corpus's stamp is the file's `reference`, and its figures are `cases`; `excel` and `declare` each hold a `reference` and `cases` of their own.
 The site's MS-VBA figures come from `RDCore.CLI/Bench/Reference/msvba.json`. Its corpus section has the cases of the built-in corpus, each with a figure
-on both sides, and no merge publishes figures until it does: a case added or renamed needs the corpus section run again (`--only corpus`) at a commit
-that has it, and a case removed has its figures removed.
+on both sides, and no merge publishes figures until it does: a case added, renamed or removed needs the corpus section run again (`--only corpus`) at a
+commit that has the corpus's cases, which replaces the section's figures.
 
 ## See also
 
