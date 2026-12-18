@@ -15,9 +15,10 @@ namespace RDCore.Runtime.Compiled;
 public static class StringOperations
 {
     /// <summary>
-    /// The text held in <paramref name="cell"/>: <see langword="null"/> for <c>vbNullString</c>, which reads as the zero-length string.
+    /// The text held in <paramref name="cell"/>, a cell held as an <see cref="object"/> (the cell of an array's element): <see langword="null"/> for
+    /// <c>vbNullString</c>, which reads as the zero-length string.
     /// </summary>
-    /// <param name="cell">The cell of the String variable.</param>
+    /// <param name="cell">The cell of the String variable; anything but a <see cref="ValueBindingHandle"/> holds no text compiled code reads.</param>
     /// <param name="text">The text read.</param>
     /// <returns>Whether the cell holds a text compiled code reads.</returns>
     public static bool TryRead(object? cell, out string? text)
