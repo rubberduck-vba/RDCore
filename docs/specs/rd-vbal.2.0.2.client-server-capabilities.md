@@ -943,7 +943,7 @@ is what a client says changed, as **LSP 3.17** has it (§DidChangeWatchedFiles N
 |`rdcore/host/project/reload`|Language server to environment host|Asks the host to compose its runtime session again from the project file as it is now ([`ProjectReload`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.ProjectReload.html)). A class module's symbol is the project's, so a class the project gained is a type only once the session is composed again. A program that is running or waits keeps the session it runs in.|
 |`rdcore/host/project/analyze`, `rdcore/host/project/release`|Language server to environment host|Composes the analysis session of every other project of the workspace once the workspace is defined, again when its project file changes, and lets go of it when its folder is removed ([`ProjectAnalysis`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.ProjectAnalysis.html)). The runtime session is not changed.|
 |`workspace/diagnostic/refresh`, and the other refreshes|Server to client|Asks a client to pull again what it shows of every document, once the workspace is defined again ([Refreshing what the client shows](#refreshing-what-the-client-shows)).|
-|`window/showMessage`|Server to client|Says why the workspace is as it was (the project file could not be read), or that a running program keeps its modules.|
+|`window/showMessage`|Server to client|Says why the workspace is as it was (the project file could not be read), that the project file is in a newer format than the platform's, that libraries the project references could not be loaded, or that a running program keeps its modules.|
 
 On the notification, the language server (`WorkspaceReloadService`):
 

@@ -1,5 +1,9 @@
 ﻿using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using OmniSharp.Extensions.LanguageServer.Protocol.Window;
+using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Libraries;
@@ -46,6 +50,15 @@ internal interface IReferencedLibraryService
     string? ProjectName => null;
 
     /// <summary>
+    /// Gives the service the server whose client is told of the libraries the project references that could not be loaded, once for each change of the
+    /// references (<c>window/showMessage</c>). Until then the problems are said in the log only.
+    /// </summary>
+    /// <param name="server">The server.</param>
+    void Attach(ILanguageServerFacade server)
+    {
+    }
+
+    /// <summary>
     /// The symbols of a library whether or not the project references it, and of the libraries it depends on, addressed under a workspace: what tooling knows of
     /// the class of an object created by name, and never names of the project (<see cref="LibrarySymbolProvider.ReadDescribed"/>).
     /// </summary>
@@ -58,8 +71,8 @@ internal interface IReferencedLibraryService
 /// <inheritdoc cref="IReferencedLibraryService"/>
 /// <remarks>
 /// The libraries are read when they are first asked for, and again when the references of the project are not the ones they were read for: the files that
-/// describe them are the platform's, and do not change while it runs. A library that cannot be loaded is said once, in the log, each time the references
-/// change - the names that use its types are what tell the user, and say that a reference may be missing.
+/// describe them are the platform's, and do not change while it runs. A library that cannot be loaded is said once, in the log and to the client, each time
+/// the references change.
 /// </remarks>
 internal sealed class ReferencedLibraryService(
     IProjectFileService project,
@@ -68,6 +81,7 @@ internal sealed class ReferencedLibraryService(
     ILogger<ReferencedLibraryService> logger) : IReferencedLibraryService
 {
     private readonly object _loading = new();
+    private ILanguageServerFacade? _server;
     private (string Key, ReferencedLibraries Libraries)? _loaded;
     private (Uri Root, IReadOnlyList<Symbol> Symbols)? _symbols;
     private readonly Dictionary<(string Root, string Library), IReadOnlyList<Symbol>> _described = [];
@@ -94,6 +108,7 @@ internal sealed class ReferencedLibraryService(
                             problem.Name, problem.Kind, problem.Related.IsEmpty ? string.Empty : ": " + string.Join(problem.Kind == LibraryProblemKind.Cyclic ? " → " : ", ", problem.Related));
                     }
 
+                    TellProblems(info, libraries);
                     _loaded = loaded = (key, libraries);
                     _symbols = null;
                 }
@@ -101,6 +116,26 @@ internal sealed class ReferencedLibraryService(
                 return loaded.Libraries;
             }
         }
+    }
+
+    public void Attach(ILanguageServerFacade server) => _server = server;
+
+    // the user hears of the libraries that did not load as the log does, once for each change of the references: all of them in one message.
+    private void TellProblems(RDCoreProject info, ReferencedLibraries libraries)
+    {
+        var problems = libraries.Problems.Select(problem => $"{problem.Name} ({problem.Kind})").ToArray();
+        if (_server is null || problems.Length == 0)
+        {
+            return;
+        }
+
+        var folder = project.Project?.Uri;
+        var file = folder is { Length: > 0 } ? Path.Combine(folder, ProjectFile.FileName) : ProjectFile.FileName;
+        _server.Window.ShowMessage(new ShowMessageParams
+        {
+            Type = MessageType.Warning,
+            Message = string.Format(WorkspaceMessages.ProjectReferencesNotLoaded, info.Name, string.Join(", ", problems), file),
+        });
     }
 
     public IReadOnlyList<Symbol> SymbolsUnder(Uri workspaceRoot)
