@@ -283,10 +283,12 @@ public sealed class CompiledMemberHoldTests
     }
 
     // a .NET exception that goes by a running member - a defect of the platform - leaves the object held by what held it before the call: once that lets go
-    // of it, it is destroyed.
+    // of it, it is destroyed. Compiled code's own (CompiledActivation.AbandonDirectCall): where values are held boxed nothing is compiled, and the interpreter
+    // unwinds nothing a defect goes by, which the wipe that ends the program clears (SessionWipe).
     [TestMethod]
     public async Task AnExceptionThatGoesByAMember_LeavesItsObjectHeldAsItWas()
     {
+        CompiledExecutionTests.RequirePayloads();
         var probe = new ProbeLibrary();
         await ModuleWorkspace.InspectAsync(Callers, Calling, async (provider, first, runAgain) =>
         {
