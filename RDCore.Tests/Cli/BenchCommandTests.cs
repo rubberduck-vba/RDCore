@@ -738,9 +738,25 @@ public sealed class BenchCommandTests
     [TestMethod]
     public async Task TheReferenceData_HasAFigureOnBothSidesForEveryCaseOfTheBuiltInCorpus_AndNoOtherCase()
     {
-        var (command, output, _) = Command(new MockFileSystem());
-        Assert.AreEqual(0, await command.ExecuteAsync(["--list"], CancellationToken.None), output.ToString());
-        var listed = BenchFigures.CaseList(output.ToString());
+        // the cases as rdc bench finds them (BenchRunner.CasesOf), among the members each module of the corpus declares: its parse alone, no session. The
+        // members are read only when CasesOf asks for them, so a module that has no case by its kind is not parsed.
+        var fileSystem = new MockFileSystem();
+        var corpus = await Load(fileSystem, BenchCommand.ExtractCorpus(fileSystem));
+
+        IEnumerable<RDCore.SDK.Model.Symbols.Abstract.Symbol> MembersOf(ProgramWorkspaceModule module)
+        {
+            var parse = new RDCore.Parsing.ModuleParser().Parse(corpus.DocumentOf(module), module.Source);
+            var uri = RDCore.SDK.Model.Symbols.SymbolUri.Module(corpus.RootUri, module.Name);
+            foreach (var member in new RDCore.Symbols.SyntaxTreeSymbolProvider(corpus.RootUri, uri, module.Type, parse,
+                new RDCore.Symbols.IntrinsicSymbolResolver(), withImplicitDeclarations: false).ProvideSymbols())
+            {
+                yield return member;
+            }
+        }
+
+        var listed = corpus.Modules
+            .SelectMany(module => BenchRunner.CasesOf(module.Type, MembersOf(module)).Select(procedure => $"{module.Name}.{procedure.Name}"))
+            .ToList();
 
         using var stream = typeof(BenchCommandTests).Assembly.GetManifestResourceStream("BenchReferenceData")!;
         using var reference = JsonDocument.Parse(stream);
