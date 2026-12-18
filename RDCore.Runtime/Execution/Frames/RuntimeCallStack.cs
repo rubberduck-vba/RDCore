@@ -233,19 +233,22 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     }
 
     /// <summary>
-    /// Takes <paramref name="activation"/> off the stack when it is the activation without a frame on top of it, as a CLR exception goes by it: it is the spare
-    /// of no place, since what it holds is what the exception left.
+    /// Takes every activation above the first <paramref name="depth"/> off the stack, as a CLR exception goes by the call that put the first of them there
+    /// (<see cref="RuntimeProcedureInvoker"/>). One without a frame is given none, and is the spare of no place, since what it holds is what the exception
+    /// left; the storage of one that has a frame is freed, as when it returns.
     /// </summary>
-    /// <returns>Whether it was on top.</returns>
-    internal bool TryPopLight(ILightActivation activation)
+    /// <param name="depth">How many activations the stack is left with (<see cref="Depth"/>).</param>
+    internal void AbandonTo(int depth)
     {
-        if (_lightCount == 0 || !ReferenceEquals(_lights[_lightCount - 1].Activation, activation))
+        while (_lightCount > 0 && Depth > depth)
         {
-            return false;
+            _lights[--_lightCount].Activation.LetGo();
+            _lights[_lightCount].Activation = null!;
         }
 
-        _lights[--_lightCount].Activation = null!;
-        return true;
+        while (Depth > depth && TryPop(out _))
+        {
+        }
     }
 
     /// <summary>

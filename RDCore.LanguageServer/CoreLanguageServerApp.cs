@@ -265,6 +265,8 @@ internal sealed class CoreLanguageServerApp(
             editStatusPublication.Attach();
             // what the client shows of each document is refreshed once the workspace changed under it, as the client says it is asked to.
             refresh.Attach(server);
+            // the libraries a project references that could not be loaded are told to the user, once for each change of the references.
+            ExternalServices.GetService<IReferencedLibraryService>()?.Attach(server);
             // what the client sends once it is answered - a program it runs, a document it opens - is given the host once the workspace's modules are.
             _workspaceExpected = symbolSync.ExpectWorkspace();
             await LoadWorkspaceAsync(server, request, cancellationToken);
@@ -325,12 +327,17 @@ internal sealed class CoreLanguageServerApp(
     }
 
     // a project file in a format that is not this platform's is said to the client as it is to the log: window/logMessage, which LSP allows before initialize
-    // is answered.
+    // is answered. A newer format, or a version that is none, is also shown to the user (window/showMessage): what this platform does not know of the file
+    // may be lost or misread. An older format is not: it is harmless, and a message at every start would be noise.
     internal static void TellFormatOf(ILanguageServerFacade server, IWorkspaceService workspace)
     {
         if (workspace.FormatNote is { } note)
         {
             server.Window.Log(note);
+            if (note.Type == MessageType.Warning)
+            {
+                server.Window.ShowMessage(new ShowMessageParams { Type = note.Type, Message = note.Message });
+            }
         }
     }
 

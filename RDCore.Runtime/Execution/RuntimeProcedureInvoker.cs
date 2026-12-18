@@ -131,9 +131,33 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         return SymbolAddressTable.BoxedValue(parameter.ResolvedType.DefaultValue.AsAssumed());
     };
 
+    // every call but the ones compiled code makes of a compiled procedure (CompiledActivation.EnterDirectly, EnterMemberDirectly) is made here: the
+    // program's entry, a call the interpreter or a library makes, an event's handler, an object's Initialize and Terminate. A CLR exception (a defect of the
+    // platform, which no handler of the program catches) leaves the stack as deep as this call found it: whatever catches it, between this call and the
+    // program's start, goes on with the activations that were there. The calls compiled code makes directly have no such guard of their own: only the code
+    // of compiled procedures is between them and this one, and it catches nothing.
+    private RuntimeSemanticsEvaluationResult Activate(VBTypeMemberSymbol procedure, IRuntimeValue[]? arguments, ReadOnlySpan<ScalarPayload> payloads, bool sweep)
+    {
+        var depth = Session.CallStack.Depth;
+        var ended = false;
+        try
+        {
+            var result = RunActivation(procedure, arguments, payloads, sweep);
+            ended = true;
+            return result;
+        }
+        finally
+        {
+            if (!ended && Session.CallStack is RuntimeCallStack stack)
+            {
+                stack.AbandonTo(depth);
+            }
+        }
+    }
+
     // an activation that runs the body (Invoke), or that evaluates every instruction of it once (Sweep). Its arguments are runtime values, or - when
     // there are none of those - payloads, for a procedure whose parameters are all scalars passed by value (InvokeScalars).
-    private RuntimeSemanticsEvaluationResult Activate(VBTypeMemberSymbol procedure, IRuntimeValue[]? arguments, ReadOnlySpan<ScalarPayload> payloads, bool sweep)
+    private RuntimeSemanticsEvaluationResult RunActivation(VBTypeMemberSymbol procedure, IRuntimeValue[]? arguments, ReadOnlySpan<ScalarPayload> payloads, bool sweep)
     {
         if (!_activations.TryGetValue(procedure, out var activation))
         {

@@ -32,11 +32,9 @@ The module declares the functions it calls, and the counter its times are read f
 
 ## Cases
 
-With a library the execution policy does not trust, RD-VBA makes each native call in a separate process, the
-[external host](../specs/rd-vbal.2.3.4.external-host.md), and passes the call and its result to it over a named pipe. MS-VBA calls the DLL in its own
-process. Every call to the external host makes a round trip between the two processes. In the cases with scalar arguments and in ByteArray16, that
-round trip is most of the call, and the ratio measures the crossing more than the native function. In ByteArray4096, the arrays' bytes also go to the
-external host and back. The badges give the external host's figures; the figures with a trusted library are under [Trusted, in process](#trusted-in-process).
+The reference run trusts `kernel32`, so RD-VBA calls it in its own process, as MS-VBA does ([Trusted, in process](#trusted-in-process)). The badges give
+those figures. With a library the execution policy does not trust, RD-VBA calls it in a separate process instead: its figures are under
+[In the external host](#in-the-external-host).
 
 | Case | Call | Calls a run | RD-VBA ÷ MS-VBA |
 |---|---|---|---|
@@ -75,27 +73,44 @@ array whole, whatever the length argument says, so each case has arrays of exact
 ## Trusted, in process
 
 A library the execution policy trusts is called in RD-VBA's own process, without the external host, when the program's code and its `Declare`s allow
-it ([**RD-VBAL §2.3.4** Trusted libraries](../specs/rd-vbal.2.3.4.external-host.md#trusted-libraries)). The module of these cases allows it. To run
-them so, trust `kernel32` in the platform's `platform-settings.json`:
+it ([**RD-VBAL §2.3.4** Trusted libraries](../specs/rd-vbal.2.3.4.external-host.md#trusted-libraries)). The module of these cases allows it. The
+reference run trusts `kernel32` in the platform's `platform-settings.json`, and so does anyone who runs the cases to compare:
 
 ```json
 { "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "kernel32" ] } } } } }
 ```
 
-These figures have no badge. They were measured on 2026-12-12 at commit `eb0d111b62`, on 64-bit Windows, against the MS-VBA figures of the reference
-run of 2026-12-10 (64-bit Excel). Each is the fastest run of ten rounds that ran the external host and the trusted library in turn; the trusted
-library was faster in every round of every case.
+The badges give these figures, measured on 2026-12-18 at commit `23988b4ed`, on 64-bit Windows, in the reference run of the Declare cases (64-bit Excel).
 
-| Case | MS-VBA, µs a call | External host ÷ MS-VBA | Trusted, µs a call | Trusted ÷ MS-VBA |
-|---|---|---|---|---|
-| `Declare.NoArguments` | 1.148 | 63x | 4.70 | 4.1x |
-| `Declare.ByRefScalar` | 1.088 | 90x | 7.01 | 6.4x |
-| `Declare.StringArgument` | 1.317 | 46x | 8.32 | 6.3x |
-| `Declare.ByteArray16` | 1.101 | 66x | 16.3 | 14.8x |
-| `Declare.ByteArray4096` | 1.130 | 74x | 18.5 | 16.4x |
+| Case | MS-VBA, µs a call | Trusted, µs a call | Trusted ÷ MS-VBA |
+|---|---|---|---|
+| `Declare.NoArguments` | 1.16 | 4.66 | 4.0x |
+| `Declare.ByRefScalar` | 1.19 | 6.99 | 5.9x |
+| `Declare.StringArgument` | 1.40 | 8.99 | 6.4x |
+| `Declare.ByteArray16` | 1.23 | 18.3 | 14.8x |
+| `Declare.ByteArray4096` | 1.28 | 16.8 | 13.1x |
 
-In process, the round trip is gone, and what is left is the work around the native call. The two array cases keep about 9 to 12 µs a call more than
-the scalar ones, whatever the array's size: what passing an array costs.
+In process, the round trip is gone, and what is left is the work around the native call. The two array cases take 17 to 18 µs a call, which is 8 to 14 µs
+more than the scalar cases (4.7 to 9.0 µs), whatever the array's size: what passing an array costs.
+
+## In the external host
+
+With a library the execution policy does not trust, RD-VBA makes each native call in a separate process, the
+[external host](../specs/rd-vbal.2.3.4.external-host.md), and passes the call and its result to it over a named pipe. MS-VBA calls the DLL in its own
+process. Every call to the external host makes a round trip between the two processes, which costs about 52 µs by itself on the reference machine's 12
+cores. In the cases with scalar arguments and in ByteArray16, that round trip is most of the call, and the ratio measures the crossing more than the
+native function. In ByteArray4096, the arrays' bytes also go to the external host and back.
+
+These figures have no badge. They were measured on 2026-12-18 at commit `23988b4ed`, on 64-bit Windows, in a run of the Declare cases of their own, so
+the MS-VBA column is that run's.
+
+| Case | MS-VBA, µs a call | External host, µs a call | External host ÷ MS-VBA |
+|---|---|---|---|
+| `Declare.NoArguments` | 1.25 | 66.3 | 53x |
+| `Declare.ByRefScalar` | 1.23 | 107 | 88x |
+| `Declare.StringArgument` | 1.41 | 60.2 | 43x |
+| `Declare.ByteArray16` | 1.18 | 78.9 | 67x |
+| `Declare.ByteArray4096` | 1.22 | 84.2 | 69x |
 
 ## See also
 

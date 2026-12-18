@@ -157,8 +157,9 @@ while a block is read in four calls and written in four.
 These cases call native functions of `kernel32` through `Declare` statements, one case for each way an argument crosses to native code, and time a
 loop of calls. They are not part of the corpus, which the build machine runs on every merge, so, like the Excel automation cases, they are measured
 in the reference run only, on 64-bit Excel: their badges give the date of that run instead of a live figure.
-They have no Allocated or GC 0/1/2 figures. The badges give the times of a library the execution policy does not trust, which RD-VBA calls in
-the [external host](specs/rd-vbal.2.3.4.external-host.md); the trusted figures follow. Their source is on the [Declare calls](benchmarks/declare-calls.md) page.
+They have no Allocated or GC 0/1/2 figures. The reference run trusts `kernel32`, so the badges give the times of a library RD-VBA calls in its own
+process; the figures of a library the execution policy does not trust, which RD-VBA calls in the [external host](specs/rd-vbal.2.3.4.external-host.md),
+follow. Their source is on the [Declare calls](benchmarks/declare-calls.md) page.
 
 | Case | What it measures | RD-VBA ÷ MS-VBA |
 |---|---|---|
@@ -169,20 +170,23 @@ the [external host](specs/rd-vbal.2.3.4.external-host.md); the trusted figures f
 | Two arrays of 4,096 bytes, 100 calls | `RtlMoveMemory A(0), B(0), 4096` | ![Declare.ByteArray4096](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Declare.ByteArray4096.json) |
 | **Total - Declare calls** | The section's cases together: the sum of RD-VBA's times over the sum of MS-VBA's | ![Total - Declare calls](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-declare-total.json) |
 
-### Trusted, in process
+### In the external host
 
-With `kernel32` in the platform settings' `Environment.ExecutionPolicy.LibraryImports.TrustedLibraries`, RD-VBA calls it in its own process, without
-the external host ([Trusted, in process](benchmarks/declare-calls.md#trusted-in-process),
-[**RD-VBAL §2.3.4** Trusted libraries](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries)). These figures have no badge: they were measured on
-2026-12-12 at commit `eb0d111b62`, against the MS-VBA figures of the reference run of 2026-12-10.
+A library the execution policy does not trust is called in the external host, a process of its own, and each call is a round trip over a pipe, which
+costs about 52 µs by itself, against about 1.2 µs for a call in MS-VBA: an untrusted call costs 40 to 45 times MS-VBA's at best
+([In the external host](benchmarks/declare-calls.md#in-the-external-host)). These figures have no badge: they were measured on 2026-12-18 at commit
+`23988b4ed`, in a run of the Declare cases of their own, with that run's MS-VBA figures. The badges above give the same cases with `kernel32` trusted
+in the platform settings' `Environment.ExecutionPolicy.LibraryImports.TrustedLibraries`, called in RD-VBA's own process
+([Trusted, in process](benchmarks/declare-calls.md#trusted-in-process),
+[**RD-VBAL §2.3.4** Trusted libraries](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries)).
 
-| Case | Trusted, µs a call | Trusted ÷ MS-VBA |
+| Case | External host, µs a call | External host ÷ MS-VBA |
 |---|---|---|
-| No argument, 1,000 calls | 4.70 | 4.1x |
-| A scalar by reference, 1,000 calls | 7.01 | 6.4x |
-| A `String` by value, 1,000 calls | 8.32 | 6.3x |
-| Two arrays of 16 bytes, 1,000 calls | 16.3 | 14.8x |
-| Two arrays of 4,096 bytes, 100 calls | 18.5 | 16.4x |
+| No argument, 1,000 calls | 66.3 | 53x |
+| A scalar by reference, 1,000 calls | 107 | 88x |
+| A `String` by value, 1,000 calls | 60.2 | 43x |
+| Two arrays of 16 bytes, 1,000 calls | 78.9 | 67x |
+| Two arrays of 4,096 bytes, 100 calls | 84.2 | 69x |
 
 ## How the figures are measured
 

@@ -72,7 +72,9 @@ La commande exécute trois sections dans MS-VBA, dans un Excel masqué, et dans 
 impaires, RD-VBA en premier dans les rondes paires. RD-VBA réchauffe chaque cas du corpus comme le fait `rdc bench`; MS-VBA l'exécute d'abord deux
 fois sans chronomètre, puisqu'il compile une procédure une seule fois, au premier appel. La commande garde l'exécution la plus rapide de chaque cas de
 chaque côté, sur l'ensemble des rondes, et écrit les chiffres dans `msvba.json`. Rien n'est écrit à moins que chaque cas ait un chiffre des deux
-côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichier conserve celle qu'il a.
+côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichier conserve celle qu'il a. Les cas Declare s'exécutent avec `kernel32` de
+confiance dans la politique d'exécution de la plateforme ([Appels Declare](declare-calls.fr.md#de-confiance-dans-le-processus)); la commande ne
+l'établit pas.
 
 | Option | Ce qu'elle fait |
 |---|---|

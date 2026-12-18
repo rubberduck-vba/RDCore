@@ -160,6 +160,15 @@ namespace RDCore.LanguageServer.Workspace {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The project '{0}' references libraries that could not be loaded: {1}. Their types are unknown to its code. Check the "References" of {2}..
+        /// </summary>
+        internal static string ProjectReferencesNotLoaded {
+            get {
+                return ResourceManager.GetString("ProjectReferencesNotLoaded", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The program waits for a dialog to be answered: its diagnostics are given once the dialog is closed..
         /// </summary>
         internal static string PullDeclinedWhileADialogIsOpen {

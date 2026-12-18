@@ -216,6 +216,36 @@ public sealed class CompiledDirectCallTests
         }
     }
 
+    // a scalar a function returns, assigned whole by the statement that calls it, is let-coerced to what it is assigned to (MS-VBAL §5.4.3.8): a Variant and a
+    // String of the procedure, which compiled code writes, and a field of a record, which the interpreter's assignment does.
+    [TestMethod]
+    [DataRow("v = Half(5): Go = TypeName(v) & v", "Double2.5", DisplayName = "a Variant assigned what a call returns")]
+    [DataRow("s = Half(5): Go = TypeName(s) & s", "String2.5", DisplayName = "a String assigned what a call returns")]
+    [DataRow("Dim p As Pair: p.A = Half(5): Go = \"A\" & p.A", "A2.5", DisplayName = "a field of a record assigned what a call returns")]
+    public async Task AScalarACallReturns_IsWhatItsStatementAssigns(string statement, string expected)
+    {
+        var (observed, direct, _) = await AssertAlikeAsync(Program(
+            "Private Type Pair",
+            "    A As Double",
+            "End Type",
+            "Public Sub Main()",
+            "    Debug.Print Go()",
+            "End Sub",
+            "Private Function Go() As String",
+            "    Dim v As Variant, s As String",
+            statement,
+            "End Function",
+            "Private Function Half(ByVal n As Long) As Double",
+            "    Half = n / 2",
+            "End Function"), "Go");
+
+        StringAssert.Contains(observed, $"| {expected} |");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(1L, direct, "Go calls Half through its typed entry");
+        }
+    }
+
     // a procedure that calls itself calls its own typed entry.
     [TestMethod]
     public async Task AProcedureThatCallsItself_CallsItsOwnTypedEntry()
