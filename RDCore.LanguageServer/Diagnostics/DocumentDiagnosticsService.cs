@@ -19,6 +19,7 @@ using RDCore.SDK.Server;
 using RDCore.SDK.Server.Progress;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 
 namespace RDCore.LanguageServer.Diagnostics;
@@ -124,10 +125,14 @@ internal sealed class DocumentDiagnosticsService(
     ModuleLiveBranches? liveBranches = null,
     IWorkspaceProjects? projects = null,
     IDiagnosticsPublisher? publisher = null,
-    Workspace.Services.IProjectFileService? projectFile = null) : IDocumentDiagnosticsService
+    Workspace.Services.IProjectFileService? projectFile = null,
+    PlatformAnnotations? annotations = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
+
+    // the annotations the platform declares, which '@Ignore is read against: none until an extension declares them, and then none suppresses anything.
+    private AnnotationCatalogue Catalogue => annotations?.Catalogue ?? new AnnotationCatalogue([]);
 
     public bool IsServed => DiagnosticsProviders().Length > 0 || ProjectModulesProviders().Length > 0;
 
@@ -160,7 +165,7 @@ internal sealed class DocumentDiagnosticsService(
         });
         var reports = await ProvidersAsync(providers, documentUri, [payloadJson], token, progress);
 
-        return (IgnoreAnnotations.Apply(documentUri, parseResult, Aggregate(reports), phase, Disabled), providers.Length);
+        return (IgnoreAnnotations.Apply(documentUri, parseResult, Aggregate(reports), phase, Disabled, Catalogue), providers.Length);
     }
 
     // how much of an analysis is done once the module is parsed, and once the semantic model is there: the providers take the rest of it, each their share.
@@ -262,7 +267,7 @@ internal sealed class DocumentDiagnosticsService(
                 .. tellsEdits ? EditsNotApplied(document, cached) : [], .. RefusalsOf(RefusedOf(document, token), document, phase),
                 .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase),
             ];
-            own = cached is not null ? IgnoreAnnotations.Apply(documentUri, cached, own, phase, Disabled) : own;
+            own = cached is not null ? IgnoreAnnotations.Apply(documentUri, cached, own, phase, Disabled, Catalogue) : own;
             return DocumentDiagnosticsResult.Fresh(version, own.Count == 0 ? [] : InTheTextOf(document, own), generation);
         }
 
@@ -292,7 +297,7 @@ internal sealed class DocumentDiagnosticsService(
         // what the annotations suppress is dropped once every provider has answered: the analyzers ran, and their findings are not published.
         var found = IgnoreAnnotations.Apply(documentUri, parseResult,
             [.. Aggregate([.. reports, ofProject]), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
-                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase)], phase, Disabled);
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase)], phase, Disabled, Catalogue);
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
     }
 

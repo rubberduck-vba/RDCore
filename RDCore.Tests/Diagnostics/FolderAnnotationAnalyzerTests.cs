@@ -79,6 +79,35 @@ public sealed class FolderAnnotationAnalyzerTests
     public void AFolderThatIsTheFilesFolder_IsNotReported(string[] folders, string written)
         => Assert.IsEmpty(Run(Module($"'@Folder(\"{written}\")"), FileIn(folders)));
 
+    // a name and a string are one argument (the SDK's binding): '@Folder Other is '@Folder("Other"), and an extra argument is a comment.
+    [TestMethod]
+    [DataRow("'@Folder Other", "'@Folder \"Parent.Child\"", DisplayName = "a name, no parentheses")]
+    [DataRow("'@Folder(Other)", "'@Folder(\"Parent.Child\")", DisplayName = "a name, in parentheses")]
+    [DataRow("'@Folder \"Other\"", "'@Folder \"Parent.Child\"", DisplayName = "a string, no parentheses")]
+    [DataRow("'@Folder(\"Other\", \"Ignored\")", "'@Folder(\"Parent.Child\", \"Ignored\")", DisplayName = "an extra argument")]
+    public void TheFolderIsReadTheSameWhetherItIsWrittenAsANameOrAString_AndAnExtraArgumentIsIgnored(string annotation, string fixedTo)
+    {
+        var source = Module(annotation);
+        var finding = Assert.ContainsSingle(Run(source, FileIn("Parent", "Child")));
+        Assert.AreEqual(AnalyzerMessages.Format(RDCoreDiagnosticsResources.FolderAnnotationNotTheFilesFolder_Message, "Parent.Child"), finding.Message);
+
+        var title = AnalyzerMessages.Format(RDCoreDiagnosticsResources.FolderAnnotationNotTheFilesFolder_Fix, "Parent.Child");
+        Assert.AreEqual(Module(fixedTo), Fixed(source, FileIn("Parent", "Child"), title));
+    }
+
+    [TestMethod]
+    [DataRow("'@Folder Parent", DisplayName = "the folder, as a name")]
+    [DataRow("'@Folder(Parent, Other)", DisplayName = "the folder as a name, then an extra argument")]
+    public void TheFilesFolder_IsNotReported_WrittenAsANameOrWithAnExtraArgument(string annotation)
+        => Assert.IsEmpty(Run(Module(annotation), FileIn("Parent")));
+
+    // an argument that is neither a name nor a string, or none, is a mismatch of the SDK's binding: nothing is read of it, and this analyzer reports no folder.
+    [TestMethod]
+    [DataRow("'@Folder 5", DisplayName = "a number")]
+    [DataRow("'@Folder", DisplayName = "no argument")]
+    public void AFolderThatIsNoTextOrIsMissing_IsNotReported(string annotation)
+        => Assert.IsEmpty(Run(Module(annotation), FileIn("Parent", "Child")));
+
     [TestMethod]
     public void AModuleWithNoFolderAnnotation_IsNotReported()
         => Assert.IsEmpty(Run(Module("'@PredeclaredId"), FileIn("Parent", "Child")));

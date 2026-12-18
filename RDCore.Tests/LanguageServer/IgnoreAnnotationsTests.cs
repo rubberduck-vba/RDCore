@@ -1,8 +1,10 @@
 using System.Globalization;
 using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Diagnostics;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.Parsing;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Server.Configuration;
@@ -48,12 +50,12 @@ public sealed class IgnoreAnnotationsTests
     };
 
     private static string[] Published(ModuleParseResult parse, AnalysisPhase phase = AnalysisPhase.All, IReadOnlySet<RDCoreDiagnosticCode>? disabled = null,
-        params Diagnostic[] found)
-        => [.. IgnoreAnnotations.Apply(File, parse, found, phase, disabled ?? NoneDisabled)
+        AnnotationCatalogue? catalogue = null, params Diagnostic[] found)
+        => [.. IgnoreAnnotations.Apply(File, parse, found, phase, disabled ?? NoneDisabled, catalogue ?? CoreAnnotations.Catalogue)
             .Select(diagnostic => $"{diagnostic.Code!.Value.String}@{diagnostic.Range.Start.Line}")];
 
     private static Diagnostic[] Told(ModuleParseResult parse)
-        => [.. IgnoreAnnotations.Apply(File, parse, [], AnalysisPhase.All, NoneDisabled).Where(diagnostic => diagnostic.Code?.String == NamesNoDiagnostic)];
+        => [.. IgnoreAnnotations.Apply(File, parse, [], AnalysisPhase.All, NoneDisabled, CoreAnnotations.Catalogue).Where(diagnostic => diagnostic.Code?.String == NamesNoDiagnostic)];
 
     // in a file of one module, either annotation suppresses the codes it names in the whole file, wherever it is written; other codes are published.
     [TestMethod]
@@ -145,11 +147,49 @@ public sealed class IgnoreAnnotationsTests
         Assert.IsEmpty(Published(parse, phase, new HashSet<RDCoreDiagnosticCode> { IgnoreAnnotations.NamesNoDiagnostic }));
     }
 
+    // a name and a string are one argument (the SDK's binding), for the code and for the legacy inspection's name alike: nothing is told, and it is suppressed.
+    [TestMethod]
+    [DataRow("'@Ignore RDC01001", DisplayName = "a name")]
+    [DataRow("'@Ignore \"RDC01001\"", DisplayName = "a string")]
+    [DataRow("'@IgnoreModule(\"RDC01001\")", DisplayName = "a string in parentheses")]
+    [DataRow("'@Ignore \"Nonsense\", RDC01001", DisplayName = "a string that names nothing, then a name")]
+    public void ANameAndAString_AreTheSameArgument(string annotation)
+    {
+        var parse = Parse(annotation, "Option Explicit");
+
+        CollectionAssert.AreEqual(new[] { "RDC01002@1" }, Published(parse, AnalysisPhase.Runtime, found: [Finding("RDC01001", 1), Finding("RDC01002", 1)]));
+        var told = Told(parse);
+        Assert.AreEqual(annotation.Contains("Nonsense", StringComparison.Ordinal) ? 1 : 0, told.Length);
+        Assert.IsTrue(told.All(diagnostic => diagnostic.Message.Contains("Nonsense", StringComparison.Ordinal)), "only the argument that names nothing");
+    }
+
+    // an argument that is neither a name nor a string names nothing: it is told at the argument, and what the others name is suppressed.
+    [TestMethod]
+    public void AnArgumentThatIsNeitherANameNorAString_NamesNothing_AndIsToldAtTheArgument()
+    {
+        var parse = Parse("'@Ignore 5, RDC01001", "Option Explicit");
+
+        var told = Assert.ContainsSingle(Told(parse));
+        Assert.AreEqual(new Range(new Position(0, "'@Ignore ".Length), new Position(0, "'@Ignore 5".Length)), told.Range);
+        CollectionAssert.AreEqual(new[] { "RDC01002@1", $"{NamesNoDiagnostic}@0" }, Published(parse, found: [Finding("RDC01001", 1), Finding("RDC01002", 1)]));
+    }
+
+    // a platform no extension of declares the annotation: it is no annotation the platform knows (RDC00419), which suppresses nothing and tells nothing.
+    [TestMethod]
+    public void WhereNoExtensionDeclaresTheAnnotation_ItSuppressesNothing_AndTellsNothing()
+    {
+        var parse = Parse("'@Ignore RDC01001, Nonsense", "Option Explicit");
+        var undeclared = new AnnotationCatalogue([]);
+
+        CollectionAssert.AreEqual(new[] { "RDC01001@1" }, Published(parse, catalogue: undeclared, found: [Finding("RDC01001", 1)]));
+        Assert.IsEmpty(IgnoreAnnotations.Apply(File, parse, [], AnalysisPhase.All, NoneDisabled, undeclared));
+    }
+
     [TestMethod]
     public void ADocumentWithNoSuppression_IsPublishedAsFound()
     {
         Diagnostic[] found = [Finding("RDC01001", 1)];
-        Assert.AreSame(found, IgnoreAnnotations.Apply(File, Parse("'@Folder(\"Parent\")", "Option Explicit"), found, AnalysisPhase.All, NoneDisabled));
+        Assert.AreSame(found, IgnoreAnnotations.Apply(File, Parse("'@Folder(\"Parent\")", "Option Explicit"), found, AnalysisPhase.All, NoneDisabled, CoreAnnotations.Catalogue));
     }
 
     // a file of blocks: '@IgnoreModule suppresses in the module it is in, a block's or the file's own; '@Ignore inside a block suppresses nothing, as its

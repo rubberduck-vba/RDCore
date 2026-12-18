@@ -23,6 +23,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server.Progress;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Workspace;
 
@@ -40,7 +41,15 @@ public sealed class DocumentDiagnosticsServiceTests
     private readonly WorkspaceRefresh _refresh = new(TimeSpan.Zero);
 
     private DocumentDiagnosticsService Sut(IEditStatusMonitor? editStatus = null, IDisabledDiagnostics? disabled = null)
-        => new(_documents, _parsing, _orchestration, _symbols, _refresh, NullLogger<DocumentDiagnosticsService>.Instance, editStatus, disabled);
+        => new(_documents, _parsing, _orchestration, _symbols, _refresh, NullLogger<DocumentDiagnosticsService>.Instance, editStatus, disabled, annotations: CoreAnnotationsOfThePlatform());
+
+    // the annotations the platform declares, as the core extension brings them: what '@IgnoreModule is read against.
+    private static PlatformAnnotations CoreAnnotationsOfThePlatform()
+    {
+        var annotations = new PlatformAnnotations();
+        annotations.Add(new AnnotationSet { Declarations = [.. new RDCore.Diagnostics.CoreAnnotations().Declarations] });
+        return annotations;
+    }
 
     private static IDisabledDiagnostics Disabling(params string[] codes)
     {
