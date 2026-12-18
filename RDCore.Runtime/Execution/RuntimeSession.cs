@@ -1,4 +1,5 @@
-﻿using RDCore.Runtime.Execution.External;
+﻿using System.Runtime.InteropServices;
+using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors.Abstract;
@@ -408,7 +409,7 @@ internal sealed class SessionObjects : ISessionObjects
 {
     private readonly Dictionary<VBRuntimeObjectId, ObjectHolders> _roots = [];
     private readonly HashSet<VBRuntimeObjectId> _terminating = [];
-    private readonly Dictionary<VBRuntimeObjectId, List<EventSubscription>> _subscribers = [];
+    private readonly Dictionary<VBRuntimeObjectId, EventSubscription[]> _subscribers = [];
     private readonly List<Action<VBRuntimeObjectId>> _destroying = [];
     private readonly List<IBindingHandle> _temporaries = [];
 
@@ -560,19 +561,16 @@ internal sealed class SessionObjects : ISessionObjects
     {
         // an assignment moves the variable to the end of the order, so it is detached before it is attached again.
         DetachEventHandlers(source, subscriber, variable);
-        if (!_subscribers.TryGetValue(source, out var subscriptions))
-        {
-            _subscribers[source] = subscriptions = [];
-        }
-
-        subscriptions.Add(new EventSubscription(subscriber, variable));
+        // copy on write: a raise holds the array it started with.
+        var subscriptions = _subscribers.TryGetValue(source, out var held) ? held : [];
+        _subscribers[source] = [.. subscriptions, new EventSubscription(subscriber, variable)];
     }
 
     public void DetachEventHandlers(VBRuntimeObjectId source, VBRuntimeObjectId subscriber, Symbol variable)
     {
         if (_subscribers.TryGetValue(source, out var subscriptions))
         {
-            subscriptions.RemoveAll(subscription => IsSubscription(subscription, subscriber, variable));
+            _subscribers[source] = Without(subscriptions, subscription => IsSubscription(subscription, subscriber, variable));
         }
     }
 
@@ -587,14 +585,35 @@ internal sealed class SessionObjects : ISessionObjects
 
     private void DetachEverywhere(VBRuntimeObjectId subscriber)
     {
-        foreach (var subscriptions in _subscribers.Values)
+        // a slot is overwritten through its ref, which the enumeration does not notice, and an array is made only for a source the object subscribed to.
+        foreach (var (source, subscriptions) in _subscribers)
         {
-            subscriptions.RemoveAll(subscription => subscription.Subscriber.Equals(subscriber));
+            if (IndexOf(subscriptions, subscriber) >= 0)
+            {
+                CollectionsMarshal.GetValueRefOrNullRef(_subscribers, source) = Without(subscriptions, subscription => subscription.Subscriber.Equals(subscriber));
+            }
         }
     }
 
+    private static int IndexOf(EventSubscription[] subscriptions, VBRuntimeObjectId subscriber)
+    {
+        for (var i = 0; i < subscriptions.Length; i++)
+        {
+            if (subscriptions[i].Subscriber.Equals(subscriber))
+            {
+                return i;
+            }
+        }
+
+        return -1;
+    }
+
     public IReadOnlyList<EventSubscription> EventSubscribers(VBRuntimeObjectId source)
-        => _subscribers.TryGetValue(source, out var subscriptions) ? [.. subscriptions] : [];
+        => _subscribers.TryGetValue(source, out var subscriptions) ? subscriptions : [];
+
+    // the array itself when nothing is removed.
+    private static EventSubscription[] Without(EventSubscription[] subscriptions, Func<EventSubscription, bool> remove)
+        => subscriptions.Any(remove) ? [.. subscriptions.Where(subscription => !remove(subscription))] : subscriptions;
 
     // a Uri's fragment is where a symbol's identity lives, so the variable is compared by its SemanticId.
     private static bool IsSubscription(EventSubscription subscription, VBRuntimeObjectId subscriber, Symbol variable)
