@@ -250,6 +250,38 @@ public sealed class WorkspaceLoaderTests
         StringAssert.StartsWith(sut.FormatNote?.Message, said);
     }
 
+    // the log has every format that is not this platform's; the user is also shown the ones that may have been misread, not the harmless older one.
+    [TestMethod]
+    [DataRow("\"this\"", 0, DisplayName = "this platform's format: said to no one")]
+    [DataRow("\"1.0\"", 0, DisplayName = "an older format: in the log only")]
+    [DataRow("\"1.7\"", 1, DisplayName = "a newer minor: shown to the user")]
+    [DataRow("\"100.0.0\"", 1, DisplayName = "a newer major: shown to the user")]
+    [DataRow("\"v1\"", 1, DisplayName = "no format's version: shown to the user")]
+    public async Task AProjectFileInAnotherFormat_IsShownToTheUser_WhenWhatItHoldsMayHaveBeenMisread(string version, int shown)
+    {
+        var written = version == "\"this\"" ? $"\"{ProjectFile.SchemaVersion}\"" : version;
+        var fs = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            [ProjectFilePath] = new MockFileData($$"""{ "Version": {{written}}, "ProjectInfo": { "Name": "Written", "Modules": [] } }"""),
+        });
+        var sut = WorkspaceService(fs);
+        await sut.LoadAsync(Root);
+        var server = Substitute.For<OmniSharp.Extensions.LanguageServer.Protocol.Server.ILanguageServerFacade>();
+
+        RDCore.LanguageServer.CoreLanguageServerApp.TellFormatOf(server, sut);
+
+        var calls = server.Window.ReceivedCalls().SelectMany(call => call.GetArguments()).ToArray();
+        var logged = calls.OfType<LspModels.LogMessageParams>().ToArray();
+        var showed = calls.OfType<LspModels.ShowMessageParams>().ToArray();
+        Assert.HasCount(version == "\"this\"" ? 0 : 1, logged, "the log says every format that is not this platform's, once");
+        Assert.HasCount(shown, showed);
+        if (shown == 1)
+        {
+            Assert.AreEqual(LspModels.MessageType.Warning, showed[0].Type);
+            Assert.AreEqual(logged[0].Message, showed[0].Message, "the user is told what the log says");
+        }
+    }
+
     // the note goes over the wire before initialize is answered, as window/logMessage, as the language server sends it once it has loaded the
     // workspace.
     [TestMethod]
