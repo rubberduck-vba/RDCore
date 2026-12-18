@@ -2531,43 +2531,44 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (ProcedureInvoker is null
             || EventAttachments.MeOf(session, context) is not { } source
             || !session.Symbols.TryGetInstance(source, out var live)
-            || live.ClassModule.FindEvent(eventName) is not { } raised)
+            || EventOf(live.ClassModule, eventName) is not { } raised)
         {
             // static semantics rejects a RaiseEvent outside a class module and one of an event it does not declare.
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        // the elements of arrays passed by reference are given back with the temporaries, once every handler has run.
-        var temporaries = new List<MemoryAddress>();
-        if (BindArguments(session, context, raised.Parameters, argumentNodes, out var arguments, out _, temporaries) is { } bindingError)
-        {
-            GiveBack(session, temporaries);
-            return bindingError;
-        }
-
-        // MS-VBAL §5.4.2.20: the next invocation's argument for a ByRef parameter is what the parameter last contained.
-        // An argument that names a variable is that variable; any other has nowhere to be left a value in, so it is
-        // given a location of its own for the handlers of this one event.
-        for (var i = 0; i < raised.Parameters.Length; i++)
-        {
-            var parameter = raised.Parameters[i];
-            if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter is not ParamArrayParameterSymbol
-                && arguments[i] is not VBRuntimeReference
-                && session.Storage.TryAllocate(parameter.ResolvedType.DefaultValue.Size, new ValueBindingHandle(arguments[i]), out var temporary))
-            {
-                temporaries.Add(temporary);
-                arguments[i] = new VBRuntimeReference(temporary);
-            }
-        }
-
+        // the elements of arrays passed by reference are given back with the temporaries, once every handler has run; most events have none of either, and
+        // the list is the one the last raise left.
+        var temporaries = Interlocked.Exchange(ref _spareBorrowed, null) ?? [];
         var raisedAll = false;
         try
         {
+            if (BindArguments(session, context, raised.Parameters, argumentNodes, out var arguments, out _, temporaries) is { } bindingError)
+            {
+                return bindingError;
+            }
+
+            // MS-VBAL §5.4.2.20: the next invocation's argument for a ByRef parameter is what the parameter last contained.
+            // An argument that names a variable is that variable; any other has nowhere to be left a value in, so it is
+            // given a location of its own for the handlers of this one event.
+            for (var i = 0; i < raised.Parameters.Length; i++)
+            {
+                var parameter = raised.Parameters[i];
+                if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter is not ParamArrayParameterSymbol
+                    && arguments[i] is not VBRuntimeReference
+                    && session.Storage.TryAllocate(parameter.ResolvedType.DefaultValue.Size, new ValueBindingHandle(arguments[i]), out var temporary))
+                {
+                    temporaries.Add(temporary);
+                    arguments[i] = new VBRuntimeReference(temporary);
+                }
+            }
+
+            // the subscribers are the list as the raise starts: a handler that attaches or detaches one changes what the next raise reads.
             foreach (var subscription in session.Objects.EventSubscribers(source))
             {
                 if (!session.Symbols.TryGetInstance(subscription.Subscriber, out var subscriber)
                     || subscription.Variable is not VBTypeMemberSymbol variable
-                    || subscriber.ClassModule.FindEventHandler(variable, raised) is not { } handler)
+                    || HandlerOf(subscriber.ClassModule, variable, raised) is not { } handler)
                 {
                     continue;
                 }
@@ -2588,9 +2589,63 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         finally
         {
             GiveBack(session, temporaries, returned: raisedAll);
+            temporaries.Clear();
+            Volatile.Write(ref _spareBorrowed, temporaries);
         }
     }
 
+    // the event a class declares, and the procedure of a class that handles an event raised by a WithEvents variable, found once: a class defined again has symbols
+    // of its own, so what is kept for the old ones is never read.
+    private readonly ConcurrentDictionary<EventKey, VBEventMemberSymbol> _events = new();
+    private readonly ConcurrentDictionary<HandlerKey, VBTypeMemberSymbol> _handlers = new();
+
+    private VBEventMemberSymbol? EventOf(VBClassModuleSymbol type, string eventName)
+    {
+        var key = new EventKey(type, eventName);
+        if (_events.TryGetValue(key, out var kept))
+        {
+            return kept;
+        }
+
+        var found = type.FindEvent(eventName);
+        if (found is not null)
+        {
+            _events[key] = found;
+        }
+
+        return found;
+    }
+
+    private VBTypeMemberSymbol? HandlerOf(VBClassModuleSymbol type, VBTypeMemberSymbol variable, VBEventMemberSymbol raised)
+    {
+        var key = new HandlerKey(type, variable, raised);
+        if (_handlers.TryGetValue(key, out var kept))
+        {
+            return kept;
+        }
+
+        var found = type.FindEventHandler(variable, raised);
+        if (found is not null)
+        {
+            _handlers[key] = found;
+        }
+
+        return found;
+    }
+
+    private readonly record struct EventKey(VBClassModuleSymbol Type, string Name) : IEquatable<EventKey>
+    {
+        public bool Equals(EventKey other) => ReferenceEquals(Type, other.Type) && string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase);
+
+        public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Type), StringComparer.OrdinalIgnoreCase.GetHashCode(Name));
+    }
+
+    private readonly record struct HandlerKey(VBClassModuleSymbol Type, VBTypeMemberSymbol Variable, VBEventMemberSymbol Raised) : IEquatable<HandlerKey>
+    {
+        public bool Equals(HandlerKey other) => ReferenceEquals(Type, other.Type) && ReferenceEquals(Variable, other.Variable) && ReferenceEquals(Raised, other.Raised);
+
+        public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Type), RuntimeHelpers.GetHashCode(Variable), RuntimeHelpers.GetHashCode(Raised));
+    }
     /// <summary>
     /// Binds the arguments written at a call site to <paramref name="parameters"/> (<strong>MS-VBAL §5.3.1.11</strong>):
     /// each is evaluated, a <c>ByRef</c> one that names a variable is aliased to it, and any other is Let-coerced to the

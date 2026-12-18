@@ -277,6 +277,18 @@ public sealed class EventRuntimeTests
         CollectionAssert.AreEqual(new[] { "x before" }, Printed(world));
     }
 
+    // what a raise runs is the subscribers as it started: a handler that detaches itself (so the list changes under the raise) does not skip the next one, and the
+    // next raise starts from the list as it is then.
+    [TestMethod]
+    public void AHandlerThatDetachesItself_DoesNotSkipTheNextHandlerOfThatRaise_ButIsGoneFromTheNextRaise()
+    {
+        var world = Compose([("Src_Changed", ["Debug.Print Tag & \" got \" & Value", "Set Src = Nothing"])], fireBody: ["RaiseEvent Changed(1)", "RaiseEvent Changed(2)"]);
+
+        AssertRan(MainProc(world, "Set a = New Source", "Set x = New Sink", "Set y = New Sink", "x.Attach a, \"x\"", "y.Attach a, \"y\"", "a.Fire"));
+
+        CollectionAssert.AreEqual(new[] { "x got 1", "y got 1" }, Printed(world));
+    }
+
     [TestMethod]
     public void ADestroyedSink_HandlesNoMoreEvents()
     {
