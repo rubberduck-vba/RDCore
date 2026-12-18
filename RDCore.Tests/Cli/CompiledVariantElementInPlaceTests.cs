@@ -1,10 +1,12 @@
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 
@@ -170,4 +172,133 @@ public sealed class CompiledVariantElementInPlaceTests
             "    A(6) = A(2) / A(1)",
             "    A(7) = A(0) Mod A(2)",
             "End Sub"), "Work", recoveries: 0, expected: "| 4,3,3.5,1 |");
+
+    // IsEmpty, IsNull, VarType and TypeName of an element held in place answer from its subtype (MS-VBAL §6.1.2.7.1.4, .7, .12, .13), in an array of
+    // Variants and in the array a Variant holds, as a pass over a block of cells asks them (If Not IsEmpty(V(R, C)) Then ...): they make no cell of the
+    // element, which the array would keep for as long as it lives. An Empty, Null or String element is read in its cell.
+    [TestMethod]
+    public async Task WhatAnElementHeldInPlaceIs_IsAnswered_WithNoCellMadeForIt()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var program = Program(
+            "Private Direct(1 To 12) As Variant",
+            "Private Held As Variant",
+            "Private Empties As Long, Nulls As Long, Subtypes As Long, Names As String",
+            "Public Sub Main()",
+            "    FillNumbers Direct",
+            "    Direct(11) = Null",
+            "    Direct(12) = \"t\"",
+            "    Held = Direct",
+            "    Names = Ask(Direct, Held)",
+            "    Debug.Print Empties & \";\" & Nulls & \";\" & Subtypes & \";\" & Names",
+            "End Sub",
+            "Private Sub FillNumbers(ByRef D() As Variant)",
+            "    D(1) = CByte(7)",
+            "    D(2) = 300",
+            "    D(3) = 70000",
+            "    D(4) = 5^",
+            "    D(5) = 1.5!",
+            "    D(6) = 2.25",
+            "    D(7) = 3.5@",
+            "    D(8) = #1/2/2003#",
+            "    D(9) = True",
+            "End Sub",
+            "Private Function Ask(ByRef D() As Variant, ByRef H As Variant) As String",
+            "    Dim I As Long, E As Long, N As Long, T As Long, S As String",
+            "    For I = 1 To 12",
+            "        If IsEmpty(H(I)) Then E = E + I",
+            "        If IsEmpty(D(I)) Then E = E + 100 * I",
+            "        If IsNull(D(I)) Then N = N + I",
+            "        If IsNull(H(I)) Then N = N + 100 * I",
+            "        T = T + VarType(H(I)) * I + VarType(D(I)) * 1000 * I",
+            "        S = S & TypeName(D(I)) & TypeName(H(I)) & \",\"",
+            "    Next",
+            "    Empties = E",
+            "    Nulls = N",
+            "    Subtypes = T",
+            "    Ask = S",
+            "End Function");
+
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter);
+        var compiled = await RunAsync(program, VBExecutionEngine.Compiled);
+
+        // the subtypes, 17 2 3 20 4 5 6 7 11 0 1 8, each times its subscript: 464.
+        Assert.AreEqual(interpreted.Observed, compiled.Observed);
+        StringAssert.Contains(compiled.Observed, "| 1010;1111;464464;ByteByte,IntegerInteger,LongLong,LongLongLongLong,SingleSingle,DoubleDouble,"
+            + "CurrencyCurrency,DateDate,BooleanBoolean,EmptyEmpty,NullNull,StringString, |");
+        if (CompiledExecution.HandsOverAtRandom)
+        {
+            return;
+        }
+
+        foreach (var procedure in new[] { "FillNumbers", "Ask" })
+        {
+            var body = compiled.Compiled[procedure].Body;
+            Assert.IsNotNull(body, $"{procedure} is compiled");
+            Assert.AreEqual((0L, 0L), (body.Recoveries, body.WalkBacks), $"{procedure} ran in compiled code: its recoveries and walk-backs; stepped: "
+                + string.Join("; ", compiled.Compiled[procedure].Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location}")));
+        }
+
+        foreach (var (name, made) in compiled.MadeCells)
+        {
+            Assert.IsFalse(made.Any(index => index < 9), $"{name}: a cell was made of a number held in place, at {string.Join(", ", made)}");
+        }
+    }
+
+    // an element no number is held in place in is read in its cell, or by the standard library: an object, an array, Empty, of a block of two dimensions
+    // a Variant holds; one outside its dimension is error 9.
+    [TestMethod]
+    public async Task WhatAnElementNotHeldInPlaceIs_IsAnsweredFromItsCell()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim A(1 To 2, 0 To 2) As Variant",
+            "    A(1, 0) = 1.5",
+            "    Set A(2, 0) = New Thing",
+            "    A(1, 1) = Array(1, 2)",
+            "    A(2, 1) = Empty",
+            "    A(1, 2) = \"t\"",
+            "    Debug.Print Ask(A)",
+            "End Sub",
+            "Private Function Ask(ByVal V As Variant) As String",
+            "    Dim R As Long, C As Long, S As String",
+            "    On Error Resume Next",
+            "    For C = 0 To 3",
+            "        For R = 1 To 2",
+            "            S = S & IsEmpty(V(R, C)) & IsNull(V(R, C)) & VarType(V(R, C)) & TypeName(V(R, C)) & \",\"",
+            "            If Err.Number <> 0 Then S = S & \"E\" & Err.Number & \",\"",
+            "            Err.Clear",
+            "        Next",
+            "    Next",
+            "    Ask = S",
+            "End Function"),
+            classes: [("Thing", ModuleWorkspace.ClassModule("Thing", "Public Name As String"))],
+            expected: "| FalseFalse5Double,FalseFalse9Thing,FalseFalse8204Variant(),TrueFalse0Empty,FalseFalse8String,TrueFalse0Empty,E9,E9, |");
+        Assert.IsNotNull(compiled["Ask"].Body, "Ask is compiled");
+    }
+
+    // the program run to its end with engine: what it did, what was compiled, and the flat indices of the elements of Direct and of Held that have a cell.
+    private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled, (string Name, int[] Made)[] MadeCells)> RunAsync(
+        string program, VBExecutionEngine engine)
+    {
+        (string, IReadOnlyDictionary<string, CompilationResult>, (string, int[])[]) made = default;
+        using var running = CompiledExecution.Running(engine);
+        await ModuleWorkspace.InspectAsync([], program, (provider, run, _) =>
+        {
+            var symbols = provider.Session.Symbols;
+            Assert.IsTrue(symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
+            int[] MadeIn(string variable)
+            {
+                Assert.IsTrue(symbols.TryResolveValue(variable, module!, out var symbol));
+                var handle = symbols.Resolver.GetValue(symbol!);
+                var array = ArrayOperations.KnownArray(handle) ?? (handle.Value is VBRuntimeVariantValue { WrappedValue: VBArrayValue held } ? held : null);
+                Assert.IsNotNull(array, $"{variable} holds an array");
+                return [.. array.MadeCells.Select(cell => cell.FlatIndex)];
+            }
+
+            made = (Observed(run), CompiledExecutionTests.ByName(provider), new (string, int[])[] { ("Direct", MadeIn("Direct")), ("Held", MadeIn("Held")) });
+            return Task.CompletedTask;
+        }, engine: engine);
+        return made;
+    }
 }

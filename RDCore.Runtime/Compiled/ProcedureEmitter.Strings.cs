@@ -261,14 +261,22 @@ internal sealed partial class ProcedureEmitter
                 EmitTypeName(fieldTypeName.Library, EmitObjectFieldCell(fieldTypeName.Field, failure), text);
                 break;
 
-            // TypeName of a Variant, in its cell: what the cell does not say is the standard library's, which compiled code calls.
+            // TypeName of a Variant, by the subtype of an element held in place, or in its cell: what the cell does not say is the standard library's, which
+            // compiled code calls.
             case VariantTypeNameTextNode variantTypeName:
                 var named = _il.DefineLabel();
-                _il.Emit(OpCodes.Ldloc, EmitVariantCellOf(variantTypeName.Variant, failure));
+                var subtype = _il.DeclareLocal(typeof(long));
+                var inPlace = _il.DefineLabel();
+                _il.Emit(OpCodes.Ldloc, EmitVariantCellOf(variantTypeName.Variant, failure, subtype, inPlace));
                 _il.Emit(OpCodes.Ldloca, text);
                 _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.TypeName))!);
                 _il.Emit(OpCodes.Brtrue, named);
                 EmitLibraryVariantText(variantTypeName.Library, text, failure);
+                _il.Emit(OpCodes.Br, named);
+                _il.MarkLabel(inPlace);
+                _il.Emit(OpCodes.Ldloc, subtype);
+                _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.HeldTypeName))!);
+                _il.Emit(OpCodes.Stloc, text);
                 _il.MarkLabel(named);
                 break;
 
