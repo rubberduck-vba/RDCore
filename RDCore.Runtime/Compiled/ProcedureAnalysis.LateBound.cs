@@ -38,7 +38,7 @@ internal sealed partial class ProcedureAnalysis
         if (LateBoundMemberOf(call.Access.Member.IdentifierName) is not { } member
             || MemberParameters.Of(member) is not [{ IsImplicitMe: true }, .. var parameters]
             || call.Arguments?.Arguments.Any(argument => argument is NamedArgumentNode) == true
-            || (call.Arguments is { } index ? BoundArgumentsOf(member, index) : parameters.Length == 0 ? ImmutableArray<BoundArgument>.Empty : null)
+            || (call.Arguments is { } index ? BoundArgumentsOf(member, index.Arguments) : parameters.Length == 0 ? ImmutableArray<BoundArgument>.Empty : null)
                 is not { } arguments
             || !arguments.All(IsPassedAsCompiled))
         {

@@ -2,6 +2,7 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -30,13 +31,22 @@ internal sealed partial class ProcedureAnalysis
             case BoundIndex { Callee: BoundVariable variable, Index: var index }
                 when ObjectSlotOf(variable, receiver: true) is { } slot
                     && variable.Variable is ITypedSymbol { ResolvedType: VBClassType { Symbol: var declared } }
-                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && BoundArgumentsOf(member, index) is { } arguments:
+                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && BoundArgumentsOf(member, index.Arguments) is { } arguments:
                 return (member, resolved, arguments, slot, null);
+
+            // MS-VBAL §5.6.14: `F!Key` is `F("Key")`, the name given to the default member's first parameter. A default member that takes none is given
+            // nothing, and the name indexes what it returns: no argument maps then, and that is the interpreter's (AccessThroughDictionary), as is any
+            // other bang than one after an object variable (LibraryMemberCallOf).
+            case BoundDictionaryAccess { Owner: BoundVariable variable, DictionaryAccess: var access }
+                when ObjectSlotOf(variable, receiver: true) is { } slot
+                    && variable.Variable is ITypedSymbol { ResolvedType: VBClassType { Symbol: var declared } }
+                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && BoundArgumentsOf(member, _evaluator.AccessedNameOf(access)) is { } named:
+                return (member, resolved, named, slot, null);
 
             case BoundMember { IsLateBound: false, DeclaredClass: null, Member: null, Arguments: { } index, Access: var access }
                 when ObjectFieldOf(Bind(access)) is { } path
                     && _evaluator.DeclaredTypeOf(_session, access, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType { Symbol: var declared }
-                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && BoundArgumentsOf(member, index) is { } arguments:
+                    && DefaultMemberOf(declared) is ({ } member, { } resolved) && BoundArgumentsOf(member, index.Arguments) is { } arguments:
                 return (member, resolved, arguments, null, path);
 
             default:
@@ -58,8 +68,8 @@ internal sealed partial class ProcedureAnalysis
 
     // the arguments of the index expression, bound for the parameters of the member after Me as the binder binds the arguments of a call of it
     // (MS-VBAL §5.3.1.11).
-    private ImmutableArray<BoundArgument>? BoundArgumentsOf(VBTypeMemberSymbol member, IndexExpressionNode index)
-        => ArgumentMapping.Bind(MemberParameters.Of(member).RemoveAt(0), index.Arguments, Bind,
+    private ImmutableArray<BoundArgument>? BoundArgumentsOf(VBTypeMemberSymbol member, ImmutableArray<ExpressionNode> arguments)
+        => ArgumentMapping.Bind(MemberParameters.Of(member).RemoveAt(0), arguments, Bind,
             argument => _evaluator.DeclaredTypeOf(_session, argument, new RuntimeEvaluationContext(_procedure.Uri)));
 
     // the call of the default member, made as MemberCallOf makes the call of a member by its name: on the object of an object variable, or of an object
