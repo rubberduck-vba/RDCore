@@ -163,4 +163,66 @@ public sealed class CompiledVariantInformationTests
                     "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 100", "End Property")),
             ],
             recovers: "Described", recoveries: 2 * 2 * 3);
+
+    // a Variant variable rewritten between reads, in one procedure: each read follows a write of another subtype, so a subtype the cell kept from before a
+    // write answers wrongly. Every write path of a scalar, Empty, Null, a String, an error, Nothing, an object (its default member answers), an array,
+    // Integer overflow to Long and a ByRef callee's assignment, twice over (the second pass reads each subtype after the array and the object).
+    private static readonly string[] RewrittenProgram =
+    [
+        "Public Sub Main()",
+        "    Debug.Print Rewritten()",
+        "End Sub",
+        "Private Sub Reassign(ByRef V As Variant)",
+        "    V = \"s\"",
+        "End Sub",
+        "Private Function Rewritten() As String",
+        "    Dim V As Variant, S As String, I As Long, J As Long",
+        "    S = VarType(V) & TypeName(V) & IsEmpty(V) & IsNull(V) & \";\"",
+        "    For J = 1 To 2",
+        "        For I = 0 To 19",
+        "            Select Case I",
+        "                Case 0: V = Empty",
+        "                Case 1: V = Null",
+        "                Case 2: V = CByte(7)",
+        "                Case 3: V = CInt(3)",
+        "                Case 4: V = 3&",
+        "                Case 5: V = CLngLng(4)",
+        "                Case 6: V = CSng(1.5)",
+        "                Case 7: V = 2.5",
+        "                Case 8: V = CCur(1.5)",
+        "                Case 9: V = #1/2/2000#",
+        "                Case 10: V = True",
+        "                Case 11: V = \"x\"",
+        "                Case 12: V = vbNullString",
+        "                Case 13: V = CVErr(5)",
+        "                Case 14: Set V = Nothing",
+        "                Case 15: Set V = New Valued",
+        "                Case 16: V = Array(1, 2)",
+        "                Case 17: V = 32767: V = V + 1",
+        "                Case 18: Reassign V",
+        "                Case 19: V = 2.5",
+        "            End Select",
+        "            S = S & VarType(V) & TypeName(V) & IsEmpty(V) & IsNull(V) & \";\"",
+        "        Next",
+        "    Next",
+        "    Rewritten = S",
+        "End Function",
+    ];
+
+    [TestMethod]
+    public async Task TheInformationOfAVariantRewrittenBetweenReads_IsOfWhatItHoldsNow()
+    {
+        var classes = new[]
+        {
+            ("Valued", ModuleWorkspace.ClassModule("Valued",
+                "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 100", "End Property")),
+        };
+        var program = Program(RewrittenProgram);
+        await AssertAlikeAsync(program, [], classes);
+
+        // the answers themselves, not only the engines' agreement: Empty, Null and Byte..Long in turn; then Integer overflowed to Long, and a String after it
+        var observed = (await RunAsync(program, VBExecutionEngine.Compiled, classes)).Observed;
+        StringAssert.Contains(observed, "0EmptyTrueFalse;0EmptyTrueFalse;1NullFalseTrue;17ByteFalseFalse;2IntegerFalseFalse;3LongFalseFalse;");
+        StringAssert.Contains(observed, ";3LongFalseFalse;8StringFalseFalse;");
+    }
 }
