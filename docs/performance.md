@@ -173,7 +173,7 @@ follow. Their source is on the [Declare calls](benchmarks/declare-calls.md) page
 ### In the external host
 
 A library the execution policy does not trust is called in the external host, a process of its own, and each call is a round trip over a pipe, which
-costs about 52 µs by itself: an untrusted call cannot cost much less than 45 times MS-VBA's
+costs about 52 µs by itself, against about 1.2 µs for a call in MS-VBA: an untrusted call costs 40 to 45 times MS-VBA's at best
 ([In the external host](benchmarks/declare-calls.md#in-the-external-host)). These figures have no badge: they were measured on 2026-12-18 at commit
 `23988b4ed`, in a run of the Declare cases of their own, with that run's MS-VBA figures. The badges above give the same cases with `kernel32` trusted
 in the platform settings' `Environment.ExecutionPolicy.LibraryImports.TrustedLibraries`, called in RD-VBA's own process

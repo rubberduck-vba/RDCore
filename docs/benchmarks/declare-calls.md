@@ -90,16 +90,16 @@ The badges give these figures, measured on 2026-12-18 at commit `23988b4ed`, on 
 | `Declare.ByteArray16` | 1.23 | 18.3 | 14.8x |
 | `Declare.ByteArray4096` | 1.28 | 16.8 | 13.1x |
 
-In process, the round trip is gone, and what is left is the work around the native call. The two array cases keep about 9 to 12 µs a call more than
-the scalar ones, whatever the array's size: what passing an array costs.
+In process, the round trip is gone, and what is left is the work around the native call. The two array cases take 17 to 18 µs a call, which is 8 to 14 µs
+more than the scalar cases (4.7 to 9.0 µs), whatever the array's size: what passing an array costs.
 
 ## In the external host
 
 With a library the execution policy does not trust, RD-VBA makes each native call in a separate process, the
 [external host](../specs/rd-vbal.2.3.4.external-host.md), and passes the call and its result to it over a named pipe. MS-VBA calls the DLL in its own
-process. Every call to the external host makes a round trip between the two processes, which costs about 52 µs by itself. In the cases with scalar
-arguments and in ByteArray16, that round trip is most of the call, and the ratio measures the crossing more than the native function. In
-ByteArray4096, the arrays' bytes also go to the external host and back.
+process. Every call to the external host makes a round trip between the two processes, which costs about 52 µs by itself on the reference machine's 12
+cores. In the cases with scalar arguments and in ByteArray16, that round trip is most of the call, and the ratio measures the crossing more than the
+native function. In ByteArray4096, the arrays' bytes also go to the external host and back.
 
 These figures have no badge. They were measured on 2026-12-18 at commit `23988b4ed`, on 64-bit Windows, in a run of the Declare cases of their own, so
 the MS-VBA column is that run's.

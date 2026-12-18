@@ -94,16 +94,16 @@ Les badges donnent ces chiffres, mesurés le 2026-12-18 au commit `23988b4ed`, s
 | `Declare.ByteArray16` | 1,23 | 18,3 | 14,8x |
 | `Declare.ByteArray4096` | 1,28 | 16,8 | 13,1x |
 
-Dans le processus, l'aller-retour disparaît, et il reste le travail autour de l'appel natif. Les deux cas de tableaux gardent environ 9 à 12 µs par
-appel de plus que les cas scalaires, quelle que soit la taille du tableau : ce que coûte le passage d'un tableau.
+Dans le processus, l'aller-retour disparaît, et il reste le travail autour de l'appel natif. Les deux cas de tableaux prennent de 17 à 18 µs par appel,
+soit de 8 à 14 µs de plus que les cas scalaires (de 4,7 à 9,0 µs), quelle que soit la taille du tableau : ce que coûte le passage d'un tableau.
 
 ## Dans l'hôte externe
 
 Avec une bibliothèque à laquelle la politique d'exécution ne fait pas confiance, RD-VBA fait chaque appel natif dans un processus distinct,
 l'[hôte externe](../specs/rd-vbal.2.3.4.external-host.md), et lui passe l'appel et son résultat par un canal nommé. MS-VBA appelle la DLL dans son
-propre processus. Chaque appel à l'hôte externe fait un aller-retour entre les deux processus, qui coûte à lui seul environ 52 µs. Dans les cas avec
-des arguments scalaires et dans ByteArray16, cet aller-retour fait l'essentiel de l'appel, et le ratio mesure le passage entre les processus plus que
-la fonction native. Dans ByteArray4096, les octets des tableaux vont aussi vers l'hôte externe et en reviennent.
+propre processus. Chaque appel à l'hôte externe fait un aller-retour entre les deux processus, qui coûte à lui seul environ 52 µs sur les 12 cœurs de la
+machine de référence. Dans les cas avec des arguments scalaires et dans ByteArray16, cet aller-retour fait l'essentiel de l'appel, et le ratio mesure
+le passage entre les processus plus que la fonction native. Dans ByteArray4096, les octets des tableaux vont aussi vers l'hôte externe et en reviennent.
 
 Ces chiffres n'ont pas de badge. Ils ont été mesurés le 2026-12-18 au commit `23988b4ed`, sur Windows 64 bits, lors d'une exécution des cas Declare qui
 leur est propre : la colonne MS-VBA est celle de cette exécution.

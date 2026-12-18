@@ -176,9 +176,9 @@ page [Appels Declare](benchmarks/declare-calls.fr.md).
 ### Dans l'hôte externe
 
 Une bibliothèque à laquelle la politique d'exécution ne fait pas confiance est appelée dans l'hôte externe, un processus distinct, et chaque appel est
-un aller-retour par un canal, qui coûte à lui seul environ 52 µs : un appel non fiable ne peut pas coûter beaucoup moins de 45 fois celui de MS-VBA
-([Dans l'hôte externe](benchmarks/declare-calls.fr.md#dans-lhôte-externe)). Ces chiffres n'ont pas de badge : ils ont été mesurés le 2026-12-18 au
-commit `23988b4ed`, lors d'une exécution des cas Declare qui leur est propre, avec les chiffres de MS-VBA de cette exécution. Les badges ci-dessus
+un aller-retour par un canal, qui coûte à lui seul environ 52 µs, contre environ 1,2 µs pour un appel dans MS-VBA : un appel à une bibliothèque sans
+confiance coûte au mieux de 40 à 45 fois celui de MS-VBA ([Dans l'hôte externe](benchmarks/declare-calls.fr.md#dans-lhôte-externe)). Ces chiffres
+n'ont pas de badge : ils ont été mesurés le 2026-12-18 au commit `23988b4ed`, lors d'une exécution des cas Declare qui leur est propre, avec les chiffres de MS-VBA de cette exécution. Les badges ci-dessus
 donnent les mêmes cas avec `kernel32` de confiance dans `Environment.ExecutionPolicy.LibraryImports.TrustedLibraries` des paramètres de la
 plateforme, appelé dans le propre processus de RD-VBA
 ([De confiance, dans le processus](benchmarks/declare-calls.fr.md#de-confiance-dans-le-processus),
