@@ -431,11 +431,15 @@ public sealed class JsonValuesTests
         "Guid" => JsonValue.Create(new Guid("0F8FAD5B-D9CB-469F-A165-70867728950E")),
         "byte[]" => JsonValue.Create(new byte[] { 1, 2, 255 }),
         "string" => JsonValue.Create("5"),
+        "char" => JsonValue.Create('a'),
+        "DateOnly" => JsonValue.Create(new DateOnly(2026, 12, 18)),
+        "TimeOnly" => JsonValue.Create(new TimeOnly(14, 30, 15)),
+        "IntPtr" => JsonValue.Create(new IntPtr(1)),
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
     };
 
     // a typed leaf is the value of its .NET type, whatever its text would read as: an int is a Long where the text 5 is an Integer, and a DateTime a Date
-    // where text stays a String. A .NET string is read as text is.
+    // where text stays a String. A .NET string, and a type the table does not name, is read as its JSON text is.
     [TestMethod]
     [DataRow("bool", "Boolean True")]
     [DataRow("byte", "Byte 200")]
@@ -455,6 +459,9 @@ public sealed class JsonValuesTests
     [DataRow("TimeSpan", "Date 6:00:00 AM")]
     [DataRow("Guid", "String 0f8fad5b-d9cb-469f-a165-70867728950e")]
     [DataRow("string", "String 5")]
+    [DataRow("char", "String a")]
+    [DataRow("DateOnly", "String 2026-12-18")]
+    [DataRow("TimeOnly", "String 14:30:15")]
     public void ATypedLeaf_InAVariant_IsTheValueOfItsNetType(string kind, string expected)
         => CollectionAssert.AreEqual(new[] { expected }, Read(TypedLeaf(kind), body: "Debug.Print TypeName(V) & \" \" & CStr(V)"));
 
@@ -477,6 +484,11 @@ public sealed class JsonValuesTests
     [DataRow("TimeSpan below zero")]
     public void ATypedLeaf_PastWhatTheLanguageHolds_IsAnOverflow(string kind)
         => AssertError(VBRuntimeErrorId.Overflow, Value(TypedLeaf(kind), _ => VBVariantType.TypeInfo).Error);
+
+    // a leaf of a type the table does not name, and that has no JSON text, has no value in the language: 13.
+    [TestMethod]
+    public void ALeafWithNoJsonText_IsATypeMismatch()
+        => AssertError(VBRuntimeErrorId.TypeMismatch, Value(TypedLeaf("IntPtr"), _ => VBVariantType.TypeInfo).Error);
 
     // into a declared type, a typed leaf is let-coerced from its value: the Single 0.1 is a Double of the Single's digits, and a Date is a String as CStr
     // gives it.

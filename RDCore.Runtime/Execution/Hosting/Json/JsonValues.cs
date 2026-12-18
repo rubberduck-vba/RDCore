@@ -238,7 +238,10 @@ internal sealed partial class JsonValues(
         return result;
     }
 
-    private VBTypedValue In(JsonNode? json, VBType declared) => declared switch
+    // a leaf of a .NET type the table does not name is first what its JSON text is (AsText).
+    private VBTypedValue In(JsonNode? json, VBType declared) => Declared(AsText(json), declared);
+
+    private VBTypedValue Declared(JsonNode? json, VBType declared) => declared switch
     {
         VBVariantType => new VBVariantValue(Natural(json)),
         VBObjectType or VBClassType => json switch
@@ -262,7 +265,8 @@ internal sealed partial class JsonValues(
         // a fixed-size array is not a let target: a JSON array for one is 13, the last arm's error.
         VBResizableArrayType { ItemType: VBVariantType } when json is JsonArray list => Array(list),
         VBResizableArrayType { ItemType: not VBUserDefinedType and var item } when json is JsonArray list => Array(list, item),
-        // a typed leaf (Held) is not read as text: a byte[] is a Byte(), and any other leaf is let-coerced from its value (Natural) by the arm after the next two.
+        // a typed leaf (Held) is not read as text: a byte[] is a Byte(), and any other leaf is let-coerced from its value (Natural) by the arm after
+        // the next two.
         VBResizableArrayType { ItemType: VBByteType } when json is JsonValue held && Held(held) is byte[] bytes
             => Bound(VBByteArrayCoercionHelpers.FromBytes(bytes)),
         VBNumericType number when json is JsonValue raw && Held(raw) is null && raw.GetValueKind() == JsonValueKind.Number
@@ -279,7 +283,9 @@ internal sealed partial class JsonValues(
     };
 
     // the value a JSON value is, as a Variant holds it.
-    private VBTypedValue Natural(JsonNode? json) => json switch
+    private VBTypedValue Natural(JsonNode? json) => NaturalOf(AsText(json));
+
+    private VBTypedValue NaturalOf(JsonNode? json) => json switch
     {
         null => VBNullValue.Null,
         JsonObject record => Dictionary(record),
@@ -303,6 +309,26 @@ internal sealed partial class JsonValues(
                 or TimeSpan or Guid or byte[]
             ? held
             : null;
+
+    // a leaf of a .NET type that is not parsed JSON, a .NET string or a type of the table (a char, a DateOnly, a TimeOnly, an enum) is read as its JSON
+    // text is: a char and a DateOnly are text, an enum a number. A value that has no JSON text is 13.
+    private static JsonNode? AsText(JsonNode? json)
+    {
+        if (json is not JsonValue value || value.TryGetValue<JsonElement>(out _) || value.TryGetValue<string>(out _) || Held(value) is not null)
+        {
+            return json;
+        }
+
+        try
+        {
+            return JsonNode.Parse(value.ToJsonString());
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
+        {
+            var type = value.TryGetValue<object>(out var held) ? held.GetType().Name : "value";
+            throw Mismatch(Verbose(Exceptions.JsonValues_KindHasNoValue_Verbose, type));
+        }
+    }
 
     // the value of the language a typed leaf's .NET value is (the table above); 6 for one past what its type holds.
     private static VBTypedValue Leaf(object held) => held switch

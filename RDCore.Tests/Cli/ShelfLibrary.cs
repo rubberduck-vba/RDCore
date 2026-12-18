@@ -63,6 +63,10 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Spin", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription
                     {
+                        Name = "AsText", Kind = MemberKind.Method, Type = "String", Parameters = [new() { Name = "Json", Type = "String", IsByVal = true }],
+                    },
+                    new MemberDescription
+                    {
                         Name = "Fail", Kind = MemberKind.Method,
                         Parameters =
                         [
@@ -72,7 +76,10 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                         ],
                     },
                     new MemberDescription { Name = "Json", Kind = MemberKind.Method, Type = "String", Parameters = [new() { Name = "Value", IsByVal = true }] },
-                    new MemberDescription { Name = "Typed", Kind = MemberKind.Method, Type = "Variant", Parameters = [new() { Name = "Value", IsByVal = true }] },
+                    new MemberDescription
+                    {
+                        Name = "Typed", Kind = MemberKind.Method, Type = "Variant", Parameters = [new() { Name = "Value", IsByVal = true }],
+                    },
                     new MemberDescription
                     {
                         Name = "Fill", Kind = MemberKind.Method, Type = "Object",
@@ -97,6 +104,9 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
 
     // a call of Shelf.Spin was made: where a test stops the run.
     public TaskCompletionSource Spun { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // the program was resumed: Shelf.Spin answers False from then on, whatever it is given.
+    public bool Resumed { get; set; }
 
     public ModuleWorkspace.WorkspaceLibraries Libraries => new(
         [Name], new InMemoryLibrarySource(Description),
@@ -136,6 +146,8 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Run") => Success(VBEmptyValue.Empty),
                 ("Shelf", "Break") => Break(call),
                 ("Shelf", "Spin") => Spin(request),
+                ("Shelf", "AsText")
+                    => runtime.Json.FromJson(System.Text.Json.Nodes.JsonNode.Parse(Text(call, 0)), VBStringType.TypeInfo, request.CallSite),
                 ("Shelf", "Fail") => runtime.Error(Number(call, 0), Optional(call, 1), Optional(call, 2), request.CallSite, "the shelf failed"),
                 ("Shelf", "Json") => runtime.Json.ToJson(call.Value(0) ?? VBEmptyValue.Empty, typedLeaves: false, request.CallSite, out var json) is { } error
                     ? RuntimeSemanticsEvaluationResult.Error(error)
@@ -162,7 +174,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
         {
             library.Given.Add(request.Cancellation);
             library.Spun.TrySetResult();
-            return Success(new VBBooleanValue(request.Cancellation.CanBeCanceled));
+            return Success(new VBBooleanValue(request.Cancellation.CanBeCanceled && !library.Resumed));
         }
 
         private RuntimeSemanticsEvaluationResult Witness()

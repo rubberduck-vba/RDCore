@@ -1,10 +1,13 @@
 using RDCore.CLI.Host.Handlers;
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Hosting;
+using RDCore.SDK.Workspace;
 using System.Text.Json.Nodes;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -177,7 +180,8 @@ public sealed class ExtensionLibraryObjectTests
             "source = Err.Source",
             "Err.Clear",
             "Shelf.Fail " + number + rest,
-            "Debug.Print Err.Number & \"|\" & IIf(Err.Description = description, \"same\", Err.Description) & \"|\" & IIf(Err.Source = source, \"same\", Err.Source)"),
+            "Debug.Print Err.Number & \"|\" & IIf(Err.Description = description, \"same\", Err.Description) & \"|\" & _",
+            "    IIf(Err.Source = source, \"same\", Err.Source)"),
             new ShelfLibrary().Libraries);
 
         CollectionAssert.AreEqual(new[] { expected }, output);
@@ -203,6 +207,18 @@ public sealed class ExtensionLibraryObjectTests
         CollectionAssert.AreEqual(new[] { "{\"a\":1}", "Date 12/18/2026 2:30:15 PM", "x" }, output);
     }
 
+    // a JSON number given to a String is written as an assignment writes it, by the session's regional settings.
+    [TestMethod]
+    [DataRow(".")]
+    [DataRow(",")]
+    public async Task AJsonNumber_ForAString_IsWrittenByTheSessionsRegionalSettings(string decimalSymbol)
+    {
+        var output = await RunAsync(Program("Debug.Print Shelf.AsText(\"1.5\")"), new ShelfLibrary().Libraries,
+            profile => profile with { RegionalSettings = RDCore.SDK.Runtime.RegionalSettings.Default with { DecimalSymbol = decimalSymbol } });
+
+        CollectionAssert.AreEqual(new[] { $"1{decimalSymbol}5" }, output);
+    }
+
     // a library's call is given the run's cancellation, which ending the run cancels: a call that waits on a server ends with the run.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
@@ -217,6 +233,39 @@ public sealed class ExtensionLibraryObjectTests
             Assert.IsTrue(shelf.Given[^1].IsCancellationRequested, "the run's, which ending the run cancelled");
             return Task.CompletedTask;
         }, cancelWhen: _ => shelf.Spun.Task, libraries: shelf.Libraries, engine: engine);
+    }
+
+    // a program run under a debugger with the run's cancellation (a host's deadline) breaks there and waits; resumed, it goes on, and the calls it makes
+    // from then on are given no cancellation: the one they had is cancelled, and would end each of them at once.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task ALibrarysCall_AfterTheProgramIsResumedFromItsCancellation_IsGivenNone(VBExecutionEngine engine)
+    {
+        var shelf = new ShelfLibrary();
+        var program = StandardModule("Program", ["Option Explicit", "Public Sub Main()", "End Sub", "Public Sub Spinning()", "Do While Shelf.Spin()", "Loop",
+            "End Sub"]);
+        return InspectAsync([], program, async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            var entry = ProgramRunner.EntryPointOf(provider.Session, ["Program"], new ProjectBuild { EntryPoint = "Program.Spinning" }, out var refusal);
+            Assert.IsNotNull(entry, refusal);
+            using var deadline = new CancellationTokenSource();
+            var pipeline = RuntimeExecutionPipeline.Create(
+                provider.Session, provider.Image, NSubstitute.Substitute.For<IErrorDetailsRecorder>(), deadline.Token, outside: provider.Outside);
+
+            var running = provider.Execution.RunAsync(pipeline, entry.Value.Procedure, debug: true, CancellationToken.None);
+            await shelf.Spun.Task.WaitAsync(AnswerGuard);
+            await deadline.CancelAsync();
+            var broken = await running.WaitAsync(AnswerGuard);
+
+            Assert.AreEqual(ExecutionOutcome.Suspended, broken.Outcome, broken.ErrorMessage);
+            shelf.Resumed = true;
+            var resumed = await provider.Execution.ResumeAsync(step: null, CancellationToken.None).WaitAsync(AnswerGuard);
+
+            Assert.AreEqual(ExecutionOutcome.Completed, resumed.Outcome, resumed.ErrorMessage);
+            Assert.IsFalse(shelf.Given[^1].IsCancellationRequested, "the call after the resume is not given the cancelled token");
+        }, libraries: shelf.Libraries, engine: engine);
     }
 
     // under a debugger, the cancellation of the request is a pause, a step the program takes at its next instruction: a library's call is given no
