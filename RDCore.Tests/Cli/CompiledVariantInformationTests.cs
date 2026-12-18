@@ -225,4 +225,48 @@ public sealed class CompiledVariantInformationTests
         StringAssert.Contains(observed, "0EmptyTrueFalse;0EmptyTrueFalse;1NullFalseTrue;17ByteFalseFalse;2IntegerFalseFalse;3LongFalseFalse;");
         StringAssert.Contains(observed, ";3LongFalseFalse;8StringFalseFalse;");
     }
+
+    // the same of the scalar rows alone, written so that every read is the cell's to answer (IsEmpty and IsNull in arithmetic, as the tests above read them):
+    // a subtype kept from before a write makes the compiled run differ from the interpreter's.
+    [TestMethod]
+    public async Task TheInformationOfAScalarVariantRewrittenBetweenReads_IsOfWhatItHoldsNow()
+    {
+        var program = Program(
+            "Public Sub Main()",
+            "    Debug.Print Scalars()",
+            "End Sub",
+            "Private Sub Reassign(ByRef V As Variant)",
+            "    V = \"s\"",
+            "End Sub",
+            "Private Function Scalars() As String",
+            "    Dim V As Variant, S As String, I As Long, J As Long",
+            "    For J = 1 To 2",
+            "        For I = 0 To 13",
+            "            Select Case I",
+            "                Case 0: V = Null",
+            "                Case 1: V = CByte(7)",
+            "                Case 2: V = CInt(3)",
+            "                Case 3: V = 3&",
+            "                Case 4: V = CLngLng(4)",
+            "                Case 5: V = CSng(1.5)",
+            "                Case 6: V = 2.5",
+            "                Case 7: V = CCur(1.5)",
+            "                Case 8: V = #1/2/2000#",
+            "                Case 9: V = True",
+            "                Case 10: V = \"x\"",
+            "                Case 11: V = vbNullString",
+            "                Case 12: V = 32767: V = V + 1",
+            "                Case 13: Reassign V",
+            "            End Select",
+            "            S = S & VarType(V) & TypeName(V) & (-IsEmpty(V) * 10 - IsNull(V)) & \";\"",
+            "        Next",
+            "    Next",
+            "    Scalars = S",
+            "End Function");
+        await AssertAlikeAsync(program, []);
+
+        var observed = (await RunAsync(program, VBExecutionEngine.Compiled, [])).Observed;
+        StringAssert.Contains(observed, "1Null1;17Byte0;2Integer0;3Long0;");
+        StringAssert.Contains(observed, ";3Long0;8String0;");
+    }
 }
