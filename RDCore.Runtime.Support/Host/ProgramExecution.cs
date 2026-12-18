@@ -1085,8 +1085,8 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// </summary>
     /// <param name="wipe">Whether the session is wiped, as an <c>End</c> wipes it, or keeps what the program made of it.</param>
     /// <param name="token">
-    /// Stops the wait for a program that is running to stop. A call outside it that waits on the run's cancellation - a library's, a dialog, a script host's
-    /// <c>Sleep</c> - is ended at once; one in a call that does not - a <c>Declare</c>, an automation object - stops when the call returns, and the end that was
+    /// Stops the wait for a program that is running to stop. A call outside it that waits on the run's cancellation (a library's, a dialog, a script host's
+    /// <c>Sleep</c>) is ended at once; one in a call that does not (a <c>Declare</c>, an automation object) stops when the call returns, and the end that was
     /// asked of it stands meanwhile.
     /// </param>
     /// <returns>Whether there was a program to end, and whether it had not stopped yet when the wait was stopped.</returns>

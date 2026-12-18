@@ -13,16 +13,16 @@ using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.Cli;
 
-/// <summary>What a call of <c>Shelf.Wait</c> that its cancellation ended does then, as a library may.</summary>
+// what a call of Shelf.Wait that its cancellation ended does then, as a library may.
 public enum WaitEnd
 {
-    /// <summary>It returns, as if the server had answered.</summary>
+    // it returns, as if the server had answered.
     Returns,
 
-    /// <summary>It raises a run-time error of its own.</summary>
+    // it raises a run-time error of its own.
     RaisesAnError,
 
-    /// <summary>It throws what its wait threw (<see cref="OperationCanceledException"/>).</summary>
+    // it throws what its wait threw (an OperationCanceledException).
     Throws,
 }
 
