@@ -14,7 +14,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// An object a server holds, reached through <c>Object</c>, <c>Variant</c> or <c>CallByName</c>, is called by the name of the member with its arguments as they
 /// are written, whatever its library says its class declares: the server decides what it takes, as it does in MS-VBA (the called member validates its
-/// arguments; the rows are the ones recorded in Excel, oracle\callbyname-class-check). The server here is a fake that records what it is given.
+/// arguments; the rows are the ones recorded in Excel). The server here is a fake that records what it is given.
 /// </summary>
 [TestClass]
 [TestCategory(TestCategories.Slow)]

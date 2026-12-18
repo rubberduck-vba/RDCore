@@ -194,7 +194,8 @@ public sealed class StdInteraction(
     /// <para>
     /// A variable given to a <c>ByRef</c> parameter of a member of the workspace's classes is passed by reference, as MS-VBA passes it: the member writes it. A
     /// <c>Variant</c> parameter is given a variable of any type, which keeps its type; a variable of another type than a typed parameter's is a type mismatch.
-    /// Any other argument - a value, an argument of a late-bound object's member - is passed by value, Let-coerced to the type of its parameter. An omitted
+    /// Any other argument, a value, is passed by value, Let-coerced to the type of its parameter; the member of a late-bound object, or of an object a server
+    /// holds, is given every argument as written, a variable by reference, and a failure the server reports keeps its number only. An omitted
     /// <c>Optional</c> parameter is given what a call written in source gives it: its declared default, or Missing for a <c>Variant</c> that declares none. <see cref="VBCallType.VBLet"/> and
     /// <see cref="VBCallType.VBSet"/> of a public variable assign it, as an assignment written in source does.
     /// </para>
