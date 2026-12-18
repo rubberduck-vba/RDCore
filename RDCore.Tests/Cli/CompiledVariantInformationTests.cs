@@ -227,7 +227,8 @@ public sealed class CompiledVariantInformationTests
     }
 
     // the same of the scalar rows alone, written so that every read is the cell's to answer (IsEmpty and IsNull in arithmetic, as the tests above read them):
-    // a subtype kept from before a write makes the compiled run differ from the interpreter's.
+    // a subtype kept from before a write makes the compiled run differ from the interpreter's. The library is called 4 times over the two passes (two a pass, not the reads: 4 reads of the cell in each of 28 iterations would make 112),
+    // and the two recoveries are the writes of `V = V + 1` where the Integer overflows to a Long, which the interpreter runs.
     [TestMethod]
     public async Task TheInformationOfAScalarVariantRewrittenBetweenReads_IsOfWhatItHoldsNow()
     {
@@ -263,7 +264,7 @@ public sealed class CompiledVariantInformationTests
             "    Next",
             "    Scalars = S",
             "End Function");
-        await AssertAlikeAsync(program, []);
+        await AssertAlikeAsync(program, [("Scalars", 4)], recovers: "Scalars", recoveries: 2);
 
         var observed = (await RunAsync(program, VBExecutionEngine.Compiled, [])).Observed;
         StringAssert.Contains(observed, "1Null1;17Byte0;2Integer0;3Long0;");
