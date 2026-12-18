@@ -68,13 +68,14 @@ internal static class IgnoreAnnotations
     }
 
     // every code that can be disabled when the annotation names none; the codes its arguments name otherwise, which are none when no argument names any.
-    private static HashSet<RDCoreDiagnosticCode>? CodesOf(BoundAnnotation annotation)
+    internal static HashSet<RDCoreDiagnosticCode>? CodesOf(BoundAnnotation annotation)
         => annotation.Arguments.IsEmpty ? null
-            : [.. annotation.Arguments.SelectMany(argument => TryResolve(argument, out var codes) ? codes : [])];
+            : [.. annotation.Arguments.Where(argument => !argument.IsLeftOut).SelectMany(argument => TryResolve(argument, out var codes) ? codes : [])];
 
-    private static IEnumerable<Diagnostic> NamingNothing(BoundAnnotation annotation)
+    internal static IEnumerable<Diagnostic> NamingNothing(BoundAnnotation annotation)
     {
-        foreach (var argument in annotation.Arguments)
+        // a left-out argument ('@Ignore A, , B) is a hole in the list: it ignores no code, and is no argument that names nothing.
+        foreach (var argument in annotation.Arguments.Where(argument => !argument.IsLeftOut))
         {
             var text = argument.MatchesKind ? argument.Text : string.Empty;
             var message = !TryResolve(argument, out var codes) ? SuppressionMessages.NamesNoDiagnostic

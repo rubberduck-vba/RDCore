@@ -7,6 +7,9 @@ using RDCore.Parsing;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
@@ -173,6 +176,25 @@ public sealed class IgnoreAnnotationsTests
         Assert.AreEqual(new Range(new Position(0, "'@Ignore ".Length), new Position(0, "'@Ignore 5".Length)), told.Range);
         CollectionAssert.AreEqual(new[] { "RDC01002@1", $"{NamesNoDiagnostic}@0" }, Published(parse, found: [Finding("RDC01001", 1), Finding("RDC01002", 1)]));
     }
+
+    // an argument left out of the list ('@Ignore A, , B) is a hole: it ignores no code and is told as none, and the ones written around it are read. The
+    // parser's grammar has no such argument yet (card annotation-left-out-argument-parse), so the annotation is made as the SDK's binding reads one.
+    [TestMethod]
+    public void AnArgumentLeftOut_IgnoresNothing_AndTheOnesAroundItAreRead()
+    {
+        SyntaxNodeId Id() => new(File.ToString(), [++_nodes]);
+        SourceLocation At(int column) => new() { Uri = File, Range = new SourceRange(0, column, 0, column + 8) };
+        var annotation = new AnnotationTriviaNode(Id(), At(0), "Ignore",
+            [new SimpleNameExpressionNode(Id(), At(10), "RDC01001"), new MissingArgumentNode(Id(), At(20)), new SimpleNameExpressionNode(Id(), At(30), "RDC01002")]);
+
+        var bound = CoreAnnotations.Catalogue.Bind(annotation)!;
+
+        Assert.IsTrue(bound.Arguments[1].IsLeftOut, "premise: the hole is kept in the list");
+        CollectionAssert.AreEquivalent(new[] { "RDC01001", "RDC01002" }, IgnoreAnnotations.CodesOf(bound)!.Select(code => code.ToString()).ToArray());
+        Assert.IsEmpty(IgnoreAnnotations.NamingNothing(bound));
+    }
+
+    private int _nodes;
 
     // a platform no extension of declares the annotation: it is no annotation the platform knows (RDC00419), which suppresses nothing and tells nothing.
     [TestMethod]
