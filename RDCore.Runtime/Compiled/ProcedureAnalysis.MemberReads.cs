@@ -91,7 +91,7 @@ internal sealed partial class ProcedureAnalysis
         null => _enclosingWith is { } opener ? new ObjectReceiver(WithAt: opener) : null,
         BoundInstance instance => MeSlotOf(instance) is { } me ? new ObjectReceiver(Slot: me, IsMe: true) : null,
         BoundVariable variable => ObjectSlotOf(variable, receiver: true) is { } slot ? new ObjectReceiver(Slot: slot) : null,
-        BoundMember or BoundIndex => HeldObjectOf(member.Owner) is { } place ? new ObjectReceiver(Field: place) : null,
+        BoundMember or BoundIndex => ObjectFieldOf(member.Owner) is { } place ? new ObjectReceiver(Field: place) : null,
         BoundName { Symbol: var function } when IsOwnObjectResult(function) => new ObjectReceiver(Slot: SetStep.Result),
         _ => null,
     };

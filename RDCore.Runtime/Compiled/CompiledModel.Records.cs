@@ -42,7 +42,7 @@ internal sealed record class FieldTextNode(FieldPath Field) : TextNode;
 
 // an object field of a record, or an element of an array of objects, as an operand of Is, TypeOf or a Set, or as the object of a With: the cell the record or
 // the array holds its object in (RecordOperations.ObjectField, ArrayOperations.ElementCell).
-internal sealed record class HeldObjectNode(FieldPath Place) : ObjectOperand;
+internal sealed record class ObjectFieldNode(FieldPath Field) : ObjectOperand;
 
 // a Let of a field of a record of a scalar type: the value, let-coerced to its kind, written where the record holds it.
 internal sealed record class FieldLetStep(int Offset, FieldPath Field, PayloadNode Value) : CompiledStep(Offset);

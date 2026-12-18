@@ -1820,12 +1820,12 @@ internal sealed partial class ProcedureAnalysis
         {
             // an element of an array of objects, an object field of a record, or what a call returns, compared, and tested.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp } elementCompared
-                when HeldObjectOf(elementCompared.Left) is not null || HeldObjectOf(elementCompared.Right) is not null
+                when ObjectFieldOf(elementCompared.Left) is not null || ObjectFieldOf(elementCompared.Right) is not null
                 || IsReturnedObject(elementCompared.Left) || IsReturnedObject(elementCompared.Right):
                 return ElementIs(elementCompared);
 
-            case BoundTypeOf { Operand: BoundIndex or BoundMember } heldTypeOf when HeldObjectOf(heldTypeOf.Operand) is { } place:
-                return new ElementTypeOfNode(new HeldObjectNode(place), ClassNumberOf(heldTypeOf.Class));
+            case BoundTypeOf { Operand: BoundIndex or BoundMember } heldTypeOf when ObjectFieldOf(heldTypeOf.Operand) is { } place:
+                return new ElementTypeOfNode(new ObjectFieldNode(place), ClassNumberOf(heldTypeOf.Class));
 
             // MS-VBAL §5.6.9.7: two object references compared as they are.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp } compared:

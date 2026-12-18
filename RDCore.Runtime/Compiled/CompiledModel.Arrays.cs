@@ -38,7 +38,7 @@ internal sealed record class VariantElementNode(int Array, IReadOnlyList<Payload
 internal sealed record class TextElementNode(int Array, IReadOnlyList<PayloadNode> Subscripts) : TextNode;
 
 // an operand whose reference compiled code reads: of Is or TypeOf, what a Set is given, or the object of a With. An object field of a record and an element of
-// an array of objects are ones (HeldObjectNode).
+// an array of objects are ones (ObjectFieldNode).
 internal abstract record class ObjectOperand;
 
 // an object variable of the activation, by its slot.

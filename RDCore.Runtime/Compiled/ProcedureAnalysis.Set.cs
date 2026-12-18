@@ -31,7 +31,7 @@ internal sealed partial class ProcedureAnalysis
     // a Set compiled code assigns, as ExecuteSetAssignment assigns: an object variable of the activation - neither Me nor a parameter passed by reference,
     // whose cell is its caller's - or an object field it reaches, or the function result variable of a function returning an object; or an object field of a
     // record or an element of an array of objects, in its own cell (SetStep.Place), found once what it is given is evaluated, as the interpreter finds it
-    // (SetField, AssignElementOf). What it is given (TrySetSource) is Set-coerced to the declared type of what it is assigned to, at run time
+    // (SetField, AssignElementOf). What it is given (TryObjectSource) is Set-coerced to the declared type of what it is assigned to, at run time
     // (CompiledActivation.TrySet). A WithEvents variable has its handlers detached and attached again by the Set, which is the interpreter's. An object
     // variable declared As New is assigned too: a Set does not read the variable, and reading it is what makes its object (MS-VBAL §5.2.3.1.4), so the
     // variable holds what it is given, Nothing included, until it is next read. The default instance of a class is assigned where ObjectSlotOf finds it for a
@@ -39,9 +39,14 @@ internal sealed partial class ProcedureAnalysis
     private SetStep? SetOf(int offset, AssignmentStatementNode assignment)
     {
         int? target = null;
-        var bound = Bind(assignment.Target);
-        var place = HeldObjectOf(bound);
-        switch (bound)
+        var place = ObjectFieldOf(Bind(assignment.Target));
+        if (place is null && assignment.Target is not SimpleNameExpressionNode)
+        {
+            Refuse(IneligibilityKind.AssignmentTarget, assignment.Target.GetType().Name, assignment.SourceLocation);
+            return null;
+        }
+
+        switch (Bind(assignment.Target))
         {
             case not null when place is not null:
                 break; // SetStep.Place
@@ -53,12 +58,11 @@ internal sealed partial class ProcedureAnalysis
                 target = slot;
                 break;
             default:
-                Refuse(IneligibilityKind.AssignmentTarget, (assignment.Target as SimpleNameExpressionNode)?.IdentifierName ?? assignment.Target.GetType().Name,
-                    assignment.SourceLocation);
+                Refuse(IneligibilityKind.AssignmentTarget, ((SimpleNameExpressionNode)assignment.Target).IdentifierName, assignment.SourceLocation);
                 return null;
         }
 
-        return TrySetSource(Bind(assignment.Value), out var source) ? new SetStep(offset, target, source) { Place = place } : null;
+        return TryObjectSource(Bind(assignment.Value), out var source) ? new SetStep(offset, target, source) { Place = place } : null;
     }
 
     /// <summary>
@@ -87,10 +91,10 @@ internal sealed partial class ProcedureAnalysis
     // what a Set is given: an object field of a record or an element of an array, read in its own cell; a function, or a function or Property Get member of an
     // object, that returns an object, whose call compiled code makes (ObjectCallOf), what it returned held by the statement's temporaries; a New of a class,
     // whose object compiled code makes as the interpreter makes it (CompiledActivation.New), the statement's temporary until it is over; or an object variable,
-    // Me, or Nothing (none), as an object argument is (TryHeldObject). Anything else is refused.
-    private bool TrySetSource(BoundNode value, out ObjectOperand? source)
+    // Me, or Nothing (none), as TrySetSource reads them. Anything else is refused.
+    private bool TryObjectSource(BoundNode value, out ObjectOperand? source)
     {
-        source = HeldObjectOf(value) is { } place ? new HeldObjectNode(place)
+        source = ObjectFieldOf(value) is { } place ? new ObjectFieldNode(place)
             : _nesting is not null && ObjectCallOf(value) is { } call ? new ObjectCallOperand(call)
             : value is BoundNew created && NewOf(created) is { } made ? new NewOperand(made)
             : null;
@@ -99,9 +103,20 @@ internal sealed partial class ProcedureAnalysis
             return true;
         }
 
-        if (TryHeldObject(value, out var slot))
+        if (!TrySetSource(value, out var slot))
         {
-            source = slot is { } held ? new ObjectSlotOperand(held) : null;
+            return false;
+        }
+
+        source = slot is { } held ? new ObjectSlotOperand(held) : null;
+        return true;
+    }
+
+    // what a Set is given that compiled code reads, as an object argument is (TryHeldObject); anything else is refused.
+    private bool TrySetSource(BoundNode value, out int? slot)
+    {
+        if (TryHeldObject(value, out slot))
+        {
             return true;
         }
 

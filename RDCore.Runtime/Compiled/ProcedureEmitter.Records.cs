@@ -106,7 +106,7 @@ internal sealed partial class ProcedureEmitter
 
     // the cell an object field of a record, or an element of an array of objects, holds its object in, in a local: none when there is no record, or no such
     // element, which ObjectOperations reads no reference in.
-    private LocalBuilder EmitHeldObjectCell(FieldPath place, Label failure)
+    private LocalBuilder EmitObjectFieldCell(FieldPath place, Label failure)
     {
         var holder = HolderOf(place, failure);
         if (place.IsElement)

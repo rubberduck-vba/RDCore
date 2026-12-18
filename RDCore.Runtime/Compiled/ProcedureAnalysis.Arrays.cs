@@ -347,8 +347,8 @@ internal sealed partial class ProcedureAnalysis
         read = null;
         switch (operand)
         {
-            case BoundIndex or BoundMember when HeldObjectOf(operand) is { } place:
-                read = new HeldObjectNode(place);
+            case BoundIndex or BoundMember when ObjectFieldOf(operand) is { } place:
+                read = new ObjectFieldNode(place);
                 return true;
 
             case BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp, Operand: var enclosed }:

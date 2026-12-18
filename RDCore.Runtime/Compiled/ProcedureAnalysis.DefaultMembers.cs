@@ -64,7 +64,7 @@ internal sealed partial class ProcedureAnalysis
             _ => ((BoundNode?)null, (IndexExpressionNode?)null),
         };
 
-        return indexed is not null && HeldObjectOf(indexed) is { } place && DeclaredTypeOf(indexed) is VBClassType { Symbol: var declared }
+        return indexed is not null && ObjectFieldOf(indexed) is { } place && DeclaredTypeOf(indexed) is VBClassType { Symbol: var declared }
             ? (place, declared, index!)
             : null;
     }

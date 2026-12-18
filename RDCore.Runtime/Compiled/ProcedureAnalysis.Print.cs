@@ -149,7 +149,7 @@ internal sealed partial class ProcedureAnalysis
     // of VariantTextLibraryFunctions gives it.
     private TextNode? TypeNameOf(BoundCall call)
     {
-        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } argument }] && HeldObjectOf(argument) is { } place
+        if (call.BoundArguments is [{ Passing: ArgumentPassing.Value or ArgumentPassing.Reference, Value: { } argument }] && ObjectFieldOf(argument) is { } place
             && call.Procedure is VBTypeMemberSymbol typeName)
         {
             Libraries.Add(new CompiledLibraryCall(typeName, MemberParameters.Of(typeName), call.Expression.SourceLocation));

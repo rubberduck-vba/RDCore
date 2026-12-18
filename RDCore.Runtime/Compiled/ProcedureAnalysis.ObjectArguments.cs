@@ -13,7 +13,7 @@ internal sealed partial class ProcedureAnalysis
     // given the object it holds, Set-coerced to the parameter's type when the call is made (CompiledActivation.SetObject). A call that returns an object, in
     // an instruction that calls inside an expression, gives what it returns (ObjectCallOf); a New gives the object it makes, made as the interpreter makes
     // it and held by the statement's temporaries, as what a call returns is (NewOf). An object field of a record or an element of an array of objects, given
-    // by value, gives the object it holds (HeldObjectOf). Any other argument (one of these given by reference, a WithEvents variable, a member) is the
+    // by value, gives the object it holds (ObjectFieldOf). Any other argument (one of these given by reference, a WithEvents variable, a member) is the
     // interpreter's to give, which makes the call. An optional parameter the call leaves out is given Nothing, the default value of its type, with no argument
     // to Set-coerce (RuntimeExpressionEvaluator.OmittedArgument).
     private PayloadNode? ObjectArgumentOf(BoundArgument argument)
@@ -33,7 +33,7 @@ internal sealed partial class ProcedureAnalysis
                 return new ObjectReferenceNode(slot.Index);
             case { Passing: ArgumentPassing.Value, Value: { } given } when TryHeldObject(given, out var held):
                 return new ObjectArgumentNode(held);
-            case { Passing: ArgumentPassing.Value, Value: { } kept } when HeldObjectOf(kept) is { } place:
+            case { Passing: ArgumentPassing.Value, Value: { } kept } when ObjectFieldOf(kept) is { } place:
                 return new ObjectArgumentNode(null) { Held = place };
             default:
                 return null;

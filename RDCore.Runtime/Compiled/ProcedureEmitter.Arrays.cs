@@ -429,8 +429,8 @@ internal sealed partial class ProcedureEmitter
             case VariantObjectOperand variant:
                 return _variants[variant.Slot];
 
-            case HeldObjectNode held:
-                return EmitHeldObjectCell(held.Place, failure);
+            case ObjectFieldNode field:
+                return EmitObjectFieldCell(field.Field, failure);
 
             case ObjectCallOperand returned:
                 return EmitObjectCall(returned.Call, failure);

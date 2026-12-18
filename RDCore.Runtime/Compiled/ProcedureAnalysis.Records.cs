@@ -19,7 +19,7 @@ namespace RDCore.Runtime.Compiled;
 /// (<see cref="Fields"/>), and its fields read and written there alike: a field of a scalar type, read as a payload of its kind and let-assigned one; a
 /// <c>Variant</c> field, read and let-assigned as a Variant variable is; a <c>String</c> field of variable length, read and let-assigned the text as a String
 /// variable is; an object field, held in its own cell, which compiled code compares, tests and Sets there as it does an object variable's
-/// (<see cref="HeldObjectOf"/>). A field of a record that is a record itself is a field too, through it, and so is a field of a record that is an element
+/// (<see cref="ObjectFieldOf"/>). A field of a record that is a record itself is a field too, through it, and so is a field of a record that is an element
 /// of an array, held by the element's cell (<see cref="RecordElementOf"/>). What is any other type (a fixed-length <c>String</c>, an array, an
 /// enumeration) the interpreter reads and writes, and runs each statement that does.
 /// </remarks>
@@ -153,7 +153,7 @@ internal sealed partial class ProcedureAnalysis
 
     // an object held where compiled code finds its cell each time it reads or Sets it: an object field of a record (RecordFieldOf), in the cell the record
     // holds its object in, or an element of an array of objects (`a(i)`, `r.Items(i)`), in the cell the array holds it in.
-    private FieldPath? HeldObjectOf(BoundNode node)
+    private FieldPath? ObjectFieldOf(BoundNode node)
         => RecordFieldOf(node) is var (path, type) ? (IsObjectType(type) ? path : null)
             : ElementOf(node) is { } index && ArrayOf(index.Callee) is { Class: ElementClass.Object } array ? ElementPathOf(index, array, record: null)
             : null;

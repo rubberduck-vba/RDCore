@@ -89,7 +89,7 @@ internal sealed partial class ProcedureAnalysis
             // a Set of an object variable, of the function result variable, of an object field of a record or of an element of an array of objects, to what a
             // call returns, or to a New, whose Initialize is a call.
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set } assignment }
-                when assignment.Target is SimpleNameExpressionNode || HeldObjectOf(Bind(assignment.Target)) is not null
+                when assignment.Target is SimpleNameExpressionNode || ObjectFieldOf(Bind(assignment.Target)) is not null
                 => Bind(assignment.Value) is var value && (value is BoundNew || Calls(value)),
             // a Set of a property of an object to what a call returns, which is given to its Property Set (AccessorCallOf).
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set, Target: MemberAccessExpressionNode } assignment }
