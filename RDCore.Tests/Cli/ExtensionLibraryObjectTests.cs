@@ -254,7 +254,7 @@ public sealed class ExtensionLibraryObjectTests
             var pipeline = RuntimeExecutionPipeline.Create(
                 provider.Session, provider.Image, NSubstitute.Substitute.For<IErrorDetailsRecorder>(), deadline.Token, outside: provider.Outside);
 
-            var running = provider.Execution.RunAsync(pipeline, entry.Value.Procedure, debug: true, CancellationToken.None);
+            var running = provider.Execution.RunAsync(_ => pipeline, entry.Value.Procedure, debug: true, CancellationToken.None);
             await shelf.Spun.Task.WaitAsync(AnswerGuard);
             await deadline.CancelAsync();
             var broken = await running.WaitAsync(AnswerGuard);
@@ -268,18 +268,122 @@ public sealed class ExtensionLibraryObjectTests
         }, libraries: shelf.Libraries, engine: engine);
     }
 
-    // under a debugger, the cancellation of the request is a pause, a step the program takes at its next instruction: a library's call is given no
-    // cancellation, and nothing ends it.
+    // the debugger's End of a program under it cancels the library's call the program is in, which ends at once instead of waiting on its server; the
+    // program is ended, saying no error, whatever the library answers once cancelled and whatever handler the program has.
     [TestMethod]
-    public Task ALibrarysCall_UnderADebugger_IsGivenNoCancellation()
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Returns, false)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.RaisesAnError, false)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Throws, false)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Returns, true)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.RaisesAnError, true)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Throws, true)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Returns, false)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.RaisesAnError, false)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Throws, false)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Returns, true)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.RaisesAnError, true)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Throws, true)]
+    public Task ALibrarysCallInProgress_UnderADebugger_IsCancelledByTheDebuggersEnd(VBExecutionEngine engine, WaitEnd cancelled, bool resumeNext)
+    {
+        var shelf = new ShelfLibrary { OnCancelled = cancelled };
+        string[] body = ["Debug.Print \"before\"", "Shelf.Wait", "Debug.Print \"after\""];
+        return InspectAsync([], Program(resumeNext ? ["On Error Resume Next", .. body] : body), async (provider, first, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            shelf.Holds = true;
+            var running = runAgain();
+            try
+            {
+                await shelf.Waiting.Task.WaitAsync(AnswerGuard);
+                var ended = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(AnswerGuard);
+
+                Assert.IsTrue(ended.Acted);
+                Assert.IsTrue(shelf.WaitedOn.IsCancellationRequested, "the call waits on what the debugger's End cancels");
+                var result = await running.WaitAsync(AnswerGuard);
+                Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
+                Assert.IsTrue(shelf.WaitCancelled, "the call was ended by its cancellation, and not by its server");
+            }
+            finally
+            {
+                shelf.Let.Set();
+            }
+        }, debug: true, libraries: shelf.Libraries, engine: engine);
+    }
+
+    // a pause of a program under a debugger is not its end: the library's call the program is in goes on until its server answers, and the program then
+    // waits.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task ALibrarysCallInProgress_UnderADebugger_IsNotCancelledByAPause(VBExecutionEngine engine)
     {
         var shelf = new ShelfLibrary();
-        return InspectAsync([], Program("Do While Shelf.Spin() Or True", "Loop"), async (provider, first, _) =>
+        return InspectAsync([], Program("Debug.Print \"before\"", "Shelf.Wait", "Debug.Print \"after\""), async (provider, first, runAgain) =>
         {
-            Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
-            Assert.IsTrue(shelf.Given.Count > 0 && shelf.Given.All(token => !token.CanBeCanceled));
-            var ended = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(AnswerGuard);
-            Assert.IsTrue(ended.Acted);
-        }, cancelWhen: _ => shelf.Spun.Task, debug: true, libraries: shelf.Libraries);
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            shelf.Holds = true;
+            var running = runAgain();
+            try
+            {
+                await shelf.Waiting.Task.WaitAsync(AnswerGuard);
+                var paused = await new HostDebugPauseHandler(provider).Handle(new HostDebugPauseParams(), CancellationToken.None).WaitAsync(AnswerGuard);
+
+                Assert.IsTrue(paused.Acted);
+                Assert.IsTrue(shelf.WaitedOn.CanBeCanceled && !shelf.WaitedOn.IsCancellationRequested, "the call waits on the run's end, which a pause is not");
+                shelf.Let.Set();
+                var result = await running.WaitAsync(AnswerGuard);
+                Assert.AreEqual(ExecutionOutcome.Suspended, result.Outcome, result.ErrorMessage);
+                Assert.IsFalse(shelf.WaitCancelled, "the call was ended by its server");
+            }
+            finally
+            {
+                shelf.Let.Set();
+                _ = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(AnswerGuard);
+            }
+        }, debug: true, libraries: shelf.Libraries, engine: engine);
+    }
+
+    // a program the debugger ends or pauses while it is in a library's call stops before the instruction after the call, as the interpreter stops it.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, true)]
+    [DataRow(VBExecutionEngine.Interpreter, false)]
+    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesTheProgram_NothingAfterItRuns(VBExecutionEngine engine, bool end)
+        => NothingAfterTheCallRunsAsync(engine, end);
+
+    // compiled code looks at a pause or an end asked while it was in a call outside it only at its next poll, a loop's back edge: it runs the lines up to it.
+    [TestMethod]
+    [Ignore("not implemented: compiled code polls no pause or end after a call outside the program returns (card compiled-polls-after-outside-call)")]
+    [DataRow(VBExecutionEngine.Compiled, true)]
+    [DataRow(VBExecutionEngine.Compiled, false)]
+    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesCompiledCode_NothingAfterItRuns(VBExecutionEngine engine, bool end)
+        => NothingAfterTheCallRunsAsync(engine, end);
+
+    private static Task NothingAfterTheCallRunsAsync(VBExecutionEngine engine, bool end)
+    {
+        var shelf = new ShelfLibrary();
+        return InspectAsync([], Program("Debug.Print \"before\"", "Shelf.Wait", "Debug.Print \"after\""), async (provider, first, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            shelf.Holds = true;
+            var running = runAgain();
+            try
+            {
+                await shelf.Waiting.Task.WaitAsync(AnswerGuard);
+                var stopping = end
+                    ? new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None)
+                    : new HostDebugPauseHandler(provider).Handle(new HostDebugPauseParams(), CancellationToken.None);
+                Assert.IsTrue((await stopping.WaitAsync(AnswerGuard)).Acted);
+                shelf.Let.Set();
+                var result = await running.WaitAsync(AnswerGuard);
+
+                Assert.AreEqual(end ? ExecutionOutcome.Halted : ExecutionOutcome.Suspended, result.Outcome, result.ErrorMessage);
+                Assert.AreEqual("before", string.Join("|", result.Output.Select(line => line.Trim())));
+            }
+            finally
+            {
+                shelf.Let.Set();
+                _ = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(AnswerGuard);
+            }
+        }, debug: true, libraries: shelf.Libraries, engine: engine);
     }
 }

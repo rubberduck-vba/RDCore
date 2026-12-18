@@ -74,7 +74,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     private ProgramState _state;
     private SuspendableExecution? _execution;
 
-    // the debugger's End, for a program that waits for its Visual Basic 6.0 forms to be unloaded (RuntimeExecutionPipeline.RunProgram): it ends the wait.
+    // the debugger's End of the program that runs under it (TerminateAsync): the run's own cancellation, which its pipeline is composed with. It ends a call
+    // the program makes outside it that waits on it (a library's), and the wait of a program for its Visual Basic 6.0 forms to be unloaded
+    // (RuntimeExecutionPipeline.RunProgram).
     private CancellationTokenSource _ending = new();
     private RuntimeOutputBuffer _output = new();
     private ProgramEdits? _suspendedWith;
@@ -256,7 +258,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// <summary>
     /// Runs a program from its entry point.
     /// </summary>
-    /// <param name="pipeline">What runs it. Composed for this run: a run that is not under a debugger is cancelled through it.</param>
+    /// <param name="compose">
+    /// Composes what runs it, for this run, with the run's cancellation: <paramref name="token"/> for a run that is not under a debugger, and for one that is,
+    /// what ends it (<see cref="TerminateAsync"/>), which a pause does not cancel. A call the program makes outside it waits on it, and ends when it is
+    /// cancelled.
+    /// </param>
     /// <param name="entryPoint">The procedure to run.</param>
     /// <param name="debug">Whether the program runs under a debugger.</param>
     /// <param name="token">The cancellation of the request: for a program under a debugger it is a break, and not the end of it.</param>
@@ -272,9 +278,13 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// program over. A program that is running is refused.
     /// </returns>
     public Task<ExecuteResult> RunAsync(
-        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, bool debug, CancellationToken token, bool streamOutput = false,
+        Func<CancellationToken, RuntimeExecutionPipeline> compose, VBTypeMemberSymbol entryPoint, bool debug, CancellationToken token, bool streamOutput = false,
         bool unattended = false)
-        => StartAsync(pipeline, entryPoint, debug, token, streamOutput, unattended, started: null);
+    {
+        // the request's cancellation is a pause of a program under a debugger, and not its end: what ends it is its own, which only the debugger's End cancels.
+        var ending = debug ? new CancellationTokenSource() : null;
+        return StartAsync(compose(ending?.Token ?? token), entryPoint, ending, token, streamOutput, unattended, started: null);
+    }
 
     /// <summary>
     /// Runs a program from its entry point to its end as a command line starts one: not under a debugger, with the arguments it was started with, and its output
@@ -293,7 +303,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     public Task<ExecuteResult> RunAsync(
         RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments, Action<string> printed, CancellationToken token,
         bool unattended = false)
-        => StartAsync(pipeline, entryPoint, debug: false, token, streamOutput: false, unattended, new ProgramStart(arguments, printed));
+        => StartAsync(pipeline, entryPoint, ending: null, token, streamOutput: false, unattended, new ProgramStart(arguments, printed));
 
     /// <summary>
     /// Runs procedures of the program as one run of a host that serves the program's procedures: not under a debugger, with nobody to answer a dialog, each
@@ -320,17 +330,20 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     public Task<ExecuteResult> InvokeAsync(
         RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol first, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
         CancellationToken token, bool keepsSession = false)
-        => StartAsync(pipeline, first, debug: false, token, streamOutput: false, unattended: true, started: null,
+        => StartAsync(pipeline, first, ending: null, token, streamOutput: false, unattended: true, started: null,
             invoked: session => InvokeToTheEnd(session, pipeline, invocation, token, keepsSession));
 
     // what a command line starts a program with, and where it says what the program prints.
     private sealed record class ProgramStart(IReadOnlyList<string> Arguments, Action<string> Printed);
 
+    // a run under a debugger is given what ends it, which its pipeline was composed with: it is the run's from the moment the run is accepted, and one that
+    // is refused never had it. A run that is not has none.
     private Task<ExecuteResult> StartAsync(
-        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, bool debug, CancellationToken token, bool streamOutput, bool unattended,
-        ProgramStart? started, Func<IRuntimeSession, ExecuteResult>? invoked = null)
+        RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, CancellationTokenSource? ending, CancellationToken token, bool streamOutput,
+        bool unattended, ProgramStart? started, Func<IRuntimeSession, ExecuteResult>? invoked = null)
     {
         var session = provider.Session;
+        var debug = ending is not null;
 
         // code loaded after the session's trusted libraries were decided to run in this process (a statement at a prompt, an edit that applies when the
         // program runs again, in a session that is run again on attach) gives them no address of the session's own, and declares nothing the settings do not
@@ -363,6 +376,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             _terminating = false;
             (_debugging, _stopWhenStarted) = (debug, false);
             _streaming = debug && streamOutput;
+            _ending = ending ?? _ending;
             session.RunsUnattended = unattended;
         }
 
@@ -383,8 +397,8 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
         return invoked is not null
             ? OffTheConnectionAsync(() => invoked(session))
-            : debug
-                ? RunUnderDebuggerAsync(session, pipeline, entryPoint, token)
+            : ending is not null
+                ? RunUnderDebuggerAsync(session, pipeline, entryPoint, ending.Token, token)
                 : OffTheConnectionAsync(() => RunToTheEnd(session, pipeline, entryPoint, token, started));
     }
 
@@ -1071,8 +1085,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// </summary>
     /// <param name="wipe">Whether the session is wiped, as an <c>End</c> wipes it, or keeps what the program made of it.</param>
     /// <param name="token">
-    /// Stops the wait for a program that is running to stop: one in a call outside it - a <c>Declare</c>, an object, a dialog - stops when the call returns, and the
-    /// end that was asked of it stands meanwhile.
+    /// Stops the wait for a program that is running to stop. A call outside it that waits on the run's cancellation - a library's, a dialog, a script host's
+    /// <c>Sleep</c> - is ended at once; one in a call that does not - a <c>Declare</c>, an automation object - stops when the call returns, and the end that was
+    /// asked of it stands meanwhile.
     /// </param>
     /// <returns>Whether there was a program to end, and whether it had not stopped yet when the wait was stopped.</returns>
     public async Task<DebugAck> TerminateAsync(bool wipe, CancellationToken token = default)
@@ -1101,8 +1116,8 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                         return new DebugAck();
                     }
 
-                    // a program that is running is stopped first, and ended by the request that runs it when it waits. One that waits for its forms to be
-                    // unloaded runs no code to stop at: it is ended there.
+                    // a program that is running is stopped first, and ended by the request that runs it when it waits. Its own cancellation is cancelled: a
+                    // call it is in that waits on it ends now, and one that waits for its forms to be unloaded runs no code to stop at, and is ended there.
                     (_terminating, _wipeOnTerminate) = (true, wipe);
                     idle = _idle.Task;
                     ending = _ending;
@@ -1328,13 +1343,12 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     // ---- a run under a debugger ----
 
     private async Task<ExecuteResult> RunUnderDebuggerAsync(
-        IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, CancellationToken token)
+        IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, CancellationToken end, CancellationToken token)
     {
         SuspendableExecution execution;
         lock (_sync)
         {
             execution = _execution = new SuspendableExecution(session);
-            _ending = new CancellationTokenSource();
             _output = NewSegmentOutput();
             provider.Output.Target = _output;
             if (_stopWhenStarted)
@@ -1347,7 +1361,6 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         try
         {
             using var registration = token.Register(() => Pause());
-            var end = _ending.Token;
             var arguments = RuntimeProcedureInvoker.ProgramArguments(entryPoint);
             var stop = await execution.StartAsync(() => pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, end));
             return Segment(session, stop);
@@ -1375,6 +1388,25 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         {
             try
             {
+                // a program the debugger's End was asked of that ends with an error before its next instruction ended with what a call it was in answered
+                // once the run's cancellation was cancelled (a library's query, cancelled): the error is the End's and not the program's, and the run is
+                // ended as the End ends it, saying no error, as MS-VBA's Reset ends one.
+                bool ended, wipe;
+                lock (_sync)
+                {
+                    (ended, wipe) = (_terminating, _wipeOnTerminate);
+                }
+
+                if (ended && !stop.Result!.Value.IsSuccess && session.Halt.Pending is null)
+                {
+                    if (wipe)
+                    {
+                        SessionWipe.End(session);
+                    }
+
+                    return new ExecuteResult { Outcome = ExecutionOutcome.Halted, Output = output.Lines };
+                }
+
                 return ReportEnd(stop.Result!.Value, session, output, CancellationToken.None);
             }
             finally

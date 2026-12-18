@@ -492,7 +492,7 @@ internal sealed class BenchRunner(
         // and its stopwatch starts, so neither the time it takes nor what it allocates is the run's.
         RuntimeExecutionPipeline Compose()
             => RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, token, outside: provider.Outside);
-        Task<ExecuteResult> RunAsync(RuntimeExecutionPipeline pipeline) => provider.Execution.RunAsync(pipeline, entryPoint, debug: false, token);
+        Task<ExecuteResult> RunAsync(RuntimeExecutionPipeline pipeline) => provider.Execution.RunAsync(_ => pipeline, entryPoint, debug: false, token);
 
         var warmUpRuns = 0;
         if (warmUp is not null)
