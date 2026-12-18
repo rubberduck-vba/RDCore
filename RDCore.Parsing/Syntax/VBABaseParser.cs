@@ -271,6 +271,53 @@ public abstract class VBABaseParser : Parser
         return offset > 1 && !IsStatementEnd(next) && next != VBALexer.ELSE;
     }
 
+    // RD-VBAL §3.0.1.1.3: parentheses after an annotation's name enclose its arguments. After a blank, they do so only when what follows the closing one
+    // ends the arguments: the end of the line, a comment, another annotation, a comma before either. Otherwise they begin the first argument written
+    // without parentheses, as in
+    // a call statement: `'@TestCase (1), 2` has two arguments, and `'@ErrorNumber (vbObjectError) + 513` one.
+    protected bool IsAnnotationArgListInParenthesesAhead()
+    {
+        var offset = SkipBlanksAndContinuationsAhead(1);
+        if (offset == 1 || TokenTypeAtRelativePosition(offset) != VBALexer.LPAREN)
+        {
+            return true;
+        }
+
+        var depth = 0;
+        for (; ; offset++)
+        {
+            var type = TokenTypeAtRelativePosition(offset);
+            if (type is VBALexer.NEWLINE or TokenConstants.Eof)
+            {
+                // no closing parenthesis: the arguments are in the parentheses it leaves out.
+                return true;
+            }
+
+            depth += type switch { VBALexer.LPAREN => 1, VBALexer.RPAREN => -1, _ => 0 };
+            if (depth == 0)
+            {
+                // a comma after the parentheses is the one before the next annotation, or the comment's; a comma before an argument goes on with the list.
+                var next = SkipBlanksAndContinuationsAhead(offset + 1);
+                if (TokenTypeAtRelativePosition(next) == VBALexer.COMMA)
+                {
+                    next = SkipBlanksAndContinuationsAhead(next + 1);
+                }
+
+                return TokenTypeAtRelativePosition(next) is VBALexer.NEWLINE or TokenConstants.Eof or VBALexer.SINGLEQUOTE or VBALexer.COLON or VBALexer.AT;
+            }
+        }
+    }
+
+    private int SkipBlanksAndContinuationsAhead(int offset)
+    {
+        while (IsTokenType(TokenTypeAtRelativePosition(offset), VBALexer.WS, VBALexer.LINE_CONTINUATION))
+        {
+            offset++;
+        }
+
+        return offset;
+    }
+
     // MS-VBAL §5.3.1: a procedure's header is no statement of the procedure before it, which is missing its End Sub: the statements of that procedure end
     // there. Read as a statement, `Public Sub B()` would be a declaration (`Public` declares variables), refused, and the procedure would go on with B's
     // statements.
