@@ -75,6 +75,11 @@ internal sealed partial class ProcedureEmitter
     private LocalBuilder? _spareIntegral;
     private LocalBuilder? _spareFloating;
 
+    // what a call returned (EmitCallOf): what a typed entry gave, and what a call through the invoker wrote, declared once each is needed.
+    private LocalBuilder? _returnedAnswer;
+    private LocalBuilder? _returnedIntegral;
+    private LocalBuilder? _returnedFloating;
+
     // a variable not read back from the frame (EmitReload): the interpreter runs the activation from pc, as the frame has it.
     private readonly Label _unread;
     private bool _unreads;
@@ -100,10 +105,11 @@ internal sealed partial class ProcedureEmitter
     }
 
     /// <summary>
-    /// Writes the procedure's two methods from <paramref name="analysis"/>, each a static method that returns a <see cref="RuntimeExecutionOutcome"/>:
+    /// Writes the procedure's two methods from <paramref name="analysis"/>, each a static method:
     /// <paramref name="entry"/>, the typed entry, whose parameters are the <see cref="CompiledActivation"/> and then each parameter of the procedure as a
-    /// <see cref="long"/> or a <see cref="double"/>, which is the procedure's code; and <paramref name="run"/>, of the activation alone, which reads the
-    /// parameters from the frame's cells and calls the entry with them.
+    /// <see cref="long"/> or a <see cref="double"/>, which is the procedure's code, and returns a scalar result as a <see cref="long"/>, whatever the procedure
+    /// returns (<see cref="CompiledActivation.ReturnedDirectly"/>); and <paramref name="run"/>, of the activation alone, which reads the parameters from the
+    /// frame's cells, calls the entry with them, and returns how the activation ended (<see cref="RuntimeExecutionOutcome"/>).
     /// </summary>
     /// <param name="directs">For each callee of the analysis, the compiled procedure the body calls through its typed entry, or none.</param>
     /// <param name="lines">
@@ -169,6 +175,8 @@ internal sealed partial class ProcedureEmitter
             read.Add(local);
         }
 
+        var ended = il.DefineLabel();
+        il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Ldarg_0);
         foreach (var local in read)
         {
@@ -176,12 +184,16 @@ internal sealed partial class ProcedureEmitter
         }
 
         il.Emit(OpCodes.Call, entry);
-        il.Emit(OpCodes.Ret);
+        il.Emit(OpCodes.Br, ended);
 
         il.MarkLabel(interpret);
         il.Emit(OpCodes.Ldarg_0);
+        il.Emit(OpCodes.Ldarg_0);
         il.Emit(OpCodes.Ldc_I4_0);
         il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Interpret))!);
+
+        il.MarkLabel(ended);
+        il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Ended))!);
         il.Emit(OpCodes.Ret);
     }
 
@@ -1017,7 +1029,7 @@ internal sealed partial class ProcedureEmitter
         {
             var indirect = _il.DefineLabel();
             var callee = _il.DeclareLocal(typeof(CompiledActivation));
-            var outcome = _il.DeclareLocal(typeof(RuntimeExecutionOutcome));
+            var answer = _returnedAnswer ??= _il.DeclareLocal(typeof(long));
 
             // a String variable given by reference is given its cell, which knows the address the variable has, so that the parameter finds it: one held in
             // another cell (a parameter bound to an element of an array) is given its address, through the invoker (CompiledActivation.SetVariableReference).
@@ -1064,10 +1076,8 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Brfalse, indirect);
             var given = EmitTemporaries(call, arguments);
 
-            // a CLR exception the callee lets out - a defect of the platform, which no handler of the program catches - takes its activation off the stack as it
-            // goes by (CompiledActivation.AbandonDirectCall): what is on the stack after is what was before the call.
-            _il.BeginExceptionBlock();
-
+            // a CLR exception the callee lets out (a defect of the platform, which no handler of the program catches) goes by here as by any compiled code:
+            // the call the outermost of these activations was entered by takes them off the stack (RuntimeProcedureInvoker.Activate).
             // the typed entry takes no String argument: its activation is given the text, or the cell of the variable given by reference, in the slot of
             // the parameter (CompiledCallee.TextSlots), before the entry is called.
             for (var i = 0; i < given.Length; i++)
@@ -1128,42 +1138,47 @@ internal sealed partial class ProcedureEmitter
                 var member = _analysis.Callees[call.Callee];
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.MemberEntry))!.GetMethod!);
-                _il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(RuntimeExecutionOutcome),
+                _il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(long),
                     [typeof(CompiledActivation), .. member.Parameters.Select((kind, i) => member.ByReference[i] ? typeof(object) : ClrTypeOf(kind!.Value))], null);
             }
 
-            _il.Emit(OpCodes.Stloc, outcome);
-            _il.BeginFaultBlock();
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Ldloc, callee);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AbandonDirectCall))!);
-            _il.EndExceptionBlock();
-
+            _il.Emit(OpCodes.Stloc, answer);
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             _il.Emit(OpCodes.Ldloc, callee);
-            _il.Emit(OpCodes.Ldloc, outcome);
 
             // what a Variant of the activation is assigned is written to its cell, as a Variant's Let writes a payload; and what a String is assigned, as a
             // String's Let writes its text (EmitTextLet).
             if (call.VariantTarget is { } target)
             {
+                _il.Emit(OpCodes.Ldloc, answer);
                 _il.Emit(OpCodes.Ldloc, _variants[target]);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyInto))!);
             }
             else if (call.TextTarget is { } text)
             {
+                _il.Emit(OpCodes.Ldloc, answer);
                 _il.Emit(OpCodes.Ldloc, _texts[text]);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyIntoText))!);
             }
             else
             {
-                _il.Emit(OpCodes.Ldloca, integral);
-                _il.Emit(OpCodes.Ldloca, floating);
+                _il.Emit(OpCodes.Ldloca, answer);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectly))!);
             }
 
             _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(call.Offset)));
+            if (_analysis.Callees[call.Callee].Result is { } answered)
+            {
+                _il.Emit(OpCodes.Ldloc, answer);
+                if (!ScalarKinds.IsIntegral(answered))
+                {
+                    _il.Emit(OpCodes.Call, typeof(BitConverter).GetMethod(nameof(BitConverter.Int64BitsToDouble))!);
+                }
+
+                _il.Emit(OpCodes.Stloc, ScalarKinds.IsIntegral(answered) ? integral : floating);
+            }
+
             _il.Emit(OpCodes.Br, returned);
             _il.MarkLabel(indirect);
         }
@@ -1247,10 +1262,19 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, call.Offset);
         _il.Emit(OpCodes.Ldc_I4, call.Callee);
-        _il.Emit(OpCodes.Ldloca, integral);
-        _il.Emit(OpCodes.Ldloca, floating);
+        // what the call returned is written to locals of its own, which the calls of the body share: one whose address is taken is never held in a register.
+        _returnedIntegral ??= _il.DeclareLocal(typeof(long));
+        _returnedFloating ??= _il.DeclareLocal(typeof(double));
+        _il.Emit(OpCodes.Ldloca, _returnedIntegral);
+        _il.Emit(OpCodes.Ldloca, _returnedFloating);
         _il.Emit(OpCodes.Call, Activation.GetMethod(call.IsOfAMember ? nameof(CompiledActivation.CallMember) : nameof(CompiledActivation.Call))!);
         _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(call.Offset)));
+        if (_analysis.Callees[call.Callee].Result is { } returnedKind)
+        {
+            _il.Emit(OpCodes.Ldloc, ScalarKinds.IsIntegral(returnedKind) ? _returnedIntegral : _returnedFloating);
+            _il.Emit(OpCodes.Stloc, ScalarKinds.IsIntegral(returnedKind) ? integral : floating);
+        }
+
         _il.MarkLabel(returned);
         if (holds)
         {
@@ -1643,15 +1667,21 @@ internal sealed partial class ProcedureEmitter
     // the Exit at offset, or the end of the body at its length.
     private void EmitExit(int offset)
     {
-        if (_result is { } result)
-        {
-            _il.Emit(OpCodes.Ldarg_0);
-            LoadAsBoth(result, _analysis.ResultKind!.Value);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.AssignResult))!);
-        }
-
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);
+        if (_result is { } result)
+        {
+            _il.Emit(OpCodes.Ldloc, result);
+            if (!ScalarKinds.IsIntegral(_analysis.ResultKind!.Value))
+            {
+                _il.Emit(OpCodes.Call, typeof(BitConverter).GetMethod(nameof(BitConverter.DoubleToInt64Bits))!);
+            }
+        }
+        else
+        {
+            _il.Emit(OpCodes.Ldc_I8, 0L);
+        }
+
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Return))!);
         _il.Emit(OpCodes.Ret);
     }

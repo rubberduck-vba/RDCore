@@ -17,6 +17,12 @@ internal interface ILightActivation
     void HeldIn(CallStackFrame frame);
 
     /// <summary>
+    /// Lets go of the object the activation runs on, as an exception that goes by the activation leaves it (<see cref="RuntimeCallStack.AbandonTo"/>).
+    /// It runs no <c>Class_Terminate</c>.
+    /// </summary>
+    void LetGo();
+
+    /// <summary>
     /// What the activation runs: one the stack keeps as a spare of its place is begun again only for a call that runs the same
     /// (<see cref="RuntimeCallStack.TakeSpare"/>).
     /// </summary>

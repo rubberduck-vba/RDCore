@@ -566,6 +566,8 @@ public sealed partial class CompiledActivation : ILightActivation
         _body.CountFrameMade();
     }
 
+    void ILightActivation.LetGo() => LetGoOfMe();
+
     object ILightActivation.Code => _body;
 
     VBTypeMemberSymbol? ILightActivation.Procedure => _procedure;
@@ -1303,22 +1305,50 @@ public sealed partial class CompiledActivation : ILightActivation
 
     /// <summary>
     /// Ends the activation <paramref name="callee"/> of the call numbered <paramref name="call"/> of the body, which compiled code made through the callee's
-    /// typed entry (<see cref="EnterDirectly"/>, <see cref="EnterMemberDirectly"/>), and which returned <paramref name="outcome"/>: the frame off the stack,
-    /// as the invoker takes it off.
+    /// typed entry (<see cref="EnterDirectly"/>, <see cref="EnterMemberDirectly"/>), once the entry returned: the activation off the stack, as the
+    /// invoker takes it off.
     /// </summary>
     /// <param name="call">The number of the call among the body's callees.</param>
     /// <param name="callee">The activation the call entered.</param>
-    /// <param name="outcome">How the callee's code ended.</param>
-    /// <param name="integral">What the callee returned, when it is of an integral kind.</param>
-    /// <param name="floating">What the callee returned, when it is of a floating-point kind.</param>
+    /// <param name="answer">
+    /// What the typed entry returned: a scalar function's result, a floating-point one by its bits; and <c>0</c> of any other procedure. Where the
+    /// callee has its result in its frame, it is what the frame has.
+    /// </param>
     /// <returns>
-    /// Whether the call returned: what it returned is then a payload of its kind, when what it returns is read. When not, the interpreter is given the call
+    /// Whether the call returned: what it returned is then <paramref name="answer"/>, when a value of a scalar type is read. When not, the interpreter is given the call
     /// (<see cref="AfterFailedCall"/>), with the error the callee raised, or with the program stopped in it.
     /// </returns>
-    public bool ReturnedDirectly(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, out long integral, out double floating)
+    public bool ReturnedDirectly(int call, CompiledActivation callee, ref long answer)
     {
-        (integral, floating) = (0, 0);
-        if (!EndedDirectly(call, callee, outcome))
+        // a scalar a callee that has no frame returned is what its entry returned, and nothing else holds it. One that has a frame has it there, where the
+        // interpreter or a debugger may have changed it.
+        var called = _body.Callees[call];
+        if (called.Use is CallUse.Read)
+        {
+            var isAnswer = callee._frame is null;
+            if (!EndedDirectly(call, callee))
+            {
+                return false;
+            }
+
+            if (isAnswer)
+            {
+                return true;
+            }
+
+            // its compiled code assigned it when it returned, and so did the interpreter it was handed to.
+            if (!callee.TryReadResult(out var payload))
+            {
+                _failed = RuntimeExecutionOutcome.InternalError;
+                return false;
+            }
+
+            answer = ScalarKinds.IsIntegral(called.Result!.Value) ? payload.Integral : BitConverter.DoubleToInt64Bits(payload.Floating);
+            return true;
+        }
+
+        callee.KeepResult(answer);
+        if (!EndedDirectly(call, callee))
         {
             return false;
         }
@@ -1326,7 +1356,6 @@ public sealed partial class CompiledActivation : ILightActivation
         // what the call returns is read only where the call reads it, as Call reads it: a Function called as a statement returns what is let go of, and one
         // whose statement assigns what it returns is assigned it. One that returns a String inside a text returns the frame's function result, which compiled
         // code takes whole (TakeReturnedText).
-        var called = _body.Callees[call];
 
         // an object, which the statement's temporaries hold since the callee returned (LetGoOfResult, RuntimeProcedureInvoker.ReleaseLocals): compiled
         // code takes it (TakeReturnedObject), as it takes what a call through the invoker returns: the reference alone, of a callee that has no frame.
@@ -1370,20 +1399,43 @@ public sealed partial class CompiledActivation : ILightActivation
             return true;
         }
 
-        if (called.Result is null)
-        {
-            return AssignReturned(called, called.Use is CallUse.Assigned ? ReturnedBy(callee) : null);
-        }
+        return AssignReturned(called, called.Use is CallUse.Assigned ? ReturnedBy(callee) : null);
+    }
 
-        // a function of a scalar type returns a payload of it: its compiled code assigned it when it returned, and so did the interpreter it was handed to.
-        if (!callee.TryReadResult(out var payload))
+    // the function result variable as the typed entry returned it, a scalar function's, for what reads it in an activation that has no frame. One that has a
+    // frame was given it there as it returned (Return), and it is read there.
+    private void KeepResult(long answer)
+    {
+        if (_body.ResultKind is { } kind)
         {
-            _failed = RuntimeExecutionOutcome.InternalError;
-            return false;
+            (_result, _hasResult) = (PayloadOf(kind, answer), true);
         }
+    }
 
-        (integral, floating) = (payload.Integral, payload.Floating);
-        return true;
+    private static ScalarPayload PayloadOf(ScalarKind kind, long answer)
+        => ScalarKinds.IsIntegral(kind)
+            ? new ScalarPayload(ScalarKinds.TypeOf(kind), answer, 0)
+            : new ScalarPayload(ScalarKinds.TypeOf(kind), 0, BitConverter.Int64BitsToDouble(answer));
+
+    // how the activation ended when its compiled code did not return by itself: the interpreter was given the rest of it, or the error of a call it made.
+    // None while its code returned, and none when it is begun again: one the interpreter was given is not (_handedOver).
+    private RuntimeExecutionOutcome? _endedWith;
+
+    private long EndsWith(RuntimeExecutionOutcome outcome)
+    {
+        _endedWith = outcome;
+        return 0;
+    }
+
+    /// <summary>
+    /// How an activation the invoker entered ended, once its typed entry returned <paramref name="answer"/>: with the function result where the invoker
+    /// reads it.
+    /// </summary>
+    /// <param name="answer">What the typed entry returned (<see cref="ReturnedDirectly"/>).</param>
+    public RuntimeExecutionOutcome Ended(long answer)
+    {
+        KeepResult(answer);
+        return _endedWith ?? RuntimeExecutionOutcome.ExitProcedure;
     }
 
     /// <summary>
@@ -1394,14 +1446,15 @@ public sealed partial class CompiledActivation : ILightActivation
     /// </summary>
     /// <param name="call">The number of the call among the body's callees.</param>
     /// <param name="callee">The activation the call entered.</param>
-    /// <param name="outcome">How the callee's code ended.</param>
+    /// <param name="answer">What the callee's typed entry returned (<see cref="ReturnedDirectly"/>).</param>
     /// <param name="variant">The cell of the Variant assigned; <see langword="null"/> when its frame holds it in no Variant's cell.</param>
     /// <returns>
     /// Whether the call returned and what it returned was assigned; when not, the interpreter is given the call (<see cref="AfterFailedCall"/>).
     /// </returns>
-    public bool ReturnedDirectlyInto(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, object? variant)
+    public bool ReturnedDirectlyInto(int call, CompiledActivation callee, long answer, object? variant)
     {
-        if (!EndedDirectly(call, callee, outcome))
+        callee.KeepResult(answer);
+        if (!EndedDirectly(call, callee))
         {
             return false;
         }
@@ -1423,14 +1476,15 @@ public sealed partial class CompiledActivation : ILightActivation
     /// </summary>
     /// <param name="call">The number of the call among the body's callees.</param>
     /// <param name="callee">The activation the call entered.</param>
-    /// <param name="outcome">How the callee's code ended.</param>
+    /// <param name="answer">What the callee's typed entry returned (<see cref="ReturnedDirectly"/>).</param>
     /// <param name="cell">The cell of the String assigned; <see langword="null"/> when its frame holds it in no cell compiled code writes.</param>
     /// <returns>
     /// Whether the call returned and what it returned was assigned; when not, the interpreter is given the call (<see cref="AfterFailedCall"/>).
     /// </returns>
-    public bool ReturnedDirectlyIntoText(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome, object? cell)
+    public bool ReturnedDirectlyIntoText(int call, CompiledActivation callee, long answer, object? cell)
     {
-        if (!EndedDirectly(call, callee, outcome))
+        callee.KeepResult(answer);
+        if (!EndedDirectly(call, callee))
         {
             return false;
         }
@@ -1446,8 +1500,9 @@ public sealed partial class CompiledActivation : ILightActivation
 
     // the end of a call made directly, as the invoker ends one: whether it returned. An error is the call's, and a call that was stopped has no answer
     // (InvokeScalars).
-    private bool EndedDirectly(int call, CompiledActivation callee, RuntimeExecutionOutcome outcome)
+    private bool EndedDirectly(int call, CompiledActivation callee)
     {
+        var outcome = callee._endedWith ?? RuntimeExecutionOutcome.ExitProcedure;
         outcome = callee._entered is not { } member ? EndProcedure(callee, outcome)
             : callee._me is { } me && callee._frame is null ? EndMember(callee, me, outcome)
             : _invoker.PopMemberActivation(callee._frame!, member, outcome);
@@ -1499,32 +1554,12 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     // an activation off the stack is the spare of its place (RuntimeCallStack.TakeSpare) until it is begun again: it keeps no object alive meanwhile.
-    // One a .NET exception went by is still uncounted on the object (AbandonDirectCall), which must not keep it as the one to count (ObjectInstance.Lent).
+    // One a .NET exception went by is still uncounted on the object (RuntimeCallStack.AbandonTo), which must not keep it as the one to count
+    // (ObjectInstance.Lent).
     private void LetGoOfMe()
     {
         _ = TakeBackMe();
         (_instance, _me) = (null, null);
-    }
-
-    /// <summary>
-    /// Takes <paramref name="callee"/>, the activation of a call compiled code made through the callee's typed entry (<see cref="EnterDirectly"/>), off the
-    /// stack when a CLR exception goes by it - a defect of the platform, which ends the program: the activations the callee made are off it already, each
-    /// taken off as the exception went by it, and what is left is what the stack was before the call.
-    /// </summary>
-    public void AbandonDirectCall(CompiledActivation callee)
-    {
-        if (callee._frame is null)
-        {
-            _ = _stack?.TryPopLight(callee);
-        }
-        else if (ReferenceEquals(_session.CallStack.Current, callee._frame))
-        {
-            _ = _session.CallStack.TryPop(out _);
-        }
-
-        callee.LetGoOfMe();
-        callee._objectsGiven = true;
-        callee.AbandonBlocks();
     }
 
     private int Suspensions => _sessionHalt?.Suspensions ?? 0;
@@ -1670,7 +1705,9 @@ public sealed partial class CompiledActivation : ILightActivation
     /// interpreter gives the activation's handler as it would have; with the program stopped in the callee, which stops this activation too; or, when compiled
     /// code could not make the call, to make it as it always does. The frame has every variable and every loop that was opened.
     /// </summary>
-    public RuntimeExecutionOutcome AfterFailedCall(int pc)
+    public long AfterFailedCall(int pc) => EndsWith(GiveFailedCall(pc));
+
+    private RuntimeExecutionOutcome GiveFailedCall(int pc)
     {
         _handedOver = true;
         var frame = Frame;
@@ -2020,7 +2057,9 @@ public sealed partial class CompiledActivation : ILightActivation
     /// Hands the activation to the interpreter, which runs it from the instruction at <paramref name="pc"/>: what the activation returns is what the
     /// interpreter's run of it does. Every variable and every loop that was opened has been written into the frame.
     /// </summary>
-    public RuntimeExecutionOutcome Interpret(int pc)
+    public long Interpret(int pc) => EndsWith(GiveRest(pc));
+
+    private RuntimeExecutionOutcome GiveRest(int pc)
     {
         // the procedure edited while the program waited in a callee: the activation goes on after the call, in the edited body - or, handed over in the
         // middle of an instruction after a call inside it, in that instruction, where it now is (HandKnowns).
@@ -2062,7 +2101,7 @@ public sealed partial class CompiledActivation : ILightActivation
         if (_unspilled)
         {
             _unspilled = false;
-            _recovered = _failed is null ? Interpret(pc) : AfterFailedCall(pc);
+            _recovered = _failed is null ? GiveRest(pc) : GiveFailedCall(pc);
             _failed = null;
             return -1;
         }
@@ -2093,7 +2132,7 @@ public sealed partial class CompiledActivation : ILightActivation
         if (Suspensions != suspensions || WantsInterpreterAfterCall || !ReferenceEquals(frame.Body ?? list, list)
             || ((frame.Pc != pc + 1 || list.Items[pc].Kind is InstructionKind.Select) && !CanGoOnAt(frame, list, frame.Pc)))
         {
-            _recovered = Interpret(frame.Pc);
+            _recovered = GiveRest(frame.Pc);
             return -1;
         }
 
@@ -2103,7 +2142,7 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>What the activation returns when <see cref="Recover"/> said it goes on nowhere.</summary>
-    public RuntimeExecutionOutcome Recovered() => _recovered;
+    public long Recovered() => EndsWith(_recovered);
 
     // whether compiled code can go on at pc: every For loop it is inside has its state in the frame, of the kind compiled code steps it in; and every
     // Select Case its selector, of the kind compiled code compares it in - one the interpreter evaluated boxed is compared boxed.
@@ -2253,18 +2292,35 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <summary>
     /// What an activation that reached its end, or an <c>Exit</c>, returns. The frame says the activation is at <paramref name="pc"/>, the <c>Exit</c> or the
     /// end of the body, as the frame of an activation the interpreter runs says when it returns: what lets go of its locals then, and a <c>Class_Terminate</c>
-    /// that runs of it, sees it there, and not at the last call it made.
+    /// that runs of it, sees it there, and not at the last call it made. An activation without a frame gives its result to nothing but its caller.
     /// </summary>
-    public RuntimeExecutionOutcome Return(int pc)
+    /// <param name="pc">The offset of the <c>Exit</c>, or of the end of the body.</param>
+    /// <param name="answer">A scalar function's result, a floating-point one by its bits; <c>0</c> for any other procedure.</param>
+    /// <returns><paramref name="answer"/>, which the typed entry returns.</returns>
+    public long Return(int pc, long answer)
     {
-        SetPc(pc);
         if (_frame is { } frame)
         {
-            frame.RunsCompiled = false;
-            ProcedureExecutor.ClearHandledError(_session, frame);
+            ReturnFrom(frame, pc, answer);
+        }
+        else
+        {
+            _pc = pc;
         }
 
-        return RuntimeExecutionOutcome.ExitProcedure;
+        return answer;
+    }
+
+    private void ReturnFrom(CallStackFrame frame, int pc, long answer)
+    {
+        if (_body.ResultKind is { } kind)
+        {
+            frame.AssignResult(PayloadOf(kind, answer));
+        }
+
+        SetPc(pc);
+        frame.RunsCompiled = false;
+        ProcedureExecutor.ClearHandledError(_session, frame);
     }
 }
 

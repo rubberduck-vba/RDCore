@@ -199,7 +199,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     private readonly HashSet<SemanticId> _inProgress = [];
 
     // a type of its own for each procedure, created as soon as its methods are written: what is created is what can be called. Two methods: the typed entry
-    // (Body), which a compiled caller calls with the arguments as it holds them, and Run, which reads them from the frame's cells, as an interpreted caller
+    // (Body), which a compiled caller calls with the arguments as it holds them and which returns a scalar result as one long (ReturnedDirectly), and Run, which reads them from the frame's cells, as an interpreted caller
     // gives them, and calls it. The argument of a parameter passed by reference is a cell, which the IL holds as an object it only hands back to
     // CompiledActivation.
     private CompiledBody Emit(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, ProcedureAnalysis analysis, VBTypeMemberSymbol procedure, InstructionList list)
@@ -207,7 +207,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         // what only a build does, done before the type is defined: a type of the assembly a build saves that is never created fails the save of all of them.
         var lines = persist?.LinesOf(list);
         var type = _module.Value.DefineType($"P{++_types}.{procedure.Name}", TypeAttributes.Public | TypeAttributes.Sealed | TypeAttributes.Abstract);
-        var entry = type.DefineMethod("Body", MethodAttributes.Public | MethodAttributes.Static, typeof(RuntimeExecutionOutcome), ParametersOf(analysis));
+        var entry = type.DefineMethod("Body", MethodAttributes.Public | MethodAttributes.Static, typeof(long), ParametersOf(analysis));
         var method = type.DefineMethod("Run", MethodAttributes.Public | MethodAttributes.Static, typeof(RuntimeExecutionOutcome), [typeof(CompiledActivation)]);
 
         var directs = analysis.Callees.Select(callee => Link(session, evaluator, procedure, entry, list, callee, analysis.NeedsFrame)).ToArray();
