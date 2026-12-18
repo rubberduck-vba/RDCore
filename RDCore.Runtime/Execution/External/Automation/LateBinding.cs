@@ -48,7 +48,7 @@ internal static class LateBinding
 
     private static readonly Uri Root = new("rdcore://late-bound/");
     private static readonly ConcurrentDictionary<string, VBClassModuleSymbol> Classes = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<(string Class, string Member, AutomationInvocation Invocation), VBTypeMemberSymbol> Members = new();
+    private static readonly ConcurrentDictionary<(string Library, string Class, string Member, AutomationInvocation Invocation), VBTypeMemberSymbol> Members = new();
 
     // the class of an object held with no class of its own, which ServerObjects.ClassOf knows it by: always the one, however many others are made.
     private static readonly VBClassModuleSymbol ObjectClass = MakeClass(Tokens.Object);
@@ -91,9 +91,30 @@ internal static class LateBinding
     /// <param name="name">The member's name, or <see cref="DefaultMemberName"/>, <see cref="EnumerationMemberName"/>.</param>
     /// <param name="invocation">How it is reached.</param>
     public static VBTypeMemberSymbol MemberOf(VBClassModuleSymbol classModule, string name, AutomationInvocation invocation)
-        => Kept(Members, (classModule.Name, name.ToUpperInvariant(), invocation), _ => Make(classModule, name, invocation, []));
+        => Kept(Members, (LibraryOf(classModule), classModule.Name, name.ToUpperInvariant(), invocation), _ => Make(classModule, name, invocation, []));
 
-    private static readonly ConcurrentDictionary<(string Class, string Member, AutomationInvocation Invocation, string Names), VBTypeMemberSymbol> Named = new();
+    private static readonly ConcurrentDictionary<(string Library, string Class, string Member, AutomationInvocation Invocation, string Names), VBTypeMemberSymbol> Named = new();
+
+    // the library a class is of: a late-bound one's is LibraryName, which no project references.
+    private static string LibraryOf(VBClassModuleSymbol classModule) => classModule.GetProperty(SymbolProperties.Library) is { Length: > 0 } library ? library : LibraryName;
+
+    /// <summary>
+    /// Whether the object <paramref name="identity"/>, of <paramref name="classModule"/>, is one a server holds, whose members it answers to by their names. An
+    /// object of a class of the workspace is none, which is asked first: it costs nothing.
+    /// </summary>
+    /// <param name="session">The session the object lives in.</param>
+    /// <param name="classModule">The object's class.</param>
+    /// <param name="identity">The object.</param>
+    public static bool IsHeldByAServer(IRuntimeSession session, VBClassModuleSymbol classModule, SDK.Model.Values.Runtime.VBRuntimeObjectId identity)
+        => SymbolProperties.IsOfALibraryProject(classModule) && session.ExternalObjects.TryGet(identity, out var owner, out _) && owner is IAutomationServer;
+
+    /// <summary>
+    /// Whether <paramref name="member"/>, a member of a late-bound class, is of a class a library declares, which an object of it is reached through by name:
+    /// the execution policy matches its rules for that class (RD-VBAL §2.6.3).
+    /// </summary>
+    /// <param name="member">A member of a late-bound class (<see cref="IsLateBoundMember"/>).</param>
+    public static bool KnowsItsClass(VBTypeMemberSymbol member)
+        => LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target) && target.Library != LibraryName;
 
     /// <summary>
     /// Whether <paramref name="member"/> is a member of a late-bound class, which a call reaches by name.
@@ -109,10 +130,12 @@ internal static class LateBinding
     /// <param name="names">The names the call's arguments are given, in the order they are written.</param>
     public static VBTypeMemberSymbol WithArgumentNames(VBTypeMemberSymbol member, IReadOnlyList<string> names)
     {
-        // `LateBound.Class.Member/kind` (Make).
-        var classModule = LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target)
-            ? ClassNamed(target.Owner)
-            : throw new InvalidOperationException("A late-bound member's external target is not a library member's key.");
+        // `Library.Class.Member/kind` (Make): the library of the class, or LateBound.
+        if (!LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target))
+        {
+            throw new InvalidOperationException("A late-bound member's external target is not a library member's key.");
+        }
+
         var invocation = member switch
         {
             VBPropertyLetMemberSymbol => AutomationInvocation.Let,
@@ -120,8 +143,17 @@ internal static class LateBinding
             _ => AutomationInvocation.Get,
         };
 
-        return Kept(Named, (classModule.Name, member.Name.ToUpperInvariant(), invocation, string.Join(",", names).ToUpperInvariant()),
-            _ => Make(classModule, member.Name, invocation, names));
+        var progId = member.GetProperty(SymbolProperties.ProgId);
+        return Kept(Named, (target.Library, target.Owner, member.Name.ToUpperInvariant(), invocation, string.Join(",", names).ToUpperInvariant()),
+            _ => Make(target.Library == LibraryName ? ClassNamed(target.Owner) : ClassOf(target.Library, target.Owner, progId), member.Name, invocation, names));
+    }
+
+    // a class of a library as the member of an object of it names it, which is all Make reads of one.
+    private static VBClassModuleSymbol ClassOf(string library, string name, string? progId)
+    {
+        var classModule = (VBClassModuleSymbol)new VBClassModuleSymbol(Root, new VBProjectSymbol(Root, library).Uri, name)
+            .With(SymbolProperties.Library, library);
+        return progId is { Length: > 0 } ? (VBClassModuleSymbol)classModule.With(SymbolProperties.ProgId, progId) : classModule;
     }
 
     /// <summary>
@@ -173,8 +205,15 @@ internal static class LateBinding
             _ => member,
         };
 
+        // an object of a class a library declares is reached by name too, and its member keeps the class's library and ProgID for the execution policy's
+        // rules; the member itself is of the late-bound ones (IsLateBoundMember).
+        if (classModule.GetProperty(SymbolProperties.ProgId) is { Length: > 0 } progId)
+        {
+            member = member.With(SymbolProperties.ProgId, progId);
+        }
+
         member = member.With(SymbolProperties.Library, LibraryName)
-            .With(SymbolProperties.ExternalTarget, $"{LibraryName}.{classModule.Name}.{name}/{invocation switch
+            .With(SymbolProperties.ExternalTarget, $"{LibraryOf(classModule)}.{classModule.Name}.{name}/{invocation switch
             {
                 AutomationInvocation.Let => "let",
                 AutomationInvocation.Set => "set",

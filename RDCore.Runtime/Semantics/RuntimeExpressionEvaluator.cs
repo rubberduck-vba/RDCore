@@ -1118,7 +1118,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         RuntimeSemanticsEvaluationResult returned;
-        if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName) is not { } found)
+        if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName, ReachedThrough(qualified, context)) is not { } found)
         {
             returned = EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName);
             if (!returned.IsSuccess)
@@ -1162,7 +1162,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         // a Property Get, Function or Sub of the object is an invocation with no arguments of its own; a field is a read.
-        return TryResolveInvocableMember(session, context, memberAccess.Owner, owner, memberName) is { } found
+        return TryResolveInvocableMember(session, context, memberAccess.Owner, owner, memberName, ReachedThrough(memberAccess, context)) is { } found
             ? PropertyCalledByAStatement(session, memberAccess, owner, found.Member, argumentsIndexWhatItReturns: false)
                 ?? InvokeProcedure(session, context, found.Member, [], found.Receiver, call: memberAccess)
             : EvaluateInstanceField(session, context, memberAccess, owner, memberName);
@@ -1210,12 +1210,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// considered.
     /// </remarks>
     private static (IRuntimeValue Receiver, VBTypeMemberSymbol Member)? TryResolveInvocableMember(
-        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBTypedValue owner, string memberName)
+        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBTypedValue owner, string memberName,
+        ExpressionNode? reachedThrough = null)
     {
         if (UnwrappedOwner(owner) is not VBObjectValue { } objectValue || objectValue.IsNothing()
             || !session.Symbols.TryGetInstance(objectValue.Value, out var instance))
         {
             return null;
+        }
+
+        // an object a server holds, reached through an expression declared Object or Variant, is called by the member's name with its arguments as they are
+        // written, as MS-VBA's late-bound call of its IDispatch is: the server decides what it takes, whatever a library says its class declares. The member
+        // keeps the class's library, so that the execution policy's rules for the class match it.
+        if (Execution.External.Automation.LateBinding.IsHeldByAServer(session, instance.ClassModule, objectValue.Value) && IsLateBound(session, context, reachedThrough ?? ownerExpression))
+        {
+            return (objectValue.RuntimeValue, Execution.External.Automation.LateBinding.MemberOf(
+                instance.ClassModule, memberName, RDCore.External.Automation.AutomationInvocation.Get));
         }
 
         // MS-VBAL §5.3.1.9: "When the target object of an invocation has a declared type that is an interface class of
@@ -1516,6 +1526,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             (member, isAccessor) = AssignableMemberOf(session, context, memberAccess, actual, isSet);
             _assignmentSites[memberAccess] = new AssignmentSite(scopes, actual, isSet, member, isAccessor);
+        }
+
+        // an accessor of the class of an object a server holds, reached through an expression declared Object or Variant, is assigned by the member's name, as
+        // the member it is read through is called (TryResolveInvocableMember): the server decides what it takes. A member the class declares no accessor of
+        // is assigned as it is below, or through the default member of what it returns.
+        if (isAccessor && member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && !Execution.External.Automation.LateBinding.IsLateBound(actual)
+            && Execution.External.Automation.LateBinding.IsHeldByAServer(session, actual, owner.Value) && IsLateBound(session, context, ReachedThrough(memberAccess, context)))
+        {
+            member = Execution.External.Automation.LateBinding.MemberOf(
+                actual, memberAccess.Member.IdentifierName, isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let);
         }
 
         if (member is null && (IsReachedByName(session, owner.Value, actual) || IsServersReadableProperty(session, owner.Value, actual, memberAccess.Member.IdentifierName)))

@@ -40,7 +40,17 @@ public sealed class AutomationException : Exception
         : base(message)
     {
         HResult = hResult;
-        Source = source;
+        _source = source;
+    }
+
+    private string? _source;
+
+    // the name the server gave itself, or null when it named none: not the name of the assembly the failure was thrown from, which is what Exception.Source
+    // says for an exception that was given none.
+    public override string? Source
+    {
+        get => _source;
+        set => _source = value;
     }
 }
 

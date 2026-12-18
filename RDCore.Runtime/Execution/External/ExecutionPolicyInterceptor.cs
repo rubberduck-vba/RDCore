@@ -133,11 +133,12 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
             return (ExecutionTarget.Of(request, out var obtained), obtained);
         }
 
-        // a member bound late (of an object CreateObject or GetObject gave, or one its class does not declare) names no library a rule could: its
-        // category decides it, and nothing is kept for it, since late binding makes such members without limit.
+        // a member bound late of an object whose class no library declares names no library a rule could: its category decides it, and nothing is kept for
+        // it, since late binding makes such members without limit. One of an object of a class a library declares is matched by the rules of that class,
+        // as the member of it called early-bound is, and nothing is kept for it either: its name is the program's input.
         if (Automation.LateBinding.IsLateBoundMember(request.Member))
         {
-            return default;
+            return Automation.LateBinding.KnowsItsClass(request.Member) ? (ExecutionTarget.Of(request, out var known), known) : default;
         }
 
         return _targets.GetOrAdd((object?)request.Creates ?? request.Member, static (_, call) => (ExecutionTarget.Of(call, out var also), also), request);
