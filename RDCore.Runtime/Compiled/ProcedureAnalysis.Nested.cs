@@ -409,6 +409,7 @@ internal sealed partial class ProcedureAnalysis
         SetStep { SourceCall: { } source } => Admits(source),
         SetStep { SourceNew: not null } => true,
         WithStep { SourceCall: { } source } => Admits(source),
+        // the With of an element: a support call, or one compiled code finds, whose subscripts were admitted where it was found (RecordElementOf).
         WithStep { SourceNew: not null } or WithStep { Record.IsBlock: true } => true,
         BranchStep branch => Admits(branch.Condition),
         AssertStep assert => Admits(assert.Condition),
