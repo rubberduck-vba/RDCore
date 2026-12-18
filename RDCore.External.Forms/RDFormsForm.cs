@@ -189,9 +189,10 @@ internal sealed class RDFormsForm : IComponentEventSink
     public void Raise(ComponentInstance source, EventDefinition definition, FormValue[] arguments)
     {
         // a VB6 form that is not ported is shown by the same controls, and hears the events VB6 raises, under VB6's names: Text1_Change, Check1_Click, and no Change
-        // where VB6 has none or for a choice. An RDForms form hears the events its control's class declares, and nothing else.
+        // where VB6 has none or for a choice, and no event VB6 does not declare, such as Validated. An RDForms form hears the events its control's class declares, and
+        // nothing else.
         var name = IsVisualBasic
-            ? FormsPortMap.VB6.LegacyNameOf(source.Class, definition)
+            ? FormsPortMap.VB6.LegacyNameOf(source, definition)
             : source.Class.Events.Any(declared => declared.Name == definition.Name) ? definition.Name : null;
         if (name is null)
         {

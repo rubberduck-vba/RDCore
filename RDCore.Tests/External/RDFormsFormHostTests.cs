@@ -391,6 +391,26 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // a list's item chosen by an RDForms form's program: its value and its selection changed, and there is no Click.
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnRDFormsFormsListBox_RaisesChangedThenSelectionChanged_NotTheClickAVisualBasicFormGets()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Ported\">\n" +
+            "  <ListBox Name=\"List1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"60\" TabIndex=\"0\" />\n" +
+            "</Form>\n"));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Changed", "SelectionChanged" }, ValueEventsHeard(host, form, "List1", "ListIndex", (short)1, "First", "Second"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
     [TestMethod]
     [DoNotParallelize]
     public void AVisualBasicFormsCheckBox_RaisesClickAlone_AsVisualBasicDoes()
@@ -416,6 +436,7 @@ public sealed class RDFormsFormHostTests
     [DataRow("ComboBox", "Combo1", "ListIndex", (short)1, "Click", DisplayName = "a combo's item chosen")]
     [DataRow("ComboBox", "Combo1", "Text", "typed", "Change", DisplayName = "a combo's text")]
     [DataRow("TextBox", "Text1", "Text", "typed", "Change", DisplayName = "a TextBox's text")]
+    [DataRow("Label", "Label1", "Caption", "new", "Change", DisplayName = "a Label's caption")]
     public void AVisualBasicForm_HearsTheValueEventVisualBasicRaises(string vbClass, string name, string member, object value, string heard)
     {
         var host = Host();
