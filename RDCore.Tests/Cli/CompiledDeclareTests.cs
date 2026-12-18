@@ -86,6 +86,7 @@ public sealed class CompiledDeclareTests
         $"Private Declare PtrSafe Function ProcessId Lib \"{C}\" Alias \"_getpid\" () As Long",
         "Private Declare PtrSafe Sub CopyAny Lib \"kernel32\" Alias \"RtlMoveMemory\" (ByRef D As Any, ByRef S As Any, ByVal N As LongPtr)",
         "Private Declare PtrSafe Sub FillAny Lib \"kernel32\" Alias \"RtlFillMemory\" (ByRef D As Any, ByVal N As LongPtr, ByVal V As Byte)",
+        "Private Declare PtrSafe Sub FillCount Lib \"kernel32\" Alias \"RtlFillMemory\" (ByRef D As Any, ByVal N As Any, ByVal V As Byte)",
         .. new[] { "Byte", "Integer", "Long", "LongLong", "Single", "Double", "Currency", "Date", "Boolean" }.Select(type =>
             $"Private Declare PtrSafe Sub Copy{type} Lib \"kernel32\" Alias \"RtlMoveMemory\" (ByRef D As {type}, ByRef S As {type}, ByVal N As LongPtr)"),
         .. more,
@@ -120,7 +121,7 @@ public sealed class CompiledDeclareTests
 
     // a number by reference is passed by the address of a copy of the variable, and the variable is what the function left there: each intrinsic type to a
     // parameter of its type, and to As Any, where the variable's own type is passed (a Boolean the function left 1 in is True); a value, which names no
-    // variable, in a copy nothing is given back from.
+    // variable, in a copy nothing is given back from. A number by value to As Any is passed as its own type: a LongLong, the 64 bits of a length.
     [TestMethod]
     public async Task ANumberByReference_IsWhatTheFunctionLeftInIt()
         => await AssertBothAsync(Program(
@@ -148,9 +149,11 @@ public sealed class CompiledDeclareTests
             "    FillAny F1, 1, 1",
             "    CopyAny D1, (5#), 8",
             "    FillAny (L2), 4, 0",
-            "    ByReference = R & \" | \" & L1 & \" \" & CInt(F1) & \" \" & D1 & \" \" & L2",
+            "    Q2 = 4",
+            "    FillCount Q1, Q2, 1",
+            "    ByReference = R & \" | \" & L1 & \" \" & CInt(F1) & \" \" & D1 & \" \" & L2 & \" \" & Q1",
             "End Function"),
-            "| 200 -12345 -1234567 123456789012 1.5 -2.25 3.1416 37623.25 True | -1097262572 -1 5 -1234567 |", "ByReference", calls: 13);
+            "| 200 -12345 -1234567 123456789012 1.5 -2.25 3.1416 37623.25 True | -1097262572 -1 5 -1234567 120275927297 |", "ByReference", calls: 14);
 
     // a String by value is passed as the address of an ANSI copy of it, and the variable is what the function left there: one appended to before and after
     // the call, vbNullString (a null pointer), and one the code page does not hold whole, which is what of it the code page holds after the call.
