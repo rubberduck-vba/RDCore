@@ -11,10 +11,16 @@ internal sealed partial class ProcedureEmitter
     // is the interpreter's alone too, which makes the object (WithStep.MakesObject).
     private void EmitWith(WithStep with)
     {
-        // the With of an element is the interpreter's, run as a support call, which opens the block in the frame; its record, the block's holder, is found
-        // there as each holder is found again after it (CompiledActivation.RecordOfBlock).
-        if (with.Record is { IsBlock: true })
+        // the With of an element compiled code does not find is the interpreter's, run as a support call, which opens the block in the frame; its record,
+        // the block's holder, is found there as each holder is found again after it (CompiledActivation.RecordOfBlock).
+        if (with.Record is { IsBlock: true } block)
         {
+            if (with.Element is { } element)
+            {
+                EmitElementWith(with.Offset, block.Holder, element);
+                return;
+            }
+
             EmitSupportCall(new SupportCallStep(with.Offset));
             return;
         }
@@ -55,6 +61,24 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryWithRecord))!);
         _il.Emit(OpCodes.Brfalse, failure);
+    }
+
+    // CompiledActivation.TryWithElement of the element of an array variable a record block is of, found as `a(i).X` finds it (HolderOf): its subscripts
+    // evaluated once, here. One outside its dimension (error 9), and a With it declines, is the interpreter's alone, and compiled code goes on after it. The
+    // block's holder is the element's record from here on, as the frame's block holds it (CompiledActivation.RecordOfBlock).
+    private void EmitElementWith(int offset, int holder, FieldPath element)
+    {
+        var failure = RecoverAt(offset);
+        var cell = EmitElementCellOf(element.Holder, element.Subscripts!, nameof(ArrayOperations.ElementCell), null, failure);
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, offset);
+        _il.Emit(OpCodes.Ldloc, cell);
+        LoadArrayHolder(element.Holder, failure);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryWithElement))!);
+        _il.Emit(OpCodes.Brfalse, failure);
+        _il.Emit(OpCodes.Ldloc, cell);
+        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+        _il.Emit(OpCodes.Stloc, _records[holder]);
     }
 
     // CompiledActivation.TryEndWith: an End With it declines is the interpreter's alone, and compiled code goes on after it.

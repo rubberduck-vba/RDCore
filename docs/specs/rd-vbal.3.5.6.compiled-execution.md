@@ -338,10 +338,14 @@ the variable, read and written in place as compiled code reads and writes a fiel
 `On Error GoTo` a label, an `On Error Resume Next`, a `Resume` or a `GoSub`, or a `GoTo` from outside the block to a label inside it. Such a block has
 no record when entered that way, and a member of it raises error 91.
 
-For an element of an array of records, or a field of one (`With A(I)`, `With A(I).P`, `With R.Rows(I)`, `With .P` in the block of an element), the
-interpreter runs the `With` statement itself: it evaluates the subscripts once, and locks the arrays the subject subscripts until the `End With`
-([**RD-VBAL §5.4.2.21** With Statement](rd-vbal.5.4.2.21.with-statement.md)). Compiled code runs the rest of the block: a member of it is that field
-of the element the `With` found, read and written in place.
+Compiled code also runs the `With` statement of an element of an array of records that a variable holds: a local, a parameter, a `Static`, or an array field of
+a module or of `Me`, with subscripts that call nothing (`With A(I)`, `With A(I, J)`). It evaluates the subscripts once and locks the array until the
+`End With`, or until the procedure returns ([**RD-VBAL §5.4.2.21** With Statement](rd-vbal.5.4.2.21.with-statement.md)). A member of the block is that field
+of the element, read and written in place. An element outside the array raises error 9 at the `With`.
+
+The interpreter runs the `With` statement of any other element of an array of records: one with a subscript that calls, an element of an array field of a
+record (`With A(I).P`, `With R.Rows(I)`), or a field of an element in the block of one (`With .P`). It evaluates the subscripts once and locks the arrays the
+subject subscripts until the `End With`. Compiled code runs the rest of the block as above.
 
 The interpreter keeps the rest:
 

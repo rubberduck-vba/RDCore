@@ -83,8 +83,33 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
-    /// The record of a record block whose <c>With</c> the interpreter ran (MS-VBAL §5.4.2.21; an element of an array of records, or a field path through
-    /// one): the block's state, which is the element itself, whose fields compiled code reads and writes in the block.
+    /// The <c>With</c> statement of the block opened at <paramref name="opener"/> of an element of an array of records an array variable holds
+    /// (MS-VBAL §5.4.2.21), as the interpreter runs it (<c>ProcedureExecutor.ExecuteWith</c>): the block's state is the element itself, in the block of the
+    /// array, whose fields a statement of the block the interpreter runs writes in place; and the block locks the array until its <c>End With</c>, or until
+    /// the activation returns (<c>CallStackFrame.LocksArray</c>), which only a frame does: an activation without one is given it now.
+    /// </summary>
+    /// <param name="opener">The offset of the <c>With</c> statement.</param>
+    /// <param name="element">The cell of the element, found at the subscripts the statement evaluated (<see cref="ArrayOperations.ElementCell"/>).</param>
+    /// <param name="holder">What holds the array: the cell of the array variable.</param>
+    /// <returns>
+    /// <see langword="false"/> when the interpreter runs the statement: under a debugger or an analysis, or when the element or the array is not known.
+    /// </returns>
+    public bool TryWithElement(int opener, object? element, object? holder)
+    {
+        if (FailsAccessAtRandom() || _executor.Observation is not null || _halt.Gate is not null
+            || RecordOperations.RecordIn(element) is not VBUserDefinedTypeValue record || ArrayOperations.KnownArray(holder) is not { } array)
+        {
+            return false;
+        }
+
+        ProcedureExecutor.OpenBlock(_session, Frame, opener, record, array, [array]);
+        return true;
+    }
+
+    /// <summary>
+    /// The record of a record block opened in the frame (MS-VBAL §5.4.2.21; an element of an array of records, or a field path through one), by the
+    /// interpreter's <c>With</c> or by <see cref="TryWithElement"/>: the block's state, which is the element itself, whose fields compiled code reads and
+    /// writes in the block.
     /// </summary>
     /// <param name="holder">The block's holder, numbered <c>~opener</c> from the offset of its <c>With</c> statement.</param>
     /// <returns>
