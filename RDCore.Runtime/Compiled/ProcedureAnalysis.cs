@@ -1178,8 +1178,8 @@ internal sealed partial class ProcedureAnalysis
 
             // an object, given the object a variable holds, Me or Nothing, or the address of an object variable of the activation: Set-coerced to the
             // parameter's type as the interpreter gives it (CompiledActivation.SetObject), and counted by the parameter for as long as the callee runs. A
-            // procedure of a standard module called directly is given it in the slot of its layout that holds the parameter (CompiledCallee.ObjectSlots);
-            // the invoker or a member's binding gives it otherwise.
+            // procedure or a member called directly is given it in the slot of its layout that holds the parameter (CompiledCallee.ObjectSlots); the
+            // invoker or a member's binding gives it otherwise.
             if (IsObjectType(parameters[i].ResolvedType))
             {
                 if (ObjectArgumentOf(arguments[i]) is not { } passed)
@@ -1187,16 +1187,13 @@ internal sealed partial class ProcedureAnalysis
                     return null;
                 }
 
-                if (ofAModule)
+                if (objectSlots is null)
                 {
-                    if (objectSlots is null)
-                    {
-                        objectSlots = new int[parameters.Length];
-                        Array.Fill(objectSlots, -1);
-                    }
-
-                    objectSlots[i] = FrameLayout.For(procedure).ParameterSlots[i];
+                    objectSlots = new int[parameters.Length];
+                    Array.Fill(objectSlots, -1);
                 }
+
+                objectSlots[i] = FrameLayout.For(procedure).ParameterSlots[MemberParameters.Of(procedure).IndexOf(parameters[i])];
 
                 (objects ??= new VBType?[parameters.Length])[i] = parameters[i].ResolvedType;
                 kinds.Add(null);
@@ -1206,8 +1203,9 @@ internal sealed partial class ProcedureAnalysis
             }
 
             // a String, given its text or the cell of a String of the activation, in the slot of the callee's layout that holds the parameter
-            // (CompiledCallee.TextSlots). A member of an object, which is called through its binding, is given it as the interpreter gives it
-            // (CompiledActivation.SetText, SetVariableReference), to the parameter of the member the object's class invokes.
+            // (CompiledCallee.TextSlots), of the member the call was bound to; one the object's class invokes in its place is given it in its own slot of
+            // the same number (CompiledActivation.Takes). A call made through the invoker or a member's binding gives it as the interpreter gives it
+            // (CompiledActivation.SetText, SetVariableReference).
             if (IsText(parameters[i].ResolvedType))
             {
                 if (TextArgumentOf(arguments[i]) is not { } text)
