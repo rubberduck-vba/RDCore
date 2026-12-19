@@ -166,7 +166,9 @@ internal sealed class ProjectFileDiagnostics(
     private List<Diagnostic> ReferencesNotLoaded(WorkspaceProject project, string file)
     {
         var found = new List<Diagnostic>();
-        var problems = libraries!.LibrariesOf(project.Project.ProjectInfo).Problems
+        var fixable = projectFile?.Project is { } workspaceProject && WorkspacePaths.Same(workspaceProject.Uri, project.Root);
+        // the workspace's own project is the one the service loaded and told the log of already: its libraries, not a second load of them.
+        var problems = (fixable ? libraries!.Libraries : libraries!.LibrariesOf(project.Project.ProjectInfo)).Problems
             .Where(problem => problem.Kind != LibraryProblemKind.DuplicateName)
             .DistinctBy(problem => problem.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -175,7 +177,6 @@ internal sealed class ProjectFileDiagnostics(
             return found;
         }
 
-        var fixable = projectFile?.Project is { } workspaceProject && WorkspacePaths.Same(workspaceProject.Uri, project.Root);
         foreach (var problem in problems)
         {
             if (ProjectFile.ReferenceRangeIn(text, problem.Name) is not { } range)

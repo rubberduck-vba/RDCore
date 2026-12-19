@@ -461,6 +461,30 @@ public sealed class CodeActionHandlerTests
     }
 
     [TestMethod]
+    public void TheRegistration_SelectsTheProjectFile_AsWellAsTheModules()
+    {
+        var options = ((IRegistration<CodeActionRegistrationOptions, CodeActionCapability>)Handler()).GetRegistrationOptions(new CodeActionCapability(), new ClientCapabilities());
+
+        var patterns = options.DocumentSelector!.Select(filter => filter.Pattern).ToArray();
+        CollectionAssert.Contains(patterns, "**/" + ProjectFile.FileName);
+        CollectionAssert.Contains(patterns, "**/*.bas");
+        Assert.AreEqual(".rdproj", ProjectFile.FileName);
+    }
+
+    [TestMethod]
+    public async Task TheFixesOfTheProject_AreOfferedOnTheProjectFile_ThoughNoModuleIsOpenInIt()
+    {
+        var diagnostic = FixedByTheProjectInTwoWays("Excel");
+        var projectFile = DocumentUri.From(Path.Combine(Root, ProjectFile.FileName));
+        _documents.TryGetDocument(projectFile.ToUri(), out Arg.Any<WorkspaceDocument>()).Returns(false);
+
+        var actions = await ActionsAsync(projectFile, new Range(0, 0, 0, 2), [CodeActionKind.QuickFix], diagnostic);
+
+        CollectionAssert.AreEqual(new[] { "Use Excel", "Remove the reference to Exel" }, actions.Select(action => action.Title).ToArray());
+        Assert.AreEqual(projectFile.ToString(), (string?)actions[0].Command!.Arguments![0]);
+    }
+
+    [TestMethod]
     public async Task AnAlternativeChangeOfTheProject_IsOffered_WhenTheFirstCannotBeMade_AndIsNotPreferredThen()
     {
         var actions = await ActionsAsync(new Range(0, 0, 0, 2), [CodeActionKind.QuickFix], FixedByTheProjectInTwoWays("Word"));

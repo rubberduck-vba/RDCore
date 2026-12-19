@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -36,10 +37,10 @@ public sealed class ProjectReferenceNotLoadedTests
 
     private static RDCoreReference Reference(string name) => new() { Name = name };
 
-    private sealed record Setup(ProjectFileDiagnostics Diagnostics, ILibrarySource Source, ProjectFile Project, string Text);
+    private sealed record Setup(ProjectFileDiagnostics Diagnostics, ILibrarySource Source, ProjectFile Project, string Text, ReferencedLibraryService Libraries);
 
     // the project file the workspace has, the text of it on the (in memory) disk, and the libraries the platform has: Scripting and Excel.
-    private static Setup Of(string references, RDCoreReference[] model, bool synthesized = false, IDisabledDiagnostics? disabled = null, bool writeFile = true, bool main = true)
+    private static Setup Of(string references, RDCoreReference[] model, bool synthesized = false, IDisabledDiagnostics? disabled = null, bool writeFile = true, bool main = true, string? unreadable = null, ILogger<ReferencedLibraryService>? logger = null)
     {
         var text = TextOf(references);
         var files = new MockFileSystem(new Dictionary<string, MockFileData>
@@ -47,6 +48,11 @@ public sealed class ProjectReferenceNotLoadedTests
             [Path.Combine(Symbols, "Scripting.json")] = new($$"""{ "formatVersion": 1, "name": "Scripting", "origin": { "guid": "{{{ScriptingGuid}}}", "version": "1.0" } }"""),
             [Path.Combine(Symbols, "Excel.json")] = new("""{ "formatVersion": 1, "name": "Excel", "origin": { "guid": "{00020813-0000-0000-C000-000000000046}", "version": "1.9" } }"""),
         });
+        if (unreadable is not null)
+        {
+            files.AddFile(Path.Combine(Symbols, unreadable + ".json"), new MockFileData("{ this is not a library description"));
+        }
+
         if (writeFile)
         {
             files.AddFile(ProjectFilePath, new MockFileData(text));
@@ -57,12 +63,12 @@ public sealed class ProjectReferenceNotLoadedTests
         current.Project.Returns(main ? project : new ProjectFile(Path.Combine(Path.GetTempPath(), "another"), new RDCoreProject { Name = "Another" }));
         var source = new DirectoryLibrarySource(files, Symbols);
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { Language = SupportedLanguages.RDVBA.Id } });
-        var libraries = new ReferencedLibraryService(current, source, options, NullLogger<ReferencedLibraryService>.Instance);
+        var libraries = new ReferencedLibraryService(current, source, options, logger ?? NullLogger<ReferencedLibraryService>.Instance);
         var workspace = Substitute.For<IWorkspaceProjects>();
         workspace.Projects.Returns([new WorkspaceProject(Root, project)]);
         var publisher = Substitute.For<IDiagnosticsPublisher>();
         var diagnostics = new ProjectFileDiagnostics(workspace, publisher, disabled, projectFile: current, libraries: libraries, source: source, files: files.File);
-        return new Setup(diagnostics, source, project, text);
+        return new Setup(diagnostics, source, project, text, libraries);
     }
 
     private static async Task<List<Diagnostic>> FindingsAsync(Setup setup)
@@ -240,6 +246,69 @@ public sealed class ProjectReferenceNotLoadedTests
 
         StringAssert.Contains(found.Message, "NotFound");
         CollectionAssert.AreEqual(new[] { "Remove the reference to Scripting" }, FixesOf(found).Select(fix => fix.Title).ToArray());
+    }
+
+    [TestMethod]
+    public async Task TwoReferencesThatCannotBeLoaded_AreTwoWarnings_EachOnItsOwnText()
+    {
+        var setup = Of("""["First", "Scripting", "Second"]""", [Reference("First"), Reference("Scripting"), Reference("Second")]);
+
+        var found = await FindingsAsync(setup);
+
+        CollectionAssert.AreEqual(
+            new[] { WhereTheTextWrites(setup.Text, "First"), WhereTheTextWrites(setup.Text, "Second") },
+            found.Select(RangeOf).Order().ToArray());
+        CollectionAssert.AreEquivalent(new[] { "First", "Second" }, found.Select(diagnostic => diagnostic.Message.Split('\'')[1]).ToArray());
+    }
+
+    [TestMethod]
+    public async Task TheSameNameReferencedTwice_IsOneWarning_OnTheFirstText()
+    {
+        var setup = Of("""["NoSuchLib", "NoSuchLib"]""", [Reference("NoSuchLib"), Reference("NoSuchLib")]);
+
+        var found = (await FindingsAsync(setup)).Single();
+
+        Assert.AreEqual(WhereTheTextWrites(setup.Text, "NoSuchLib"), RangeOf(found));
+    }
+
+    [TestMethod]
+    [DataRow(0, DisplayName = "Use the library of the near name")]
+    [DataRow(1, DisplayName = "Remove the reference")]
+    public async Task TheWarning_IsGoneOnceAFixIsApplied(int fix)
+    {
+        var setup = Of("""["Excel", "Scriptng"]""", [Reference("Excel"), Reference("Scriptng")]);
+        var fixes = FixesOf((await FindingsAsync(setup)).Single());
+
+        var changed = fixes[fix].ApplyTo(setup.Project, new Uri(ProjectFilePath), setup.Source, out _)!;
+
+        var references = changed.ProjectInfo.References.Select(reference => reference.Name).ToArray();
+        var after = Of("[" + string.Join(", ", references.Select(name => $"\"{name}\"")) + "]", [.. changed.ProjectInfo.References]);
+        CollectionAssert.AreEqual(fix == 0 ? new[] { "Excel", "Scripting" } : new[] { "Excel" }, references);
+        Assert.IsEmpty(await FindingsAsync(after));
+    }
+
+    [TestMethod]
+    public async Task ALibraryThatIsFoundAndCannotBeRead_IsToldWhy_AndOnlyTheRemovalIsOffered()
+    {
+        var setup = Of("""["Scriptng", "Broken"]""", [Reference("Scriptng"), Reference("Broken")], unreadable: "Broken");
+
+        var found = (await FindingsAsync(setup)).Single(diagnostic => diagnostic.Message.Contains("'Broken'", StringComparison.Ordinal));
+
+        StringAssert.EndsWith(found.Message, "(Unreadable): its types are unknown to the project's code.");
+        Assert.AreEqual(WhereTheTextWrites(setup.Text, "Broken"), RangeOf(found));
+        CollectionAssert.AreEqual(new[] { "Remove the reference to Broken" }, FixesOf(found).Select(fix => fix.Title).ToArray());
+    }
+
+    [TestMethod]
+    public async Task TheLibrariesThatDoNotLoad_OfTheWorkspacesProject_AreLoggedOnce()
+    {
+        var logger = Substitute.For<ILogger<ReferencedLibraryService>>();
+        var setup = Of("""["NoSuchLib"]""", [Reference("NoSuchLib")], logger: logger);
+        _ = setup.Libraries.Libraries;
+
+        _ = await FindingsAsync(setup);
+
+        Assert.AreEqual(1, logger.ReceivedCalls().Count(call => call.GetMethodInfo().Name == nameof(ILogger.Log)));
     }
 
     [TestMethod]
