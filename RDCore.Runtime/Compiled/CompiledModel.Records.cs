@@ -52,3 +52,7 @@ internal sealed record class VariantFieldLetStep(int Offset, FieldPath Field, Va
 
 // a Let of a String field of a record of variable length: the text, as it is, written where the record holds it (RecordOperations.WriteText).
 internal sealed record class FieldTextLetStep(int Offset, FieldPath Field, TextNode Value) : CompiledStep(Offset);
+
+// a Let of a whole record (MS-VBAL §5.4.3.8, §5.5.1.2.8): a record variable, or an element of an array of records (IsElement), let a copy of another of its
+// type, written where the target's record is (CompiledActivation.TryLetRecord). Counts: whether the type can hold an object, whose references the Let counts.
+internal sealed record class RecordLetStep(int Offset, FieldPath Target, FieldPath Source, bool Counts) : CompiledStep(Offset);

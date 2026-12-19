@@ -147,7 +147,7 @@ public sealed class CompiledArrayFieldTests
         "Private Type TBoard", "    Row As TRow", "    Moves As Long", "End Type",
     ];
 
-    // a record copied whole by a Let (MS-VBAL §5.4.3.8), which the interpreter runs, copies its array field: each record's elements are its own after it.
+    // a record copied whole by a Let (MS-VBAL §5.4.3.8), which compiled code runs, copies its array field: each record's elements are its own after it.
     [TestMethod]
     public async Task ARecordCopiedByValue_HasAnArrayOfItsOwn()
         => await AssertCompiledAsync(Program([.. Rows,
@@ -166,7 +166,7 @@ public sealed class CompiledArrayFieldTests
             "    For I = 1 To 3",
             "        Copied = Copied * 100 + A.Cells(I) * 10 + B.Cells(I)",
             "    Next",
-            "End Function"]), [], "| 111221 |", ["AssignmentTarget B"], ("Copied", 1, 0));
+            "End Function"]), [], "| 111221 |", [], ("Copied", 0, 0));
 
     // a standard module's record holds its array field in the session, through a record in it: what one procedure writes, another reads.
     [TestMethod]

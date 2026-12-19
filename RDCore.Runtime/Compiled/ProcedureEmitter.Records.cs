@@ -133,6 +133,22 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, Fail(failure));
     }
 
+    // a Let of a whole record: the source found first, as the interpreter evaluates the value before the target, then the target, then the copy
+    // (CompiledActivation.TryLetRecord). An element outside its array (error 9), and a record it declines, is the interpreter's alone, and compiled code
+    // goes on after it.
+    private void EmitRecordLet(RecordLetStep let)
+    {
+        var failure = RecoverAt(let.Offset);
+        var source = HolderOf(let.Source, failure);
+        var target = HolderOf(let.Target, failure);
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldloc, target);
+        _il.Emit(OpCodes.Ldloc, source);
+        _il.Emit(let.Counts ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryLetRecord))!);
+        _il.Emit(OpCodes.Brfalse, failure);
+    }
+
     // a String field, read into text; one that holds no known text goes to failure.
     private void EmitFieldText(FieldTextNode field, LocalBuilder text, Label failure)
     {

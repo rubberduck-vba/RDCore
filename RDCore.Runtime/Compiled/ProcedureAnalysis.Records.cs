@@ -196,4 +196,24 @@ internal sealed partial class ProcedureAnalysis
 
         return PayloadAs(Bind(assignment.Value), kind) is { } value ? new FieldLetStep(offset, path, value) : null;
     }
+
+    // MS-VBAL §5.4.3.8 of a record (§5.5.1.2.8): a record variable or an element of an array of records let another of its type, each found where a field of
+    // it is found, as the interpreter lets it in place (LetAssignmentEvaluator: Store, TryLetElementRecord). Any other record (a field that is a record, what
+    // a function returns, a Variant) is the interpreter's.
+    private RecordLetStep? AnalyzeRecordLet(int offset, AssignmentStatementNode assignment)
+    {
+        if (WholeRecordOf(Bind(assignment.Target)) is not var (target, type) || WholeRecordOf(Bind(assignment.Value)) is not var (source, _))
+        {
+            Refuse(IneligibilityKind.AssignmentTarget, assignment.Target.GetType().Name, assignment.SourceLocation);
+            return null;
+        }
+
+        return new RecordLetStep(offset, target, source, Execution.ObjectReferences.CanHoldAnObject(type));
+    }
+
+    // a whole record compiled code finds: a record variable of the activation (RecordSlotOf), or an element of an array of records (RecordElementOf).
+    private (FieldPath Path, VBUserDefinedType Type)? WholeRecordOf(BoundNode node)
+        => node is BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable
+            ? (RecordSlotOf(variable) is { } slot ? (new FieldPath(slot, [], declared), declared) : null)
+            : RecordElementOf(node);
 }

@@ -677,6 +677,10 @@ internal sealed partial class ProcedureEmitter
                 EmitFieldTextLet(fieldTextLet);
                 break;
 
+            case RecordLetStep recordLet:
+                EmitRecordLet(recordLet);
+                break;
+
             case TextAppendStep textAppend:
                 EmitTextAppend(textAppend);
                 break;

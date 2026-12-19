@@ -365,7 +365,7 @@ internal sealed partial class ProcedureAnalysis
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep or NativeCallStep
+            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
         foreach (var stepped in Steps)
@@ -751,6 +751,11 @@ internal sealed partial class ProcedureAnalysis
     // its type.
     private CompiledStep? AnalyzeLet(int offset, AssignmentStatementNode assignment)
     {
+        if (assignment.Target is SimpleNameExpressionNode or IndexExpressionNode && PlaceTypeOf(Bind(assignment.Target)) is (VBUserDefinedType, _))
+        {
+            return AnalyzeRecordLet(offset, assignment);
+        }
+
         if (assignment.Target is MemberAccessExpressionNode)
         {
             return IsMemberOfAnObject(Bind(assignment.Target)) ? MemberLetOf(offset, assignment) : AnalyzeFieldLet(offset, assignment);
