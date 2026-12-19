@@ -264,8 +264,7 @@ internal sealed partial class FormPortCode
     }
 
     // a name bound to a handler the port renames, written in any module, and Me's member of its name in the form's module: its new name. One bound to nothing
-    // that may be the form's, or a handler's old name in
-    // a string or in an expression that is not analyzed, refuses the form: what it calls is not known.
+    // that may be the form's, or a handler's old name in a string or in an expression that is not analyzed, refuses the form: what it calls is not known.
     private FormCodeUse? RenamedUse(ExpressionNode node, SimpleNameExpressionNode name, ExpressionNode? receiver, HandlerMoves moves)
     {
         if (!moves.OldNames.TryGetValue(name.IdentifierName, out var newName))

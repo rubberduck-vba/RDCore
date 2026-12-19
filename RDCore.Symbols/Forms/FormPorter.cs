@@ -124,7 +124,7 @@ public static class FormPorter
             return Refused("RootNotForm", name, form.Root.Class.ClassName);
         }
 
-        // the code is checked against the project it is in: a form that is no module of it, or a module that was not read whole, leaves code unchecked.
+        // the code is checked against the project it is in: a form that is not a module of it, or a module that was not read whole, leaves code unchecked.
         if (modules.FirstOrDefault(module => module.Uri.AbsoluteUri == request.Module.AbsoluteUri) is not { } module)
         {
             return Refused("NotAForm", name);

@@ -239,8 +239,8 @@ code for both, in its module and in the others that use it, and lists the lines 
 An RDForms control raises `Changed` when its value changes, `SelectionChanged` when a list's selected item changes, and `Validate` and `Validated` as the
 focus leaves it. The port moves the handlers of Change and Click, and a UserForm's BeforeUpdate, AfterUpdate, Enter and Exit, to the event RDForms raises in
 their place. A handler that each raise of that event stands for is renamed, with each call of it in any module: `Text1_Change` becomes `Text1_Changed`.
-Where only some raises stand for it, the port keeps the handler under a name no RDForms event reaches, with each call of it, and writes a handler of the RDForms
-event that calls it where they do:
+Where only some raises stand for it, the port keeps the handler under its name with `_Legacy` added, which no RDForms event reaches, with each call of it, and
+writes a handler of the RDForms event that calls it where they do:
 
 ```vb
 Private Sub Combo1_Changed()
@@ -248,9 +248,10 @@ Private Sub Combo1_Changed()
 End Sub
 ```
 
-Two handlers that land on one event are called from one handler, in the order the form's library raised them: Change before Click, and BeforeUpdate before
-Exit, which is not called once `Cancel` is True. A UserForm's `ByVal Cancel As MSForms.ReturnBoolean` becomes `Cancel As Boolean`. The Click handler of a
-UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way, and nothing calls it: Excel never raises it.
+Two handlers that land on one event are both kept the same way, and called from one handler, in the order the form's library raised them: Change before Click,
+and BeforeUpdate before Exit, which is not called once `Cancel` is True. A UserForm's `ByVal Cancel As MSForms.ReturnBoolean` becomes `Cancel As Boolean`. The
+Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way under its name with `_Legacy` added, and nothing calls it: Excel never
+raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
 
 It rewrites a length only where the object is shown to be the form or a control of it. It refuses a form, and names each file and line, when the code has one of
 these:
@@ -260,7 +261,7 @@ these:
 - `CallByName` with the name of such a member, or with one the code computes;
 - a VB6 CheckBox's `Value`, an `Appearance`, or an Image's `Stretch`;
 - a VB6 `DblClick` handler;
-- a handler the port would rename that a string or a late-bound call names, or a handler whose new name the module already has;
+- a handler the port would rename that a string or a late-bound call names, or a handler whose new name, or whose name with `_Legacy` added, the module already has;
 - a UserForm handler's `Cancel` used for anything but its value, such as `Cancel.Value` or an argument;
 - a class of the form's library in another module.
 

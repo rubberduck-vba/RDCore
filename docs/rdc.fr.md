@@ -250,8 +250,9 @@ réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les
 Un contrôle RDForms déclenche `Changed` quand sa valeur change, `SelectionChanged` quand l'élément choisi d'une liste change, et `Validate` et `Validated`
 quand le focus le quitte. Le portage déplace les gestionnaires de Change et de Click, et ceux de BeforeUpdate, AfterUpdate, Enter et Exit d'un UserForm, vers
 l'événement que RDForms déclenche à leur place. Un gestionnaire que chaque déclenchement de cet événement représente est renommé, avec chacun de ses appels
-dans tous les modules : `Text1_Change` devient `Text1_Changed`. Là où seuls certains déclenchements le représentent, le portage garde le gestionnaire sous un
-nom qu'aucun événement RDForms n'atteint, avec chacun de ses appels, et écrit un gestionnaire de l'événement RDForms qui l'appelle quand ils le représentent :
+dans tous les modules : `Text1_Change` devient `Text1_Changed`. Là où seuls certains déclenchements le représentent, le portage garde le gestionnaire sous
+son nom suivi de `_Legacy`, qu'aucun événement RDForms n'atteint, avec chacun de ses appels, et écrit un gestionnaire de l'événement RDForms qui l'appelle quand
+ils le représentent :
 
 ```vb
 Private Sub Combo1_Changed()
@@ -259,9 +260,11 @@ Private Sub Combo1_Changed()
 End Sub
 ```
 
-Deux gestionnaires qui aboutissent au même événement sont appelés d'un seul gestionnaire, dans l'ordre où la bibliothèque du formulaire les déclenchait :
-Change avant Click, et BeforeUpdate avant Exit, qui n'est pas appelé une fois `Cancel` à True. Le `ByVal Cancel As MSForms.ReturnBoolean` d'un UserForm
-devient `Cancel As Boolean`. Le gestionnaire Click d'une ListBox d'un UserForm dont le `MultiSelect` n'est pas 0 est gardé de la même façon, et rien ne l'appelle : Excel ne le déclenche jamais.
+Deux gestionnaires qui aboutissent au même événement sont gardés tous deux de la même façon, et appelés d'un seul gestionnaire, dans l'ordre où la
+bibliothèque du formulaire les déclenchait : Change avant Click, et BeforeUpdate avant Exit, qui n'est pas appelé une fois `Cancel` à True. Le
+`ByVal Cancel As MSForms.ReturnBoolean` d'un UserForm devient `Cancel As Boolean`. Le gestionnaire Click d'une ListBox d'un UserForm dont le `MultiSelect`
+n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et rien ne l'appelle : Excel ne le déclenche jamais. Le gestionnaire Click d'une ListBox
+de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
 
 Il ne réécrit une longueur que là où l'objet est assurément le formulaire ou l'un de ses contrôles. Il refuse un formulaire, et nomme chaque fichier et chaque
 ligne, quand le code contient un de ces éléments :
@@ -271,7 +274,7 @@ ligne, quand le code contient un de ces éléments :
 - `CallByName` avec le nom d'un tel membre, ou avec un nom que le code calcule;
 - la `Value` d'une CheckBox de VB6, une `Appearance` ou le `Stretch` d'une Image;
 - un gestionnaire `DblClick` de VB6;
-- un gestionnaire que le portage renommerait et qu'une chaîne ou un appel à liaison tardive nomme, ou un gestionnaire dont le module a déjà le nouveau nom;
+- un gestionnaire que le portage renommerait et qu'une chaîne ou un appel à liaison tardive nomme, ou un gestionnaire dont le module a déjà le nouveau nom, ou son nom suivi de `_Legacy`;
 - le `Cancel` d'un gestionnaire d'un UserForm employé autrement que pour sa valeur, comme `Cancel.Value` ou un argument;
 - une classe de la bibliothèque du formulaire dans un autre module.
 

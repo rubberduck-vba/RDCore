@@ -103,7 +103,7 @@ internal sealed partial class FormPortCode
         return FormLengths.Given(value);
     }
 
-    // the arguments of a call whose callee the node is, written after it or in parentheses; none when it is no call's.
+    // the arguments of a call whose callee the node is, written after it or in parentheses; none when it is not a call's.
     private ImmutableArray<ExpressionNode>? ArgumentsOf(SyntaxNode node) => _parents[node] switch
     {
         CallStatementNode call when ReferenceEquals(call.Callee, node) => call.Arguments,

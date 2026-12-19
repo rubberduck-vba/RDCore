@@ -56,7 +56,8 @@ internal sealed partial class FormPortCode
     // the line ending of the form's file, which a procedure the port writes there ends its lines with.
     private readonly string _newLine;
 
-    // the controls that never raise Click, whose handler of it is left as it is.
+    // whether a map row's NeverRaisedWhen holds for the control of a name (a ListBox of MSForms whose MultiSelect is not 0 raises no Click): its handler
+    // of that event never ran, and is renamed <name>_Legacy, called by nothing.
     private readonly Func<string, EventSuppression, bool> _suppresses;
 
     // the module read for a form of its own, which is not the one that is ported; none for a module of another kind.
@@ -276,7 +277,7 @@ internal sealed partial class FormPortCode
         => symbol.GetProperty(SymbolProperties.ExternalTarget) is not null && !symbol.GetProperty(SymbolProperties.DesignerControl)
             && symbol.GetProperty(SymbolProperties.Library) is null;
 
-    // an object that is declared as a class of another library, or of the project, and not as a form's, is no control of the form.
+    // an object that is declared as a class of another library, or of the project, and not as a form's, is not a control of the form.
     private bool IsOfAnotherClass(ExpressionNode? receiver)
         => receiver is not null && SymbolOf(CalleeOf(receiver)) is { } symbol
             && (symbol.GetProperty(SymbolProperties.DesignerControl)

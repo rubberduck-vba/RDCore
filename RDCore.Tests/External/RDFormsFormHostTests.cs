@@ -394,7 +394,7 @@ public sealed class RDFormsFormHostTests
     // a list's item chosen by an RDForms form's program: its value and its selection changed, and there is no Click.
     [TestMethod]
     [DoNotParallelize]
-    // the author's ruling of 2026-12-18: a ListBox raises Click after SelectionChanged and Changed, as a VB6 form's ListBox raises Click for a ListIndex set.
+    // a ListBox raises Click after SelectionChanged and Changed, as a VB6 form's ListBox raises Click for a ListIndex set.
     public void AnRDFormsFormsListBox_RaisesChangedThenSelectionChangedThenClick()
     {
         var host = Host();
