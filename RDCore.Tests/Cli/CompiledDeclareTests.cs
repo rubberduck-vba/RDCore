@@ -186,8 +186,8 @@ public sealed class CompiledDeclareTests
     // an argument written ByVal is passed by value, to a ByRef parameter too: a String as the address of an ANSI copy of it, whose characters the function
     // reads, into a variable, an element, a record's field and one in a With block, from a variable and a literal; vbNullString as a null pointer; a String to
     // a ByRef String parameter; a number from a variable and a literal, which the function reads as its value. A value written without ByVal is still passed
-    // at the address of a copy of it, and so is the value an omitted Optional argument gives a ByRef parameter. "abcd" is &H64636261; "expa", "2-by" and "te k" are &H61707865, &H79622D32 and &H6B206574 (ChaCha20's constant,
-    // RFC 8439 §2.3).
+    // at the address of a copy of it, and so is the value an omitted Optional argument gives a ByRef parameter. "abcd" is &H64636261; "expa", "2-by" and "te k"
+    // are &H61707865, &H79622D32 and &H6B206574 (ChaCha20's constant, RFC 8439 §2.3).
     [TestMethod]
     public async Task AnArgumentWrittenByVal_IsPassedByValue_ToAByRefParameterToo()
         => await AssertBothAsync(Program(
