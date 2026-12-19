@@ -160,6 +160,17 @@ public sealed class DeclareTests
             "Private Declare PtrSafe Function StringLength Lib \"kernel32\" Alias \"lstrlenA\" (ByVal text As String) As Long",
             "Debug.Print StringLength(\"hello\")"));
 
+    // ByVal before the argument of an As Any parameter passes the address of an ANSI copy of the String, which the function copies the characters from:
+    // "expa" and "te k" (RFC 8439 §2.3), into a record's field.
+    [TestMethod]
+    public async Task AStringWrittenByVal_ToAnAsAnyParameter_IsTheAddressOfItsCharacters()
+        => CollectionAssert.AreEqual(new[] { "61707865 6B206574" }, await Run(
+            CopyMemory + "\r\nPrivate Type Block\r\n    C(0 To 3) As Long\r\nEnd Type",
+            "Dim R As Block, S As String",
+            "S = \"expand 32-byte k\"",
+            "CopyMemory R.C(0), ByVal S, Len(S)",
+            "Debug.Print Hex$(R.C(0)) & \" \" & Hex$(R.C(3))"));
+
     [TestMethod]
     public async Task AStringBufferPassedByValue_TakesWhatTheFunctionWroteIntoIt()
         // every process of Windows has OS=Windows_NT: the function writes it and its terminator over the first eleven of the buffer's twelve characters, and

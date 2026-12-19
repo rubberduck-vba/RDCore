@@ -183,6 +183,52 @@ public sealed class CompiledDeclareTests
         StringAssert.DoesNotMatch(observed, new System.Text.RegularExpressions.Regex(" 257 \\|"), "the copy holds what the code page holds of the character");
     }
 
+    // an argument written ByVal is passed by value, to a ByRef parameter too: a String as the address of an ANSI copy of it, whose characters the function
+    // reads, into a variable, an element, a record's field and one in a With block, from a variable and a literal; vbNullString as a null pointer; a String to
+    // a ByRef String parameter; a number from a variable and a literal, which the function reads as its value. A value written without ByVal is still passed
+    // at the address of a copy of it, and so is the value an omitted Optional argument gives a ByRef parameter. "abcd" is &H64636261; "expa", "2-by" and "te k" are &H61707865, &H79622D32 and &H6B206574 (ChaCha20's constant,
+    // RFC 8439 §2.3).
+    [TestMethod]
+    public async Task AnArgumentWrittenByVal_IsPassedByValue_ToAByRefParameterToo()
+        => await AssertBothAsync(Program(
+            Declares(
+                "Private Declare PtrSafe Function AnyLength Lib \"kernel32\" Alias \"lstrlenA\" (S As Any) As Long",
+                "Private Declare PtrSafe Function TextLength Lib \"kernel32\" Alias \"lstrlenA\" (S As String) As Long",
+                $"Private Declare PtrSafe Function AnyAbs Lib \"{C}\" Alias \"labs\" (N As Any) As Long",
+                "Private Declare PtrSafe Sub CopyNine Lib \"kernel32\" Alias \"RtlMoveMemory\" (D As Any, Optional S As Long = 9, Optional ByVal N As LongPtr = 4)",
+                "Private Type Block",
+                "    C(0 To 3) As Long",
+                "    K As Long",
+                "End Type"),
+            "Public Sub Main()",
+            "    Debug.Print ByValue()",
+            "End Sub",
+            "Private Function ByValue() As String",
+            "    Dim S As String, L As Long, A(0 To 2) As Long, R As Block, Q As Block, L2 As Long, T As String",
+            "    S = \"abcd\": L2 = -777",
+            "    CopyAny L, ByVal S, 4",
+            "    T = Hex$(L)",
+            "    CopyAny L, ByVal \"dcba\", 4",
+            "    T = T & \" \" & Hex$(L)",
+            "    CopyAny A(1), ByVal S, 4",
+            "    T = T & \" \" & Hex$(A(0)) & \"/\" & Hex$(A(1)) & \"/\" & Hex$(A(2))",
+            "    CopyAny R.C(0), ByVal \"expand 32-byte k\", 16",
+            "    T = T & \" \" & Hex$(R.C(0)) & \"/\" & Hex$(R.C(2)) & \"/\" & R.K",
+            "    With Q",
+            "        CopyAny .C(0), ByVal \"expand 32-byte k\", 16",
+            "    End With",
+            "    T = T & \" \" & Hex$(Q.C(0)) & \"/\" & Hex$(Q.C(3))",
+            "    T = T & \" \" & AnyLength(ByVal S) & \" \" & AnyLength(ByVal vbNullString) & \" \" & TextLength(ByVal S & \"ef\")",
+            "    T = T & \" \" & AnyAbs(ByVal L2) & \" \" & AnyAbs(ByVal -5&)",
+            "    CopyAny L, 5&, 4",
+            "    T = T & \" \" & L",
+            "    CopyAny L, (L2 - 1), 4",
+            "    T = T & \" \" & L",
+            "    CopyNine L",
+            "    ByValue = T & \" \" & L",
+            "End Function"),
+            "| 64636261 61626364 0/64636261/0 61707865/79622D32/0 61707865/6B206574 4 0 6 777 5 5 -778 9 |", "ByValue", calls: 2);
+
     // Err.LastDllError is the code the function left, after each call; Err.Clear clears it.
     [TestMethod]
     public async Task LastDllError_IsTheCodeTheFunctionLeft()
