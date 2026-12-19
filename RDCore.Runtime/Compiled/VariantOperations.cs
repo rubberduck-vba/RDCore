@@ -144,43 +144,26 @@ public static class VariantOperations
     }
 
     // the subtype of a payload, by its kind: what the standard library's VarType says of a value of the kind's type (VBVarTypeExtensions.VarType).
-    private static readonly VBVarType[] PayloadSubtypes = [.. Enum.GetValues<ScalarKind>().Select(kind => ScalarKinds.TypeOf(kind).VarType())];
+    internal static readonly VBVarType[] PayloadSubtypes = [.. Enum.GetValues<ScalarKind>().Select(kind => ScalarKinds.TypeOf(kind).VarType())];
 
     // the subtype of what the Variant held in cell holds, as the standard library's VarType says it: of a payload, by its kind; of Empty, Null, a String or
     // an error (Missing among them), by its type, held in the Variant or in a Variant it holds (StdInformation.Unwrapped). None of anything else, of a value
     // that is not known, or of a Variant its frame holds in no Variant's cell.
     private static bool TrySubtypeOf(object? cell, out VBVarType subtype)
     {
-        subtype = VBVarType.VBEmpty;
-        if (cell is null || Unsafe.As<VariantCell>(cell) is not { IsKnown: true } variant)
+        if (cell is null)
         {
+            subtype = VBVarType.VBEmpty;
             return false;
         }
 
-        if (variant.TryRead(out var payload))
-        {
-            if (payload.Kind is not { } kind)
-            {
-                return false;
-            }
-
-            subtype = PayloadSubtypes[(int)kind];
-            return true;
-        }
-
-        if (variant.Value is VBRuntimeVariantValue { WrappedValue: var wrapped } && SubtypeOfHeld(wrapped) is { } held)
-        {
-            subtype = held;
-            return true;
-        }
-
-        return false;
+        return Unsafe.As<VariantCell>(cell).TryGetSubtype(out subtype);
     }
 
     // the subtype of Empty, Null, a String or an error (Missing among them) a Variant holds, or that a Variant it holds holds (StdInformation.Unwrapped),
     // by the class of the value, as VarType says it of the value's type: Empty and Null first, whose classes are sealed and tested by their exact type,
     // and a held Variant last. None of anything else.
-    private static VBVarType? SubtypeOfHeld(VBTypedValue value) => value switch
+    internal static VBVarType? SubtypeOfHeld(VBTypedValue value) => value switch
     {
         VBEmptyValue => VBVarType.VBEmpty,
         VBNullValue => VBVarType.VBNull,
