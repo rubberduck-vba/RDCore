@@ -26,7 +26,7 @@ public sealed class HexOctalStringTests
         }
     }
 
-    // The rows observed in Excel (16.0 build 20625, 64-bit, 2026-12-19): the string, then what CLngLng, CLng, CInt, CDbl and Val
+    // The rows observed in Excel (64-bit): the string, then what CLngLng, CLng, CInt, CDbl and Val
     // give, as "value:TypeName" or "err N". CLngLng reads the digits of an &H or &O string as an unsigned magnitude (&H80000000 is 2147483648, not the
     // Long -2147483648 CLng reads); only 16 digits with the top bit set wrap to a negative LongLong.
     private static readonly (string Text, string CLngLng, string CLng, string CInt, string CDbl, string Val)[] ExcelRows =
@@ -51,7 +51,7 @@ public sealed class HexOctalStringTests
         ("&O177777", "65535:LongLong", "65535:Long", "-1:Integer", "65535:Double", "-1:Double"),
     ];
 
-    // The program is Excel's own (Program-B): one function per name, the string passed in a variable, so compiled code reads it through its typed forms.
+    // The program is the one run in Excel: one function per name, the string passed in a variable, so compiled code reads it through its typed forms.
     private static string RowsProgram(string function, IEnumerable<string> texts) => string.Join("\r\n",
     [
         "Option Explicit",
@@ -80,11 +80,11 @@ public sealed class HexOctalStringTests
         "End Sub",
     ]);
 
-    // The rows where RDCore differs from Excel today, each with its Release Plan card; every other row is pinned by the grid.
+    // The rows where RDCore differs from Excel; every other row is pinned by the grid.
     private static readonly HashSet<(string Function, string Text)> KnownGaps =
     [
-        ("CLng", "&H7FFFFFFFFFFFFFFF"), // card: clng-hex-int64-overflow-13
-        ("CInt", "&H100000000"), // card: cint-hex-wide-string-rows
+        ("CLng", "&H7FFFFFFFFFFFFFFF"), // Excel: Type mismatch (13)
+        ("CInt", "&H100000000"), // Excel: the low 16 bits for 9 to 12 digits, Type mismatch (13) for 16
         ("CInt", "&H1FFFFFFFF"),
         ("CInt", "&H7FFFFFFFFFFFFFFF"),
         ("CInt", "&H8000000000000000"),
