@@ -361,6 +361,9 @@
   <data name="JsonValues_NoDecimal_Verbose" xml:space="preserve">
     <value>The JSON number {0} has no Decimal.</value>
   </data>
+  <data name="JsonValues_LeafOutOfRange_Verbose" xml:space="preserve">
+    <value>The .NET value {0} of type '{1}' has no value in the language.</value>
+  </data>
   <data name="JsonValues_NotIsoDate_Verbose" xml:space="preserve">
     <value>The text '{0}' is not an ISO 8601 date and time with no offset.</value>
   </data>

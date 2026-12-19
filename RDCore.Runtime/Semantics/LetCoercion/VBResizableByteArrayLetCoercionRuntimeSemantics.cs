@@ -37,7 +37,7 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
             // has no prefix or end marker to exclude: every code unit, a lone surrogate's included, and a
             // trailing byte when there is one, so an odd string gives an odd number of elements.
             VBStringValue stringSourceValue when frame.DestinationTypeDesc.Target is VBResizableByteArrayType
-                => LetCoercionResult.Success(FromBytes(stringSourceValue.GetBytes())),
+                => LetCoercionResult.Success(VBByteArrayCoercionHelpers.FromBytes(stringSourceValue.GetBytes())),
 
             // MS-VBAL 5.5.1.2.6: "Runtime error 13 (Type mismatch) is raised."
             VBNumericTypedValue or VBBooleanValue or VBDateValue when frame.DestinationTypeDesc.Target is VBResizableByteArrayType
@@ -66,16 +66,5 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
             ElementCells.Store(copy, cells, new VBRuntimeValue<byte>(value), isKnown: true, subscripts);
         }
         return copy;
-    }
-
-    private static VBResizableByteArrayValue FromBytes(byte[] bytes)
-    {
-        var cells = ElementCells.Of(VBByteType.TypeInfo);
-        var result = new VBResizableByteArrayValue([(0, bytes.Length - 1)], cells);
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            ElementCells.Store(result, cells, new VBRuntimeValue<byte>(bytes[i]), isKnown: true, i);
-        }
-        return result;
     }
 }

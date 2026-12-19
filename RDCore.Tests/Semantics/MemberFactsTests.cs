@@ -61,4 +61,14 @@ public sealed class MemberFactsTests
 
         Assert.IsTrue(facts.All(fact => fact.DefaultMember is null && fact.Accessors == PropertyAccessors.None));
     }
+
+    // MS-VBAL 5.6.12: an Enum qualifies its members as a module does. Its name is a type, and the member a constant.
+    [TestMethod]
+    public async Task AMemberWrittenAfterItsEnum_IsTheConstant_AndTheEnumIsAType()
+    {
+        var facts = await FactsAsync("Debug.Print VbMsgBoxResult.vbOK");
+
+        CollectionAssert.AreEquivalent(new[] { ExpressionClassification.Type, ExpressionClassification.Constant },
+            facts.Where(fact => fact.Binding is not null).Select(fact => fact.Classification).ToArray());
+    }
 }

@@ -32,6 +32,7 @@ internal static class AutomationErrors
         [0x80020004] = VBRuntimeErrorId.ArgumentNotOptional,                 // DISP_E_PARAMNOTFOUND
         [0x8002000F] = VBRuntimeErrorId.ArgumentNotOptional,                 // DISP_E_PARAMNOTOPTIONAL
         [0x8002000E] = VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, // DISP_E_BADPARAMCOUNT
+        [0x80070057] = VBRuntimeErrorId.InvalidProcedureCallOrArgument,      // E_INVALIDARG
         [0x80040154] = VBRuntimeErrorId.ActiveXComponentCantCreateObject,    // REGDB_E_CLASSNOTREG
         [0x800401F3] = VBRuntimeErrorId.ActiveXComponentCantCreateObject,    // CO_E_CLASSSTRING
         [0x800401E3] = VBRuntimeErrorId.ActiveXComponentCantCreateObject,    // MK_E_UNAVAILABLE
@@ -67,14 +68,30 @@ internal static class AutomationErrors
         var said = string.IsNullOrWhiteSpace(failure.Message) ? null : failure.Message;
         var verbose = said is null ? $"{call} failed (0x{code:X8})." : $"{call} failed (0x{code:X8}): {said}";
 
-        if (Known.TryGetValue(code, out var known) && !(obtaining && code == ServerUnavailable) && (creating || obtaining || !NotCreatable.Contains(code)))
+        // a member of an object that failed with error information of its own - a source, which a server that raises an error names itself as - raised that
+        // error whatever its code is: ADODB's refusal of a scalar for a Parameter is DISP_E_TYPEMISMATCH, which is -2147352571 to the program, from the source
+        // "Provider" (observed in Excel). The code that says no more than what failed is the one VBA names: 13 for the type mismatch MSXML reports with none.
+        var raised = !creating && !obtaining && !string.IsNullOrWhiteSpace(failure.Source);
+        if (!raised && Known.TryGetValue(code, out var known) && !(obtaining && code == ServerUnavailable) && (creating || obtaining || !NotCreatable.Contains(code)))
         {
             return VBRuntimeErrorInfo.For(known, site, verbose);
         }
 
-        // an error the server raised itself, in VBA's facility: its number is the program's Err.Number, and its message the program's Err.Description.
-        return VBApplicationErrorInfo.Raised((code & FacilityMask) == VbaFacility ? (int)(code & 0xFFFF) : failure.HResult, site, verbose, said);
+        // an error the server raised itself, in VBA's facility: its number is the program's Err.Number, its message the program's Err.Description, and what
+        // it names itself the program's Err.Source.
+        var error = VBApplicationErrorInfo.Raised((code & FacilityMask) == VbaFacility ? (int)(code & 0xFFFF) : failure.HResult, site, verbose, said);
+        return raised ? error with { Source = failure.Source } : error;
     }
+
+    // The error CallByName raises for what a server failed a member with: the number, and no more of what the server said (not its text, nor its source), and
+    // the number VBA names for a code it has a name for, whether the server sent error information or not (MS-VBA, observed in Excel: ADODB's refusal of a
+    // scalar is -2147352571 from "Provider" written in source, and 13 through CallByName; its 3420 has no more than its number).
+    public static IVBRaisableError NumberOnly(IVBRaisableError error)
+        => error is VBApplicationErrorInfo server
+            ? Known.TryGetValue(unchecked((uint)server.CustomErrorCode), out var known)
+                ? VBRuntimeErrorInfo.For(known, server.Location, server.Verbose)
+                : VBApplicationErrorInfo.Raised(server.CustomErrorCode, server.Location, server.Verbose)
+            : error;
 
     // MS-VBAL §2.1: the domain of an Error is "Standard error codes from 0 to 65535, as well as other implementation-defined error values", and its nominal
     // representation a "32-bit integer (Windows HRESULT)". A standard error code is the HRESULT of VBA's facility that it is the low word of - what a server is given

@@ -3,6 +3,7 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -27,14 +28,11 @@ public struct KeptArray
     // the kind the elements are held as bytes of, read when the array is kept; none for elements held in cells.
     private ScalarKind? _bytesKind;
 
-    // the array the holder holds, kept with its shape the first time; false when it holds no array that is known.
+    // whether the array is kept: the one the holder holds, with its shape, the first time; false when it holds no array that is known.
+    private bool IsKept(object? holder) => _array is not null || Keep(holder);
+
     private bool Keep(object? holder)
     {
-        if (_array is not null)
-        {
-            return true;
-        }
-
         if (ArrayOperations.KnownArray(holder) is not { } array)
         {
             return false;
@@ -68,17 +66,18 @@ public struct KeptArray
         return _array;
     }
 
-    // the array, when its elements are held as bytes, with the element's flat index; otherwise the element's cell, with index -1 (ArrayOperations.HeldElement).
-    internal object? HeldAt(object? holder, int rank, long first, long second, long third, out int index)
+    // the array, with the flat index of the element at the subscripts, as CellAt finds it (ArrayOperations.HeldElement).
+    internal object? ElementAt(object? holder, int rank, long first, long second, long third, out int index)
     {
-        var at = IndexAt(holder, rank, first, second, third);
-        index = at >= 0 && _bytesKind is not null ? at : -1;
-        return at < 0 ? null : index >= 0 ? _array : _array!.CellAt(at);
+        index = IndexAt(holder, rank, first, second, third);
+        return index < 0 ? null : _array;
     }
 
+    // each subscript of an element is found where the element is used, its rank known when the program is compiled.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int IndexAt(object? holder, int rank, long first, long second, long third)
     {
-        if (!Keep(holder) || _rank != rank)
+        if (!IsKept(holder) || _rank != rank)
         {
             return -1;
         }
@@ -119,7 +118,7 @@ public struct KeptArray
     internal bool TryBound(object? holder, bool upper, long dimension, out long bound)
     {
         bound = 0;
-        if (!Keep(holder) || dimension < 1 || dimension > _rank)
+        if (!IsKept(holder) || dimension < 1 || dimension > _rank)
         {
             return false;
         }

@@ -323,10 +323,64 @@ public sealed class CodeActionHandlerTests
         Assert.IsEmpty(actions.Where(action => action.Kind.ToString().StartsWith("refactor", StringComparison.Ordinal)));
     }
 
-    // the module of a document the editor reads as written, and the program from its live lines when asked to.
-    private DocumentUri HoldASplitModule(bool fromLiveLines)
+
+
+    // the edit of the refactoring is made when the client resolves the action, which stays the quick fix it was offered as.
+    [TestMethod]
+    public async Task ARefactoringThatFixesADiagnostic_OfferedAsAQuickFix_IsResolvedAsOne()
     {
-        const string split = "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
+        _client = new ClientCapabilities
+        {
+            TextDocument = new TextDocumentClientCapabilities
+            {
+                CodeAction = new CodeActionCapability
+                {
+                    DataSupport = true, ResolveSupport = new CodeActionCapabilityResolveSupportOptions { Properties = new Container<string>("edit") },
+                },
+            },
+            Workspace = new WorkspaceClientCapabilities { WorkspaceEdit = new WorkspaceEditCapability { DocumentChanges = true } },
+        };
+        var range = new Range(2, 0, 6, 0);
+        var diagnostic = new Diagnostic
+        {
+            Range = range, Code = "RDC00000", Source = "RDCore", Message = "Too long",
+            Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ExtractMethod } }.ToData(),
+        };
+        var title = ExtractMethodService.Title(RefactoringKinds.ExtractMethod);
+
+        var offered = (await ActionsAsync(DocumentUri.From(Path.Combine(Root, "Module1.bas")), range, [CodeActionKind.QuickFix], diagnostic)).Single(action => action.Title == title);
+        var resolved = await Sut().Handle(offered, CancellationToken.None);
+
+        Assert.IsNull(offered.Edit, "premise: the edit is made when the action is resolved");
+        Assert.AreEqual(CodeActionKind.QuickFix, resolved.Kind);
+        Assert.IsNotNull(resolved.Edit);
+    }
+
+    // MS-VBAL §3.4: a refactoring is not a fix on a module the program reads from its live lines, whichever kinds the client asks for: the statements after the
+    // block that is split are extractable, and the one fix the finding has is not offered.
+    [TestMethod]
+    public async Task ADiagnosticFixedByARefactoring_IsNoQuickFix_OnAModuleTheProgramReadsFromItsLiveLines()
+    {
+        var uri = HoldASplitModule(fromLiveLines: true, "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n    Dim b As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
+            + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\n    b = a + 1\r\n    Debug.Print b\r\nEnd Sub\r\n");
+        var range = new Range(11, 0, 13, 0);
+        var diagnostic = new Diagnostic
+        {
+            Range = range, Code = "RDC00000", Source = "RDCore", Message = "Too long",
+            Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ExtractMethod } }.ToData(),
+        };
+
+        var asked = await ActionsAsync(uri, range, [CodeActionKind.QuickFix], diagnostic);
+        var everything = await ActionsAsync(uri, range, null, diagnostic);
+
+        Assert.IsEmpty(asked.Where(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
+        Assert.IsEmpty(everything.Where(action => action.Title == ExtractMethodService.Title(RefactoringKinds.ExtractMethod)));
+    }
+
+    // the module of a document the editor reads as written, and the program from its live lines when asked to.
+    private DocumentUri HoldASplitModule(bool fromLiveLines, string? text = null)
+    {
+        var split = text ?? "Attribute VB_Name = \"Split\"\r\nPublic Sub Main()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n"
             + "    If a = 2 Then\r\n#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
         var document = new WorkspaceDocument("Split.bas", Root, split, version: 1);
         Hold(document);
@@ -492,8 +546,13 @@ public sealed class CodeActionHandlerTests
             "an edit without the late-bound calls would leave o.Spin and w.Spin calling a member Widget no longer has");
     }
 
+    // a client asks for the fixes of a finding as quick fixes, and one that asks for the refactorings only is offered the same action under its own kind: once, for
+    // the range of the diagnostic, whichever it asks.
     [TestMethod]
-    public async Task ADiagnosticFixedByARefactoring_IsOfferedTheRefactoring_ForItsRange_Once()
+    [DataRow("quickfix", "quickfix", DisplayName = "asked for the fixes")]
+    [DataRow(null, "quickfix", DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.ExtractMethod, DisplayName = "asked for the refactorings")]
+    public async Task ADiagnosticFixedByARefactoring_IsOfferedTheRefactoring_ForItsRange_Once(string? asked, string kind)
     {
         var document = DocumentUri.From(Path.Combine(Root, "Module1.bas"));
         var range = new Range(2, 0, 6, 0);
@@ -505,14 +564,46 @@ public sealed class CodeActionHandlerTests
             Message = "Too long",
             Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ExtractMethod } }.ToData(),
         };
+        CodeActionKind[]? only = asked is null ? null : [new CodeActionKind(asked)];
+        var title = ExtractMethodService.Title(RefactoringKinds.ExtractMethod);
 
-        var atAPosition = await ActionsAsync(document, new Range(1, 0, 1, 0), null, diagnostic);
-        var forTheRange = await ActionsAsync(document, range, null, diagnostic);
+        var atAPosition = await ActionsAsync(document, new Range(1, 0, 1, 0), only, diagnostic);
+        var forTheRange = await ActionsAsync(document, range, only, diagnostic);
 
-        var extraction = atAPosition.Single(action => action.Kind == CodeActionHandler.RefactorExtractMethod);
+        var extraction = atAPosition.Single(action => action.Title == title);
+        Assert.AreEqual(kind, extraction.Kind.ToString());
         Assert.AreEqual(diagnostic, extraction.Diagnostics!.Single());
         Assert.IsNotNull(extraction.Edit, "a client with no dialog is sent the edit");
-        Assert.ContainsSingle(forTheRange.Where(action => action.Kind == CodeActionHandler.RefactorExtractMethod), "the selection is the range of the diagnostic");
+        Assert.ContainsSingle(forTheRange.Where(action => action.Title == title), "the selection is the range of the diagnostic");
+    }
+
+    // the same for the conversion of a GoSub routine, which fixes a finding of its own.
+    [TestMethod]
+    [DataRow("quickfix", "quickfix", DisplayName = "asked for the fixes")]
+    [DataRow(null, "quickfix", DisplayName = "asked for everything")]
+    [DataRow("refactor", RefactoringKinds.ConvertGoSub, DisplayName = "asked for the refactorings")]
+    public async Task ADiagnosticFixedByTheConversionOfAGoSub_IsOfferedTheConversion_Once(string? asked, string kind)
+    {
+        const string text = "Attribute VB_Name = \"Gosub\"\r\nPublic Sub Run(ByVal n As Long)\r\n    Dim total As Long\r\n    total = n\r\n    GoSub Twice\r\n    Debug.Print total\r\n    Exit Sub\r\nTwice:\r\n    total = total * 2\r\n    Return\r\nEnd Sub\r\n";
+        Hold(new WorkspaceDocument("Gosub.bas", Root, text, version: 1));
+        var document = DocumentUri.From(Path.Combine(Root, "Gosub.bas"));
+        var range = new Range(7, 0, 7, 6);
+        var diagnostic = new Diagnostic
+        {
+            Range = range,
+            Code = "RDC00000",
+            Source = "RDCore",
+            Message = "GoSub",
+            Data = new DiagnosticFixes { Refactoring = new RefactoringFix { Kind = RefactoringKinds.ConvertGoSub } }.ToData(),
+        };
+        CodeActionKind[]? only = asked is null ? null : [new CodeActionKind(asked)];
+        var title = ExtractMethodService.Title(RefactoringKinds.ConvertGoSub);
+
+        var actions = await ActionsAsync(document, new Range(2, 0, 2, 0), only, diagnostic);
+
+        var conversion = Assert.ContainsSingle(actions.Where(action => action.Title == title));
+        Assert.AreEqual(kind, conversion.Kind.ToString());
+        Assert.AreEqual(diagnostic, conversion.Diagnostics!.Single());
     }
 
     [TestMethod]

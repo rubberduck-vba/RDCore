@@ -44,6 +44,8 @@ Avant ses exécutions chronométrées, chaque cas est exécuté sans chronomètr
 plusieurs fois plus de temps que les suivantes. La ligne `warm-up` du rapport donne le nombre
 d'exécutions non chronométrées de l'ensemble des cas, ou `none` avec `--no-warm-up`.
 
+Le temps d'une exécution est la durée de l'appel de la procédure du cas, lue dans l'exécution juste avant l'appel et juste après son retour, comme le classeur Excel chronomètre l'appel dans MS-VBA. Le démarrage et la fin de l'exécution n'y sont pas. Les chiffres de référence du 2026-12-17 chronométraient encore l'exécution entière.
+
 Pour chaque cas, le rapport donne son exécution la plus rapide et sa médiane, ce qu'a alloué son exécution la plus rapide, et les collectes de
 mémoire de chaque génération faites pendant qu'elle s'exécutait. Avant les cas, il donne le temps qu'a pris le corpus pour être analysé
 syntaxiquement, chargé et analysé, et le coût fixe d'une exécution : ce qu'alloue une exécution d'une `Sub` vide, la plus petite d'au moins cinq
@@ -72,7 +74,9 @@ La commande exécute trois sections dans MS-VBA, dans un Excel masqué, et dans 
 impaires, RD-VBA en premier dans les rondes paires. RD-VBA réchauffe chaque cas du corpus comme le fait `rdc bench`; MS-VBA l'exécute d'abord deux
 fois sans chronomètre, puisqu'il compile une procédure une seule fois, au premier appel. La commande garde l'exécution la plus rapide de chaque cas de
 chaque côté, sur l'ensemble des rondes, et écrit les chiffres dans `msvba.json`. Rien n'est écrit à moins que chaque cas ait un chiffre des deux
-côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichier conserve celle qu'il a.
+côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichier conserve celle qu'il a. Les cas Declare s'exécutent avec `kernel32` de
+confiance dans la politique d'exécution de la plateforme ([Appels Declare](declare-calls.fr.md#de-confiance-dans-le-processus)); la commande ne
+l'établit pas.
 
 | Option | Ce qu'elle fait |
 |---|---|
@@ -85,7 +89,10 @@ côtés. Sur Excel 32 bits, la section Declare n'est pas exécutée, et le fichi
 
 Chaque section du fichier a son propre en-tête : le commit de `rdc`, la date, l'Excel, la machine, et une ligne `method` qui dit comment ses rondes ont
 été exécutées. L'en-tête du corpus est la `reference` du fichier, et ses chiffres sont `cases`; `excel` et `declare` ont chacune leurs propres
-`reference` et `cases`. Les chiffres de MS-VBA du site viennent de `RDCore.CLI/Bench/Reference/msvba.json`.
+`reference` et `cases`. Les chiffres de MS-VBA du site viennent de `RDCore.CLI/Bench/Reference/msvba.json`. Sa section du corpus a les cas du corpus
+intégré, chacun avec un chiffre des deux côtés, et aucune fusion ne publie de chiffres tant que ce n'est pas le cas : un cas ajouté,
+renommé ou retiré demande d'exécuter de nouveau la section du corpus (`--only corpus`) à un commit qui a les cas du corpus, ce qui remplace les chiffres
+de la section.
 
 ## Voir aussi
 

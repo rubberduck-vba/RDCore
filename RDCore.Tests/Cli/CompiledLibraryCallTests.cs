@@ -274,7 +274,7 @@ public sealed class CompiledLibraryCallTests
             "    Made = R",
             "End Function"), [("Made", 0)]);
 
-    // IsEmpty, IsNull, IsNumeric and VarType of a Variant that holds Empty, Null, a String, an error, Missing or an object, which compiled code gives the
+    // IsEmpty, IsNull, IsNumeric and VarType of a Variant that holds Empty, Null, a String, an error or Missing, which compiled code gives the
     // function as the interpreter gives it.
     [TestMethod]
     public async Task AnInformationFunctionOfAnyVariant_IsCalledByCompiledCode()
@@ -282,7 +282,6 @@ public sealed class CompiledLibraryCallTests
             "Public Sub Main()",
             "    Dim V As Variant",
             "    Debug.Print Described(V), Described(Null), Described(\"12\"), Described(\"x\"), Described(CVErr(5)), Described()",
-            "    Debug.Print Described(New Collection)",
             "End Sub",
             "Private Function Described(Optional ByVal V As Variant) As Long",
             "    Dim I As Long, T As Long, E As Boolean, N As Boolean, U As Boolean",
@@ -337,10 +336,10 @@ public sealed class CompiledLibraryCallTests
         StringAssert.Contains(observed, "70");
     }
 
-    // IsEmpty, IsNull, IsNumeric, IsObject and VarType of a Variant that holds an object, with a default member or without one: what the interpreter
-    // says of it, its default member evaluated where the function evaluates it.
+    // IsEmpty, IsNull, IsNumeric and VarType of a Variant that holds an object, with a default member or without one, look at the default member, which is the
+    // interpreter's to read: each of the four is its statement, twice in each of the two calls. IsObject is compiled code's.
     [TestMethod]
-    public async Task AnInformationFunctionOfAnObject_IsCalledByCompiledCode()
+    public async Task AnInformationFunctionOfAnObject_IsTheInterpreters_ButIsObject()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Debug.Print Described(New Valued), Described(New Collection)",
@@ -355,7 +354,7 @@ public sealed class CompiledLibraryCallTests
             "        O = IsObject(V)",
             "    Next",
             "    Described = T * 10000 - E * 1000 - N * 100 - U * 10 - O",
-            "End Function"), [("Described", 0)],
+            "End Function"), [("Described", 4 * 2 * 2)],
             classes: [("Valued", ModuleWorkspace.ClassModule("Valued", "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 100", "End Property"))]);
 
     // with a comma for its decimal separator (fr-FR): a number converted is the same in any locale, and a String a Variant holds ("2,5") is given to the

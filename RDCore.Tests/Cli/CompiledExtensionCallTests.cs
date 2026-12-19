@@ -236,6 +236,22 @@ public sealed class CompiledExtensionCallTests
         }
     }
 
+    // a call of an extension that fails is made once, though it may have done something before it failed: the handler takes its error, and the instruction
+    // is not run again. Refuse counts its call and fails it with error 5; Tally counts them.
+    [TestMethod]
+    public async Task AnExtensionCallThatFails_IsMadeOnce()
+    {
+        var run = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim R As Long",
+            "    On Error Resume Next",
+            "    R = 1 + Probe.Refuse()",
+            "    Debug.Print Err.Number; Probe.Tally()",
+            "End Sub"));
+
+        StringAssert.Contains(run.Observed, " 5  2 ");
+    }
+
     // a call the library answers with no value and no error, an internal error of the library's, is made as many times as the interpreter makes it:
     // compiled code does not give it to the interpreter to make again. How the run ends is the same in either engine.
     [TestMethod]

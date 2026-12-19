@@ -3,6 +3,7 @@ using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -15,8 +16,8 @@ using System.Collections.Immutable;
 namespace RDCore.Runtime.Compiled;
 
 // what compiled code does of a call of a member of a class of the standard library on an object it reaches: the member called as the interpreter calls it
-// (CompiledActivation.CallLibraryMember), on the object of an object variable of the activation, of an object field of one of its records, or of the
-// enclosing With block.
+// (CompiledActivation.CallLibraryMember), on the object of an object variable of the activation, of an object field of one of its records, of an
+// element of an array, or of the enclosing With block.
 internal sealed partial class ProcedureAnalysis
 {
     // the members of the standard library's classes compiled code calls on an object, each pure: what it returns is computed from the object and the
@@ -32,8 +33,8 @@ internal sealed partial class ProcedureAnalysis
             && CompiledLibraryMembers.Contains(target) && StandardLibrary.IsLibraryMember(symbol);
 
     // a call of such a member, as the binder binds it: named (`C.Count`, `C.Item(1)`, `.Count` in a With block), or the default member of an object an
-    // object variable or a record's object field holds, given the arguments that index it (`C(1)`, `this.Values(this.Index)`, MS-VBAL §5.6.13). The
-    // member, its arguments, and the object it is called on; none for anything else.
+    // object variable, a record's object field or an element of an array holds, given the arguments that index it (`C(1)`, `this.Values(this.Index)`, `a(i)(1)`,
+    // MS-VBAL §5.6.13), or the name after a bang (`C!Key`, MS-VBAL §5.6.14). The member, its arguments, and the object it is called on; none for anything else.
     private (VBTypeMemberSymbol Member, ImmutableArray<BoundArgument> Arguments, int? Receiver, int? With, FieldPath? Held)? LibraryMemberCallOf(BoundNode node)
     {
         switch (node)
@@ -47,13 +48,21 @@ internal sealed partial class ProcedureAnalysis
             case BoundIndex { Callee: BoundVariable variable, Index: var index }
                 when ObjectSlotOf(variable, receiver: true) is { } slot
                     && variable.Variable is ITypedSymbol { ResolvedType: VBClassType { Symbol: var declared } }
-                    && DefaultLibraryMemberOf(declared) is { } member && ArgumentsOf(member, index) is { } indexing:
+                    && DefaultLibraryMemberOf(declared) is { } member && ArgumentsOf(member, index.Arguments) is { } indexing:
                 return (member, indexing, slot, null, null);
 
-            case BoundMember { IsLateBound: false, DeclaredClass: null, Member: null, Arguments: { } index, Access: var access }
-                when ObjectFieldOf(Bind(access)) is { } path
-                    && _evaluator.DeclaredTypeOf(_session, access, new RuntimeEvaluationContext(_procedure.Uri)) is VBClassType { Symbol: var declared }
-                    && DefaultLibraryMemberOf(declared) is { } member && ArgumentsOf(member, index) is { } fieldIndexing:
+            // MS-VBAL §5.6.14: `C!Key` is the index expression `C("Key")`, the default member given the name as a String (AccessedNameOf). One with no
+            // object before the bang (in a With block), of what an object field or an element holds, of an Object or a Variant, or assigned, is the
+            // interpreter's (AccessThroughDictionary).
+            case BoundDictionaryAccess { Owner: BoundVariable variable, DictionaryAccess: var access }
+                when ObjectSlotOf(variable, receiver: true) is { } slot
+                    && variable.Variable is ITypedSymbol { ResolvedType: VBClassType { Symbol: var declared } }
+                    && DefaultLibraryMemberOf(declared) is { } member && ArgumentsOf(member, _evaluator.AccessedNameOf(access)) is { } named:
+                return (member, named, slot, null, null);
+
+            case BoundMember or BoundIndex
+                when IndexedObjectOf(node) is var (path, declared, index)
+                    && DefaultLibraryMemberOf(declared) is { } member && ArgumentsOf(member, index.Arguments) is { } fieldIndexing:
                 return (member, fieldIndexing, null, null, path);
 
             default:
@@ -71,20 +80,22 @@ internal sealed partial class ProcedureAnalysis
 
     // the arguments of an index expression, given to the parameters of a default member after its implicit Me, each positional and passed by value:
     // a named or an omitted one is the interpreter's, and so are more than the member has.
-    private ImmutableArray<BoundArgument>? ArgumentsOf(VBTypeMemberSymbol member, IndexExpressionNode index)
+    private ImmutableArray<BoundArgument>? ArgumentsOf(VBTypeMemberSymbol member, ImmutableArray<ExpressionNode> arguments)
     {
         var parameters = MemberParameters.Of(member).RemoveAt(0);
-        if (index.Arguments.Length > parameters.Length || index.Arguments.Any(argument => argument is NamedArgumentNode or MissingArgumentNode))
+        if (arguments.Length > parameters.Length || arguments.Any(argument => argument is NamedArgumentNode or MissingArgumentNode))
         {
             return null;
         }
 
-        return [.. index.Arguments.Select((argument, i) => new BoundArgument(parameters[i], ArgumentPassing.Value, argument, Bind(argument), Plan: null, Elements: []))];
+        return [.. arguments.Select((argument, i)
+            => new BoundArgument(parameters[i], ArgumentPassing.Value, argument, Bind(argument), Plan: null, Elements: []))];
     }
 
     // whether node is a call compiled code makes of a member of a class of the standard library (LibraryMemberCallOf), which returns a Variant.
     private bool IsLibraryMemberVariant(BoundNode node)
-        => node is BoundMember or BoundIndex && LibraryMemberCallOf(node) is { Member: var member } && ReturnedType(member) is SDK.Model.Types.VBVariantType;
+        => node is BoundMember or BoundIndex or BoundDictionaryAccess && LibraryMemberCallOf(node) is { Member: var member }
+            && ReturnedType(member) is SDK.Model.Types.VBVariantType;
 
     // the call, its arguments given as a function's of the standard library are (LibraryArgumentsOf): what it returns is a Variant of its own subtype,
     // a value of a scalar type the member returns held in one.

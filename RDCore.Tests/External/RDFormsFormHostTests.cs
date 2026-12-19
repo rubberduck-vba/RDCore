@@ -315,6 +315,162 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // a Visual Basic 6.0 form with one control of a class of the VB library, named as VB6 names the first: Check1, Combo1.
+    private static string OneControlDesigner(string vbClass, string name) =>
+        "VERSION 5.00\r\n" +
+        "Begin VB.Form Form1 \r\n" +
+        "   ClientHeight    =   3195\r\n" +
+        "   ClientWidth     =   4680\r\n" +
+        $"   Begin VB.{vbClass} {name} \r\n" +
+        "      Height          =   315\r\n" +
+        "      Left            =   120\r\n" +
+        "      TabIndex        =   0\r\n" +
+        "      Top             =   120\r\n" +
+        "      Width           =   1215\r\n" +
+        "   End\r\n" +
+        "End\r\n" +
+        "Attribute VB_Name = \"Form1\"\r\n";
+
+    private const string CheckBoxDocument =
+        "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Ported\">\n" +
+        "  <CheckBox Name=\"Check1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"19\" Caption=\"Check1\" TabIndex=\"0\" />\n" +
+        "  <TextBox Name=\"Text1\" Left=\"8\" Top=\"40\" Width=\"81\" Height=\"19\" Text=\"Text1\" TabIndex=\"1\" />\n" +
+        "</Form>\n";
+
+    // the value events a form's program hears when it sets a control's value, and nothing else: a ported form's is Changed alone, where a Visual Basic 6.0 form that is
+    // not ported hears VB6's events from the same controls, Change for a TextBox and Click for a CheckBox. A list's items are added before the program listens.
+    private static List<string> ValueEventsHeard(RDFormsFormHost host, object form, string control, string member, object value, params string[] items)
+    {
+        var target = Get(host, form, control)!;
+        foreach (var item in items)
+        {
+            _ = host.Server.Invoke(target, "AddItem", AutomationInvocation.Method, [item], [false], CultureInfo.InvariantCulture);
+        }
+
+        var sink = new Recorder();
+        host.Server.Advise(target, sink);
+        host.Show(form, modal: false);
+        host.DoEvents();
+        Let(host, target, member, value);
+        host.DoEvents();
+        lock (sink.Raised)
+        {
+            return [.. sink.Raised.Select(raised => raised.Name).Where(name => !name.EndsWith("Focus", StringComparison.Ordinal) && name != "Validate" && !name.StartsWith("Mouse", StringComparison.Ordinal))];
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnRDFormsFormsTextBox_RaisesChanged_ToItsProgram()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(CheckBoxDocument));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Changed" }, ValueEventsHeard(host, form, "Text1", "Text", "typed"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnRDFormsFormsCheckBox_RaisesChangedAlone_NotTheClickAVisualBasicFormGets()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(CheckBoxDocument));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Changed" }, ValueEventsHeard(host, form, "Check1", "Value", true));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a list's item chosen by an RDForms form's program: its value and its selection changed, and there is no Click.
+    [TestMethod]
+    [DoNotParallelize]
+    public void AnRDFormsFormsListBox_RaisesChangedThenSelectionChanged_NotTheClickAVisualBasicFormGets()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Ported\">\n" +
+            "  <ListBox Name=\"List1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"60\" TabIndex=\"0\" />\n" +
+            "</Form>\n"));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Changed", "SelectionChanged" }, ValueEventsHeard(host, form, "List1", "ListIndex", (short)1, "First", "Second"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public void AVisualBasicFormsCheckBox_RaisesClickAlone_AsVisualBasicDoes()
+    {
+        var host = Host();
+        var form = host.Create(VisualBasicForm(OneControlDesigner("CheckBox", "Check1")));
+        try
+        {
+            CollectionAssert.AreEqual(new[] { "Click" }, ValueEventsHeard(host, form, "Check1", "Value", (short)1));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a value set by a Visual Basic 6.0 form's program raises the events VB6 raises, and nothing else: a choice is a Click alone, a CheckBox, an OptionButton and a
+    // ListBox have no Change, and a combo's Change is for its text (docs/controls/lists.md, buttons.md; VB6.OLB declares Change on TextBox and ComboBox only of these).
+    [TestMethod]
+    [DoNotParallelize]
+    [DataRow("OptionButton", "Option1", "Value", true, "Click", DisplayName = "an option selected")]
+    [DataRow("ListBox", "List1", "ListIndex", (short)1, "Click", DisplayName = "a list's item chosen")]
+    [DataRow("ComboBox", "Combo1", "ListIndex", (short)1, "Click", DisplayName = "a combo's item chosen")]
+    [DataRow("ComboBox", "Combo1", "Text", "typed", "Change", DisplayName = "a combo's text")]
+    [DataRow("TextBox", "Text1", "Text", "typed", "Change", DisplayName = "a TextBox's text")]
+    [DataRow("Label", "Label1", "Caption", "new", "Change", DisplayName = "a Label's caption")]
+    public void AVisualBasicForm_HearsTheValueEventVisualBasicRaises(string vbClass, string name, string member, object value, string heard)
+    {
+        var host = Host();
+        var form = host.Create(VisualBasicForm(OneControlDesigner(vbClass, name)));
+        try
+        {
+            string[] items = vbClass is "ListBox" or "ComboBox" ? ["First", "Second"] : [];
+            CollectionAssert.AreEqual(new[] { heard }, ValueEventsHeard(host, form, name, member, value, items), vbClass);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // an option cleared by its program is a change of its Value, which VB6 reports by no event: an OptionButton has no Change, and its Click is for one selected.
+    [TestMethod]
+    [DoNotParallelize]
+    public void AVisualBasicFormsOptionButton_ClearedFromCode_RaisesNothing()
+    {
+        var host = Host();
+        var form = host.Create(VisualBasicForm(OneControlDesigner("OptionButton", "Option1")));
+        try
+        {
+            Let(host, Get(host, form, "Option1")!, "Value", true);
+            Assert.IsEmpty(ValueEventsHeard(host, form, "Option1", "Value", false));
+            Assert.AreEqual(false, Get(host, Get(host, form, "Option1")!, "Value"), "the Value changed, which the control reports as Changed");
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
     // two programs in one process, whose forms share the process's one UI thread: an event of the second program's form, raised while the thread makes a
     // call of the first, is no answer to a call of the second, which is waiting on none; the first program's form's event is the answer to the first's
     // call. It runs alone: a window another test shows meanwhile can take the activation, and the focus events of the second form's Text1 are no part of this.

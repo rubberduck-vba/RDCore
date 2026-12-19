@@ -1118,7 +1118,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         RuntimeSemanticsEvaluationResult returned;
-        if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName) is not { } found)
+        if (TryResolveInvocableMember(session, context, qualified.Owner, owner, qualified.Member.IdentifierName, ReachedThrough(qualified, context)) is not { } found)
         {
             returned = EvaluateInstanceField(session, context, qualified, owner, qualified.Member.IdentifierName);
             if (!returned.IsSuccess)
@@ -1162,7 +1162,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         // a Property Get, Function or Sub of the object is an invocation with no arguments of its own; a field is a read.
-        return TryResolveInvocableMember(session, context, memberAccess.Owner, owner, memberName) is { } found
+        return TryResolveInvocableMember(session, context, memberAccess.Owner, owner, memberName, ReachedThrough(memberAccess, context)) is { } found
             ? PropertyCalledByAStatement(session, memberAccess, owner, found.Member, argumentsIndexWhatItReturns: false)
                 ?? InvokeProcedure(session, context, found.Member, [], found.Receiver, call: memberAccess)
             : EvaluateInstanceField(session, context, memberAccess, owner, memberName);
@@ -1210,12 +1210,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// considered.
     /// </remarks>
     private static (IRuntimeValue Receiver, VBTypeMemberSymbol Member)? TryResolveInvocableMember(
-        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBTypedValue owner, string memberName)
+        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBTypedValue owner, string memberName,
+        ExpressionNode? reachedThrough = null)
     {
         if (UnwrappedOwner(owner) is not VBObjectValue { } objectValue || objectValue.IsNothing()
             || !session.Symbols.TryGetInstance(objectValue.Value, out var instance))
         {
             return null;
+        }
+
+        // an object a server holds, reached through an expression declared Object or Variant, is called by the member's name with its arguments as they are
+        // written, as MS-VBA's late-bound call of its IDispatch is: the server decides what it takes, whatever a library says its class declares. The member
+        // keeps the class's library, so that the execution policy's rules for the class match it.
+        if (Execution.External.Automation.LateBinding.IsHeldByAServer(session, instance.ClassModule, objectValue.Value) && IsLateBound(session, context, reachedThrough ?? ownerExpression))
+        {
+            return (objectValue.RuntimeValue, Execution.External.Automation.LateBinding.MemberOf(
+                instance.ClassModule, memberName, RDCore.External.Automation.AutomationInvocation.Get));
         }
 
         // MS-VBAL §5.3.1.9: "When the target object of an invocation has a declared type that is an interface class of
@@ -1516,6 +1526,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             (member, isAccessor) = AssignableMemberOf(session, context, memberAccess, actual, isSet);
             _assignmentSites[memberAccess] = new AssignmentSite(scopes, actual, isSet, member, isAccessor);
+        }
+
+        // an accessor of the class of an object a server holds, reached through an expression declared Object or Variant, is assigned by the member's name, as
+        // the member it is read through is called (TryResolveInvocableMember): the server decides what it takes. A member the class declares no accessor of
+        // is assigned as it is below, or through the default member of what it returns.
+        if (isAccessor && member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && !Execution.External.Automation.LateBinding.IsLateBound(actual)
+            && Execution.External.Automation.LateBinding.IsHeldByAServer(session, actual, owner.Value) && IsLateBound(session, context, ReachedThrough(memberAccess, context)))
+        {
+            member = Execution.External.Automation.LateBinding.MemberOf(
+                actual, memberAccess.Member.IdentifierName, isSet ? RDCore.External.Automation.AutomationInvocation.Set : RDCore.External.Automation.AutomationInvocation.Let);
         }
 
         if (member is null && (IsReachedByName(session, owner.Value, actual) || IsServersReadableProperty(session, owner.Value, actual, memberAccess.Member.IdentifierName)))
@@ -2531,43 +2551,44 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (ProcedureInvoker is null
             || EventAttachments.MeOf(session, context) is not { } source
             || !session.Symbols.TryGetInstance(source, out var live)
-            || live.ClassModule.FindEvent(eventName) is not { } raised)
+            || EventOf(live.ClassModule, eventName) is not { } raised)
         {
             // static semantics rejects a RaiseEvent outside a class module and one of an event it does not declare.
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        // the elements of arrays passed by reference are given back with the temporaries, once every handler has run.
-        var temporaries = new List<MemoryAddress>();
-        if (BindArguments(session, context, raised.Parameters, argumentNodes, out var arguments, out _, temporaries) is { } bindingError)
-        {
-            GiveBack(session, temporaries);
-            return bindingError;
-        }
-
-        // MS-VBAL §5.4.2.20: the next invocation's argument for a ByRef parameter is what the parameter last contained.
-        // An argument that names a variable is that variable; any other has nowhere to be left a value in, so it is
-        // given a location of its own for the handlers of this one event.
-        for (var i = 0; i < raised.Parameters.Length; i++)
-        {
-            var parameter = raised.Parameters[i];
-            if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter is not ParamArrayParameterSymbol
-                && arguments[i] is not VBRuntimeReference
-                && session.Storage.TryAllocate(parameter.ResolvedType.DefaultValue.Size, new ValueBindingHandle(arguments[i]), out var temporary))
-            {
-                temporaries.Add(temporary);
-                arguments[i] = new VBRuntimeReference(temporary);
-            }
-        }
-
+        // the elements of arrays passed by reference are given back with the temporaries, once every handler has run; most events have none of either, and
+        // the list is the one the last raise left.
+        var temporaries = Interlocked.Exchange(ref _spareBorrowed, null) ?? [];
         var raisedAll = false;
         try
         {
+            if (BindArguments(session, context, raised.Parameters, argumentNodes, out var arguments, out _, temporaries) is { } bindingError)
+            {
+                return bindingError;
+            }
+
+            // MS-VBAL §5.4.2.20: the next invocation's argument for a ByRef parameter is what the parameter last contained.
+            // An argument that names a variable is that variable; any other has nowhere to be left a value in, so it is
+            // given a location of its own for the handlers of this one event.
+            for (var i = 0; i < raised.Parameters.Length; i++)
+            {
+                var parameter = raised.Parameters[i];
+                if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter is not ParamArrayParameterSymbol
+                    && arguments[i] is not VBRuntimeReference
+                    && session.Storage.TryAllocate(parameter.ResolvedType.DefaultValue.Size, new ValueBindingHandle(arguments[i]), out var temporary))
+                {
+                    temporaries.Add(temporary);
+                    arguments[i] = new VBRuntimeReference(temporary);
+                }
+            }
+
+            // the subscribers are the list as the raise starts: a handler that attaches or detaches one changes what the next raise reads.
             foreach (var subscription in session.Objects.EventSubscribers(source))
             {
                 if (!session.Symbols.TryGetInstance(subscription.Subscriber, out var subscriber)
                     || subscription.Variable is not VBTypeMemberSymbol variable
-                    || subscriber.ClassModule.FindEventHandler(variable, raised) is not { } handler)
+                    || HandlerOf(subscriber.ClassModule, variable, raised) is not { } handler)
                 {
                     continue;
                 }
@@ -2588,9 +2609,63 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         finally
         {
             GiveBack(session, temporaries, returned: raisedAll);
+            temporaries.Clear();
+            Volatile.Write(ref _spareBorrowed, temporaries);
         }
     }
 
+    // the event a class declares, and the procedure of a class that handles an event raised by a WithEvents variable, found once: a class defined again has symbols
+    // of its own, so what is kept for the old ones is never read.
+    private readonly ConcurrentDictionary<EventKey, VBEventMemberSymbol> _events = new();
+    private readonly ConcurrentDictionary<HandlerKey, VBTypeMemberSymbol> _handlers = new();
+
+    private VBEventMemberSymbol? EventOf(VBClassModuleSymbol type, string eventName)
+    {
+        var key = new EventKey(type, eventName);
+        if (_events.TryGetValue(key, out var kept))
+        {
+            return kept;
+        }
+
+        var found = type.FindEvent(eventName);
+        if (found is not null)
+        {
+            _events[key] = found;
+        }
+
+        return found;
+    }
+
+    private VBTypeMemberSymbol? HandlerOf(VBClassModuleSymbol type, VBTypeMemberSymbol variable, VBEventMemberSymbol raised)
+    {
+        var key = new HandlerKey(type, variable, raised);
+        if (_handlers.TryGetValue(key, out var kept))
+        {
+            return kept;
+        }
+
+        var found = type.FindEventHandler(variable, raised);
+        if (found is not null)
+        {
+            _handlers[key] = found;
+        }
+
+        return found;
+    }
+
+    private readonly record struct EventKey(VBClassModuleSymbol Type, string Name) : IEquatable<EventKey>
+    {
+        public bool Equals(EventKey other) => ReferenceEquals(Type, other.Type) && string.Equals(Name, other.Name, StringComparison.OrdinalIgnoreCase);
+
+        public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Type), StringComparer.OrdinalIgnoreCase.GetHashCode(Name));
+    }
+
+    private readonly record struct HandlerKey(VBClassModuleSymbol Type, VBTypeMemberSymbol Variable, VBEventMemberSymbol Raised) : IEquatable<HandlerKey>
+    {
+        public bool Equals(HandlerKey other) => ReferenceEquals(Type, other.Type) && ReferenceEquals(Variable, other.Variable) && ReferenceEquals(Raised, other.Raised);
+
+        public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(Type), RuntimeHelpers.GetHashCode(Variable), RuntimeHelpers.GetHashCode(Raised));
+    }
     /// <summary>
     /// Binds the arguments written at a call site to <paramref name="parameters"/> (<strong>MS-VBAL §5.3.1.11</strong>):
     /// each is evaluated, a <c>ByRef</c> one that names a variable is aliased to it, and any other is Let-coerced to the
@@ -3695,8 +3770,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // MS-VBAL §5.3.1.11: a field of a record held by a variable is a variable too, and a ByRef parameter is a second name for it: what the callee assigns is
     // the field's (MVVM's `ConnectToConnectionPoint ..., This.Cookie` reads the cookie the call wrote there). The parameter is bound where the field is, in
-    // the record, at its offset (VarPtr), and reads there the field's own cell, or a binding over a field that is a record itself or a Variant, which has
-    // no cell of its own (RecordFieldBinding, MVVM's `ConnectToConnectionPoint Me, This.RefIID, ...`). A record element of an array is lent to the call, as
+    // the record, at its offset (VarPtr), and reads there the field's own cell, or a binding over a field that is a record itself, a Variant or an array,
+    // which has no cell of its own (RecordFieldBinding, MVVM's `ConnectToConnectionPoint Me, This.RefIID, ...`). A record element of an array is lent to the call, as
     // an element passed itself is (borrowed). In a With block of a record, `.X` is the field of the With block variable (MS-VBAL §5.4.2.21), which is the
     // record variable itself when the With expression is one (MS-VBA, observed in Excel): its cell, as the cell of a field of a record that is not where a
     // variable is, is given an address for as long as the call runs, which the caller gives back (borrowed).
@@ -3740,7 +3815,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // field after it). The binding over the field tells the call which field it is, and the call gives the function the field's address in a copy of
         // the record (DeclaredProcedureProvider), so the binding has an address of its own, even for a record that has one in storage.
         var asAny = external && parameter.ResolvedType is VBUnknownType;
-        var overTheField = fieldType is VBUserDefinedType or VBVariantType || asAny;
+        var overTheField = Execution.RecordFieldBinding.IsFor(fieldType) || asAny;
         var cell = overTheField ? null : record.GetFieldHandle(access.Member.IdentifierName);
         if (!overTheField && (cell is null || !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)))
         {
@@ -4078,8 +4153,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     "The object has no default member to call with the name of the member."));
         }
 
-        var name = _accessedNames.GetOrAdd(dictionaryAccess, static access =>
-            [new LiteralExpressionNode(access.Member.Identity, access.Member.SourceLocation, new VBStringValue(access.Member.IdentifierName))]);
+        var name = AccessedNameOf(dictionaryAccess);
 
         // MS-VBAL §5.6.14: the access is the index expression of the owner given the name as its argument, so a default member that takes no parameters is
         // called with none, and the name given to what it returns (§5.6.13).
@@ -4091,6 +4165,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         return InvokeProcedure(session, context, defaultMember.Member, name, defaultMember.Receiver, call: expression);
     }
+
+    /// <summary>
+    /// The argument of the call a dictionary access is (MS-VBAL §5.6.14): the name after the bang, a String literal, made once for the access, which compiled
+    /// code calls the default member with too (<c>ProcedureAnalysis.LibraryMemberCallOf</c>, <c>ProcedureAnalysis.DefaultCallOf</c>).
+    /// </summary>
+    internal ImmutableArray<ExpressionNode> AccessedNameOf(DictionaryAccessExpressionNode dictionaryAccess)
+        => _accessedNames.GetOrAdd(dictionaryAccess, static access =>
+            [new LiteralExpressionNode(access.Member.Identity, access.Member.SourceLocation, new VBStringValue(access.Member.IdentifierName))]);
 
     // the argument of the call each dictionary access is, made once for the access: a call site is known by its list of arguments (MappedArguments).
     private readonly ConcurrentDictionary<DictionaryAccessExpressionNode, ImmutableArray<ExpressionNode>> _accessedNames = new(ReferenceEqualityComparer.Instance);

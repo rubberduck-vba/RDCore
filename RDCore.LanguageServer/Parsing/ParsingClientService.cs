@@ -567,10 +567,10 @@ internal sealed class ParsingClientService(
         }
     }
 
-    // what a form module's designer declares, from its text and its companion file: the parser reads text alone. A form whose designer data cannot be read
-    // declares no controls; the designer's own problem is logged.
+    // what a form module's designer declares, from its text and its companion file: the parser reads text alone. A UserForm whose designer data cannot be read
+    // is still a form, with the class and properties its text declares and no controls; the designer's own problem is logged.
     // TODO: report an unreadable designer as a diagnostic of the form module, by its FormDesignerFormatProblem.
-    // a module that is no form, or whose designer cannot be read, keeps the parse the parser answered, and with it the JSON that goes to the host.
+    // a module that is no form, or whose designer block is not terminated, keeps the parse the parser answered, and with it the JSON that goes to the host.
     private static ModuleParseResult WithDesigner(ModuleParseResult parse, FormDescriptor? designer)
         => designer is null ? parse : parse with { Designer = designer };
 

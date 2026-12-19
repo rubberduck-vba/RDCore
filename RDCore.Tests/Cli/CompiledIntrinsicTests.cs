@@ -1,5 +1,6 @@
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
@@ -12,14 +13,15 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledIntrinsicTests
 {
-    // the program run both ways, in the session's locale lcid: what it printed, the error it raised and where, alike; and each procedure named compiled,
-    // with as many statements recovered as said, and no call of the library's binding. Answers what was compiled, by name.
+    // the program run both ways, in the session's locale lcid and by its regional settings (the profile's, en-US, when none are given): what it printed, the
+    // error it raised and where, alike; and each procedure named compiled, with as many statements recovered as said, and no call of the library's binding.
+    // Answers what was compiled, by name.
     internal static async Task<IReadOnlyDictionary<string, CompilationResult>> AssertAlikeAsync(
-        string program, (string Name, long Recoveries)[] compiled, int lcid = 0)
+        string program, (string Name, long Recoveries)[] compiled, int lcid = 0, RegionalSettings? regional = null)
     {
         CompiledExecutionTests.RequirePayloads();
-        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, lcid);
-        var run = await RunAsync(program, VBExecutionEngine.Compiled, lcid);
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, lcid, regional);
+        var run = await RunAsync(program, VBExecutionEngine.Compiled, lcid, regional);
         Assert.AreEqual(interpreted.Observed, run.Observed);
 
         foreach (var (name, recoveries) in compiled)
@@ -39,7 +41,7 @@ public sealed class CompiledIntrinsicTests
     }
 
     private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled)> RunAsync(
-        string program, VBExecutionEngine engine, int lcid)
+        string program, VBExecutionEngine engine, int lcid, RegionalSettings? regional)
     {
         (string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled) made = default;
         using var running = CompiledExecution.Running(engine);
@@ -47,7 +49,11 @@ public sealed class CompiledIntrinsicTests
         {
             made = (Observed(run), CompiledExecutionTests.ByName(provider));
             return Task.CompletedTask;
-        }, engine: engine, environment: lcid == 0 ? null : profile => profile with { Lcid = lcid });
+        }, engine: engine, environment: lcid == 0 && regional is null ? null : profile => profile with
+        {
+            Lcid = lcid == 0 ? profile.Lcid : lcid,
+            RegionalSettings = regional ?? profile.RegionalSettings,
+        });
         return made;
     }
 
@@ -205,6 +211,60 @@ public sealed class CompiledIntrinsicTests
             "    K = CInt(D)",
             "    Overflowed = Err.Number + K",
             "End Function"), [("Rounded", 0), ("Overflowed", 1)]);
+
+    // MS-VBAL §6.1.2.3.1 and §5.5.1.2.4: a conversion of a String to a numeric type or a Date is the String let-coerced, read by the session's regional
+    // settings, held in a variable of the type and in a Variant of it, rounded half to even to an integral type. A String that is no number raises 13, "True"
+    // and "False" included (MS-VBA, Excel), and one out of the type's range 6, where CDate raises 13 for either: the
+    // interpreter's, given the statement, which Resume Next goes on after.
+    [TestMethod]
+    [DataRow(".", ",", DisplayName = "en-US")]
+    [DataRow(",", ".", DisplayName = "a comma for the decimal symbol, a dot for the grouping one")]
+    public async Task AConversionOfAString_IsItsTypedForm(string decimalSymbol, string groupingSymbol)
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim K As Long, T As String",
+            "    Debug.Print Read(\"2.5\"), Read(\"2,5\"), Read(\"&H10\"), Dated(\"1/2/2000\"), Dated(\"45000\"), Wrong(\"True\", 2), Wrong(\"False\", 2)",
+            "    For K = 1 To 8",
+            "        T = \"2,5\": If K = 8 Then T = \"1/2/2000\"",
+            "        Debug.Print Held(T, K), VarType(Held(T, K)), Wrong(\"abc\", K), Wrong(\"1E999\", K)",
+            "    Next",
+            "End Sub",
+            "Private Function Read(ByVal S As String) As String",
+            "    Dim B As Byte, I As Integer, L As Long, LL As LongLong, G As Single, D As Double, C As Currency, E As Double",
+            "    B = CByte(S): I = CInt(S): L = CLng(S): LL = CLngLng(S): G = CSng(S): D = CDbl(S): C = CCur(S): E = C",
+            "    Read = B & \" \" & I & \" \" & L & \" \" & LL & \" \" & G & \" \" & D & \" \" & E",
+            "End Function",
+            "Private Function Dated(ByVal S As String) As Date",
+            "    Dated = CDate(S)",
+            "End Function",
+            "Private Function Held(ByVal S As String, ByVal K As Long) As Variant",
+            "    Select Case K",
+            "        Case 1: Held = CByte(Left$(S, 3))",
+            "        Case 2: Held = CInt(S)",
+            "        Case 3: Held = CLng(S)",
+            "        Case 4: Held = CLngLng(S)",
+            "        Case 5: Held = CSng(S)",
+            "        Case 6: Held = CDbl(S)",
+            "        Case 7: Held = CCur(S)",
+            "        Case Else: Held = CDate(S)",
+            "    End Select",
+            "End Function",
+            "Private Function Wrong(ByVal S As String, ByVal K As Long) As Long",
+            "    Dim B As Byte, I As Integer, L As Long, LL As LongLong, G As Single, D As Double, C As Currency, T As Date",
+            "    On Error Resume Next",
+            "    Select Case K",
+            "        Case 1: B = CByte(S)",
+            "        Case 2: I = CInt(S)",
+            "        Case 3: L = CLng(S)",
+            "        Case 4: LL = CLngLng(S)",
+            "        Case 5: G = CSng(S)",
+            "        Case 6: D = CDbl(S)",
+            "        Case 7: C = CCur(S)",
+            "        Case Else: T = CDate(S)",
+            "    End Select",
+            "    Wrong = Err.Number",
+            "End Function"), [("Read", 0), ("Dated", 0), ("Held", 0), ("Wrong", 18)],
+            regional: RegionalSettings.Default with { DecimalSymbol = decimalSymbol, DigitGroupingSymbol = groupingSymbol });
 
     // MS-VBAL §6.1.2.10.1.1: Abs of an Integer, a Long and a Double is of the same type. The smallest Long and the smallest Integer have no absolute value of
     // their types and raise 6 (Overflow): the interpreter's, given the statement, which Resume Next goes on after.

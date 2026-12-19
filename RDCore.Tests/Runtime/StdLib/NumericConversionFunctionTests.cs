@@ -99,6 +99,14 @@ public sealed class NumericConversionFunctionTests
         Assert.AreEqual(7m, ((VBDecimalValue)result.TypedValue).Value);
     }
 
+    // MS-VBAL §5.5.1.2.1: a whole number converted to a fixed-point type is a copy of it, exactly: 2^53 + 1, which no Double is.
+    [TestMethod]
+    public void CDec_OfALongLong_IsTheWholeNumberExactly()
+    {
+        var result = ValueOf(Conversion.CDec(Variant(new VBLongLongValue(9007199254740993))));
+        Assert.AreEqual(9007199254740993m, ((VBDecimalValue)result.TypedValue).Value);
+    }
+
     [TestMethod]
     public void CDec_OfAnErrorIsNotItsCode()
         // MS-VBAL 6.1.2.3.1.6 gives CDec no Error case, unlike every other numeric conversion.

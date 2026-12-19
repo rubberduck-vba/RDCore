@@ -88,9 +88,11 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         }
 
         // a form is created from what its designer declares when the program first uses it, whether or not its code loads: Form1.Show shows a form with no code. A
-        // UserForm, a Visual Basic 6.0 form and an RDForms form each have a form host; another ActiveX designer's form has none.
+        // UserForm, a Visual Basic 6.0 form and an RDForms form each have a form host; another ActiveX designer's form has none, and neither has a UserForm whose
+        // designer data was not read (FormDescriptor.IsMissingState): its descriptor is there for the language server, and a form made from no state would show blank.
         image.DefineForm(
-            module.Uri, parseResult.Designer is { Kind: FormDesignerKind.MSForms } or { HasVisualBasic6FormModel: true } ? parseResult.Designer : null);
+            module.Uri,
+            parseResult.Designer is { IsMissingState: false } and ({ Kind: FormDesignerKind.MSForms } or { HasVisualBasic6FormModel: true }) ? parseResult.Designer : null);
 
         // composed before anything is lowered, because lowering needs its expression evaluator to decide
         // which #If branches are live. The invoker looks a body up at call time, so the image it holds is this same one.

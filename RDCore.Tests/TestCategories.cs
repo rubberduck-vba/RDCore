@@ -14,9 +14,10 @@ internal static class TestCategories
     public const string Wide = "Wide";
 
     /// <summary>
-    /// The tests that take longer than about 200 ms, which continuous integration leaves out (<c>--filter TestCategory!=Slow</c>): the end-to-end classes
-    /// that start the platform's processes, and the few tests whose subject takes long to cover (a sweep of the benchmark corpus). They run on demand, in
-    /// the Slow Tests workflow (<c>.github/workflows/slow-tests.yml</c>), or with <c>dotnet test RDCore.slnx --filter TestCategory=Slow</c>.
+    /// The tests that take longer than about 200 ms, which continuous integration leaves out (<c>--filter TestCategory!=Slow</c>): every test that
+    /// starts a process (the platform's, an external host, a built program), and the few tests whose subject takes long to cover (a sweep of the
+    /// benchmark corpus). They run on demand, in the Slow Tests workflow (<c>.github/workflows/slow-tests.yml</c>), or with
+    /// <c>dotnet test RDCore.slnx --filter TestCategory=Slow</c>.
     /// </summary>
     public const string Slow = "Slow";
 }

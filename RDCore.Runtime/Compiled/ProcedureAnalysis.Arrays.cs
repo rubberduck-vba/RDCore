@@ -115,8 +115,8 @@ internal sealed partial class ProcedureAnalysis
     // elements are of no type the analysis knows, and are read as the Variants they are, or not at all.
     private CompiledArray HeldArrayOf(HeldArray held, VBType item)
     {
-        var at = _heldArrays.FindIndex(known => known.Variant == held.Variant && known.Field?.Holder == held.Field?.Holder
-            && (known.Field?.Indexes ?? []).SequenceEqual(held.Field?.Indexes ?? []));
+        var at = _heldArrays.FindIndex(known => known.Variant == held.Variant
+            && (held.Field is { } field ? known.Field?.NamesTheSameAs(field) is true : known.Field is null));
         if (at < 0)
         {
             at = _heldArrays.Count;
@@ -272,6 +272,12 @@ internal sealed partial class ProcedureAnalysis
     {
         var bound = Bind(assignment.Target);
         var target = FieldElementOf(bound) ?? bound;
+        if (target is BoundIndex called && called.Arguments.Any(Calls) && IsFoundBeforeItIsRead(Bind(assignment.Value)))
+        {
+            Refuse(IneligibilityKind.Element, assignment.Value.GetType().Name, assignment.SourceLocation);
+            return null;
+        }
+
         if (target is BoundIndex index && ArrayOf(index.Callee) is { Class: ElementClass.Scalar })
         {
             return Element(index) is ElementNode element && PayloadAs(Bind(assignment.Value), element.Kind) is { } value
@@ -303,6 +309,16 @@ internal sealed partial class ProcedureAnalysis
         return null;
     }
 
+    // whether a value is one the interpreter finds before the subscripts of the element it is assigned to call, and reads after them: an element of an array, a
+    // field of a record or a public variable of an object; or, in parentheses, a variable, which is read before. Neither order is compiled code's
+    // (ProcedureEmitter.EmitElementAndValue).
+    private bool IsFoundBeforeItIsRead(BoundNode value) => value switch
+    {
+        BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: BoundVariable } => true,
+        BoundIndex or BoundMember => !Calls(value),
+        _ => false,
+    };
+
     // the name of the Variant of the activation a Let assigns an element of the array of (`V(F(1)) = G(5)`), when a subscript calls and so does the value:
     // the interpreter assigns it as a call of an accessor of what the Variant holds, the calls of the subscripts made before the value, then the value
     // evaluated, then the rest of the subscripts read (RuntimeExpressionEvaluator.WithAccessorArgumentsFirst), where the element of an array declared as
@@ -313,11 +329,6 @@ internal sealed partial class ProcedureAnalysis
             && VariantSlotOf(held) is not null && index.Arguments.Any(Calls) && Calls(Bind(assignment.Value))
                 ? name.IdentifierName
                 : null;
-
-    private bool IsObjectElement(BoundNode node) => ElementOf(node) is { } index && ArrayOf(index.Callee) is { Class: ElementClass.Object };
-
-    // an object held where compiled code finds its cell each time it reads it: an element of an array of objects, or an object field of a record.
-    private bool IsHeldObject(BoundNode node) => IsObjectElement(node) || ObjectFieldOf(node) is not null;
 
     // a call of a function of the workspace, or of a function or Property Get member of an object, that returns the object an operand of Is is, in an
     // instruction that calls inside an expression (ObjectCallOf): `IntersectsAny(Position) Is Nothing`.
@@ -336,17 +347,8 @@ internal sealed partial class ProcedureAnalysis
         read = null;
         switch (operand)
         {
-            case BoundIndex or BoundMember when IsObjectElement(operand) && ElementOf(operand) is { } index:
-                if (Subscripts(index) is not { } subscripts)
-                {
-                    return false;
-                }
-
-                read = new ObjectElementNode(ArrayOf(index.Callee)!.Slot, subscripts);
-                return true;
-
-            case BoundMember when ObjectFieldOf(operand) is { } field:
-                read = new ObjectFieldNode(field);
+            case BoundIndex or BoundMember when ObjectFieldOf(operand) is { } place:
+                read = new ObjectFieldNode(place);
                 return true;
 
             case BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp, Operand: var enclosed }:
@@ -378,10 +380,6 @@ internal sealed partial class ProcedureAnalysis
                 return true;
         }
     }
-
-    // TypeOf of an element of an array of objects (MS-VBAL §5.6.7), tested as the interpreter tests it.
-    private PayloadNode? ElementTypeOf(BoundTypeOf typeOf, BoundIndex index)
-        => Subscripts(index) is { } subscripts ? new ElementTypeOfNode(new ObjectElementNode(ArrayOf(index.Callee)!.Slot, subscripts), ClassNumberOf(typeOf.Class)) : null;
 
     // a ReDim, with Preserve or without, of an array variable or field whose bounds are payloads - which call nothing, so that nothing the statement
     // does but the array is compiled code's to read back - or an Erase of such arrays (MS-VBAL §5.4.3.3-4): the runtime's statement, run as a support call.

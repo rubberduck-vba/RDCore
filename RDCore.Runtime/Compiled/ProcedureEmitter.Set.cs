@@ -5,24 +5,51 @@ namespace RDCore.Runtime.Compiled;
 // what compiled code does of a Set statement.
 internal sealed partial class ProcedureEmitter
 {
-    // CompiledActivation.TrySet of the cells the activation holds the objects in, or TrySetResult: a Set it declines is the interpreter's alone, and compiled
-    // code goes on after it. A Set given what a call returns makes the call first (EmitObjectCall), and one given a New makes the object first (EmitNew):
-    // one it declines after is the interpreter's with the object known (Fail), which does not make the call, or the object, again.
+    // CompiledActivation.TrySet of the cells the activation holds the objects in, or TrySetResult, TrySetField or TrySetElement: a Set it declines is the
+    // interpreter's alone, and compiled code goes on after it. What the Set is given is evaluated first, then the record or the element it is given to is
+    // found, as the interpreter evaluates them. A Set given what a call returns makes the call first (EmitObjectCall), and one given a New makes the object
+    // first (EmitNew): one it declines after is the interpreter's with the object known (Fail), which does not make the call, or the object, again.
     private void EmitSet(SetStep set)
     {
-        var returned = set.SourceCall is { } call ? EmitObjectCall(call, FailureAt(set.Offset))
-            : set.SourceNew is { } made ? EmitNew(made)
-            : null;
-        _il.Emit(OpCodes.Ldarg_0);
-        if (set.Target != SetStep.Result)
+        var failure = RecoverAt(set.Offset);
+        var source = set.Source is { } given ? EmitObjectOperand(given, given is ObjectCallOperand ? FailureAt(set.Offset) : failure) : null;
+        string assign;
+        switch (set)
         {
-            _il.Emit(OpCodes.Ldc_I4, set.Target);
-            _il.Emit(OpCodes.Ldloc, _objects[set.Target]);
+            case { Place: { IsElement: true } element }:
+                var cell = HolderOf(element, failure);
+                var array = _il.DeclareLocal(typeof(object));
+                LoadArrayHolder(element.Holder, failure);
+                _il.Emit(OpCodes.Stloc, array);
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldloc, array);
+                _il.Emit(OpCodes.Ldloc, cell);
+                assign = nameof(CompiledActivation.TrySetElement);
+                break;
+
+            case { Place: { } field }:
+                var holder = HolderOf(field, failure);
+                _il.Emit(OpCodes.Ldarg_0);
+                LoadRecordOf(field, holder);
+                assign = nameof(CompiledActivation.TrySetField);
+                break;
+
+            case { Target: SetStep.Result }:
+                _il.Emit(OpCodes.Ldarg_0);
+                assign = nameof(CompiledActivation.TrySetResult);
+                break;
+
+            default:
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldc_I4, set.Target!.Value);
+                _il.Emit(OpCodes.Ldloc, _objects[set.Target.Value]);
+                assign = nameof(CompiledActivation.TrySet);
+                break;
         }
 
-        if (returned is not null || set.Source is not null)
+        if (source is not null)
         {
-            _il.Emit(OpCodes.Ldloc, returned ?? _objects[set.Source!.Value]);
+            _il.Emit(OpCodes.Ldloc, source);
             _il.Emit(OpCodes.Ldc_I4_0);
         }
         else
@@ -31,8 +58,8 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldc_I4_1);
         }
 
-        _il.Emit(OpCodes.Call, Activation.GetMethod(set.Target == SetStep.Result ? nameof(CompiledActivation.TrySetResult) : nameof(CompiledActivation.TrySet))!);
-        _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(set.Offset)));
+        _il.Emit(OpCodes.Call, Activation.GetMethod(assign)!);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
     }
 
     // the object made as the interpreter makes it, its Initialize run (CompiledActivation.New), and taken into a cell of its own, which the interpreter is

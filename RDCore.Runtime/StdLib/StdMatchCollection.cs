@@ -99,7 +99,7 @@ internal sealed class StdMatchCollection : IStdMatchCollectionClass, IStdLibRece
         this.session = session;
         this.match = match;
         this.enumerators = enumerators;
-        session.Objects.OnDestroying(ReleaseMatchesOf);
+        SessionObjects.OnDestroyingLibraryObject(session.Objects, ReleaseMatchesOf);
     }
 
     // MS-VBAL §5.3.1.10: a collection that is destroyed lets go of the matches it holds.
@@ -236,7 +236,7 @@ internal sealed class StdMatch : IStdMatchClass, IStdLibReceiverBound
     {
         this.session = session;
         this.subMatches = subMatches;
-        session.Objects.OnDestroying(ReleaseSubMatchesOf);
+        SessionObjects.OnDestroyingLibraryObject(session.Objects, ReleaseSubMatchesOf);
     }
 
     private void ReleaseSubMatchesOf(VBRuntimeObjectId destroyed)

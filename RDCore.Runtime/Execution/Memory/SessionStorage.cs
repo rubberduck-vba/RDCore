@@ -232,7 +232,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
     }
 
     /// <summary>
-    /// The binding of a field of a record that is a record itself or a <c>Variant</c>, which has no cell of its own (<see cref="RecordFieldBinding"/>): what
+    /// The binding of a field of a record that is a record itself, a <c>Variant</c> or an array, which has no cell of its own (<see cref="RecordFieldBinding"/>): what
     /// a place of one read at its address is (<see cref="TryRead(MemoryAddress, SDK.Model.Types.Abstract.VBType?, out IBindingHandle?)"/>). The session
     /// gives it, since what the field holds is the session's to count.
     /// </summary>

@@ -13,11 +13,12 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledVariantInformationTests
 {
-    // the program run both ways, with the classes given: what it printed, the error it raised and where, alike; and each procedure named compiled, with no
-    // statement recovered, and as many calls of the library's functions made as said (CompiledBody.LibraryCallsMade). A run that hands over to the
+    // the program run both ways, with the classes given: what it printed, the error it raised and where, alike; and each procedure named compiled, with as
+    // many statements recovered as said, and as many calls of the library's functions made as said (CompiledBody.LibraryCallsMade). A run that hands over to the
     // interpreter at random makes fewer of them: it is held to none only where none is said.
     private static async Task AssertAlikeAsync(
-        string program, (string Name, long LibraryCalls)[] compiled, IReadOnlyList<(string Name, string Source)>? classes = null)
+        string program, (string Name, long LibraryCalls)[] compiled, IReadOnlyList<(string Name, string Source)>? classes = null, string? recovers = null,
+        long recoveries = 0)
     {
         CompiledExecutionTests.RequirePayloads();
         var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, classes ?? []);
@@ -30,7 +31,7 @@ public sealed class CompiledVariantInformationTests
             Assert.IsNotNull(result.Body, $"{name}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
             if (!CompiledExecution.HandsOverAtRandom)
             {
-                Assert.AreEqual(0, result.Body.Recoveries,
+                Assert.AreEqual(name == recovers ? recoveries : 0, result.Body.Recoveries,
                     $"{name}'s recoveries; stepped: {string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location}"))}");
                 Assert.AreEqual(libraryCalls, result.Body.LibraryCallsMade, $"{name}'s calls of the library");
             }
@@ -131,10 +132,10 @@ public sealed class CompiledVariantInformationTests
             "    ElementNames = S",
             "End Function"), [("Elements", 0), ("ElementNames", 0)]);
 
-    // a Variant that holds an object: the cell says nothing of it, and each function is the library's, called by compiled code. VarType, IsEmpty and IsNull
-    // look at its default member's value, TypeName names its class.
+    // a Variant that holds an object: the cell says nothing of it. VarType, IsEmpty and IsNull look at its default member's value, which the interpreter
+    // reads, running the statement; TypeName names its class, and is the library's, called by compiled code.
     [TestMethod]
-    public async Task TheInformationOfAnObject_IsTheLibrarys()
+    public async Task TheInformationOfAnObject_IsTheInterpreters_ButItsTypeName()
         => await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Debug.Print Described(New Valued), Described(New Collection); Named(New Valued); Named(New Collection)",
@@ -155,10 +156,120 @@ public sealed class CompiledVariantInformationTests
             "    Next",
             "    Named = S & \" \"",
             "End Function"),
-            [("Described", 2 * 2 * 3), ("Named", 2 * 2)],
+            [("Described", 0), ("Named", 2 * 2)],
             classes:
             [
                 ("Valued", ModuleWorkspace.ClassModule("Valued",
                     "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 100", "End Property")),
-            ]);
+            ],
+            recovers: "Described", recoveries: 2 * 2 * 3);
+
+    // a Variant variable rewritten between reads, in one procedure: each read follows a write of another subtype, so a subtype the cell kept from before a
+    // write answers wrongly. Every write path of a scalar, Empty, Null, a String, an error, Nothing, an object (its default member answers), an array,
+    // Integer overflow to Long and a ByRef callee's assignment, twice over (the second pass reads each subtype after the array and the object).
+    private static readonly string[] RewrittenProgram =
+    [
+        "Public Sub Main()",
+        "    Debug.Print Rewritten()",
+        "End Sub",
+        "Private Sub Reassign(ByRef V As Variant)",
+        "    V = \"s\"",
+        "End Sub",
+        "Private Function Rewritten() As String",
+        "    Dim V As Variant, S As String, I As Long, J As Long",
+        "    S = VarType(V) & TypeName(V) & IsEmpty(V) & IsNull(V) & \";\"",
+        "    For J = 1 To 2",
+        "        For I = 0 To 19",
+        "            Select Case I",
+        "                Case 0: V = Empty",
+        "                Case 1: V = Null",
+        "                Case 2: V = CByte(7)",
+        "                Case 3: V = CInt(3)",
+        "                Case 4: V = 3&",
+        "                Case 5: V = CLngLng(4)",
+        "                Case 6: V = CSng(1.5)",
+        "                Case 7: V = 2.5",
+        "                Case 8: V = CCur(1.5)",
+        "                Case 9: V = #1/2/2000#",
+        "                Case 10: V = True",
+        "                Case 11: V = \"x\"",
+        "                Case 12: V = vbNullString",
+        "                Case 13: V = CVErr(5)",
+        "                Case 14: Set V = Nothing",
+        "                Case 15: Set V = New Valued",
+        "                Case 16: V = Array(1, 2)",
+        "                Case 17: V = 32767: V = V + 1",
+        "                Case 18: Reassign V",
+        "                Case 19: V = 2.5",
+        "            End Select",
+        "            S = S & VarType(V) & TypeName(V) & IsEmpty(V) & IsNull(V) & \";\"",
+        "        Next",
+        "    Next",
+        "    Rewritten = S",
+        "End Function",
+    ];
+
+    // pins the answers of the whole rewritten program and that the two engines agree on them. The object and array rows keep some reads off the cell, so this test
+    // does not detect a subtype the cell kept across a write; the scalar test below does.
+    [TestMethod]
+    public async Task TheInformationOfAVariantRewrittenBetweenReads_IsOfWhatItHoldsNow()
+    {
+        var classes = new[]
+        {
+            ("Valued", ModuleWorkspace.ClassModule("Valued",
+                "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = 100", "End Property")),
+        };
+        var program = Program(RewrittenProgram);
+        await AssertAlikeAsync(program, [], classes);
+
+        // the answers themselves, not only the engines' agreement: Empty, Null and Byte..Long in turn; then Integer overflowed to Long, and a String after it
+        var observed = (await RunAsync(program, VBExecutionEngine.Compiled, classes)).Observed;
+        StringAssert.Contains(observed, "0EmptyTrueFalse;0EmptyTrueFalse;1NullFalseTrue;17ByteFalseFalse;2IntegerFalseFalse;3LongFalseFalse;");
+        StringAssert.Contains(observed, ";3LongFalseFalse;8StringFalseFalse;");
+    }
+
+    // the same of the scalar rows alone, written so that every read is the cell's to answer (IsEmpty and IsNull in arithmetic, as the tests above read them):
+    // a subtype kept from before a write makes the compiled run differ from the interpreter's. The library is called 4 times over the two passes (two a pass, not the reads: 4 reads of the cell in each of 28 iterations would make 112),
+    // and the two recoveries are the writes of `V = V + 1` where the Integer overflows to a Long, which the interpreter runs.
+    [TestMethod]
+    public async Task TheInformationOfAScalarVariantRewrittenBetweenReads_IsOfWhatItHoldsNow()
+    {
+        var program = Program(
+            "Public Sub Main()",
+            "    Debug.Print Scalars()",
+            "End Sub",
+            "Private Sub Reassign(ByRef V As Variant)",
+            "    V = \"s\"",
+            "End Sub",
+            "Private Function Scalars() As String",
+            "    Dim V As Variant, S As String, I As Long, J As Long",
+            "    For J = 1 To 2",
+            "        For I = 0 To 13",
+            "            Select Case I",
+            "                Case 0: V = Null",
+            "                Case 1: V = CByte(7)",
+            "                Case 2: V = CInt(3)",
+            "                Case 3: V = 3&",
+            "                Case 4: V = CLngLng(4)",
+            "                Case 5: V = CSng(1.5)",
+            "                Case 6: V = 2.5",
+            "                Case 7: V = CCur(1.5)",
+            "                Case 8: V = #1/2/2000#",
+            "                Case 9: V = True",
+            "                Case 10: V = \"x\"",
+            "                Case 11: V = vbNullString",
+            "                Case 12: V = 32767: V = V + 1",
+            "                Case 13: Reassign V",
+            "            End Select",
+            "            S = S & VarType(V) & TypeName(V) & (-IsEmpty(V) * 10 - IsNull(V)) & \";\"",
+            "        Next",
+            "    Next",
+            "    Scalars = S",
+            "End Function");
+        await AssertAlikeAsync(program, [("Scalars", 4)], recovers: "Scalars", recoveries: 2);
+
+        var observed = (await RunAsync(program, VBExecutionEngine.Compiled, [])).Observed;
+        StringAssert.Contains(observed, "1Null1;17Byte0;2Integer0;3Long0;");
+        StringAssert.Contains(observed, ";3Long0;8String0;");
+    }
 }

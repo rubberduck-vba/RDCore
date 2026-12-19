@@ -141,7 +141,7 @@ public sealed class LibrarySymbolReaderTests
     }
 
     [TestMethod]
-    public void TwoClassesThatNameEachOther_AreBothRead_TheSecondNamingTheFirstByItsName()
+    public void TwoClassesThatNameEachOther_AreBothRead_EachNamingTheOthersClass()
     {
         var symbols = Read(Widgets);
 
@@ -149,8 +149,8 @@ public sealed class LibrarySymbolReaderTests
         Assert.IsInstanceOfType<VBClassType>(parts.ResolvedType, "the class that is read second finds the first one's type");
 
         var owner = (VBPropertyGetMemberSymbol)Member(Class(symbols, "Part"), "Owner");
-        var unresolved = Assert.IsInstanceOfType<VBUnresolvedType>(owner.ResolvedType, "and the first, which was being read, is named by its name until it is used");
-        Assert.AreEqual("Widgets.Gadget", unresolved.DeclaredName);
+        var gadget = Assert.IsInstanceOfType<VBClassType>(owner.ResolvedType, "and the first, which was being read, is its class from the start, not a name to be resolved");
+        Assert.AreEqual(Class(symbols, "Gadget").Uri.AbsoluteUri, gadget.Symbol.Uri.AbsoluteUri);
     }
 
     [TestMethod]

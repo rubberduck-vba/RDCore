@@ -1,6 +1,7 @@
 ﻿using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -81,7 +82,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
     };
 
     // the double negatives follow the specification's own wording, deliberately.
-    private static bool IsLetCoercionInvalid(VBType source, VBType destination) => source switch
+    private static bool IsLetCoercionInvalid(VBType source, VBType destination, System.Collections.Immutable.ImmutableHashSet<string>? followed = null) => source switch
     {
         VBType when destination is VBFixedSizeArrayType => true,
         INumericType or VBBooleanType or VBDateType when destination is VBResizableByteArrayType => true,
@@ -89,7 +90,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         VBType and not VBUserDefinedType and not VBVariantType when destination is VBUserDefinedType => true,
         VBType and not VBVariantType when destination is VBObjectType or VBClassType => true,
         // a class to a value type is its default member's value, which ObjectValueStaticSemantics checks first, saying what MS-VBA does where it differs.
-        VBClassType type when type.DefaultMember is null || IsLetCoercionInvalid(type.DefaultMember.ResolvedType, destination) => true,
+        VBClassType type when type.DefaultMember is null || IsDefaultMemberInvalid(type, destination, followed) => true,
         VBFixedSizeArrayType or VBResizableArrayType and not VBResizableByteArrayType
             when destination is not VBVariantType && (destination is not VBArrayType
                 || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray && !IsSameItemType(dstArray.ItemType, srcArray.ItemType)) => true,
@@ -110,6 +111,25 @@ public record class LetCoercionStaticSemantics : StaticSemantics
 
         _ => false
     };
+
+    // whether the value a class's default member gives is one the destination cannot take. A class of a library holds itself - its default member's type is the
+    // class - so one that leads back to a class already followed gives what that class gives, which this is already asking: it is not what refuses. The classes of
+    // the workspace are followed as they always were: a type of one holds the copy of it made before its default member was known, which has none.
+    private static bool IsDefaultMemberInvalid(VBClassType type, VBType destination, System.Collections.Immutable.ImmutableHashSet<string>? followed)
+    {
+        if (SymbolProperties.IsOfALibraryProject(type.Symbol))
+        {
+            var address = type.Symbol.Uri.AbsoluteUri;
+            if (followed?.Contains(address) == true)
+            {
+                return false;
+            }
+
+            followed = (followed ?? []).Add(address);
+        }
+
+        return IsLetCoercionInvalid(type.DefaultMember!.ResolvedType, destination, followed);
+    }
 
     // the element types of two arrays are the same type when they are: a class is the same class when it is the same class module, whichever of
     // the records that describe it each array was declared with - one built when the module's symbols were read, another when a declaration's

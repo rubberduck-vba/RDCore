@@ -131,9 +131,33 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         return SymbolAddressTable.BoxedValue(parameter.ResolvedType.DefaultValue.AsAssumed());
     };
 
+    // every call but the ones compiled code makes of a compiled procedure (CompiledActivation.EnterDirectly, EnterMemberDirectly) is made here: the
+    // program's entry, a call the interpreter or a library makes, an event's handler, an object's Initialize and Terminate. A CLR exception (a defect of the
+    // platform, which no handler of the program catches) leaves the stack as deep as this call found it: whatever catches it, between this call and the
+    // program's start, goes on with the activations that were there. The calls compiled code makes directly have no such guard of their own: only the code
+    // of compiled procedures is between them and this one, and it catches nothing.
+    private RuntimeSemanticsEvaluationResult Activate(VBTypeMemberSymbol procedure, IRuntimeValue[]? arguments, ReadOnlySpan<ScalarPayload> payloads, bool sweep)
+    {
+        var depth = Session.CallStack.Depth;
+        var ended = false;
+        try
+        {
+            var result = RunActivation(procedure, arguments, payloads, sweep);
+            ended = true;
+            return result;
+        }
+        finally
+        {
+            if (!ended && Session.CallStack is RuntimeCallStack stack)
+            {
+                stack.AbandonTo(depth);
+            }
+        }
+    }
+
     // an activation that runs the body (Invoke), or that evaluates every instruction of it once (Sweep). Its arguments are runtime values, or - when
     // there are none of those - payloads, for a procedure whose parameters are all scalars passed by value (InvokeScalars).
-    private RuntimeSemanticsEvaluationResult Activate(VBTypeMemberSymbol procedure, IRuntimeValue[]? arguments, ReadOnlySpan<ScalarPayload> payloads, bool sweep)
+    private RuntimeSemanticsEvaluationResult RunActivation(VBTypeMemberSymbol procedure, IRuntimeValue[]? arguments, ReadOnlySpan<ScalarPayload> payloads, bool sweep)
     {
         if (!_activations.TryGetValue(procedure, out var activation))
         {
@@ -791,8 +815,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <summary>
     /// The activation of <paramref name="member"/>, a member of a class, that a call compiled code makes of it on <paramref name="receiver"/> runs in:
     /// made as <see cref="Activate"/> makes one, on the stack, the object its <c>Target</c>, <c>Me</c> held for as long as the
-    /// activation is, its function result and its locals made. Its other parameters are scalars, which the member's compiled code is given, as a call
-    /// compiled code makes of a procedure gives them (<see cref="PushCompiledActivation"/>).
+    /// activation is, its function result and its locals made. Its other parameters are the member's compiled code's, given as a call compiled code makes
+    /// of a procedure gives them (<see cref="PushCompiledActivation"/>).
     /// </summary>
     /// <param name="member">The member called.</param>
     /// <param name="body">The member's lowered body.</param>
@@ -827,8 +851,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <summary>
     /// The frame of an activation of <paramref name="member"/>, a member of a class, that a call compiled code made of it on an object entered without one,
     /// as <see cref="PushMemberActivation"/> makes it, but not pushed: <paramref name="target"/> its object, its function result made,
-    /// and <c>Me</c> held in <paramref name="me"/>, the cell the activation held it in, which holds its reference already. Its other parameters and its
-    /// variables are scalars, which the activation gives it (<see cref="CreateCompiledFrame"/>).
+    /// and <c>Me</c> held in <paramref name="me"/>, the cell the activation held it in, which holds its reference already. The activation gives it its other
+    /// parameters and its variables, in the cells it holds them in (<see cref="CreateCompiledFrame"/>).
     /// </summary>
     /// <param name="member">The member called.</param>
     /// <param name="body">The member's lowered body.</param>

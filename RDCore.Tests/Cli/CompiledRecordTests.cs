@@ -534,6 +534,68 @@ public sealed class CompiledRecordTests
             "    N = N + 100",
             "End Sub"), "Inner", recoveries, walkBacks, "4", "104");
 
+    // a field of each type held as bytes, read and written by compiled code on every pass of a loop, as a variable is while nothing else reads it; given by
+    // reference from the second pass on, which makes a cell of it that the parameter is bound to and reads: the record written after the parameter read the
+    // field, in the callee or in the caller between two calls, is what the parameter reads next, and what the parameter is assigned the field holds.
+    [TestMethod]
+    [DataRow("B", "Byte", "R.B + 3", "V + 1")]
+    [DataRow("F", "Boolean", "Not R.F", "Not V")]
+    [DataRow("I", "Integer", "R.I - 3", "V + 1")]
+    [DataRow("L", "Long", "R.L * 2 + 1", "V + 1")]
+    [DataRow("LL", "LongLong", "R.LL * 3 + 1", "V + 1")]
+    [DataRow("P", "LongPtr", "R.P + 5", "V + 1")]
+    [DataRow("S", "Single", "R.S + 0.25", "V + 1")]
+    [DataRow("D", "Double", "R.D / 2 + 1", "V + 1")]
+    [DataRow("C", "Currency", "R.C + 1.0625", "V + 1")]
+    [DataRow("T", "Date", "R.T + 1.5", "V + 1")]
+    [DataRow("E", "EColor", "R.E + 1", "V + 1")]
+    [DataRow("N.Y", "Long", "R.N.Y + 7", "V + 1")]
+    public async Task AFieldReadAndWrittenInPlace_IsTheCellsField_OnceItIsGivenByReference(string field, string type, string next, string bumped)
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Private Enum EColor",
+            "    Red = 1",
+            "End Enum",
+            "Private Type TIn",
+            "    X As Byte",
+            "    Y As Long",
+            "End Type",
+            "Private Type TAll",
+            "    B As Byte",
+            "    F As Boolean",
+            "    I As Integer",
+            "    L As Long",
+            "    LL As LongLong",
+            "    P As LongPtr",
+            "    S As Single",
+            "    D As Double",
+            "    C As Currency",
+            "    T As Date",
+            "    E As EColor",
+            "    N As TIn",
+            "End Type",
+            "Public Sub Main()",
+            "    Debug.Print Walk()",
+            "End Sub",
+            "Private Function Walk() As String",
+            "    Dim R As TAll, K As Long, Text As String",
+            "    For K = 1 To 3",
+            $"        R.{field} = {next}",
+            $"        If K = 2 Or K = 3 Then Bump R.{field}, R",
+            $"        Text = Text & CStr(R.{field}) & \",\"",
+            "    Next",
+            "    Walk = Text",
+            "End Function",
+            $"Private Sub Bump(ByRef V As {type}, ByRef R As TAll)",
+            "    Debug.Print CStr(V)",
+            $"    R.{field} = {next}",
+            "    Debug.Print CStr(V)",
+            $"    V = {bumped}",
+            "End Sub"));
+        Assert.IsNotNull(compiled["Walk"].Body, string.Join("; ", compiled["Walk"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        Assert.IsNotNull(compiled["Bump"].Body, string.Join("; ", compiled["Bump"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
+
     // the same, of a record of the module that another procedure lets the field of: Touch's Let is compiled code's, with nothing handed to the
     // interpreter. Inner, the same run's other compiled procedure, walks back once: the counters count.
     [TestMethod]

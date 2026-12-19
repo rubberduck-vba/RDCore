@@ -87,6 +87,10 @@ public sealed class UnreachableCaseAnalyzerTests
                 "    Debug.Print 4")));
 
     [TestMethod]
+    public async Task AMemberOfAnEnum_IsKnown_WrittenAfterItsEnum()
+        => CollectionAssert.AreEqual(new[] { 2 }, At(await FindAsync("Product", "Case Product.Widget", "    Debug.Print 1", "Case Widget", "    Debug.Print 2")));
+
+    [TestMethod]
     public async Task AConstant_AndANegatedLiteral_AreKnown()
         => CollectionAssert.AreEqual(new[] { 2 }, At(await FindAsync("Long", "Case Is <= Limit", "    Debug.Print 1", "Case -5", "    Debug.Print 2")));
 

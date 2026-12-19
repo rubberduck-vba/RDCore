@@ -1,0 +1,264 @@
+using RDCore.Runtime.Compiled;
+using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// MS-VBAL §5.4.2.21: a <c>With</c> block over an element of an array of records, the array a variable (a local, a <c>Static</c>, a module's, a parameter),
+/// names the element its <c>With</c> found, once: a field written through the block is the element's, read back by its subscripts after <c>End With</c>.
+/// The block locks the array until its <c>End With</c>, or until the procedure returns: <c>ReDim</c>, <c>ReDim Preserve</c> and <c>Erase</c> of a
+/// resizable one raise error 10, in the procedure or in one it calls. An element outside the array raises error 9 at the <c>With</c>. Compiled code opens
+/// such a block itself, with no support call. Each program runs the same in both engines.
+/// </summary>
+[TestClass]
+public sealed class CompiledWithElementTests
+{
+    private static string Program(params string[] lines) => string.Join("\r\n", [
+        "Private Type TP", "    X As Long", "    D As Double", "    S As String", "    V As Variant", "    O As Object", "    N(1) As Long", "End Type",
+        "Private M(1 To 3) As TP",
+        "Private MR() As TP",
+        "Private MB() As TP",
+        "Private RX As Long",
+        "Private Acc As String",
+        "Private Sub Say(ByVal V As Variant)", "    Acc = Acc & CStr(V) & \"|\"", "End Sub",
+        .. lines]) + "\r\n";
+
+    // the program run both ways, alike, printing expected; and procedure compiled.
+    private static async Task<CompilationResult> AssertCompiledAsync(string expected, string procedure, params string[] lines)
+    {
+        var results = await AssertAlikeAsync(Program(lines), expected: expected);
+        Assert.IsTrue(results.TryGetValue(procedure, out var result), $"{procedure} was not called");
+        Assert.IsNotNull(result.Body, $"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
+        return result;
+    }
+
+    // the statements given, in a procedure of their own (Grow) that Main calls under On Error Resume Next: Main prints the error that ended Grow, then MR's
+    // upper bound and MR(1).X.
+    private static string[] Growing(string block) => [
+        "Public Sub Main()",
+        "    ReDim MR(1): ReDim MB(1)",
+        "    On Error Resume Next",
+        "    Grow",
+        "    Say Err.Number",
+        "    Say UBound(MR) & \":\" & MR(1).X",
+        "    Debug.Print Acc",
+        "End Sub",
+        "Private Sub Grow()",
+        "    Dim I As Long",
+        "    I = 1",
+        .. block.Split(";;").Select(line => "    " + line.Trim()),
+        "End Sub",
+        "Private Sub Regrow()",
+        "    ReDim MR(3)",
+        "End Sub",
+        "Private Sub Deep(ByVal N As Long)",
+        "    If N = 0 Then",
+        "        With MR(1)",
+        "            .X = 5",
+        "            Deep 1",
+        "        End With",
+        "    Else",
+        "        ReDim MR(3)",
+        "    End If",
+        "End Sub"];
+
+    // every field type written through the block is the element's: the element itself, not a copy of it; the element next to it is left as it was.
+    [TestMethod]
+    [DataRow("Dim A(1 To 3) As TP", "2", "A(I)", "A(1)", DisplayName = "a local fixed-size array")]
+    [DataRow("Dim A() As TP: ReDim A(-1 To 1)", "0", "A(I)", "A(-1)", DisplayName = "a local resizable array, lower bound -1")]
+    [DataRow("Static A(2) As TP", "0", "A(I)", "A(1)", DisplayName = "a Static array")]
+    [DataRow("", "3", "M(I)", "M(2)", DisplayName = "a module's fixed-size array")]
+    [DataRow("ReDim MR(0 To 2)", "1", "MR(I)", "MR(2)", DisplayName = "a module's resizable array")]
+    [DataRow("Dim A(1, -1 To 1) As TP", "1", "A(I, -1)", "A(I, 0)", DisplayName = "an array of two dimensions")]
+    [DataRow("Dim A(1 To 3) As TP, D As Double: D = 1.5", "1", "A(D)", "A(1)", DisplayName = "a Double subscript, rounded to even")]
+    public async Task EveryFieldWrittenThroughTheBlock_IsTheElementsField(string declare, string index, string element, string other)
+        => await AssertCompiledAsync("8|2.5|s|v|True|4|9|0|", "Main",
+            "Public Sub Main()",
+            $"    {declare}",
+            "    Dim I As Long",
+            $"    I = {index}",
+            $"    With {element}",
+            "        .X = 7",
+            "        .D = 2.5",
+            "        .S = \"s\"",
+            "        .V = \"v\"",
+            "        Set .O = Nothing",
+            "        .N(1) = 4",
+            "        .X = .X + 1",
+            $"        {element}.N(0) = 9",
+            "    End With",
+            $"    Say {element}.X: Say {element}.D: Say {element}.S: Say {element}.V: Say {element}.O Is Nothing: Say {element}.N(1): Say {element}.N(0)",
+            $"    Say {other}.X",
+            "    Debug.Print Acc",
+            "End Sub");
+
+    // compiled code opens the block itself: a block opened on each of 20 passes makes fewer support calls than there are passes (the interpreter's With
+    // would make one each), and writes the same element each time. Count is given MR as P, an array parameter.
+    [TestMethod]
+    [DataRow("Dim A(1 To 3) As TP", "A(I)", DisplayName = "a local fixed-size array")]
+    [DataRow("Dim A() As TP: ReDim A(-1 To 1)", "A(I - 2)", DisplayName = "a local resizable array, lower bound -1")]
+    [DataRow("Static A(2) As TP", "A(I)", DisplayName = "a Static array")]
+    [DataRow("", "M(I)", DisplayName = "a module's fixed-size array")]
+    [DataRow("", "MR(I)", DisplayName = "a module's resizable array")]
+    [DataRow("", "P(I)", DisplayName = "an array parameter")]
+    [DataRow("Dim A(1, -1 To 1) As TP", "A(I, -1)", DisplayName = "an array of two dimensions")]
+    public async Task ABlockOpenedOnEachPass_IsOpenedByCompiledCode(string declare, string element)
+    {
+        const long Passes = 20;
+        var result = await AssertCompiledAsync($"{Passes}|", "Count",
+            "Public Sub Main()",
+            "    ReDim MR(1)",
+            "    Count MR",
+            "    Say RX",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Count(P() As TP)",
+            $"    {declare}",
+            "    Dim I As Long, K As Long",
+            "    I = 1",
+            $"    For K = 1 To {Passes}",
+            $"        With {element}",
+            "            .X = .X + 1",
+            "        End With",
+            "    Next",
+            $"    RX = {element}.X",
+            "End Sub");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsLessThan(Passes, result.Body!.SupportCallsMade,
+                $"Count's support calls: {string.Join("; ", result.SupportCalls.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
+        }
+    }
+
+    // a block opened on each pass of a loop names each element in turn, and the array is let go of at each End With.
+    [TestMethod]
+    public async Task ABlockOpenedOnEachElement_NamesEachInTurn()
+        => await AssertCompiledAsync("6|3|0|5|", "Main",
+            "Public Sub Main()",
+            "    Dim A() As TP, I As Long, T As Long",
+            "    ReDim A(1 To 3)",
+            "    For I = 1 To 3",
+            "        With A(I)",
+            "            .X = I",
+            "            T = T + .X",
+            "        End With",
+            "    Next",
+            "    Say T",
+            "    Say A(3).X",
+            "    ReDim A(5)",
+            "    Say A(3).X",
+            "    Say UBound(A)",
+            "    Debug.Print Acc",
+            "End Sub");
+
+    // MS-VBAL §5.4.2.21: the array the block subscripts is locked until its End With - in the procedure, in one it calls, and in a later activation of the
+    // same procedure - and only that array; a fixed-size one, whose elements stay where they are, is not (observed in Excel, WithBlockArrayLockTests).
+    [TestMethod]
+    [DataRow("With MR(I) ;; .X = 5 ;; ReDim MR(3) ;; End With", "10|1:5|", DisplayName = "ReDim of the array")]
+    [DataRow("With MR(I) ;; .X = 5 ;; ReDim Preserve MR(3) ;; End With", "10|1:5|", DisplayName = "ReDim Preserve of the array")]
+    [DataRow("With MR(I) ;; .X = 5 ;; Erase MR ;; End With", "10|1:5|", DisplayName = "Erase of the array")]
+    [DataRow("With MR(I) ;; .X = 5 ;; Regrow ;; End With", "10|1:5|", DisplayName = "ReDim of the array in a procedure the block calls")]
+    [DataRow("Deep 0", "10|1:5|", DisplayName = "ReDim of the array in a later activation of the procedure")]
+    [DataRow("With MB(I) ;; With MR(I) ;; .X = 5 ;; End With ;; ReDim MB(3) ;; End With", "10|1:5|", DisplayName = "the outer block's array, after the inner's End With")]
+    [DataRow("With MR(I) ;; .X = 5 ;; End With ;; ReDim Preserve MR(3)", "0|3:5|", DisplayName = "the array, after End With")]
+    [DataRow("With MB(I) ;; MR(I).X = 5 ;; ReDim Preserve MR(3) ;; End With", "0|3:5|", DisplayName = "an array the block does not subscript")]
+    [DataRow("With MR(I) ;; .X = 5 ;; GoTo Out ;; End With ;; Out: ;; ReDim Preserve MR(3)", "10|1:5|", DisplayName = "a block left by GoTo")]
+    [DataRow("Dim A() As TP ;; ReDim A(1) ;; With A(I) ;; ReDim A(3) ;; End With", "10|1:0|", DisplayName = "a local array")]
+    [DataRow("Dim A(1) As TP ;; A(1).X = 4 ;; With A(I) ;; Erase A ;; MR(1).X = .X + 2 ;; .X = 3 ;; End With ;; MR(1).X = MR(1).X * 10 + A(1).X", "0|1:23|",
+        DisplayName = "a local fixed-size array, cleared in place")]
+    public async Task AnArrayTheBlockSubscripts_IsLockedUntilItsEndWith(string block, string expected)
+        => await AssertCompiledAsync(expected, "Grow", Growing(block));
+
+    // the With statement evaluates its subscript once: a call in the block that changes the variable does not move the block to another element.
+    [TestMethod]
+    public async Task ASubscriptChangedByACallInTheBlock_LeavesTheBlockOnTheElementItsWithFound()
+        => await AssertCompiledAsync("7|0|2|", "Main",
+            "Public Sub Main()",
+            "    Dim I As Long",
+            "    ReDim MR(2)",
+            "    I = 1",
+            "    With MR(I)",
+            "        Bump I",
+            "        .X = 7",
+            "    End With",
+            "    Say MR(1).X",
+            "    Say MR(2).X",
+            "    Say I",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Bump(ByRef I As Long)",
+            "    I = I + 1",
+            "End Sub");
+
+    // MS-VBAL §5.6.13.1: an element outside its array raises error 9 at the With; under On Error Resume Next the block has no record, and a field of it
+    // raises error 91.
+    [TestMethod]
+    [DataRow("With MR(I + 4) ;; .X = 5 ;; End With", "9|1:0|", DisplayName = "the error ends the procedure")]
+    [DataRow("On Error Resume Next ;; With MR(I + 4) ;; Say Err.Number ;; Err.Clear ;; .X = 5 ;; Say Err.Number ;; End With", "9|91|",
+        DisplayName = "resumed past")]
+    public async Task AnElementOutsideItsArray_RaisesError9AtTheWith(string block, string expected)
+        => await AssertCompiledAsync(expected, "Grow", Growing(block));
+
+    // a subscript that calls is the interpreter's to evaluate, which reads the array before the call resizes it: the block names the element it found there.
+    [TestMethod]
+    public async Task ASubscriptThatResizesTheArray_FindsTheElementWhereTheInterpreterFindsIt()
+        => await AssertCompiledAsync("3|", "Touch",
+            "Public Sub Main()",
+            "    ReDim MR(1)",
+            "    MR(1).X = 4",
+            "    Touch",
+            "    Debug.Print Acc",
+            "End Sub",
+            "Private Sub Touch()",
+            "    With MR(Grown())",
+            "        .X = .X + 10",
+            "    End With",
+            "    Say UBound(MR)",
+            "    Say MR(1).X",
+            "End Sub",
+            "Private Function Grown() As Long",
+            "    ReDim Preserve MR(3)",
+            "    Grown = 1",
+            "End Function");
+
+    // a block left by Exit For or GoTo is opened again on the next pass, on the element of that pass.
+    [TestMethod]
+    public async Task ABlockLeftByAJump_IsOpenedAgainOnTheNextElement()
+        => await AssertCompiledAsync("10|11|0|", "Main",
+            "Public Sub Main()",
+            "    Dim I As Long",
+            "    ReDim MR(2)",
+            "    For I = 0 To 2",
+            "        With MR(I)",
+            "            .X = .X + 10 + I",
+            "            If I = 0 Then GoTo Skip",
+            "            Exit For",
+            "        End With",
+            "Skip:",
+            "    Next",
+            "    Say MR(0).X",
+            "    Say MR(1).X",
+            "    Say MR(2).X",
+            "    Debug.Print Acc",
+            "End Sub");
+
+    // a block of an element nested in the block of a record variable: `.X` is the element's in it, and the variable's again after its End With.
+    [TestMethod]
+    public async Task ABlockNestedInARecordVariablesBlock_NamesTheElement_ThenTheVariableAgain()
+        => await AssertCompiledAsync("11|2|", "Main",
+            "Public Sub Main()",
+            "    Dim R As TP, I As Long",
+            "    ReDim MR(1)",
+            "    I = 1",
+            "    With R",
+            "        .X = 1",
+            "        With MR(I)",
+            "            .X = 2",
+            "        End With",
+            "        .X = .X + 10",
+            "    End With",
+            "    Say R.X",
+            "    Say MR(1).X",
+            "    Debug.Print Acc",
+            "End Sub");
+}

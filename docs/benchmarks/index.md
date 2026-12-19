@@ -43,6 +43,8 @@ Before its timed runs, each case is run untimed until .NET has finished optimizi
 has compiled nothing for 250 ms, for 5 seconds at the most. Until then a run can take several times as long as the runs after it. The report's
 `warm-up` line gives how many untimed runs were made over all the cases, or `none` with `--no-warm-up`.
 
+A run's time is the time of the call of the case's procedure, read inside the run just before the call and just after it returns, as the Excel harness times the call in MS-VBA. The run's own start and end are not in it. The reference figures of 2026-12-17 still timed the whole run.
+
 For each case, the report gives its fastest and its median run, what its fastest run allocated, and the garbage collections of each generation made
 while it ran. Before the cases, it gives how long the corpus took to parse, load and analyze, and the fixed cost of a run: what a run of an empty
 `Sub` allocates, the smallest of at least five runs. Each case's `net` column is what its fastest run allocated less that fixed cost, or 0 when it
@@ -67,7 +69,8 @@ It runs three sections in MS-VBA, in a hidden Excel, and in RD-VBA: the corpus (
 (`declare`). Each section runs in alternated rounds of its own: MS-VBA first in odd rounds, RD-VBA first in even rounds. RD-VBA warms each case of
 the corpus up as `rdc bench` does; MS-VBA runs it twice untimed first, since it compiles a procedure once, the first time it is called. The command
 keeps the fastest run of each case on each side, over all the rounds, and writes the figures to `msvba.json`. Nothing is written unless every case
-has a figure on both sides. On 32-bit Excel the Declare section is not run, and the file keeps the one it has.
+has a figure on both sides. On 32-bit Excel the Declare section is not run, and the file keeps the one it has. The Declare cases are run with `kernel32` trusted by
+the platform's execution policy ([Declare calls](declare-calls.md#trusted-in-process)); the command does not set it.
 
 | Option | What it does |
 |---|---|
@@ -80,7 +83,9 @@ has a figure on both sides. On 32-bit Excel the Declare section is not run, and 
 
 Each section of the file has its own stamp: the commit of `rdc`, the date, the Excel, the machine, and a `method` line that says how its rounds were
 run. The corpus's stamp is the file's `reference`, and its figures are `cases`; `excel` and `declare` each hold a `reference` and `cases` of their own.
-The site's MS-VBA figures come from `RDCore.CLI/Bench/Reference/msvba.json`.
+The site's MS-VBA figures come from `RDCore.CLI/Bench/Reference/msvba.json`. Its corpus section has the cases of the built-in corpus, each with a figure
+on both sides, and no merge publishes figures until it does: a case added, renamed or removed needs the corpus section run again (`--only corpus`) at a
+commit that has the corpus's cases, which replaces the section's figures.
 
 ## See also
 

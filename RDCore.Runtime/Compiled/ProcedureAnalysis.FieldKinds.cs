@@ -32,6 +32,14 @@ internal sealed partial class ProcedureAnalysis
             return true;
         }
 
+        // a String of variable length is held in its cell, whose text compiled code reads and writes at once (TextFieldSlots): other activations reach a field
+        // while this one runs, so nothing of it is kept across a call. A fixed-length String pads and truncates what it is assigned: the interpreter's.
+        if (IsText(field.ResolvedType))
+        {
+            _ = _textFieldSlots.Add(slot);
+            return true;
+        }
+
         // an array is held in its cell, as an array variable of the activation is (Arrays, which ArrayOf numbers it in by its slot): compiled code finds an
         // element in the array the cell holds each time, and a ReDim the interpreter runs stores the array it makes in the same cell.
         return field.ResolvedType is VBArrayType;

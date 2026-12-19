@@ -194,7 +194,8 @@ public sealed class StdInteraction(
     /// <para>
     /// A variable given to a <c>ByRef</c> parameter of a member of the workspace's classes is passed by reference, as MS-VBA passes it: the member writes it. A
     /// <c>Variant</c> parameter is given a variable of any type, which keeps its type; a variable of another type than a typed parameter's is a type mismatch.
-    /// Any other argument - a value, an argument of a late-bound object's member - is passed by value, Let-coerced to the type of its parameter. An omitted
+    /// Any other argument, a value, is passed by value, Let-coerced to the type of its parameter; the member of a late-bound object, or of an object a server
+    /// holds, is given every argument as written, a variable by reference, and a failure the server reports keeps its number only. An omitted
     /// <c>Optional</c> parameter is given what a call written in source gives it: its declared default, or Missing for a <c>Variant</c> that declares none. <see cref="VBCallType.VBLet"/> and
     /// <see cref="VBCallType.VBSet"/> of a public variable assign it, as an assignment written in source does.
     /// </para>
@@ -212,8 +213,10 @@ public sealed class StdInteraction(
             return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object has no member '{procName.Value}' to call by name.");
         }
 
-        // a late-bound object is called by the name, as the call type says: its arguments are the member's ParamArray, and an assignment's value is the last.
-        if (Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule))
+        // a late-bound object, and one a server holds whatever its class declares, is called by the name, as the call type says: its arguments are the member's
+        // ParamArray, and an assignment's value is the last. The server decides what it takes (MS-VBA, observed in Excel): its parameters' classes are not asked.
+        if (Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule)
+            || Execution.External.Automation.LateBinding.IsHeldByAServer(session, instance.ClassModule, objectValue.Value))
         {
             var assigns = callType is VBCallType.VBLet or VBCallType.VBSet;
             if (assigns && args.Length == 0)
@@ -233,7 +236,7 @@ public sealed class StdInteraction(
             var answered = callables.ForMember(lateBound, objectValue.RuntimeValue).Call(session.Symbols.Resolver, lateArguments);
             return answered.IsSuccess
                 ? Succeed(answered.Result is null or VBVoidValue ? new VBVariantValue(VBEmptyValue.Empty) : InVariant(answered.Result))
-                : CallFailed(answered);
+                : CallFailed(answered, keepsOnlyTheNumber: true);
         }
 
         // MS-VBAL §5.3.1.1: the members the calling code reaches by name, as a late-bound access of it does: a Friend one from the class's own project only.
@@ -362,9 +365,11 @@ public sealed class StdInteraction(
 
     // what the call CallByName made raised, or the internal error of a call that has no answer: an End or a Stop in the member called, which the session
     // says (ISessionHalt), or a fault of the platform's, which CallByName passes on as it is.
-    private static RuntimeSemanticsEvaluationResult<VBVariantValue> CallFailed(RuntimeSemanticsEvaluationResult call)
+    // An error an object's server raised for itself, reached by name, keeps its number and no more: not its text, nor the source it named (MS-VBA, observed in
+    // Excel: ADODB's 3420 is "Application-defined or object-defined error" from the project, where the same call written in source has the library's own).
+    private static RuntimeSemanticsEvaluationResult<VBVariantValue> CallFailed(RuntimeSemanticsEvaluationResult call, bool keepsOnlyTheNumber = false)
         => call.ErrorInfo is { } error
-            ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(error)
+            ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(keepsOnlyTheNumber ? Execution.External.Automation.AutomationErrors.NumberOnly(error) : error)
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.InternalError();
 
     // VbLet and VbSet of a public variable of the object assign it, as `obj.Name = value` and `Set obj.Name = value` do: the value is the one argument (MS-VBA,
@@ -493,7 +498,9 @@ public sealed class StdInteraction(
         var collected = new VBResizableArrayValue([(0, values.Length - 1)], VBVariantType.TypeInfo);
         for (var index = 0; index < values.Length; index++)
         {
-            collected.TrySetElement(BindingKnowledge.NewCell(values[index]), index);
+            // an argument that is a variable is the variable (MS-VBAL §5.3.1.5), as the elements of a param array written in source are: what the member writes
+            // into it is the variable's, as MS-VBA gives IDispatch a VT_BYREF argument.
+            collected.TrySetElement(values[index].Handle as VariantReferenceBindingHandle ?? (IBindingHandle)BindingKnowledge.NewCell(values[index]), index);
         }
 
         return new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(collected));

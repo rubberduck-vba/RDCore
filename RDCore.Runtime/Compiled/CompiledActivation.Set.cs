@@ -38,6 +38,18 @@ public sealed partial class CompiledActivation
         => !FailsAccessAtRandom() && record is VBUserDefinedTypeValue held && index < held.Fields.Length && held.Fields[index].ResolvedType is { } declared
             && RecordOperations.ObjectField(held, index) is ValueBindingHandle cell && TrySetIn(cell, declared, source, nothing);
 
+    /// <summary>
+    /// <c>Set</c> of the element held in <paramref name="cell"/>, of the array of objects held in <paramref name="holder"/>, to the object held in
+    /// <paramref name="source"/>, or to <c>Nothing</c> (MS-VBAL §5.4.3.9): as <c>LetAssignmentEvaluator.AssignElementOf</c> assigns it, the value Set-coerced to
+    /// the type of the array's elements, stored in the element's cell, then counted there, and what the element held before let go of.
+    /// </summary>
+    /// <returns>
+    /// <see langword="false"/> when the interpreter runs the statement, as for <see cref="TrySet"/>, or when there is no such element, which raises error 9.
+    /// </returns>
+    public bool TrySetElement(object? holder, object? cell, object? source, bool nothing)
+        => !FailsAccessAtRandom() && cell is ValueBindingHandle element && ArrayOperations.KnownArray(holder) is { ItemType: var declared }
+            && TrySetIn(element, declared, source, nothing);
+
     // the Set of what holder holds, an object's cell, to source's object, or Nothing, Set-coerced to declared.
     private bool TrySetIn(ValueBindingHandle holder, VBType declared, object? source, bool nothing)
         => HoldsAlready(holder, source, nothing) || Coerced(source, nothing, declared) is { } reference && Rebind(holder, reference);
@@ -124,65 +136,41 @@ public sealed partial class CompiledActivation
 
     // whether an object that loses its last reference goes without running any code, so that compiled code lets go of it, and the session counts and
     // destroys it as it does for the interpreter (RuntimeSession.ReleaseReference). Its class is VBA code, of the workspace or of a source project it
-    // references (a library project's, such as a Collection, lets go of what it holds), is not a form, and has no Terminate handler. None of its variables or
-    // Static locals can hold an object, which would be let go of with it. Nothing outside the workspace holds it.
+    // references (a library project's, such as a Collection, lets go of what it holds), is not a form, and has no Terminate handler. Nothing outside the
+    // workspace holds it, and the objects it holds, if any, are held by something else too (LetsOthersLive).
     private bool DestroysWithoutCode(VBRuntimeObjectId instance)
-        => _session.Symbols.TryGetInstance(instance, out var live)
-            && !SymbolProperties.IsOfALibraryProject(live.ClassModule) && live.ClassModule.GetProperty(SymbolProperties.ExternalTarget) is null
-            && (_session.Lifecycle is null or ClassLifecycle) && !ClassLifecycle.HandlesTerminate(live)
-            && !_session.ExternalObjects.TryGet(instance, out _, out _)
-            && HoldNoObject(live.Fields) && HoldNoObject(live.StaticLocals);
+        => _session.Symbols.TryGetInstance(instance, out var live) && live is ObjectInstance { Traits: { IsVbaCode: true, IsForm: false, Terminate: null } } held
+            && _session.Lifecycle is null or ClassLifecycle && !_session.ExternalObjects.TryGet(instance, out _, out _)
+            && (held.HoldsNoObject || LetsOthersLive(held));
 
-    // whether none of the variables can hold an object; a list is read with no enumerator.
-    private static bool HoldNoObject(IReadOnlyCollection<Symbol> variables)
+    // whether each object the variables and Static locals of an object hold is held by something else too, and so lives on when they let go of it: by more
+    // than all of them together.
+    private bool LetsOthersLive(ObjectInstance instance)
     {
-        if (variables is IReadOnlyList<Symbol> list)
+        var fields = instance.Fields;
+        var (holding, fewest) = (0, int.MaxValue);
+        for (var i = 0; i < fields.Count; i++)
         {
-            for (var i = 0; i < list.Count; i++)
+            Count(fields[i]);
+        }
+
+        foreach (var local in instance.StaticLocals)
+        {
+            Count(local);
+        }
+
+        return fewest > holding;
+
+        void Count(Symbol variable)
+        {
+            if (instance.TryGetBinding(variable, out var cell))
             {
-                if (!HoldsNoObject(list[i]))
+                foreach (var (_, other) in ObjectReferences.HeldIn(_session, cell))
                 {
-                    return false;
+                    holding++;
+                    fewest = Math.Min(fewest, _session.Objects.RefCount(other));
                 }
             }
-
-            return true;
         }
-
-        foreach (var variable in variables)
-        {
-            if (!HoldsNoObject(variable))
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static bool HoldsNoObject(Symbol variable) => variable is ITypedSymbol { ResolvedType: { } type } && HoldsNoObject(type);
-
-    // a number, a String, a Boolean or a Date, or an array or a record made of them only: a Variant, an object and anything else may hold an object.
-    private static bool HoldsNoObject(VBType type) => type switch
-    {
-        VBNumericType or VBStringType or VBBooleanType or VBDateType => true,
-        VBArrayType { ItemType: var item } => HoldsNoObject(item),
-        VBUserDefinedType record => HoldNoObject(RecordShape.Of(record)),
-        _ => false,
-    };
-
-    // whether none of a record's fields can hold an object, read from its shape with no enumerator: each Set that destroys an object of a class with a record
-    // field asks it.
-    private static bool HoldNoObject(RecordShape record)
-    {
-        foreach (var field in record.Fields)
-        {
-            if (!HoldsNoObject(field.Symbol))
-            {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

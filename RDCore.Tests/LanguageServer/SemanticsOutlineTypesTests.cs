@@ -54,9 +54,9 @@ public sealed class SemanticsOutlineTypesTests
 
     private static async Task<ModuleOutline> OutlineAsync() => (await Service().OutlineAsync(Uri, CancellationToken.None))!;
 
-    private static SemanticsDescriptionService Service()
+    private static SemanticsDescriptionService Service(string name = "Shape.cls", string? text = null)
     {
-        var document = new WorkspaceDocument("Shape.cls", Root, Shape, version: 1);
+        var document = new WorkspaceDocument(name, Root, text ?? Shape, version: 1);
         var uri = document.Id.Uri.ToUri();
         var documents = Substitute.For<IWorkspaceDocumentService>();
         documents.WorkspaceRoot.Returns(Root);
@@ -125,5 +125,17 @@ public sealed class SemanticsOutlineTypesTests
 
         Assert.AreEqual("State", described.Symbol?.Name, "the premise: the position is the field's name");
         Assert.AreEqual(outlined.Declaration, described.Symbol!.Declaration);
+    }
+
+    [TestMethod]
+    public async Task AUserFormWithoutItsFrx_IsOutlinedAsAFormWithADesigner()
+    {
+        const string form = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Form1 \r\n   OleObjectBlob   =   \"Form1.frx\":0000\r\nEnd\r\n" +
+                            "Attribute VB_Name = \"Form1\"\r\nOption Explicit\r\nPrivate Sub UserForm_Click()\r\nEnd Sub\r\n";
+        var document = new WorkspaceDocument("Form1.frm", Root, form, version: 1);
+
+        var outline = await Service("Form1.frm", form).OutlineAsync(document.Id.Uri.ToUri(), CancellationToken.None);
+
+        Assert.IsTrue(outline!.HasDesigner);
     }
 }

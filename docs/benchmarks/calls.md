@@ -2,7 +2,7 @@
 <sup>_Ce document est disponible en [français](calls.fr.md)_</sup>
 
 ---
-Calls to a procedure of the same module, to the members of an object, and to the standard library. Each case but `BenchRecursion` makes its calls in a loop that runs 100,000 times. The class modules the cases call are at the end of this page.
+Calls to a procedure of the same module, to the members of an object, and to the standard library. Each case but `BenchRecursion` makes its calls in a loop that runs 100,000 times, except `BenchBangAccess` and `BenchFactoryWithFields`, whose loops run 50,000 times. The class modules the cases call are at the end of this page.
 
 The source is the module [`Calls.bas`](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.CLI/Bench/Corpus/Calls.bas) of the corpus built into `rdc`. Each badge gives RD-VBA's time as a multiple of MS-VBA's ([how the figures are measured](../performance.md#how-the-figures-are-measured)).
 
@@ -89,6 +89,32 @@ It calls [`Gadget`](#gadget).
 
 [!code-vb[](../../RDCore.CLI/Bench/Corpus/Calls.bas#BenchSiblingCalls)]
 
+### BenchRaiseEvent
+
+An event with one argument, raised 100,000 times by one object and handled by another.
+It calls [`TickListener`](#ticklistener), which handles the event of [`TickSource`](#ticksource).
+
+![Calls.BenchRaiseEvent](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Calls.BenchRaiseEvent.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Calls.bas#BenchRaiseEvent)]
+
+### BenchBangAccess
+
+The items of a `Collection` read by key with the `!` operator: `Prices!Apple`, two reads on each of 50,000 passes.
+
+![Calls.BenchBangAccess](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Calls.BenchBangAccess.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Calls.bas#BenchBangAccess)]
+
+### BenchFactoryWithFields
+
+A factory method of a default instance that gives the new object a `String` and an object, which it keeps, on each of 50,000 calls.
+It calls [`Ticket`](#ticket) and [`Counter`](#counter).
+
+![Calls.BenchFactoryWithFields](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Calls.BenchFactoryWithFields.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Calls.bas#BenchFactoryWithFields)]
+
 ## Class modules
 
 ### Counter
@@ -114,6 +140,24 @@ An interface: `InterfaceCounter` implements it.
 A class with a default instance (`Attribute VB_PredeclaredId = True`) and a factory method.
 
 [!code-vb[](../../RDCore.CLI/Bench/Corpus/Gadget.cls#Gadget)]
+
+### TickSource
+
+A class with an event, `Tick`, and a method that raises it.
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/TickSource.cls#TickSource)]
+
+### TickListener
+
+A class that holds a `TickSource` with `WithEvents` and handles `Tick`.
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/TickListener.cls#TickListener)]
+
+### Ticket
+
+A class with a default instance, a `String` field, an object field and a factory method.
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Ticket.cls#Ticket)]
 
 ## See also
 

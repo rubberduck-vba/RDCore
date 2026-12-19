@@ -47,8 +47,7 @@ public sealed class CompiledWithOpenerTests
     }
 
     // a With block of an object made with New: compiled code opens it, and the End With that lets go of the only reference to the object is the
-    // interpreter's, where its Terminate runs, before the statement after the block. The recoveries are the End With and the Let of Log, a String of the
-    // module, which the interpreter assigns.
+    // interpreter's, where its Terminate runs, before the statement after the block. The recovery is the End With.
     [TestMethod]
     public async Task AWithOfNew_IsOpenedByCompiledCode_AndTerminateRunsAtItsEndWith()
         => await AssertWithAsync(Program(
@@ -61,7 +60,7 @@ public sealed class CompiledWithOpenerTests
             "        .N = 1",
             "    End With",
             "    Log = Log & \"after;\"",
-            "End Sub"), "Made", "gone 1;after;", recoveries: 2);
+            "End Sub"), "Made", "gone 1;after;", recoveries: 1);
 
     // a Set of the variable a With block was opened of, inside the block, to another object and then to Nothing: the block's object is the one the
     // variable held at the With (MS-VBAL §5.4.2.21, as MS-VBA holds it), which only the block holds after the Sets, until its End With destroys it. The
@@ -148,7 +147,7 @@ public sealed class CompiledWithOpenerTests
             "End Function"), "Quit", "5 gone 5;", recoveries: 0);
 
     // an error inside a With block, handled outside it: the block still holds its object while the handler runs (MS-VBA), and lets go of it as the
-    // function returns. The recoveries are the error and the Let of Log.
+    // function returns. The recovery is the error.
     [TestMethod]
     public async Task AnErrorJumpOutOfTheBlock_KeepsTheBlocksObject_UntilTheFunctionReturns()
         => await AssertWithAsync(Program(
@@ -165,11 +164,10 @@ public sealed class CompiledWithOpenerTests
             "Failed:",
             "    Log = Log & \"handled \" & Err.Number & \";\"",
             "    Handled = 1",
-            "End Function"), "Handled", "1 handled 5;gone 6;", recoveries: 2);
+            "End Function"), "Handled", "1 handled 5;gone 6;", recoveries: 1);
 
     // an instruction inside a With block handed to the interpreter - a division by zero, resumed past by the handler outside the block - and compiled code
-    // going on after it inside the block, which finds the block's object the With statement compiled code ran gave it. The recoveries are the error, the
-    // Let of Log and the Resume.
+    // going on after it inside the block, which finds the block's object the With statement compiled code ran gave it. The recoveries are the error and the Resume.
     [TestMethod]
     public async Task AHandOverInsideTheBlock_FindsTheBlocksObject()
         => await AssertWithAsync(Program(
@@ -190,7 +188,7 @@ public sealed class CompiledWithOpenerTests
             "Failed:",
             "    Log = Log & \"e\" & Err.Number & \";\"",
             "    Resume Next",
-            "End Function"), "Resumed", "7 e11;gone 7;", recoveries: 3);
+            "End Function"), "Resumed", "7 e11;gone 7;", recoveries: 2);
 
     // a With block of a Variant that holds an object: the interpreter's statement, and so are the Let and the read of the member of its object.
     [TestMethod]

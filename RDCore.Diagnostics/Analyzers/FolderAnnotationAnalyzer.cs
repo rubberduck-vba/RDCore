@@ -36,9 +36,9 @@ internal sealed class FolderAnnotationAnalyzer : IModuleAnalyzer
 
         foreach (var annotation in context.ParseResult.Trivia.OfType<AnnotationTriviaNode>())
         {
-            if (!annotation.IsNamed(FolderAnnotation)
-                || annotation.Children is not [LiteralExpressionNode { StaticValue: VBStringValue written } literal, ..]
-                || string.Equals(written.Value, folder, StringComparison.Ordinal))
+            if (!annotation.IsNamed(FolderAnnotation) || CoreAnnotations.Catalogue.Bind(annotation) is not { IsValid: true } bound
+                || bound.ArgumentOf("Path") is not { } argument
+                || string.Equals(argument.Text, folder, StringComparison.Ordinal))
             {
                 continue;
             }
@@ -61,7 +61,7 @@ internal sealed class FolderAnnotationAnalyzer : IModuleAnalyzer
                         ? new DiagnosticFixes
                         {
                             Edits = [SyntaxEdits.Fix(AnalyzerMessages.Format(RDCoreDiagnosticsResources.FolderAnnotationNotTheFilesFolder_Fix, folder),
-                                SyntaxEdits.Replace(literal.SourceLocation.Range, text))],
+                                SyntaxEdits.Replace(argument.Range, text))],
                         }
                         : null,
                 };

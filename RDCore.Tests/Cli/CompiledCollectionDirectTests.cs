@@ -1,0 +1,189 @@
+using RDCore.Runtime.Compiled;
+using RDCore.Runtime.StdLib;
+using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// The <c>Item</c> and the <c>Count</c> of a <c>Collection</c> (<strong>MS-VBAL §6.1.3.1.1</strong>) that compiled code calls reach the collection's own
+/// members, with no arguments array, no <c>Variant</c> made of the result and no dispatch: for every key and position, the member found, or the error
+/// raised (5 for no key, 9 past the end, 13 for <c>Null</c>), is the one the dispatched member gives.
+/// </summary>
+[TestClass]
+public sealed class CompiledCollectionDirectTests
+{
+    private static string Program(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
+
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Holder", ModuleWorkspace.ClassModule("Holder", "Option Explicit",
+            "Public Property Get Value() As Long",
+            "Attribute Value.VB_UserMemId = 0",
+            "    Value = 42",
+            "End Property")),
+    ];
+
+    // the expressions each row prints, with the error it raised, on a Collection of items of every kind: a Double, a String, an Integer, a Byte, a
+    // Boolean, a Currency, a Date, Null, Empty, an array and an object whose default member is a Long; keyed by a name, and the key with a space.
+    private static readonly string[] Expressions =
+    [
+        // positions: every type of number, the ends, the rounding to even, past either end.
+        "C(1)", "C(2)", "C(3)", "C(4)", "C(5)", "C(6)", "C(7)", "C(8)", "C(9)", "C(10)", "C(11)", "C(12)", "C(0)", "C(-1)", "C(13)", "C(12.5)", "C(1.5)",
+        "C(2.5)", "C(0.5)", "C(0.4)", "C(CByte(2))", "C(CInt(2))", "C(CLng(2))", "C(CLngLng(2))", "C(CSng(2.5))", "C(CDbl(3))", "C(True)", "C(False)",
+        "C(CCur(2))", "C(CDate(2))", "C(1E+20)", "C(2147483648#)",
+        // keys: the case, the space, a key nobody has, the empty one.
+        "C(\"Apple\")", "C(\"apple\")", "C(\"APPLE\")", "C(\"My Key\")", "C(\"Missing\")", "C(\"\")", "C(\"Name\")", "C(\"Obj\")", "C(\"Arr\")", "C(\"Nil\")",
+        "C(\"E\")", "C(\"B\")", "C(\"D\")", "C(\"T\")", "C(\"Cur\")", "C(\"I\")",
+        // other things an index is: Null, Empty, an object, an array.
+        "C(Null)", "C(Empty)", "C(New Holder)", "C(Array(1))",
+        // the names the interpreter reads: Item, the dictionary access, the count.
+        "C.Item(1)", "C.Item(\"Pear\")", "C.Item(\"nope\")", "C.Item(99)", "C!Apple", "C!apple", "C![My Key]", "C!Missing", "C.Count", "C.Count + 1",
+        "C.Item(C.Count)", "C(C.Count + 1)",
+        // inside an operation, and given to something that wants a type.
+        "C(1) + C(2)", "C(\"Apple\") * 2", "Len(C(\"Name\"))", "CLng(C(2))", "TypeName(C(\"B\"))", "TypeName(C(\"D\"))", "TypeName(C(\"Obj\"))",
+        "TypeName(C(\"Arr\"))", "TypeName(C(\"Nil\"))", "TypeName(C(\"E\"))", "TypeName(C(\"T\"))", "TypeName(C(\"Cur\"))", "TypeName(C(\"I\"))", "TypeName(C(1))",
+    ];
+
+    // the same, given the position or the key as a variable of each type, and what a Variant holds.
+    private static readonly string[] Variables =
+    [
+        "Dim V As Variant: V = 2: Debug.Print C(V)", "Dim V As Variant: V = 2.5: Debug.Print C(V)", "Dim V As Variant: V = CByte(3): Debug.Print C(V)",
+        "Dim V As Variant: V = CInt(3): Debug.Print C(V)", "Dim V As Variant: V = CSng(1.5): Debug.Print C(V)", "Dim V As Variant: V = True: Debug.Print C(V)",
+        "Dim V As Variant: V = \"Pear\": Debug.Print C(V)", "Dim V As Variant: V = \"pear\": Debug.Print C(V)", "Dim V As Variant: V = \"zz\": Debug.Print C(V)",
+        "Dim V As Variant: V = Null: Debug.Print C(V)", "Dim V As Variant: Debug.Print C(V)", "Dim V As Variant: V = Array(1): Debug.Print C(V)",
+        "Dim V As Variant: Set V = New Holder: Debug.Print C(V)", "Dim I As Long: I = 3: Debug.Print C(I)", "Dim I As Integer: I = 3: Debug.Print C(I)",
+        "Dim B As Byte: B = 3: Debug.Print C(B)", "Dim D As Double: D = 3.5: Debug.Print C(D)", "Dim S As Single: S = 2.5: Debug.Print C(S)",
+        "Dim Y As Currency: Y = 3: Debug.Print C(Y)", "Dim K As String: K = \"Pear\": Debug.Print C(K)", "Dim K As String: K = \"PEAR\": Debug.Print C(K)",
+        "Dim K As String: Debug.Print C(K)", "Dim V As Variant: V = 1: Dim R As Variant: R = C(V): Debug.Print R",
+        "Dim V As Variant: V = \"Obj\": Debug.Print C(V)", "Dim O As Object: Set O = C: Debug.Print O(2); O.Count", "Dim W As Variant: Set W = C: Debug.Print W(2); W.Count",
+        "Dim T As Double: Dim I As Long: For I = 1 To 4: T = T + C(I): Next: Debug.Print T",
+        "Dim T As Double: Dim I As Long: For I = 1 To C.Count - 5: T = T + C(I): Next: Debug.Print T",
+        "With C: Debug.Print .Item(2); .Count; !Pear: End With", "Dim E As Collection: Set E = New Collection: Debug.Print E.Count",
+        "Dim E As Collection: Set E = New Collection: Debug.Print E(1)", "Dim E As Collection: Set E = New Collection: Debug.Print E(\"k\")",
+        "Dim E As Collection: Set E = New Collection: Debug.Print E(Null)", "Dim E As Collection: Set E = New Collection: Debug.Print E(Empty)",
+        "Dim E As Collection: Set E = New Collection: E.Add 1, \"k\": E.Remove 1: Debug.Print E.Count; E(1)", "Set C = Nothing: Debug.Print C.Count",
+        "Set C = Nothing: Debug.Print C(1)", "Dim R As Variant: R = C.Count: Debug.Print R; TypeName(R)", "Debug.Print TypeName(C.Count)",
+    ];
+
+    private static string GridProgram()
+    {
+        var rows = new List<string>();
+        var calls = new List<string>();
+        foreach (var (expression, index) in Expressions.Select((expression, index) => (expression, index)))
+        {
+            calls.Add($"    Row{index} Filled()");
+            rows.AddRange([
+                $"Private Sub Row{index}(ByVal C As Collection)",
+                "    On Error Resume Next",
+                $"    Debug.Print \"{expression.Replace("\"", "\"\"")} => \";",
+                $"    Debug.Print {expression}",
+                "    Debug.Print \"  err \" & Err.Number",
+                "End Sub"]);
+        }
+
+        foreach (var (row, index) in Variables.Select((row, index) => (row, index)))
+        {
+            calls.Add($"    Var{index} Filled()");
+            rows.AddRange([
+                $"Private Sub Var{index}(ByVal C As Collection)",
+                "    On Error Resume Next",
+                $"    Debug.Print \"{row.Replace("\"", "\"\"")} => \";",
+                $"    {row}",
+                "    Debug.Print \"  err \" & Err.Number",
+                "End Sub"]);
+        }
+
+        return Program([
+            "Option Explicit",
+            "Public Sub Main()",
+            .. calls,
+            "End Sub",
+            "Private Function Filled() As Collection",
+            "    Set Filled = New Collection",
+            "    Filled.Add 1.5, \"Apple\"",
+            "    Filled.Add 2.5, \"Pear\"",
+            "    Filled.Add \"txt\", \"Name\"",
+            "    Filled.Add CInt(7), \"I\"",
+            "    Filled.Add CByte(5), \"B\"",
+            "    Filled.Add True, \"T\"",
+            "    Filled.Add CCur(2.25), \"Cur\"",
+            "    Filled.Add #1/2/2000#, \"D\"",
+            "    Filled.Add Null, \"Nil\"",
+            "    Filled.Add Empty, \"E\"",
+            "    Filled.Add Array(1, 2), \"Arr\"",
+            "    Filled.Add New Holder, \"Obj\"",
+            "    Filled.Add 3, \"My Key\"",
+            "End Function",
+            .. rows]);
+    }
+
+    // every row prints, run compiled, what it prints in the interpreter: the item found (or the error 5, 9 or 13 raised), whichever key or position, of
+    // whichever type, and the count.
+    [TestMethod]
+    public async Task EveryItemAndCountOfTheGrid_IsTheInterpretersAnswer()
+    {
+        var compiled = await AssertAlikeAsync(GridProgram(), Classes);
+        Assert.IsTrue(compiled.Count > 0, "nothing was compiled");
+    }
+
+    // a few answers the grid compares that MS-VBA gives (CollectionIndexErrorTests holds the rest): the position of a number is its nearest whole one, an
+    // even one when halfway; a key is the same key in any case.
+    [TestMethod]
+    public async Task APositionIsTheNearestWholeNumber_AKeyIsTextCompared()
+    {
+        await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim C As Collection",
+            "    Set C = New Collection",
+            "    C.Add \"a\", \"Key\"",
+            "    C.Add \"b\"",
+            "    C.Add \"c\"",
+            "    Debug.Print Read(C)",
+            "End Sub",
+            "Private Function Read(ByVal C As Collection) As String",
+            "    Read = C(1.5) & C(2.5) & C(\"kEY\") & C(CByte(3)) & C.Count",
+            "End Function"), Classes, expected: "bbac3");
+    }
+
+    // a read of a collection by compiled code leaves the implementation's Receiver, which only a dispatched member sets, as the last dispatched member set
+    // it: the Adds are dispatched, and the reads are not. Compiled code that dispatched the reads would leave it on the collection it read, A, where the
+    // last Add was to B.
+    [TestMethod]
+    public async Task ACollectionRead_IsNotDispatched()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync(Classes, Program(
+            "Option Explicit",
+            "Private A As Collection",
+            "Private B As Collection",
+            "Public Sub Main()",
+            "    Set A = New Collection",
+            "    Set B = New Collection",
+            "    A.Add 1.5, \"k\"",
+            "    B.Add 2, \"z\"",
+            "    Debug.Print Reads(A)",
+            "End Sub",
+            "Private Function Reads(ByVal C As Collection) As Double",
+            "    Dim I As Long",
+            "    For I = 1 To C.Count",
+            "        Reads = Reads + C(I) + C(\"k\") + C.Item(1)",
+            "    Next",
+            "End Function"), (provider, run, _) =>
+        {
+            var symbols = provider.Session.Symbols;
+            Assert.IsTrue(symbols.TryGetModule("Program", out var module));
+            var field = symbols.MembersOf(module.Uri).OfType<RDCore.SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol>().Single(member => member.Name == "B");
+            Assert.IsTrue(ObjectOperations.TryRead(symbols.Resolver.GetValue(field), out var last), "B holds no object");
+            if (!CompiledExecution.HandsOverAtRandom)
+            {
+                Assert.IsNotNull(CompiledExecutionTests.ByName(provider)["Reads"].Body, "Reads was not compiled");
+                Assert.AreEqual<VBRuntimeObjectId?>(last, SessionLibraryObjects.Of(provider.Session).Collections.Receiver);
+            }
+
+            return Task.CompletedTask;
+        }, engine: VBExecutionEngine.Compiled);
+    }
+}

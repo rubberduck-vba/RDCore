@@ -348,7 +348,7 @@ internal sealed record class VariantTypeNameTextNode(VariantNode Variant, Librar
 // arguments as IntrinsicNode gives them: what the form returns.
 internal sealed record class IntrinsicTextNode(MethodInfo Method, IReadOnlyList<PayloadNode> Arguments) : TextNode;
 
-// TypeName of the object an object field of a record of the activation holds (MS-VBAL §6.1.2.7.1.12), read where the record holds it as the call is
+// TypeName of the object an object field of a record, or an element of an array of objects, holds (MS-VBAL §6.1.2.7.1.12), read where it is held as the call is
 // made, and given to the library's function numbered Library of the body as a TypeNameTextNode gives it.
 internal sealed record class FieldTypeNameTextNode(int Library, FieldPath Field) : TextNode;
 
@@ -387,10 +387,13 @@ internal sealed record class TextArgumentNode(TextNode Value) : PayloadNode(defa
 internal sealed record class TextReferenceNode(int Slot) : PayloadNode(default(ScalarKind));
 
 // the argument of an object parameter passed by value, or passed by reference and given no variable (CompiledCallee.ObjectParameters): the object held in
-// the object slot Slot (an object variable of the activation, an object field it reaches, or Me), or Nothing when there is none; or what the call Call
-// returns, or the object New makes, made when the argument is evaluated. Only an argument of a call; its Kind is not read.
+// the object slot Slot (an object variable of the activation, an object field it reaches, or Me), or Nothing when there is none; or what an object field of a
+// record or an element of an array holds (Held), its cell found when the argument is evaluated; or what the call Call returns, or the object New makes, made
+// when the argument is evaluated. Only an argument of a call; its Kind is not read.
 internal sealed record class ObjectArgumentNode(int? Slot) : PayloadNode(default(ScalarKind))
 {
+    public FieldPath? Held { get; init; }
+
     public ObjectCallNode? Call { get; init; }
 
     public NewNode? New { get; init; }
@@ -655,6 +658,19 @@ internal sealed record class CompiledLibraryCall(SDK.Model.Symbols.Abstract.VBTy
     /// it is made once, and its request carries <see cref="Site"/>, as the interpreter's does.
     /// </summary>
     public bool IsExtension { get; init; }
+
+    /// <summary>
+    /// Whether the call keeps something from call to call, as a procedure of an extension's library and <c>Rnd</c> do: it is made once, whatever comes of it.
+    /// Any other is made again when the interpreter runs the instruction.
+    /// </summary>
+    public bool KeepsSomething => IsExtension || ProcedureAnalysis.IsRnd(Function);
+
+    /// <summary>
+    /// Whether the call reads the default member of an object a <c>Variant</c> it is given holds (MS-VBAL §5.5.1.2.13), which is code of the workspace: a
+    /// function of the standard library does, but for those that look at the object itself. Compiled code makes no such call of an object: the interpreter
+    /// runs the statement from its start, so the member is called once, whatever fails after it, and nothing it changes was read before it.
+    /// </summary>
+    public bool ReadsDefaultMembers => !IsExtension && !ProcedureAnalysis.LooksAtTheObject(Function);
 }
 
 /// <summary>
@@ -752,16 +768,17 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     /// For each parameter, the slot of the callee's layout a <c>String</c> parameter of variable length is held in, whose <see cref="Parameters"/> kind is
     /// <see langword="null"/> (<see cref="TextArgumentNode"/>, <see cref="TextReferenceNode"/>); -1 for any other. Empty when the call has no
     /// <c>String</c> parameter. A call made directly gives the callee's activation its argument in that slot (<see cref="CompiledActivation.TakeText"/>,
-    /// <see cref="CompiledActivation.TakeTextReference"/>). A call of a member of an object is made through its binding, which is given the argument
-    /// (<see cref="CompiledActivation.SetText"/>, <see cref="CompiledActivation.SetVariableReference"/>): the slot is the one of the member it was bound to.
+    /// <see cref="CompiledActivation.TakeTextReference"/>). Of a call of a member of an object, the slot is the one of the member it was bound to, which
+    /// a member the object's class invokes in its place has too (<see cref="CompiledActivation.CanCallMember"/>).
     /// </summary>
     public IReadOnlyList<int> TextSlots { get; init; } = [];
 
     /// <summary>
     /// For each parameter, the slot of the callee's layout an object parameter is held in, whose <see cref="Parameters"/> kind is <see langword="null"/>
-    /// (<see cref="ObjectArgumentNode"/>, <see cref="ObjectReferenceNode"/>); -1 for any other. Empty when the call has no object parameter, or is of a
-    /// member of an object. A call made directly gives the callee's activation its argument in that slot (<see cref="CompiledActivation.TakeObject"/>,
-    /// <see cref="CompiledActivation.TakeObjectReference"/>).
+    /// (<see cref="ObjectArgumentNode"/>, <see cref="ObjectReferenceNode"/>); -1 for any other. Empty when the call has no object parameter. A call made
+    /// directly gives the callee's activation its argument in that slot (<see cref="CompiledActivation.TakeObject"/>,
+    /// <see cref="CompiledActivation.TakeObjectReference"/>). Of a call of a member of an object, the slot is the one of the member it was bound to, which
+    /// a member the object's class invokes in its place has too (<see cref="CompiledActivation.CanCallMember"/>).
     /// </summary>
     public IReadOnlyList<int> ObjectSlots { get; init; } = [];
 
@@ -774,7 +791,8 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
 
     /// <summary>
     /// Whether every parameter is a scalar, or a <c>String</c> of variable length, an object, a record or an array given in a slot of the callee's layout:
-    /// what a call made through the callee's typed entry gives.
+    /// what a call made through the callee's typed entry gives. A call of a member of an object gives no record or array so: one given either is made
+    /// through the member's binding.
     /// </summary>
     public bool GivesWhatTheEntryTakes
     {
@@ -836,8 +854,8 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
 
     /// <summary>
     /// Whether the call is of a procedure of a standard module, given no object: neither a member of an object (<see cref="Site"/>), a default member
-    /// (<see cref="DefaultOf"/>) nor a member of the class whose code runs (<see cref="CallsOwnMember"/>). Only such a call is made directly, through
-    /// the callee's typed entry, and gives an object parameter in the slot of the callee's layout that holds it (<see cref="ObjectSlots"/>).
+    /// (<see cref="DefaultOf"/>) nor a member of the class whose code runs (<see cref="CallsOwnMember"/>). Only such a call is linked to its callee's
+    /// typed entry as it is compiled; a call of a member finds the member's entry as it is made (<see cref="CompiledActivation.EnterMemberDirectly"/>).
     /// </summary>
     public bool IsOfAModule { get; init; }
 

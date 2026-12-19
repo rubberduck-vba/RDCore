@@ -103,6 +103,25 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
             || (!request.IsLibraryImport && !request.IsAutomation && KeptCategoryOf(provider, request) is { } category
                 && policy[category].IsPassThrough);
 
+    // whether a call of a Declare needs nothing decided or recorded, so that it may be made without the pipeline: the rule it gets, the strictest that matches
+    // its library and its function, neither refuses it nor records it. A library import's rule is decided by its member alone, never by its arguments.
+    internal bool LetsLibraryImportThrough(ExternalCallRequest request)
+    {
+        if (!request.IsLibraryImport || _passThrough)
+        {
+            return request.IsLibraryImport;
+        }
+
+        var rule = policy[ExecutionCategory.LibraryImports];
+        if (policy.HasRules(ExecutionCategory.LibraryImports))
+        {
+            var (target, also) = TargetsOf(request);
+            rule = policy.RuleFor(ExecutionCategory.LibraryImports, target, also, out _);
+        }
+
+        return rule.IsPassThrough;
+    }
+
     private ExecutionCategory CategoryOf(ExternalCallRequest request, ref ExternalCallPipeline.Runner runner, IRuntimeSymbolResolver? resolver)
     {
         if (request.IsLibraryImport)
@@ -133,11 +152,12 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
             return (ExecutionTarget.Of(request, out var obtained), obtained);
         }
 
-        // a member bound late (of an object CreateObject or GetObject gave, or one its class does not declare) names no library a rule could: its
-        // category decides it, and nothing is kept for it, since late binding makes such members without limit.
+        // a member bound late of an object whose class no library declares names no library a rule could: its category decides it, and nothing is kept for
+        // it, since late binding makes such members without limit. One of an object of a class a library declares is matched by the rules of that class,
+        // as the member of it called early-bound is, and nothing is kept for it either: its name is the program's input.
         if (Automation.LateBinding.IsLateBoundMember(request.Member))
         {
-            return default;
+            return Automation.LateBinding.KnowsItsClass(request.Member) ? (ExecutionTarget.Of(request, out var known), known) : default;
         }
 
         return _targets.GetOrAdd((object?)request.Creates ?? request.Member, static (_, call) => (ExecutionTarget.Of(call, out var also), also), request);

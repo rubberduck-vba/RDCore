@@ -174,6 +174,24 @@ public sealed class ParsingClientServiceTests
     }
 
     [TestMethod]
+    public async Task ParseDocumentAsync_OfAUserFormWithoutItsFrx_SetsTheFormItsTextDeclares_WithNoControls()
+    {
+        var (sut, _, documents) = Build();
+        var uri = new Uri("file:///c:/ws/Forms/Form1.frm");
+        StubDocument(documents, uri, new WorkspaceDocument(
+            "Forms/Form1.frm", Root,
+            "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Form1 \r\n   Caption         =   \"Form1\"\r\n   OleObjectBlob   =   \"Form1.frx\":0000\r\nEnd\r\n" +
+            "Attribute VB_Name = \"Form1\"\r\nOption Explicit\r\n"));
+
+        var designer = (await sut.ParseDocumentAsync(uri, CancellationToken.None)).Designer;
+
+        Assert.AreEqual(FormDesignerKind.MSForms, designer?.Kind);
+        Assert.IsTrue(designer!.IsMissingState);
+        Assert.AreEqual("Form1", designer.Caption);
+        Assert.AreEqual(0, designer.AllControls().Count());
+    }
+
+    [TestMethod]
     public async Task ParseWorkspaceAsync_DoesNotThrow_WhenAParseRequestFails()
     {
         var (sut, parser, documents) = Build();

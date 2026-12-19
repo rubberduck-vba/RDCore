@@ -249,5 +249,5 @@ internal sealed class BenchCommand(IConsoleMessageWriter writer, IFileSystem fil
 
     private static TimeSpan Total(IEnumerable<FormattingCase> cases, Func<FormattingCase, TimeSpan> time) => cases.Aggregate(TimeSpan.Zero, (sum, each) => sum + time(each));
 
-    private static string Milliseconds(TimeSpan time) => time.TotalMilliseconds.ToString("0.0", CultureInfo.InvariantCulture) + " ms";
+    private static string Milliseconds(TimeSpan time) => time.TotalMilliseconds.ToString("0.000", CultureInfo.InvariantCulture) + " ms";
 }

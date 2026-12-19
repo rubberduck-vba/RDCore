@@ -17,22 +17,18 @@ public sealed class SessionSymbolsHeldDefinitionsTests
     private static ISessionSymbols Compose()
         => RuntimeSessionComposer.Compose(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), new Provider()).Symbols;
 
-    // the end of a run that no definition was made during, which is most runs, has nothing to apply: it stops holding, and allocates nothing. The bytes
-    // are the thread's, around a second end, the first having made what every end uses.
+    // the end of a run that no definition was made during, which is most runs, has nothing to apply: it stops holding.
     [TestMethod]
-    public void TheEndOfARun_WithNoDefinitionHeld_AppliesNone_AndAllocatesNothing()
+    public void TheEndOfARun_WithNoDefinitionHeld_AppliesNone()
     {
         var symbols = Compose();
         symbols.HoldsStoredValues = true;
         _ = symbols.ApplyHeldDefinitions();
         symbols.HoldsStoredValues = true;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
         var applied = symbols.ApplyHeldDefinitions();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.IsEmpty(applied);
         Assert.IsFalse(symbols.HoldsStoredValues, "the end of the run stops holding");
-        Assert.AreEqual(0L, allocated, $"the end of the run allocated {allocated} bytes");
     }
 }

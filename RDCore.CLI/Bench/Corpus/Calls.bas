@@ -118,4 +118,41 @@ Public Sub BenchSiblingCalls()
         S = G.Scaled(2)
     Next
 End Sub
-' </BenchSiblingCalls>
+' </BenchSiblingCalls>
+
+' <BenchRaiseEvent>
+' an event with an argument, raised by one object and handled by another.
+Public Sub BenchRaiseEvent()
+    Dim Listener As TickListener
+    Set Listener = New TickListener
+    Listener.Listen 100000
+End Sub
+' </BenchRaiseEvent>
+
+' <BenchBangAccess>
+' an item of a collection by its key, with the ! operator.
+Public Sub BenchBangAccess()
+    Dim Prices As Collection
+    Set Prices = New Collection
+    Prices.Add 0.75, "Apple"
+    Prices.Add 0.5, "Pear"
+    Dim Total As Double
+    Dim I As Long
+    For I = 1 To 50000
+        Total = Total + Prices!Apple + Prices!Pear
+    Next
+End Sub
+' </BenchBangAccess>
+
+' <BenchFactoryWithFields>
+' a factory method that gives the new object a String and an object, which it keeps.
+Public Sub BenchFactoryWithFields()
+    Dim Owner As Counter
+    Set Owner = New Counter
+    Dim T As Ticket
+    Dim I As Long
+    For I = 1 To 50000
+        Set T = Ticket.Create("Open", Owner)
+    Next
+End Sub
+' </BenchFactoryWithFields>

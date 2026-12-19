@@ -20,7 +20,6 @@ internal sealed partial class ProcedureAnalysis
         FieldLetStep let => [let.Value],
         VariantFieldLetStep let => [let.Value],
         FieldTextLetStep let => [let.Value],
-        FieldSetStep set => [set.Source],
         ElementLetStep let => [let.Value, .. let.Element.Subscripts],
         VariantElementLetStep let => [let.Value, .. let.Element.Subscripts],
         TextElementLetStep let => [let.Value, .. let.Element.Subscripts],
@@ -29,7 +28,8 @@ internal sealed partial class ProcedureAnalysis
         MemberFieldLetStep let => [let.Value],
         MemberLetStep let => [let.Value],
         CallStep call => [call.ReceiverCall, .. call.Arguments],
-        SetStep set => [set.SourceCall, set.SourceNew],
+        NativeCallStep native => native.Arguments,
+        SetStep set => [set.Source],
         WithStep with => [with.Source, with.SourceCall, with.SourceNew],
         BranchStep branch => [branch.Condition],
         AssertStep assert => [assert.Condition],
@@ -78,12 +78,13 @@ internal sealed partial class ProcedureAnalysis
         ParamArrayArgumentNode collected => collected.Elements,
 
         ElementNode element => element.Subscripts,
+        NativeElementNode native => [native.Element],
         ArrayBoundNode bound => [bound.Dimension],
         VariantElementNode element => element.Subscripts,
         VariantElementValueNode value => [value.Element],
         TextElementNode element => element.Subscripts,
-        ObjectElementNode element => element.Subscripts,
         ObjectCallOperand operand => [operand.Call],
+        NewOperand operand => [operand.Made],
         ElementIsNode compared => [compared.Left, compared.Right],
         ElementTypeOfNode typeOf => [typeOf.Element],
 
@@ -127,9 +128,15 @@ internal sealed partial class ProcedureAnalysis
     // (a LibraryCallNode with a syntax), which a second evaluation would make again.
     internal static bool MakesACall(object node) => Within(node).Any(part => IsACallOfTheWorkspace(part) || part is LibraryCallNode { Syntax: >= 0 });
 
-    // whether evaluating a node gives a function of the standard library what a Variant holds: of an object, the function reads its default member, which is
-    // code of the workspace.
-    internal static bool GivesAVariant(object node) => Within(node).Any(part => part is VariantValueNode or VariantElementValueNode);
+    // whether a value is a variable or a constant, its type converted or not: what is read as it is assigned.
+    internal static bool IsAVariable(object node) => node switch
+    {
+        ConstantNode or SlotNode or VariantSlotNode or TextSlotNode or TextConstantNode => true,
+        KnownNode known => IsAVariable(known.Value),
+        ConvertNode convert => IsAVariable(convert.Operand),
+        VariantOfNode of => IsAVariable(of.Value),
+        _ => false,
+    };
 
     private static bool IsACallOfTheWorkspace(object node) => node is CallNode or ObjectCallNode or TextCallNode or CallValueNode;
 

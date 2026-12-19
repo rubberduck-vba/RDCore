@@ -2,6 +2,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -113,12 +114,21 @@ internal static class ScalarKinds
     /// <summary>The type of a kind.</summary>
     public static VBType TypeOf(ScalarKind kind) => _types[(int)kind];
 
+    /// <summary>
+    /// Whether a value of <paramref name="type"/>, a scalar type, is held as an integer (<see cref="IsIntegral(ScalarKind)"/>). The types most values are of
+    /// are told first, by their shared instances.
+    /// </summary>
+    public static bool IsIntegral(VBType type)
+        => ReferenceEquals(type, _long) || ReferenceEquals(type, _integer)
+            || !ReferenceEquals(type, _double) && type is not (VBSingleType or VBDoubleType or VBDateType);
+
     /// <summary>Whether a value of the kind is held as a <see cref="long"/>: an integer type, a <c>Boolean</c> or a <c>Currency</c>.</summary>
     public static bool IsIntegral(ScalarKind kind) => kind is not (ScalarKind.Single or ScalarKind.Double or ScalarKind.Date);
 
     /// <summary>
     /// How a record field or an array element of the kind is held as bytes (<see cref="RecordShape"/>): a <c>Date</c> as the <c>Double</c> that is its serial.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static RecordFieldEncoding EncodingOf(ScalarKind kind) => kind switch
     {
         ScalarKind.Byte => RecordFieldEncoding.Byte,

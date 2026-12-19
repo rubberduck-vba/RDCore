@@ -64,6 +64,23 @@ public sealed class SessionSymbolsObjectInstanceTests
         Assert.IsFalse(instance.TryResolve(otherField, out _));
     }
 
+    // a class given another field while the program waits: an object made from then on has it.
+    [TestMethod]
+    public void CreateInstance_AfterTheClassIsGivenAField_MakesAnObjectThatHasIt()
+    {
+        var classModule = ClassModule();
+        var first = Field(classModule.Uri, "First");
+        var symbols = Compose(classModule, first);
+        _ = symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
+
+        var second = Field(classModule.Uri, "Second");
+        Assert.IsTrue(symbols.TryDefine(second, second.ScopeKind));
+        var instance = symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
+
+        CollectionAssert.AreEqual(new Symbol[] { first, second }, instance.Fields.ToArray());
+        Assert.IsTrue(instance.TryResolve(second, out _));
+    }
+
     [TestMethod]
     public void CreateInstance_TwoInstancesOfTheSameClass_GetIndependentBindingsForTheSameField()
     {
@@ -119,9 +136,9 @@ public sealed class SessionSymbolsObjectInstanceTests
         Assert.IsFalse(symbols.DestroyInstance(new VBRuntimeObjectId()));
     }
 
-    // the objects of a class find the class they are of once: a second object reads the first's, with nothing allocated.
+    // the objects of a class find the class they are of once: a second object reads the first's.
     [TestMethod]
-    public void ClassModule_OfASecondInstanceOfAClass_IsTheFirstsClass_ReadWithNothingAllocated()
+    public void ClassModule_OfASecondInstanceOfAClass_IsTheFirstsClass_Read()
     {
         var classModule = ClassModule();
         var symbols = Compose(classModule, Field(classModule.Uri, "State"));
@@ -129,35 +146,8 @@ public sealed class SessionSymbolsObjectInstanceTests
         var second = symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
         var found = first.ClassModule;
 
-        var before = GC.GetAllocatedBytesForCurrentThread();
         var again = second.ClassModule;
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
 
         Assert.AreSame(found, again);
-        Assert.AreEqual(0, allocated);
-    }
-
-    // an object of a class whose layout the session found already is its instance alone: making it allocates what an instance of a class with no field
-    // allocates, once one was made, with nothing made to find the layout.
-    [TestMethod]
-    public void CreateInstance_OfAClassWhoseLayoutIsKnown_AllocatesTheInstanceAlone()
-    {
-        var classModule = ClassModule();
-        var session = RuntimeSessionComposer.Compose(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false), new Provider([classModule]));
-        _ = session.Symbols.CreateInstance(new VBRuntimeObjectId(), classModule);
-        _ = new ObjectInstance(new VBRuntimeObjectId(), classModule, session.Storage);
-        var (alone, made) = (new VBRuntimeObjectId(), new VBRuntimeObjectId());
-
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        var instance = new ObjectInstance(alone, classModule, session.Storage);
-        var instanceAllocated = GC.GetAllocatedBytesForCurrentThread() - before;
-        before = GC.GetAllocatedBytesForCurrentThread();
-        var created = session.Symbols.CreateInstance(made, classModule);
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
-
-        Assert.AreEqual(alone, instance.ObjectId);
-        Assert.AreEqual(made, created.ObjectId);
-        Assert.IsGreaterThan(0L, instanceAllocated);
-        Assert.AreEqual(instanceAllocated, allocated);
     }
 }

@@ -146,7 +146,7 @@ internal static class ExpressionFactDescriber
     private static Symbol? BoundClassOf(VBType? type) => type is VBClassType classType ? classType.Symbol : null;
 
     // Get, Let and Set are the one property; Function and Sub are what they are written as.
-    private static ExpressionClassification ClassificationOf(Symbol symbol) => symbol switch
+    internal static ExpressionClassification ClassificationOf(Symbol symbol) => symbol switch
     {
         VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol => ExpressionClassification.Property,
         VBFunctionMemberSymbol or VBExternalFunctionMemberSymbol => ExpressionClassification.Function,

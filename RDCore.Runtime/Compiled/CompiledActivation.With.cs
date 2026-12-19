@@ -65,9 +65,41 @@ public sealed partial class CompiledActivation
     /// </returns>
     public bool TryWithRecord(int opener, object? record, object? block)
     {
-        if (FailsAccessAtRandom() || _executor.Observation is not null || _halt.Gate is not null || record is not VBUserDefinedTypeValue target)
+        if (!DefersRecordBlock(record))
         {
             return false;
+        }
+
+        OpenRecordBlock(opener, record, block);
+        return true;
+    }
+
+    /// <summary>
+    /// Whether the <c>With</c> statement of a block of <paramref name="record"/>, a record a variable of the activation holds or a field of it that is a
+    /// record, leaves the block unopened until the interpreter is given the activation inside it (<see cref="OpenRecordBlock"/>): compiled code reads and
+    /// writes the fields of the subject, and a record block holds nothing to let go of, so the block's state is needed only by a statement of the block the
+    /// interpreter runs, or by a debugger that shows the frame.
+    /// </summary>
+    /// <param name="record">The record the block is of.</param>
+    /// <returns>
+    /// <see langword="false"/> when <see cref="TryWithRecord"/> opens it now: under a debugger or an analysis, or when the variable holds no record.
+    /// </returns>
+    public bool DefersRecordBlock(object? record)
+        => !FailsAccessAtRandom() && _executor.Observation is null && _halt.Gate is null && record is VBUserDefinedTypeValue;
+
+    /// <summary>
+    /// Opens the block of <paramref name="record"/> at <paramref name="opener"/>, whose <c>With</c> statement compiled code ran without opening it
+    /// (<see cref="DefersRecordBlock"/>), as <see cref="TryWithRecord"/> opens one: before the interpreter is given the activation, which may run a statement
+    /// of the block, or show the frame.
+    /// </summary>
+    /// <param name="opener">The offset of the <c>With</c> statement.</param>
+    /// <param name="record">The record the block is of; nothing is opened when it is none.</param>
+    /// <param name="block">The record the variable holds, which <paramref name="record"/> is, or is a field of.</param>
+    public void OpenRecordBlock(int opener, object? record, object? block)
+    {
+        if (record is not VBUserDefinedTypeValue target)
+        {
+            return;
         }
 
         if (_frame is null && OpenBlockAt(opener) < 0)
@@ -75,16 +107,40 @@ public sealed partial class CompiledActivation
             MakeRoomForBlock();
             _blockRecords[_blocksOpen] = (target, block);
             _blockOpeners[_blocksOpen++] = opener;
-            return true;
+            return;
         }
 
         ProcedureExecutor.OpenBlock(_session, Frame, opener, target, block);
+    }
+
+    /// <summary>
+    /// The <c>With</c> statement of the block opened at <paramref name="opener"/> of an element of an array of records an array variable holds
+    /// (MS-VBAL §5.4.2.21), as the interpreter runs it (<c>ProcedureExecutor.ExecuteWith</c>): the block's state is the element itself, in the block of the
+    /// array, whose fields a statement of the block the interpreter runs writes in place; and the block locks the array until its <c>End With</c>, or until
+    /// the activation returns (<c>CallStackFrame.LocksArray</c>), which only a frame does: an activation without one is given it now.
+    /// </summary>
+    /// <param name="opener">The offset of the <c>With</c> statement.</param>
+    /// <param name="element">The cell of the element, found at the subscripts the statement evaluated (<see cref="ArrayOperations.ElementCell"/>).</param>
+    /// <param name="holder">What holds the array: the cell of the array variable.</param>
+    /// <returns>
+    /// <see langword="false"/> when the interpreter runs the statement: under a debugger or an analysis, or when the element or the array is not known.
+    /// </returns>
+    public bool TryWithElement(int opener, object? element, object? holder)
+    {
+        if (FailsAccessAtRandom() || _executor.Observation is not null || _halt.Gate is not null
+            || RecordOperations.RecordIn(element) is not VBUserDefinedTypeValue record || ArrayOperations.KnownArray(holder) is not { } array)
+        {
+            return false;
+        }
+
+        ProcedureExecutor.OpenBlock(_session, Frame, opener, record, array, [array]);
         return true;
     }
 
     /// <summary>
-    /// The record of a record block whose <c>With</c> the interpreter ran (MS-VBAL §5.4.2.21; an element of an array of records, or a field path through
-    /// one): the block's state, which is the element itself, whose fields compiled code reads and writes in the block.
+    /// The record of a record block opened in the frame (MS-VBAL §5.4.2.21; an element of an array of records, or a field path through one), by the
+    /// interpreter's <c>With</c> or by <see cref="TryWithElement"/>: the block's state, which is the element itself, whose fields compiled code reads and
+    /// writes in the block.
     /// </summary>
     /// <param name="holder">The block's holder, numbered <c>~opener</c> from the offset of its <c>With</c> statement.</param>
     /// <returns>
@@ -225,14 +281,6 @@ public sealed partial class CompiledActivation
             _blockCells[at] = null;
         }
 
-        _blocksOpen = 0;
-    }
-
-    // the open blocks of an activation taken off the stack as a CLR exception went by it (AbandonDirectCall): its cells are not the next call's.
-    private void AbandonBlocks()
-    {
-        Array.Clear(_blockCells);
-        Array.Clear(_blockRecords);
         _blocksOpen = 0;
     }
 

@@ -1,6 +1,7 @@
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.Expressions;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Bindings;
@@ -26,15 +27,6 @@ namespace RDCore.Runtime.Compiled;
 /// </remarks>
 public static class ArrayOperations
 {
-    /// <summary>
-    /// The array held in <paramref name="holder"/> when it is known: what an element is then found in, given as its own holder (<see cref="ScalarElement"/>
-    /// and the others find an element in an array they are given). An element Let reads it before its subscripts when they may give the holder another
-    /// array, as the interpreter does.
-    /// </summary>
-    /// <param name="holder">What holds the array.</param>
-    /// <returns>The array; <see langword="null"/> when the holder holds none that is known.</returns>
-    public static object? ArrayIn(object? holder) => KnownArray(holder);
-
     /// <summary>
     /// The array held in <paramref name="holder"/>, when its elements are of <paramref name="kind"/> and held as bytes
     /// (<see cref="VBArrayValue.ElementEncoding"/>), and in <paramref name="index"/> the flat index of the element at <paramref name="first"/>,
@@ -93,12 +85,11 @@ public static class ArrayOperations
     internal static ScalarKind? BytesKindOf(VBArrayValue array) => ScalarKinds.Of(array.ItemType) is { } kind && HoldsBytesOf(array, kind) ? kind : null;
 
     /// <summary>
-    /// An element of the array a <c>Variant</c> holds, whose elements are of a type known only when it is found: the array, with the element's flat index in
-    /// <paramref name="index"/>, when it holds its elements as bytes of a scalar kind; otherwise the element's cell, as <see cref="VariantElementToRead"/>
-    /// finds it, with <paramref name="index"/> -1. What <see cref="ReadHeld"/> reads and <see cref="WriteHeld"/> writes.
+    /// An element read or written as a <c>Variant</c>: of an array of <c>Variant</c>s, or of the array a <c>Variant</c> holds, whose elements are of a type
+    /// known only when it is found. It is the array, with the element's flat index in <paramref name="index"/>: what <see cref="ReadHeld"/> reads and
+    /// <see cref="WriteHeld"/> writes.
     /// </summary>
-    /// <inheritdoc cref="KeptScalarElement" path="/param[@name='holder' or @name='rank' or @name='first' or @name='second' or @name='third']"/>
-    /// <param name="index">The element's flat index, when the array holds it as bytes; -1 otherwise.</param>
+    /// <inheritdoc cref="KeptScalarElement" path="/param[@name='holder' or @name='rank' or @name='first' or @name='second' or @name='third' or @name='index']"/>
     public static object? HeldElement(object? holder, int rank, long first, long second, long third, out int index)
     {
         index = -1;
@@ -108,68 +99,126 @@ public static class ArrayOperations
         }
 
         Span<int> subscripts = [(int)first, (int)second, (int)third];
-        var at = array.IndexOf(subscripts[..rank]);
-        if (at < 0 || BytesKindOf(array) is null)
-        {
-            return at < 0 ? null : ReadableCellOf(array.CellAt(at));
-        }
-
-        index = at;
-        return array;
+        index = array.IndexOf(subscripts[..rank]);
+        return index < 0 ? null : array;
     }
 
     /// <summary>
-    /// An element of the array a <c>Variant</c> holds, in the array compiled code keeps, as <see cref="HeldElement"/> finds it
+    /// An element read or written as a <c>Variant</c>, in the array compiled code keeps, as <see cref="HeldElement"/> finds it
     /// (<see cref="KeptScalarElement"/>).
     /// </summary>
     /// <inheritdoc cref="HeldElement"/>
     /// <param name="kept">The array compiled code keeps, with its shape; none until an element is found in it.</param>
     public static object? KeptHeldElement(ref KeptArray kept, object? holder, int rank, long first, long second, long third, out int index)
-        => kept.HeldAt(holder, rank, first, second, third, out index) is var found && index < 0 ? ReadableCellOf(found as IBindingHandle) : found;
+        => kept.ElementAt(holder, rank, first, second, third, out index);
 
     /// <summary>
-    /// The value of the element <see cref="HeldElement"/> found, as a <c>Variant</c> holds it: of one held as bytes, the payload of the array's kind, of the
-    /// subtype a Variant holds it as (<see cref="ScalarPayload.HeldByAVariant"/>); of one held in a cell, what <see cref="VariantOperations.ReadElement"/>
-    /// reads.
+    /// The value of the element <see cref="HeldElement"/> found, as a <c>Variant</c> holds it: the one the array holds in place
+    /// (<see cref="VBArrayValue.TryReadVariantAt"/>); of an element held as bytes, the payload of the array's kind, of the subtype a Variant holds it as
+    /// (<see cref="ScalarPayload.HeldByAVariant"/>); of one held in a cell, the payload its <c>Variant</c> holds, or the value of the variable of a scalar
+    /// type an element of a <c>ParamArray</c> refers to (MS-VBAL §5.3.1.5).
     /// </summary>
-    /// <param name="found">What <see cref="HeldElement"/> found.</param>
-    /// <param name="index">The flat index it found; -1 for a cell.</param>
+    /// <param name="found">The array <see cref="HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
     /// <param name="value">The payload read.</param>
     /// <returns>Whether the element holds a payload compiled code reads.</returns>
-    public static bool ReadHeld(object? found, int index, out VariantPayload value)
+    public static bool ReadHeld(object found, int index, out VariantPayload value)
     {
-        if (index < 0)
+        // what HeldElement gives is the array, by construction (and in WriteHeld): the cast is not checked.
+        var array = Unsafe.As<VBArrayValue>(found);
+        if (array.TryReadVariantAt(index, out var type, out var bits))
         {
-            return VariantOperations.ReadElement(found, out value);
+            value = new VariantPayload(ScalarPayload.OfBits(type, bits));
+            return true;
         }
 
-        // what HeldElement gives with an index is the array, by construction (and in WriteHeld): the cast is not checked.
-        var array = Unsafe.As<VBArrayValue>(found!);
-        var read = array.TryReadElementAt(index, array.ElementEncoding, out var integral, out var floating);
-        value = new VariantPayload(new ScalarPayload(ScalarKinds.TypeOf(BytesKindOf(array)!.Value), integral, floating).HeldByAVariant());
-        return read;
+        return ReadHeldElsewhere(array, index, out value);
+    }
+
+    // apart from the read in place, which most are: so is the write.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool ReadHeldElsewhere(VBArrayValue array, int index, out VariantPayload value)
+    {
+        if (BytesKindOf(array) is { } kind)
+        {
+            var read = array.TryReadElementAt(index, array.ElementEncoding, out var integral, out var floating);
+            value = new VariantPayload(new ScalarPayload(ScalarKinds.TypeOf(kind), integral, floating).HeldByAVariant());
+            return read;
+        }
+
+        var element = array.CellAt(index);
+        if (element is VariantReferenceBindingHandle { Variable: ScalarCell variable })
+        {
+            var known = variable.TryRead(out var payload);
+            value = new VariantPayload(payload.HeldByAVariant());
+            return known;
+        }
+
+        return VariantOperations.Read(VariantCellOf(element), out value);
     }
 
     /// <summary>
-    /// Let-assigns <paramref name="value"/> to the element <see cref="HeldElement"/> found (MS-VBAL §5.4.3.8): to one held as bytes, the value let-coerced
-    /// to the array's kind, when the conversion is exact (<see cref="VariantOperations.Convert"/>); to a <c>Variant</c>'s cell, the value as it is
-    /// (<see cref="VariantOperations.Write"/>).
+    /// Let-assigns <paramref name="value"/> to the element <see cref="HeldElement"/> found (MS-VBAL §5.4.3.8): to one of an array of <c>Variant</c>s, the
+    /// value as it is, in place (<see cref="VBArrayValue.TryWriteVariantAt"/>) or in the cell the element has (<see cref="VariantOperations.Write"/>); to
+    /// one held as bytes, the value let-coerced to the array's kind, when the conversion is exact (<see cref="VariantOperations.Convert"/>).
     /// </summary>
-    /// <param name="found">What <see cref="HeldElement"/> found.</param>
-    /// <param name="index">The flat index it found; -1 for a cell.</param>
+    /// <param name="found">The array <see cref="HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
     /// <param name="value">The payload assigned.</param>
     /// <returns>Whether the payload was assigned: when not, the interpreter runs the assignment.</returns>
-    public static bool WriteHeld(object? found, int index, VariantPayload value)
+    public static bool WriteHeld(object found, int index, in VariantPayload value)
     {
-        if (index < 0)
+        var array = Unsafe.As<VBArrayValue>(found);
+        return array.TryWriteVariantAt(index, value.Payload.Type, value.Payload.Bits) || WriteHeldElsewhere(array, index, value);
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static bool WriteHeldElsewhere(VBArrayValue array, int index, VariantPayload value)
+    {
+        if (array.ElementEncoding == RecordFieldEncoding.None)
         {
-            return found is VariantCell && VariantOperations.Write(found, value);
+            return VariantOperations.Write(VariantCellOf(array.CellAt(index)), value);
         }
 
-        var array = Unsafe.As<VBArrayValue>(found!);
-        return VariantOperations.Convert(value, BytesKindOf(array)!.Value, out var integral, out var floating)
+        return BytesKindOf(array) is { } kind && VariantOperations.Convert(value, kind, out var integral, out var floating)
             && array.TryWriteElementAt(index, array.ElementEncoding, integral, floating);
     }
+
+    /// <summary>
+    /// The subtype of the element <see cref="HeldElement"/> found, when the array holds it in place (<see cref="VBArrayValue.TryReadVariantAt"/>): what
+    /// <c>VarType</c> says of it (MS-VBAL §6.1.2.7.1.13), from which <c>IsEmpty</c>, <c>IsNull</c> and <c>TypeName</c> answer too. No cell is made of the
+    /// element, which a cell would then hold for as long as the array lives.
+    /// </summary>
+    /// <param name="found">The array <see cref="HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
+    /// <param name="varType">The subtype, as <c>VarType</c> returns it.</param>
+    /// <returns><see langword="false"/> when the element is not held in place: it is read in its cell (<see cref="HeldVariantCell"/>).</returns>
+    public static bool HeldSubtype(object found, int index, out long varType)
+    {
+        if (Unsafe.As<VBArrayValue>(found).TryReadVariantAt(index, out var type, out _))
+        {
+            varType = (long)type.VarType();
+            return true;
+        }
+
+        varType = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// The cell of the element <see cref="HeldElement"/> found, as <see cref="VariantElement"/> finds it: of an element <see cref="HeldSubtype"/> does not
+    /// read in place.
+    /// </summary>
+    /// <param name="found">The array <see cref="HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
+    public static object? HeldVariantCell(object found, int index) => VariantCellOf(Unsafe.As<VBArrayValue>(found).CellAt(index));
+
+    /// <summary>
+    /// <c>TypeName</c> of a Variant of the subtype <see cref="HeldSubtype"/> read (MS-VBAL §6.1.2.7.1.12), as <see cref="VariantOperations.TypeName"/>
+    /// names it.
+    /// </summary>
+    /// <param name="varType">The subtype.</param>
+    public static string HeldTypeName(long varType) => StdInformation.NameOf((VBVarType)varType);
 
     /// <summary>
     /// The cell of an element of an array of <c>Variant</c>s (<see cref="ScalarElement"/>), when it is a Variant's cell, or refers to a <c>Variant</c>
@@ -177,14 +226,6 @@ public static class ArrayOperations
     /// </summary>
     public static object? VariantElement(object? holder, int rank, long first, long second, long third)
         => VariantCellOf(ElementOf(holder, rank, first, second, third));
-
-    /// <summary>
-    /// The cell of an element of an array of <c>Variant</c>s read as a value, as <see cref="VariantElement"/> finds it, or the cell of the variable of a
-    /// scalar type an element of a <c>ParamArray</c> refers to (MS-VBAL §5.3.1.5): what <see cref="VariantOperations.ReadElement"/> reads, and nothing
-    /// writes.
-    /// </summary>
-    public static object? VariantElementToRead(object? holder, int rank, long first, long second, long third)
-        => ReadableCellOf(ElementOf(holder, rank, first, second, third));
 
     /// <summary>
     /// The cell of an element of an array of <c>String</c>s of variable length or of objects (<see cref="ScalarElement"/>). <see cref="StringOperations"/>
@@ -217,14 +258,6 @@ public static class ArrayOperations
         => VariantCellOf(kept.CellAt(holder, rank, first, second, third));
 
     /// <summary>
-    /// The cell of an element of an array of <c>Variant</c>s compiled code keeps, read as a value, as <see cref="VariantElementToRead"/> finds it
-    /// (<see cref="KeptScalarElement"/>).
-    /// </summary>
-    /// <inheritdoc cref="KeptScalarElement" path="/param"/>
-    public static object? KeptVariantElementToRead(ref KeptArray kept, object? holder, int rank, long first, long second, long third)
-        => ReadableCellOf(kept.CellAt(holder, rank, first, second, third));
-
-    /// <summary>
     /// The cell of an element of an array of <c>String</c>s or of objects compiled code keeps, as <see cref="ElementCell"/> finds it
     /// (<see cref="KeptScalarElement"/>).
     /// </summary>
@@ -252,11 +285,6 @@ public static class ArrayOperations
         VariantReferenceBindingHandle { DeclaredType: VBVariantType, Variable: VariantCell variable } => variable,
         _ => null,
     };
-
-    // an element of an array of Variants read as a value: in its Variant's cell, or in the cell of the variable of a scalar type a param array element refers
-    // to, whose value the element is, held by a Variant. A Let of the element is the interpreter's, which coerces what is assigned to the variable's type.
-    private static object? ReadableCellOf(IBindingHandle? element)
-        => element is VariantReferenceBindingHandle { Variable: ScalarCell variable } ? variable : VariantCellOf(element);
 
     /// <summary>
     /// <c>LBound</c> (<paramref name="upper"/> <see langword="false"/>) or <c>UBound</c> of the dimension <paramref name="dimension"/>, counted from 1, of the

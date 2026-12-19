@@ -144,14 +144,17 @@ internal sealed partial class ProcedureAnalysis
         return KindOf(type, result);
     }
 
-    // the payload kind a type of a typed form's parameter or result is: a short is an Integer, an int a Long, a long a LongLong, a double a Double (a Date
-    // where the parameter or the return value is marked StdLibDateAttribute), a bool a Boolean.
+    // the payload kind a type of a typed form's parameter or result is: a byte is a Byte, a short an Integer, an int a Long, a long a LongLong (a Currency
+    // where the parameter or the return value is marked StdLibCurrencyAttribute), a float a Single, a double a Double (a Date where it is marked
+    // StdLibDateAttribute), a bool a Boolean.
     private static ScalarKind? KindOf(Type? type, ParameterInfo parameter)
         => type == typeof(short) ? ScalarKind.Integer
             : type == typeof(int) ? ScalarKind.Long
-            : type == typeof(long) ? ScalarKind.LongLong
+            : type == typeof(long) ? parameter.IsDefined(typeof(StdLibCurrencyAttribute)) ? ScalarKind.Currency : ScalarKind.LongLong
             : type == typeof(double) ? parameter.IsDefined(typeof(StdLibDateAttribute)) ? ScalarKind.Date : ScalarKind.Double
             : type == typeof(bool) ? ScalarKind.Boolean
+            : type == typeof(byte) ? ScalarKind.Byte
+            : type == typeof(float) ? ScalarKind.Single
             : null;
 
     // whether an argument of kind given is let-coerced to a parameter of kind taken with no loss: a whole number to a wider one, or to a Double.

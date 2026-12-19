@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Runtime;
@@ -14,15 +15,27 @@ namespace RDCore.Runtime.Compiled;
 public static class StringOperations
 {
     /// <summary>
-    /// The text held in <paramref name="cell"/>: <see langword="null"/> for <c>vbNullString</c>, which reads as the zero-length string.
+    /// The text held in <paramref name="cell"/>, a cell held as an <see cref="object"/> (the cell of an array's element): <see langword="null"/> for
+    /// <c>vbNullString</c>, which reads as the zero-length string.
     /// </summary>
-    /// <param name="cell">The cell of the String variable.</param>
+    /// <param name="cell">The cell of the String variable; anything but a <see cref="ValueBindingHandle"/> holds no text compiled code reads.</param>
     /// <param name="text">The text read.</param>
     /// <returns>Whether the cell holds a text compiled code reads.</returns>
     public static bool TryRead(object? cell, out string? text)
+        => TryRead(cell as ValueBindingHandle, out text);
+
+    /// <summary>
+    /// The text held in <paramref name="cell"/>, the cell compiled code holds a String variable's cell in (<see cref="ProcedureEmitter"/> casts it once,
+    /// where it finds it): <see langword="null"/> for <c>vbNullString</c>, which reads as the zero-length string.
+    /// </summary>
+    /// <param name="cell">The cell of the String variable; <see langword="null"/> when the frame holds it in no cell compiled code reads.</param>
+    /// <param name="text">The text read.</param>
+    /// <returns>Whether the cell holds a text compiled code reads.</returns>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool TryRead(ValueBindingHandle? cell, out string? text)
     {
         text = null;
-        return cell is ValueBindingHandle { IsKnown: true } handle && handle.TryGetText(out text);
+        return cell is { IsKnown: true } && cell.TryGetText(out text);
     }
 
     /// <summary>

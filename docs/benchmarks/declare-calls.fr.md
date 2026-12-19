@@ -34,12 +34,9 @@ Le module déclare les fonctions qu'il appelle, et le compteur où il lit ses te
 
 ## Cas
 
-Avec une bibliothèque à laquelle la politique d'exécution ne fait pas confiance, RD-VBA fait chaque appel natif dans un processus distinct,
-l'[hôte externe](../specs/rd-vbal.2.3.4.external-host.md), et lui passe l'appel et son résultat par un canal nommé. MS-VBA appelle la DLL dans son
-propre processus. Chaque appel à l'hôte externe fait un aller-retour entre les deux processus. Dans les cas avec des arguments scalaires et dans
-ByteArray16, cet aller-retour fait l'essentiel de l'appel, et le ratio mesure le passage entre les processus plus que la fonction native. Dans
-ByteArray4096, les octets des tableaux vont aussi vers l'hôte externe et en reviennent. Les badges donnent les chiffres de l'hôte externe; ceux d'une
-bibliothèque de confiance sont sous [De confiance, dans le processus](#de-confiance-dans-le-processus).
+L'exécution de référence fait confiance à `kernel32` : RD-VBA l'appelle donc dans son propre processus, comme MS-VBA
+([De confiance, dans le processus](#de-confiance-dans-le-processus)). Les badges donnent ces chiffres. Avec une bibliothèque à laquelle la politique
+d'exécution ne fait pas confiance, RD-VBA l'appelle plutôt dans un processus distinct : ses chiffres sont sous [Dans l'hôte externe](#dans-lhôte-externe).
 
 | Cas | Appel | Appels par exécution | RD-VBA ÷ MS-VBA |
 |---|---|---|---|
@@ -79,26 +76,45 @@ chaque tableau en entier, quel que soit l'argument de longueur : chaque cas a do
 
 Une bibliothèque à laquelle la politique d'exécution fait confiance est appelée dans le propre processus de RD-VBA, sans l'hôte externe, quand le code
 du programme et ses `Declare` le permettent ([**RD-VBAL §2.3.4** Trusted libraries](../specs/rd-vbal.2.3.4.external-host.md#trusted-libraries)). Le
-module de ces cas le permet. Pour les exécuter ainsi, faites confiance à `kernel32` dans le fichier `platform-settings.json` de la plateforme :
+module de ces cas le permet. L'exécution de référence fait confiance à `kernel32` dans le fichier `platform-settings.json` de la plateforme, et il en va
+de même de qui exécute les cas pour comparer :
 
 ```json
 { "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "TrustedLibraries": [ "kernel32" ] } } } } }
 ```
 
-Ces chiffres n'ont pas de badge. Ils ont été mesurés le 2026-12-12 au commit `eb0d111b62`, sur Windows 64 bits, par rapport aux chiffres de MS-VBA
-de l'exécution de référence du 2026-12-10 (Excel 64 bits). Chacun est l'exécution la plus rapide de dix tours qui ont exécuté tour à tour l'hôte
-externe et la bibliothèque de confiance; la bibliothèque de confiance a été plus rapide à chaque tour, dans chaque cas.
+Les badges donnent ces chiffres, mesurés le 2026-12-18 au commit `23988b4ed`, sur Windows 64 bits, lors de l'exécution de référence des cas Declare
+(Excel 64 bits).
 
-| Cas | MS-VBA, µs par appel | Hôte externe ÷ MS-VBA | De confiance, µs par appel | De confiance ÷ MS-VBA |
-|---|---|---|---|---|
-| `Declare.NoArguments` | 1,148 | 63x | 4.70 | 4.1x |
-| `Declare.ByRefScalar` | 1,088 | 90x | 7.01 | 6.4x |
-| `Declare.StringArgument` | 1,317 | 46x | 8.32 | 6.3x |
-| `Declare.ByteArray16` | 1,101 | 66x | 16.3 | 14.8x |
-| `Declare.ByteArray4096` | 1,130 | 74x | 18.5 | 16.4x |
+| Cas | MS-VBA, µs par appel | De confiance, µs par appel | De confiance ÷ MS-VBA |
+|---|---|---|---|
+| `Declare.NoArguments` | 1,16 | 4,66 | 4,0x |
+| `Declare.ByRefScalar` | 1,19 | 6,99 | 5,9x |
+| `Declare.StringArgument` | 1,40 | 8,99 | 6,4x |
+| `Declare.ByteArray16` | 1,23 | 18,3 | 14,8x |
+| `Declare.ByteArray4096` | 1,28 | 16,8 | 13,1x |
 
-Dans le processus, l'aller-retour disparaît, et il reste le travail autour de l'appel natif. Les deux cas de tableaux gardent environ 9 à 12 µs par
-appel de plus que les cas scalaires, quelle que soit la taille du tableau : ce que coûte le passage d'un tableau.
+Dans le processus, l'aller-retour disparaît, et il reste le travail autour de l'appel natif. Les deux cas de tableaux prennent de 17 à 18 µs par appel,
+soit de 8 à 14 µs de plus que les cas scalaires (de 4,7 à 9,0 µs), quelle que soit la taille du tableau : ce que coûte le passage d'un tableau.
+
+## Dans l'hôte externe
+
+Avec une bibliothèque à laquelle la politique d'exécution ne fait pas confiance, RD-VBA fait chaque appel natif dans un processus distinct,
+l'[hôte externe](../specs/rd-vbal.2.3.4.external-host.md), et lui passe l'appel et son résultat par un canal nommé. MS-VBA appelle la DLL dans son
+propre processus. Chaque appel à l'hôte externe fait un aller-retour entre les deux processus, qui coûte à lui seul environ 52 µs sur les 12 cœurs de la
+machine de référence. Dans les cas avec des arguments scalaires et dans ByteArray16, cet aller-retour fait l'essentiel de l'appel, et le ratio mesure
+le passage entre les processus plus que la fonction native. Dans ByteArray4096, les octets des tableaux vont aussi vers l'hôte externe et en reviennent.
+
+Ces chiffres n'ont pas de badge. Ils ont été mesurés le 2026-12-18 au commit `23988b4ed`, sur Windows 64 bits, lors d'une exécution des cas Declare qui
+leur est propre : la colonne MS-VBA est celle de cette exécution.
+
+| Cas | MS-VBA, µs par appel | Hôte externe, µs par appel | Hôte externe ÷ MS-VBA |
+|---|---|---|---|
+| `Declare.NoArguments` | 1,25 | 66,3 | 53x |
+| `Declare.ByRefScalar` | 1,23 | 107 | 88x |
+| `Declare.StringArgument` | 1,41 | 60,2 | 43x |
+| `Declare.ByteArray16` | 1,18 | 78,9 | 67x |
+| `Declare.ByteArray4096` | 1,22 | 84,2 | 69x |
 
 ## Voir aussi
 

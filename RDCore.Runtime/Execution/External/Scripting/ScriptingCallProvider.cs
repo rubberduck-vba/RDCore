@@ -530,7 +530,7 @@ internal sealed class ScriptingObjects
     private ScriptingObjects(IRuntimeSession session)
     {
         this.session = session;
-        session.Objects.OnDestroying(Destroying);
+        SessionObjects.OnDestroyingLibraryObject(session.Objects, Destroying);
     }
 
     /// <summary>

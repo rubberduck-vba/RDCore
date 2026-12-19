@@ -132,6 +132,48 @@ public sealed class ExtendedTests
         }
     }
 
+    [TestMethod]
+    public void ASumOrADifferenceTakenAsStored_IsWhatTheExtendedFormatStores()
+    {
+        // taken as stored: a Double the 80-bit value is (an exact result), or one it is not (an inexact result stored as its nearest Double); refused: a
+        // finite result left to the extended format (near a midpoint, at a power of two). The rows near midpoints are sums and differences of every kind.
+        var (exact, inexact, refused) = (0, 0, 0);
+        foreach (var (left, right) in Edges.SelectMany(left => Edges.Select(right => (left, right))).Concat(NearMidpoints().Take(4000)))
+        {
+            foreach (var token in new[] { Tokens.AdditionOp, Tokens.SubtractionOp })
+            {
+                var taken = token == Tokens.AdditionOp
+                    ? Extended.TryAddStored(left, right, out var stored)
+                    : Extended.TrySubtractStored(left, right, out stored);
+                if (!taken)
+                {
+                    refused += double.IsFinite(token == Tokens.AdditionOp ? left + right : left - right) ? 1 : 0;
+                    continue;
+                }
+
+                var what = $"{left:R} {token} {right:R}";
+                var expected = Operated(token, Widened(left), Widened(right));
+                AssertStoredAlike(expected, ScalarKind.Double, PayloadStatus.Ok, stored, $"{what} as Double");
+                if (VBDateType.IsValidSerial(stored))
+                {
+                    // compiled code stores it in a Date only when it is a date's serial (PayloadOperations.Floating).
+                    AssertStoredAlike(expected, ScalarKind.Date, PayloadStatus.Ok, stored, $"{what} as Date");
+                }
+
+                if (Widened(stored).Value.Equals(expected.Value))
+                {
+                    exact++;
+                }
+                else
+                {
+                    inexact++;
+                }
+            }
+        }
+
+        Assert.IsTrue(exact > 100 && inexact > 100 && refused > 100, $"exact {exact}, inexact {inexact}, refused {refused}");
+    }
+
     // sums whose exact value lies near a midpoint between two Doubles, at magnitudes of every kind (a Date's serial among them), from a unit's 2^-2 to 2^-53
     // away; and products of two Doubles 1 + i * 2^-52 and 1 + j * 2^-52 whose i * j is near 2^51 (the product's half unit), scaled by powers of two.
     private static IEnumerable<(double Left, double Right)> NearMidpoints()

@@ -133,6 +133,8 @@ public sealed class RuntimeCallStackTests
 
         public void HeldIn(CallStackFrame made) => Held = made;
 
+        public void LetGo() { }
+
         public object Code { get; } = new();
 
         public VBTypeMemberSymbol? Procedure => frame.Procedure;
@@ -238,23 +240,27 @@ public sealed class RuntimeCallStackTests
         Assert.AreEqual(2, sut.Depth);
     }
 
-    // a CLR exception going by the activations compiled code put on the stack without a frame takes each off as it goes by it, innermost first: one that is
-    // not on top is not taken off.
+    // a CLR exception leaves the stack as the call it goes by found it: the activations above are off it, with a frame or without one, none is given a frame
+    // for it, and none is begun again for another call.
     [TestMethod]
-    public void AnActivationWithoutAFrame_IsTakenOffByAnException_OnlyWhenOnTop()
+    public void TheActivationsAboveACall_AreAbandoned_AndTheOnesBelowAreKept()
     {
         var sut = new RuntimeCallStack();
         var storage = new SessionStorage(new SessionMemory(new FreeListManager(), PointerSize.x86));
-        var (bottom, top) = (new Light(Frame(storage)), new Light(Frame(storage)));
+        var (below, above) = (Frame(storage), Frame(storage));
+        var (bottom, top) = (new Light(Frame(storage)) { Fails = true }, new Light(Frame(storage)) { Fails = true });
+        sut.TryPush(below);
+        sut.TryPush(above);
         sut.TryPushLight(bottom);
         sut.TryPushLight(top);
 
-        Assert.IsFalse(sut.TryPopLight(bottom));
-        Assert.IsTrue(sut.TryPopLight(top));
-        Assert.IsTrue(sut.TryPopLight(bottom));
+        sut.AbandonTo(3);
+        Assert.AreEqual(3, sut.Depth);
+        Assert.IsNull(sut.TakeSpare(top.Code), "an activation an exception went by is made again for no call");
 
-        Assert.AreEqual(0, sut.Depth);
-        Assert.IsNull(sut.TakeSpare(bottom.Code), "an activation an exception went by is made again for no call");
+        sut.AbandonTo(1);
+        Assert.AreEqual(1, sut.Depth);
+        Assert.AreSame(below, sut.Current);
     }
 
     // the activations of two codes called in turn at one place of the stack are each a spare of that place when they return, each taken again for the next
@@ -321,7 +327,7 @@ public sealed class RuntimeCallStackTests
         }
 
         Assert.IsTrue(sut.TryPushLight(sut.TakeSpare(lights[^2].Code)!));
-        Assert.IsTrue(sut.TryPopLight(lights[^2]), "an exception goes by it: it is the spare of no place");
+        sut.AbandonTo(0);
         Assert.IsTrue(sut.TryPushLight(lights[^1]));
         sut.PopLight();
 

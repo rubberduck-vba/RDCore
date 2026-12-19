@@ -85,7 +85,10 @@ internal readonly record struct BenchRunCost(long Bytes, int Gen0, int Gen1, int
 /// A case of a benchmark, and how long each of its runs took - or the error that stopped it.
 /// </summary>
 /// <param name="Name">The case: <c>Module.Procedure</c>.</param>
-/// <param name="Runs">How long each run took.</param>
+/// <param name="Runs">
+/// How long the call of the case's procedure took in each run: read inside the run, just before the call and just after it returns, as MS-VBA's harness
+/// times a call.
+/// </param>
 /// <param name="Error">What stopped the case, when something did; no run that follows it is made.</param>
 /// <param name="Costs">What each run allocated and the collections made while it ran, in the order of <paramref name="Runs"/>.</param>
 /// <param name="WarmUpRuns">The untimed runs made before <paramref name="Runs"/> (<see cref="BenchOptions.WarmUp"/>).</param>
@@ -468,30 +471,33 @@ internal sealed class BenchRunner(
 
     private static bool Selected(string name, string? filter) => filter is not { Length: > 0 } || name.Contains(filter, StringComparison.OrdinalIgnoreCase);
 
-    // every Public Sub of a standard module that is named for a case and takes nothing, in the order the module declares them.
     private static IEnumerable<(string Name, VBTypeMemberSymbol EntryPoint)> Cases(IRuntimeSession session, IReadOnlyList<ParsedModule> modules)
     {
-        foreach (var module in modules.Where(loaded => loaded.Kind is ModuleType.StdModule))
+        foreach (var module in modules)
         {
             if (!session.Symbols.TryResolveValue(module.Name, GlobalSymbols.UnresolvedSymbol, out var symbol))
             {
                 continue;
             }
 
-            var procedures = session.Symbols.MembersOf(symbol.Uri)
-                .OfType<VBProcedureMemberSymbol>()
-                .Where(procedure => procedure is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
-                    && procedure.Name.StartsWith(CasePrefix, StringComparison.OrdinalIgnoreCase)
-                    && procedure.AccessModifier is SDK.Model.AccessModifier.Public or SDK.Model.AccessModifier.Implicit
-                    && procedure.Parameters.IsEmpty)
-                .OrderBy(procedure => procedure.Range.Start.Line);
-
-            foreach (var procedure in procedures)
+            foreach (var procedure in CasesOf(module.Kind, session.Symbols.MembersOf(symbol.Uri)))
             {
                 yield return ($"{module.Name}.{procedure.Name}", procedure);
             }
         }
     }
+
+    // the cases of a module, among its members: every Public Sub of a standard module that is named for a case and takes nothing, in the order the module
+    // declares them.
+    internal static IEnumerable<VBProcedureMemberSymbol> CasesOf(ModuleType kind, IEnumerable<Symbol> members)
+        => kind is not ModuleType.StdModule
+            ? []
+            : members.OfType<VBProcedureMemberSymbol>()
+                .Where(procedure => procedure is not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
+                    && procedure.Name.StartsWith(CasePrefix, StringComparison.OrdinalIgnoreCase)
+                    && procedure.AccessModifier is SDK.Model.AccessModifier.Public or SDK.Model.AccessModifier.Implicit
+                    && procedure.Parameters.IsEmpty)
+                .OrderBy(procedure => procedure.Range.Start.Line);
 
     private async Task<BenchCase> RunCaseAsync(
         EnvironmentSessionProvider provider, string name, VBTypeMemberSymbol entryPoint, int runs, BenchWarmUp? warmUp, CancellationToken token)
@@ -500,7 +506,7 @@ internal sealed class BenchRunner(
         // and its stopwatch starts, so neither the time it takes nor what it allocates is the run's.
         RuntimeExecutionPipeline Compose()
             => RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, token, outside: provider.Outside);
-        Task<ExecuteResult> RunAsync(RuntimeExecutionPipeline pipeline) => provider.Execution.RunAsync(pipeline, entryPoint, debug: false, token);
+        Task<ExecuteResult> RunAsync(RuntimeExecutionPipeline pipeline) => provider.Execution.RunAsync(_ => pipeline, entryPoint, debug: false, token);
 
         var warmUpRuns = 0;
         if (warmUp is not null)
@@ -546,9 +552,7 @@ internal sealed class BenchRunner(
 
             var bytes = GC.GetTotalAllocatedBytes(precise: true);
             int gen0 = GC.CollectionCount(0), gen1 = GC.CollectionCount(1), gen2 = GC.CollectionCount(2);
-            var stopwatch = Stopwatch.StartNew();
             var result = await RunAsync(pipeline);
-            stopwatch.Stop();
             var cost = new BenchRunCost(GC.GetTotalAllocatedBytes(precise: true) - bytes,
                 GC.CollectionCount(0) - gen0, GC.CollectionCount(1) - gen1, GC.CollectionCount(2) - gen2);
 
@@ -557,7 +561,14 @@ internal sealed class BenchRunner(
                 return new BenchCase(name, times, Failure(result), costs, warmUpRuns);
             }
 
-            times.Add(stopwatch.Elapsed);
+            // the time of the call of the case's procedure, taken inside the run, as MS-VBA's harness times the call: the run's own start (its thread, its
+            // pipeline's turn) is in the allocation above and in no time.
+            if (pipeline.EntryCallTime is not { } called)
+            {
+                return new BenchCase(name, times, "the run reported no time for the call of the case", costs, warmUpRuns);
+            }
+
+            times.Add(called);
             costs.Add(cost);
         }
 

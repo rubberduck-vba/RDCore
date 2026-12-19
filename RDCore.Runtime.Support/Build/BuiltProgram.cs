@@ -198,40 +198,57 @@ public static class BuiltProgram
         var errorDetails = new ErrorDetailsRecorder();
 
         var fileSystem = new FileSystem();
-        extensions ??= ExtensionLibrariesOf(image, fileSystem);
-        if (ProgramServices.NotGiven(image.ExtensionLibraries, extensions) is [var missing, ..])
+        return await WithExtensionLibrariesAsync(extensions, () => ExtensionLibrariesOf(image, fileSystem), async loaded =>
         {
-            throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
+            if (ProgramServices.NotGiven(image.ExtensionLibraries, loaded) is [var missing, ..])
+            {
+                throw new InvalidDataException($"{program.GetName().Name} calls the library '{missing}' of an extension, which its folder does not hold.");
+            }
+
+            // the program calls the libraries its policy trusts in its own process, which runs it alone. What it is told of them goes to its error stream,
+            // apart from what it prints, which a script may read.
+            var world = MachineExternal.InProcess(
+                ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
+                    ? MachineExternal.World with { Interaction = dialogs }
+                    : MachineExternal.World) with { Notices = error };
+            using var provider = new EnvironmentSessionProvider(profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
+                libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
+                loaded.Count > 0 ? world with { ExtensionLibraries = loaded } : world);
+            provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
+            // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its
+            // name.
+            var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);
+            using var instance = new Mutex(initiallyOwned: false, InstanceName(executable), out var first);
+            SessionApplication.Of(provider.Session).Built(image.Project.Name, executable, prevInstance: !first);
+            await DefineSymbolsHandler.DefineAgainAsync(provider, profile, fileSystem, image.Definitions, errorDetails,
+                NullLogger<DefineSymbolsHandler>.Instance, replay: null, token);
+
+            _ = ProgramAssembly.Bind(provider.Image, program);
+            var build = new ProjectBuild { EntryPoint = $"{image.EntryModule}.{image.EntryPoint}" };
+            if (ProgramRunner.EntryPointOf(provider.Session, [image.EntryModule], build, out var refusal) is not { } entryPoint)
+            {
+                throw new InvalidDataException(refusal);
+            }
+
+            // --unattended among the arguments says nobody answers the program's dialogs: the runtime honors it, and it stays the program's, in Command$ and
+            // Main's arguments, as every other one does.
+            var unattended = args.Contains(UnattendedSwitch, StringComparer.Ordinal);
+            return await ProgramRunner.RunAsync(provider, entryPoint.Procedure, args, errorDetails, output, error, unattended, token);
+        });
+    }
+
+    // the program runs with the libraries of the extensions in its folder, made for the run and disposed of once it is over, the session let go of first:
+    // a factory may hold what outlives a call (a pool of connections). Libraries the caller gives are the caller's, and are not made.
+    internal static async Task<int> WithExtensionLibrariesAsync(IReadOnlyList<LoadedExtensionLibrary>? given, Func<ExtensionLibraries?> make,
+        Func<IReadOnlyList<LoadedExtensionLibrary>, Task<int>> run)
+    {
+        if (given is not null)
+        {
+            return await run(given);
         }
 
-        // the program calls the libraries its policy trusts in its own process, which runs it alone. What it is told of them goes to its error stream, apart
-        // from what it prints, which a script may read.
-        var world = MachineExternal.InProcess(
-            ProgramDialogs.DialogsOf(image.Project.Build, image.NativeDialogs, () => ConsoleDialogsOf(keys, output)) is { } dialogs
-                ? MachineExternal.World with { Interaction = dialogs }
-                : MachineExternal.World) with { Notices = error };
-        using var provider = new EnvironmentSessionProvider(profile, fileSystem, NullLogger<EnvironmentSessionProvider>.Instance,
-            libraries ?? new DirectoryLibrarySource(fileSystem, Path.Combine(AppContext.BaseDirectory, LibrariesFolder)),
-            extensions.Count > 0 ? world with { ExtensionLibraries = extensions } : world);
-        provider.Compose(image.Project, image.Root, BuiltModule.Known(image.Modules), image.ReferencedProjects);
-        // App is the program's executable, or its assembly when it runs with dotnet; it is another instance when one of the same executable holds its name.
-        var executable = ExecutableOf(program) ?? Path.Combine(AppContext.BaseDirectory, program.GetName().Name!);
-        using var instance = new Mutex(initiallyOwned: false, InstanceName(executable), out var first);
-        SessionApplication.Of(provider.Session).Built(image.Project.Name, executable, prevInstance: !first);
-        await DefineSymbolsHandler.DefineAgainAsync(provider, profile, fileSystem, image.Definitions, errorDetails,
-            NullLogger<DefineSymbolsHandler>.Instance, replay: null, token);
-
-        _ = ProgramAssembly.Bind(provider.Image, program);
-        var build = new ProjectBuild { EntryPoint = $"{image.EntryModule}.{image.EntryPoint}" };
-        if (ProgramRunner.EntryPointOf(provider.Session, [image.EntryModule], build, out var refusal) is not { } entryPoint)
-        {
-            throw new InvalidDataException(refusal);
-        }
-
-        // --unattended among the arguments says nobody answers the program's dialogs: the runtime honors it, and it stays the program's, in Command$ and Main's
-        // arguments, as every other one does.
-        var unattended = args.Contains(UnattendedSwitch, StringComparer.Ordinal);
-        return await ProgramRunner.RunAsync(provider, entryPoint.Procedure, args, errorDetails, output, error, unattended, token);
+        await using var made = make();
+        return await run(made?.Factories ?? []);
     }
 
     // the dialogs of the program asked at the console, as rdc run and the shell ask them. A terminal that is not redirected, and whose TERM names a terminal
@@ -243,11 +260,11 @@ public static class BuiltProgram
 
     // the libraries of the extensions the build copied into the program's folder, which is its platform root: discovered, checked and loaded as the
     // platform does its own (ExtensionsClient, ExtensionLibraries), with only the extensions the image names allowed.
-    private static IReadOnlyList<LoadedExtensionLibrary> ExtensionLibrariesOf(BuiltProgramImage image, IFileSystem fileSystem)
+    private static ExtensionLibraries? ExtensionLibrariesOf(BuiltProgramImage image, IFileSystem fileSystem)
     {
         if (image.Extensions.Count == 0)
         {
-            return [];
+            return null;
         }
 
         var settings = new SdkAppOptions();
@@ -256,7 +273,7 @@ public static class BuiltProgram
         var environment = PlatformEnvironment.Default;
         var discovery = new ExtensionsClient(
             options, new ExtensionManifestValidationService(options, fileSystem, environment), fileSystem, environment, NullLogger<ExtensionsClient>.Instance);
-        return new ExtensionLibraries(discovery, options, environment, fileSystem, NullLogger<ExtensionLibraries>.Instance).Factories;
+        return new ExtensionLibraries(discovery, options, environment, fileSystem, NullLogger<ExtensionLibraries>.Instance);
     }
 
     // the execution policy where the program runs: the platform settings file of its folder, which is its platform root, read as the platform reads its own

@@ -1,5 +1,8 @@
 using System.Runtime.CompilerServices;
+using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Errors;
@@ -49,7 +52,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     {
         this.session = session;
         this.enumerators = enumerators;
-        session.Objects.OnDestroying(ReleaseMembersOf);
+        SessionObjects.OnDestroyingLibraryObject(session.Objects, ReleaseMembersOf);
     }
 
     // MS-VBAL §5.3.1.10: a collection that is destroyed lets go of what its members hold, which can be what destroys those in turn.
@@ -88,6 +91,53 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
         return Locate(members, index, out var position) is { } error
             ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(error)
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(new VBVariantValue(members.Items[position].Value));
+    }
+
+    // the keys the reader stamps on the library's Count and Item (SymbolProperties.ExternalTarget).
+    internal static readonly string CountKey = StdLibSymbolReader.ExternalTargetOf(typeof(IStdCollectionClass), nameof(IStdCollectionClass.Count));
+    internal static readonly string ItemKey = StdLibSymbolReader.ExternalTargetOf(typeof(IStdCollectionClass), nameof(IStdCollectionClass.Item));
+
+    // Count and Item as compiled code calls them without the dispatcher (CompiledActivation.CallLibraryMember): the same members, given the object they are
+    // on and what the call is given, where the dispatcher marshals the arguments as values and tells the implementation which object is its Receiver. None
+    // says why it found nothing: a position that is not there, or a key that is not, is the error (5 or 9) of the call the interpreter makes next, as
+    // Locate gives it.
+    internal int CountOf(IObjectInstance collection)
+        => _members.TryGetValue(collection, out var members) ? members.Items.Count : 0;
+
+    // the member at the position a number of an integer or floating-point type is, as Locate reads it; a Boolean, a Currency and a Date are numbers Locate
+    // reads by their own value, which this leaves to it (not handled). Nothing for a position that is not there.
+    internal VBTypedValue? ItemAt(IObjectInstance collection, ScalarPayload number, out bool handled)
+    {
+        handled = number.Kind is ScalarKind.Byte or ScalarKind.Integer or ScalarKind.Long or ScalarKind.LongLong or ScalarKind.Single or ScalarKind.Double;
+        if (!handled || !_members.TryGetValue(collection, out var members))
+        {
+            return null;
+        }
+
+        var ordinal = number.IsIntegral ? number.Integral : (long)Math.Round(number.Floating, MidpointRounding.ToEven);
+        return ordinal >= 1 && ordinal <= members.Items.Count ? members.Items[(int)(ordinal - 1)].Value : null;
+    }
+
+    // the member a Variant names, when it holds a String (its key) or a number ItemAt handles; any other is not handled, and is Locate's.
+    internal VBTypedValue? ItemOf(IObjectInstance collection, IRuntimeValue given, out bool handled)
+    {
+        handled = false;
+        if (given is not VBRuntimeVariantValue { WrappedValue: { IsIndeterminate: false } held })
+        {
+            return null;
+        }
+
+        if (held is VBStringValue text)
+        {
+            handled = true;
+            return _members.TryGetValue(collection, out var members) && PositionOf(members, text.Value) is var position and >= 0
+                ? members.Items[position].Value
+                : null;
+        }
+
+        return ScalarPayload.IsScalar(held.TypeInfo) && ScalarPayload.TryOf(held.TypeInfo, held.RuntimeValue, out var number)
+            ? ItemAt(collection, number, out handled)
+            : null;
     }
 
     /// <inheritdoc/>
@@ -194,7 +244,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
         {
             case VBStringValue text:
                 var key = text.Value;
-                position = members.Items.FindIndex(member => IsKey(member, key));
+                position = PositionOf(members, key);
                 return position >= 0 ? null : Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, $"There is no member with the key '{key}'.");
 
             case VBNumericTypedValue number:
@@ -219,6 +269,21 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             default:
                 return Error(VBRuntimeErrorId.TypeMismatch, "A member is reached by its position, or by its key.");
         }
+    }
+
+    // the position of the member that has the key, or -1.
+    private int PositionOf(Members members, string key)
+    {
+        var items = members.Items;
+        for (var position = 0; position < items.Count; position++)
+        {
+            if (IsKey(items[position], key))
+            {
+                return position;
+            }
+        }
+
+        return -1;
     }
 
     // keys are the same key when StrComp(a, b, vbTextCompare) is 0, whatever the module's Option Compare.

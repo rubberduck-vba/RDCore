@@ -164,7 +164,7 @@ it (`oracle\s56` D01-D04, D11).
 
 ### The most elements an array holds
 
-RD-VBA holds each element of an array in a cell of its own, and an array holds at most 16,777,216 (2<sup>24</sup>) elements, in every dimension together
+An array in RD-VBA holds at most 16,777,216 (2<sup>24</sup>) elements, in every dimension together, whatever their type
 ([VBArrayValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBArrayValue.html)`.MaximumLength`). A `ReDim` of more, with `Preserve` or without, is runtime error 7,
 `Out of memory`, before any element is made. A fixed-size array declared with more is the compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_.
 
