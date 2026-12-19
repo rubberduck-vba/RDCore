@@ -203,7 +203,7 @@ internal sealed partial class SessionStorage
         if (!TryVariableAt(holder, out _) && !_arrayBlocks.ContainsKey(found.Address)
             && _handleByAddress.TryGetValue(found.Address, out var outer) && CanRead(outer) && RecordOf(outer) is { } record)
         {
-            if (!StringHolders.TryFindField(record, holder.Value - found.Address.Value, pointerSize, out var field))
+            if (!StringHolders.TryFindField(record, (int)(holder.Value - found.Address.Value), pointerSize, out var field))
             {
                 return false;
             }
@@ -249,7 +249,7 @@ internal sealed partial class SessionStorage
         Generation++;
         if (!TryVariableAt(holder, out _) && !_arrayBlocks.ContainsKey(found.Address)
             && _handleByAddress.TryGetValue(found.Address, out var outer) && RecordOf(outer) is { } record
-            && StringHolders.TryFindField(record, holder.Value - found.Address.Value, pointerSize, out var field) && field.Element < 0)
+            && StringHolders.TryFindField(record, (int)(holder.Value - found.Address.Value), pointerSize, out var field) && field.Element < 0)
         {
             return field.Owner.TrySetFieldAt(field.Index, inVariant ? new VBVariantValue(array) : array);
         }

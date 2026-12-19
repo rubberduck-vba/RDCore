@@ -36,7 +36,7 @@ public class SessionMemoryTests
         var addresses = sizes.Select(size => sut.TryAllocate(size, out var address) ? address.Value : -1).ToArray();
 
         // Byte, Integer, Byte, Long, Variant, a record of 3 Bytes, a record of 16 bytes, Byte, a record of 3 Longs, a record of 3 Integers.
-        CollectionAssert.AreEqual(new[] { 0, 2, 4, 8, 16, 40, 48, 64, 68, 80 }, addresses);
+        CollectionAssert.AreEqual(new long[] { 0, 2, 4, 8, 16, 40, 48, 64, 68, 80 }, addresses);
     }
 
     [TestMethod]

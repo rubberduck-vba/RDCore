@@ -45,7 +45,7 @@ public sealed class ArrayBlockTests
         return new VBUserDefinedTypeFieldSymbol(uri, uri, name, type, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
     }
 
-    private static int AddressOf(SessionStorage storage, VBArrayValue array, int index)
+    private static long AddressOf(SessionStorage storage, VBArrayValue array, int index)
     {
         Assert.IsTrue(storage.TryAddressOfElement(array, index, out var address));
         return address.Value;

@@ -257,7 +257,7 @@ internal sealed partial class SessionStorage
             return false;
         }
 
-        var offset = address.Value - found.Address.Value;
+        var offset = (int)(address.Value - found.Address.Value);
         var slot = -1;
         if (_stringVariables.Contains(found.Address))
         {
@@ -327,7 +327,7 @@ internal sealed partial class SessionStorage
             return false;
         }
 
-        var offset = holder.Value - found.Address.Value;
+        var offset = (int)(holder.Value - found.Address.Value);
         if (_arrayBlocks.TryGetValue(found.Address, out var elements))
         {
             return elements.TryFindStringAt(offset, out text);
@@ -351,7 +351,7 @@ internal sealed partial class SessionStorage
             return false;
         }
 
-        var offset = holder.Value - found.Address.Value;
+        var offset = (int)(holder.Value - found.Address.Value);
         if (_arrayBlocks.TryGetValue(found.Address, out var elements))
         {
             Generation++;
