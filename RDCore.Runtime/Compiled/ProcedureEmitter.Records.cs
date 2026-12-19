@@ -70,14 +70,35 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4, field.Place);
     }
 
+    // the record a scalar field of a path is in, onto the stack, then the field's place in it: of an element, the array and the element's flat index, found
+    // as ArrayOperations.HeldElement finds them, with no cell made of the element (RecordOperations.ReadElementIntegral and the others); of any other, the
+    // places of the record its holder holds (LoadPlaceOf). Whether it is an element is returned.
+    private bool LoadScalarFieldOf(FieldPath field, Label failure)
+    {
+        if (field.Subscripts is not { } subscripts)
+        {
+            LoadPlaceOf(field, HolderOf(field, failure));
+            return false;
+        }
+
+        var array = EmitElementOf(field.Holder, subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: true, out var index);
+        _il.Emit(OpCodes.Ldloc, array);
+        _il.Emit(OpCodes.Ldloc, index!);
+        _il.Emit(OpCodes.Ldc_I4, field.Place);
+        return true;
+    }
+
     // a field of a scalar type, read into a local of its kind; one that holds no payload of it goes to failure.
     private Operand EmitField(FieldNode field, Label failure)
     {
         var read = _il.DeclareLocal(ClrTypeOf(field.Kind));
-        LoadPlaceOf(field.Field, HolderOf(field.Field, failure));
+        var element = LoadScalarFieldOf(field.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)field.Kind);
         _il.Emit(OpCodes.Ldloca, read);
-        _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(field.Kind) ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
+        var integral = ScalarKinds.IsIntegral(field.Kind);
+        _il.Emit(OpCodes.Call, Records.GetMethod(element
+            ? integral ? nameof(RecordOperations.ReadElementIntegral) : nameof(RecordOperations.ReadElementFloating)
+            : integral ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
         return new Operand(read, 0, 0);
     }
@@ -88,10 +109,13 @@ internal sealed partial class ProcedureEmitter
     {
         var failure = FailureAt(let.Offset);
         var value = EmitPayload(let.Value, failure);
-        LoadPlaceOf(let.Field, HolderOf(let.Field, failure));
+        var element = LoadScalarFieldOf(let.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)let.Value.Kind);
         Load(value, let.Value.Kind);
-        _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(let.Value.Kind) ? nameof(RecordOperations.WriteIntegral) : nameof(RecordOperations.WriteFloating))!);
+        var integral = ScalarKinds.IsIntegral(let.Value.Kind);
+        _il.Emit(OpCodes.Call, Records.GetMethod(element
+            ? integral ? nameof(RecordOperations.WriteElementIntegral) : nameof(RecordOperations.WriteElementFloating)
+            : integral ? nameof(RecordOperations.WriteIntegral) : nameof(RecordOperations.WriteFloating))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
     }
 

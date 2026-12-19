@@ -87,7 +87,8 @@ public static class ArrayOperations
     /// <summary>
     /// An element read or written as a <c>Variant</c>: of an array of <c>Variant</c>s, or of the array a <c>Variant</c> holds, whose elements are of a type
     /// known only when it is found. It is the array, with the element's flat index in <paramref name="index"/>: what <see cref="ReadHeld"/> reads and
-    /// <see cref="WriteHeld"/> writes.
+    /// <see cref="WriteHeld"/> writes. A field of a scalar type of an element of an array of records is found this way too, and read and written by
+    /// <see cref="RecordOperations.ReadElementIntegral"/> and the others.
     /// </summary>
     /// <inheritdoc cref="KeptScalarElement" path="/param[@name='holder' or @name='rank' or @name='first' or @name='second' or @name='third' or @name='index']"/>
     public static object? HeldElement(object? holder, int rank, long first, long second, long third, out int index)
