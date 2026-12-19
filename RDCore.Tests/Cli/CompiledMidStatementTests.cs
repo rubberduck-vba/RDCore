@@ -184,7 +184,7 @@ public sealed class CompiledMidStatementTests
             "End Function"), [("Kept", 0)]);
 
     // a variable changed by the statement, then given by reference twice: each parameter is the variable, and reads what the other changes; and a module
-    // variable given by reference, which the callee reads by its own name (a Print of a module variable, which the interpreter runs). The caller's
+    // variable given by reference, which the callee reads by its own name (a Print of a module variable). The caller's
     // variable is changed again after the call.
     [TestMethod]
     public async Task AMidStatementOfAParameterByReference_IsWhatEveryNameOfTheVariableReads()
@@ -213,7 +213,7 @@ public sealed class CompiledMidStatementTests
             "Private Sub Through(ByRef A As String)",
             "    Mid$(A, 1, 1) = \"Z\"",
             "    Debug.Print G",
-            "End Sub"), [("Handed", 0), ("Twice", 0), ("Through", 1)]);
+            "End Sub"), [("Handed", 0), ("Twice", 0), ("Through", 0)]);
 
     // the statement before the first append, between appends and after them, the String read on each pass: what is appended goes after the characters
     // the statements changed.

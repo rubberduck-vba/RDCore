@@ -389,6 +389,7 @@ internal sealed partial class ProcedureEmitter
 
         EmitRecordHolders(unread: null);
         EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), castTo: typeof(ValueBindingHandle));
+        EmitTextFieldCells(found: false);
         EmitArrayEntry();
     }
 
@@ -1163,7 +1164,7 @@ internal sealed partial class ProcedureEmitter
             else if (call.TextTarget is { } text)
             {
                 _il.Emit(OpCodes.Ldloc, answer);
-                _il.Emit(OpCodes.Ldloc, _texts[text]);
+                _il.Emit(OpCodes.Ldloc, TextCellOf(text));
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyIntoText))!);
             }
             else
@@ -1509,6 +1510,7 @@ internal sealed partial class ProcedureEmitter
         // each record's holder, each String's cell and each array's, found again: what the interpreter ran may have bound the slot to another.
         EmitRecordHolders(unread);
         EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread, typeof(ValueBindingHandle));
+        EmitTextFieldCells(found: true);
         EmitArrayCells(unread);
 
         // the function result variable too, which the spill before the call wrote.

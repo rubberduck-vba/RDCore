@@ -69,7 +69,7 @@ internal sealed partial class ProcedureAnalysis
         return TextCalledBy(node) is not null || RecordFieldOf(node) is (_, var type) && IsText(type) || IsTextElement(node) || node switch
         {
             BoundLiteral { Literal.StaticValue: VBStringValue } => true,
-            BoundVariable variable => TextSlotOf(variable) is not null,
+            BoundVariable variable => TextValueSlotOf(variable) is not null,
             BoundName { Symbol: var function } when ResultIsText && IsOwnFunction(function) => true,
             BoundName { Symbol: var symbol } => IsTextConstant(node, symbol),
             BoundQualifiedName { Member: var member } => IsTextConstant(node, member),

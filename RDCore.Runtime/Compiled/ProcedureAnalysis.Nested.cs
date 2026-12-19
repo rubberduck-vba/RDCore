@@ -187,7 +187,7 @@ internal sealed partial class ProcedureAnalysis
     private bool IsTextTarget(BoundNode target) => target switch
     {
         BoundName { Symbol: var function } => ResultIsText && IsOwnFunction(function),
-        BoundVariable variable => TextSlotOf(variable) is not null,
+        BoundVariable variable => TextValueSlotOf(variable) is not null,
         _ => false,
     };
 
