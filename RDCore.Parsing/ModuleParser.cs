@@ -361,7 +361,7 @@ public partial class ModuleParser(
             }
             else if (!ForceSegments
                 && TryParseFast(sanitized, errorListener,
-                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset }, anchorOffset, token) is { } fast)
+                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling }, anchorOffset, token) is { } fast)
             {
                 (ast, trivia) = (fast.BuildModuleNode(), fast.Trivia);
                 statistics?.Count(SegmentationStatistics.Path.Whole);
@@ -374,7 +374,7 @@ public partial class ModuleParser(
             }
             else
             {
-                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset },
+                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling },
                     anchorOffset, token);
                 (ast, trivia) = (slow.BuildModuleNode(), slow.Trivia);
                 if (!Segmented)
@@ -566,7 +566,7 @@ public partial class ModuleParser(
             var errors = new ErrorListener(uri, anchor);
             var first = next;
             var listener = ParseWithFallback(text, errors,
-                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor }, anchor, token);
+                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor, RuleDepthCeiling = RuleDepthCeiling }, anchor, token);
             next = listener.NextModuleChildId;
             if (errors.HasGrammarErrors)
             {
@@ -627,7 +627,7 @@ public partial class ModuleParser(
             DeclarationsParseTreeListener listener;
             try
             {
-                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start },
+                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start, RuleDepthCeiling = RuleDepthCeiling },
                     start, token);
             }
             catch (Exception exception) when (IsOutOfStack(exception))

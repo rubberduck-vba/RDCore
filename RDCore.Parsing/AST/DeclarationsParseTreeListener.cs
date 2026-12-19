@@ -192,12 +192,28 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     private ModuleHeaderTriviaNode BuildModuleHeaderTrivia(VBABaseParserRuleContext context)
         => new(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText());
 
+    // An annotation line is a comment, as MS-VBA sees it, and is kept as one; each annotation on it is also a node of its own, inside the comment's range. The
+    // annotations are read from the comment's tokens (AnnotationLineReader), and walked here as a part of the module, before the comment's own node.
     public override void ExitComment([NotNull] VBAParser.CommentContext context)
-        => _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
+    {
+        if (AnnotationLineReader.Read(context, RuleDepthCeiling) is { } annotations)
+        {
+            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), annotations);
+            ParseTreeWalker.Default.Walk(this, annotations);
+        }
+
+        _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
+        _trivia.AddRange(_annotationsOfLine);
+        _annotationsOfLine.Clear();
+    }
     public override void ExitRemComment([NotNull] VBAParser.RemCommentContext context)
         => _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
 
-    // An annotation line is a comment, as MS-VBA sees it, and is kept as one; each annotation on it is also a node of its own, inside the comment's range.
+    /// <summary>
+    /// How many rules the parse of an annotation line may be inside at once: the module parser's own (<see cref="ModuleParser.RuleDepthCeiling"/>).
+    /// </summary>
+    public int RuleDepthCeiling { get; init; } = StackDepthGuardListener.MaxRuleDepth;
+
     // Its arguments are its own, wherever it is written: in a procedure's body too, where the walk builds no other expression.
     public override void EnterAnnotation([NotNull] VBAParser.AnnotationContext context)
     {
@@ -220,12 +236,6 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     }
     public override void ExitOmittedAnnotationArg([NotNull] VBAParser.OmittedAnnotationArgContext context)
         => OnExpression(new MissingArgumentNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri)));
-    public override void ExitAnnotationList([NotNull] VBAParser.AnnotationListContext context)
-    {
-        _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
-        _trivia.AddRange(_annotationsOfLine);
-        _annotationsOfLine.Clear();
-    }
 
     // The annotation is what is written from its @ to the end of its name or of its arguments.
     private SourceLocation AnnotationLocation(VBAParser.AnnotationContext context)

@@ -29,6 +29,11 @@ public abstract class VBABaseParserRuleContext : ParserRuleContext
     private SourcePosition _offset;
 
     /// <summary>
+    /// The anchor offset the rule's positions are given at (<see cref="AnchorAt"/>): what a tree parsed from some of its tokens is anchored at.
+    /// </summary>
+    internal SourcePosition AnchorOffset => _offset;
+
+    /// <summary>
     /// Gets a <see cref="SourceRange"/> representing the line/character start and end positions in the source document,
     /// anchored at an explicitly specified offset; the range is implicitly anchored at <c>L0C0</c> otherwise.
     /// </summary>
