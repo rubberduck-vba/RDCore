@@ -30,9 +30,14 @@ public static class RecordOperations
     /// The record held in <paramref name="holder"/>, the cell its frame holds a record variable in, or the record itself, of a <c>With</c> block of an
     /// element (<c>CompiledActivation.RecordOfBlock</c>); <see langword="null"/> when it holds none.
     /// </summary>
+    /// <remarks>
+    /// A variable's cell is most often a <see cref="ValueBindingHandle"/>, whose value is read with no interface call; any other is read through its
+    /// interface.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static object? RecordIn(object? holder)
-        => holder is IBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> boxed } ? boxed.StoredValue.UserDefinedType
+        => holder is ValueBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> cell } ? cell.StoredValue.UserDefinedType
+            : holder is IBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> boxed } ? boxed.StoredValue.UserDefinedType
             : holder is RecordBytes bytes ? RecordIn(bytes.Cell) : holder as VBUserDefinedTypeValue;
 
     /// <summary>
@@ -54,9 +59,20 @@ public static class RecordOperations
     /// The payload the field at <paramref name="place"/> of <paramref name="record"/>, of an integral kind, holds: a field of the record, or of a record it
     /// nests (<see cref="RecordShape.PlaceOf"/>).
     /// </summary>
+    /// <remarks>
+    /// A plain field (<see cref="VBUserDefinedTypeValue.TryGetPlainField"/>) is read in its bytes, as a variable is: the kind is a constant of the
+    /// compiled code, which the bytes' encoding is folded from.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ReadIntegral(object? record, int place, ScalarKind kind, out long value)
     {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (record is VBUserDefinedTypeValue held && held.TryGetPlainField(place, encoding, out var bytes))
+        {
+            BlockBytesCell.Read(bytes, encoding, out value, out _);
+            return true;
+        }
+
         var read = TryRead(record, place, kind, out var payload);
         value = payload.Integral;
         return read;
@@ -65,9 +81,19 @@ public static class RecordOperations
     /// <summary>
     /// The payload the field at <paramref name="place"/> of <paramref name="record"/>, of a floating-point kind, holds.
     /// </summary>
+    /// <remarks>
+    /// A plain field is read in its bytes, as <see cref="ReadIntegral"/> reads one.
+    /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool ReadFloating(object? record, int place, ScalarKind kind, out double value)
     {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (record is VBUserDefinedTypeValue held && held.TryGetPlainField(place, encoding, out var bytes))
+        {
+            BlockBytesCell.Read(bytes, encoding, out _, out value);
+            return true;
+        }
+
         var read = TryRead(record, place, kind, out var payload);
         value = payload.Floating;
         return read;
@@ -78,14 +104,41 @@ public static class RecordOperations
     /// of the record, or of a record it nests (<see cref="RecordShape.PlaceOf"/>). The payload is written where the record holds the field, which the cell
     /// a <c>ByRef</c> parameter given the field is bound to reads, as <c>AssignField</c> writes it (<see cref="VBUserDefinedTypeValue.TryLetFieldAt"/>).
     /// </summary>
+    /// <remarks>
+    /// A plain field (<see cref="VBUserDefinedTypeValue.TryGetPlainField"/>), which no cell reads, is written in its bytes and nothing else, as a variable
+    /// is (MS-VBAL §2.1).
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool WriteIntegral(object? record, int place, ScalarKind kind, long value)
-        => TryWrite(record, place, kind, new ScalarPayload(ScalarKinds.TypeOf(kind), value, 0));
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (record is VBUserDefinedTypeValue held && held.TryGetPlainField(place, encoding, out var bytes))
+        {
+            BlockBytesCell.Write(bytes, encoding, value, 0);
+            return true;
+        }
+
+        return TryWrite(record, place, kind, new ScalarPayload(ScalarKinds.TypeOf(kind), value, 0));
+    }
 
     /// <summary>
     /// Let-assigns a payload of the field's floating-point kind to the field at <paramref name="place"/> of <paramref name="record"/>.
     /// </summary>
+    /// <remarks>
+    /// A plain field is written in its bytes, as <see cref="WriteIntegral"/> writes one.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool WriteFloating(object? record, int place, ScalarKind kind, double value)
-        => TryWrite(record, place, kind, new ScalarPayload(ScalarKinds.TypeOf(kind), 0, value));
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (record is VBUserDefinedTypeValue held && held.TryGetPlainField(place, encoding, out var bytes))
+        {
+            BlockBytesCell.Write(bytes, encoding, 0, value);
+            return true;
+        }
+
+        return TryWrite(record, place, kind, new ScalarPayload(ScalarKinds.TypeOf(kind), 0, value));
+    }
 
     /// <summary>
     /// The payload the <c>Variant</c> field at <paramref name="index"/> of <paramref name="record"/> holds, when it holds a known value of a scalar type.
