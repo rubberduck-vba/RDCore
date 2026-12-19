@@ -211,7 +211,6 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.AmbiguousEntryPoint, 30002),
         (RDCoreDiagnosticId.CircularProjectReference, 31001),
         (RDCoreDiagnosticId.ProjectFileUnreadable, 31003),
-        (RDCoreDiagnosticId.ModuleNotLoaded, 31005),
     ];
 
     [TestMethod]

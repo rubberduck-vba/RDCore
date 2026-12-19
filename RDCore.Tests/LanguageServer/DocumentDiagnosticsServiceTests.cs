@@ -64,6 +64,8 @@ public sealed class DocumentDiagnosticsServiceTests
         var document = Document();
         WorkspaceHas(document);
         ParseYields();
+        // a module the host has a model of: one it has none of is sent the codes of what only a model settles as well.
+        HostThatProvidesSemantics(PlatformJson.Serialize(new SemanticsPayload([new ModuleSemanticsDto(new Uri("file://rdcore-test#Mod1"), true, [], [], [])])));
         var provider = Provider("RDCore.Diagnostics", 1);
         ProvidersAre(provider);
 

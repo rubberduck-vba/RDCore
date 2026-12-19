@@ -39,9 +39,6 @@
   <data name="ModuleWithoutProject" xml:space="preserve">
     <value>Le fichier de projet ne peut pas être lu : ce module est donc analysé seul, sans ce que déclarent les autres modules et les bibliothèques. {0}</value>
   </data>
-  <data name="ModuleNotLoaded" xml:space="preserve">
-    <value>'{0}' n'a pas été chargé par l'hôte d'environnement, et n'est pas analysé. Première de {2} erreur(s) : {1}</value>
-  </data>
   <data name="FormLibraryNotReferenced" xml:space="preserve">
     <value>'{0}' est une feuille de {1}, et le projet ne référence pas la bibliothèque {1} : ses contrôles et les membres de sa feuille ne sont pas des noms de son code. Ajoutez une référence à {1}.</value>
   </data>

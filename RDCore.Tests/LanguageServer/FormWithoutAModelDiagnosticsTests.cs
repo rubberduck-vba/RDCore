@@ -25,20 +25,18 @@ using RDCore.SDK.Workspace.Forms;
 namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
-/// A module the environment host refused the code of is not loaded and has no model: no analyzer is asked of it, and it has the warning that it was not loaded
-/// (RDC31005) and nothing else; of a form whose designer's library the project does not reference, it says so, with the fix (RDC01007). A module the host has
-/// not been sent yet is not refused.
+/// A module the host has no model of is told none of what its model decides: the analyzers that say it of every handler without one are not asked. A module
+/// with a model, and the syntax errors of one without, are as they were. A form whose designer's library the project does not reference says so, with the fix
+/// that references it (RDC01007).
 /// </summary>
 [TestClass]
-public sealed class ModuleNotLoadedDiagnosticsTests
+public sealed class FormWithoutAModelDiagnosticsTests
 {
-    private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-not-loaded-ws");
-
-    private const string HostsError = "The declared type 'MSForms.Label' could not be resolved: 'MSForms' is not a project or a module that this project can see.";
+    private static readonly string Root = Path.Combine(Path.GetTempPath(), "rdcore-no-model-ws");
 
     private const string QueryClose = "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)\r\nEnd Sub\r\n";
 
-    private static string FormText(string name) => string.Join("\r\n",
+    private static string FormText(string name, string code = QueryClose) => string.Join("\r\n",
         "VERSION 5.00",
         $"Begin {{C62A69F0-16DC-11CE-9E98-00AA00574A4F}} {name} ",
         $"   Caption         =   \"{name}\"",
@@ -46,9 +44,9 @@ public sealed class ModuleNotLoadedDiagnosticsTests
         $"Attribute VB_Name = \"{name}\"",
         "Attribute VB_PredeclaredId = True",
         "Option Explicit",
-        QueryClose);
+        code);
 
-    private static string ModuleText(string name) => $"Attribute VB_Name = \"{name}\"\r\nOption Explicit\r\n" + QueryClose;
+    private static string ModuleText(string name, string code = QueryClose) => $"Attribute VB_Name = \"{name}\"\r\nOption Explicit\r\n" + code;
 
     private static FormDescriptor MSFormsForm(string name)
         => new(name, FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm", FormDesigner.MSFormsClassId), new Dictionary<string, string>(), []);
@@ -86,18 +84,19 @@ public sealed class ModuleNotLoadedDiagnosticsTests
             References = [.. references.Select(name => new RDCoreReference { Name = name })],
             Modules = [new RDCoreModule { RelativeUri = $"src/{file}" }],
         }))]);
-        _symbols.LoadFailureOf(Arg.Any<Uri>()).Returns([]);
     }
 
-    // a module is known by its whole address, which Uri's own equality does not tell: it leaves the part after a # out.
-    private void HostRefused(string module, params string[] errors)
+    // a host that has analyzed the module: its model has no declaration, which is what the host says of a form whose events it does not know.
+    private void HostHasAModelOf(string module)
     {
-        var address = AddressOf(module).AbsoluteUri;
-        _symbols.LoadFailureOf(Arg.Is<Uri>(uri => uri.AbsoluteUri == address)).Returns(errors);
+        var host = Substitute.For<IRDCoreClientApp>();
+        host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(SemanticAnalysis)] });
+        host.SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(Arg.Any<HostSemanticsParams>(), Arg.Any<CancellationToken>())
+            .Returns(new HostSemanticsResult { Json = PlatformJson.Serialize(new SemanticsPayload([new ModuleSemanticsDto(AddressOf(module), true, [], [], [])])) });
+        _orchestration.RuntimeEnvironment.Returns(host);
     }
 
-    // the core extension, whose analyzers are the real ones that report an `As Integer` and a parameter with no mechanism: of a module with no model, as
-    // every module here, they report the handler's.
+    // the core extension, whose analyzers are the real ones that report an `As Integer` and a parameter with no mechanism.
     private IRDCoreClientApp CoreExtension()
     {
         var handler = new DiagnoseDocumentHandler(new DiagnosticFactory(),
@@ -128,12 +127,13 @@ public sealed class ModuleNotLoadedDiagnosticsTests
         return app;
     }
 
-    private async Task<Diagnostic[]> DiagnosedAsync(bool withExtension = true, AnalysisPhase phase = AnalysisPhase.All, IDisabledDiagnostics? disabled = null)
+    private async Task<Diagnostic[]> DiagnosedAsync(
+        bool withExtension = true, AnalysisPhase phase = AnalysisPhase.All, IDisabledDiagnostics? disabled = null, Func<SupportedLanguage>? language = null)
     {
         IRDCoreClientApp[] extensions = withExtension ? [CoreExtension()] : [];
         _orchestration.Extensions.Returns(extensions);
         var sut = new DocumentDiagnosticsService(_documents, _parsing, _orchestration, _symbols, new WorkspaceRefresh(TimeSpan.Zero),
-            NullLogger<DocumentDiagnosticsService>.Instance, disabled: disabled, projects: _projects);
+            NullLogger<DocumentDiagnosticsService>.Instance, disabled: disabled, projects: _projects, language: language);
         return [.. (await sut.GetPhaseAsync(_uri, phase, CancellationToken.None)).Diagnostics];
     }
 
@@ -146,108 +146,73 @@ public sealed class ModuleNotLoadedDiagnosticsTests
         return disabled;
     }
 
-    // the form of the reported case: its code is refused by the host, and its handler of an event is the event's to write.
-    [TestMethod]
-    [DataRow(true, DisplayName = "with the core extension")]
-    [DataRow(false, DisplayName = "with no extension")]
-    public async Task AFormTheHostRefused_HasOnlyTheWarningThatItWasNotLoaded(bool withExtension)
-    {
-        WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"), "MSForms");
-        HostRefused("GameForm", HostsError, "another error");
+    private static readonly string[] WhatTheModelDecides = ["RDC00104", "RDC00201", "RDC01001", "RDC01002", "RDC01017"];
 
-        var diagnostics = await DiagnosedAsync(withExtension);
+    private string[] DisabledInWhatWasAsked(string module)
+        => [.. _asked.Single(payload => payload.ModuleName == module).DisabledCodes.Select(code => code.ToString()).Order()];
 
-        var warning = diagnostics.Single();
-        Assert.AreEqual("RDC31005", warning.Code?.String);
-        Assert.AreEqual(DiagnosticSeverity.Warning, warning.Severity);
-        StringAssert.Contains(warning.Message, "GameForm");
-        StringAssert.Contains(warning.Message, HostsError);
-        Assert.AreEqual((0, 0), (warning.Range.Start.Line, warning.Range.Start.Character));
-        Assert.IsEmpty(_asked.Where(payload => payload.ModuleName == "GameForm"), "no analyzer is asked of a module that is not loaded");
-    }
-
-    // the same module, which the host has not been sent the code of yet: it is analyzed as it is.
+    // the form of the reported case: its handler of an event is the event's to write, and the host has no model of it (not synced yet, a module it does not have).
     [TestMethod]
     [DataRow("GameForm.frm", true, DisplayName = "a form")]
     [DataRow("Helpers.bas", false, DisplayName = "a standard module")]
-    public async Task AModuleTheHostHasNotRefused_IsAnalyzedAsItIs(string file, bool isForm)
+    public async Task AModuleTheHostHasNoModelOf_IsToldNoneOfWhatItsModelDecides(string file, bool isForm)
     {
         var name = Path.GetFileNameWithoutExtension(file);
         WorkspaceHas(file, isForm ? FormText(name) : ModuleText(name), isForm ? MSFormsForm(name) : null, "MSForms");
 
         var diagnostics = await DiagnosedAsync();
 
-        Assert.AreEqual(1, _asked.Count(payload => payload.ModuleName == name), "the analyzers are asked of it");
-        Assert.IsFalse(CodesOf(diagnostics).Contains("RDC31005"), "it was not refused");
-        Assert.IsTrue(CodesOf(diagnostics).Any(code => code != "RDC31005"), "what the analyzers found is told: " + string.Join(", ", CodesOf(diagnostics)));
+        CollectionAssert.AreEqual(WhatTheModelDecides, DisabledInWhatWasAsked(name));
+        CollectionAssert.DoesNotContain(CodesOf(diagnostics), "RDC00201");
+        CollectionAssert.DoesNotContain(CodesOf(diagnostics), "RDC00104");
     }
 
-    // a module another module of the workspace has the name of is not the one the host refused.
     [TestMethod]
-    public async Task AnotherModuleTheHostRefused_IsNoRefusalOfThisOne()
+    public async Task AModuleTheHostHasAModelOf_IsAskedOfEveryAnalyzer_AsItWas()
     {
-        WorkspaceHas("Helpers.bas", ModuleText("Helpers"), null);
-        HostRefused("GameForm", HostsError);
+        WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"), "MSForms");
+        HostHasAModelOf("GameForm");
 
         var diagnostics = await DiagnosedAsync();
 
-        Assert.AreEqual(1, _asked.Count(payload => payload.ModuleName == "Helpers"));
-        Assert.IsFalse(CodesOf(diagnostics).Contains("RDC31005"));
+        Assert.IsEmpty(DisabledInWhatWasAsked("GameForm"));
+        CollectionAssert.IsSubsetOf(new[] { "RDC00104", "RDC00201" }, CodesOf(diagnostics), "this model says nothing of the handler, which is then told");
     }
 
     [TestMethod]
-    [DataRow(AnalysisPhase.Static, true)]
-    [DataRow(AnalysisPhase.Runtime, false)]
-    public async Task TheWarningThatAModuleWasNotLoaded_IsToldOnceByTheStaticPhase(AnalysisPhase phase, bool told)
+    public async Task TheSyntaxErrorsOfAModuleTheHostHasNoModelOf_AreTold()
     {
-        WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"), "MSForms");
-        HostRefused("GameForm", HostsError);
+        WorkspaceHas("Helpers.bas", ModuleText("Helpers", "Public Sub Foo()\r\n    Dim x As\r\nEnd Sub\r\n"), null);
 
-        var diagnostics = await DiagnosedAsync(phase: phase);
+        var diagnostics = await DiagnosedAsync();
 
-        Assert.AreEqual(told, CodesOf(diagnostics).Contains("RDC31005"), string.Join(", ", CodesOf(diagnostics)));
+        Assert.IsTrue(diagnostics.Any(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error && diagnostic.Range.Start.Line == 3),
+            "the syntax error is told where it is: " + string.Join(", ", diagnostics.Select(diagnostic => $"{diagnostic.Code?.String}@{diagnostic.Range.Start.Line}")));
     }
 
     [TestMethod]
-    public async Task TheWarningThatAModuleWasNotLoaded_IsNotToldWhenItsCodeIsDisabled()
+    public async Task TheCodesTheWorkspaceDisables_AreDisabledAsWell_ForAModuleTheHostHasNoModelOf()
     {
-        WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"), "MSForms");
-        HostRefused("GameForm", HostsError);
+        WorkspaceHas("Helpers.bas", ModuleText("Helpers"), null);
 
-        Assert.IsEmpty(await DiagnosedAsync(disabled: Disabling("RDC31005")));
-    }
+        await DiagnosedAsync(disabled: Disabling("RDC00314"));
 
-    // what the project's own modules are told of a module the host did not load: it is not among them.
-    [TestMethod]
-    public async Task AModuleTheHostRefused_IsNotAmongTheModulesTheProjectAnalyzersAreGiven()
-    {
-        WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"), "MSForms");
-        _orchestration.Extensions.Returns([]);
-        var sut = new DocumentDiagnosticsService(_documents, _parsing, _orchestration, _symbols, new WorkspaceRefresh(TimeSpan.Zero),
-            NullLogger<DocumentDiagnosticsService>.Instance, projects: _projects);
-
-        var before = await sut.ProjectModulesAsync(AnalysisPhase.Static, CancellationToken.None);
-        HostRefused("GameForm", HostsError);
-        var after = await sut.ProjectModulesAsync(AnalysisPhase.Static, CancellationToken.None);
-
-        CollectionAssert.AreEqual(new[] { "GameForm" }, before.SelectMany(project => project.Modules).Select(module => module.ModuleName).ToArray());
-        Assert.IsEmpty(after.SelectMany(project => project.Modules));
+        CollectionAssert.AreEqual(new[] { "RDC00104", "RDC00201", "RDC00314", "RDC01001", "RDC01002", "RDC01017" }, DisabledInWhatWasAsked("Helpers"));
     }
 
     // RDC01007 of a form: the library its designer says its class is of is not among the project's references.
     [TestMethod]
-    [DataRow("MSForms", "GameForm.frm", true, DisplayName = "a UserForm, and no reference to MSForms")]
-    [DataRow("VB", "GameForm.frm", false, DisplayName = "a Visual Basic 6.0 form, and no reference to VB")]
-    public async Task AFormTheHostRefused_OfALibraryTheProjectDoesNotReference_SaysSo_WithTheFixThatReferencesIt(string library, string file, bool isUserForm)
+    [DataRow("MSForms", true, DisplayName = "a UserForm, and no reference to MSForms")]
+    [DataRow("VB", false, DisplayName = "a Visual Basic 6.0 form, and no reference to VB")]
+    public async Task AFormOfALibraryTheProjectDoesNotReference_SaysSo_OnceAndWithTheFixThatReferencesIt(string library, bool isUserForm)
     {
-        WorkspaceHas(file, FormText("GameForm"), isUserForm ? MSFormsForm("GameForm") : VisualBasicForm("GameForm"));
-        HostRefused("GameForm", HostsError);
+        WorkspaceHas("GameForm.frm", FormText("GameForm"), isUserForm ? MSFormsForm("GameForm") : VisualBasicForm("GameForm"));
 
         var diagnostics = await DiagnosedAsync();
 
-        CollectionAssert.AreEqual(new[] { "RDC01007", "RDC31005" }, CodesOf(diagnostics));
         var missing = diagnostics.Single(diagnostic => diagnostic.Code?.String == "RDC01007");
         Assert.AreEqual(DiagnosticSeverity.Error, missing.Severity);
+        Assert.AreEqual((0, 0), (missing.Range.Start.Line, missing.Range.Start.Character));
         StringAssert.Contains(missing.Message, "GameForm");
         StringAssert.Contains(missing.Message, library);
         var fix = DiagnosticFixes.Of(missing)?.Project;
@@ -257,46 +222,50 @@ public sealed class ModuleNotLoadedDiagnosticsTests
     }
 
     [TestMethod]
-    [DataRow("MSForms", DisplayName = "MSForms, as the project names it")]
-    [DataRow("msforms", DisplayName = "MSForms, in another case")]
-    public async Task AFormTheHostRefused_OfALibraryTheProjectReferences_IsNotToldToReferenceIt(string reference)
-    {
-        WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"), reference);
-        HostRefused("GameForm", HostsError);
-
-        CollectionAssert.AreEqual(new[] { "RDC31005" }, CodesOf(await DiagnosedAsync()));
-    }
-
-    // not refused: the host has the form, and says what is wrong with it.
-    [TestMethod]
-    public async Task AFormTheHostDidNotRefuse_IsNotToldToReferenceItsLibrary()
+    public async Task AFormOfALibraryTheProjectDoesNotReference_SaysSo_WithNoExtensionToo_ByTheStaticPhaseOnly()
     {
         WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"));
+
+        CollectionAssert.AreEqual(new[] { "RDC01007" }, CodesOf(await DiagnosedAsync(withExtension: false)));
+        Assert.IsFalse(CodesOf(await DiagnosedAsync(phase: AnalysisPhase.Runtime)).Contains("RDC01007"));
+    }
+
+    [TestMethod]
+    [DataRow("MSForms", DisplayName = "MSForms, as the project names it")]
+    [DataRow("msforms", DisplayName = "MSForms, in another case")]
+    public async Task AFormOfALibraryTheProjectReferences_IsNotToldToReferenceIt(string reference)
+    {
+        WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"), reference);
 
         Assert.IsFalse(CodesOf(await DiagnosedAsync()).Contains("RDC01007"));
     }
 
     [TestMethod]
-    public async Task AModuleWithNoDesigner_TheHostRefused_IsToldNothingOfALibrary()
+    public async Task AModuleWithNoDesigner_IsToldNothingOfALibrary()
     {
         WorkspaceHas("Helpers.bas", ModuleText("Helpers"), null);
-        HostRefused("Helpers", HostsError);
 
-        CollectionAssert.AreEqual(new[] { "RDC31005" }, CodesOf(await DiagnosedAsync()));
+        Assert.IsFalse(CodesOf(await DiagnosedAsync()).Contains("RDC01007"));
     }
 
     [TestMethod]
     public async Task TheFindingThatAFormsLibraryIsNotReferenced_IsNotToldWhenItsCodeIsDisabled()
     {
         WorkspaceHas("GameForm.frm", FormText("GameForm"), MSFormsForm("GameForm"));
-        HostRefused("GameForm", HostsError);
 
-        CollectionAssert.AreEqual(new[] { "RDC31005" }, CodesOf(await DiagnosedAsync(disabled: Disabling("RDC01007"))));
+        Assert.IsFalse(CodesOf(await DiagnosedAsync(disabled: Disabling("RDC01007"))).Contains("RDC01007"));
+    }
+
+    [TestMethod]
+    public async Task AFormOfALibraryTheLanguageReferences_IsNotToldToReferenceIt()
+    {
+        WorkspaceHas("GameForm.frm", FormText("GameForm"), VisualBasicForm("GameForm"));
+
+        Assert.IsFalse(CodesOf(await DiagnosedAsync(language: () => SupportedLanguages.VB6)).Contains("RDC01007"));
     }
 
     // the messages are the workspace's resources, in English and in French: each is translated, and a translation has the places the wording fills.
     [TestMethod]
-    [DataRow("ModuleNotLoaded")]
     [DataRow("FormLibraryNotReferenced")]
     [DataRow("FormLibraryNotReferenced_Fix")]
     public void EachMessage_IsTranslated_WithTheSameArguments(string name)

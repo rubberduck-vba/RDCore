@@ -928,51 +928,6 @@ public sealed class SymbolSyncServiceTests
         Assert.AreEqual(2, NotLoaded(logger), "the shell's program is not the workspace's module of its name: " + string.Join("\n", logger.Entries.Select(entry => entry.Message)));
     }
 
-    // a module is known by the address it was defined under.
-    private static Uri ModuleAddress(string name) => RDCore.SDK.Model.Symbols.SymbolUri.Module(RDCore.SDK.Model.Symbols.SymbolUri.Root(Root), name);
-
-    [TestMethod]
-    public async Task AModuleTheHostRefused_HasTheErrorsItWasRefusedWith_AndOneItLoadedHasNone()
-    {
-        var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"), response: new DefineSymbolsResult { CodeErrors = ["Invalid use of Me keyword", "Expected: End Sub"] });
-
-        // not sent yet is not refused.
-        CollectionAssert.AreEqual(Array.Empty<string>(), sut.LoadFailureOf(ModuleAddress("Mod1")).ToArray());
-
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
-
-        CollectionAssert.AreEqual(new[] { "Invalid use of Me keyword", "Expected: End Sub" }, sut.LoadFailureOf(ModuleAddress("Mod1")).ToArray());
-        Assert.IsEmpty(sut.LoadFailureOf(ModuleAddress("Mod2")), "a module of another name was not refused");
-
-        host.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(Arg.Any<DefineSymbolsParams>(), Arg.Any<CancellationToken>())
-            .Returns(Task.FromResult(new DefineSymbolsResult { Defined = 1 }));
-        await sut.SyncWorkspaceAsync(CancellationToken.None, replace: true);
-
-        Assert.IsEmpty(sut.LoadFailureOf(ModuleAddress("Mod1")), "it loads, and is refused no more");
-    }
-
-    [TestMethod]
-    public async Task AWorkspaceComposedAnew_HasRefusedNothing()
-    {
-        var (sut, _) = Build(Parse("Public Sub Foo()\r\nEnd Sub"), response: new DefineSymbolsResult { CodeErrors = ["Invalid use of Me keyword"] });
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
-        Assert.IsNotEmpty(sut.LoadFailureOf(ModuleAddress("Mod1")));
-
-        sut.SessionComposedAnew();
-
-        Assert.IsEmpty(sut.LoadFailureOf(ModuleAddress("Mod1")));
-    }
-
-    [TestMethod]
-    public async Task AShellsProgramTheHostRefused_IsNoRefusalOfTheWorkspacesModuleOfTheSameName()
-    {
-        var (sut, _) = Build(Parse("Public Sub Foo()\r\nEnd Sub"), response: new DefineSymbolsResult { CodeErrors = ["Invalid use of Me keyword"] });
-
-        await sut.LoadModuleCodeAsync("Mod1", Parse("Public Sub Foo()\r\nEnd Sub"), CancellationToken.None);
-
-        Assert.IsEmpty(sut.LoadFailureOf(ModuleAddress("Mod1")));
-    }
-
     [TestMethod]
     public async Task ADocumentModule_IsSentAsAClassModule_ThatNoneCreates_AndThatHasNoDefaultInstance()
     {

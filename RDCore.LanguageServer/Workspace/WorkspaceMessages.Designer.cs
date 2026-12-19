@@ -79,15 +79,6 @@ namespace RDCore.LanguageServer.Workspace {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; was not loaded by the environment host, and is not analyzed. First of {2} error(s): {1}.
-        /// </summary>
-        internal static string ModuleNotLoaded {
-            get {
-                return ResourceManager.GetString("ModuleNotLoaded", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to &apos;{0}&apos; is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are no names of its code. Add a reference to {1}..
         /// </summary>
         internal static string FormLibraryNotReferenced {

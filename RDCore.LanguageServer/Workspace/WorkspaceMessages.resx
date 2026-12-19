@@ -39,9 +39,6 @@
   <data name="ModuleWithoutProject" xml:space="preserve">
     <value>The project file cannot be read, so this module is analyzed alone: what the other modules and the libraries declare is not known to it. {0}</value>
   </data>
-  <data name="ModuleNotLoaded" xml:space="preserve">
-    <value>'{0}' was not loaded by the environment host, and is not analyzed. First of {2} error(s): {1}</value>
-  </data>
   <data name="FormLibraryNotReferenced" xml:space="preserve">
     <value>'{0}' is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are no names of its code. Add a reference to {1}.</value>
   </data>

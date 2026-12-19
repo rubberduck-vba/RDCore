@@ -413,7 +413,6 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one standard module declares a `Sub Main`, and the `.rdproj` names none|
 |[RDC31001](rdc31001.md)|Circular reference of projects|A project that references itself, directly or through the projects it references|
 |[RDC31003](rdc31003.md)|Project file cannot be read|A `.rdproj` that is not JSON, or has a member that is not what the format says: each module is analyzed alone, and says why|
-|[RDC31005](rdc31005.md)|Module not loaded|A module whose code the environment host refused, such as a form whose library the project does not reference: it is not analyzed, and the warning says why|
 
 ---
 [ACCUEIL](../index.fr.md) • [HOME](../index.md) | ℹ️ [BIENVENUE](../introduction.fr.md) • [WELCOME](../introduction.md) | 🧩 [BÂTISSONS](../getting-started.fr.md) • [BUILD](../getting-started.md) | [**RD-VBAL**](../specs/rd-vbal.md) | [SDK](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.html) | 🌐 [rubberduckvba.ca](https://rubberduckvba.ca)
