@@ -225,6 +225,11 @@ public sealed record class ExternalCallPipeline(
             : null;
     }
 
+    // whether TryCallLibraryMemberDirectly would give the library a call of member on receiver: what a caller that makes the member's work itself, as
+    // compiled code does for the members of a Collection, asks before it skips the dispatcher; the answer is the call's, and nothing is dispatched.
+    internal bool CanCallLibraryMemberDirectly(VBTypeMemberSymbol member, VBRuntimeObjectId receiver)
+        => MemberLibraryOf(member) is not null && !Session.ExternalObjects.TryGet(receiver, out _, out _);
+
     private readonly ConcurrentDictionary<VBTypeMemberSymbol, StdLibDispatcher?> _libraryCalls = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<VBTypeMemberSymbol, StdLibDispatcher?> _memberCalls = new(ReferenceEqualityComparer.Instance);
 
