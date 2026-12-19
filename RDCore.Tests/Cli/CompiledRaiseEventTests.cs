@@ -212,11 +212,13 @@ public sealed class CompiledRaiseEventTests
             "a1 ; a2 ; a3 ; b3 ; fired ; b2 ; fired ; b1 ; fired", ["Fire"], directs: 6);
 
     // an event given a String and a Double: each handler is given the text, vbNullString as itself, and a handler that assigns its parameter changes
-    // neither what the next one is given nor the raiser's variable.
+    // neither what the next one is given nor the raiser's variable. A listener whose class handles no Said between them is passed over.
     [TestMethod]
     public async Task AStringArgument_IsGivenToEachHandlerAsItWasEvaluated()
         => await AssertRaisedAsync(Program(
+                "    Dim Deaf As New Slow",
                 "    Set A.S = X",
+                "    Set Deaf.S = X",
                 "    Set B.S = X",
                 "    X.FireText 3"),
             "a t3|False 1.5 ; b t3|False 1.5 ; a |True 0 ; b |True 0 ; said t3", ["FireText"], directs: 4);
@@ -249,6 +251,7 @@ public sealed class CompiledRaiseEventTests
                 "    Dim K As Long",
                 "    K = 1",
                 "    RaiseEvent Moved(K)",
+                "    Debug.Print \"k\" & K",
                 "    RaiseEvent Named(\"k\" & K)",
                 "    RaiseEvent Held(K)",
                 "    RaiseEvent Counted(Twice(K))",
@@ -279,6 +282,6 @@ public sealed class CompiledRaiseEventTests
             "    Dim H As New Hears",
             "    Set H.K = New Kinds",
             "    H.K.Fire",
-            "End Sub"), classes, "moved2 ; named k2 ; held2 ; counted4");
+            "End Sub"), classes, "moved2 ; k2 ; named k2 ; held2 ; counted4");
     }
 }
