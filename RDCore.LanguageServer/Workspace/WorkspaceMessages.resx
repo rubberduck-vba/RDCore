@@ -40,7 +40,7 @@
     <value>The project file cannot be read, so this module is analyzed alone: what the other modules and the libraries declare is not known to it. {0}</value>
   </data>
   <data name="FormLibraryNotReferenced" xml:space="preserve">
-    <value>'{0}' is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are no names of its code. Add a reference to {1}.</value>
+    <value>'{0}' is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are not names of its code. Add a reference to {1}.</value>
   </data>
   <data name="FormLibraryNotReferenced_Fix" xml:space="preserve">
     <value>Reference the {0} library</value>

@@ -79,7 +79,7 @@ namespace RDCore.LanguageServer.Workspace {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to &apos;{0}&apos; is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are no names of its code. Add a reference to {1}..
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are not names of its code. Add a reference to {1}..
         /// </summary>
         internal static string FormLibraryNotReferenced {
             get {

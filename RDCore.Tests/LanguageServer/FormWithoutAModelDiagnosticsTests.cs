@@ -26,7 +26,7 @@ namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
 /// A module the host has no model of is told none of what its model decides: the analyzers that say it of every handler without one are not asked. A module
-/// with a model, and the syntax errors of one without, are as they were. A form whose designer's library the project does not reference says so, with the fix
+/// with a model, and the syntax errors of one without, keep their findings. A form whose designer's library the project does not reference says so, with the fix
 /// that references it (RDC01007).
 /// </summary>
 [TestClass]

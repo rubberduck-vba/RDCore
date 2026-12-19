@@ -16,7 +16,7 @@ namespace RDCore.Tests.Cli;
 [TestCategory("RD-VBAL 5.0.3 Semantic Analysis")]
 public sealed class RefusedFormHasAModelTests
 {
-    // a UserForm with a Label, as the author's: its designer's library is none the project references.
+    // a UserForm with a Label: its designer's library is none the project references.
     private const string GameForm =
         "VERSION 5.00\r\n" +
         "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} GameForm \r\n" +
