@@ -1,6 +1,7 @@
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Semantics.Expressions;
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Bindings;
@@ -182,6 +183,42 @@ public static class ArrayOperations
         return BytesKindOf(array) is { } kind && VariantOperations.Convert(value, kind, out var integral, out var floating)
             && array.TryWriteElementAt(index, array.ElementEncoding, integral, floating);
     }
+
+    /// <summary>
+    /// The subtype of the element <see cref="HeldElement"/> found, when the array holds it in place (<see cref="VBArrayValue.TryReadVariantAt"/>): what
+    /// <c>VarType</c> says of it (MS-VBAL §6.1.2.7.1.13), from which <c>IsEmpty</c>, <c>IsNull</c> and <c>TypeName</c> answer too. No cell is made of the
+    /// element, which a cell would then hold for as long as the array lives.
+    /// </summary>
+    /// <param name="found">The array <see cref="HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
+    /// <param name="varType">The subtype, as <c>VarType</c> returns it.</param>
+    /// <returns><see langword="false"/> when the element is not held in place: it is read in its cell (<see cref="HeldVariantCell"/>).</returns>
+    public static bool HeldSubtype(object found, int index, out long varType)
+    {
+        if (Unsafe.As<VBArrayValue>(found).TryReadVariantAt(index, out var type, out _))
+        {
+            varType = (long)type.VarType();
+            return true;
+        }
+
+        varType = 0;
+        return false;
+    }
+
+    /// <summary>
+    /// The cell of the element <see cref="HeldElement"/> found, as <see cref="VariantElement"/> finds it: of an element <see cref="HeldSubtype"/> does not
+    /// read in place.
+    /// </summary>
+    /// <param name="found">The array <see cref="HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
+    public static object? HeldVariantCell(object found, int index) => VariantCellOf(Unsafe.As<VBArrayValue>(found).CellAt(index));
+
+    /// <summary>
+    /// <c>TypeName</c> of a Variant of the subtype <see cref="HeldSubtype"/> read (MS-VBAL §6.1.2.7.1.12), as <see cref="VariantOperations.TypeName"/>
+    /// names it.
+    /// </summary>
+    /// <param name="varType">The subtype.</param>
+    public static string HeldTypeName(long varType) => StdInformation.NameOf((VBVarType)varType);
 
     /// <summary>
     /// The cell of an element of an array of <c>Variant</c>s (<see cref="ScalarElement"/>), when it is a Variant's cell, or refers to a <c>Variant</c>
