@@ -173,7 +173,7 @@ public sealed class PortedHandlersTests
             [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
         var (composition, modules) = FormPortCodeTests.Compose([("UserForm1.frm", UserForm1, ReadOnlyMemory<byte>.Empty)], _ => designer);
         var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, UserForm1, true, modules, composition,
-            multiSelect ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "List1" } : null);
+            FormPortCodeTests.SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
         Assert.IsTrue(uses.All(use => use.Edits is not null), "the port refuses the form");
 
         var lines = UserForm1.Split("\r\n").ToList();

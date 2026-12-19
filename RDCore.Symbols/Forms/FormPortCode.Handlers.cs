@@ -104,7 +104,7 @@ internal sealed partial class FormPortCode
 
     // a handler of an event the control never raises, by the map (a ListBox of MSForms whose MultiSelect is not 0 raises no Click): it never ran, and the
     // port keeps it, called by nothing.
-    private bool IsNeverRaised(string control, EventPort port) => port.NeverRaisedWhen == EventSuppression.MultiSelect && _multiSelects.Contains(control);
+    private bool IsNeverRaised(string control, EventPort port) => _suppresses(control, port.NeverRaisedWhen);
 
     // the uses of a group's handlers: renamed, or kept and called from a handler of the RDForms event. A group that cannot be moved refuses the form at each
     // of its handlers.

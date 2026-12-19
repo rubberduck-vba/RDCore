@@ -304,9 +304,10 @@ public sealed class FormPorterTests
         StringAssert.Contains(weak.Message, "git follows a rename");
     }
 
-    // the controls whose MultiSelect is not 0, which the map's NeverRaisedWhen rows apply to: not a single-select ListBox, nor a control with no MultiSelect.
+    // a map row's NeverRaisedWhen holds for the form's control the handler's name gives, whatever its case; for no control the form does not have, for no
+    // ListView, whose MultiSelect is not a ListBox's, and for no row whose event every control raises. Which controls it holds for is the Forms map's (EventSuppression.Holds).
     [TestMethod]
-    public void TheMultiSelectControls_AreTheListBoxesThatSelectMoreThanOneItem()
+    public void ARowsSuppression_HoldsForTheFormsControlOfTheHandlersName()
     {
         var root = new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.Form, "Dialog");
         foreach (var (name, multiSelect) in new[] { ("Simple", RDCore.Forms.Model.ListBoxMultiSelect.Simple), ("Extended", RDCore.Forms.Model.ListBoxMultiSelect.Extended),
@@ -318,6 +319,14 @@ public sealed class FormPorterTests
 
         new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ComboBox, "Combo").SetContainer(root);
 
-        CollectionAssert.AreEquivalent(new[] { "Simple", "Extended" }, FormPorter.MultiSelects(new RDCore.Forms.Model.FormDefinition(root)).ToArray());
+        // a ListView's MultiSelect is another property of the same name: it is not the ListBox's.
+        new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ListView, "View")
+            .Set(RDCore.Forms.Model.Properties.ListViewMultiSelect, true).SetContainer(root);
+
+        var suppresses = FormPorter.SuppressionsOf(new RDCore.Forms.Model.FormDefinition(root));
+        string[] names = ["simple", "EXTENDED", "Single", "Combo", "View", "Missing"];
+
+        CollectionAssert.AreEqual(new[] { "simple", "EXTENDED" }, names.Where(name => suppresses(name, RDCore.Forms.Porting.EventSuppression.MultiSelect)).ToArray());
+        Assert.IsFalse(names.Any(name => suppresses(name, RDCore.Forms.Porting.EventSuppression.None)));
     }
 }

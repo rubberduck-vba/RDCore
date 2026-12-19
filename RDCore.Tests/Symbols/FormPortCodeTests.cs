@@ -26,6 +26,14 @@ public sealed class FormPortCodeTests
 
     internal static Uri ModuleOf(string name) => SymbolUri.Module(Root, name);
 
+    // what the port reads of a UserForm whose ListBox List1 has the given MultiSelect: which map rows' NeverRaisedWhen hold for its controls.
+    internal static Func<string, RDCore.Forms.Porting.EventSuppression, bool> SuppressionsOfAList1(RDCore.Forms.Model.ListBoxMultiSelect multiSelect)
+    {
+        var root = new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.Form, "Dialog");
+        new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ListBox, "List1").Set(RDCore.Forms.Model.Properties.MultiSelect, multiSelect).SetContainer(root);
+        return FormPorter.SuppressionsOf(new RDCore.Forms.Model.FormDefinition(root));
+    }
+
     private static string Lines(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
 
     // the VB library a VB6 project sees, and the one a VBA project's UserForm reference gives it.
@@ -557,7 +565,7 @@ public sealed class FormPortCodeTests
         var (composition, modules) = Compose([("Dialog.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
 
         var uses = FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, true, modules, composition,
-            multiSelect ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list1" } : null);
+            SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
 
         Assert.IsTrue(uses.All(use => use.Edits is not null), "a moved handler is ported, not refused");
         Assert.AreEqual(moved, string.Join(", ", uses.SelectMany(use => use.Edits!).Select(edit => edit.Instead ?? edit.After.Trim().Split('\n')[0].Trim())));
