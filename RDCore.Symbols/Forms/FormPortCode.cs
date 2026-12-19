@@ -224,13 +224,8 @@ internal sealed partial class FormPortCode
         => _designer is null or { IsMissingState: true }
             ? procedure.LastIndexOf('_') is > 0 and var at && _map.Events.Any(raised
                 => ChangesItsHandler(raised) && procedure.AsSpan(at + 1).Equals(raised.LegacyName, StringComparison.OrdinalIgnoreCase))
-            : _designer.AllControls().Select(control => (control.Name, Class: control.Class.Name))
-            .Append((Name: _designer.Class.Name ?? string.Empty, Class: _designer.Class.Name))
-            .Any(source => source is { Name.Length: > 0, Class: { } type }
-                && procedure.StartsWith($"{source.Name}_", StringComparison.OrdinalIgnoreCase)
-                && (_map.HandlerObjectOf(source.Name) is not null
-                    || (_map.EventOf(type, procedure[(source.Name.Length + 1)..]) is { } handled && ChangesItsHandler(handled)
-                        && !IsNeverRaised(source.Name, handled.LegacyName))));
+            : SourcesOf(procedure).Any(source => _map.HandlerObjectOf(source.Name) is not null
+                || (_map.EventOf(source.Class, procedure[(source.Name.Length + 1)..]) is { } handled && ChangesItsHandler(handled)));
 
     // RDForms raises a mouse event's X and Y in twips, and a form's in its scale, as a VB6 form's code expects them.
     private bool ChangesItsHandler(EventPort handled)
