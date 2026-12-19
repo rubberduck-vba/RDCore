@@ -208,4 +208,30 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Assert.AreEqual(annotation.IndexOf(superfluous, StringComparison.Ordinal), finding.Range.Start.Character);
         Assert.AreEqual(annotation.Length, finding.Range.End.Character);
     }
+
+    // a name and a string are one argument (the SDK's binding), so a name is no argument missing and the one after it is superfluous all the same.
+    [TestMethod]
+    [DataRow("'@Folder Parent", DisplayName = "a name for a required text")]
+    [DataRow("'@Folder(Parent)", DisplayName = "a name in parentheses")]
+    public void ANameForATextParameter_IsTheArgument_AndIsNotMissing(string annotation)
+        => Assert.IsEmpty(Findings(annotation + "|Option Explicit"));
+
+    [TestMethod]
+    [DataRow("'@Folder A, B", "B", DisplayName = "a name after the last parameter")]
+    [DataRow("'@Folder \"A\", B, \"C\"", "B, \"C\"", DisplayName = "several after the last parameter, of both kinds")]
+    public void AnExtraArgument_IsReportedOnce_AtTheOnesItDoesNotTake_AndIsNothingElse(string annotation, string superfluous)
+    {
+        var finding = Assert.ContainsSingle(Findings(annotation + "|Option Explicit"));
+
+        Assert.AreEqual(RDCoreDiagnosticId.SuperfluousAnnotationArgument, finding.Id);
+        Assert.AreEqual(annotation.IndexOf(superfluous, StringComparison.Ordinal), finding.Range.Start.Character);
+        Assert.AreEqual(annotation.Length, finding.Range.End.Character);
+    }
+
+    // an argument of the wrong kind is the SDK's mismatch to report where the editor says so (a card of its own), not a missing or superfluous argument.
+    [TestMethod]
+    [DataRow("'@Folder 5", DisplayName = "a number for a text")]
+    [DataRow("'@Folder Parent.Child", DisplayName = "a member access for a text")]
+    public void AnArgumentOfTheWrongKind_IsNeitherMissingNorSuperfluous(string annotation)
+        => Assert.IsEmpty(Findings(annotation + "|Option Explicit"));
 }

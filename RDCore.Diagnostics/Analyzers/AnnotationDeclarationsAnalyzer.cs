@@ -122,18 +122,21 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         }
     }
 
+    // the arguments as the declaration reads them (AnnotationDeclaration.Bind): the first required one that is missing, and the superfluous ones as one range.
+    // One of the wrong kind is no finding of this analyzer's.
     private static IEnumerable<AnalyzerFinding> Arguments(AnnotationTriviaNode annotation, AnnotationDeclaration declared)
     {
-        var written = annotation.Children.Length;
-        if (written < declared.MinArguments)
+        var mismatches = declared.Bind(annotation).Mismatches;
+        if (mismatches.FirstOrDefault(mismatch => mismatch.Kind is AnnotationArgumentMismatchKind.Missing) is { Parameter: { } missing })
         {
             yield return Finding(RDCoreDiagnosticId.MissingAnnotationArgument, annotation.SourceLocation.Range,
-                AnalyzerMessages.Format(RDCoreDiagnosticsResources.MissingAnnotationArgument_Message, annotation.Name, declared.Parameters[written].Name));
+                AnalyzerMessages.Format(RDCoreDiagnosticsResources.MissingAnnotationArgument_Message, annotation.Name, missing.Name));
         }
-        else if (declared.MaxArguments is { } most && written > most)
+
+        if (mismatches.Where(mismatch => mismatch.Kind is AnnotationArgumentMismatchKind.Superfluous).ToArray() is [{ } first, .. var rest])
         {
-            var range = new SourceRange(annotation.Children[most].SourceLocation.Range.Start, annotation.Children[^1].SourceLocation.Range.End);
-            yield return Finding(RDCoreDiagnosticId.SuperfluousAnnotationArgument, range, most == 0
+            var range = new SourceRange(first.Range.Start, (rest.Length == 0 ? first : rest[^1]).Range.End);
+            yield return Finding(RDCoreDiagnosticId.SuperfluousAnnotationArgument, range, declared.Parameters.Length == 0
                 ? AnalyzerMessages.Format(RDCoreDiagnosticsResources.SuperfluousAnnotationArgument_NoParameter, annotation.Name)
                 : AnalyzerMessages.Format(RDCoreDiagnosticsResources.SuperfluousAnnotationArgument_Message, annotation.Name, declared.Parameters[^1].Name));
         }
