@@ -49,9 +49,19 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 // Into any other type, a JSON value is let-coerced from that value of the language, as an assignment is (MS-VBAL §5.5.1.2), with the errors it raises:
 // 13 for text that is not a number, 6 past the type's range. A value that has no conversion at all, either way, is 13.
 //
+// A typed leaf is a JSON value that holds a .NET value rather than parsed text (a library's: a column a database read). It is the value of its .NET type,
+// whatever its text would read as, and is then let-coerced as any value is:
+//
+//   bool Boolean; byte Byte; sbyte, short Integer; ushort, int Long; uint, long LongLong; ulong LongLong, 6 past it; float Single, double Double, 6 when
+//   not finite; decimal Decimal; DateTime Date as it is held, whatever its kind, 6 before the year 100; DateTimeOffset its UTC Date; TimeSpan under a day
+//   a Date on day 0, 6 otherwise; Guid its lowercase String; byte[] a Byte() from 0. A .NET string, and any other type, is read as its text is.
+//
+// typed: the JSON value of a Date is a typed DateTime, and of a one-dimensional Byte array a byte[], rather than their text and an array of numbers, for a
+// library that gives the values on to .NET.
+//
 // The rules say what a key or a member of a class that does not match raises (JsonMemberRules), and an error the conversion refuses is raised at the site.
 internal sealed partial class JsonValues(
-    IRuntimeSession session, IRuntimeSymbolResolver resolver, JsonMemberRules rules = default, SourceLocation site = default)
+    IRuntimeSession session, IRuntimeSymbolResolver resolver, JsonMemberRules rules = default, SourceLocation site = default, bool typed = false)
 {
     private const string Moment = "yyyy'-'MM'-'dd'T'HH':'mm':'ss";
 
@@ -136,10 +146,12 @@ internal sealed partial class JsonValues(
         VBCurrencyValue currency => JsonValue.Create(currency.Value.Value),
         VBDecimalValue @decimal => JsonValue.Create(@decimal.Value),
         VBDateValue date => ValueConversions.TryMomentOf(date, out var moment)
-            ? JsonValue.Create(moment.ToString(Moment, CultureInfo.InvariantCulture))
+            ? typed ? JsonValue.Create(moment) : JsonValue.Create(moment.ToString(Moment, CultureInfo.InvariantCulture))
             : throw Mismatch(Exceptions.JsonValues_DateOutOfRange_Verbose),
         VBStringValue text => JsonValue.Create(text.Value ?? string.Empty),
         VBObjectValue reference => reference.IsNothing() ? null : OutObject(reference, way),
+        VBArrayValue { ItemType: VBByteType, Rank: 1 } bytes when typed
+            => JsonValue.Create(bytes.IsInitialized ? VBByteArrayCoercionHelpers.Flatten(bytes) : []),
         VBArrayValue array => OutArray(array, 0, new int[array.Rank], way),
         _ => throw Mismatch(Verbose(Exceptions.JsonValues_TypeHasNoJson_Verbose, value.TypeInfo.Name)),
     };
@@ -226,7 +238,10 @@ internal sealed partial class JsonValues(
         return result;
     }
 
-    private VBTypedValue In(JsonNode? json, VBType declared) => declared switch
+    // a leaf of a .NET type the table does not name is first what its JSON text is (AsText).
+    private VBTypedValue In(JsonNode? json, VBType declared) => Declared(AsText(json), declared);
+
+    private VBTypedValue Declared(JsonNode? json, VBType declared) => declared switch
     {
         VBVariantType => new VBVariantValue(Natural(json)),
         VBObjectType or VBClassType => json switch
@@ -250,25 +265,32 @@ internal sealed partial class JsonValues(
         // a fixed-size array is not a let target: a JSON array for one is 13, the last arm's error.
         VBResizableArrayType { ItemType: VBVariantType } when json is JsonArray list => Array(list),
         VBResizableArrayType { ItemType: not VBUserDefinedType and var item } when json is JsonArray list => Array(list, item),
-        VBNumericType number when json is JsonValue raw && raw.GetValueKind() == JsonValueKind.Number => Coerced(ValueConversions.ToNumeric(
-            declared is IFixedPointNumericType ? Exact(raw) : Number(raw), number), declared),
-        VBDateType when json is JsonValue raw && raw.GetValueKind() == JsonValueKind.String => Date(raw.GetValue<string>()),
+        // a typed leaf (Held) is not read as text: a byte[] is a Byte(), and any other leaf is let-coerced from its value (Natural) by the arm after
+        // the next two.
+        VBResizableArrayType { ItemType: VBByteType } when json is JsonValue held && Held(held) is byte[] bytes
+            => Bound(VBByteArrayCoercionHelpers.FromBytes(bytes)),
+        VBNumericType number when json is JsonValue raw && Held(raw) is null && raw.GetValueKind() == JsonValueKind.Number
+            => Coerced(ValueConversions.ToNumeric(declared is IFixedPointNumericType ? Exact(raw) : Number(raw), number), declared),
+        VBDateType when json is JsonValue raw && Held(raw) is null && raw.GetValueKind() == JsonValueKind.String => Date(raw.GetValue<string>()),
         VBNumericType or VBBooleanType or VBStringType or VBDateType when json is JsonValue => Coerced(declared switch
         {
             VBNumericType number => ValueConversions.ToNumeric(Natural(json), number),
             VBBooleanType => ValueConversions.ToBoolean(Natural(json)),
             VBDateType => ValueConversions.ToDate(Natural(json)),
-            _ => ValueConversions.ToText(Natural(json)),
+            _ => ValueConversions.ToText(Natural(json), session.Environment.Culture, session.Environment.Regional),
         }, declared),
         _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), declared.Name)),
     };
 
     // the value a JSON value is, as a Variant holds it.
-    private VBTypedValue Natural(JsonNode? json) => json switch
+    private VBTypedValue Natural(JsonNode? json) => NaturalOf(AsText(json));
+
+    private VBTypedValue NaturalOf(JsonNode? json) => json switch
     {
         null => VBNullValue.Null,
         JsonObject record => Dictionary(record),
         JsonArray list => Array(list),
+        JsonValue value when Held(value) is { } held => Leaf(held),
         JsonValue value => value.GetValueKind() switch
         {
             JsonValueKind.True => new VBBooleanValue(true),
@@ -277,6 +299,59 @@ internal sealed partial class JsonValues(
             _ => new VBStringValue(value.GetValue<string>()),
         },
         _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindHasNoValue_Verbose, KindOf(json))),
+    };
+
+    // the .NET value a typed leaf holds, when it is of a type that has a value in the language; null for parsed JSON, a .NET string and any other type,
+    // which are read as their text is.
+    private static object? Held(JsonValue value)
+        => !value.TryGetValue<JsonElement>(out _) && value.TryGetValue<object>(out var held)
+            && held is bool or byte or sbyte or short or ushort or int or uint or long or ulong or float or double or decimal or DateTime or DateTimeOffset
+                or TimeSpan or Guid or byte[]
+            ? held
+            : null;
+
+    // a leaf of a .NET type that is not parsed JSON, a .NET string or a type of the table (a char, a DateOnly, a TimeOnly, an enum) is read as its JSON
+    // text is: a char and a DateOnly are text, an enum a number. A value that has no JSON text is 13.
+    private static JsonNode? AsText(JsonNode? json)
+    {
+        if (json is not JsonValue value || value.TryGetValue<JsonElement>(out _) || value.TryGetValue<string>(out _) || Held(value) is not null)
+        {
+            return json;
+        }
+
+        try
+        {
+            return JsonNode.Parse(value.ToJsonString());
+        }
+        catch (Exception exception) when (exception is JsonException or NotSupportedException or InvalidOperationException)
+        {
+            var type = value.TryGetValue<object>(out var held) ? held.GetType().Name : "value";
+            throw Mismatch(Verbose(Exceptions.JsonValues_KindHasNoValue_Verbose, type));
+        }
+    }
+
+    // the value of the language a typed leaf's .NET value is (the table above); 6 for one past what its type holds.
+    private static VBTypedValue Leaf(object held) => held switch
+    {
+        bool boolean => new VBBooleanValue(boolean),
+        byte @byte => new VBByteValue(@byte),
+        sbyte number => new VBIntegerValue(number),
+        short number => new VBIntegerValue(number),
+        ushort number => new VBLongValue(number),
+        int number => new VBLongValue(number),
+        uint number => new VBLongLongValue(number),
+        long number => new VBLongLongValue(number),
+        ulong number when number <= long.MaxValue => new VBLongLongValue((long)number),
+        float number when float.IsFinite(number) => new VBSingleValue(number),
+        double number when double.IsFinite(number) => new VBDoubleValue(number),
+        decimal number => new VBDecimalValue(number),
+        DateTime moment when moment.Year >= 100 => new VBDateValue(moment.ToOADate()),
+        DateTimeOffset moment when moment.UtcDateTime.Year >= 100 => new VBDateValue(moment.UtcDateTime.ToOADate()),
+        TimeSpan time when time >= TimeSpan.Zero && time < TimeSpan.FromDays(1) => new VBDateValue(time.TotalDays),
+        Guid id => new VBStringValue(id.ToString("D")),
+        byte[] bytes => Bound(VBByteArrayCoercionHelpers.FromBytes(bytes)),
+        _ => throw new Refused(VBRuntimeErrorId.Overflow, Verbose(Exceptions.JsonValues_LeafOutOfRange_Verbose,
+            Convert.ToString(held, CultureInfo.InvariantCulture) ?? string.Empty, held.GetType().Name)),
     };
 
     // MS-VBAL §3.3.2: an integer literal is an Integer, a Long past Integer's magnitude, and a Double past Long's; the sign is not part of the literal, so

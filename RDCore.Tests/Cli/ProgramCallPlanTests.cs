@@ -117,6 +117,19 @@ public sealed class ProgramCallPlanTests
             "Trail = Trail & \"f\"",
             "If Code = 11 Then Fails = 1 / 0 Else Err.Raise Code",
             "End Function")),
+        // an error hook whose number is a Variant: it answers with what the Variant holds.
+        ("IVariantErrorHook", ModuleWorkspace.ClassModule("IVariantErrorHook",
+            "Public Function OnError(ByVal Number As Variant) As Answer",
+            "End Function")),
+        ("Untyped", ModuleWorkspace.ClassModule("Untyped",
+            "Attribute VB_PredeclaredId = True",
+            "Implements IVariantErrorHook",
+            "Private Function IVariantErrorHook_OnError(ByVal Number As Variant) As Answer",
+            "Set IVariantErrorHook_OnError = AnswerOf(TypeName(Number) & \" \" & Number)",
+            "End Function",
+            "Public Function Fails() As Long",
+            "Fails = 1 / 0",
+            "End Function")),
         ("Unhooked", ModuleWorkspace.ClassModule("Unhooked",
             "Attribute VB_PredeclaredId = True",
             "Public Function Number() As Long",
@@ -428,6 +441,20 @@ public sealed class ProgramCallPlanTests
 
             AssertReturned("\"fe11aA\"", await TrailOf(machine));
             AssertReturned("0", await Invoke(machine, new ProgramInvocation("Program", "ErrNumber", Arguments("{}"))));
+        });
+
+    // the error's number is a Long, as Err.Number is (MS-VBAL §6.1.3.2): a hook that takes it in a Variant holds a Long, whatever its value.
+    [TestMethod]
+    public Task TheErrorNumberAHookIsGiven_IsALong()
+        => WithMachineAsync(async machine =>
+        {
+            var invocation = new ProgramInvocation("Untyped", "Fails", Arguments("{}"))
+            {
+                OnError = new("IVariantErrorHook", "OnError", [new ProgramErrorArgument("Number", ProgramErrorPart.Number)]),
+                ResultCalls = [Describe()],
+            };
+
+            AssertReturned("\"answer:Long 11\"", await Invoke(machine, invocation));
         });
 
     // the procedure's error stands, and ends the run, when the error hook returns Nothing or the object does not implement the hook's interface; an error

@@ -794,6 +794,15 @@ namespace RDCore.Runtime {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The .NET value {0} of type '{1}' has no value in the language..
+        /// </summary>
+        internal static string JsonValues_LeafOutOfRange_Verbose {
+            get {
+                return ResourceManager.GetString("JsonValues_LeafOutOfRange_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The text '{0}' is not an ISO 8601 date and time with no offset..
         /// </summary>
         internal static string JsonValues_NotIsoDate_Verbose {

@@ -135,6 +135,16 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The library runs &apos;{0}&apos; as a command, and this argument is not a constant expression: a value joined into the text can change what it runs.
+        ///   Write the text as a Const, and give each value as a parameter..
+        /// </summary>
+        public static string ArgumentOfAConstantOnlyParameterNotConstant_Message {
+            get {
+                return ResourceManager.GetString("ArgumentOfAConstantOnlyParameterNotConstant_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch)..
         /// </summary>
         public static string LSetOfARecordWithAString_Message {

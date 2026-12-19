@@ -816,6 +816,9 @@
   <data name="WithPlaceFreedInsideTheBlock_Message" xml:space="preserve">
     <value>Cette instruction libère ou remplace le tableau dans lequel se trouve l&apos;emplacement du bloc With englobant. MS-VBA ne lève aucune erreur ici et continue de lire la mémoire qu&apos;il a libérée : ce que le bloc lit ensuite n&apos;est pas défini. RD-VBA garde l&apos;ancien élément dans le bloc. Placez l&apos;instruction après End With.</value>
   </data>
+  <data name="ArgumentOfAConstantOnlyParameterNotConstant_Message" xml:space="preserve">
+    <value>La bibliothèque exécute '{0}' comme une commande, et cet argument n&apos;est pas une expression constante : une valeur jointe au texte peut changer ce qu&apos;elle exécute. Écrivez le texte dans une Const, et donnez chaque valeur comme paramètre.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copie un enregistrement qui contient un champ String de longueur variable : MS-VBAL §5.4.3.6 le permet, et MS-VBA le refuse (erreur de compilation : incompatibilité de type).</value>
   </data>

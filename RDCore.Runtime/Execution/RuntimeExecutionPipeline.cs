@@ -354,7 +354,7 @@ public sealed class RuntimeExecutionPipeline
                 ],
                 // a library the platform implements does not count as automation: an environment that allows none still has stdole's pictures
                 // and fonts, App, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
-                implementations: [pictures, fonts, app, script, scripting, json, .. extensions]);
+                implementations: [pictures, fonts, app, script, scripting, json, .. extensions]) with { Run = executor };
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.
         forms.Bindings = bindings;

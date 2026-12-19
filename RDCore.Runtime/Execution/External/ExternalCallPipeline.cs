@@ -58,6 +58,10 @@ public sealed record class ExternalCallPipeline(
         return new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, implementations), .. interceptors ?? []], [.. providers]);
     }
 
+    // the program whose calls this makes, which gives each the run's cancellation (ProcedureExecutor.CallCancellation); none for a pipeline that runs
+    // no program.
+    internal ProcedureExecutor? Run { get; init; }
+
     // the provider that runs a call: the first that accepts it, in order.
     private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
     {
@@ -121,6 +125,13 @@ public sealed record class ExternalCallPipeline(
         if (runner.Get() is not { } provider)
         {
             return Unreachable(request);
+        }
+
+        // a provider that waits on something outside the session waits on the run's cancellation too; the standard library, called on every line, has
+        // its own, and the request is not copied for it.
+        if (provider is not StdLibDispatcher && Run?.CallCancellation is { CanBeCanceled: true } cancellation)
+        {
+            request = request with { Cancellation = cancellation };
         }
 
         // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
