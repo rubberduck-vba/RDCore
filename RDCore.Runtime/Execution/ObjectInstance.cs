@@ -200,12 +200,15 @@ public sealed class ObjectInstance : IObjectInstance
     }
 
     /// <summary>
-    /// What compiled code reads and writes a field of a record in, the record being the field numbered <paramref name="field"/> among <see cref="Fields"/>:
-    /// its bytes, while nothing asked for the record.
+    /// What the slot of the field numbered <paramref name="field"/> among <see cref="Fields"/> holds that compiled code reads and writes it in: a record's
+    /// bytes, while nothing asked for the record, or the cell made for the field the first time its binding was asked for, which the slot holds from then on.
     /// </summary>
     /// <param name="field">The number of the field.</param>
-    /// <returns><see langword="null"/> when the field is held any other way: its binding is asked for (<see cref="TryResolve(int, out IBindingHandle?)"/>).</returns>
-    internal RecordBytes? RecordBytesOf(int field)
+    /// <returns>
+    /// <see langword="null"/> when the slot holds neither: the field was given an address, or holds what it starts as. Its binding is then asked for
+    /// (<see cref="TryResolve(int, out IBindingHandle?)"/>).
+    /// </returns>
+    internal object? HeldCellOf(int field)
     {
         if ((uint)field >= (uint)_slots.Length || field >= _layout.Fields.Length)
         {
@@ -218,8 +221,16 @@ public sealed class ObjectInstance : IObjectInstance
             held = new RecordBytes(start);
         }
 
-        return held as RecordBytes;
+        return held is RecordBytes or Frames.ScalarCell or IBindingHandle ? held : null;
     }
+
+    /// <summary>
+    /// Whether the slot of the field numbered <paramref name="field"/> still holds <paramref name="held"/>, what <see cref="HeldCellOf"/> gave for it: what
+    /// compiled code found the field's cell from is then still where the field is held.
+    /// </summary>
+    /// <param name="field">The number of the field.</param>
+    /// <param name="held">What <see cref="HeldCellOf"/> gave.</param>
+    internal bool StillHolds(int field, object held) => (uint)field < (uint)_slots.Length && ReferenceEquals(_slots[field], held);
 
     // the binding of the field in slot: the cell it holds, made the first time it is asked for, or what is bound at the address it was given.
     private bool TryResolveSlot(int slot, [NotNullWhen(true)] out IBindingHandle? value)
