@@ -115,6 +115,30 @@ public sealed class ObjectHeaderTests
         Assert.AreEqual(VBObjectValue.Nothing.Value, ((VBRuntimeValue<VBRuntimeObjectId>)cell.Value).StoredValue);
     }
 
+    // a pointer is 64 bits: one above 2 GB is not an address of the session's, so it is as any pointer that points at no interface (TryPokeObjectPointer):
+    // kept as it is written, the object what it was, whatever its low 32 bits are. Here they are the interface of another object.
+    [TestMethod]
+    public void APointerAbove2GBPoked_IsNoInterface_WhateverItsLow32BitsAre()
+    {
+        var (thing, held) = (new VBRuntimeObjectId(), new VBRuntimeObjectId());
+        var storage = Storage(new() { [thing] = "Thing", [held] = "Thing" });
+        var pointer = PointerOf(storage, ObjectVariable(storage, thing, out _));
+        Assert.IsTrue(storage.TryGetObject(pointer, out var interfaceOf) && interfaceOf.Equals(thing), "the low 32 bits are the interface of the object");
+        var holder = ObjectVariable(storage, held, out var cell);
+        var above = pointer | 1L << 40;
+
+        // the highest byte first, so that no step of the write is the address of an interface.
+        var bytes = BitConverter.GetBytes(above);
+        for (var index = bytes.Length - 1; index >= 0; index--)
+        {
+            Assert.IsTrue(storage.TryPoke(new MemoryAddress(holder.Value + index), bytes[index]), $"byte {index}");
+        }
+
+        Assert.AreEqual(held, ((VBRuntimeValue<VBRuntimeObjectId>)cell.Value).StoredValue, "the object is what it was");
+        Assert.AreEqual(above, BitConverter.ToInt64(Peek(storage, holder.Value, 8)), "the pointer is kept as it is written");
+        Assert.IsFalse(storage.TryGetObject(above, out _));
+    }
+
     [TestMethod]
     public void AnObjectThatIsDestroyed_LetsGoOfItsInterfaces()
     {
