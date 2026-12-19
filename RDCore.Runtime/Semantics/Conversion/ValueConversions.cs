@@ -434,9 +434,10 @@ public static partial class ValueConversions
 
     // the digits of an &H or &O literal, as MS-VBA converts them (observed in Excel, 64-bit): they are read as
     // a Long when 32 bits hold them (&HFFFF is 65535, &HFFFFFFFF is -1) and as a LongLong (two's complement) when they do not, and then converted to the
-    // destination. A Long takes only the first, and a LongLong past 63 bits is a Type mismatch to it (13), not an Overflow. An Integer takes up to 16 bits as
-    // the Integer they are, and more as that Long or LongLong, which may not fit (an Overflow). A LongLong reads every digit as the magnitude it is,
-    // unsigned: &H80000000 is 2147483648, and only 64 bits with the top one set wrap to a negative.
+    // destination. A Long takes only the first; a LongLong of 16 digits (SixteenHexDigits) is a Type mismatch to a Long or an Integer (13), not an Overflow. An
+    // Integer takes up to 16 bits as the Integer they are, and more as a Long, which may not fit (an Overflow); of more than 32 bits, the low 32 bits, as the
+    // Long (&H100000000 is 0, &H1FFFFFFFF is -1, observed for 9 digits). A LongLong reads every digit as the magnitude it is, unsigned: &H80000000 is 2147483648, and only 64 bits with
+    // the top one set wrap to a negative.
     private static VBRuntimeErrorId? RadixTo(ulong bits, VBNumericType destination, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
@@ -444,11 +445,16 @@ public static partial class ValueConversions
         {
             VBIntegerType or VBByteType when bits <= ushort.MaxValue => WholeTo((short)(ushort)bits, destination, out integral, out floating),
             VBLongLongType => WholeTo(unchecked((long)bits), destination, out integral, out floating),
-            VBLongType when bits > long.MaxValue => VBRuntimeErrorId.TypeMismatch,
+            VBIntegerType or VBLongType when bits >= SixteenHexDigits => VBRuntimeErrorId.TypeMismatch,
+            VBIntegerType => WholeTo(unchecked((int)bits), destination, out integral, out floating),
             VBLongType => bits <= uint.MaxValue ? WholeTo((int)(uint)bits, destination, out integral, out floating) : VBRuntimeErrorId.Overflow,
             _ => WholeTo(RadixWholeOf(bits), destination, out integral, out floating),
         };
     }
+
+    // the bits of the smallest radix literal of 16 hexadecimal digits: to an Integer or a Long, that many digits are a Type mismatch whatever they spell
+    // (observed in Excel for &H7FFFFFFFFFFFFFFF, &H8000000000000000 and &HFFFFFFFFFFFFFFFF; the widths of 10 to 15 digits are unobserved).
+    private const ulong SixteenHexDigits = 1UL << 60;
 
     // the whole number the bits of a radix literal are, to any type but an Integer, a Byte, a Long or a LongLong, that read them their own way (RadixTo).
     private static long RadixWholeOf(ulong bits) => bits <= uint.MaxValue ? (int)(uint)bits : unchecked((long)bits);

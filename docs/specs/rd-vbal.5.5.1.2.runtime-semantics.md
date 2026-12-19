@@ -250,7 +250,9 @@ What is read is what MS-VBA reads (recorded in Excel), which is more than §5.5.
   the sign on either side of it (`-$1`, `$-1`); the digit grouping symbol anywhere after its first digit, ignored (`1,000.5,0` is 1000.5); and an exponent,
   `e` or `d`, after all of it;
 - a hexadecimal or octal literal is a number too (`&H10`, `&O7`), with no sign and no type character, and what it is depends on the type it is converted
-  to: to an `Integer`, up to 16 bits are the `Integer` they are (`&HFFFF` is -1); to a `Long`, up to 32 bits are the `Long` they are; to a `LongLong`, the
+  to: to an `Integer`, up to 16 bits are the `Integer` they are (`&HFFFF` is -1), up to 32 the `Long` they are (`&H80000000` overflows it), and more
+  their low 32 bits as a `Long` (`&H100000000` is 0, `&H1FFFFFFFF` is -1); to a `Long`, up to 32 bits are the `Long` they are, and more overflow it; 16
+  digits are a Type mismatch (13) to an `Integer` or a `Long`; to a `LongLong`, the
   digits are the number they write, unsigned (`&H80000000` is 2147483648, `&HFFFFFFFF` is 4294967295), and only 64 bits with the top one set are negative; to
   anything else, up to 32 bits are the `Long` they are (`&HFFFF` is 65535, `&HFFFFFFFF` is -1), and more are the number they are;
 - a date and a time are read by the grammar of a date literal, `date-or-time` (**MS-VBAL §3.3.3**), without its `#` delimiters: which number is the month
