@@ -108,3 +108,25 @@ Public Sub BenchObjectArray()
     Next
 End Sub
 ' </BenchObjectArray>
+
+' <BenchArrayElementByRef>
+Private Sub Bump(ByRef X As Long)
+    X = X + 1
+End Sub
+
+' each element of an array passed by reference to a procedure that adds one to its parameter, in 10 passes, and the elements summed.
+Public Sub BenchArrayElementByRef()
+    Dim Values(1 To Size) As Long
+    Dim Pass As Long
+    Dim I As Long
+    For Pass = 1 To 10
+        For I = 1 To Size
+            Bump Values(I)
+        Next
+    Next
+    Dim S As Long
+    For I = 1 To Size
+        S = S + Values(I)
+    Next
+End Sub
+' </BenchArrayElementByRef>

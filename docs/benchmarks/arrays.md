@@ -56,6 +56,14 @@ It reads `X` and `Y` of [`Point`](statements.md#point).
 
 [!code-vb[](../../RDCore.CLI/Bench/Corpus/Arrays.bas#BenchObjectArray)]
 
+### BenchArrayElementByRef
+
+An element of an array passed by reference: each of the `Size` elements of a `Long` array given to a procedure that adds one to its parameter, in 10 passes, then the elements summed.
+
+![Arrays.BenchArrayElementByRef](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Arrays.BenchArrayElementByRef.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Arrays.bas#BenchArrayElementByRef)]
+
 ## See also
 
 - [Benchmarks](index.md)
