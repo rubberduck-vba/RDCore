@@ -974,6 +974,8 @@ internal sealed partial class ProcedureEmitter
             }
         }
 
+        EmitElementChecks(call, failure);
+
         // a member of what a call returns: that call made after the arguments, as the interpreter evaluates the target of a member call.
         if (settles && call.ReceiverCall is not null)
         {
@@ -1149,6 +1151,7 @@ internal sealed partial class ProcedureEmitter
             }
 
             _il.Emit(OpCodes.Stloc, answer);
+            EmitElementWriteBacks(call);
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
             _il.Emit(OpCodes.Ldloc, callee);
@@ -1193,7 +1196,7 @@ internal sealed partial class ProcedureEmitter
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
-            if (call.Arguments[i] is ReferenceNode)
+            if (call.Arguments[i] is ReferenceNode or ElementReferenceNode)
             {
                 Load(arguments[i], call.Arguments[i].Kind);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetReference))!);
@@ -1274,6 +1277,14 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloca, _returnedIntegral);
         _il.Emit(OpCodes.Ldloca, _returnedFloating);
         _il.Emit(OpCodes.Call, Activation.GetMethod(call.IsOfAMember ? nameof(CompiledActivation.CallMember) : nameof(CompiledActivation.Call))!);
+        if (call.Arguments.Any(static argument => argument is ElementReferenceNode))
+        {
+            var made = _il.DeclareLocal(typeof(bool));
+            _il.Emit(OpCodes.Stloc, made);
+            EmitElementWriteBacks(call);
+            _il.Emit(OpCodes.Ldloc, made);
+        }
+
         _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(call.Offset)));
         if (_analysis.Callees[call.Callee].Result is { } returnedKind)
         {
@@ -2021,6 +2032,8 @@ internal sealed partial class ProcedureEmitter
         {
             case ReferenceNode reference:
                 return new Operand(_cells[reference.Slot], 0, 0);
+            case ElementReferenceNode element:
+                return EmitElementReference(element, failure);
             case TemporaryNode temporary:
                 return EmitPayload(temporary.Value, failure);
             case TextArgumentNode text:

@@ -270,9 +270,12 @@ internal sealed partial class ProcedureAnalysis
     /// <summary>
     /// Analyzes <paramref name="procedure"/>, whose body is <paramref name="list"/>, as the session binds it now.
     /// </summary>
-    public static ProcedureAnalysis Of(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list)
+    /// <param name="calleeCopyIsEnough">Whether a procedure it calls is compiled and cannot tell a copy of an element given to it from the element
+    /// (<see cref="CopyIsEnough"/>); none says it is not.</param>
+    public static ProcedureAnalysis Of(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list,
+        Func<VBTypeMemberSymbol, bool>? calleeCopyIsEnough = null)
     {
-        var analysis = new ProcedureAnalysis(session, evaluator, procedure);
+        var analysis = new ProcedureAnalysis(session, evaluator, procedure) { _calleeCopyIsEnough = calleeCopyIsEnough };
         analysis.Analyze(list);
 
         // Me, and the fields found through it, are what a frame holds of a member of a class that nothing else makes it hold: such a member is entered
@@ -1249,6 +1252,16 @@ internal sealed partial class ProcedureAnalysis
                 kinds.Add(null);
                 byReference.Add(true);
                 values.Add(alias);
+                continue;
+            }
+
+            // an element of an array given to a parameter passed by reference, of a procedure that cannot tell it from a cell holding a copy of it.
+            if (ofAModule && ScalarKinds.Of(parameters[i].ResolvedType) is { } elementKind && RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind)
+                && ElementArgumentOf(arguments[i], elementKind, procedure) is { } element)
+            {
+                kinds.Add(elementKind);
+                byReference.Add(true);
+                values.Add(element);
                 continue;
             }
 

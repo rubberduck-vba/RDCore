@@ -288,11 +288,11 @@ public sealed class CompiledByRefCallTests
         }
     }
 
-    // an element of an array passed by reference is the element: a compiled callee given it is handed to the interpreter, which reads it where it is.
+    // an element of an array passed by reference is the element.
     [TestMethod]
     public async Task AnElementPassedByReference_IsTheElement()
     {
-        var (observed, walkedBack) = await AssertAlikeAsync(Program(
+        var (observed, _) = await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Dim a(1 To 3) As Long",
             "    a(2) = 5",
@@ -301,10 +301,9 @@ public sealed class CompiledByRefCallTests
             "End Sub",
             "Public Sub Increment(ByRef x As Long)",
             "    x = x + 1",
-            "End Sub"), provider => BodyOf(provider, "Increment").WalkBacks);
+            "End Sub"));
 
         StringAssert.Contains(observed, "| 6 |");
-        Assert.IsGreaterThanOrEqualTo(1L, walkedBack, "Increment is compiled, and handed to the interpreter");
     }
 
     // P is given an element, or a field, by reference, and prints how far its parameter is from it (VarPtr), what it holds once P assigned the parameter, and

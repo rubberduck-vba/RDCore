@@ -131,7 +131,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         _ = _inProgress.Add(procedure.SemanticId);
         try
         {
-            var analysis = ProcedureAnalysis.Of(session, evaluator, procedure, list);
+            var analysis = ProcedureAnalysis.Of(session, evaluator, procedure, list, callee => CopyIsEnough(session, evaluator, callee));
             body = analysis.Reasons.Count == 0 ? Bind(session, evaluator, analysis, procedure, list) ?? Emit(session, evaluator, analysis, procedure, list) : null;
             reasons = analysis.Reasons;
             stepped = body is null ? [] : analysis.Stepped;
@@ -154,6 +154,12 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         _ = Interlocked.Add(ref _elapsedTicks, stopwatch.Elapsed.Ticks);
         return (new CompilationResult(body, reasons, stopwatch.Elapsed) { Stepped = stepped, SupportCalls = supportCalls }, failure);
     }
+
+    // whether callee is compiled, for its caller before it, and cannot tell an element given to it by reference from a copy of it (ProcedureAnalysis.CopyIsEnough):
+    // one that is being compiled - a procedure that calls the one that calls it - is not.
+    private bool CopyIsEnough(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol callee)
+        => !_inProgress.Contains(callee.SemanticId) && evaluator.ScalarInvokerOf(callee) is { } invoker && invoker.BodyOf(callee) is { } list
+            && Compile(session, evaluator, callee, list).Body is { CopyIsEnough: true };
 
     // the result made, told to the Compiled handlers: as a failure is told, what is told of a result cannot fail the call.
     private CompilationResult Told(VBTypeMemberSymbol procedure, CompilationResult result)
@@ -369,7 +375,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             Classes = analysis.Classes, News = analysis.News, EntersWithoutFrame = analysis.EntersWithoutFrame, MeSlot = analysis.MeSlot ?? -1, MemberFields = analysis.MemberFields,
             Libraries = analysis.Libraries, ArithmeticSites = analysis.ArithmeticSites, TextSlots = [.. analysis.TextSlots],
             ObjectSlots = [.. analysis.HeldObjectSlots], AliasSlots = [.. analysis.AliasSlots], ResultIsObject = analysis.ResultIsObject,
-            ResultIsText = analysis.ResultIsText, ResultIsVariant = analysis.ResultIsVariant, Natives = analysis.Natives,
+            CopyIsEnough = analysis.CopyIsEnough, ResultIsText = analysis.ResultIsText, ResultIsVariant = analysis.ResultIsVariant, Natives = analysis.Natives,
         };
 
         // a call the body makes of itself is of the body just made.
