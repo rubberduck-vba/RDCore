@@ -26,7 +26,7 @@ public sealed class HexOctalStringTests
         }
     }
 
-    // The Excel rows of oracle\hex8-clnglng (Program-B, Excel 16.0 build 20625, 64-bit, 2026-12-19): the string, then what CLngLng, CLng, CInt, CDbl and Val
+    // The rows observed in Excel (16.0 build 20625, 64-bit, 2026-12-19): the string, then what CLngLng, CLng, CInt, CDbl and Val
     // give, as "value:TypeName" or "err N". CLngLng reads the digits of an &H or &O string as an unsigned magnitude (&H80000000 is 2147483648, not the
     // Long -2147483648 CLng reads); only 16 digits with the top bit set wrap to a negative LongLong.
     private static readonly (string Text, string CLngLng, string CLng, string CInt, string CDbl, string Val)[] ExcelRows =
@@ -134,7 +134,7 @@ public sealed class HexOctalStringTests
     public async Task TheKnownGapRows_OfTheHexStrings_GiveExcelsValueInBothEngines(string function)
         => Assert.AreEqual(string.Empty, await DifferencesFromExcelAsync(function, gaps: true), function);
 
-    // The SHA3 library asserts Hex$(CLngLng(CStr("&H" & elem))) = elem for its round constants (oracle Program-A): the string of up to 16 digits is read back
+    // The SHA3 library asserts Hex$(CLngLng(CStr("&H" & elem))) = elem for its round constants (the same in Excel): the string of up to 16 digits is read back
     // as the digits it was written with, however many bits are set.
     [TestMethod]
     public async Task CLngLng_OfAHexString_HexRoundTripsTheDigits_InBothEngines()
