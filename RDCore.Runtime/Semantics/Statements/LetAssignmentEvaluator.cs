@@ -96,9 +96,15 @@ public sealed class LetAssignmentEvaluator(
         ExpressionNode target,
         ExpressionNode source,
         VBTypedValue value)
-        => IndexListsOfARecordPath(session, context, target) is { } lists
-            ? AssignRecordPath(session, context, statement, target, source, value, lists, isSet: false)
-            : AssignTarget(session, context, statement, target, source, value);
+    {
+        if (IndexListsOfARecordPath(session, context, target) is { } lists)
+        {
+            return AssignRecordPath(session, context, statement, target, source, value, lists, isSet: false);
+        }
+
+        using var first = SubscriptsOfItsElement(session, context, target, out var failure);
+        return failure is { } failed ? Failed(failed) : AssignTarget(session, context, statement, target, source, value);
+    }
 
     /// <summary>
     /// Set-assigns <paramref name="value"/> to a member of an object, or to an element of an array a record holds (<strong>MS-VBAL §5.4.3.9</strong>):
@@ -113,9 +119,36 @@ public sealed class LetAssignmentEvaluator(
     /// <param name="value">The value to assign, already evaluated.</param>
     public RuntimeExecutionOutcome SetMember(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target, ExpressionNode source, VBTypedValue value)
-        => IndexListsOfARecordPath(session, context, target) is { } lists
-            ? AssignRecordPath(session, context, statement, target, source, value, lists, isSet: true)
-            : AssignObjectMember(session, context, statement, target, source, value, isSet: true);
+    {
+        if (IndexListsOfARecordPath(session, context, target) is { } lists)
+        {
+            return AssignRecordPath(session, context, statement, target, source, value, lists, isSet: true);
+        }
+
+        using var first = SubscriptsOfItsElement(session, context, target, out var failure);
+        return failure is { } failed ? Failed(failed) : AssignObjectMember(session, context, statement, target, source, value, isSet: true);
+    }
+
+    // the subscripts of the one element of an array a target is reached through (`a(i) = v`, `a(i).X = v`, `Set a(i).O = o`), evaluated before the target is
+    // navigated: the element is the one of the array the variable holds after them (RuntimeExpressionEvaluator.EvaluateSubscriptsFirst). A path through more
+    // than one element is AssignRecordPath's.
+    private RuntimeExpressionEvaluator.SubscriptsEvaluatedFirst SubscriptsOfItsElement(IRuntimeSession session, RuntimeEvaluationContext context,
+        ExpressionNode target, out RuntimeSemanticsEvaluationResult? failure)
+    {
+        var node = target;
+        while (node is MemberAccessExpressionNode { Owner: { } owner })
+        {
+            node = owner;
+        }
+
+        failure = null;
+        return node is IndexExpressionNode element
+            ? expressions.EvaluateSubscriptsFirst(session, context, element.Callee, element.Arguments, default, out failure)
+            : default;
+    }
+
+    private static RuntimeExecutionOutcome Failed(RuntimeSemanticsEvaluationResult failed)
+        => failed.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(failed.ErrorInfo!);
 
     // MS-VBA evaluates the index lists of a target that is a path through records, `rs(i).Items(j) = v`, `r.Kids(k).Items(j) = v`, from the last back to
     // the first, each left to right, after the value and before the path is navigated: `v j i`, `v j k` (observed in Excel). MS-VBAL §5.4.3.8 does not
@@ -415,6 +448,12 @@ public sealed class LetAssignmentEvaluator(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode arrayExpression,
         System.Collections.Immutable.ImmutableArray<ExpressionNode> subscripts, ExpressionNode source, VBTypedValue value, bool isSet)
     {
+        using var first = expressions.EvaluateSubscriptsFirst(session, context, arrayExpression, subscripts, default, out var failure);
+        if (failure is { } failed)
+        {
+            return Failed(failed);
+        }
+
         var evaluated = expressions.EvaluateIndexed(session, arrayExpression, context);
         expressions.SettleAccessorArguments(session);
         if (!evaluated.IsSuccess)

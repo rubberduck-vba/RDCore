@@ -360,6 +360,17 @@ internal sealed class BenchRunner(
     }
 
     /// <summary>
+    /// Binds the names of <paramref name="workspace"/>, with nothing loaded or run: what <c>rdc port</c> reads a form's code by.
+    /// </summary>
+    /// <param name="workspace">The workspace.</param>
+    /// <returns>The modules and what their names are bound to; and what kept a module from being parsed.</returns>
+    public (ComposedWorkspace Workspace, IReadOnlyList<string> Problems) Compose(ProgramWorkspace workspace)
+    {
+        var problems = new List<string>();
+        return (_loader.Compose(workspace, environment, problems), problems);
+    }
+
+    /// <summary>
     /// Loads <paramref name="workspace"/>, and compiles each procedure of each module that loaded, as its first call would: whether it runs compiled, and
     /// what keeps it in the interpreter when it does not.
     /// </summary>

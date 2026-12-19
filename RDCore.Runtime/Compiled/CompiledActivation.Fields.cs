@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Memory;
+using RDCore.SDK.Model.Values.Bindings;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -36,6 +37,12 @@ public sealed partial class CompiledActivation
             return null;
         }
 
+        // what this activation found last for the field, while the object's slot still holds what it held then (_fieldCells).
+        if (instance is ObjectInstance holder && _fieldCells?[number] is { Held: { } kept } found && holder.StillHolds(found.Index, kept))
+        {
+            return found.Cell;
+        }
+
         // the field by its index in the fields the object holds, found once for the list it indexes (CompiledBody.ObjectFieldIndices); a Static local, which
         // no such list holds, by its symbol.
         var fields = instance.Fields;
@@ -46,14 +53,26 @@ public sealed partial class CompiledActivation
             _body.ObjectFieldIndices = known;
         }
 
+        // a record's bytes, or the cell the object's slot holds: read there, as the binding would find it, without asking for the binding.
         var index = known.Indices[number];
-        if (index >= 0 && instance is ObjectInstance live && live.RecordBytesOf(index) is { } bytes)
+        if (index >= 0 && instance is ObjectInstance live && live.HeldCellOf(index) is { } held)
         {
-            return bytes;
+            var cell = held is IBindingHandle binding ? CellOfKind(field, binding) : held;
+            (_fieldCells ??= new FieldCell[_body.Fields.Count])[number] = new FieldCell(index, held, cell);
+            return cell;
         }
 
-        return (index < 0 ? instance.TryResolve(field.Symbol, out var held) : instance.TryResolve(index, out held)) ? CellOfKind(field, held) : null;
+        return (index < 0 ? instance.TryResolve(field.Symbol, out var bound) : instance.TryResolve(index, out bound)) ? CellOfKind(field, bound) : null;
     }
+
+    // the cell of each field of Me the activation found last, by the number the body knows it by, with what the object's slot held as it was found
+    // (ObjectInstance.HeldCellOf): the field's cell for as long as the slot holds that. What a slot holds is the object's own, which no other object's slot
+    // holds; and a field given an address since, or a record whose binding was asked for since, is held otherwise. Kept while the activation is a spare of
+    // its place of the stack, so a loop that calls the member on one object finds each cell once; the object itself is not kept: it goes once nothing
+    // else holds it.
+    private FieldCell[]? _fieldCells;
+
+    private readonly record struct FieldCell(int Index, object Held, object? Cell);
 
     // the index of each field of Me the body reaches in fields, by the number the body knows it by; -1 for any other.
     private int[] IndicesIn(IReadOnlyList<SDK.Model.Symbols.Abstract.Symbol> fields)

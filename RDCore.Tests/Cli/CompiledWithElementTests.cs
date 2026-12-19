@@ -199,27 +199,52 @@ public sealed class CompiledWithElementTests
     public async Task AnElementOutsideItsArray_RaisesError9AtTheWith(string block, string expected)
         => await AssertCompiledAsync(expected, "Grow", Growing(block));
 
-    // a subscript that calls is the interpreter's to evaluate, which reads the array before the call resizes it: the block names the element it found there.
+    // MS-VBA evaluates the subscripts of an element before it reads the array: a subscript that resizes the array names the element of the array after the
+    // call, whether ReDim Preserve kept the element (Grown) or ReDim made another array, whose element 1 holds 40 (Fresh); the element written before the
+    // statement, or not (observed in Excel, oracle with-subscript-resizes, rows A to E). The other rows are the same order where the element is read, let
+    // whole or passed ByRef, its subscript evaluated once.
     [TestMethod]
-    public async Task ASubscriptThatResizesTheArray_FindsTheElementWhereTheInterpreterFindsIt()
-        => await AssertCompiledAsync("3|", "Touch",
+    [DataRow("", "MR(Grown()).X = 77", "3|77|", DisplayName = "A: written, the array kept")]
+    [DataRow("MR(1).X = 4", "With MR(Grown()) ;; .X = .X + 10 ;; End With", "3|14|", DisplayName = "B: a With, the array kept")]
+    [DataRow("", "MR(Fresh()).X = 77", "3|77|", DisplayName = "C: written, another array")]
+    [DataRow("MR(1).X = 4", "Say MR(Grown()).X", "4|3|4|", DisplayName = "D: read, the array kept")]
+    [DataRow("MR(1).X = 4", "With MR(Fresh()) ;; .X = .X + 10 ;; End With", "3|50|", DisplayName = "E: a With, another array")]
+    [DataRow("MR(1).X = 4", "Say MR(Fresh()).X", "40|3|40|", DisplayName = "read, another array")]
+    [DataRow("", "Dim T As TP ;; T.X = 99 ;; MR(Counted()) = T ;; Say RX", "1|3|99|", DisplayName = "the whole element let, the subscript evaluated once")]
+    [DataRow("", "BumpAll MR(Grown())", "3|10|", DisplayName = "the element passed ByRef")]
+    [DataRow("", "Bump MR(Grown()).X", "3|10|", DisplayName = "a field of the element passed ByRef")]
+    public async Task ASubscriptThatResizesTheArray_NamesTheElementOfTheArrayAfterTheCall(string before, string statement, string expected)
+        => await AssertAlikeAsync(Program([
             "Public Sub Main()",
             "    ReDim MR(1)",
-            "    MR(1).X = 4",
+            $"    {before}",
             "    Touch",
             "    Debug.Print Acc",
             "End Sub",
             "Private Sub Touch()",
-            "    With MR(Grown())",
-            "        .X = .X + 10",
-            "    End With",
+            .. statement.Split(";;").Select(line => "    " + line.Trim()),
             "    Say UBound(MR)",
             "    Say MR(1).X",
             "End Sub",
             "Private Function Grown() As Long",
             "    ReDim Preserve MR(3)",
             "    Grown = 1",
-            "End Function");
+            "End Function",
+            "Private Function Fresh() As Long",
+            "    ReDim MR(3)",
+            "    MR(1).X = 40",
+            "    Fresh = 1",
+            "End Function",
+            "Private Function Counted() As Long",
+            "    RX = RX + 1",
+            "    Counted = Grown()",
+            "End Function",
+            "Private Sub Bump(ByRef V As Long)",
+            "    V = V + 10",
+            "End Sub",
+            "Private Sub BumpAll(ByRef R As TP)",
+            "    R.X = R.X + 10",
+            "End Sub"]), expected: expected);
 
     // a block left by Exit For or GoTo is opened again on the next pass, on the element of that pass.
     [TestMethod]

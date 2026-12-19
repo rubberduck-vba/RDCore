@@ -8,6 +8,7 @@ using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server.Services;
+using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
 
 namespace RDCore.LanguageServer.Refactoring;
@@ -116,11 +117,16 @@ internal sealed class CodeActionHandler(
 
     public override Task<CodeAction> Handle(CodeAction request, CancellationToken cancellationToken) => _actions.ResolveAsync(request, _client, cancellationToken);
 
+    // the documents a client asks for actions on: the modules, and the project file, whose fixes change the project (a client selects a document by its own
+    // selector when the registration has none, and its own does not select the project file).
+    internal static readonly TextDocumentSelector Selector = new(SupportedLanguageSelectors.DocumentSelector.Append(new TextDocumentFilter { Pattern = $"**/{ProjectFile.FileName}" }));
+
     protected override CodeActionRegistrationOptions CreateRegistrationOptions(CodeActionCapability capability, ClientCapabilities clientCapabilities)
     {
         _client = clientCapabilities;
         return new()
         {
+            DocumentSelector = Selector,
             CodeActionKinds = new Container<CodeActionKind>(
                 CodeActionKind.QuickFix, RefactorRename, RefactorExtractMethod, RefactorConvertGoSub, RefactorRemoveParameter, RefactorReorderParameters,
                 RefactorInlineMember, RefactorMoveMemberUp, RefactorMoveMemberDown,

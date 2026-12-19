@@ -70,14 +70,35 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4, field.Place);
     }
 
+    // what a scalar field of a path is read and written in, onto the stack, then the field's place: for a field of an element of an array, the array and the
+    // element's flat index, found as ArrayOperations.HeldElement finds them, with no cell made of the element (RecordOperations.ReadElementIntegral and the
+    // others); for any other field, the record its holder holds (LoadPlaceOf). Whether the field is of an element is returned.
+    private bool LoadScalarFieldOf(FieldPath field, Label failure)
+    {
+        if (field.Subscripts is not { } subscripts)
+        {
+            LoadPlaceOf(field, HolderOf(field, failure));
+            return false;
+        }
+
+        var array = EmitElementOf(field.Holder, subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: true, out var index);
+        _il.Emit(OpCodes.Ldloc, array);
+        _il.Emit(OpCodes.Ldloc, index!);
+        _il.Emit(OpCodes.Ldc_I4, field.Place);
+        return true;
+    }
+
     // a field of a scalar type, read into a local of its kind; one that holds no payload of it goes to failure.
     private Operand EmitField(FieldNode field, Label failure)
     {
         var read = _il.DeclareLocal(ClrTypeOf(field.Kind));
-        LoadPlaceOf(field.Field, HolderOf(field.Field, failure));
+        var element = LoadScalarFieldOf(field.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)field.Kind);
         _il.Emit(OpCodes.Ldloca, read);
-        _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(field.Kind) ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
+        var integral = ScalarKinds.IsIntegral(field.Kind);
+        _il.Emit(OpCodes.Call, Records.GetMethod(element
+            ? integral ? nameof(RecordOperations.ReadElementIntegral) : nameof(RecordOperations.ReadElementFloating)
+            : integral ? nameof(RecordOperations.ReadIntegral) : nameof(RecordOperations.ReadFloating))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
         return new Operand(read, 0, 0);
     }
@@ -88,10 +109,13 @@ internal sealed partial class ProcedureEmitter
     {
         var failure = FailureAt(let.Offset);
         var value = EmitPayload(let.Value, failure);
-        LoadPlaceOf(let.Field, HolderOf(let.Field, failure));
+        var element = LoadScalarFieldOf(let.Field, failure);
         _il.Emit(OpCodes.Ldc_I4, (int)let.Value.Kind);
         Load(value, let.Value.Kind);
-        _il.Emit(OpCodes.Call, Records.GetMethod(ScalarKinds.IsIntegral(let.Value.Kind) ? nameof(RecordOperations.WriteIntegral) : nameof(RecordOperations.WriteFloating))!);
+        var integral = ScalarKinds.IsIntegral(let.Value.Kind);
+        _il.Emit(OpCodes.Call, Records.GetMethod(element
+            ? integral ? nameof(RecordOperations.WriteElementIntegral) : nameof(RecordOperations.WriteElementFloating)
+            : integral ? nameof(RecordOperations.WriteIntegral) : nameof(RecordOperations.WriteFloating))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
     }
 
@@ -131,6 +155,22 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloc, value);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.WriteVariant))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
+    }
+
+    // a Let of a whole record: the source found first, as the interpreter evaluates the value before the target, then the target, then the copy
+    // (CompiledActivation.TryLetRecord). An element outside its array (error 9), and a record it declines, is the interpreter's alone, and compiled code
+    // goes on after it.
+    private void EmitRecordLet(RecordLetStep let)
+    {
+        var failure = RecoverAt(let.Offset);
+        var source = HolderOf(let.Source, failure);
+        var target = HolderOf(let.Target, failure);
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldloc, target);
+        _il.Emit(OpCodes.Ldloc, source);
+        _il.Emit(let.Counts ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryLetRecord))!);
+        _il.Emit(OpCodes.Brfalse, failure);
     }
 
     // a String field, read into text; one that holds no known text goes to failure.

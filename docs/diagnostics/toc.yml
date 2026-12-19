@@ -734,3 +734,5 @@
   href: rdc31001.md
 - name: "RDC31003: Project file cannot be read"
   href: rdc31003.md
+- name: "RDC31004: Library reference cannot be loaded"
+  href: rdc31004.md

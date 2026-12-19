@@ -5,6 +5,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Forms.Import.MSForms;
 using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Model;
+using RDCore.Forms.Porting;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Platform.Protocol;
@@ -46,7 +47,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <summary>
 /// Ports a Visual Basic 6.0 form or a UserForm to RDForms: the designer half. The <c>.frm</c> becomes a <c>.rdform</c>, which keeps what
 /// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when everything in it was read.
-/// The code is not rewritten here.
+/// The code that has another meaning with RDForms is rewritten, in the form's module and in the others; a form with code that cannot be is refused, with
+/// the lines.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -56,7 +58,11 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <para>
 /// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
-/// <c>UserControl</c>, a <c>PropertyPage</c>). A companion that cannot be read in full is kept, with a notice. The port runs no git.
+/// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when the code of its module, or of another that may use it, has what
+/// <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite, such as a position of an object that is not shown
+/// to be of the form, and
+/// when a module of the project has a syntax error, which leaves code unchecked. A companion that cannot be read in full is kept, with a notice. The port
+/// runs no git.
 /// </para>
 /// </remarks>
 public static class FormPorter
@@ -72,11 +78,13 @@ public static class FormPorter
     /// Ports a form.
     /// </summary>
     /// <param name="request">The form and the files it reads.</param>
-    /// <param name="composition">The workspace the form is in. The designer half reads the <c>.frm</c> itself; the code half binds through it.</param>
+    /// <param name="composition">The workspace the form is in, which its code and the code that uses it are bound in.</param>
+    /// <param name="modules">The modules of the project the form is in, as the composition was made of them.</param>
     /// <returns>The edit and what it reports, or the refusal.</returns>
-    public static FormPort Port(FormPortRequest request, WorkspaceComposition composition)
+    public static FormPort Port(FormPortRequest request, WorkspaceComposition composition, IReadOnlyList<ParsedModule> modules)
     {
         ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(modules);
         var frm = request.Form.LocalPath;
         var name = Path.GetFileName(frm);
         var rdform = new Uri(Path.ChangeExtension(frm, ProjectModuleKinds.RDFormsModuleExtension));
@@ -116,6 +124,28 @@ public static class FormPorter
             return Refused("RootNotForm", name, form.Root.Class.ClassName);
         }
 
+        // the code is checked against the project it is in: a form that is not a module of it, or a module that was not read whole, leaves code unchecked.
+        if (modules.FirstOrDefault(module => module.Uri.AbsoluteUri == request.Module.AbsoluteUri) is not { } module)
+        {
+            return Refused("NotAForm", name);
+        }
+
+        if (modules.FirstOrDefault(each => !each.Parse.IsSuccess) is { } unread)
+        {
+            return Refused("NotChecked", name, unread.Name);
+        }
+
+        var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
+        var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, form.Components.All(IsInTwips), modules, composition,
+            SuppressionsOf(form));
+        if (uses.Where(use => use.Edits is null).ToList() is { Count: > 0 } unported)
+        {
+            return Refused("CodeNotPorted", name, Where(unported));
+        }
+
+        var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits!));
+        var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
+
         var changes = new List<WorkspaceEditDocumentChange>
         {
             new(new RenameFile
@@ -123,12 +153,18 @@ public static class FormPorter
                 OldUri = DocumentUri.From(request.Form), NewUri = DocumentUri.From(rdform),
                 Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = false },
             }),
-            EditOf(rdform, new LspRange(0, 0, moduleLine - 1, 0), string.Empty),
+            EditOf(rdform, [new TextEdit { Range = new LspRange(0, 0, moduleLine - 1, 0), NewText = string.Empty }, .. own]),
             new(new CreateFile { Uri = DocumentUri.From(xaml), Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = false } }),
-            EditOf(xaml, new LspRange(0, 0, 0, 0), FormXaml.Write(form) + "\n"),
+            EditOf(xaml, [new TextEdit { Range = new LspRange(0, 0, 0, 0), NewText = FormXaml.Write(form) + "\n" }]),
         };
+        changes.AddRange(code.Where(file => file.Key != request.Form.AbsoluteUri).Select(file => EditOf(new Uri(file.Key), file.Value)));
 
         var notices = findings.ToList();
+        if (uses.Count > 0)
+        {
+            notices.Add(Note("CodePorted", Where(uses)));
+        }
+
         if (companion is { } cited && request.Companion is not null)
         {
             if (lost)
@@ -190,10 +226,26 @@ public static class FormPorter
             read.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == VB6ImportSeverity.Error)?.Message);
     }
 
-    private static WorkspaceEditDocumentChange EditOf(Uri document, LspRange range, string text) => new(new TextDocumentEdit
+    // each place by its file and its line, counted from 1, with what is written there: "Form1.frm 12 (Left), 14 (Move); Module1.bas 3 (Width)".
+    private static string Where(IReadOnlyList<FormCodeUse> uses)
+        => string.Join("; ", uses.GroupBy(use => use.Document.AbsoluteUri)
+            .Select(file => $"{Path.GetFileName(file.First().Document.LocalPath)} "
+                + string.Join(", ", file.Select(use => $"{use.Range.Start.Line + 1} ({use.Written})").Distinct())));
+
+    // whether the form's control of a name is one a map row's EventPort.NeverRaisedWhen holds for: the legacy control never raised that row's event.
+    internal static Func<string, EventSuppression, bool> SuppressionsOf(FormDefinition form)
+        => (control, suppression) => form.Components.Any(component
+            => string.Equals(component.Name, control, StringComparison.OrdinalIgnoreCase) && suppression.Holds(component));
+
+    // a form or a PictureBox whose scale its file leaves as VB6 makes it: twips, from its top left corner.
+    private static bool IsInTwips(ComponentInstance component)
+        => component.Class.Property(nameof(Properties.ScaleMode)) is null
+            || (component.Get(Properties.ScaleMode) == ScaleMode.Twip && component.Get(Properties.ScaleLeft) == 0 && component.Get(Properties.ScaleTop) == 0);
+
+    private static WorkspaceEditDocumentChange EditOf(Uri document, IEnumerable<TextEdit> edits) => new(new TextDocumentEdit
     {
         TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = DocumentUri.From(document) },
-        Edits = new TextEditContainer(new TextEdit { Range = range, NewText = text }),
+        Edits = new TextEditContainer(edits),
     });
 
     private static string Code(string kind) => $"portForm.{char.ToLowerInvariant(kind[0])}{kind[1..]}";

@@ -39,6 +39,12 @@
   <data name="ModuleWithoutProject" xml:space="preserve">
     <value>The project file cannot be read, so this module is analyzed alone: what the other modules and the libraries declare is not known to it. {0}</value>
   </data>
+  <data name="FormLibraryNotReferenced" xml:space="preserve">
+    <value>'{0}' is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are not names of its code. Add a reference to {1}.</value>
+  </data>
+  <data name="FormLibraryNotReferenced_Fix" xml:space="preserve">
+    <value>Reference the {0} library</value>
+  </data>
   <data name="ProjectFileFormatOlder" xml:space="preserve">
     <value>The project file is in the format {0}, older than this platform's {1}: it is written in the format {1} when it is next saved.</value>
   </data>
@@ -50,6 +56,15 @@
   </data>
   <data name="ProjectFileFormatUnparseable" xml:space="preserve">
     <value>The project file says its format is '{0}', which is no format's version: it was read as the format {1}.</value>
+  </data>
+  <data name="ProjectReferenceNotLoaded" xml:space="preserve">
+    <value>The library '{0}' could not be loaded ({1}): its types are unknown to the project's code.</value>
+  </data>
+  <data name="RemoveProjectReference" xml:space="preserve">
+    <value>Remove the reference to {0}</value>
+  </data>
+  <data name="UseLibrary" xml:space="preserve">
+    <value>Use {0}</value>
   </data>
   <data name="ProjectReferencesNotLoaded" xml:space="preserve">
     <value>The project '{0}' references libraries that could not be loaded: {1}. Their types are unknown to its code. Check the "References" of {2}.</value>

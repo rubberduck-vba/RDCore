@@ -124,7 +124,7 @@ public sealed class CompiledRecordTests
             "        A.V = A.V + B.V",
             "        Debug.Print A.V; B.V; TypeName(A.V)",
             "    Next",
-            "End Sub"), "Copied", recoveries: 6);
+            "End Sub"), "Copied", recoveries: 3);
 
     // a field of a record that is a record itself is written in place, through it.
     [TestMethod]
@@ -206,9 +206,9 @@ public sealed class CompiledRecordTests
     // compiled code reads of the inner record's fields after it is the copy, and what it writes is in the record let, not in the one copied.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow("Q.Inner = O", "1050053057  57  70")]
-    [DataRow("Q = R", "1079082086  77  70")]
-    public async Task AFieldOfARecordInARecord_IsReadAfterARecordHoldingItIsLet(string let, string printed)
+    [DataRow("Q.Inner = O", "1050053057  57  70", 1L)]
+    [DataRow("Q = R", "1079082086  77  70", 0L)]
+    public async Task AFieldOfARecordInARecord_IsReadAfterARecordHoldingItIsLet(string let, string printed, long recoveries)
         => await AssertPrintsAsync(Module(
             "Public Sub Main()",
             "    Dim Q As TPair",
@@ -226,10 +226,10 @@ public sealed class CompiledRecordTests
             $"        If I = 2 Then {let}",
             "        Walk = Walk * 1000 + Q.Inner.X + Q.Count",
             "    Next",
-            "End Function"), "Walk", 1, 0, printed);
+            "End Function"), "Walk", recoveries, 0, printed);
 
-    // a record is copied whole by a Let (MS-VBAL §5.4.3.8), which the interpreter runs: each record has fields of its own after it, which compiled code reads
-    // and writes in the record its variable holds then.
+    // a record is copied whole by a Let (MS-VBAL §5.4.3.8), which compiled code runs (CompiledRecordCopyTests): each record has fields of its own after it,
+    // which compiled code reads and writes in the record its variable holds then.
     [TestMethod]
     public async Task ARecordCopiedByValue_HasFieldsOfItsOwn()
         => await AssertAlikeAsync(Module(
@@ -246,7 +246,7 @@ public sealed class CompiledRecordTests
             "        A.Y = A.Y + B.X",
             "        Debug.Print A.X; B.X; A.Y; B.Y",
             "    Next",
-            "End Sub"), "Copied", recoveries: 3);
+            "End Sub"), "Copied", recoveries: 0);
 
     private static (string Name, string Source)[] Noisy()
         => [("Noisy", ModuleWorkspace.ClassModule("Noisy", ["Option Explicit", "Public Name As String",
@@ -305,7 +305,7 @@ public sealed class CompiledRecordTests
             "    Set H.O = New Noisy",
             "    H.O.Name = \"c\"",
             "    H.N = H.N + 1",
-            "End Sub"), "Keep", recoveries: 6, classes: Noisy());
+            "End Sub"), "Keep", recoveries: 5, classes: Noisy());
 
     // an Integer field whose sum overflows (MS-VBAL §5.6.9.3) is let-assigned nothing (MS-VBAL §5.4.3.8): the interpreter runs the assignment alone, and
     // raises the error to the handler; the field holds what it held before.

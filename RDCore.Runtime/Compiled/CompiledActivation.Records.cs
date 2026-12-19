@@ -1,5 +1,7 @@
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.SDK.Model.Values.Bindings;
+using RDCore.SDK.Model.Values.Intrinsic;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -23,6 +25,43 @@ public sealed partial class CompiledActivation
 
         var frame = Frame;
         return (frame.TryGetSlotCell(slot, out var cell) || frame.TryResolve(_body.SlotSymbols[slot], out cell)) && cell is IBindingHandle handle ? handle : null;
+    }
+
+    /// <summary>
+    /// Let-assigns the record <paramref name="source"/> holds to the record <paramref name="target"/> holds (MS-VBAL §5.4.3.8): a copy of it
+    /// (MS-VBAL §5.5.1.2.8) written where the target's record is, as the interpreter lets a record to a variable or to an element of an array of records
+    /// (<c>LetAssignmentEvaluator</c>): a <c>ByRef</c> parameter given one of its fields, and a <c>With</c> block of it, read what the copy wrote.
+    /// </summary>
+    /// <param name="target">The holder of the record assigned: the cell of a record variable, or of an element.</param>
+    /// <param name="source">The holder of the record assigned from, the same record included.</param>
+    /// <param name="counts">
+    /// Whether the record's type can hold an object: the objects the target held before are let go of, and those it holds now counted, as the interpreter
+    /// counts them (<c>ObjectReferences.Rebind</c>).
+    /// </param>
+    /// <returns>
+    /// <see langword="false"/> when the interpreter runs the statement: under an analysis, or when either holds no record, or a record or a cell not known.
+    /// </returns>
+    public bool TryLetRecord(object? target, object? source, bool counts)
+    {
+        if (FailsAccessAtRandom() || _executor.Observation is not null
+            || (target is RecordBytes bytes ? bytes.Cell : target) is not IBindingHandle cell || !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)
+            || RecordOperations.RecordIn(source) is not VBUserDefinedTypeValue record)
+        {
+            return false;
+        }
+
+        var before = counts ? ObjectReferences.HeldIn(_session, cell) : ObjectReferences.Held.None;
+        if (!SymbolAddressTable.TryLetRecordInPlace(cell, record))
+        {
+            return false;
+        }
+
+        if (counts)
+        {
+            ObjectReferences.Rebind(_session, cell, before);
+        }
+
+        return true;
     }
 
     // the cell of the caller's variable each record and array parameter of an activation without a frame is a second name for (CompiledBody.AliasSlots), by

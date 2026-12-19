@@ -259,6 +259,30 @@
   <data name="ImportProject_ForceHelp" xml:space="preserve">
     <value>Remplace un .rdproj existant.</value>
   </data>
+  <data name="Port_Summary" xml:space="preserve">
+    <value>Porte un formulaire VB6 ou un UserForm vers RDForms : un .rdform pour son code et un .xaml pour ses contrôles.</value>
+  </data>
+  <data name="Port_Title" xml:space="preserve">
+    <value>Porter vers RDForms</value>
+  </data>
+  <data name="Port_PathHelp" xml:space="preserve">
+    <value>Le formulaire (.frm) à porter, ou un dossier : chaque formulaire du projet dans le dossier est porté.</value>
+  </data>
+  <data name="Port_NotFound" xml:space="preserve">
+    <value>« {0} » est introuvable.</value>
+  </data>
+  <data name="Port_NoForm" xml:space="preserve">
+    <value>« {0} » n'a aucun formulaire (.frm) du projet de « {1} » à porter.</value>
+  </data>
+  <data name="Port_NotAModule" xml:space="preserve">
+    <value>« {0} » n'est pas un module du projet de « {1} ».</value>
+  </data>
+  <data name="Port_Ported" xml:space="preserve">
+    <value>{0} est porté vers RDForms.</value>
+  </data>
+  <data name="Port_AtLine" xml:space="preserve">
+    <value>{0}, ligne {1} : {2}</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>PRÊT.</value>
   </data>
