@@ -6,9 +6,9 @@ using static RDCore.Tests.Cli.CompiledDirectCallTests;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The loops of the bench's <c>IsEmpty</c>, <c>Variant</c> arithmetic and module and <c>Static</c> variable cases, run by compiled code from start to end:
-/// no statement stepped by the interpreter or recovered, no walk back, and no call of the standard library's function or support call. A program runs
-/// the same either way.
+/// The loops of the bench's <c>IsEmpty</c>, <c>Variant</c> arithmetic, module and <c>Static</c> variable and array element <c>ByRef</c> cases,
+/// run by compiled code from start to end: no statement stepped by the interpreter or recovered, no walk back, and no call of the standard library's
+/// function or support call. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledBenchShapeTests
