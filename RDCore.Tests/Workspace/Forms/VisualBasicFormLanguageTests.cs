@@ -516,6 +516,62 @@ public sealed class VisualBasicFormLanguageTests
         CollectionAssert.AreEqual(new[] { error }, printed);
     }
 
+    // MS-VBAL §5.5.1.2: the property's declared type decides, and an early-bound and a late-bound assignment give the same error number and the same value.
+    // The first number is Err.Number, then what the property holds: a value that does not coerce leaves the property as it was.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Left", "111", "Empty", "0|0", DisplayName = "Empty to a Single is 0")]
+    [DataRow("Visible", "True", "Empty", "0|False", DisplayName = "Empty to a Boolean is False")]
+    [DataRow("Left", "111", "Null", "94|111", DisplayName = "Null to a Single is invalid use of Null, and the Single stays")]
+    [DataRow("Text", "\"kept\"", "Null", "94|kept", DisplayName = "Null to a String is invalid use of Null, and the String stays")]
+    [DataRow("TabIndex", "2", "True", "0|-1", DisplayName = "True to an Integer is -1")]
+    [DataRow("Left", "111", "#1/1/2000#", "0|36526", DisplayName = "a Date to a Single is its serial number")]
+    [DataRow("Visible", "False", "\"7\"", "0|True", DisplayName = "a String that is a number, to a Boolean, is True")]
+    [DataRow("Text", "\"kept\"", "CCur(1.5)", "0|1.5", DisplayName = "a Currency to a String is its digits")]
+    public async Task AValueAssignedToAControlsProperty_IsLetCoercedAlike_EarlyBoundAndLateBound(string property, string sentinel, string value, string expected)
+    {
+        static string Assigned(string target, string property, string sentinel)
+            => $"Form1.Text1.{property} = {sentinel}\r\nErr.Clear\r\n{target}.{property} = v\r\nDebug.Print Err.Number & \"|\" & Form1.Text1.{property}\r\n";
+
+        var printed = await RunWithRDFormsAsync(
+            $"On Error Resume Next\r\nDim o As Object\r\nSet o = Form1.Text1\r\nDim v As Variant\r\nv = {value}\r\n" +
+            Assigned("Form1.Text1", property, sentinel) + Assigned("o", property, sentinel) + "Unload Form1");
+
+        CollectionAssert.AreEqual(new[] { expected, expected }, printed, "early-bound, then late-bound");
+    }
+
+    // a Font's own properties are properties too: the early-bound assignment, which the runtime let-coerces to the property's declared type, is the oracle, and
+    // the late-bound one gives the same error number and the same value.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Size", "9", "Null", DisplayName = "Null to a Font's Size")]
+    [DataRow("Size", "9", "Empty", DisplayName = "Empty to a Font's Size")]
+    [DataRow("Size", "9", "\"12\"", DisplayName = "a numeric String to a Font's Size")]
+    [DataRow("Bold", "True", "Null", DisplayName = "Null to a Font's Bold")]
+    [DataRow("Bold", "True", "Empty", DisplayName = "Empty to a Font's Bold")]
+    [DataRow("Bold", "False", "\"7\"", DisplayName = "a numeric String to a Font's Bold")]
+    [DataRow("Underline", "False", "Null", DisplayName = "Null to a Font's Underline")]
+    [DataRow("Name", "\"Arial\"", "Null", DisplayName = "Null to a Font's Name")]
+    [DataRow("Name", "\"Arial\"", "Empty", DisplayName = "Empty to a Font's Name")]
+    [DataRow("Weight", "400", "Null", DisplayName = "Null to a Font's Weight")]
+    [DataRow("Weight", "400", "Empty", DisplayName = "Empty to a Font's Weight")]
+    [DataRow("Weight", "400", "\"700\"", DisplayName = "a numeric String to a Font's Weight")]
+    [DataRow("Charset", "0", "Null", DisplayName = "Null to a Font's Charset")]
+    [DataRow("Charset", "0", "Empty", DisplayName = "Empty to a Font's Charset")]
+    [DataRow("Charset", "0", "\"2\"", DisplayName = "a numeric String to a Font's Charset")]
+    public async Task AValueAssignedToAFontsProperty_IsLetCoercedAlike_EarlyBoundAndLateBound(string member, string sentinel, string value)
+    {
+        static string Assigned(string target, string member, string sentinel)
+            => $"Form1.Text1.Font.{member} = {sentinel}\r\nErr.Clear\r\n{target}.Font.{member} = v\r\nDebug.Print Err.Number & \"|\" & Form1.Text1.Font.{member}\r\n";
+
+        var printed = await RunWithRDFormsAsync(
+            $"On Error Resume Next\r\nDim o As Object\r\nSet o = Form1.Text1\r\nDim v As Variant\r\nv = {value}\r\n" +
+            Assigned("Form1.Text1", member, sentinel) + Assigned("o", member, sentinel) + "Unload Form1");
+
+        Assert.HasCount(2, printed);
+        Assert.AreEqual(printed[0], printed[1], "late-bound is as early-bound");
+    }
+
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task AControlReachedLateBound_IsOfItsVBClass()

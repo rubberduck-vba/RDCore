@@ -471,7 +471,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
         var value = RDFormsPictures.IsPicture(property)
             ? form.Pictures.Assign(component, property, arguments[0])
-            : RDFormsValues.FromNeutral(arguments[0], property.ValueType, culture);
+            : RDFormsValues.LetCoerced(arguments[0], property.ValueType, culture);
         if (CodeUnits.IsExtent(property))
         {
             value = CodeUnits.FromCode(component, property, (double)value!, form.Unit);
