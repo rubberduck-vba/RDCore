@@ -150,7 +150,7 @@ The object has these members:
 |`IsUnremovable`|boolean (`false`)|A _soft indicator_ marking the reference as _unremovable_ from an LSP _client_.|
 |`IsProject`|boolean (`false`)|Whether the reference is to another project of the workspace, by its `Name`, rather than to a library. Added in the format `1.3`.|
 
-A reference to a library that cannot be loaded does not stop the project from opening, and the types of that library are unknown to the project's code. The language server shows the user one warning with the project's name, each library with the reason it did not load, and the path of the `.rdproj`. It shows it again only when the project's references change.
+A reference to a library that cannot be loaded does not stop the project from opening, and the types of that library are unknown to the project's code. The language server shows the user one warning with the project's name, each library with the reason it did not load, and the path of the `.rdproj`. It shows it again only when the project's references change. Each such reference also has a warning on its own text in the `.rdproj` ([`RDC31004`](../diagnostics/rdc31004.md)).
 
 ### References to projects
 
