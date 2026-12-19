@@ -81,7 +81,7 @@ public sealed class CompiledGiveUpTests
             "    Debug.Print R; Err.Number;",
             "End Sub"), Counter, expected: " 0  9 | 1 ");
 
-    // the array the default member redimensions is the one there was before: the element is found after the value, and its subscript before the member runs.
+    // the array the default member redimensions is a new one: the element is found after the value, in the array there is once its subscript ran.
     [TestMethod]
     public async Task ADefaultMemberThatRedimensionsTheArray_WritesTheElementTheInterpreterWrites()
         => await AssertAlikeAsync(Program(

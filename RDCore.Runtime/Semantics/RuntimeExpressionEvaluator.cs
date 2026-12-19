@@ -2186,6 +2186,67 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private bool IsAnEvaluatedIndexList(ImmutableArray<ExpressionNode> written)
         => !written.IsDefaultOrEmpty && _evaluatedSubscripts is { } evaluated && evaluated.Exists(list => list.Arguments == written);
 
+    // MS-VBA evaluates the subscripts of an element of an array before it reads the array: an element whose subscript calls a procedure that resizes the
+    // array, `a(Grown())`, is the element of the array the variable holds after the call, read, written, opened by a With or passed (observed in Excel,
+    // oracle with-subscript-resizes). The subscripts of an element of a variable declared as an array (callee; not a function or a property that returns
+    // one, whose arguments are its own) are evaluated here, unless none of them can run code, and taken by the EvaluateSubscripts that reads the element
+    // (WithEvaluatedSubscripts), until the scope returned is disposed. An index list an assignment evaluated already (IsAnEvaluatedIndexList) is not
+    // evaluated again. An object that is indexed is a call of its default member, given the arguments as a call is, which evaluates them after the object.
+    internal SubscriptsEvaluatedFirst EvaluateSubscriptsFirst(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode callee,
+        ImmutableArray<ExpressionNode> arguments, ImmutableArray<BoundNode> bound, out RuntimeSemanticsEvaluationResult? failure)
+    {
+        failure = null;
+        if (IsAnEvaluatedIndexList(arguments) || !MayResizeTheArray(session, context, callee, arguments, bound))
+        {
+            return default;
+        }
+
+        failure = EvaluateSubscripts(session, context, arguments, out var subscripts, out var isKnown);
+        if (failure is not null)
+        {
+            return default;
+        }
+
+        (_evaluatedSubscripts ??= []).Add(new EvaluatedSubscripts(arguments, subscripts, isKnown));
+        return new SubscriptsEvaluatedFirst(this, arguments);
+    }
+
+    // whether the subscripts of an element of callee can run code that resizes the array before it is read: callee is a variable declared as an array, and
+    // one of them is not known to run no code (bound: the arguments bound, when they are). An empty argument list, `a()`, read as one missing argument, is
+    // no subscript: the array itself, or a second empty list's error 9 (IndexValue).
+    private bool MayResizeTheArray(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode callee, ImmutableArray<ExpressionNode> arguments,
+        ImmutableArray<BoundNode> bound)
+        => !arguments.IsDefaultOrEmpty && !IndexExpressionNode.IsEmptyArgumentList(arguments)
+            && !(bound.IsDefault ? arguments.All(argument => RunsNoCode(BoundTreeOf(session, argument, context))) : bound.All(RunsNoCode))
+            && DeclaredTypeOf(session, callee, context) is VBArrayType && DenotesAVariable(session, context, callee);
+
+    // whether evaluating a subscript can run no code: a literal, a variable of an intrinsic type that is not a Variant (an object or a Variant is let-coerced
+    // through a default member), and an operation on those.
+    private static bool RunsNoCode(BoundNode subscript) => subscript switch
+    {
+        BoundLiteral => true,
+        BoundVariable { Variable: ITypedSymbol { ResolvedType: VBBooleanType or VBByteType or VBCurrencyType or VBDateType or VBDoubleType or VBIntegerType
+            or VBLongLongType or VBLongType or VBSingleType or VBStringType } } => true,
+        BoundBinary binary => RunsNoCode(binary.Left) && RunsNoCode(binary.Right),
+        BoundUnary unary => RunsNoCode(unary.Operand),
+        _ => false,
+    };
+
+    /// <summary>
+    /// The subscripts <see cref="EvaluateSubscriptsFirst"/> evaluated, until the element they select is read: disposed, it takes them back when they were not.
+    /// </summary>
+    internal readonly struct SubscriptsEvaluatedFirst(RuntimeExpressionEvaluator evaluator, ImmutableArray<ExpressionNode> arguments) : IDisposable
+    {
+        public void Dispose()
+        {
+            var taken = arguments;
+            if (!taken.IsDefault && evaluator._evaluatedSubscripts is { } evaluated && evaluated.FindIndex(list => list.Arguments == taken) is var at and >= 0)
+            {
+                evaluated.RemoveAt(at);
+            }
+        }
+    }
+
     private static VBTypeMemberSymbol? TryResolveCallableSub(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode callee)
     {
         if (callee is not SimpleNameExpressionNode simpleName)
@@ -3527,6 +3588,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     return false;
                 }
 
+                // the record is the element of the array the variable holds once the subscripts are evaluated, as TryResolveElementByRefArgument finds it.
+                if (MayResizeTheArray(session, context, element.Callee, element.Arguments, default)
+                    && EvaluatePlace(session, element.Callee, context, out block, out _) is { Result: VBArrayValue { IsIndeterminate: false } after } reread)
+                {
+                    (array, block) = (after, BlockOfElements(block, reread));
+                }
+
                 if (!indicesKnown || array[indices] is not VBUserDefinedTypeValue held)
                 {
                     evaluated = indicesKnown
@@ -3686,6 +3754,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             evaluated = failed;
             return false;
+        }
+
+        // the element is the one of the array the variable holds once its subscripts are evaluated (EvaluateSubscriptsFirst): read again when they may
+        // have resized it. What was read first tells only whether an element of it can be passed; a variable declared as an array still holds one.
+        if (inRecord is null && MayResizeTheArray(session, context, element.Callee, element.Arguments, default)
+            && EvaluatePlace(session, element.Callee, context, out block, out _).Result is VBArrayValue { IsIndeterminate: false } after)
+        {
+            array = after;
         }
 
         // a subscript that is not known selects an element that could be any of them: what is passed is not known either.
