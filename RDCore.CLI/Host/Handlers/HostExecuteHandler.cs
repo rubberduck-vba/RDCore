@@ -105,16 +105,16 @@ internal sealed class HostExecuteHandler(
             return NotFound(string.Format(Resources.Host_NotAProcedureOfTheModule, request.ModuleName, request.EntryPoint));
         }
 
-        // the pipeline is composed per run: the cancellation is this run's own. For a program under a debugger a cancellation is a break and not the end of the
-        // run, which the owner of the program sees to.
-        var pipeline = RuntimeExecutionPipeline.Create(session, sessionProvider.Image, errorDetails, request.Debug ? CancellationToken.None : token, outside: sessionProvider.Outside);
-
-        return await RunAsync(pipeline, entryPoint, request, token);
+        return await RunAsync(session, entryPoint, request, token);
     }
 
-    private async Task<ExecuteResult> RunAsync(RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, HostExecuteParams request, CancellationToken token)
+    private async Task<ExecuteResult> RunAsync(IRuntimeSession session, VBTypeMemberSymbol entryPoint, HostExecuteParams request, CancellationToken token)
     {
-        var result = await sessionProvider.Execution.RunAsync(pipeline, entryPoint, request.Debug, token, request.StreamOutput, request.Unattended);
+        // the pipeline is composed per run, with the run's own cancellation, which the owner of the program gives: the request's, or for a program under a
+        // debugger, where a cancellation of the request is a break, what the debugger's End cancels.
+        var result = await sessionProvider.Execution.RunAsync(
+            cancellation => RuntimeExecutionPipeline.Create(session, sessionProvider.Image, errorDetails, cancellation, outside: sessionProvider.Outside),
+            entryPoint, request.Debug, token, request.StreamOutput, request.Unattended);
 
         if (logger.IsEnabled(LogLevel.Information))
         {

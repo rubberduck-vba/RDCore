@@ -13,6 +13,19 @@ using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.Cli;
 
+// what a call of Shelf.Wait that its cancellation ended does then, as a library may.
+public enum WaitEnd
+{
+    // it returns, as if the server had answered.
+    Returns,
+
+    // it raises a run-time error of its own.
+    RaisesAnError,
+
+    // it throws what its wait threw (an OperationCanceledException).
+    Throws,
+}
+
 /// <summary>
 /// A library of the tests whose objects are its own (<see cref="IExtensionRuntime.Wrap"/>): a <c>Box</c> holds what it is packed with and has a label,
 /// the <c>Shelf</c> module packs, opens and labels boxes, and the library is told of each box the session lets go.
@@ -61,6 +74,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Run", Kind = MemberKind.Method, Parameters = [Sql] },
                     new MemberDescription { Name = "Break", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Spin", Kind = MemberKind.Method, Type = "Boolean" },
+                    new MemberDescription { Name = "Wait", Kind = MemberKind.Method },
                     new MemberDescription
                     {
                         Name = "AsText", Kind = MemberKind.Method, Type = "String", Parameters = [new() { Name = "Json", Type = "String", IsByVal = true }],
@@ -108,6 +122,24 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
     // the program was resumed: Shelf.Spin answers False from then on, whatever it is given.
     public bool Resumed { get; set; }
 
+    // whether a call of Shelf.Wait waits, as a query on a server that does not answer does; until it is set, it returns at once.
+    public bool Holds { get; set; }
+
+    // a call of Shelf.Wait waits: where a test pauses or ends the run.
+    public TaskCompletionSource Waiting { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    // what the call of Shelf.Wait that waited was given to wait on (ExternalCallRequest.Cancellation).
+    public CancellationToken WaitedOn { get; private set; }
+
+    // how the call of Shelf.Wait that waited ended: true when its cancellation ended it, false when the test let it go (Let).
+    public bool? WaitCancelled { get; private set; }
+
+    // what a call of Shelf.Wait that its cancellation ended does then, as a library may: return, raise an error, or throw what its wait threw.
+    public WaitEnd OnCancelled { get; set; }
+
+    // the test's own end of the wait of Shelf.Wait: the server answers. Set when the test is over, so that a call nothing cancels does not keep the run.
+    public ManualResetEventSlim Let { get; } = new();
+
     public ModuleWorkspace.WorkspaceLibraries Libraries => new(
         [Name], new InMemoryLibrarySource(Description),
         Outside: MachineExternal.World with
@@ -146,6 +178,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Run") => Success(VBEmptyValue.Empty),
                 ("Shelf", "Break") => Break(call),
                 ("Shelf", "Spin") => Spin(request),
+                ("Shelf", "Wait") => Wait(call, request),
                 ("Shelf", "AsText")
                     => runtime.Json.FromJson(System.Text.Json.Nodes.JsonNode.Parse(Text(call, 0)), VBStringType.TypeInfo, request.CallSite),
                 ("Shelf", "Fail") => runtime.Error(Number(call, 0), Optional(call, 1), Optional(call, 2), request.CallSite, "the shelf failed"),
@@ -175,6 +208,35 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
             library.Given.Add(request.Cancellation);
             library.Spun.TrySetResult();
             return Success(new VBBooleanValue(request.Cancellation.CanBeCanceled && !library.Resumed));
+        }
+
+        // a call that waits on a server as a library's does, until its cancellation is cancelled or the server answers (Let).
+        private RuntimeSemanticsEvaluationResult Wait(ExtensionCall call, ExternalCallRequest request)
+        {
+            if (!library.Holds)
+            {
+                return Success(VBEmptyValue.Empty);
+            }
+
+            library.WaitedOn = request.Cancellation;
+            library.Waiting.TrySetResult();
+            try
+            {
+                library.Let.Wait(request.Cancellation);
+            }
+            catch (OperationCanceledException) when (request.Cancellation.IsCancellationRequested)
+            {
+                library.WaitCancelled = true;
+                if (library.OnCancelled is WaitEnd.Throws)
+                {
+                    throw;
+                }
+
+                return library.OnCancelled is WaitEnd.RaisesAnError ? call.InvalidArgument("the query was cancelled") : Success(VBEmptyValue.Empty);
+            }
+
+            library.WaitCancelled = false;
+            return Success(VBEmptyValue.Empty);
         }
 
         private RuntimeSemanticsEvaluationResult Witness()
