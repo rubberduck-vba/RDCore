@@ -1,26 +1,38 @@
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Diagnostics;
+using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
+using IFile = System.IO.Abstractions.IFile;
 
 namespace RDCore.LanguageServer.Workspace.Services;
 
 /// <summary>
 /// What is wrong with the projects of the workspace themselves, said of their <c>.rdproj</c>: each project on a circular reference of projects
 /// (RDC31001, <see cref="ProjectReferenceCycles"/>), and what the project analyzers of the extensions find of each project
-/// (<see cref="IProjectDiagnosticsProviders"/>), and a <c>.rdproj</c> that cannot be read (RDC31003, <see cref="IProjectFileService.Unreadable"/>).
+/// (<see cref="IProjectDiagnosticsProviders"/>), a <c>.rdproj</c> that cannot be read (RDC31003, <see cref="IProjectFileService.Unreadable"/>), and each
+/// reference of a project to a library that cannot be loaded (RDC31004, <see cref="IReferencedLibraryService.LibrariesOf"/>), on its text in the file.
 /// </summary>
 internal sealed class ProjectFileDiagnostics(
     IWorkspaceProjects projects, IDiagnosticsPublisher publisher, IDisabledDiagnostics? disabled = null, IProjectDiagnosticsProviders? providers = null,
-    IProjectFileService? projectFile = null, IWorkspaceRefresh? refresh = null)
+    IProjectFileService? projectFile = null, IWorkspaceRefresh? refresh = null, IReferencedLibraryService? libraries = null, ILibrarySource? source = null,
+    IFile? files = null)
 {
     // core diagnostics the language server reports itself, of a project rather than of a module: the core extension's registry of RDC codes names them
-    // CircularProjectReference and ProjectFileUnreadable.
+    // CircularProjectReference, ProjectFileUnreadable and ProjectReferenceNotLoaded.
     internal static readonly RDCoreDiagnosticCode CircularProjectReference = new(RDCoreDiagnosticCode.CorePrefix, 31001);
     internal static readonly RDCoreDiagnosticCode ProjectFileUnreadable = new(RDCoreDiagnosticCode.CorePrefix, 31003);
+    internal static readonly RDCoreDiagnosticCode ProjectReferenceNotLoaded = new(RDCoreDiagnosticCode.CorePrefix, 31004);
+
+    // the most libraries a reference that cannot be loaded is offered to be replaced by.
+    private const int MostNearMisses = 3;
+
+    private readonly IFile _files = files ?? new System.IO.Abstractions.FileSystem().File;
 
     private static readonly DiagnosticFactory Findings = new();
 
@@ -61,6 +73,11 @@ internal sealed class ProjectFileDiagnostics(
             {
                 var payload = new DiagnoseProjectPayload(new Uri(file), project.Project.ProjectInfo, NameRangeOf(file)) { DisabledCodes = [.. disabledCodes] };
                 diagnostics.AddRange(await providers.DiagnoseAsync(payload, token));
+            }
+
+            if (libraries is not null && !project.Project.IsSynthesized && !disabledCodes.Contains(ProjectReferenceNotLoaded))
+            {
+                diagnostics.AddRange(ReferencesNotLoaded(project, file));
             }
 
             if (diagnostics.Count > 0)
@@ -124,11 +141,14 @@ internal sealed class ProjectFileDiagnostics(
     }
 
     // where the project file writes the project's name, for an analyzer's finding of the name; none when the file cannot be read.
-    private static SourceRange? NameRangeOf(string file)
+    private SourceRange? NameRangeOf(string file) => ReadText(file) is { } text ? ProjectFile.NameRangeIn(text) : null;
+
+    // the text of the project file; none when there is none, or it cannot be read.
+    private string? ReadText(string file)
     {
         try
         {
-            return File.Exists(file) ? ProjectFile.NameRangeIn(File.ReadAllText(file)) : null;
+            return _files.Exists(file) ? _files.ReadAllText(file) : null;
         }
         catch (IOException)
         {
@@ -137,6 +157,88 @@ internal sealed class ProjectFileDiagnostics(
         catch (UnauthorizedAccessException)
         {
             return null;
+        }
+    }
+
+    // each library the project references that cannot be loaded, said on the text of its reference in the project file. A library the file does not
+    // list (one a form needs, or one a referenced library depends on) has no text to be said on; a second reference of a name is the loaded library's, and is
+    // not said. The fixes change the workspace's own project, so only its file has them.
+    private List<Diagnostic> ReferencesNotLoaded(WorkspaceProject project, string file)
+    {
+        var found = new List<Diagnostic>();
+        var problems = libraries!.LibrariesOf(project.Project.ProjectInfo).Problems
+            .Where(problem => problem.Kind != LibraryProblemKind.DuplicateName)
+            .DistinctBy(problem => problem.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (problems.Count == 0 || ReadText(file) is not { } text)
+        {
+            return found;
+        }
+
+        var fixable = projectFile?.Project is { } workspaceProject && WorkspacePaths.Same(workspaceProject.Uri, project.Root);
+        foreach (var problem in problems)
+        {
+            if (ProjectFile.ReferenceRangeIn(text, problem.Name) is not { } range)
+            {
+                continue;
+            }
+
+            found.Add(Findings.FromAnalyzerFinding(new AnalyzerFinding(ProjectReferenceNotLoaded, range, DiagnosticSeverity.Warning,
+                string.Format(WorkspaceMessages.ProjectReferenceNotLoaded, problem.Name, problem.Kind))
+            {
+                Fixes = fixable ? FixesOf(problem, project.Project) : null,
+            }));
+        }
+
+        return found;
+    }
+
+    // the library of a near name when there is one, then the removal of the reference, which is never the fix a client applies without showing it: the
+    // library may be one this machine does not have.
+    private DiagnosticFixes FixesOf(LibraryProblem problem, ProjectFile project)
+    {
+        var uses = NearMissesOf(problem, project)
+            .Select(name => new ProjectFix
+            {
+                Title = string.Format(WorkspaceMessages.UseLibrary, name),
+                Changes = [ProjectChange.ReplaceReference(problem.Name, name)],
+            })
+            .ToList();
+        var remove = new ProjectFix
+        {
+            Title = string.Format(WorkspaceMessages.RemoveProjectReference, problem.Name),
+            Changes = [ProjectChange.RemoveReference(problem.Name)],
+            ChangesBehavior = true,
+        };
+
+        return uses.Count == 0
+            ? new DiagnosticFixes { Project = remove }
+            : new DiagnosticFixes { Project = uses[0], ProjectAlternatives = [.. uses.Skip(1), remove] };
+    }
+
+    // the libraries the platform has that the project does not reference, whose names are near the name of a library that was not found, nearest first.
+    private IEnumerable<string> NearMissesOf(LibraryProblem problem, ProjectFile project)
+    {
+        if (source is null || problem.Kind != LibraryProblemKind.NotFound)
+        {
+            return [];
+        }
+
+        var referenced = project.ProjectInfo.References.Select(reference => reference.Name).Append(RDCoreReference.StandardLibraryName)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return NearMisses.Of(problem.Name, source.Names.Where(name => !referenced.Contains(name))).Where(IsLoadable).Take(MostNearMisses);
+    }
+
+    // whether the platform can describe the library: a library whose description cannot be read is not offered.
+    private bool IsLoadable(string name)
+    {
+        try
+        {
+            return source!.TryGet(name, out _);
+        }
+        catch (InvalidDataException)
+        {
+            return false;
         }
     }
 }

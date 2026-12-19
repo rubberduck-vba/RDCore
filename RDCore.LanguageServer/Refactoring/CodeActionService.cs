@@ -65,7 +65,8 @@ internal sealed class CodeActionService(
 /// <para>
 /// A diagnostic fixed by a change of the project (<see cref="ProjectFix"/>) is offered a quick fix that is a command this server runs
 /// (<see cref="ServerCommands.ChangeProject"/>, <see cref="Workspace.ChangeProjectCommand"/>), when every change can be made of the project as it is, and it is
-/// not what the fix says already. It is preferred unless it changes what the code does.
+/// not what the fix says already. It is preferred unless it changes what the code does; its alternatives (<see cref="DiagnosticFixes.ProjectAlternatives"/>) are
+/// offered after it, and are not preferred.
 /// </para>
 /// <para>
 /// The statements of a selection that nothing refuses to extract are offered as a refactoring that extracts them as a procedure
@@ -295,9 +296,17 @@ internal sealed class CodeActions(
             }
 
             // a change of the project that fixes the finding is a command this server runs, offered when it changes the project as it is now.
-            if (fixes?.Project is { Changes.Count: > 0 } projectFix && projectFiles?.Project is { } project && libraries is not null
-                && projectFix.ApplyTo(project, documentUri, libraries, out _) is { } changed && !ReferenceEquals(changed, project))
+            // The first is the preferred one, unless it changes what the code does; the alternatives are offered after it.
+            var projectFixes = (fixes?.Project is { } firstFix ? new[] { firstFix } : []).Concat(fixes?.ProjectAlternatives ?? []).ToList();
+            for (var index = 0; index < projectFixes.Count; index++)
             {
+                var projectFix = projectFixes[index];
+                if (projectFix is not { Changes.Count: > 0 } || projectFiles?.Project is not { } project || libraries is null
+                    || projectFix.ApplyTo(project, documentUri, libraries, out _) is not { } changed || ReferenceEquals(changed, project))
+                {
+                    continue;
+                }
+
                 actions.Add(new CodeAction
                 {
                     Title = projectFix.Title,
@@ -309,7 +318,7 @@ internal sealed class CodeActions(
                         Title = projectFix.Title,
                         Arguments = new JArray(request.TextDocument.Uri.ToString(), JObject.FromObject(projectFix)),
                     },
-                    IsPreferred = !projectFix.ChangesBehavior,
+                    IsPreferred = index == 0 && !projectFix.ChangesBehavior,
                 });
             }
 

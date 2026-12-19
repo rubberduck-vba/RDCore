@@ -432,6 +432,44 @@ public sealed class CodeActionHandlerTests
         => Assert.IsEmpty(await ActionsAsync(new Range(0, 0, 0, 2), [CodeActionKind.QuickFix],
             FixedByTheProject(library, new RDCoreReference { Name = "VBA" }, new RDCoreReference { Name = "Excel" })));
 
+    private Diagnostic FixedByTheProjectInTwoWays(string replacement)
+    {
+        _projectFiles.Project.Returns(new ProjectFile(Root, new RDCoreProject { References = [new RDCoreReference { Name = "Exel" }], Modules = [new RDCoreModule { RelativeUri = "Main.rdc" }] }));
+        return new Diagnostic
+        {
+            Range = new Range(0, 0, 0, 2),
+            Code = "RDC31004",
+            Source = "RDCore",
+            Message = "library not loaded",
+            Data = new DiagnosticFixes
+            {
+                Project = new ProjectFix { Title = $"Use {replacement}", Changes = [ProjectChange.ReplaceReference("Exel", replacement)] },
+                ProjectAlternatives = [new ProjectFix { Title = "Remove the reference to Exel", Changes = [ProjectChange.RemoveReference("Exel")], ChangesBehavior = true }],
+            }.ToData(),
+        };
+    }
+
+    [TestMethod]
+    public async Task TheAlternativeChangesOfTheProject_AreOfferedAfterTheFirst_AndOnlyTheFirstIsPreferred()
+    {
+        var actions = await ActionsAsync(new Range(0, 0, 0, 2), [CodeActionKind.QuickFix], FixedByTheProjectInTwoWays("Excel"));
+
+        CollectionAssert.AreEqual(new[] { "Use Excel", "Remove the reference to Exel" }, actions.Select(action => action.Title).ToArray());
+        CollectionAssert.AreEqual(new bool[] { true, false }, actions.Select(action => action.IsPreferred).ToArray());
+        Assert.AreEqual(ProjectChange.ReplaceReference("Exel", "Excel"), actions[0].Command!.Arguments![1].ToObject<ProjectFix>()!.Changes.Single());
+        Assert.AreEqual(ProjectChange.RemoveReference("Exel"), actions[1].Command!.Arguments![1].ToObject<ProjectFix>()!.Changes.Single());
+    }
+
+    [TestMethod]
+    public async Task AnAlternativeChangeOfTheProject_IsOffered_WhenTheFirstCannotBeMade_AndIsNotPreferredThen()
+    {
+        var actions = await ActionsAsync(new Range(0, 0, 0, 2), [CodeActionKind.QuickFix], FixedByTheProjectInTwoWays("Word"));
+
+        var action = actions.Single();
+        Assert.AreEqual("Remove the reference to Exel", action.Title);
+        Assert.IsFalse(action.IsPreferred);
+    }
+
     [TestMethod]
     public async Task AFirstFixThatChangesWhatTheCodeDoes_IsNotPreferred()
     {
