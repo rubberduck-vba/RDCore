@@ -45,7 +45,8 @@ internal sealed record class WorkspaceFileOperationResult(WorkspaceReloadResult 
 /// </para>
 /// <para>
 /// A project file that cannot be read (<see cref="IProjectFileService.Unreadable"/>) is not written: the project the server keeps is not what the file says, and the
-/// user's text is not replaced by it. The operation is refused with <see cref="ServerCommandRefusedException"/>, the client is told why, and nothing is changed.
+/// user's text is not replaced by it. The operation is refused with <see cref="ServerCommandRefusedException"/> and the client is told why.
+/// The files the user created, renamed or deleted stay as they are on disk.
 /// </para>
 /// </remarks>
 internal sealed class WorkspaceFileOperationService(
@@ -266,7 +267,8 @@ internal sealed class WorkspaceFileOperationService(
         var notAdded = new List<(string, string)>();
         // the project is written and its documents are made what it lists; the host and the symbols follow without this operation, or those the client sent after it, waiting for them.
         // The project the server keeps is not what the file says when the file no longer reads, and writing it would replace the user's text with a project they did
-        // not write: asked under the lock of the changes, so the file is not read in between. Nothing is changed or written when it is refused.
+        // not write: asked under the lock of the changes, so the file is not read in between. When it is refused, the project the server keeps is not changed
+        // and the project file is not written.
         if (await reload.BeginChangeAsync(project =>
             {
                 if (projectFiles.Unreadable is { } unreadable)
