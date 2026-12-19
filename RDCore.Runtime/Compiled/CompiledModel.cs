@@ -853,6 +853,12 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public bool CallsOwnMember { get; init; }
 
     /// <summary>
+    /// For a <c>RaiseEvent</c> (<see cref="EventRaiseStep"/>), whose <see cref="Procedure"/> is the event, what the raise keeps; <see langword="null"/> for
+    /// any other call. Each handler is called as a member of the subscriber (<see cref="CompiledActivation.CanCallHandler"/>).
+    /// </summary>
+    public RaiseSite? Raise { get; init; }
+
+    /// <summary>
     /// Whether the call is of a procedure of a standard module, given no object: neither a member of an object (<see cref="Site"/>), a default member
     /// (<see cref="DefaultOf"/>) nor a member of the class whose code runs (<see cref="CallsOwnMember"/>). Only such a call is linked to its callee's
     /// typed entry as it is compiled; a call of a member finds the member's entry as it is made (<see cref="CompiledActivation.EnterMemberDirectly"/>).
