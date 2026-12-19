@@ -5,8 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// <strong>MS-VBAL §5.4.2.21</strong> (With), <strong>MS-VBAL §5.4.3.8</strong> (Let): a statement of a <c>With</c> block of a record assigns what a function
-/// returns to a member written with no object before the dot (<c>.V0 = Add(.V0, .V1)</c>), whatever holds the record - a <c>ByRef</c> parameter, a local, a
-/// module variable - and the same in both engines. The values are worked out by hand from the programs.
+/// returns to a member written with no object before the dot (<c>.V0 = Add(.V0, .V1)</c>), whatever holds the record (a <c>ByRef</c> parameter, a local, a
+/// module variable), and the same in both engines. The values are worked out by hand from the programs.
 /// </summary>
 [TestClass]
 public sealed class WithRecordAssignedCallTests
@@ -50,7 +50,7 @@ public sealed class WithRecordAssignedCallTests
         Assert.AreEqual(expected, string.Join("|", await RunAsync(Classes, program, VBExecutionEngine.Compiled)), "compiled");
     }
 
-    // the SHA256 lab's pvCompress, cut: a LongLong added without overflow through the sign bit, 5 + 7 = 12, then 19.
+    // a SHA-256 compression routine, cut: a LongLong added without overflow through the sign bit, 5 + 7 = 12, then 19.
     [TestMethod]
     public async Task ALongLongSumAssignedToAMemberOfAByRefRecord_IsTheMembers()
     {
@@ -65,7 +65,7 @@ public sealed class WithRecordAssignedCallTests
         await AssertBothEnginesAsync(program, "19");
     }
 
-    // the record by reference (the lab's pvCompress), in a loop, with a call that reads two of its fields: 5 + 7 = 12, + 7 = 19.
+    // the record by reference (as a compression routine takes its context), in a loop, with a call that reads two of its fields: 5 + 7 = 12, + 7 = 19.
     [TestMethod]
     [DataRow("param", DisplayName = "a ByRef parameter")]
     [DataRow("local", DisplayName = "a local variable")]
