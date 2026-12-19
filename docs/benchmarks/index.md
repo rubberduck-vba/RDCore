@@ -43,6 +43,8 @@ Before its timed runs, each case is run untimed until .NET has finished optimizi
 has compiled nothing for 250 ms, for 5 seconds at the most. Until then a run can take several times as long as the runs after it. The report's
 `warm-up` line gives how many untimed runs were made over all the cases, or `none` with `--no-warm-up`.
 
+A run's time is the time of the call of the case's procedure, read inside the run just before the call and just after it returns, as the Excel harness times the call in MS-VBA. The run's own start and end are not in it. The reference figures of 2026-12-17 still timed the whole run.
+
 For each case, the report gives its fastest and its median run, what its fastest run allocated, and the garbage collections of each generation made
 while it ran. Before the cases, it gives how long the corpus took to parse, load and analyze, and the fixed cost of a run: what a run of an empty
 `Sub` allocates, the smallest of at least five runs. Each case's `net` column is what its fastest run allocated less that fixed cost, or 0 when it

@@ -193,8 +193,7 @@ in the platform settings' `Environment.ExecutionPolicy.LibraryImports.TrustedLib
 - **The reference run.** On the reference machine, MS-VBA and RD-VBA run each section in alternated rounds of its own, MS-VBA first in odd rounds and
   RD-VBA first in even ones: the corpus in five rounds, the Excel automation cases in three, and the Declare cases in five. Each case runs seven times
   a round (five for Excel automation), and the figure is the fastest run. Each section has its own date, and is measured again when it changes.
-- **Pipeline setup.** `rdc bench` sets up each run's execution pipeline before it times the run. The RD-VBA times of the reference run include that
-  setup, which the build that recorded them timed; MS-VBA's times have no such step.
+- **The call is what is timed, on both sides.** MS-VBA's figure is the time of one call of the case's procedure, read between two clock readings in the workbook. RD-VBA's is the same: `rdc bench` reads its clock inside the run, just before the case's procedure is called and just after it returns. What a run does around the call is in neither figure: starting the run, setting up its execution pipeline, and reporting how it ended. Those still count in what a run allocates (the fixed cost below). The reference figures of 2026-12-17 timed the whole run, so until the reference run is made again the page mixes both methods: its RD-VBA figures are the whole run's, scaled by how the merged build compares with the reference build.
 - **On every merge.** A Windows build machine runs the corpus in three alternated rounds with two builds of `rdc`: the merged one, and the one the
   reference run used. A case's RD-VBA time is the reference run's, scaled by how the merged build compares with the reference build on that machine.
   Comparing the two builds on one machine keeps that machine's own speed out of the figure. The figures file (`bench.json`, on the `badges` branch)
@@ -221,7 +220,7 @@ in the platform settings' `Environment.ExecutionPolicy.LibraryImports.TrustedLib
   GC 0/1/2 is the sum of the cases' collections. In the Excel automation section, a block's total row stands for its read, pass and write rows, so
   only it is summed. A merge whose corpus does not have the same cases as the reference run publishes no figures: the page keeps
   those of the last merge that did, and the badge at its top names that run.
-- **Resolution.** `rdc bench` gives times to a tenth of a millisecond, so a case that takes under a millisecond is good to about ±0.05 ms.
+- **Resolution.** `rdc bench` gives times to a thousandth of a millisecond, a microsecond.
 
 ## Writing code that runs well
 

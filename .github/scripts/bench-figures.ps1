@@ -29,8 +29,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $invariant = [Globalization.CultureInfo]::InvariantCulture
 
-# rdc bench writes times to a tenth of a millisecond: a case under that resolution is counted at half of it.
-$resolution = 0.05
+# rdc bench writes times to a thousandth of a millisecond (a tenth before 2026-12-18; the pattern below reads both): a case under that resolution is counted at half of it.
+$resolution = 0.0005
 
 $groups = [ordered]@{
     Calls      = @{ Slug = 'calls'; Title = 'Calls' }
