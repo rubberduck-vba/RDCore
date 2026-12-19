@@ -137,7 +137,7 @@ public static class FormPorter
 
         var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
         var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, form.Components.All(IsInTwips), modules, composition,
-            kind == FormDesignerKind.MSForms ? WithoutClick(form) : null);
+            MultiSelects(form));
         if (uses.Where(use => use.Edits is null).ToList() is { Count: > 0 } unported)
         {
             return Refused("CodeNotPorted", name, Where(unported));
@@ -232,9 +232,10 @@ public static class FormPorter
             .Select(file => $"{Path.GetFileName(file.First().Document.LocalPath)} "
                 + string.Join(", ", file.Select(use => $"{use.Range.Start.Line + 1} ({use.Written})").Distinct())));
 
-    // the ListBoxes of a UserForm that let the user select more than one item: Excel raises no Click for them.
-    internal static HashSet<string> WithoutClick(FormDefinition form)
-        => form.Components.Where(component => ReferenceEquals(component.Class, ComponentClasses.ListBox) && component.Get(Properties.MultiSelect) != ListBoxMultiSelect.None)
+    // the controls that let the user select more than one item: the map names the events they never raise (EventPort.NeverRaisedWhen).
+    internal static HashSet<string> MultiSelects(FormDefinition form)
+        => form.Components.Where(component => component.Class.Property(nameof(Properties.MultiSelect)) is not null
+                && component.Get(Properties.MultiSelect) != ListBoxMultiSelect.None)
             .Select(component => component.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     // a form or a PictureBox whose scale its file leaves as VB6 makes it: twips, from its top left corner.

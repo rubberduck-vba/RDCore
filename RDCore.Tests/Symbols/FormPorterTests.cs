@@ -304,9 +304,9 @@ public sealed class FormPorterTests
         StringAssert.Contains(weak.Message, "git follows a rename");
     }
 
-    // Excel raises no Click for a ListBox whose MultiSelect is not 0; a single-select one raises it, and so does any other control.
+    // the controls whose MultiSelect is not 0, which the map's NeverRaisedWhen rows apply to: not a single-select ListBox, nor a control with no MultiSelect.
     [TestMethod]
-    public void TheControlsWithoutClick_AreTheListBoxesThatSelectMoreThanOneItem()
+    public void TheMultiSelectControls_AreTheListBoxesThatSelectMoreThanOneItem()
     {
         var root = new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.Form, "Dialog");
         foreach (var (name, multiSelect) in new[] { ("Simple", RDCore.Forms.Model.ListBoxMultiSelect.Simple), ("Extended", RDCore.Forms.Model.ListBoxMultiSelect.Extended),
@@ -318,6 +318,6 @@ public sealed class FormPorterTests
 
         new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ComboBox, "Combo").SetContainer(root);
 
-        CollectionAssert.AreEquivalent(new[] { "Simple", "Extended" }, FormPorter.WithoutClick(new RDCore.Forms.Model.FormDefinition(root)).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "Simple", "Extended" }, FormPorter.MultiSelects(new RDCore.Forms.Model.FormDefinition(root)).ToArray());
     }
 }

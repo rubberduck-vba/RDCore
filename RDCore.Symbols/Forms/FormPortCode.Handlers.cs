@@ -18,15 +18,8 @@ namespace RDCore.Symbols;
 // holds, in the order the legacy library raised them.
 internal sealed partial class FormPortCode
 {
-    // the event a ListBox of MSForms whose MultiSelect is not 0 never raises (Excel): its handler never ran, and is kept, and never called.
-    private const string ClickEvent = "Click";
-
     // what the name of a kept handler ends with: no event has an underscore in its name, so RDForms raises none to it.
     private const string KeptSuffix = "_Legacy";
-
-    // the order the legacy libraries raise the events that land on one RDForms event: BeforeUpdate then Exit on Validate; Change, Click, then AfterUpdate on
-    // Changed. An event that is not listed comes after them, in the order of the text.
-    private static readonly string[] LegacyOrder = ["BeforeUpdate", "Change", "Click", "AfterUpdate", "Exit"];
 
     // the parameter whose True, given back by a handler, refuses the leave: the handlers after the one that set it are not called.
     private const string CancelParameter = "Cancel";
@@ -74,8 +67,7 @@ internal sealed partial class FormPortCode
 
         foreach (var group in handlers.Where(handler => !handler.IsNeverRaised).GroupBy(handler => (Source: handler.Source.ToUpperInvariant(), handler.Port.RDFormsName)))
         {
-            Move([.. group.OrderBy(handler => Array.IndexOf(LegacyOrder, handler.Port.LegacyName) is >= 0 and var at ? at : LegacyOrder.Length)
-                .ThenBy(handler => handler.Procedure.SourceLocation.Range.Start)], moves);
+            Move([.. group.OrderBy(handler => handler.Port.LegacyOrder).ThenBy(handler => handler.Procedure.SourceLocation.Range.Start)], moves);
         }
 
         return moves;
@@ -96,7 +88,7 @@ internal sealed partial class FormPortCode
             .Where(each => each.Port is { IsRenamed: true, CoordinatesInLegacyUnit: false } port && port.Parameters.All(parameter => !parameter.IsAdded))
             .ToList();
         return found is [var (source, port)]
-            ? new Handler(procedure, source.Name, source.Class, source.IsArray, source.IsForm, port!, IsNeverRaised(source.Name, port!.LegacyName))
+            ? new Handler(procedure, source.Name, source.Class, source.IsArray, source.IsForm, port!, IsNeverRaised(source.Name, port!))
             : null;
     }
 
@@ -110,9 +102,9 @@ internal sealed partial class FormPortCode
             .Where(source => source.Name.Length > 0 && procedure.Length > source.Name.Length + 1
                 && procedure.StartsWith($"{source.Name}_", StringComparison.OrdinalIgnoreCase));
 
-    // a handler of an event the control never raises: it never ran, and the port keeps it, called by nothing.
-    private bool IsNeverRaised(string control, string legacyEvent)
-        => _withoutClick.Contains(control) && string.Equals(legacyEvent, ClickEvent, StringComparison.OrdinalIgnoreCase);
+    // a handler of an event the control never raises, by the map (a ListBox of MSForms whose MultiSelect is not 0 raises no Click): it never ran, and the
+    // port keeps it, called by nothing.
+    private bool IsNeverRaised(string control, EventPort port) => port.NeverRaisedWhen == EventSuppression.MultiSelect && _multiSelects.Contains(control);
 
     // the uses of a group's handlers: renamed, or kept and called from a handler of the RDForms event. A group that cannot be moved refuses the form at each
     // of its handlers.

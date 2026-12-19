@@ -57,15 +57,15 @@ internal sealed partial class FormPortCode
     private readonly string _newLine;
 
     // the controls that never raise Click, whose handler of it is left as it is.
-    private readonly IReadOnlySet<string> _withoutClick;
+    private readonly IReadOnlySet<string> _multiSelects;
 
     // the module read for a form of its own, which is not the one that is ported; none for a module of another kind.
     private readonly FormPortCode? _own;
 
     private FormPortCode(FormsPortMap map, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> described, RenameContext context,
-        RenameModule module, Uri form, FormDescriptor? designer, string text, IReadOnlySet<string> withoutClick)
+        RenameModule module, Uri form, FormDescriptor? designer, string text, IReadOnlySet<string> multiSelects)
     {
-        (_map, _described, _context, _module, _form, _designer, _withoutClick) = (map, described, context, module, form, designer, withoutClick);
+        (_map, _described, _context, _module, _form, _designer, _multiSelects) = (map, described, context, module, form, designer, multiSelects);
         _isForm = module.Module.AbsoluteUri == form.AbsoluteUri;
         _lines = _isForm && text.Length > 0 ? [.. text.Split('\n').Select(line => line.TrimEnd('\r'))] : [];
         _newLine = text.Contains('\n') && !text.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n";
@@ -81,9 +81,9 @@ internal sealed partial class FormPortCode
 
     // the uses in the order of the modules, and of the text of each. text is the form's file; inTwips, whether every scale its designer gives is twips. What
     // sets another scale makes the factor of a control's lengths unknown: they are not rewritten then, and neither is it. designer is null when the form's
-    // controls could not be read: their names are not known. withoutClick names the form's controls that never raise Click.
+    // controls could not be read: their names are not known. multiSelects names the form's controls whose MultiSelect is not 0.
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, bool inTwips,
-        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, IReadOnlySet<string>? withoutClick = null)
+        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, IReadOnlySet<string>? multiSelects = null)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
@@ -92,8 +92,8 @@ internal sealed partial class FormPortCode
         // interface (CheckBox, _CheckBox), and those of one name in two libraries (VB.CheckBox, MSForms.CheckBox), which the object's own class tells apart.
         var described = (composition.Symbols ?? []).OfType<VBClassModuleSymbol>().Where(type => type.GetProperty(SymbolProperties.Library) is not null)
             .SelectMany(type => type.Members.Select(member => (Class: type, Member: (Symbol)member))).ToLookup(each => each.Member.SemanticId);
-        var clickless = withoutClick ?? new HashSet<string>();
-        var readers = context.Modules.Select(module => new FormPortCode(map, described, context, module, form, designer, text, clickless)).ToArray();
+        var readers = context.Modules.Select(module => new FormPortCode(map, described, context, module, form, designer, text, multiSelects ?? new HashSet<string>()))
+            .ToArray();
         var moves = readers.FirstOrDefault(reader => reader._isForm)?.MovesOfHandlers() ?? HandlerMoves.None;
         var uses = readers.SelectMany(reader => reader.Uses(moves)).ToList();
         if (uses.Any(use => use.IsInAScale))
