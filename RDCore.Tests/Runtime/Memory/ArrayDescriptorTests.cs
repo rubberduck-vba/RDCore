@@ -250,8 +250,8 @@ public sealed class ArrayDescriptorTests
         Assert.AreSame(held, record.FieldAt(0));
     }
 
-    // a pointer is 64 bits: one above 2 GB is no descriptor of the session's, so it is as any pointer that points at no descriptor - kept as it is written, the
-    // array what it was (TryPokeArrayPointer) - whatever its low 32 bits are. They are the address of another array's descriptor here.
+    // a pointer is 64 bits: one above 2 GB is not a descriptor of the session's, so it is as any pointer that points at no descriptor (TryPokeArrayPointer):
+    // kept as it is written, the array what it was, whatever its low 32 bits are. Here they are the address of another array's descriptor.
     [TestMethod]
     public void APointerAbove2GBPoked_IsNoDescriptor_WhateverItsLow32BitsAre()
     {

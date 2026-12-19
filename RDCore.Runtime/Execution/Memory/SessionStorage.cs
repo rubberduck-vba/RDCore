@@ -28,10 +28,13 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
     private int _blocksLookedAtNext = FewestBlocksLookedAt;
 
     /// <summary>
-    /// Whether <paramref name="pointer"/>, a pointer a program holds, is an address of the session's memory: every address the session gives out fits a
-    /// <see cref="MemoryAddress"/>. A pointer that does not fit is not one of them - never the address its low 32 bits are - and points at nothing the
-    /// session has, as any other pointer that is no address of the session's does.
+    /// Whether <paramref name="pointer"/>, a pointer a program holds, is in the range of the session's addresses: every address the session gives out fits a
+    /// <see cref="MemoryAddress"/>. A pointer outside that range points at nothing the session has, whatever its low 32 bits are. One inside it may still
+    /// point at nothing.
     /// </summary>
+    /// <param name="pointer">The pointer, as the 64 bits a program holds.</param>
+    /// <param name="address">The address <paramref name="pointer"/> is when it is in range; otherwise the default address.</param>
+    /// <returns><see langword="true"/> when <paramref name="pointer"/> fits a <see cref="MemoryAddress"/>.</returns>
     internal static bool TryAsSessionAddress(long pointer, out MemoryAddress address)
     {
         address = default;

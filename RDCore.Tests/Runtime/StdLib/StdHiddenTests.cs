@@ -249,8 +249,8 @@ public sealed class StdHiddenTests
         return (at => objPtr ? hidden.ObjPtr(new VBLongLongValue(at)) : hidden.StrPtr(new VBLongLongValue(at)), holder.Value);
     }
 
-    // a pointer is 64 bits: whatever is above its low 32 bits makes it no address of the session's, so the variable that is at the low 32 bits is not what is
-    // asked of - it is asked of an address nothing is at, which is error 7 (as an address in the session's range that holds no variable is).
+    // a pointer is 64 bits: whatever is above its low 32 bits makes it not an address of the session's, so the member is not asked about the variable at the
+    // low 32 bits but about an address nothing is at, which is error 7, as for an address in the session's range that holds no variable.
     [TestMethod]
     [DataRow(true, DisplayName = "ObjPtr")]
     [DataRow(false, DisplayName = "StrPtr")]

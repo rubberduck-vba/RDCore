@@ -115,8 +115,8 @@ public sealed class ObjectHeaderTests
         Assert.AreEqual(VBObjectValue.Nothing.Value, ((VBRuntimeValue<VBRuntimeObjectId>)cell.Value).StoredValue);
     }
 
-    // a pointer is 64 bits: one above 2 GB is no address of the session's, so it is as any pointer that points at no interface - kept as it is written, the
-    // object what it was (TryPokeObjectPointer) - whatever its low 32 bits are. They are the interface of another object here.
+    // a pointer is 64 bits: one above 2 GB is not an address of the session's, so it is as any pointer that points at no interface (TryPokeObjectPointer):
+    // kept as it is written, the object what it was, whatever its low 32 bits are. Here they are the interface of another object.
     [TestMethod]
     public void APointerAbove2GBPoked_IsNoInterface_WhateverItsLow32BitsAre()
     {
