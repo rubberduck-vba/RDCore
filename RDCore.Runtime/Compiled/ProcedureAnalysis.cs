@@ -271,7 +271,7 @@ internal sealed partial class ProcedureAnalysis
     /// Analyzes <paramref name="procedure"/>, whose body is <paramref name="list"/>, as the session binds it now.
     /// </summary>
     /// <param name="calleeCopyIsEnough">Whether a procedure it calls is compiled and cannot tell a copy of an element given to it from the element
-    /// (<see cref="CopyIsEnough"/>); none says it is not.</param>
+    /// (<see cref="CopyIsEnough"/>); when it is <see langword="null"/>, no callee is.</param>
     public static ProcedureAnalysis Of(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list,
         Func<VBTypeMemberSymbol, bool>? calleeCopyIsEnough = null)
     {

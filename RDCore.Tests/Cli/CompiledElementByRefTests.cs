@@ -261,7 +261,7 @@ public sealed class CompiledElementByRefTests
         StringAssert.Contains(run.Observed, "| 1  0  5  0 |");
     }
 
-    // an element of an array that is no array of scalars of the parameter's own type: the interpreter gives it where it is.
+    // an element of an array of another kind than the parameter's own scalar type: the interpreter gives it where it is.
     [TestMethod]
     [DataRow("Private A(1 To 3) As Variant", "Private Sub Bump(ByRef X As Variant)\r\n    X = 5\r\nEnd Sub", "| 5 |", DisplayName = "an array of Variants")]
     [DataRow("Private A(1 To 3) As String", "Private Sub Bump(ByRef X As String)\r\n    X = \"s\"\r\nEnd Sub", "| s |", DisplayName = "an array of Strings")]
@@ -288,7 +288,7 @@ public sealed class CompiledElementByRefTests
         StringAssert.Contains(compiled.Observed, expected);
     }
 
-    // an element of an array of records, and of an array a Variant holds, is the interpreter's too.
+    // an element of an array a Variant holds is the interpreter's too.
     [TestMethod]
     public async Task AnElementOfAnArrayAVariantHolds_IsTheInterpreters()
     {
@@ -310,7 +310,7 @@ public sealed class CompiledElementByRefTests
         AssertInterpreted(run);
     }
 
-    // the arrays elements are found in: a local, a module's, a parameter, a field of the class that runs, one of two dimensions, a dynamic one.
+    // the arrays the elements are found in: a local, a module's, a parameter, a field of a class, one of two dimensions, a dynamic one.
     [TestMethod]
     public async Task AnElement_OfAnyArrayTheProcedureHolds_IsWhatTheCalleeAssigned()
     {
