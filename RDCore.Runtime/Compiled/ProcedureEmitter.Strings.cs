@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Model.Values.Bindings;
 using System.Reflection.Emit;
 
 namespace RDCore.Runtime.Compiled;
@@ -8,20 +9,49 @@ internal sealed partial class ProcedureEmitter
     // the String slots, each by the local the cell its frame holds it in is held in.
     private readonly Dictionary<int, LocalBuilder> _texts = [];
 
+    // the String fields, each by the local the cell the interpreter holds it in is held in.
+    private readonly Dictionary<int, LocalBuilder> _textFields = [];
+
     // the Strings a Let appends to or a Mid statement changes, each by the local its appender is held in: null until its first append or Mid statement.
     private readonly Dictionary<int, LocalBuilder> _appenders = [];
     private static readonly Type Strings = typeof(StringOperations);
+
+    // the two forms of StringOperations.TryRead: of the cell of a String variable, held in a local typed as it; of the cell of an array's element, an object.
+    private static readonly Type[] TryReadCell = [typeof(ValueBindingHandle), typeof(string).MakeByRefType()];
+    private static readonly Type[] TryReadObject = [typeof(object), typeof(string).MakeByRefType()];
 
     private void DeclareTextCells()
     {
         foreach (var slot in _analysis.TextSlots)
         {
-            _texts[slot] = _il.DeclareLocal(typeof(object));
+            _texts[slot] = _il.DeclareLocal(typeof(ValueBindingHandle));
+        }
+
+        foreach (var slot in _analysis.TextFieldSlots)
+        {
+            _textFields[slot] = _il.DeclareLocal(typeof(ValueBindingHandle));
         }
 
         foreach (var slot in _analysis.AppendedTextSlots)
         {
             _appenders[slot] = _il.DeclareLocal(typeof(TextAppender));
+        }
+    }
+
+    // the cell of the String in slot: its frame's, or a String field's, found where the interpreter finds it.
+    private LocalBuilder TextCellOf(int slot) => _texts.TryGetValue(slot, out var cell) ? cell : _textFields[slot];
+
+    // the cell of each String field (CompiledActivation.FieldCellOf; ReloadFieldCell found again, after the interpreter ran an instruction or the program
+    // waited), cast once, here, as the frame's: none, for a field held otherwise, which compiled code then reads and writes nothing of.
+    private void EmitTextFieldCells(bool found)
+    {
+        foreach (var (slot, cell) in _textFields)
+        {
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldc_I4, _fieldNumbers[slot]);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(found ? nameof(CompiledActivation.ReloadFieldCell) : nameof(CompiledActivation.FieldCellOf))!);
+            _il.Emit(OpCodes.Isinst, typeof(ValueBindingHandle));
+            _il.Emit(OpCodes.Stloc, cell);
         }
     }
 
@@ -74,7 +104,7 @@ internal sealed partial class ProcedureEmitter
     {
         var failure = RecoverAt(textLet.Offset);
         var text = EmitTextInto(textLet.Value, failure);
-        _il.Emit(OpCodes.Ldloc, _texts[textLet.Slot]);
+        _il.Emit(OpCodes.Ldloc, TextCellOf(textLet.Slot));
         _il.Emit(OpCodes.Ldloc, text);
         _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.Write))!);
         _il.Emit(OpCodes.Brfalse, Fail(failure));
@@ -157,9 +187,9 @@ internal sealed partial class ProcedureEmitter
 
             case TextSlotNode slot:
                 EmitWriteAppended(slot.Slot);
-                _il.Emit(OpCodes.Ldloc, _texts[slot.Slot]);
+                _il.Emit(OpCodes.Ldloc, TextCellOf(slot.Slot));
                 _il.Emit(OpCodes.Ldloca, text);
-                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead))!);
+                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead), TryReadCell)!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
 
@@ -197,7 +227,7 @@ internal sealed partial class ProcedureEmitter
             case TextElementNode element:
                 _il.Emit(OpCodes.Ldloc, EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.ElementCell), null, failure));
                 _il.Emit(OpCodes.Ldloca, text);
-                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead))!);
+                _il.Emit(OpCodes.Call, Strings.GetMethod(nameof(StringOperations.TryRead), TryReadObject)!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
 
@@ -261,14 +291,22 @@ internal sealed partial class ProcedureEmitter
                 EmitTypeName(fieldTypeName.Library, EmitObjectFieldCell(fieldTypeName.Field, failure), text);
                 break;
 
-            // TypeName of a Variant, in its cell: what the cell does not say is the standard library's, which compiled code calls.
+            // TypeName of a Variant, by the subtype of an element held in place, or in its cell: what the cell does not say is the standard library's, which
+            // compiled code calls.
             case VariantTypeNameTextNode variantTypeName:
                 var named = _il.DefineLabel();
-                _il.Emit(OpCodes.Ldloc, EmitVariantCellOf(variantTypeName.Variant, failure));
+                var subtype = _il.DeclareLocal(typeof(long));
+                var inPlace = _il.DefineLabel();
+                _il.Emit(OpCodes.Ldloc, EmitVariantCellOf(variantTypeName.Variant, failure, subtype, inPlace));
                 _il.Emit(OpCodes.Ldloca, text);
                 _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.TypeName))!);
                 _il.Emit(OpCodes.Brtrue, named);
                 EmitLibraryVariantText(variantTypeName.Library, text, failure);
+                _il.Emit(OpCodes.Br, named);
+                _il.MarkLabel(inPlace);
+                _il.Emit(OpCodes.Ldloc, subtype);
+                _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.HeldTypeName))!);
+                _il.Emit(OpCodes.Stloc, text);
                 _il.MarkLabel(named);
                 break;
 

@@ -1,4 +1,5 @@
 using System.Reflection.Emit;
+using RDCore.SDK.Model.Values.Runtime;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -355,15 +356,17 @@ internal sealed partial class ProcedureEmitter
                 return AsBoolean();
             }
 
-            // IsEmpty, IsNull or VarType of a Variant, in its cell: what the cell does not say is the standard library's, which compiled code calls, or the
-            // interpreter.
+            // IsEmpty, IsNull or VarType of a Variant, by the subtype of an element held in place, or in its cell: what the cell does not say is the standard
+            // library's, which compiled code calls, or the interpreter.
             case VariantInformationNode information:
             {
                 var answer = _il.DeclareLocal(information.Function is VariantInformation.VarType ? typeof(long) : typeof(bool));
                 var result = _il.DeclareLocal(typeof(long));
                 var called = _il.DefineLabel();
                 var done = _il.DefineLabel();
-                _il.Emit(OpCodes.Ldloc, EmitVariantCellOf(information.Variant, failure));
+                var subtype = _il.DeclareLocal(typeof(long));
+                var inPlace = _il.DefineLabel();
+                _il.Emit(OpCodes.Ldloc, EmitVariantCellOf(information.Variant, failure, subtype, inPlace));
                 _il.Emit(OpCodes.Ldloca, answer);
                 _il.Emit(OpCodes.Call, Variants.GetMethod(information.Function switch
                 {
@@ -375,6 +378,20 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldloc, answer);
                 if (information.Function is not VariantInformation.VarType)
                 {
+                    _il.Emit(OpCodes.Neg);
+                    _il.Emit(OpCodes.Conv_I8);
+                }
+
+                _il.Emit(OpCodes.Stloc, result);
+                _il.Emit(OpCodes.Br, done);
+
+                // an element held in place: VarType is its subtype; IsEmpty and IsNull, whether it is Empty's or Null's.
+                _il.MarkLabel(inPlace);
+                _il.Emit(OpCodes.Ldloc, subtype);
+                if (information.Function is not VariantInformation.VarType)
+                {
+                    _il.Emit(OpCodes.Ldc_I8, (long)(information.Function is VariantInformation.IsEmpty ? VBVarType.VBEmpty : VBVarType.VBNull));
+                    _il.Emit(OpCodes.Ceq);
                     _il.Emit(OpCodes.Neg);
                     _il.Emit(OpCodes.Conv_I8);
                 }
@@ -412,13 +429,34 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, failure);
     }
 
-    // the cell a Variant compiled code reads in its cell is held in, in a local: a Variant's of the activation, or an element's of an array of Variants.
-    private LocalBuilder EmitVariantCellOf(VariantNode variant, Label failure) => variant is VariantElementNode element
-        ? EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.VariantElement), null, failure)
-        : _variants[((VariantSlotNode)variant).Slot];
+    // the cell a Variant compiled code reads the subtype of is held in, in a local: a Variant's of the activation, or an element's of an array of Variants.
+    // An element the array holds in place has no cell made for it: its subtype goes in subtype, and the code to inPlace (ArrayOperations.HeldSubtype).
+    private LocalBuilder EmitVariantCellOf(VariantNode variant, Label failure, LocalBuilder subtype, Label inPlace)
+    {
+        if (variant is not VariantElementNode element)
+        {
+            return _variants[((VariantSlotNode)variant).Slot];
+        }
 
-    // the cell an object operand of Is or TypeOf is held in, in a local: an object variable's, a Variant's, or an element's, none when it is outside its
-    // dimension, which ObjectOperations reads no reference in.
+        var array = EmitElementOf(element.Array, element.Subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: false, out var index);
+        _il.Emit(OpCodes.Ldloc, array);
+        _il.Emit(OpCodes.Ldloc, index!);
+        _il.Emit(OpCodes.Ldloca, subtype);
+        _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.HeldSubtype))!);
+        _il.Emit(OpCodes.Brtrue, inPlace);
+
+        var cell = _il.DeclareLocal(typeof(object));
+        _il.Emit(OpCodes.Ldloc, array);
+        _il.Emit(OpCodes.Ldloc, index!);
+        _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.HeldVariantCell))!);
+        _il.Emit(OpCodes.Stloc, cell);
+        _il.Emit(OpCodes.Ldloc, cell);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        return cell;
+    }
+
+    // the cell an object operand is held in, in a local: an object variable's, a Variant's, the one of what a call returned or a New made, or a record's
+    // field's or an element's, none when there is no record or the element is outside its dimension, which ObjectOperations reads no reference in.
     private LocalBuilder EmitObjectOperand(ObjectOperand operand, Label failure)
     {
         switch (operand)
@@ -429,14 +467,14 @@ internal sealed partial class ProcedureEmitter
             case VariantObjectOperand variant:
                 return _variants[variant.Slot];
 
-            case ObjectElementNode element:
-                return EmitElementCellOf(element.Array, element.Subscripts, nameof(ArrayOperations.ElementCell), null, failure, orNone: true);
-
             case ObjectFieldNode field:
                 return EmitObjectFieldCell(field.Field, failure);
 
             case ObjectCallOperand returned:
                 return EmitObjectCall(returned.Call, failure);
+
+            case NewOperand created:
+                return EmitNew(created.Made);
 
             default:
                 throw new InvalidOperationException($"No IL for {operand.GetType().Name}.");

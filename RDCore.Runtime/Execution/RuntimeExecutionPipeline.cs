@@ -83,6 +83,13 @@ public sealed class RuntimeExecutionPipeline
     public IProcedureInvoker Invoker { get; }
 
     /// <summary>
+    /// How long the call of the entry point took in <see cref="RunProgram"/>: from just before <see cref="Invoker"/> is asked to call it to just after the call
+    /// returns, as a caller times one call. It leaves out what surrounds the call: starting the run on its thread, the wait for the forms of the program, and
+    /// reporting how it ended. <see langword="null"/> until a program has been run with this pipeline, which is composed per run.
+    /// </summary>
+    public TimeSpan? EntryCallTime { get; private set; }
+
+    /// <summary>
     /// Runs a program: invokes its entry point, and then, when it returned with a form of Visual Basic 6.0's form model loaded (a VB6 form or an RDForms
     /// form), waits until its last such form is unloaded, handling the forms' events meanwhile (observed in VB6: the program runs past its <c>Sub Main</c>
     /// while a form is loaded). A program run unattended (<see cref="IRuntimeSession.RunsUnattended"/>) has nobody to unload its forms: one that returns
@@ -99,7 +106,17 @@ public sealed class RuntimeExecutionPipeline
     public RuntimeSemanticsEvaluationResult RunProgram(
         VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default)
     {
-        var result = Invoker.Invoke(entryPoint, resolver, arguments);
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        RuntimeSemanticsEvaluationResult result;
+        try
+        {
+            result = Invoker.Invoke(entryPoint, resolver, arguments);
+        }
+        finally
+        {
+            EntryCallTime = System.Diagnostics.Stopwatch.GetElapsedTime(started);
+        }
+
         if (result.IsSuccess && _session.Halt.Pending is null)
         {
             var forms = External.Forms.SessionForms.Of(_session);
@@ -354,7 +371,7 @@ public sealed class RuntimeExecutionPipeline
                 ],
                 // a library the platform implements does not count as automation: an environment that allows none still has stdole's pictures
                 // and fonts, App, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
-                implementations: [pictures, fonts, app, script, scripting, json, .. extensions]);
+                implementations: [pictures, fonts, app, script, scripting, json, .. extensions]) with { Run = executor };
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.
         forms.Bindings = bindings;

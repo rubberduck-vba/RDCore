@@ -612,7 +612,7 @@ public sealed class BenchCommandTests
         // the shape the bench job reads (.github/scripts/bench-figures.ps1): runs, fastest, median, then what the fastest run allocated, that less the
         // fixed cost, and its collections
         var shape = System.Text.RegularExpressions.Regex.Match(line,
-            @"^Cases\.BenchCount\s+2\s+[\d.]+ ms\s+[\d.]+ ms\s+(?<gross>\d+) KB\s+(?<net>\d+) KB\s+\d+/\d+/\d+$");
+            @"^Cases\.BenchCount\s+2\s+\d+\.\d{3} ms\s+\d+\.\d{3} ms\s+(?<gross>\d+) KB\s+(?<net>\d+) KB\s+\d+/\d+/\d+$");
         Assert.IsTrue(shape.Success, line);
 
         // the fixed cost is a line of its own, once: the net is the gross less it, never below zero, each rounded to a KB on its own.

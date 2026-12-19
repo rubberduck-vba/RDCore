@@ -1,5 +1,7 @@
+using RDCore.CLI.Host.Handlers;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Platform.Components;
 
@@ -26,10 +28,14 @@ public sealed class DialogOffTheConnectionTests
 
         public TaskCompletionSource<HostMessageBoxParams> Asked { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        // what the message box was asked with: the run's cancellation, which closes it unanswered.
+        public CancellationToken AskedWith { get; private set; }
+
         public void Answer(VBMsgBoxResult result) => _answer.TrySetResult(new MessageBoxResult { Handled = true, Result = (int)result });
 
         public Task<MessageBoxResult> MessageBoxAsync(HostMessageBoxParams request, CancellationToken token)
         {
+            AskedWith = token;
             Asked.TrySetResult(request);
             return _answer.Task.WaitAsync(token);
         }
@@ -107,5 +113,37 @@ public sealed class DialogOffTheConnectionTests
         // the program still waits where it stopped, and goes on once the statement is done.
         var finished = await shell.Provider.Execution.ResumeAsync(null, CancellationToken.None).WaitAsync(Patience);
         Assert.AreEqual(ExecutionOutcome.Completed, finished.Outcome, finished.ErrorMessage);
+    }
+
+    // the debugger's End of a program that waits for the answer of its message box closes it, unanswered, and ends the program there: nothing after it runs.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AMessageBoxOpen_UnderADebugger_IsClosedByTheDebuggersEnd(VBExecutionEngine engine)
+    {
+        var client = new WaitingClient();
+        var program = ModuleWorkspace.StandardModule("Program",
+            ["Option Explicit", "Public Runs As Long", "Public Sub Main()", "Runs = Runs + 1", "Debug.Print \"before\"", "If Runs = 2 Then MsgBox \"x\"",
+                "Debug.Print \"after\"", "End Sub"]);
+        await ModuleWorkspace.InspectAsync([], program, async (provider, first, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            var running = runAgain();
+            try
+            {
+                await client.Asked.Task.WaitAsync(Patience);
+                var ended = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(Patience);
+
+                Assert.IsTrue(ended.Acted);
+                Assert.IsTrue(client.AskedWith.IsCancellationRequested, "the message box waits on what the debugger's End cancels");
+                var result = await running.WaitAsync(Patience);
+                Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
+                Assert.AreEqual("before", string.Join("|", result.Output.Select(line => line.Trim())), "nothing after the call runs");
+            }
+            finally
+            {
+                client.Answer(VBMsgBoxResult.VBOK);
+            }
+        }, debug: true, interaction: client, engine: engine);
     }
 }

@@ -27,6 +27,15 @@ internal sealed partial class ProcedureAnalysis
 
     private readonly SortedSet<int> _textSlots = [];
 
+    /// <summary>
+    /// The slots of the <c>String</c> fields of variable length compiled code reaches (<see cref="Fields"/>): each is held in the cell the interpreter
+    /// resolves it to, not the frame's (so none is in <see cref="TextSlots"/>), whose text compiled code reads and writes at once. None is in an appender:
+    /// another activation reaches a field while this one runs.
+    /// </summary>
+    public IReadOnlySet<int> TextFieldSlots => _textFieldSlots;
+
+    private readonly HashSet<int> _textFieldSlots = [];
+
     // a String that holds the text it is assigned as it is.
     internal static bool IsText(VBType? type) => type is VBStringType and not VBFixedStringType;
 
@@ -54,7 +63,7 @@ internal sealed partial class ProcedureAnalysis
     // the caller reads once the call returned: it is assigned the String joined.
     private TextAppendStep? AppendOf(int offset, int slot, TextNode text)
     {
-        if (IsPassedByReference(slot))
+        if (IsPassedByReference(slot) || _textFieldSlots.Contains(slot))
         {
             return null;
         }
@@ -101,6 +110,11 @@ internal sealed partial class ProcedureAnalysis
     private int? TextSlotOf(BoundVariable variable)
         => variable is { IsAutoInstantiated: false, Slot: { } slot } && ReferenceEquals(slot.Layout, _layout) && _textSlots.Contains(slot.Index) ? slot.Index : null;
 
+    // a String variable of the activation, or a String field it reaches (ProcedureAnalysis.Fields.cs): what compiled code reads the text of and assigns text to.
+    // A Mid statement, a String given by reference and an append are of the activation's own variables only (TextSlotOf).
+    private int? TextValueSlotOf(BoundVariable variable)
+        => TextSlotOf(variable) ?? (FieldSlotOf(variable) is { } field && _textFieldSlots.Contains(field) ? field : null);
+
     // TryEvaluateText, case for case: a String literal, a String variable of the activation, a String field of one of its records or a String element of one
     // of its arrays, parentheses, and two of them joined by & (or by +, of two Strings); and a whole number, a Variant variable, the library's Chr$ of a
     // whole number, the typed form of a function of the library and & of a Variant, which TryEvaluateText leaves to the let-coercion, the call and the
@@ -118,7 +132,7 @@ internal sealed partial class ProcedureAnalysis
             case BoundQualifiedName { Member: var member } when RuntimeExpressionEvaluator.IsConstant(member):
                 return TextConstantOf(node, member);
 
-            case BoundVariable variable when TextSlotOf(variable) is { } slot:
+            case BoundVariable variable when TextValueSlotOf(variable) is { } slot:
                 return new TextSlotNode(slot);
 
             case BoundName { Symbol: var function } when ResultIsText && IsOwnFunction(function):

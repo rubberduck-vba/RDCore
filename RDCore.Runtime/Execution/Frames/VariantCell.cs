@@ -1,3 +1,4 @@
+using RDCore.Runtime.Compiled;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
@@ -21,6 +22,12 @@ internal sealed class VariantCell : ICopyableBinding
     private IRuntimeValue? _boxed;
     private ScalarPayload _payload;
     private bool _hasPayload;
+
+    // the subtype of what the cell holds, found by the first read after a write and kept until the next one: Unset after a write, Ask when it is not
+    // the cell's to say (an object, an array, a record). Every write resets it, so no read answers for a value the cell no longer holds.
+    private const VBVarType Unset = (VBVarType)(-2);
+    private const VBVarType Ask = (VBVarType)(-1);
+    private VBVarType _subtype = Unset;
 
     private VariantCell()
     {
@@ -73,7 +80,7 @@ internal sealed class VariantCell : ICopyableBinding
     /// starts as one.
     /// </summary>
     /// <param name="empty">The runtime value of a Variant that holds <c>Empty</c>, which the cell holds as it is.</param>
-    public static VariantCell OfEmpty(VBRuntimeVariantValue empty) => new() { _boxed = empty };
+    public static VariantCell OfEmpty(VBRuntimeVariantValue empty) => new() { _boxed = empty, _subtype = VBVarType.VBEmpty };
 
     // a copy of an element of an array that is assigned is a Variant's cell too, holding a copy of what this one holds: an array or a
     // record it holds is copied with it, as DataValues.CopyCell copies any cell's value; a payload as it is.
@@ -112,6 +119,34 @@ internal sealed class VariantCell : ICopyableBinding
     }
 
     /// <summary>
+    /// The subtype of what the Variant holds, as the standard library's <c>VarType</c> says it, when it is the cell's to say: a known value of a scalar
+    /// type, <c>Empty</c>, <c>Null</c>, a <c>String</c> or an error (<c>Missing</c> among them), held in the Variant or in a Variant it holds.
+    /// </summary>
+    /// <param name="subtype">The subtype.</param>
+    /// <returns><see langword="false"/> of anything else, and of a value that is not known: the standard library answers.</returns>
+    public bool TryGetSubtype(out VBVarType subtype)
+    {
+        var found = _subtype;
+        if (found == Unset)
+        {
+            found = _subtype = FindSubtype();
+        }
+
+        subtype = found;
+        return IsKnown && found != Ask;
+    }
+
+    private VBVarType FindSubtype()
+    {
+        if (_hasPayload)
+        {
+            return _payload.Kind is { } kind ? VariantOperations.PayloadSubtypes[(int)kind] : Ask;
+        }
+
+        return Value is VBRuntimeVariantValue { WrappedValue: var wrapped } && VariantOperations.SubtypeOfHeld(wrapped) is { } held ? held : Ask;
+    }
+
+    /// <summary>
     /// Whether what the Variant holds is nothing an object is counted for (<see cref="ObjectReferences"/>): a payload, <c>Empty</c>, <c>Null</c>, a
     /// <c>String</c>. A payload is written over it as it is; over an object, an array or a record, the boxed assignment lets go of what it held.
     /// </summary>
@@ -133,6 +168,7 @@ internal sealed class VariantCell : ICopyableBinding
         _payload = payload;
         _hasPayload = true;
         _boxed = null;
+        _subtype = Unset;
         IsKnown = true;
         HoldsNoObject = true;
     }
@@ -141,6 +177,7 @@ internal sealed class VariantCell : ICopyableBinding
     public void Store(IRuntimeValue value, bool isKnown)
     {
         _boxed = value;
+        _subtype = Unset;
         _hasPayload = TryPayloadOf(value, out _payload);
         IsKnown = isKnown;
         HoldsNoObject = _hasPayload || value is VBRuntimeVariantValue { WrappedValue: var held } && !ObjectReferences.CanHoldAnObject(held.TypeInfo);

@@ -8,9 +8,10 @@ namespace RDCore.CLI.Host.Handlers;
 /// Handles <c>rdcore/host/debug/terminate</c>: ends the program that is running or waits.
 /// </summary>
 /// <remarks>
-/// A program that runs is ended at its next instruction, which a program in a call outside it - a <c>Declare</c>, an object, a dialog - comes to when the call
-/// returns: the request is answered once the program is ended, or after <see cref="StopWait"/> with the end asked of it, which stands, and says the program is
-/// still stopping (<see cref="DebugAck.Stopping"/>). The request is handled as it arrives (<see cref="SDK.Server.HandledOnArrivalAttribute"/>), and nothing
+/// A program that runs is ended at its next instruction. A call outside it that waits on the run's cancellation (a library's, a dialog) is cancelled, and
+/// ends at once; a program in one that does not (a <c>Declare</c>, an automation object) comes to its next instruction when the call returns: the request is
+/// answered once the program is ended, or after <see cref="StopWait"/> with the end asked of it, which stands, and says the program is still stopping
+/// (<see cref="DebugAck.Stopping"/>). The request is handled as it arrives (<see cref="SDK.Server.HandledOnArrivalAttribute"/>), and nothing
 /// else bounds it.
 /// </remarks>
 internal sealed class HostDebugTerminateHandler(IEnvironmentSessionProvider sessionProvider) : RDCoreRequestHandler<HostDebugTerminateParams, DebugAck>

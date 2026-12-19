@@ -527,6 +527,122 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     [StdLibIntrinsic(typeof(IStdConversionModule), nameof(Val))]
     public static bool ValueOf(string? text, out double number) => ValueOf(text, out number, out _);
 
+    /// <summary>
+    /// <c>CByte</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.2</strong>): the text Let-coerced to a <c>Byte</c>, what
+    /// <see cref="CByte"/> returns for it. Compiled code calls it in place of <see cref="CByte"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the number is written by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="number">The number.</param>
+    /// <returns><see langword="false"/> for a text that is no number or one out of the type's range: <see cref="CByte"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CByte))]
+    public static bool ByteOf(IRuntimeSession session, string? text, out byte number)
+    {
+        var read = TryNumberOf(session, text, VBByteType.TypeInfo, out var integral, out _);
+        number = (byte)integral;
+        return read;
+    }
+
+    /// <summary>
+    /// <c>CInt</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.7</strong>): the text Let-coerced to an <c>Integer</c>, what
+    /// <see cref="CInt"/> returns for it. Compiled code calls it in place of <see cref="CInt"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the number is written by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="number">The number.</param>
+    /// <returns><see langword="false"/> for a text that is no number or one out of the type's range: <see cref="CInt"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CInt))]
+    public static bool IntegerOf(IRuntimeSession session, string? text, out short number)
+    {
+        var read = TryNumberOf(session, text, VBIntegerType.TypeInfo, out var integral, out _);
+        number = (short)integral;
+        return read;
+    }
+
+    /// <summary>
+    /// <c>CLng</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.8</strong>): the text Let-coerced to a <c>Long</c>, what
+    /// <see cref="CLng"/> returns for it. Compiled code calls it in place of <see cref="CLng"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the number is written by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="number">The number.</param>
+    /// <returns><see langword="false"/> for a text that is no number or one out of the type's range: <see cref="CLng"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CLng))]
+    public static bool LongOf(IRuntimeSession session, string? text, out int number)
+    {
+        var read = TryNumberOf(session, text, VBLongType.TypeInfo, out var integral, out _);
+        number = (int)integral;
+        return read;
+    }
+
+    /// <summary>
+    /// <c>CLngLng</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.9</strong>): the text Let-coerced to a <c>LongLong</c>, what
+    /// <see cref="CLngLng"/> returns for it. Compiled code calls it in place of <see cref="CLngLng"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the number is written by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="number">The number.</param>
+    /// <returns><see langword="false"/> for a text that is no number or one out of the type's range: <see cref="CLngLng"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CLngLng))]
+    public static bool LongLongOf(IRuntimeSession session, string? text, out long number)
+        => TryNumberOf(session, text, VBLongLongType.TypeInfo, out number, out _);
+
+    /// <summary>
+    /// <c>CSng</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.11</strong>): the text Let-coerced to a <c>Single</c>, what
+    /// <see cref="CSng"/> returns for it. Compiled code calls it in place of <see cref="CSng"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the number is written by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="number">The number.</param>
+    /// <returns><see langword="false"/> for a text that is no number or one out of the type's range: <see cref="CSng"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CSng))]
+    public static bool SingleOf(IRuntimeSession session, string? text, out float number)
+    {
+        var read = TryNumberOf(session, text, VBSingleType.TypeInfo, out _, out var floating);
+        number = (float)floating;
+        return read;
+    }
+
+    /// <summary>
+    /// <c>CDbl</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.5</strong>): the text Let-coerced to a <c>Double</c>, what
+    /// <see cref="CDbl"/> returns for it. Compiled code calls it in place of <see cref="CDbl"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the number is written by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="number">The number.</param>
+    /// <returns><see langword="false"/> for a text that is no number or one out of the type's range: <see cref="CDbl"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CDbl))]
+    public static bool DoubleOf(IRuntimeSession session, string? text, out double number)
+        => TryNumberOf(session, text, VBDoubleType.TypeInfo, out _, out number);
+
+    /// <summary>
+    /// <c>CCur</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.3</strong>): the text Let-coerced to a <c>Currency</c>, what
+    /// <see cref="CCur"/> returns for it. Compiled code calls it in place of <see cref="CCur"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the number is written by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="number">The <c>Currency</c>, as its ten-thousandths.</param>
+    /// <returns><see langword="false"/> for a text that is no number or one out of the type's range: <see cref="CCur"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CCur))]
+    public static bool CurrencyOf(IRuntimeSession session, string? text, [StdLibCurrency] out long number)
+        => TryNumberOf(session, text, VBCurrencyType.TypeInfo, out number, out _);
+
+    /// <summary>
+    /// <c>CDate</c> of a <c>String</c> held as text (<strong>MS-VBAL §6.1.2.3.1.4</strong>): the text Let-coerced to a <c>Date</c>, what
+    /// <see cref="CDate"/> returns for it. Compiled code calls it in place of <see cref="CDate"/> (<see cref="StdLibIntrinsicAttribute"/>).
+    /// </summary>
+    /// <param name="session">The session, whose regional settings the text is read by.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <param name="serial">The serial of the <c>Date</c>.</param>
+    /// <returns><see langword="false"/> for a text that is neither a date nor a date's serial: <see cref="CDate"/> raises the error.</returns>
+    [StdLibIntrinsic(typeof(IStdConversionModule), nameof(CDate))]
+    public static bool DateOf(IRuntimeSession session, string? text, [StdLibDate] out double serial)
+        => ValueConversions.TextToDate(text, session.Environment.Regional, out serial) is null;
+
+    // the payload of the number a text is Let-coerced to (ValueConversions.TextToNumber); false for an error, which the function's call raises.
+    private static bool TryNumberOf(IRuntimeSession session, string? text, VBNumericType destination, out long integral, out double floating)
+        => ValueConversions.TextToNumber(text, destination, session.Environment.Regional, out integral, out floating) is null;
+
     // the number, or false and what overflows.
     private static bool ValueOf(string? value, out double number, out string? overflow)
     {

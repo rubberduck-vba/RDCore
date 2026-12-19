@@ -116,24 +116,22 @@ internal sealed partial class ProcedureAnalysis
         return (record with { Indexes = record.Indexes.Add(index) }, type);
     }
 
-    // an element of an array of records compiled code finds (`a(i)`, `r.Items(i)`, `a(i).Items(j)`), as the record a path of fields starts at: found in its
-    // array each time a field of it is read or written, as any element is (ArrayOperations.ElementCell), once the value a Let assigns the field is
-    // evaluated, as the interpreter finds it (AssignField). One with a subscript that calls is the interpreter's, which
-    // finds it in the array there was before the subscript ran. So is one, in an instruction that calls inside an expression, whose subscript the
-    // interpreter would read again after the call (Admits).
+    // an element of an array of records compiled code finds (`a(i)`, `r.Items(i)`, `a(i).Items(j)`), as the record a path of fields starts at.
     private (FieldPath Path, VBUserDefinedType Type)? RecordElementOf(BoundNode node)
-    {
-        if (ElementOf(node) is not { } index || PlaceTypeOf(index.Callee) is not (VBArrayType { ItemType: VBUserDefinedType type }, _)
-            || ArrayOf(index.Callee) is not { } array)
-        {
-            return null;
-        }
+        => ElementOf(node) is { } index && PlaceTypeOf(index.Callee) is (VBArrayType { ItemType: VBUserDefinedType type }, _)
+            && ArrayOf(index.Callee) is { } array && ElementPathOf(index, array, type) is { } path ? (path, type) : null;
 
+    // an element of an array of records or of objects, as a path starts at it: found in its array each time what it holds, or a field of it, is read or
+    // written, as any element is (ArrayOperations.ElementCell), once the value the statement assigns is evaluated, as the interpreter finds it
+    // (AssignField, AssignElementOf). One with a subscript that calls is the interpreter's, which finds it in the array there was before the subscript ran.
+    // So is one, in an instruction that calls inside an expression, whose subscript the interpreter would read again after the call (Admits).
+    private FieldPath? ElementPathOf(BoundIndex index, CompiledArray array, VBUserDefinedType? record)
+    {
         var mark = _reasons.Count;
         if (Subscripts(index) is { } subscripts && !subscripts.Any(MakesACall)
             && (_nesting is null || subscripts.All(Admits)))
         {
-            return (new FieldPath(array.Slot, [], type) { Subscripts = subscripts }, type);
+            return new FieldPath(array.Slot, [], record) { Subscripts = subscripts };
         }
 
         ForgetReasonsSince(mark);
@@ -153,32 +151,12 @@ internal sealed partial class ProcedureAnalysis
         return null;
     }
 
-    // an object field of a record of the activation (RecordFieldOf), as compiled code reads and Sets it: in the cell the record holds its object in.
-    private FieldPath? ObjectFieldOf(BoundNode node) => RecordFieldOf(node) is var (path, type) && IsObjectType(type) ? path : null;
-
-    // MS-VBAL §5.4.3.9 with a <member-access-expression> target whose owner is a record, as SetField assigns it: the object field Set-coerced to its
-    // declared type at run time, given what TryObjectSource reads.
-    private CompiledStep? AnalyzeFieldSet(int offset, AssignmentStatementNode assignment, FieldPath field)
-        => TryObjectSource(Bind(assignment.Value), out var source) ? new FieldSetStep(offset, field, source) : null;
-
-    // what a Set compiled code runs is given: an object field of a record, or what TrySetSource reads - an object variable, Me, Nothing (null).
-    private bool TryObjectSource(BoundNode value, out ObjectOperand? read)
-    {
-        if (ObjectFieldOf(value) is { } field)
-        {
-            read = new ObjectFieldNode(field);
-            return true;
-        }
-
-        read = null;
-        if (!TrySetSource(value, out var slot))
-        {
-            return false;
-        }
-
-        read = slot is { } held ? new ObjectSlotOperand(held) : null;
-        return true;
-    }
+    // an object held where compiled code finds its cell each time it reads or Sets it: an object field of a record (RecordFieldOf), in the cell the record
+    // holds its object in, or an element of an array of objects (`a(i)`, `r.Items(i)`), in the cell the array holds it in.
+    private FieldPath? ObjectFieldOf(BoundNode node)
+        => RecordFieldOf(node) is var (path, type) ? (IsObjectType(type) ? path : null)
+            : ElementOf(node) is { } index && ArrayOf(index.Callee) is { Class: ElementClass.Object } array ? ElementPathOf(index, array, record: null)
+            : null;
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target whose owner is a record, as AssignField assigns it: the value let-coerced to the field's
     // declared type, and the field holding it. What a call returns is assigned so once the call returned (AssignedCallOf), as a member of an object is, except

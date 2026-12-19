@@ -998,10 +998,9 @@ individualNonEOFEndOfStatement :
 	| whiteSpace? COLON whiteSpace?
 ;
 
-// Annotations must come before comments because of precedence. ANTLR4 matches as much as possible then chooses the one that comes first.
+// a comment that begins with an annotation list is read as a comment here, and its annotations by a parse of their own (annotationLine).
 commentOrAnnotation :
-    (annotationList 
-    | remComment
+    (remComment
     | comment) 
     // all comments must end with a logical line. See VBA Language Spec 3.3.1
     (NEWLINE | EOF)
@@ -1009,16 +1008,27 @@ commentOrAnnotation :
 remComment : REM whiteSpace? commentBody;
 comment : SINGLEQUOTE commentBody;
 commentBody : (~NEWLINE)*;
-annotationList : SINGLEQUOTE (AT annotation)+ (COLON commentBody)?;
-annotation : annotationName annotationArgList? whiteSpace?;
+// an annotation line is a comment (RD-VBAL 3.0.1.1) whose annotations are the longest run of its first tokens that annotationLine reads, in a parse of the
+// comment's tokens on their own (AnnotationLineReader); the tokens after them are the rest of the comment, whatever they are. No rule of a module reads an
+// annotation list: an expression followed by any token there would let SLL prediction end every expression of the module before any token, which changes
+// how invalid statements are recovered. A comma after the last annotation is its list's: '@A ("x"), is @A with the argument "x".
+annotationLine : annotationList EOF;
+annotationList : SINGLEQUOTE AT annotation (whiteSpace? COMMA? whiteSpace? AT annotation)* (whiteSpace? COMMA)?;
+annotation : annotationName annotationArgList?;
 annotationName : unrestrictedIdentifier;
-annotationArgList : 
-    whiteSpace? LPAREN whiteSpace? annotationArg whiteSpace? RPAREN
-    | whiteSpace? LPAREN whiteSpace? RPAREN
-    | whiteSpace? LPAREN annotationArg (whiteSpace? COMMA whiteSpace? annotationArg)+ whiteSpace? RPAREN
-    | whiteSpace annotationArg
-    | whiteSpace annotationArg (whiteSpace? COMMA whiteSpace? annotationArg)+
+// the arguments, in parentheses or after a blank; a closing parenthesis left out ends them where the next token does not continue them. Parentheses
+// after a blank enclose the arguments where the line ends after them ('@A ("x")), and begin the first argument where it goes on ('@TestCase (1), 2).
+annotationArgList :
+    whiteSpace? LPAREN whiteSpace? annotationArgs? (whiteSpace? RPAREN)?
+    | whiteSpace annotationArgs
 ;
+// an argument can be left out before a later one ('@Service , "T"); a comma after the last argument writes none.
+annotationArgs :
+    annotationArg (whiteSpace? COMMA annotationArgOrOmitted)*
+    | omittedAnnotationArg (whiteSpace? COMMA annotationArgOrOmitted)+
+;
+annotationArgOrOmitted : whiteSpace? annotationArg | omittedAnnotationArg;
+omittedAnnotationArg : ;
 annotationArg : expression;
 
 mandatoryLineContinuation : WS* LINE_CONTINUATION WS*;

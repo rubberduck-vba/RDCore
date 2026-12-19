@@ -174,22 +174,32 @@ public readonly struct Extended
     }
 
     /// <summary>
-    /// <c>left + right</c> of two values that are <c>Double</c>s exactly, when the sum is exact and finite: what the extended format computes, and stores as a
-    /// <c>Double</c> as it is. <see langword="false"/> when it is not, and the sum is to be computed in the extended format (<see cref="Add"/>).
+    /// <c>left + right</c> of two values that are <c>Double</c>s exactly, stored as a <c>Double</c> or a <c>Date</c>'s serial
+    /// (<strong>MS-VBAL §5.6.9.3</strong>). <see langword="true"/> with <paramref name="stored"/> the <c>Double</c> nearest the sum, when the sum is
+    /// exact or the extended format's two roundings (to 64 bits, then to a <c>Double</c>) give that same <c>Double</c>, as <see cref="Add"/> and
+    /// <see cref="ToFloating"/> store it. <see langword="false"/> when the sum is not finite or may round to the other neighbour, and the sum is to be
+    /// computed in the extended format (<see cref="Add"/>). Not for a <c>Single</c>, which the second rounding takes to 24 bits.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TryAddExactly(double left, double right, out double sum)
+    public static bool TryAddStored(double left, double right, out double stored)
     {
-        sum = left + right;
-        var virtualRight = sum - left;
-        return (left - (sum - virtualRight)) + (right - virtualRight) == 0 && double.IsFinite(sum);
+        // Knuth's two-sum, as Add computes it: the nearest Double and its error. The error of a sum that is not finite is NaN, which passes neither test.
+        stored = left + right;
+        var virtualRight = stored - left;
+        var error = (left - (stored - virtualRight)) + (right - virtualRight);
+        return error == 0 || IsStoredAsNearest(stored, error);
     }
 
-    /// <summary><c>left - right</c>, as <see cref="TryAddExactly"/> computes a sum.</summary>
+    /// <summary>
+    /// <c>left - right</c>, as <see cref="TryAddStored"/> stores the sum of <c>left</c> and <c>-right</c>, which is how <see cref="Subtract"/> computes it.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    public static bool TrySubtractExactly(double left, double right, out double difference) => TryAddExactly(left, -right, out difference);
+    public static bool TrySubtractStored(double left, double right, out double stored) => TryAddStored(left, -right, out stored);
 
-    /// <summary><c>left * right</c>, as <see cref="TryAddExactly"/> computes a sum: the product exact, finite, and of a magnitude its error is a <c>Double</c> at.</summary>
+    /// <summary>
+    /// <c>left * right</c>, of two values that are <c>Double</c>s exactly, when the product is exact and finite, and of a magnitude its error is a
+    /// <c>Double</c> at: what the extended format computes, and stores as a <c>Double</c> as it is.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryMultiplyExactly(double left, double right, out double product)
     {
@@ -198,7 +208,10 @@ public readonly struct Extended
             : double.IsFinite(product) && Math.Abs(product) >= LeastCheckedMagnitude && Math.FusedMultiplyAdd(left, right, -product) == 0;
     }
 
-    /// <summary><c>left / right</c>, as <see cref="TryAddExactly"/> computes a sum: the quotient exact, finite, and of a magnitude its remainder is a <c>Double</c> at.</summary>
+    /// <summary>
+    /// <c>left / right</c>, as <see cref="TryMultiplyExactly"/> computes a product: the quotient exact, finite, and of a magnitude its remainder is a
+    /// <c>Double</c> at.
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static bool TryDivideExactly(double left, double right, out double quotient)
     {

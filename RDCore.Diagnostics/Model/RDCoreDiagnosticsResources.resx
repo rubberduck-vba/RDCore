@@ -817,6 +817,9 @@
   <data name="WithPlaceFreedInsideTheBlock_Message" xml:space="preserve">
     <value>This statement frees or replaces the array that the place of the enclosing With block is in. MS-VBA raises no error here and keeps reading the memory it has freed, so what the block reads after it is not defined. RD-VBA keeps the old element in the block. Move the statement after End With.</value>
   </data>
+  <data name="ArgumentOfAConstantOnlyParameterNotConstant_Message" xml:space="preserve">
+    <value>The library runs '{0}' as a command, and this argument is not a constant expression: a value joined into the text can change what it runs. Write the text as a Const, and give each value as a parameter.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch).</value>
   </data>

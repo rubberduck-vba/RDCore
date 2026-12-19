@@ -363,10 +363,9 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
-            or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep
-            or FieldSourceSetStep
+            or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep
+            or PrintStep or LibraryCallStep or NativeCallStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
         foreach (var stepped in Steps)
@@ -619,6 +618,8 @@ internal sealed partial class ProcedureAnalysis
                         && ExtensionStatementOf(instruction.Offset, named, extension, ImmutableArray<BoundArgument>.Empty) is { } library => library,
                     BoundQualifiedName { Member: VBTypeMemberSymbol extension } qualified when SessionExtensionLibraries.ProvidesProcedure(_session, extension)
                         && ExtensionStatementOf(instruction.Offset, qualified, extension, ImmutableArray<BoundArgument>.Empty) is { } library => library,
+                    // a Declare of a library the policy trusts, given its arguments or none (ProcedureAnalysis.Declares.cs).
+                    var declared when NativeCallOf(instruction.Offset, declared, CallStep.NoResult, resultKind: null) is { } native => native,
                     BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } made => made,
                     BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } madeOn => madeOn,
                     BoundName { Symbol: (VBProcedureMemberSymbol or VBFunctionMemberSymbol) and VBTypeMemberSymbol named }
@@ -779,6 +780,12 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when assigned is BoundMember { IsLateBound: true } late && SlotOf(variable) is { } lateSlot:
                 return MemberCallOf(late, lateSlot, offset, CallUse.Read, _slots[lateSlot])
                     ?? RefusedCall(late.Access, assignment.SourceLocation);
+            // a Declare of a library the policy trusts, called for the whole value, of the kind assigned (ProcedureAnalysis.Declares.cs).
+            case BoundName { Symbol: var function } when ResultKind is { } nativeResult && IsOwnFunction(function)
+                && NativeCallOf(offset, assigned, -1, nativeResult) is { } resultNative:
+                return resultNative;
+            case BoundVariable variable when SlotOf(variable) is { } nativeSlot && NativeCallOf(offset, assigned, nativeSlot, _slots[nativeSlot]) is { } slotNative:
+                return slotNative;
             case BoundName { Symbol: var function } when ResultKind is { } result && IsOwnFunction(function):
                 return WholeCallOf(assigned) is { } resultCalled && ReturnsKind(resultCalled, result)
                     ? assigned switch
@@ -859,7 +866,7 @@ internal sealed partial class ProcedureAnalysis
 
             // a String is assigned the text as it is, as TryAssignUnboxed assigns it; or what a call returns, once the call returned, as the interpreter
             // assigns it.
-            case BoundVariable variable when TextSlotOf(variable) is { } textSlot:
+            case BoundVariable variable when TextValueSlotOf(variable) is { } textSlot:
                 if (AssignedCallOf(assigned, offset) is { } textSlotAssigned)
                 {
                     return textSlotAssigned with { TextTarget = textSlot };
@@ -1171,8 +1178,8 @@ internal sealed partial class ProcedureAnalysis
 
             // an object, given the object a variable holds, Me or Nothing, or the address of an object variable of the activation: Set-coerced to the
             // parameter's type as the interpreter gives it (CompiledActivation.SetObject), and counted by the parameter for as long as the callee runs. A
-            // procedure of a standard module called directly is given it in the slot of its layout that holds the parameter (CompiledCallee.ObjectSlots);
-            // the invoker or a member's binding gives it otherwise.
+            // procedure or a member called directly is given it in the slot of its layout that holds the parameter (CompiledCallee.ObjectSlots); the
+            // invoker or a member's binding gives it otherwise.
             if (IsObjectType(parameters[i].ResolvedType))
             {
                 if (ObjectArgumentOf(arguments[i]) is not { } passed)
@@ -1180,16 +1187,13 @@ internal sealed partial class ProcedureAnalysis
                     return null;
                 }
 
-                if (ofAModule)
+                if (objectSlots is null)
                 {
-                    if (objectSlots is null)
-                    {
-                        objectSlots = new int[parameters.Length];
-                        Array.Fill(objectSlots, -1);
-                    }
-
-                    objectSlots[i] = FrameLayout.For(procedure).ParameterSlots[i];
+                    objectSlots = new int[parameters.Length];
+                    Array.Fill(objectSlots, -1);
                 }
+
+                objectSlots[i] = FrameLayout.For(procedure).ParameterSlots[MemberParameters.Of(procedure).IndexOf(parameters[i])];
 
                 (objects ??= new VBType?[parameters.Length])[i] = parameters[i].ResolvedType;
                 kinds.Add(null);
@@ -1199,8 +1203,9 @@ internal sealed partial class ProcedureAnalysis
             }
 
             // a String, given its text or the cell of a String of the activation, in the slot of the callee's layout that holds the parameter
-            // (CompiledCallee.TextSlots). A member of an object, which is called through its binding, is given it as the interpreter gives it
-            // (CompiledActivation.SetText, SetVariableReference), to the parameter of the member the object's class invokes.
+            // (CompiledCallee.TextSlots), of the member the call was bound to; one the object's class invokes in its place is given it in its own slot of
+            // the same number (CompiledActivation.Takes). A call made through the invoker or a member's binding gives it as the interpreter gives it
+            // (CompiledActivation.SetText, SetVariableReference).
             if (IsText(parameters[i].ResolvedType))
             {
                 if (TextArgumentOf(arguments[i]) is not { } text)
@@ -1820,15 +1825,13 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             // an element of an array of objects, an object field of a record, or what a call returns, compared, and tested.
-            case BoundBinary { Operation.Token: Tokens.CompareIsOp } elementCompared when IsHeldObject(elementCompared.Left) || IsHeldObject(elementCompared.Right)
+            case BoundBinary { Operation.Token: Tokens.CompareIsOp } elementCompared
+                when ObjectFieldOf(elementCompared.Left) is not null || ObjectFieldOf(elementCompared.Right) is not null
                 || IsReturnedObject(elementCompared.Left) || IsReturnedObject(elementCompared.Right):
                 return ElementIs(elementCompared);
 
-            case BoundTypeOf { Operand: BoundIndex or BoundMember } elementTypeOf when IsObjectElement(elementTypeOf.Operand):
-                return ElementTypeOf(elementTypeOf, ElementOf(elementTypeOf.Operand)!);
-
-            case BoundTypeOf { Operand: BoundMember tested } fieldTypeOf when ObjectFieldOf(tested) is { } field:
-                return new ElementTypeOfNode(new ObjectFieldNode(field), ClassNumberOf(fieldTypeOf.Class));
+            case BoundTypeOf { Operand: BoundIndex or BoundMember } heldTypeOf when ObjectFieldOf(heldTypeOf.Operand) is { } place:
+                return new ElementTypeOfNode(new ObjectFieldNode(place), ClassNumberOf(heldTypeOf.Class));
 
             // MS-VBAL §5.6.9.7: two object references compared as they are.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp } compared:

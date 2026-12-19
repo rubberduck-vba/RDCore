@@ -13,8 +13,8 @@ internal sealed partial class ProcedureAnalysis
     // MS-VBAL §5.4.2.21: the With statement of a block of an object compiled code reads (an object variable of the activation or Me, an object field of
     // one of its records, a New of a class, or a call that returns an object), the block holding the reference it read, as the interpreter holds it
     // (CompiledActivation.TryWith); or of a record variable of the activation or a field path of one (RecordSubjectOf), or an element of an array of
-    // records (ElementSubjectOf), where control enters the block only through its With (CompiledActivation.TryWithRecord, or the interpreter's With run as
-    // a support call). Any other record, a Variant and anything else is the interpreter's statement, which evaluates the
+    // records (ElementSubjectOf), where control enters the block only through its With (CompiledActivation.TryWithRecord, CompiledActivation.TryWithElement
+    // for an element of an array variable, or the interpreter's With run as a support call). Any other record, a Variant and anything else is the interpreter's statement, which evaluates the
     // block's object and holds it in the frame: what compiled code did not read gives no reason but the statement's own. An object variable declared As
     // New is read too, while it holds an object (WithStep.MakesObject).
     private WithStep? WithOf(Instruction instruction)
@@ -32,7 +32,7 @@ internal sealed partial class ProcedureAnalysis
             if (EntersOnlyThroughItsWith(instruction))
             {
                 _recordBlocks[instruction.Offset] = (subject, type);
-                step = new WithStep(instruction.Offset, Source: null) { Record = subject };
+                step = new WithStep(instruction.Offset, Source: null) { Record = subject, Element = subject.IsBlock ? ElementOfWith(target) : null };
             }
         }
         else if (ObjectFieldOf(target) is { } field)
@@ -97,10 +97,19 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // MS-VBAL §5.4.2.21: the subject of a record block that is an element of an array of records, or a field path through one (`With a(i)`, `With a(i).P`,
-    // `With r.Items(i)`, `With .P` in the block of one), rooted in a variable. The interpreter runs its With, which evaluates the subscripts once and locks
-    // the arrays they subscript (ProcedureExecutor.OpenBlock), and compiled code reads and writes the fields of the record the block holds, its holder.
+    // `With r.Items(i)`, `With .P` in the block of one), rooted in a variable. Its With evaluates the subscripts once and locks the arrays they subscript
+    // (ProcedureExecutor.OpenBlock): compiled code's for an element of an array variable (ElementOfWith), the interpreter's, run as a support call, for any
+    // other. Compiled code reads and writes the fields of the record the block holds, its holder.
     private (FieldPath, VBUserDefinedType)? ElementSubjectOf(BoundNode target, int opener)
         => PlaceTypeOf(target) is (VBUserDefinedType type, true) ? (new FieldPath(~opener, [], type), type) : null;
+
+    // the element of a record block's With compiled code finds itself (CompiledActivation.TryWithElement): an element a variable is indexed for (BoundIndex:
+    // `With a(i)`, `With a(i, j)`, the array a variable of the activation, or an array field of a module, Me or a Static), found as `a(i).X` finds it
+    // (RecordElementOf), whose subscripts call nothing. The block it opens is the one the interpreter's With opens: the element itself, in the block of the
+    // array, which it locks. None for an element of an array field (`With r.Items(i)`, `With a(i).Rows(j)`, `With .Rows(i)`, bound as a member given
+    // arguments), whose block is the record's and whose locks include the arrays before the field: the interpreter's to find.
+    private FieldPath? ElementOfWith(BoundNode target)
+        => target is BoundIndex && RecordElementOf(target) is var (element, _) ? element : null;
 
     // the declared type of a place rooted in a variable or in the record block of the instruction being analyzed, and whether its path subscripts an array.
     private (VBType Type, bool Subscripts)? PlaceTypeOf(BoundNode node)
@@ -176,11 +185,19 @@ internal sealed record class WithStep(int Offset, ObjectOperand? Source) : Compi
     /// <summary>
     /// The record the block is of, as a path from the holder of a record variable of the activation (MS-VBAL §5.4.2.21): the variable itself, with no
     /// index, or a field of it that is a record. The block's state is that record, in the block of the holder's record
-    /// (<c>CompiledActivation.TryWithRecord</c>); a member of the block is that field of the subject, bound as the analysis binds it
-    /// (<c>ProcedureAnalysis.RecordFieldOf</c>). For an element, or a path through one (<see cref="FieldPath.IsBlock"/>), the interpreter runs the statement
-    /// as a support call, and the holder is the record of the block it opened.
+    /// (<c>CompiledActivation.TryWithRecord</c>), which compiled code opens only when the interpreter or a debugger is given the activation before its
+    /// <c>End With</c> (<c>CompiledActivation.DefersRecordBlock</c>); a member of the block is that field of the subject, bound as the analysis binds it
+    /// (<c>ProcedureAnalysis.RecordFieldOf</c>). For an element, or a path through one (<see cref="FieldPath.IsBlock"/>), the holder is the record of the
+    /// block the statement opened: compiled code opens it for an <see cref="Element"/>, and the interpreter runs the statement as a support call for any
+    /// other.
     /// </summary>
     public FieldPath? Record { get; init; }
+
+    /// <summary>
+    /// The element of an array variable a record block is of (<c>With a(i)</c>), as a path from the array with its subscripts: compiled code finds it, and
+    /// opens the block of it in the frame, which locks the array (<c>CompiledActivation.TryWithElement</c>).
+    /// </summary>
+    public FieldPath? Element { get; init; }
 }
 
 /// <summary>

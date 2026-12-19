@@ -2,6 +2,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -127,6 +128,7 @@ internal static class ScalarKinds
     /// <summary>
     /// How a record field or an array element of the kind is held as bytes (<see cref="RecordShape"/>): a <c>Date</c> as the <c>Double</c> that is its serial.
     /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static RecordFieldEncoding EncodingOf(ScalarKind kind) => kind switch
     {
         ScalarKind.Byte => RecordFieldEncoding.Byte,

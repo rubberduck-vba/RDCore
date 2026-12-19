@@ -113,9 +113,12 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     // needs the same capture window a condition expression gets: without it the declaration node came
     // out carrying only its As-type clause, and the constant had no value anywhere in the AST at all.
     private int _isCapturingConstantExpression = 0;
+    // an annotation's arguments are its own wherever it is written: without this window, one in a procedure's body had none, and '@Ignore RDC00315
+    // there read as an '@Ignore of every code.
+    private int _isCapturingAnnotationArguments = 0;
     private bool IsDeclarationPassExpression => !_isInsideProcedure || !_isAfterArgsList
         || _isCapturingConditionExpression > 0 || _isCapturingLoopHeaderExpression > 0
-        || _isCapturingConstantExpression > 0;
+        || _isCapturingConstantExpression > 0 || _isCapturingAnnotationArguments > 0;
 
     public override void EnterBooleanExpression([NotNull] VBAParser.BooleanExpressionContext context)
         => _isCapturingConditionExpression++;
@@ -189,27 +192,50 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     private ModuleHeaderTriviaNode BuildModuleHeaderTrivia(VBABaseParserRuleContext context)
         => new(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText());
 
+    // An annotation line is a comment, as MS-VBA sees it, and is kept as one; each annotation on it is also a node of its own, inside the comment's range. The
+    // annotations are read from the comment's tokens (AnnotationLineReader), and walked here as a part of the module, before the comment's own node.
     public override void ExitComment([NotNull] VBAParser.CommentContext context)
-        => _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
-    public override void ExitRemComment([NotNull] VBAParser.RemCommentContext context)
-        => _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
-
-    // An annotation line is a comment, as MS-VBA sees it, and is kept as one; each annotation on it is also a node of its own, inside the comment's range.
-    public override void EnterAnnotation([NotNull] VBAParser.AnnotationContext context)
-        => OnEnterParent();
-    public override void ExitAnnotation([NotNull] VBAParser.AnnotationContext context)
     {
-        if (_builderStack.Count > 1)
+        if (AnnotationLineReader.Read(context, RuleDepthCeiling) is { } annotations)
         {
-            _annotationsOfLine.Add(_builderStack.Pop().BuildAnnotationTriviaNode(context, AnnotationLocation(context)));
+            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), annotations);
+            ParseTreeWalker.Default.Walk(this, annotations);
         }
-    }
-    public override void ExitAnnotationList([NotNull] VBAParser.AnnotationListContext context)
-    {
+
         _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
         _trivia.AddRange(_annotationsOfLine);
         _annotationsOfLine.Clear();
     }
+    public override void ExitRemComment([NotNull] VBAParser.RemCommentContext context)
+        => _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
+
+    /// <summary>
+    /// How many rules the parse of an annotation line may be inside at once: the module parser's own (<see cref="ModuleParser.RuleDepthCeiling"/>).
+    /// </summary>
+    public int RuleDepthCeiling { get; init; } = StackDepthGuardListener.MaxRuleDepth;
+
+    // Its arguments are its own, wherever it is written: in a procedure's body too, where the walk builds no other expression.
+    public override void EnterAnnotation([NotNull] VBAParser.AnnotationContext context)
+    {
+        _isCapturingAnnotationArguments++;
+        OnEnterParent();
+    }
+    public override void ExitAnnotation([NotNull] VBAParser.AnnotationContext context)
+    {
+        _isCapturingAnnotationArguments--;
+        if (_builderStack.Count > 1)
+        {
+            // a comma after the last argument writes none: only an argument left out before a written one is a position of the list.
+            var builder = _builderStack.Pop();
+            while (builder.PeekLastChildren(1) is [MissingArgumentNode])
+            {
+                builder.PopLastChildren(1);
+            }
+            _annotationsOfLine.Add(builder.BuildAnnotationTriviaNode(context, AnnotationLocation(context)));
+        }
+    }
+    public override void ExitOmittedAnnotationArg([NotNull] VBAParser.OmittedAnnotationArgContext context)
+        => OnExpression(new MissingArgumentNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri)));
 
     // The annotation is what is written from its @ to the end of its name or of its arguments.
     private SourceLocation AnnotationLocation(VBAParser.AnnotationContext context)

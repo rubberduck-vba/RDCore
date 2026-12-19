@@ -51,6 +51,7 @@ The environment's execution policy (`Environment.ExecutionPolicy` in `platform-s
 |`FileSystemWrite`|`Kill`, `FileCopy`, `MkDir`, `RmDir`, `SetAttr`, any other `Open` (it creates a file that is not there), `Name`, `SavePicture`; a `FileSystemObject` call that changes the file system: `CreateFolder`, `CreateTextFile`, `DeleteFile`, `DeleteFolder`, `CopyFile`, `CopyFolder`, `MoveFile`, `MoveFolder`, a file's or folder's `Delete`, `Copy` and `Move`, its `Name` or `Attributes` set, a drive's `VolumeName` set, a folder's `CreateTextFile`, the `Add` of a folder's subfolders, `OpenTextFile` for writing or appending, or with `Create` set, a file's `OpenAsTextStream` for writing or appending.|
 |`Registry`|`SaveSetting`, `GetSetting`, `GetAllSettings`, `DeleteSetting` where the settings are kept in the Windows Registry (`LegacyRegistrySettings`, on Windows). Elsewhere they read and write the workspace's own settings file, which no category covers.|
 |`Environment`|`Environ`, `Environ$`.|
+|`Network`|A call of a library's member that reaches a server over the network: a web service, a database server. A server on the same machine, reached through a local socket, counts. The library says which of its members do.|
 
 What reaches nothing outside the session is never refused: the rest of the standard library, `Err`, `ChDir` and `CurDir`, and a `FileSystemObject`'s path functions (`BuildPath`, `GetFileName`, `GetParentFolderName`).
 

@@ -394,18 +394,18 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// Gives the <c>String</c> parameter in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>) the text of its
-    /// argument (MS-VBAL §5.3.1.11): a cell of the activation's own holding it, as the interpreter's callee makes one of a <c>String</c> given by value, or
-    /// of a value given to a parameter passed by reference.
+    /// Gives the <c>String</c> parameter in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>,
+    /// <see cref="EnterMemberDirectly"/>) the text of its argument (MS-VBAL §5.3.1.11): a cell of the activation's own holding it, as the interpreter's
+    /// callee makes one of a <c>String</c> given by value, or of a value given to a parameter passed by reference.
     /// </summary>
     /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.TextSlots"/>).</param>
     /// <param name="text">The text given; <see langword="null"/> for <c>vbNullString</c>.</param>
     public void TakeText(int slot, string? text) => HoldGivenText(slot, new TextCell(new VBRuntimeValue<string>(text!)), alias: false);
 
     /// <summary>
-    /// Gives the <c>String</c> parameter passed by reference in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>)
-    /// the cell of the caller's variable, a <see cref="TextCell"/>, which the parameter is a second name for (MS-VBAL §5.3.1.11): what it is assigned is
-    /// what the variable holds, and the variable has one address, whichever of its names is asked for it first.
+    /// Gives the <c>String</c> parameter passed by reference in <paramref name="slot"/> of a call compiled code makes directly (<see cref="EnterDirectly"/>,
+    /// <see cref="EnterMemberDirectly"/>) the cell of the caller's variable, a <see cref="TextCell"/>, which the parameter is a second name for
+    /// (MS-VBAL §5.3.1.11): what it is assigned is what the variable holds, and the variable has one address, whichever of its names is asked for it first.
     /// </summary>
     /// <param name="slot">The parameter's slot (<see cref="CompiledCallee.TextSlots"/>).</param>
     /// <param name="cell">The cell of the caller's variable.</param>
@@ -975,6 +975,12 @@ public sealed partial class CompiledActivation : ILightActivation
             {
                 return false;
             }
+
+            // a String or an object a call made directly gives the member's activation is given in the slot the call has for it (TakeText, TakeObject):
+            // a parameter's slot is its position among the parameters (FrameLayout), Me's included, which is the same in both members.
+            var slot = text ? called.TextSlots[i] : i < called.ObjectSlots.Count ? called.ObjectSlots[i] : -1;
+            Debug.Assert(slot < 0 || LanguageCore.Binding.FrameLayout.For(member).ParameterSlots[i + 1] == slot,
+                "the member holds the parameter in the slot the call gives it in");
         }
 
         called.Implementation = member;
@@ -1525,7 +1531,7 @@ public sealed partial class CompiledActivation : ILightActivation
         var outcome = callee._endedWith ?? RuntimeExecutionOutcome.ExitProcedure;
         outcome = callee._entered is not { } member ? EndProcedure(callee, outcome)
             : callee._me is { } me && callee._frame is null ? EndMember(callee, me, outcome)
-            : _invoker.PopMemberActivation(callee._frame!, member, outcome);
+            : _invoker.PopMemberActivation(callee._frame!, member, outcome, callee.ArgumentsAsGiven());
         callee.LetGoOfMe();
         if (outcome.Kind is RuntimeExecutionOutcomeKind.ExitProcedure)
         {
@@ -2471,6 +2477,26 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public long LibraryCallsMade => Interlocked.Read(ref _libraryCallsMade);
 
     internal void CountLibraryCall() => Interlocked.Increment(ref _libraryCallsMade);
+
+    private long _nativeCallsMade;
+
+    /// <summary>
+    /// How many calls of a procedure declared with <c>Declare</c> the body made itself, in the process that runs the program
+    /// (<see cref="CompiledActivation.CallNative"/>). One the interpreter made is not counted.
+    /// </summary>
+    public long NativeCallsMade => Interlocked.Read(ref _nativeCallsMade);
+
+    internal void CountNativeCall() => Interlocked.Increment(ref _nativeCallsMade);
+
+    /// <summary>
+    /// The calls of procedures declared with <c>Declare</c> the body makes itself, by the number its steps know each by (<see cref="NativeCallStep"/>).
+    /// </summary>
+    public IReadOnlyList<CompiledNativeCall> Natives { get; init; } = [];
+
+    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call.
+    internal NativeSite?[] NativeSites => _nativeSites ??= new NativeSite?[Natives.Count];
+
+    private NativeSite?[]? _nativeSites;
 
     /// <summary>The typed entry of the body: its compiled activation, then each parameter. Set once the body's type is created.</summary>
     public System.Reflection.MethodInfo? Entry { get; init; }

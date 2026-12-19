@@ -58,6 +58,10 @@ public sealed record class ExternalCallPipeline(
         return new(session, [new ExecutionPolicyInterceptor(session.Environment.ExecutionPolicy, implementations), .. interceptors ?? []], [.. providers]);
     }
 
+    // the program whose calls this makes, which gives each the run's cancellation (ProcedureExecutor.CallCancellation); none for a pipeline that runs
+    // no program.
+    internal ProcedureExecutor? Run { get; init; }
+
     // the provider that runs a call: the first that accepts it, in order.
     private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
     {
@@ -121,6 +125,13 @@ public sealed record class ExternalCallPipeline(
         if (runner.Get() is not { } provider)
         {
             return Unreachable(request);
+        }
+
+        // a provider that waits on something outside the session waits on the run's cancellation too; the standard library, called on every line, has
+        // its own, and the request is not copied for it.
+        if (provider is not StdLibDispatcher && Run?.CallCancellation is { CanBeCanceled: true } cancellation)
+        {
+            request = request with { Cancellation = cancellation };
         }
 
         // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
@@ -190,6 +201,34 @@ public sealed record class ExternalCallPipeline(
 
         return true;
     }
+
+    // the provider that makes the calls of a Declare, when compiled code may make them without the pipeline, as TryCallLibraryDirectly makes a library's: the
+    // only interceptor is the platform's own policy, which has nothing to decide or record of the member's calls (ExecutionPolicyInterceptor.
+    // LetsLibraryImportThrough), the provider is the one the pipeline gives them to, and it may call the member in the process that runs the program
+    // (DeclaredProcedureProvider.MayCallInProcess). Any other interceptor, an extension's or an analysis's, keeps the pipeline and sees every call; so do a
+    // refusal, which the pipeline raises, and an audit. Decided once a member.
+    internal Native.DeclaredProcedureProvider? InProcessDeclaresOf(VBTypeMemberSymbol member)
+        => _declares.TryGetValue(member, out var provider) ? provider : _declares.GetOrAdd(member, DirectDeclaresOf);
+
+    private readonly ConcurrentDictionary<VBTypeMemberSymbol, Native.DeclaredProcedureProvider?> _declares = new(ReferenceEqualityComparer.Instance);
+
+    private Native.DeclaredProcedureProvider? DirectDeclaresOf(VBTypeMemberSymbol member)
+    {
+        var request = new ExternalCallRequest(member, [], default);
+        if (!request.IsLibraryImport || Interceptors is not [ExecutionPolicyInterceptor policy] || Forms.PlatformObjects.Of(Session).Answers(Session, request))
+        {
+            return null;
+        }
+
+        return policy.LetsLibraryImportThrough(request) && RunnerOf(request) is Native.DeclaredProcedureProvider declared && declared.MayCallInProcess(member)
+            ? declared
+            : null;
+    }
+
+    // whether TryCallLibraryMemberDirectly would give the library a call of member on receiver: what a caller that makes the member's work itself, as
+    // compiled code does for the members of a Collection, asks before it skips the dispatcher; the answer is the call's, and nothing is dispatched.
+    internal bool CanCallLibraryMemberDirectly(VBTypeMemberSymbol member, VBRuntimeObjectId receiver)
+        => MemberLibraryOf(member) is not null && !Session.ExternalObjects.TryGet(receiver, out _, out _);
 
     private readonly ConcurrentDictionary<VBTypeMemberSymbol, StdLibDispatcher?> _libraryCalls = new(ReferenceEqualityComparer.Instance);
     private readonly ConcurrentDictionary<VBTypeMemberSymbol, StdLibDispatcher?> _memberCalls = new(ReferenceEqualityComparer.Instance);

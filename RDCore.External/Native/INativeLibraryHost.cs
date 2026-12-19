@@ -21,6 +21,18 @@ public interface INativeLibraryHost
     NativeCallResult Call(NativeCallParams call);
 
     /// <summary>
+    /// Finds a function of a native library to be called in the process that runs the program, with its arguments as words (<see cref="NativeFunction"/>).
+    /// A host that makes its calls in another process has none to give, and gives none, as it does for a library or a function that is not there: the call
+    /// is then made through <see cref="Call"/>, which says why.
+    /// </summary>
+    /// <param name="library">The <c>Lib</c> string.</param>
+    /// <param name="entryPoint">The <c>Alias</c> string, or the name of the procedure when there is none.</param>
+    /// <param name="returns">What the function returns: <see cref="NativeSlot.Void"/>, or a number or a pointer.</param>
+    /// <param name="takes">What each argument is passed as: a number, or a pointer (an address).</param>
+    /// <returns>The function; <see langword="null"/> when this host calls none in the process that runs the program.</returns>
+    NativeFunction? TryBind(string library, string entryPoint, NativeSlot returns, NativeSlot[] takes) => null;
+
+    /// <summary>
     /// Gets ready to be called, without waiting: what makes the calls and has to be started is started now, in the background, so that the first call a program
     /// makes does not wait for it. A host that has nothing to start does nothing.
     /// </summary>

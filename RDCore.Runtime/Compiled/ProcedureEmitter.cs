@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.Values.Bindings;
 using System.Diagnostics;
 using System.Reflection;
 using System.Reflection.Emit;
@@ -387,22 +388,23 @@ internal sealed partial class ProcedureEmitter
         }
 
         EmitRecordHolders(unread: null);
-        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf));
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), castTo: typeof(ValueBindingHandle));
+        EmitTextFieldCells(found: false);
         EmitArrayEntry();
     }
 
     // the cell of each slot, as the frame holds it (cellOf), into its local: at the entry, or found again after the interpreter ran an instruction or the
     // program waited, when unread is given (EmitSlotCell).
-    private void EmitSlotCells(IEnumerable<KeyValuePair<int, LocalBuilder>> cells, string cellOf, Label? unread = null)
+    private void EmitSlotCells(IEnumerable<KeyValuePair<int, LocalBuilder>> cells, string cellOf, Label? unread = null, Type? castTo = null)
     {
         foreach (var (slot, cell) in cells)
         {
-            EmitSlotCell(slot, cell, cellOf, unread);
+            EmitSlotCell(slot, cell, cellOf, unread, castTo);
         }
     }
 
     // the cell of slot, as the frame holds it (cellOf), into cell. Found again, a reload that fails (CompiledActivation.FailsReload) goes to unread first.
-    private void EmitSlotCell(int slot, LocalBuilder cell, string cellOf, Label? unread)
+    private void EmitSlotCell(int slot, LocalBuilder cell, string cellOf, Label? unread, Type? castTo = null)
     {
         if (unread is { } failed)
         {
@@ -414,6 +416,12 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, slot);
         _il.Emit(OpCodes.Call, Activation.GetMethod(cellOf)!);
+        if (castTo is not null)
+        {
+            // a local typed as the cell it holds is read without a type test on every read: the cell is cast once, here (null when the frame holds none of that type).
+            _il.Emit(OpCodes.Isinst, castTo);
+        }
+
         _il.Emit(OpCodes.Stloc, cell);
     }
 
@@ -573,14 +581,6 @@ internal sealed partial class ProcedureEmitter
                 EmitSet(set);
                 break;
 
-            case FieldSetStep fieldSet:
-                EmitFieldSet(fieldSet);
-                break;
-
-            case FieldSourceSetStep fromField:
-                EmitSetFromField(fromField);
-                break;
-
             case SelectStep select:
             {
                 var locals = _selects[select.Select];
@@ -703,6 +703,10 @@ internal sealed partial class ProcedureEmitter
 
             case LibraryCallStep libraryCall:
                 EmitLibraryStatement(libraryCall);
+                break;
+
+            case NativeCallStep native:
+                EmitNativeCall(native);
                 break;
 
             case WithStep with:
@@ -1018,14 +1022,15 @@ internal sealed partial class ProcedureEmitter
 
         // a callee that is compiled is called through its typed entry, with the arguments as they are, while the activation can be made that
         // way (CompiledActivation.EnterDirectly); through the invoker otherwise. A member of an object is the object's class's to say: its typed entry is the
-        // one EnterMemberDirectly entered, called through its pointer, of the signature the member it was bound to has. A member given an object is called
-        // through its binding, which gives the object to its parameter as the interpreter gives it, and so is one given a Variant it leaves out. One that
-        // returns a String given to the standard library is called through the invoker, which holds what it returns as the statement's temporary; one that
-        // returns an object or a Variant holds it so as it returns, and a Variant's payload is kept as it is (CompiledActivation.ReturnedDirectly).
+        // one EnterMemberDirectly entered, called through its pointer, of the signature the member it was bound to has; its Strings and objects are given
+        // as a procedure's are. A member given a Variant, a record or an array is called through its binding, which gives it to its parameter as the
+        // interpreter gives it. One that returns a String given to the standard library is called through the invoker, which holds what it returns as the
+        // statement's temporary; one that returns an object or a Variant holds it so as it returns, and a Variant's payload is kept as it is
+        // (CompiledActivation.ReturnedDirectly).
         var returnsWhole = _analysis.Callees[call.Callee] is { Use: CallUse.Value, Procedure: var valued }
             && ProcedureAnalysis.ReturnedType(valued) is not SDK.Model.Types.VBVariantType;
         var direct = returnsWhole ? null : _directs[call.Callee];
-        if (direct is not null || call.IsOfAMember && !_analysis.Callees[call.Callee].Parameters.Contains(null) && !returnsWhole)
+        if (direct is not null || call.IsOfAMember && _analysis.Callees[call.Callee].GivesWhatTheEntryTakes && !returnsWhole)
         {
             var indirect = _il.DefineLabel();
             var callee = _il.DeclareLocal(typeof(CompiledActivation));
@@ -1035,7 +1040,7 @@ internal sealed partial class ProcedureEmitter
             // another cell (a parameter bound to an element of an array) is given its address, through the invoker (CompiledActivation.SetVariableReference).
             for (var i = 0; i < arguments.Length; i++)
             {
-                if (direct is not null && call.Arguments[i] is TextReferenceNode)
+                if (call.Arguments[i] is TextReferenceNode)
                 {
                     _il.Emit(OpCodes.Ldloc, arguments[i].Local!);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.IsTextCell))!);
@@ -1045,13 +1050,13 @@ internal sealed partial class ProcedureEmitter
                 // an object variable given by reference is given its cell, which the parameter is a second name for; one in no cell compiled code reads is
                 // given its address, through the invoker. An object given by value is Set-coerced to the parameter's type before the callee is entered, as
                 // the invoker's call coerces it before the callee runs: the callee's activation is given it once it is (CompiledActivation.TakeObject).
-                if (direct is not null && call.Arguments[i] is ObjectReferenceNode byReference)
+                if (call.Arguments[i] is ObjectReferenceNode byReference)
                 {
                     _il.Emit(OpCodes.Ldloc, _objects[byReference.Slot]);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.IsObjectCell))!);
                     _il.Emit(OpCodes.Brfalse, indirect);
                 }
-                else if (direct is not null && call.Arguments[i] is ObjectArgumentNode byValue)
+                else if (call.Arguments[i] is ObjectArgumentNode byValue)
                 {
                     _il.Emit(OpCodes.Ldarg_0);
                     _il.Emit(OpCodes.Ldc_I4, i);
@@ -1060,7 +1065,7 @@ internal sealed partial class ProcedureEmitter
 
                 // a record or an array variable is given its cell, which the parameter is a second name for; one the frame holds in no cell compiled code
                 // reads is given its address, through the invoker.
-                if (direct is not null && call.Arguments[i] is AliasReferenceNode alias)
+                if (call.Arguments[i] is AliasReferenceNode alias)
                 {
                     LoadAliasCell(alias);
                     _il.Emit(OpCodes.Brfalse, indirect);
@@ -1094,7 +1099,7 @@ internal sealed partial class ProcedureEmitter
 
                 // nor an object: its activation is given it, or the cell of the variable given by reference, in the slot of the parameter
                 // (CompiledCallee.ObjectSlots).
-                if (direct is not null && call.Arguments[i] is ObjectArgumentNode)
+                if (call.Arguments[i] is ObjectArgumentNode)
                 {
                     _il.Emit(OpCodes.Ldloc, callee);
                     _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].ObjectSlots[i]);
@@ -1102,7 +1107,7 @@ internal sealed partial class ProcedureEmitter
                     _il.Emit(OpCodes.Ldc_I4, i);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeObject))!);
                 }
-                else if (direct is not null && call.Arguments[i] is ObjectReferenceNode byReference)
+                else if (call.Arguments[i] is ObjectReferenceNode byReference)
                 {
                     _il.Emit(OpCodes.Ldloc, callee);
                     _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].ObjectSlots[i]);
@@ -1111,7 +1116,7 @@ internal sealed partial class ProcedureEmitter
                 }
 
                 // nor a record or an array: its activation is given the cell of the variable, in the slot of the parameter (CompiledCallee.AliasSlots).
-                else if (direct is not null && call.Arguments[i] is AliasReferenceNode alias)
+                else if (call.Arguments[i] is AliasReferenceNode alias)
                 {
                     _il.Emit(OpCodes.Ldloc, callee);
                     _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].AliasSlots[i]);
@@ -1139,7 +1144,8 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.MemberEntry))!.GetMethod!);
                 _il.EmitCalli(OpCodes.Calli, CallingConventions.Standard, typeof(long),
-                    [typeof(CompiledActivation), .. member.Parameters.Select((kind, i) => member.ByReference[i] ? typeof(object) : ClrTypeOf(kind!.Value))], null);
+                    [typeof(CompiledActivation), .. member.Parameters.Select((kind, i) => (kind, i)).Where(parameter => parameter.kind is not null)
+                        .Select(parameter => member.ByReference[parameter.i] ? typeof(object) : ClrTypeOf(parameter.kind!.Value))], null);
             }
 
             _il.Emit(OpCodes.Stloc, answer);
@@ -1158,7 +1164,7 @@ internal sealed partial class ProcedureEmitter
             else if (call.TextTarget is { } text)
             {
                 _il.Emit(OpCodes.Ldloc, answer);
-                _il.Emit(OpCodes.Ldloc, _texts[text]);
+                _il.Emit(OpCodes.Ldloc, TextCellOf(text));
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.ReturnedDirectlyIntoText))!);
             }
             else
@@ -1297,7 +1303,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloc, _objects[held]);
             _il.Emit(OpCodes.Ldc_I4_0);
         }
-        else if (given.Call is not null || given.New is not null)
+        else if (given.Call is not null || given.New is not null || given.Held is not null)
         {
             _il.Emit(OpCodes.Ldloc, argument.Local!);
             _il.Emit(OpCodes.Ldc_I4_0);
@@ -1503,7 +1509,8 @@ internal sealed partial class ProcedureEmitter
 
         // each record's holder, each String's cell and each array's, found again: what the interpreter ran may have bound the slot to another.
         EmitRecordHolders(unread);
-        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread);
+        EmitSlotCells(_texts, nameof(CompiledActivation.StringCellOf), unread, typeof(ValueBindingHandle));
+        EmitTextFieldCells(found: true);
         EmitArrayCells(unread);
 
         // the function result variable too, which the spill before the call wrote.
@@ -1865,9 +1872,10 @@ internal sealed partial class ProcedureEmitter
 
     // every variable written into its cell, the function result into its variable, each loop that was ever opened into the frame - with the end and the step
     // it last had, as the interpreter keeps them (ExecuteForOpener). A variable held in a cell is in it already, and the frame holds the cell
-    // (CompiledActivation.TakeReference); a String appended to is given what its appender holds.
+    // (CompiledActivation.TakeReference); a String appended to is given what its appender holds. Each record block whose With did not open it is opened.
     private void EmitSpill()
     {
+        EmitOpenDeferredBlocks();
         EmitWriteAppended();
         foreach (var (slot, kind) in _analysis.Slots)
         {
@@ -2026,6 +2034,10 @@ internal sealed partial class ProcedureEmitter
             // what a call returns, made where the argument is evaluated, in a cell of its own (EmitObjectCall).
             case ObjectArgumentNode { Call: { } returned }:
                 return new Operand(EmitObjectCall(returned, failure), 0, 0);
+
+            // an object field of a record, or an element of an array: its cell, found where the argument is evaluated.
+            case ObjectArgumentNode { Held: { } place }:
+                return new Operand(EmitObjectFieldCell(place, failure), 0, 0);
 
             // the object a New makes, made where the argument is evaluated, in a cell of its own (EmitNew).
             case ObjectArgumentNode { New: { } made }:
@@ -2707,8 +2719,9 @@ internal sealed partial class ProcedureEmitter
     // a payload of a kind whose every value is a Double: what an extended operation of two of them is computed in Double for, when its result is exact.
     private static bool IsExactlyDouble(ScalarKind kind) => kind is not (ScalarKind.LongLong or ScalarKind.Currency);
 
-    // one operation of two payloads stored as a Double or a Date: computed in Double when its result is exact (Extended.TryAddExactly), which is what the
-    // extended format stores; in the extended format otherwise, from the same operands.
+    // one operation of two payloads stored as a Double or a Date: computed in Double when that is what the extended format stores - a product or a quotient
+    // that is exact (Extended.TryMultiplyExactly, TryDivideExactly), a sum or a difference stored as its nearest Double (Extended.TryAddStored); in the
+    // extended format otherwise, from the same operands.
     private Operand EmitExactOperation(string token, PayloadNode left, PayloadNode right, ScalarKind kind, Label failure, int site = -1,
         Action<Operand>? assign = null)
     {
@@ -2723,8 +2736,8 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldloca, result);
         _il.Emit(OpCodes.Call, typeof(Extended).GetMethod(token switch
         {
-            Tokens.AdditionOp => nameof(Compiled.Extended.TryAddExactly),
-            Tokens.SubtractionOp => nameof(Compiled.Extended.TrySubtractExactly),
+            Tokens.AdditionOp => nameof(Compiled.Extended.TryAddStored),
+            Tokens.SubtractionOp => nameof(Compiled.Extended.TrySubtractStored),
             Tokens.MultiplicationOp => nameof(Compiled.Extended.TryMultiplyExactly),
             _ => nameof(Compiled.Extended.TryDivideExactly),
         })!);
