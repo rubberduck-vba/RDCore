@@ -623,12 +623,19 @@ the statement, and compiled code reads the variables back and goes on wherever t
 this way behaves exactly as it does in the interpreter, errors included.
 
 The interpreter runs a call statement that compiled code does not make (`Err.Clear`, `C.Add 1` with `C` a `Collection`, a call given a late-bound
-argument, a call of a `Declare`d procedure that compiled code does not make, see Procedures declared with `Declare`, above), a `RaiseEvent`, whose handlers may assign an argument passed to them by reference (MS-VBAL §5.4.2.20), and a `Set` it does not do (see
+argument, a call of a `Declare`d procedure that compiled code does not make, see Procedures declared with `Declare`, above), a `RaiseEvent` that compiled code does not make (see below; MS-VBAL §5.4.2.20), and a `Set` it does not do (see
 Objects, above), as a call that compiled code makes: compiled code writes its variables into the frame, the interpreter runs the statement, and
 compiled code reads the variables back after it, as after any call it makes. An error the statement raises reaches the activation's handler as an
 error a callee raises does (see Error handling, below). Such a statement never keeps a procedure in the interpreter, and `rdc compilation` does not list
 it as something the interpreter runs. Inside a `With` block, the statement is evaluated against the object the block holds, as the interpreter
 evaluates it: a jump out of the block and back in finds the same object, and a block with no object raises error 91 at a member of it.
+
+Compiled code makes a `RaiseEvent` (MS-VBAL §5.4.2.20) of an event of the class the procedure is a member of when every parameter of the event is a scalar or a
+`String`, passed by value, and each argument is given by position and calls nothing. It evaluates the arguments once, then calls the handler of each subscriber
+the raise started with, in the order the subscribers were attached, as it calls a member of an object. A handler whose parameters are those of the event is
+called through its typed entry, and any other through its binding. An error a handler leaves unhandled ends the raise, no later handler runs, and the error
+reaches the activation's handler as the error of the `RaiseEvent`. A `RaiseEvent` of an event with a `ByRef`, object or `Variant` parameter, or with an argument
+that calls something, is the interpreter's, as is every `RaiseEvent` while a debugger or an analysis observes the program.
 
 A variable that such a statement gives an address, with `VarPtr` or as an argument passed `ByRef` to a `Declare`d procedure, is read and written at that
 address from then on. Bytes a debugger writes at that address while the program waits are the variable's, and compiled code reads them when it goes on. If

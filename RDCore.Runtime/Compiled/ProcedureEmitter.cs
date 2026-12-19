@@ -705,6 +705,10 @@ internal sealed partial class ProcedureEmitter
                 EmitSupportCall(support);
                 break;
 
+            case EventRaiseStep raise:
+                EmitRaise(raise);
+                break;
+
             case LibraryCallStep libraryCall:
                 EmitLibraryStatement(libraryCall);
                 break;

@@ -2615,11 +2615,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // the event a class declares, and the procedure of a class that handles an event raised by a WithEvents variable, found once: a class defined again has symbols
-    // of its own, so what is kept for the old ones is never read.
+    // of its own, so what is kept for the old ones is never read. Compiled code finds them here too (CompiledActivation.BeginRaise, CanCallHandler).
     private readonly ConcurrentDictionary<EventKey, VBEventMemberSymbol> _events = new();
     private readonly ConcurrentDictionary<HandlerKey, VBTypeMemberSymbol> _handlers = new();
 
-    private VBEventMemberSymbol? EventOf(VBClassModuleSymbol type, string eventName)
+    internal VBEventMemberSymbol? EventOf(VBClassModuleSymbol type, string eventName)
     {
         var key = new EventKey(type, eventName);
         if (_events.TryGetValue(key, out var kept))
@@ -2636,7 +2636,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return found;
     }
 
-    private VBTypeMemberSymbol? HandlerOf(VBClassModuleSymbol type, VBTypeMemberSymbol variable, VBEventMemberSymbol raised)
+    internal VBTypeMemberSymbol? HandlerOf(VBClassModuleSymbol type, VBTypeMemberSymbol variable, VBEventMemberSymbol raised)
     {
         var key = new HandlerKey(type, variable, raised);
         if (_handlers.TryGetValue(key, out var kept))
