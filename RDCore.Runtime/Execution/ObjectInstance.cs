@@ -205,8 +205,8 @@ public sealed class ObjectInstance : IObjectInstance
     /// </summary>
     /// <param name="field">The number of the field.</param>
     /// <returns>
-    /// <see langword="null"/> when the slot holds neither: the field was given an address, or holds what it starts as. Its binding is then asked for
-    /// (<see cref="TryResolve(int, out IBindingHandle?)"/>).
+    /// <see langword="null"/> when the slot holds neither: the field was given an address, holds what it starts as, or was declared since the object was
+    /// made. Its binding is then asked for (<see cref="TryResolve(int, out IBindingHandle?)"/>).
     /// </returns>
     internal object? HeldCellOf(int field)
     {
@@ -225,11 +225,12 @@ public sealed class ObjectInstance : IObjectInstance
     }
 
     /// <summary>
-    /// Whether the slot of the field numbered <paramref name="field"/> still holds <paramref name="held"/>, what <see cref="HeldCellOf"/> gave for it: what
-    /// compiled code found the field's cell from is then still where the field is held.
+    /// Whether the slot of the field numbered <paramref name="field"/> still holds <paramref name="held"/>, what <see cref="HeldCellOf"/> gave for it. The
+    /// cell compiled code found from it is then still the field's cell.
     /// </summary>
     /// <param name="field">The number of the field.</param>
     /// <param name="held">What <see cref="HeldCellOf"/> gave.</param>
+    /// <returns><see langword="true"/> when the slot holds that same object.</returns>
     internal bool StillHolds(int field, object held) => (uint)field < (uint)_slots.Length && ReferenceEquals(_slots[field], held);
 
     // the binding of the field in slot: the cell it holds, made the first time it is asked for, or what is bound at the address it was given.

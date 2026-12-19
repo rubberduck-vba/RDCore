@@ -5,8 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A member of a class reads and writes the fields of <c>Me</c>, the object it was called on (<strong>MS-VBAL §5.2.3.1</strong>): in compiled code, in
-/// the cell the object holds each in, found at each entry. Whatever way the member is called, whichever object it is called on from one call to the next,
-/// and whatever the interpreter did to a field between them, the program prints what the interpreter prints.
+/// the cell the object holds each in, found again whenever its slot holds something else. Whatever way the member is called, whichever object it is called
+/// on from one call to the next, and whatever the interpreter did to a field between them, the program prints what the interpreter prints.
 /// </summary>
 [TestClass]
 public sealed class CompiledMemberFieldTests
@@ -112,8 +112,8 @@ public sealed class CompiledMemberFieldTests
             "    Next",
             "    Debug.Print A.Value; B.Value"), "Bump", recoveries: 0, classes: Classes(terminates), expected: "2  2  4  4  6  3  2");
 
-    // the record was held as its bytes when the member found it first; given an address between two calls, it is held in its cell, which the next call
-    // writes, in compiled code.
+    // the record was held as its bytes when the member found it first; given an address between two calls, it is held at that address, where the next call
+    // writes it, in compiled code.
     [TestMethod]
     public async Task ARecordFieldGivenAnAddressBetweenTwoCalls_IsWrittenWhereItIsHeldSince()
         => await AssertAlikeAsync(Calling(
