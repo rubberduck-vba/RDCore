@@ -85,7 +85,7 @@ public sealed class CompiledRecordElementInPlaceTests
     }
 
     // a field written in place, then given by reference, read and written while the parameter holds it, and the elements copied, let, erased and preserved:
-    // twice, so that the second pass finds the cells the first one made.
+    // twice, the second pass on the module's arrays as the first left them.
     [TestMethod]
     public async Task AFieldWrittenInPlace_IsTheOneACellOfTheElementReads_AndTheArrayKeepsIt()
         => await AssertAlikeAsync(Program(

@@ -70,9 +70,9 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4, field.Place);
     }
 
-    // the record a scalar field of a path is in, onto the stack, then the field's place in it: of an element, the array and the element's flat index, found
-    // as ArrayOperations.HeldElement finds them, with no cell made of the element (RecordOperations.ReadElementIntegral and the others); of any other, the
-    // places of the record its holder holds (LoadPlaceOf). Whether it is an element is returned.
+    // what a scalar field of a path is read and written in, onto the stack, then the field's place: for a field of an element of an array, the array and the
+    // element's flat index, found as ArrayOperations.HeldElement finds them, with no cell made of the element (RecordOperations.ReadElementIntegral and the
+    // others); for any other field, the record its holder holds (LoadPlaceOf). Whether the field is of an element is returned.
     private bool LoadScalarFieldOf(FieldPath field, Label failure)
     {
         if (field.Subscripts is not { } subscripts)
