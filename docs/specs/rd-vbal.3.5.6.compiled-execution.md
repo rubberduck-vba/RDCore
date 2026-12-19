@@ -503,7 +503,9 @@ Compiled code calls these functions of the standard library inside an expression
 - `IIf`.
 
 Each argument is a number, a `Boolean` or a `Date` that compiled code evaluates, or a `Variant` that holds one. Compiled code calls the function as the
-interpreter does, through the same binding and with the session's locale. When a `Variant` argument that compiled code evaluates holds anything else,
+interpreter does, through the same binding and with the session's locale.
+A conversion function given a `String` that compiled code evaluates reads it as the let-coercion of a `String` to the type does (**MS-VBAL §5.5.1.2**), by the session's regional settings and by the same code as the interpreter's conversion:
+a text that is not a number raises error 13, one out of the type's range error 6 (`CDate` raises 13 for either). When a `Variant` argument that compiled code evaluates holds anything else,
 such as a `String`, the interpreter runs the statement on its own. A `Variant` parameter of the function is given what the argument holds, as the
 interpreter gives it (**MS-VBAL §5.3.1.11**), a `String`, `Empty`, `Null` or an error among them, when the argument is a `Variant`
 parameter or variable of the procedure, an element of one of its arrays of `Variant`s, or an element of the array one of its `Variant`s holds. An
