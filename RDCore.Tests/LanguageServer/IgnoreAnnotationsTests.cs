@@ -65,11 +65,21 @@ public sealed class IgnoreAnnotationsTests
     [DataRow("'@Ignore RDC01001", DisplayName = "'@Ignore, in the declarations section")]
     [DataRow("'@IgnoreModule RDC01001", DisplayName = "'@IgnoreModule, in the declarations section")]
     [DataRow("'@IgnoreModule(RDC01001)", DisplayName = "'@IgnoreModule, its argument in parentheses")]
+    [DataRow("'@Ignore RDC01001 ' a false positive", DisplayName = "'@Ignore, a comment after its argument")]
     public void InAFileOfOneModule_TheCodeNamed_IsSuppressedInTheWholeFile(string annotation)
     {
         var parse = Parse(annotation, "Option Explicit", "Public Sub A()", "End Sub", "Public Sub B()", "End Sub");
 
         CollectionAssert.AreEqual(new[] { "RDC01002@2" }, Published(parse, found: [Finding("RDC01001", 2), Finding("RDC01002", 2), Finding("RDC01001", 4)]));
+    }
+
+    // in a procedure's body, the annotation names its codes as anywhere else: it is no '@Ignore of every code.
+    [TestMethod]
+    public void AnAnnotationInAProcedureBody_SuppressesOnlyTheCodeItNames()
+    {
+        var parse = Parse("Option Explicit", "Public Sub A()", "    '@Ignore RDC01001", "    Debug.Print 1", "End Sub");
+
+        CollectionAssert.AreEqual(new[] { "RDC01002@3" }, Published(parse, found: [Finding("RDC01001", 3), Finding("RDC01002", 3)]));
     }
 
     [TestMethod]

@@ -67,14 +67,14 @@ Surfacing `Attribute` statements does not necessarily make `@Description` annota
 
 ### 3.0.1.1.1 Annotation List
 
-Annotations may appear as a comma-separated _annotations list_, defined as follows:
+Annotations may appear as an _annotations list_, separated by blanks or a comma, defined as follows:
 
 ```antlr
-annotationList : SINGLEQUOTE (AT annotation)+ (COLON commentBody)?;
+annotationList : SINGLEQUOTE AT annotation (whiteSpace? COMMA? whiteSpace? AT annotation)* whiteSpace? COMMA? whiteSpace? ((SINGLEQUOTE | COLON) commentBody)?;
 ```
 
-An annotations list is a comment marker, one or more `@`-prefixed annotations, then an optional `:` followed by a
-comment body. The tokens of the annotation grammar are:
+An annotations list is a comment marker, one or more `@`-prefixed annotations, then an optional comma and an optional comment body after a `'` or a `:`.
+The tokens of the annotation grammar are:
 
 |Token|Definition|
 |---|---|
@@ -87,20 +87,25 @@ comment body. The tokens of the annotation grammar are:
 |`WS`|One space or tab.|
 |`LINE_CONTINUATION`|One space or tab, an underscore, optional blanks, the line break, and the blanks that begin the next line. Blanks before that one are `WS` tokens of their own.|
 
-In an annotation comment, anything that follows a `:` colon is a regular comment.
+The line is a comment. A `'` or `:` comment after its annotations is the rest of the comment, and the annotations before it keep their arguments:
+`'@Authorize "Admins" ' admins only` is `'@Authorize("Admins")`. A line that writes no name right after its `'@` (`' @Name`, `'@ Name`) is a plain
+comment.
+
+> [!NOTE]
+> **Not implemented.** A token after the arguments that begins no `'` or `:` comment (`'@Authorize "Admins" "Editors"`, `'@Authorize "Admins" admins only`)
+> is part of the comment and leaves the annotation valid with the arguments before it. The parser makes the whole line a plain comment, with no annotation.
 
 ### 3.0.1.1.2 Annotation
 
 An annotation consists of its _name_ and an optional _argument list_:
 
 ```antlr
-annotation : annotationName annotationArgList? whiteSpace?;
+annotation : annotationName annotationArgList?;
 annotationName : unrestrictedIdentifier;
 whiteSpace : (WS | LINE_CONTINUATION)+;
 ```
 
-An annotation is an annotation name, an optional argument list and optional trailing whitespace. Whitespace is one
-or more `WS` or `LINE_CONTINUATION` tokens. `unrestrictedIdentifier` may be any valid _identifier name_.
+An annotation is an annotation name and an optional argument list. Whitespace is one or more `WS` or `LINE_CONTINUATION` tokens. `unrestrictedIdentifier` may be any valid _identifier name_.
 
 Example 1, a marker annotation. The text after the colon is a regular comment:
 
@@ -114,13 +119,7 @@ Example 2, an annotations list:
 '@ExampleAnnotation1, @ExampleAnnotation2
 ```
 
-Annotations may be parameterized. Whether the arguments of a parameterized annotation are enclosed in parentheses
-depends on its context:
-
-|Context|Parentheses around the arguments|
-|---|---|
-|The annotation is part of an _annotations list_|Required.|
-|The annotation is not part of an _annotations list_|Optional.|
+Annotations may be parameterized. The arguments are written in parentheses or after a blank, with the same meaning.
 
 Example 3, parameterized annotations:
 
@@ -130,8 +129,8 @@ Example 3, parameterized annotations:
 '@ExampleAnnotation("Argument1", 42), @ExampleAnnotation2
 ```
 
-The first line writes the arguments without parentheses; the second encloses them in parentheses. The third line is part of an annotations
-list, where the parentheses are required.
+The first two lines are the same annotation. In an annotations list, a comma followed by `@` separates two annotations: `'@A "x", @B` is `'@A("x")`
+then `'@B`.
 
 ### 3.0.1.1.3 Annotation Arguments
 
@@ -140,28 +139,34 @@ Annotation comments are not intended to be executable.
 
 ```antlr
 annotationArgList :
-    whiteSpace? LPAREN whiteSpace? annotationArg whiteSpace? RPAREN
-    | whiteSpace? LPAREN whiteSpace? RPAREN
-    | whiteSpace? LPAREN annotationArg (whiteSpace? COMMA whiteSpace? annotationArg)+ whiteSpace? RPAREN
-    | whiteSpace annotationArg
-    | whiteSpace annotationArg (whiteSpace? COMMA whiteSpace? annotationArg)+
+    whiteSpace? LPAREN whiteSpace? annotationArgs? (whiteSpace? RPAREN)?
+    | whiteSpace annotationArgs
 ;
+annotationArgs :
+    annotationArg (whiteSpace? COMMA annotationArgOrOmitted)*
+    | omittedAnnotationArg (whiteSpace? COMMA annotationArgOrOmitted)+
+;
+annotationArgOrOmitted : whiteSpace? annotationArg | omittedAnnotationArg;
+omittedAnnotationArg : ;
 annotationArg : expression;
 whiteSpace : (WS | LINE_CONTINUATION)+;
 ```
 
-`annotationArgList` has five alternatives, in this order:
+`annotationArgList` has two alternatives, in this order:
 
 |Alternative|Form|
 |---|---|
-|1|One argument in parentheses.|
-|2|Empty parentheses, `()`.|
-|3|Two or more comma-separated arguments in parentheses.|
-|4|One argument after whitespace, without parentheses.|
-|5|Two or more comma-separated arguments after whitespace, without parentheses.|
+|1|The arguments in parentheses, right after the name or after a blank. Where both alternatives read the line, this one does: `'@A ("x")` has the argument `"x"`.|
+|2|The arguments after a blank, without parentheses. A first argument can begin with a parenthesis: `'@TestCase (1), 2` has two arguments, as a call statement would.|
 
-Whitespace around the parentheses and the commas is optional. The `LPAREN`, `RPAREN`, `COMMA`, `WS` and
-`LINE_CONTINUATION` tokens are defined in [§3.0.1.1.1](#30111-annotation-list).
+Whitespace around the parentheses and the commas is optional. A closing parenthesis left out ends the arguments where the next token does not continue
+them: `'@A("x" ' note` is `'@A("x")`.
+
+An argument can be left out before a later one, as in a call statement ([**MS-VBAL §5.6.13.1** Argument Lists](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/5b35d806-1305-4427-a120-d25a71c45c02)):
+`'@TestCase 1, , 3` writes three, the second left out, which the tree holds as a `MissingArgumentNode`. A comma after the last argument writes none:
+`'@Authorize "Admins",` has one argument.
+
+The `LPAREN`, `RPAREN`, `COMMA`, `WS` and `LINE_CONTINUATION` tokens are defined in [§3.0.1.1.1](#30111-annotation-list).
 
 ## 3.0.1.2 Reserved Identifiers
 

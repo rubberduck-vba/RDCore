@@ -1009,16 +1009,25 @@ commentOrAnnotation :
 remComment : REM whiteSpace? commentBody;
 comment : SINGLEQUOTE commentBody;
 commentBody : (~NEWLINE)*;
-annotationList : SINGLEQUOTE (AT annotation)+ (COLON commentBody)?;
-annotation : annotationName annotationArgList? whiteSpace?;
+// an annotation line is a comment (RD-VBAL 3.0.1.1): a ' or : comment after its annotations, and a comma after the last, are the rest of the comment and
+// never take away the annotations before it. Any other token after them makes the line a plain comment: an expression followed by any token here would let
+// SLL prediction end every expression of the module before any token, which changes how invalid statements are recovered.
+annotationList : SINGLEQUOTE AT annotation (whiteSpace? COMMA? whiteSpace? AT annotation)* whiteSpace? COMMA? whiteSpace? ((SINGLEQUOTE | COLON) commentBody)?;
+annotation : annotationName annotationArgList?;
 annotationName : unrestrictedIdentifier;
-annotationArgList : 
-    whiteSpace? LPAREN whiteSpace? annotationArg whiteSpace? RPAREN
-    | whiteSpace? LPAREN whiteSpace? RPAREN
-    | whiteSpace? LPAREN annotationArg (whiteSpace? COMMA whiteSpace? annotationArg)+ whiteSpace? RPAREN
-    | whiteSpace annotationArg
-    | whiteSpace annotationArg (whiteSpace? COMMA whiteSpace? annotationArg)+
+// the arguments, in parentheses or after a blank; a closing parenthesis left out ends them where the next token does not continue them. Parentheses
+// after a blank enclose the arguments where the line ends after them ('@A ("x")), and begin the first argument where it goes on ('@TestCase (1), 2).
+annotationArgList :
+    whiteSpace? LPAREN whiteSpace? annotationArgs? (whiteSpace? RPAREN)?
+    | whiteSpace annotationArgs
 ;
+// an argument can be left out before a later one ('@Service , "T"); a comma after the last argument writes none.
+annotationArgs :
+    annotationArg (whiteSpace? COMMA annotationArgOrOmitted)*
+    | omittedAnnotationArg (whiteSpace? COMMA annotationArgOrOmitted)+
+;
+annotationArgOrOmitted : whiteSpace? annotationArg | omittedAnnotationArg;
+omittedAnnotationArg : ;
 annotationArg : expression;
 
 mandatoryLineContinuation : WS* LINE_CONTINUATION WS*;
