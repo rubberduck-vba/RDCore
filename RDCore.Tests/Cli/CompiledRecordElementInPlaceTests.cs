@@ -72,6 +72,9 @@ public sealed class CompiledRecordElementInPlaceTests
 
         Assert.AreEqual(interpreted.Observed, compiled.Observed);
         StringAssert.Contains(compiled.Observed, "| 1253 |");
+
+        // what compiled code did is to be seen only where values are unboxed: the program's values above hold either way.
+        CompiledExecutionTests.RequirePayloads();
         if (CompiledExecution.HandsOverAtRandom)
         {
             return;
