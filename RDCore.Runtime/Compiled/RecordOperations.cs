@@ -141,6 +141,84 @@ public static class RecordOperations
     }
 
     /// <summary>
+    /// The payload the field at <paramref name="place"/> of the record at <paramref name="index"/> of <paramref name="array"/>, of an integral kind, holds:
+    /// the element <see cref="ArrayOperations.HeldElement"/> found, none when it found none.
+    /// </summary>
+    /// <remarks>
+    /// A plain field of an element with no cell (<see cref="VBArrayValue.TryGetRecordField"/>) is read in the array's block, and no cell is made of the
+    /// element: an array of records costs its block, as an array of a scalar type does. Any other is read in the record the element's cell holds, as
+    /// <see cref="ReadIntegral"/> reads it.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool ReadElementIntegral(object? array, int index, int place, ScalarKind kind, out long value)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (array is VBArrayValue held && held.TryGetRecordField(index, place, encoding, out var bytes))
+        {
+            BlockBytesCell.Read(bytes, encoding, out value, out _);
+            return true;
+        }
+
+        return ReadIntegral(RecordOfElement(array, index), place, kind, out value);
+    }
+
+    /// <summary>
+    /// The payload the field at <paramref name="place"/> of the record at <paramref name="index"/> of <paramref name="array"/>, of a floating-point kind,
+    /// holds, as <see cref="ReadElementIntegral"/> reads one.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool ReadElementFloating(object? array, int index, int place, ScalarKind kind, out double value)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (array is VBArrayValue held && held.TryGetRecordField(index, place, encoding, out var bytes))
+        {
+            BlockBytesCell.Read(bytes, encoding, out _, out value);
+            return true;
+        }
+
+        return ReadFloating(RecordOfElement(array, index), place, kind, out value);
+    }
+
+    /// <summary>
+    /// Let-assigns a payload of the field's integral kind to the field at <paramref name="place"/> of the record at <paramref name="index"/> of
+    /// <paramref name="array"/> (MS-VBAL §5.4.3.8): in the array's block when the field is plain and the element has no cell, as
+    /// <see cref="ReadElementIntegral"/> reads it; in the record the element's cell holds otherwise.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool WriteElementIntegral(object? array, int index, int place, ScalarKind kind, long value)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (array is VBArrayValue held && held.TryGetRecordField(index, place, encoding, out var bytes))
+        {
+            BlockBytesCell.Write(bytes, encoding, value, 0);
+            return true;
+        }
+
+        return WriteIntegral(RecordOfElement(array, index), place, kind, value);
+    }
+
+    /// <summary>
+    /// Let-assigns a payload of the field's floating-point kind to the field at <paramref name="place"/> of the record at <paramref name="index"/> of
+    /// <paramref name="array"/>, as <see cref="WriteElementIntegral"/> writes one.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public static bool WriteElementFloating(object? array, int index, int place, ScalarKind kind, double value)
+    {
+        var encoding = ScalarKinds.EncodingOf(kind);
+        if (array is VBArrayValue held && held.TryGetRecordField(index, place, encoding, out var bytes))
+        {
+            BlockBytesCell.Write(bytes, encoding, 0, value);
+            return true;
+        }
+
+        return WriteFloating(RecordOfElement(array, index), place, kind, value);
+    }
+
+    // the record the cell of an element holds, the cell made where it is not yet, as ArrayOperations.ElementCell finds it; none of no element.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static object? RecordOfElement(object? array, int index) => RecordIn((array as VBArrayValue)?.CellAt(index));
+
+    /// <summary>
     /// The payload the <c>Variant</c> field at <paramref name="index"/> of <paramref name="record"/> holds, when it holds a known value of a scalar type.
     /// </summary>
     public static bool ReadVariant(object? record, int index, out VariantPayload value)

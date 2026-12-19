@@ -286,6 +286,7 @@ field of a record that is itself a record (`P.Inner.X`) is read and written in p
 assigns the field. A subscript that calls a procedure or may run a default member makes the statement the interpreter's.
 
 - A field of a scalar type is read and written as a variable of that type, and a `Variant` field as a `Variant` (see Variants, above).
+- A field of a fixed-width type of an element of an array of records (`Points(I).X`) is read and written in the array's storage while nothing has been given the element or the field, and no cell is made of the element.
 - An object field is compared with `Is`, tested with `TypeOf`, and Set as an object variable is (see Objects, above): to an object variable or field,
   to another object field of a record, to an element of an array, to `Me`, to `Nothing`, to what a call returns or to a `New`. An object variable, or the result of a function that returns an object
   (`Set Owner = this.Owner`, in a `Property Get`), is Set to the object a field holds. Each object field holds its object in a place of its own, where
