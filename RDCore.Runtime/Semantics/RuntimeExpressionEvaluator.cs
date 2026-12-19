@@ -2189,10 +2189,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // MS-VBA evaluates the subscripts of an element of an array before it reads the array: an element whose subscript calls a procedure that resizes the
     // array, `a(Grown())`, is the element of the array the variable holds after the call, read, written, opened by a With or passed (observed in Excel,
     // oracle with-subscript-resizes). The subscripts of an element of a variable declared as an array (callee; not a function or a property that returns
-    // one, whose arguments are its own) are evaluated here, unless none of them can
-    // run code, and taken by the EvaluateSubscripts that reads the element (WithEvaluatedSubscripts), until the scope returned is disposed. An index list an
-    // assignment evaluated already (IsAnEvaluatedIndexList) is not evaluated again. An object that is indexed is a call of its default member, given the
-    // arguments as a call is, which evaluates them after the object.
+    // one, whose arguments are its own) are evaluated here, unless none of them can run code, and taken by the EvaluateSubscripts that reads the element
+    // (WithEvaluatedSubscripts), until the scope returned is disposed. An index list an assignment evaluated already (IsAnEvaluatedIndexList) is not
+    // evaluated again. An object that is indexed is a call of its default member, given the arguments as a call is, which evaluates them after the object.
     internal SubscriptsEvaluatedFirst EvaluateSubscriptsFirst(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode callee,
         ImmutableArray<ExpressionNode> arguments, ImmutableArray<BoundNode> bound, out RuntimeSemanticsEvaluationResult? failure)
     {
