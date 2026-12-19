@@ -13,12 +13,16 @@ namespace RDCore.Symbols;
 
 // the handlers of a form's events that RDForms raises under another name: Change and Click land on Changed and SelectionChanged, BeforeUpdate and Exit on
 // Validate, AfterUpdate on Changed or Validated, Enter on GotFocus. The handlers of one object that land on one RDForms event are a group. A group of one
-// handler that every raise of the RDForms event stands for is renamed, with every name bound to it. Any other group keeps its procedures, and a handler of
-// the RDForms event is written after the last of them, which calls each where the map's condition holds, in the order the legacy library raised them.
+// handler that every raise of the RDForms event stands for is renamed, with every name bound to it. Any other group keeps its procedures, under a name no
+// RDForms event of the object reaches, and a handler of the RDForms event is written after the last of them, which calls each where the map's condition
+// holds, in the order the legacy library raised them.
 internal sealed partial class FormPortCode
 {
-    // the event a ListBox of MSForms whose MultiSelect is not 0 never raises (Excel): its handler never ran, and is left as it is.
+    // the event a ListBox of MSForms whose MultiSelect is not 0 never raises (Excel): its handler never ran, and is kept, and never called.
     private const string ClickEvent = "Click";
+
+    // what the name of a kept handler ends with: no event has an underscore in its name, so RDForms raises none to it.
+    private const string KeptSuffix = "_Legacy";
 
     // the order the legacy libraries raise the events that land on one RDForms event: BeforeUpdate then Exit on Validate; Change, Click, then AfterUpdate on
     // Changed. An event that is not listed comes after them, in the order of the text.
@@ -31,8 +35,8 @@ internal sealed partial class FormPortCode
     private const string IndexParameter = "Index";
     private const string IndexType = "Integer";
 
-    // a handler the port moves: its procedure, the object whose event it handles, and how the event ports.
-    private sealed record Handler(MemberDeclarationNode Procedure, string Source, string Class, bool IsArray, bool IsForm, EventPort Port);
+    // a handler the port moves: its procedure, the object whose event it handles, how the event ports, and whether the legacy object never raises it.
+    private sealed record Handler(MemberDeclarationNode Procedure, string Source, string Class, bool IsArray, bool IsForm, EventPort Port, bool IsNeverRaised);
 
     // what the port does to the handlers of the form: the uses of each handler's procedure, the parameter declarations it writes again, and the new name of
     // each handler it renames, by the handler's symbol.
@@ -63,7 +67,12 @@ internal sealed partial class FormPortCode
             .Select(MovedHandlerOf)
             .OfType<Handler>()
             .ToList();
-        foreach (var group in handlers.GroupBy(handler => (Source: handler.Source.ToUpperInvariant(), handler.Port.RDFormsName)))
+        foreach (var handler in handlers.Where(handler => handler.IsNeverRaised))
+        {
+            Keep(handler, moves);
+        }
+
+        foreach (var group in handlers.Where(handler => !handler.IsNeverRaised).GroupBy(handler => (Source: handler.Source.ToUpperInvariant(), handler.Port.RDFormsName)))
         {
             Move([.. group.OrderBy(handler => Array.IndexOf(LegacyOrder, handler.Port.LegacyName) is >= 0 and var at ? at : LegacyOrder.Length)
                 .ThenBy(handler => handler.Procedure.SourceLocation.Range.Start)], moves);
@@ -84,10 +93,11 @@ internal sealed partial class FormPortCode
         var found = SourcesOf(procedure.Name)
             .Where(source => !(source.IsForm && _map.HandlerObjectOf(source.Name) is not null))
             .Select(source => (source, Port: _map.EventOf(source.Class, procedure.Name[(source.Name.Length + 1)..])))
-            .Where(each => each.Port is { IsRenamed: true, CoordinatesInLegacyUnit: false } port && port.Parameters.All(parameter => !parameter.IsAdded)
-                && !IsNeverRaised(each.source.Name, port.LegacyName))
+            .Where(each => each.Port is { IsRenamed: true, CoordinatesInLegacyUnit: false } port && port.Parameters.All(parameter => !parameter.IsAdded))
             .ToList();
-        return found is [var (source, port)] ? new Handler(procedure, source.Name, source.Class, source.IsArray, source.IsForm, port!) : null;
+        return found is [var (source, port)]
+            ? new Handler(procedure, source.Name, source.Class, source.IsArray, source.IsForm, port!, IsNeverRaised(source.Name, port!.LegacyName))
+            : null;
     }
 
     // the objects a procedure's name may handle an event of (MS-VBAL §5.3.1.8): the form's controls, a control array once, and the form.
@@ -100,7 +110,7 @@ internal sealed partial class FormPortCode
             .Where(source => source.Name.Length > 0 && procedure.Length > source.Name.Length + 1
                 && procedure.StartsWith($"{source.Name}_", StringComparison.OrdinalIgnoreCase));
 
-    // a handler of an event the control never raises: it never ran, and the port leaves it as it is.
+    // a handler of an event the control never raises: it never ran, and the port keeps it, called by nothing.
     private bool IsNeverRaised(string control, string legacyEvent)
         => _withoutClick.Contains(control) && string.Equals(legacyEvent, ClickEvent, StringComparison.OrdinalIgnoreCase);
 
@@ -112,12 +122,13 @@ internal sealed partial class FormPortCode
         var name = $"{first.Source}_{first.Port.RDFormsName}";
         var parameters = first.Port.Parameters;
         var declared = group.Select(handler => handler.Procedure.HeaderChildren.OfType<ParameterDeclarationNode>().ToList()).ToList();
-        var symbol = group.Count == 1 ? NameOccurrences.DeclaredBy(_context, _module, first.Procedure) : null;
-        var single = group.Count == 1 && first.Port.When == EventCondition.Always && symbol is not null;
+        var symbols = group.Select(handler => NameOccurrences.DeclaredBy(_context, _module, handler.Procedure)).ToList();
+        var single = group.Count == 1 && first.Port.When == EventCondition.Always && symbols[0] is not null;
 
         var movable = !IsTaken(name)
             && group.All(handler => handler.Port.Parameters.Select(Declaration).SequenceEqual(parameters.Select(Declaration)))
             && group.All(handler => single || GuardOf(handler) is not null)
+            && (single || group.Select((handler, at) => symbols[at] is not null && !IsTaken(KeptNameOf(handler))).All(keeps => keeps))
             && declared.All(each => each.Count == (first.IsArray ? 1 : 0) + parameters.Count && each.All(parameter => !parameter.IsOptional && !parameter.IsParamArray))
             && !NewParameterNames(first).Contains(first.Source, StringComparer.OrdinalIgnoreCase);
         if (!movable)
@@ -136,13 +147,8 @@ internal sealed partial class FormPortCode
             var edits = new List<FormCodeEdit>();
             var uses = new List<FormCodeUse>();
             PortParameters(handler, declared[at], edits, uses, moves);
-            if (single)
-            {
-                edits.Add(new(handler.Procedure.SourceLocation.Uri, handler.Procedure.NameRange!.Value, "", "", name));
-                moves.Renamed[symbol!.SemanticId] = name;
-                moves.OldNames[handler.Procedure.Name] = name;
-            }
-            else if (at == group.Count - 1)
+            Rename(handler, single ? name : KeptNameOf(handler), symbols[at]!.SemanticId, edits, moves);
+            if (!single && at == group.Count - 1)
             {
                 var end = group.Select(each => each.Procedure.EndRange ?? each.Procedure.SourceLocation.Range).MaxBy(range => range.End).End;
                 edits.Add(new(handler.Procedure.SourceLocation.Uri, new SourceRange(end, end), "", NewHandler(name, group)));
@@ -151,6 +157,32 @@ internal sealed partial class FormPortCode
             moves.Procedures[handler.Procedure] =
                 [new(handler.Procedure.SourceLocation.Uri, handler.Procedure.NameRange ?? handler.Procedure.SourceLocation.Range, handler.Procedure.Name, edits), .. uses];
         }
+    }
+
+    // a handler of an event the legacy object never raises, kept under a name no RDForms event reaches; a name the module already has refuses the form.
+    private void Keep(Handler handler, HandlerMoves moves)
+    {
+        var at = handler.Procedure.NameRange ?? handler.Procedure.SourceLocation.Range;
+        if (NameOccurrences.DeclaredBy(_context, _module, handler.Procedure) is not { } symbol || IsTaken(KeptNameOf(handler)))
+        {
+            moves.Procedures[handler.Procedure] = [Use(at, handler.Procedure, handler.Procedure.Name)];
+            return;
+        }
+
+        var edits = new List<FormCodeEdit>();
+        Rename(handler, KeptNameOf(handler), symbol.SemanticId, edits, moves);
+        moves.Procedures[handler.Procedure] = [new(handler.Procedure.SourceLocation.Uri, at, handler.Procedure.Name, edits)];
+    }
+
+    // the name a kept handler takes, which no event of its object reaches.
+    private static string KeptNameOf(Handler handler) => handler.Procedure.Name + KeptSuffix;
+
+    // the handler's new name, and the one of every name bound to it.
+    private static void Rename(Handler handler, string name, SemanticId symbol, List<FormCodeEdit> edits, HandlerMoves moves)
+    {
+        edits.Add(new(handler.Procedure.SourceLocation.Uri, handler.Procedure.NameRange!.Value, "", "", name));
+        moves.Renamed[symbol] = name;
+        moves.OldNames[handler.Procedure.Name] = name;
     }
 
     // the parameters a handler of the RDForms event takes, as the port writes them: the index of a control array's element first.
@@ -230,7 +262,7 @@ internal sealed partial class FormPortCode
         var lines = new List<string> { $"Private Sub {name}({string.Join(", ", parameters)})" };
         for (var at = 0; at < group.Count; at++)
         {
-            var call = arguments.Length > 0 ? $"{group[at].Procedure.Name} {arguments}" : group[at].Procedure.Name;
+            var call = arguments.Length > 0 ? $"{KeptNameOf(group[at])} {arguments}" : KeptNameOf(group[at]);
             string[] tests = [.. new[] { cancels && at > 0 ? $"Not {CancelParameter}" : string.Empty, GuardOf(group[at])! }.Where(test => test.Length > 0)];
             lines.Add(tests.Length > 0 ? $"    If {string.Join(" And ", tests)} Then {call}" : $"    {call}");
         }

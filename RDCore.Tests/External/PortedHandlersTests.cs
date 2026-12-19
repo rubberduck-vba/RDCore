@@ -1,4 +1,5 @@
 using System.IO.Abstractions.TestingHelpers;
+using RDCore.Forms.Porting;
 using RDCore.Forms.Xaml;
 using RDCore.SDK.Client;
 using RDCore.SDK.Workspace;
@@ -13,7 +14,8 @@ namespace RDCore.Tests.External;
 /// <summary>
 /// A VB6 form's Change and Click handlers run where they ran before the form was ported to RDForms: the same program prints the same lines with the
 /// <c>.frm</c>, which hears VB6's events, and with the <c>.rdform</c> and <c>.xaml</c> the port makes, which hear RDForms' Changed and SelectionChanged. Both are
-/// hosted by RDForms, headless. The port reads the form alone: the program's own code is not the subject.
+/// hosted by RDForms, headless. The port reads the form alone: the program's own code is not the subject. A UserForm's ListBox Click handler runs as often
+/// as Excel raises it, after the port.
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
@@ -146,5 +148,69 @@ public sealed class PortedHandlersTests
 
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), before, "the .frm: " + string.Join(" | ", before));
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), after, "the port: " + string.Join(" | ", after));
+    }
+
+    // UserForm1: a ListBox, with a Click handler that prints what it is. Its designer is the one its .frx gives, without the .frx.
+    private static readonly string UserForm1 = Lines(
+        "VERSION 5.00",
+        "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} UserForm1 ",
+        "   Caption         =   \"UserForm1\"",
+        "End",
+        "Attribute VB_Name = \"UserForm1\"",
+        "Attribute VB_GlobalNameSpace = False",
+        "Attribute VB_Creatable = False",
+        "Attribute VB_PredeclaredId = True",
+        "Attribute VB_Exposed = False",
+        "Option Explicit",
+        "Private Sub List1_Click()",
+        "    Debug.Print \"L1 Click \"; List1.ListIndex",
+        "End Sub");
+
+    // the port of UserForm1's code, whose List1 selects one item or more than one, as an .rdform: the code the port writes, from the module's first line.
+    private static string PortedUserForm(bool multiSelect)
+    {
+        var designer = new FormDescriptor("UserForm1", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
+            [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
+        var (composition, modules) = FormPortCodeTests.Compose([("UserForm1.frm", UserForm1, ReadOnlyMemory<byte>.Empty)], _ => designer);
+        var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, UserForm1, true, modules, composition,
+            multiSelect ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "List1" } : null);
+        Assert.IsTrue(uses.All(use => use.Edits is not null), "the port refuses the form");
+
+        var lines = UserForm1.Split("\r\n").ToList();
+        var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits!)).Values.SelectMany(each => each)
+            .OrderByDescending(edit => edit.Range.Start.Line).ThenByDescending(edit => edit.Range.Start.Character);
+        foreach (var edit in edits)
+        {
+            var text = string.Join("\r\n", lines);
+            var start = Offset(lines, edit.Range.Start.Line, edit.Range.Start.Character);
+            var end = Offset(lines, edit.Range.End.Line, edit.Range.End.Character);
+            lines = (text[..start] + edit.NewText + text[end..]).Split("\r\n").ToList();
+        }
+
+        return string.Join("\r\n", lines.SkipWhile(line => !line.StartsWith("Attribute VB_Name", StringComparison.Ordinal)));
+    }
+
+    private static int Offset(List<string> lines, int line, int character) => lines.Take(line).Sum(each => each.Length + 2) + character;
+
+    private static FormDescriptor RDFormsUserForm1(bool multiSelect) => FormXamlDocumentReader.DescriptorOf(
+        "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"UserForm1\" Caption=\"UserForm1\">\n" +
+        $"  <ListBox Name=\"List1\" Left=\"8\" Top=\"8\" Width=\"81\" Height=\"60\" TabIndex=\"0\"{(multiSelect ? " MultiSelect=\"Simple\"" : "")} />\n" +
+        "</Form>\n");
+
+    // Excel raises a ListBox's Click once for each item selected, from code too, and never where MultiSelect is not 0; RDForms' ListBox raises Click as well
+    // as SelectionChanged, which the port's handler hears.
+    [TestMethod]
+    [DataRow(false, "UserForm1.List1.ListIndex = 1", new[] { "L1 Click  1" }, DisplayName = "an item selected")]
+    [DataRow(false, "UserForm1.List1.ListIndex = 0: UserForm1.List1.ListIndex = 1", new[] { "L1 Click  0", "L1 Click  1" }, DisplayName = "an item, then another")]
+    [DataRow(true, "UserForm1.List1.ListIndex = 1", new string[0], DisplayName = "a multi-select list's current item set")]
+    [DataRow(true, "UserForm1.List1.Selected(1) = True", new string[0], DisplayName = "a multi-select list's item selected")]
+    public async Task AUserFormsListBoxClick_RunsAsOftenAsExcelRaisesIt_AfterThePort(bool multiSelect, string main, string[] expected)
+    {
+        var program = Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Load UserForm1",
+            "    UserForm1.List1.AddItem \"a\"", "    UserForm1.List1.AddItem \"b\"", $"    {main}", "    Unload UserForm1", "End Sub");
+
+        var after = await ModuleWorkspace.RunAsync([], program, Libraries, [("UserForm1", PortedUserForm(multiSelect), RDFormsUserForm1(multiSelect))], SupportedLanguages.VB6);
+
+        CollectionAssert.AreEqual(expected, after, "the port: " + string.Join(" | ", after));
     }
 }

@@ -443,8 +443,9 @@ public sealed class FormPortCodeTests
         return string.Join(", ", Regex.Matches(port.Refusal!.Message, @"\d+ \(([^)]*)\)").Select(match => match.Groups[1].Value));
     }
 
-    // a VB6 handler whose event RDForms raises under another name: one that every raise stands for is renamed; one that a condition tells apart is kept, and a
-    // handler of the RDForms event calls it where the condition holds, on the control the handler is of, or the element of the array that raised it.
+    // a VB6 handler whose event RDForms raises under another name: one that every raise stands for is renamed; one that a condition tells apart is kept,
+    // under a name no RDForms event reaches, and a handler of the RDForms event calls it where the condition holds, on the control the handler is of, or the
+    // element of the array that raised it.
     [TestMethod]
     [DataRow("Private Sub Text1_Change() | Debug.Print 1 | End Sub", "Private Sub Text1_Changed() | Debug.Print 1 | End Sub", DisplayName = "a TextBox's Change")]
     [DataRow("Private Sub Check1_Click() | Debug.Print 1 | End Sub", "Private Sub Check1_Changed() | Debug.Print 1 | End Sub", DisplayName = "a CheckBox's Click")]
@@ -452,15 +453,19 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub Many_Click(Index As Integer) | Debug.Print Index | End Sub", "Private Sub Many_Changed(Index As Integer) | Debug.Print Index | End Sub",
         DisplayName = "a CheckBox array's Click, with its index")]
     [DataRow("Private Sub Option1_Click() | Debug.Print 1 | End Sub",
-        "Private Sub Option1_Click() | Debug.Print 1 | End Sub | Private Sub Option1_Changed() |     If Option1.Value Then Option1_Click | End Sub",
+        "Private Sub Option1_Click_Legacy() | Debug.Print 1 | End Sub | Private Sub Option1_Changed() |     If Option1.Value Then Option1_Click_Legacy | End Sub",
         DisplayName = "an OptionButton's Click, where its Value is True")]
     [DataRow("Private Sub Opt_Click(Index As Integer) | Debug.Print Index | End Sub",
-        "Private Sub Opt_Click(Index As Integer) | Debug.Print Index | End Sub | Private Sub Opt_Changed(Index As Integer) |     If Opt(Index).Value Then Opt_Click Index | End Sub",
+        "Private Sub Opt_Click_Legacy(Index As Integer) | Debug.Print Index | End Sub | Private Sub Opt_Changed(Index As Integer) |     If Opt(Index).Value Then Opt_Click_Legacy Index | End Sub",
         DisplayName = "an OptionButton array's Click: the element that raised it, and its index passed on")]
     [DataRow("Private Sub Combo1_Click() | Debug.Print 2 | End Sub | Private Sub Combo1_Change() | Debug.Print 1 | End Sub",
-        "Private Sub Combo1_Click() | Debug.Print 2 | End Sub | Private Sub Combo1_SelectionChanged() |     If Combo1.ListIndex <> -1 Then Combo1_Click | End Sub"
-        + " | Private Sub Combo1_Change() | Debug.Print 1 | End Sub | Private Sub Combo1_Changed() |     If Combo1.ListIndex = -1 Then Combo1_Change | End Sub",
+        "Private Sub Combo1_Click_Legacy() | Debug.Print 2 | End Sub | Private Sub Combo1_SelectionChanged() |     If Combo1.ListIndex <> -1 Then Combo1_Click_Legacy | End Sub"
+        + " | Private Sub Combo1_Change_Legacy() | Debug.Print 1 | End Sub | Private Sub Combo1_Changed() |     If Combo1.ListIndex = -1 Then Combo1_Change_Legacy | End Sub",
         DisplayName = "a ComboBox's Click and Change: a pick, and typed text")]
+    [DataRow("Private Sub Option1_Click() | Debug.Print 1 | End Sub | Public Sub Poke() | Option1_Click | Call Me.Option1_Click | End Sub",
+        "Private Sub Option1_Click_Legacy() | Debug.Print 1 | End Sub | Private Sub Option1_Changed() |     If Option1.Value Then Option1_Click_Legacy | End Sub"
+        + " | Public Sub Poke() | Option1_Click_Legacy | Call Me.Option1_Click_Legacy | End Sub",
+        DisplayName = "a kept handler called by name in its module")]
     [DataRow("Private Sub Check1_Click() | Debug.Print 1 | End Sub | Public Sub Poke() | Check1_Click | Me.Check1_Click | Call Check1_Click | End Sub",
         "Private Sub Check1_Changed() | Debug.Print 1 | End Sub | Public Sub Poke() | Check1_Changed | Me.Check1_Changed | Call Check1_Changed | End Sub",
         DisplayName = "a renamed handler called by name in its module")]
@@ -489,6 +494,9 @@ public sealed class FormPortCodeTests
         DisplayName = "the new name is written for something else")]
     [DataRow("Private Sub Check1_Click() | End Sub | Public Sub Run() | CallByName Me, \"Check1_Click\", VbMethod | End Sub", "\"Check1_Click\"",
         DisplayName = "a renamed handler named by a string")]
+    [DataRow("Private Sub Option1_Click() | End Sub | Private Sub Option1_Click_Legacy() | End Sub", "Option1_Click", DisplayName = "a procedure has the kept name")]
+    [DataRow("Private Sub Option1_Click() | End Sub | Public Sub Run() | CallByName Me, \"Option1_Click\", VbMethod | End Sub", "\"Option1_Click\"",
+        DisplayName = "a kept handler named by a string")]
     public void AHandlerThePortCannotMove_RefusesTheForm(string code, string written)
         => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(code.Split(" | ")))));
 
@@ -517,15 +525,15 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Cancel = True | End Sub",
         "Private Sub TextBox1_Validate(Cancel As Boolean) | Cancel = True | End Sub", DisplayName = "Exit")]
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | End Sub | Private Sub TextBox1_BeforeUpdate(ByVal Cancel As MSForms.ReturnBoolean) | Cancel = True | End Sub",
-        "Private Sub TextBox1_Exit(Cancel As Boolean) | End Sub | Private Sub TextBox1_BeforeUpdate(Cancel As Boolean) | Cancel = True | End Sub"
-        + " | Private Sub TextBox1_Validate(Cancel As Boolean) |     If TextBox1.Modified Then TextBox1_BeforeUpdate Cancel |     If Not Cancel Then TextBox1_Exit Cancel | End Sub",
+        "Private Sub TextBox1_Exit_Legacy(Cancel As Boolean) | End Sub | Private Sub TextBox1_BeforeUpdate_Legacy(Cancel As Boolean) | Cancel = True | End Sub"
+        + " | Private Sub TextBox1_Validate(Cancel As Boolean) |     If TextBox1.Modified Then TextBox1_BeforeUpdate_Legacy Cancel |     If Not Cancel Then TextBox1_Exit_Legacy Cancel | End Sub",
         DisplayName = "BeforeUpdate with Exit")]
     [DataRow("Private Sub OptionButton1_Click() | End Sub | Private Sub OptionButton1_Change() | End Sub",
-        "Private Sub OptionButton1_Click() | End Sub | Private Sub OptionButton1_Change() | End Sub"
-        + " | Private Sub OptionButton1_Changed() |     OptionButton1_Change |     If OptionButton1.Value Then OptionButton1_Click | End Sub",
+        "Private Sub OptionButton1_Click_Legacy() | End Sub | Private Sub OptionButton1_Change_Legacy() | End Sub"
+        + " | Private Sub OptionButton1_Changed() |     OptionButton1_Change_Legacy |     If OptionButton1.Value Then OptionButton1_Click_Legacy | End Sub",
         DisplayName = "two handlers on one event")]
-    [DataRow("Private Sub ComboBox1_Click() | End Sub", "Private Sub ComboBox1_Click() | End Sub"
-        + " | Private Sub ComboBox1_SelectionChanged() |     If ComboBox1.ListIndex <> -1 Then ComboBox1_Click | End Sub", DisplayName = "a ComboBox's Click")]
+    [DataRow("Private Sub ComboBox1_Click() | End Sub", "Private Sub ComboBox1_Click_Legacy() | End Sub"
+        + " | Private Sub ComboBox1_SelectionChanged() |     If ComboBox1.ListIndex <> -1 Then ComboBox1_Click_Legacy | End Sub", DisplayName = "a ComboBox's Click")]
     public async Task AUserFormsHandler_IsRenamed_OrCalledFromTheRDFormsEventsHandler(string code, string ported)
         => Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
 
@@ -536,11 +544,12 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub TextBox1_Change() | End Sub | Private Sub TextBox1_Changed() | End Sub", "TextBox1_Change", DisplayName = "the new name is taken")]
     public void AUserFormsHandlerThePortCannotMove_RefusesTheForm(string code, string written) => Assert.AreEqual(written, ExampleViewRefusedFor(code));
 
-    // Excel raises no Click for a ListBox whose MultiSelect is not 0: its handler never ran, and the port leaves it as it is.
+    // Excel raises no Click for a ListBox whose MultiSelect is not 0: its handler never ran, and the port keeps it under a name RDForms' Click does not reach,
+    // called by nothing.
     [TestMethod]
-    [DataRow(true, "", DisplayName = "multi-select: left as is")]
-    [DataRow(false, "List1_Click", DisplayName = "single-select: moved")]
-    public void AUserFormListBoxsClick_IsLeftAsItIs_WhereItsListBoxNeverRaisesIt(bool multiSelect, string moved)
+    [DataRow(true, "List1_Click_Legacy", DisplayName = "multi-select: kept, called by nothing")]
+    [DataRow(false, "List1_Click_Legacy, Private Sub List1_SelectionChanged()", DisplayName = "single-select: kept, called on SelectionChanged")]
+    public void AUserFormListBoxsClick_IsKeptUnderANameRDFormsClickDoesNotReach(bool multiSelect, string moved)
     {
         var designer = new FormDescriptor("Dialog", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
             [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
@@ -550,8 +559,8 @@ public sealed class FormPortCodeTests
         var uses = FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, true, modules, composition,
             multiSelect ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list1" } : null);
 
-        Assert.AreEqual(moved, string.Join(", ", uses.Select(use => use.Written)));
         Assert.IsTrue(uses.All(use => use.Edits is not null), "a moved handler is ported, not refused");
+        Assert.AreEqual(moved, string.Join(", ", uses.SelectMany(use => use.Edits!).Select(edit => edit.Instead ?? edit.After.Trim().Split('\n')[0].Trim())));
     }
 
     [TestMethod]
