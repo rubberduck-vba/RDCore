@@ -496,6 +496,7 @@ internal class RDCoreConsoleCommandHost : AppHost<RDCoreConsoleCommandApp>
             .AddSingleton<ICliCommand, DescribeExtensionCommand>()
             .AddSingleton<ICliCommand, NewWorkspaceCommand>()
             .AddSingleton<ICliCommand, ImportProjectCommand>()
+            .AddSingleton<ICliCommand, PortCommand>()
             .AddSingleton<ICliCommand, ExportLibraryCommand>()
             .AddSingleton<ICliCommand, BenchCommand>()
             .AddSingleton<ICliCommand, BenchMsVbaCommand>()

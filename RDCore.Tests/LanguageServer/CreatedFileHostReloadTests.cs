@@ -90,7 +90,7 @@ public sealed class CreatedFileHostReloadTests
         var reload = new WorkspaceReloadService(_state, _projectFiles, _documents, workspace, _documentStates, _parsing, _symbols, orchestration, _files.Path,
             Substitute.For<IWorkspaceRefresh>(), NullLogger<WorkspaceReloadService>.Instance,
             Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
-        _operations = new WorkspaceFileOperationService(reload, _files.Path, _files.File, _files.Directory, () => SupportedLanguages.RDVBA, projects,
+        _operations = new WorkspaceFileOperationService(reload, _projectFiles, _files.Path, _files.File, _files.Directory, () => SupportedLanguages.RDVBA, projects,
             Substitute.For<IProjectFileWriter>(), _documents, _documentStates, NullLogger<WorkspaceFileOperationService>.Instance);
     }
 

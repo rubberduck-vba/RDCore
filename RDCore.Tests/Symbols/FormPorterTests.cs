@@ -21,16 +21,13 @@ namespace RDCore.Tests.Symbols;
 public sealed class FormPorterTests
 {
     private static readonly string Folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
-    private static readonly Uri Root = new("file://rdcore-test");
     private static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252)!;
 
     private static string PathOf(string file) => Path.Combine(Folder, file);
 
-    private static Uri ModuleOf(string name) => new UriBuilder(Root) { Fragment = name }.Uri;
-
-    // the designer half reads the .frm itself, so the workspace needs no designer.
-    private static WorkspaceComposition Composition()
-        => WorkspaceSymbolResolver.ComposeWithScopes(Root, [], new IntrinsicSymbolResolver(), true);
+    // MVVM's ExampleView with code a port keeps as it is written: the fixture's own names a handler UserForm_QueryClose, and is in a project of its own.
+    private static readonly byte[] UserForm = Windows1252.GetBytes(UnattendedRunTests.ExampleView(
+        string.Concat(Enumerable.Range(1, 20).Select(index => $"Public Function Answer{index}() As Long\r\n    Answer{index} = {index}\r\nEnd Function\r\n"))).Source);
 
     private static MockFileSystem Files(params (string Name, byte[] Bytes)[] files)
         => new(files.ToDictionary(file => PathOf(file.Name), file => new MockFileData(file.Bytes)));
@@ -39,13 +36,18 @@ public sealed class FormPorterTests
     {
         var text = Windows1252.GetString(files.File.ReadAllBytes(PathOf(name + ".frm")));
         var frx = PathOf(name + ".frx");
-        return new FormPortRequest(ModuleOf(name), new Uri(PathOf(name + ".frm")), text, unsaved,
+        return new FormPortRequest(FormPortCodeTests.ModuleOf(name), new Uri(PathOf(name + ".frm")), text, unsaved,
             uri => files.File.Exists(uri.LocalPath), files.File.Exists(frx) ? files.File.ReadAllBytes(frx) : null);
     }
 
     // the port of the form on the files, as they are.
     private static FormPort Port(MockFileSystem files, string name, bool unsaved = false)
-        => FormPorter.Port(Request(files, name, unsaved), Composition());
+    {
+        var (composition, modules) = FormPortCodeTests.Compose([.. files.AllFiles.Where(path => Path.GetExtension(path) == ".frm").Select(path =>
+            (Path.GetFileName(path), Windows1252.GetString(files.File.ReadAllBytes(path)),
+                (ReadOnlyMemory<byte>)(files.File.Exists(Path.ChangeExtension(path, ".frx")) ? files.File.ReadAllBytes(Path.ChangeExtension(path, ".frx")) : [])))]);
+        return FormPorter.Port(Request(files, name, unsaved), composition, modules);
+    }
 
     private static async Task ApplyAsync(MockFileSystem files, FormPort port)
     {
@@ -86,7 +88,7 @@ public sealed class FormPorterTests
     [TestMethod]
     public async Task AUserForm_BecomesARdformAndAXaml_AndItsFrxIsDeleted()
     {
-        var frm = UnattendedRunTests.Fixture("ExampleView.frm");
+        var frm = UserForm;
         var frx = UnattendedRunTests.Fixture("ExampleView.frx");
         var files = Files(("ExampleView.frm", frm), ("ExampleView.frx", frx));
 
@@ -122,7 +124,7 @@ public sealed class FormPorterTests
     public void TheEdit_RenamesFirst_ThenDeletesTheDesigner_ThenCreatesTheXamlAndWritesIt_ThenDeletesTheFrx()
     {
         var files = Files(
-            ("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")));
+            ("ExampleView.frm", UserForm), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")));
 
         var changes = Port(files, "ExampleView").Edit.DocumentChanges!.ToArray();
 
@@ -146,7 +148,7 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFormWithUnsavedChanges_IsRefused()
     {
-        var files = Files(("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")));
+        var files = Files(("ExampleView.frm", UserForm));
 
         AssertRefused(Port(files, "ExampleView", unsaved: true), "portForm.unsaved");
     }
@@ -156,7 +158,7 @@ public sealed class FormPorterTests
     [DataRow("ExampleView.xaml")]
     public void AFormWhoseTargetExists_IsRefused(string existing)
     {
-        var files = Files(("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")), (existing, []));
+        var files = Files(("ExampleView.frm", UserForm), (existing, []));
 
         AssertRefused(Port(files, "ExampleView"), "portForm.targetExists");
     }
@@ -197,7 +199,7 @@ public sealed class FormPorterTests
     public async Task AUserFormWhoseFrxIsTruncated_IsPorted_AndItsFrxIsKept_WithANotice()
     {
         var files = Files(
-            ("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")[..30]));
+            ("ExampleView.frm", UserForm), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")[..30]));
 
         var port = Port(files, "ExampleView");
         await ApplyAsync(files, port);
@@ -211,7 +213,7 @@ public sealed class FormPorterTests
     [TestMethod]
     public async Task AUserFormWhoseFrxIsMissing_IsPorted_WithAFindingAndNothingToDelete()
     {
-        var files = Files(("ExampleView.frm", UnattendedRunTests.Fixture("ExampleView.frm")));
+        var files = Files(("ExampleView.frm", UserForm));
 
         var port = Port(files, "ExampleView");
         await ApplyAsync(files, port);
@@ -220,6 +222,18 @@ public sealed class FormPorterTests
         Assert.IsTrue(files.File.Exists(PathOf("ExampleView.xaml")));
         Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.missingCompanion"));
         Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
+    }
+
+    // without the .frx the names of the controls are not known, and neither is whose event a procedure handles.
+    [TestMethod]
+    public void AUserFormWhoseFrxIsMissing_IsRefused_WhenAProcedureMayHandleAnEventThatPorts()
+    {
+        var files = Files(("ExampleView.frm", Windows1252.GetBytes(UnattendedRunTests.ExampleView("Private Sub AmountBox_Exit()\r\nEnd Sub\r\n").Source)));
+
+        var port = Port(files, "ExampleView");
+
+        Assert.AreEqual("portForm.codeNotPorted", port.Refusal?.Code);
+        StringAssert.Contains(port.Refusal!.Message, "AmountBox_Exit");
     }
 
     [TestMethod]
@@ -265,7 +279,7 @@ public sealed class FormPorterTests
     [TestMethod]
     public void AFileThatKeepsMostOfItsText_HasNoHistoryNotice()
     {
-        var frm = UnattendedRunTests.Fixture("ExampleView.frm");
+        var frm = UserForm;
         var files = Files(("ExampleView.frm", frm), ("ExampleView.frx", UnattendedRunTests.Fixture("ExampleView.frx")));
 
         var port = Port(files, "ExampleView");
@@ -288,5 +302,31 @@ public sealed class FormPorterTests
         Assert.AreEqual(RefactorNoticeKind.Note, weak.Kind);
         StringAssert.Contains(weak.Message, "git add -A");
         StringAssert.Contains(weak.Message, "git follows a rename");
+    }
+
+    // a map row's NeverRaisedWhen holds for the form's control the handler's name gives, whatever its case; for no control the form does not have, for no
+    // ListView, whose MultiSelect is not a ListBox's, and for no row whose event every control raises. Which controls it holds for is the Forms map's (EventSuppression.Holds).
+    [TestMethod]
+    public void ARowsSuppression_HoldsForTheFormsControlOfTheHandlersName()
+    {
+        var root = new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.Form, "Dialog");
+        foreach (var (name, multiSelect) in new[] { ("Simple", RDCore.Forms.Model.ListBoxMultiSelect.Simple), ("Extended", RDCore.Forms.Model.ListBoxMultiSelect.Extended),
+            ("Single", RDCore.Forms.Model.ListBoxMultiSelect.None) })
+        {
+            new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ListBox, name)
+                .Set(RDCore.Forms.Model.Properties.MultiSelect, multiSelect).SetContainer(root);
+        }
+
+        new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ComboBox, "Combo").SetContainer(root);
+
+        // a ListView's MultiSelect is another property of the same name: it is not the ListBox's.
+        new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ListView, "View")
+            .Set(RDCore.Forms.Model.Properties.ListViewMultiSelect, true).SetContainer(root);
+
+        var suppresses = FormPorter.SuppressionsOf(new RDCore.Forms.Model.FormDefinition(root));
+        string[] names = ["simple", "EXTENDED", "Single", "Combo", "View", "Missing"];
+
+        CollectionAssert.AreEqual(new[] { "simple", "EXTENDED" }, names.Where(name => suppresses(name, RDCore.Forms.Porting.EventSuppression.MultiSelect)).ToArray());
+        Assert.IsFalse(names.Any(name => suppresses(name, RDCore.Forms.Porting.EventSuppression.None)));
     }
 }

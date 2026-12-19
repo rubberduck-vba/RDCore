@@ -87,6 +87,43 @@ Public Sub BenchRecordArray()
 End Sub
 ' </BenchRecordArray>
 
+' <BenchRecordCopy>
+' the lines of an order copied whole: from one array to another, out to a record, and back into the first array.
+Public Sub BenchRecordCopy()
+    Dim Lines() As OrderLine
+    Dim Copies() As OrderLine
+    ReDim Lines(1 To Size)
+    ReDim Copies(1 To Size)
+    Dim Line As OrderLine
+    Dim I As Long
+    For I = 1 To Size
+        Lines(I).Quantity = I Mod 10 + 1
+        Copies(I) = Lines(I)
+        Line = Copies(I)
+        Line.Total = Line.Quantity * 2
+        Lines(I) = Line
+    Next
+End Sub
+' </BenchRecordCopy>
+
+' <BenchRecordElementArgument>
+Private Sub Price(ByRef Line As OrderLine)
+    Line.Total = Line.Quantity * Line.Price
+End Sub
+
+' each line of an order passed by reference to a procedure that writes one of its fields.
+Public Sub BenchRecordElementArgument()
+    Dim Lines() As OrderLine
+    ReDim Lines(1 To Size)
+    Dim I As Long
+    For I = 1 To Size
+        Lines(I).Quantity = I Mod 10 + 1
+        Lines(I).Price = 0.25
+        Price Lines(I)
+    Next
+End Sub
+' </BenchRecordElementArgument>
+
 ' <BenchObjectArray>
 ' 1000 objects in an array of their class, and 100 passes that read two fields of each.
 Public Sub BenchObjectArray()
@@ -108,3 +145,25 @@ Public Sub BenchObjectArray()
     Next
 End Sub
 ' </BenchObjectArray>
+
+' <BenchArrayElementByRef>
+Private Sub Bump(ByRef X As Long)
+    X = X + 1
+End Sub
+
+' each element of an array passed by reference to a procedure that adds one to its parameter, in 10 passes, and the elements summed.
+Public Sub BenchArrayElementByRef()
+    Dim Values(1 To Size) As Long
+    Dim Pass As Long
+    Dim I As Long
+    For Pass = 1 To 10
+        For I = 1 To Size
+            Bump Values(I)
+        Next
+    Next
+    Dim S As Long
+    For I = 1 To Size
+        S = S + Values(I)
+    Next
+End Sub
+' </BenchArrayElementByRef>

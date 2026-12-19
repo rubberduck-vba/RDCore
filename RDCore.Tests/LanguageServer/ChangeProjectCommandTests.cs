@@ -46,7 +46,7 @@ public sealed class ChangeProjectCommandTests
     {
         Name = "Excel",
         Origin = new LibraryOrigin { Guid = "{00020813-0000-0000-C000-000000000046}", Version = "1.9" },
-    }), Substitute.For<ILanguageServerFacade>(), NullLogger<ChangeProjectCommand>.Instance);
+    }), Substitute.For<IProjectFileService>(), Substitute.For<ILanguageServerFacade>(), NullLogger<ChangeProjectCommand>.Instance);
 
     private static JArray Arguments(params ProjectChange[] changes)
         => new(Sheet1, JObject.FromObject(new ProjectFix { Title = "Fix it", Changes = changes }));

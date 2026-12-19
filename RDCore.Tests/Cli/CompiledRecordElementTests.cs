@@ -220,13 +220,14 @@ public sealed class CompiledRecordElementTests
             "    Drawn = I",
             "End Function"), Classes, expected: expected);
 
-    // a subscript that redimensions the array, in a call or in a default member a function runs: the element is that of the array there was before it.
+    // a subscript that redimensions the array, in a call or in a default member a function runs: the subscripts are evaluated before the array is read, and
+    // the element is that of the array after the call (observed in Excel, oracle with-subscript-resizes).
     [TestMethod]
-    [DataRow("A(Renewed()).N = 1 + Two()", " 5  40 ", DisplayName = "written, a call")]
-    [DataRow("A(Len(CStr(V))).N = 5", " 5  40 ", DisplayName = "written, a default member")]
-    [DataRow("A(2).N = A(Renewed()).N + Two()", " 5  9 ", DisplayName = "read, a call")]
-    [DataRow("A(2).N = A(Len(CStr(V))).N", " 5  7 ", DisplayName = "read, a default member")]
-    public async Task ASubscriptThatRedimensionsTheArray_IsOfTheArrayThereWas(string let, string expected)
+    [DataRow("A(Renewed()).N = 1 + Two()", " 5  3 ", DisplayName = "written, a call")]
+    [DataRow("A(Len(CStr(V))).N = 5", " 5  5 ", DisplayName = "written, a default member")]
+    [DataRow("A(2).N = A(Renewed()).N + Two()", " 5  42 ", DisplayName = "read, a call")]
+    [DataRow("A(2).N = A(Len(CStr(V))).N", " 5  40 ", DisplayName = "read, a default member")]
+    public async Task ASubscriptThatRedimensionsTheArray_IsOfTheArrayAfterTheCall(string let, string expected)
         => await AssertAlikeAsync(Module(
             "Public Sub Main()",
             "    Dim V As Variant",

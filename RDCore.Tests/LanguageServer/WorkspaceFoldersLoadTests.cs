@@ -100,7 +100,7 @@ public sealed class WorkspaceFoldersLoadTests
                 Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()));
             Reload = reload;
             return new WorkspaceFileOperationService(
-                reload, fileSystem.Path, fileSystem.File, fileSystem.Directory, () => SupportedLanguages.RDVBA, Projects, writer, Documents, States,
+                reload, ProjectFiles, fileSystem.Path, fileSystem.File, fileSystem.Directory, () => SupportedLanguages.RDVBA, Projects, writer, Documents, States,
                 NullLogger<WorkspaceFileOperationService>.Instance);
         }
 

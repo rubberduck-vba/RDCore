@@ -270,9 +270,12 @@ internal sealed partial class ProcedureAnalysis
     /// <summary>
     /// Analyzes <paramref name="procedure"/>, whose body is <paramref name="list"/>, as the session binds it now.
     /// </summary>
-    public static ProcedureAnalysis Of(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list)
+    /// <param name="calleeCopyIsEnough">Whether a procedure it calls is compiled and cannot tell a copy of an element given to it from the element
+    /// (<see cref="CopyIsEnough"/>); when it is <see langword="null"/>, no callee is.</param>
+    public static ProcedureAnalysis Of(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list,
+        Func<VBTypeMemberSymbol, bool>? calleeCopyIsEnough = null)
     {
-        var analysis = new ProcedureAnalysis(session, evaluator, procedure);
+        var analysis = new ProcedureAnalysis(session, evaluator, procedure) { _calleeCopyIsEnough = calleeCopyIsEnough };
         analysis.Analyze(list);
 
         // Me, and the fields found through it, are what a frame holds of a member of a class that nothing else makes it hold: such a member is entered
@@ -365,7 +368,7 @@ internal sealed partial class ProcedureAnalysis
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep or NativeCallStep
+            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
         foreach (var stepped in Steps)
@@ -628,9 +631,10 @@ internal sealed partial class ProcedureAnalysis
                 };
 
             // MS-VBAL §5.4.2.20: a RaiseEvent calls each handler of the event, which may write an argument passed to it by reference back into a variable of
-            // the activation. It is the interpreter's statement, run as a support call, as a call statement compiled code does not make is.
-            case InstructionKind.Simple when instruction.Node is KeywordStatementNode { Token: Tokens.RaiseEvent } && SupportCallOf(instruction, _reasons.Count) is { } raise:
-                return raise;
+            // the activation. One compiled code raises is raised by it (ProcedureAnalysis.Events.cs); any other is the interpreter's statement, run as a
+            // support call, as a call statement compiled code does not make is.
+            case InstructionKind.Simple when instruction.Node is KeywordStatementNode { Token: Tokens.RaiseEvent } raise:
+                return RaiseOf(instruction.Offset, raise) ?? (CompiledStep)SupportCallOf(instruction, _reasons.Count);
 
             case InstructionKind.Simple when ArrayStatementOf(instruction) is { } arrayStatement:
                 return arrayStatement;
@@ -751,6 +755,11 @@ internal sealed partial class ProcedureAnalysis
     // its type.
     private CompiledStep? AnalyzeLet(int offset, AssignmentStatementNode assignment)
     {
+        if (assignment.Target is SimpleNameExpressionNode or IndexExpressionNode && PlaceTypeOf(Bind(assignment.Target)) is (VBUserDefinedType, _))
+        {
+            return AnalyzeRecordLet(offset, assignment);
+        }
+
         if (assignment.Target is MemberAccessExpressionNode)
         {
             return IsMemberOfAnObject(Bind(assignment.Target)) ? MemberLetOf(offset, assignment) : AnalyzeFieldLet(offset, assignment);
@@ -1249,6 +1258,16 @@ internal sealed partial class ProcedureAnalysis
                 kinds.Add(null);
                 byReference.Add(true);
                 values.Add(alias);
+                continue;
+            }
+
+            // an element of an array given to a parameter passed by reference, of a procedure that cannot tell it from a cell holding a copy of it.
+            if (ofAModule && ScalarKinds.Of(parameters[i].ResolvedType) is { } elementKind && RuntimeProcedureInvoker.IsByRef(parameters[i].ParameterKind)
+                && ElementArgumentOf(arguments[i], elementKind, procedure) is { } element)
+            {
+                kinds.Add(elementKind);
+                byReference.Add(true);
+                values.Add(element);
                 continue;
             }
 

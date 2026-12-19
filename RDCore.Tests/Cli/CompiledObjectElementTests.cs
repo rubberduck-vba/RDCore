@@ -310,15 +310,15 @@ public sealed class CompiledObjectElementTests
             "    Debug.Print Items(1).Size; P Is Nothing; Items(3) Is Nothing; SizeOf(Items(4))",
             "End Sub"), Classes, expected: " 3 FalseFalse 0 ");
 
-    // a subscript that calls: the statement is the interpreter's, which makes the call once and finds the element in the array there was before it (the
-    // array it redimensions is a new one: card object-array-subscript-redims-array).
+    // a subscript that calls: the statement is the interpreter's, which makes the call once, before it reads the array, and finds the element in the array
+    // after the call: one the call redimensions is a new one (observed in Excel, oracle with-subscript-resizes).
     [TestMethod]
     [DataRow("A(Drawn()).Size = Drawn()", " 2  4  1  1 ", DisplayName = "a variable written")]
     [DataRow("A(2).Size = A(Drawn()).Size + A(Drawn()).Size + 5", " 2  4  1  8 ", DisplayName = "a variable read twice")]
     [DataRow("A(Drawn()).Grow Drawn()", " 2  4  1  3 ", DisplayName = "a Sub called")]
     [DataRow("Set A(Drawn()) = Made(Drawn())", " 2  4  1  1 ", DisplayName = "set")]
-    [DataRow("Set A(Renewed()) = Made(3)", " 0  5 -1  40 ", DisplayName = "set, the array redimensioned")]
-    public async Task ASubscriptThatCalls_IsEvaluatedOnce_InTheArrayThereWas(string statement, string expected)
+    [DataRow("Set A(Renewed()) = Made(3)", " 0  5 -1  3 ", DisplayName = "set, the array redimensioned")]
+    public async Task ASubscriptThatCalls_IsEvaluatedOnce_InTheArrayAfterTheCall(string statement, string expected)
         => await AssertAlikeAsync(Module(
             "Public Sub Main()",
             "    ReDim A(1 To 4)",

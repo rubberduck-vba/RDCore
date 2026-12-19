@@ -79,6 +79,24 @@ namespace RDCore.LanguageServer.Workspace {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a form of {1}, and the project does not reference the {1} library: its controls and the members of its form are not names of its code. Add a reference to {1}..
+        /// </summary>
+        internal static string FormLibraryNotReferenced {
+            get {
+                return ResourceManager.GetString("FormLibraryNotReferenced", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Reference the {0} library.
+        /// </summary>
+        internal static string FormLibraryNotReferenced_Fix {
+            get {
+                return ResourceManager.GetString("FormLibraryNotReferenced_Fix", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The project {0} is on a circular reference of projects: {1}. Remove one of the references on the path..
         /// </summary>
         internal static string CircularProjectReference {
@@ -156,6 +174,33 @@ namespace RDCore.LanguageServer.Workspace {
         internal static string ProjectReloadedProgramRunning {
             get {
                 return ResourceManager.GetString("ProjectReloadedProgramRunning", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The library '{0}' could not be loaded ({1}): its types are unknown to the project's code..
+        /// </summary>
+        internal static string ProjectReferenceNotLoaded {
+            get {
+                return ResourceManager.GetString("ProjectReferenceNotLoaded", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the reference to {0}.
+        /// </summary>
+        internal static string RemoveProjectReference {
+            get {
+                return ResourceManager.GetString("RemoveProjectReference", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Use {0}.
+        /// </summary>
+        internal static string UseLibrary {
+            get {
+                return ResourceManager.GetString("UseLibrary", resourceCulture);
             }
         }
 

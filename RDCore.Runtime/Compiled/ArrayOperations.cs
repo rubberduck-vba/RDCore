@@ -76,6 +76,25 @@ public static class ArrayOperations
     public static bool WriteFloating(object array, int index, ScalarKind kind, double value)
         => Unsafe.As<VBArrayValue>(array).TryWriteElementAt(index, ScalarKinds.EncodingOf(kind), 0, value);
 
+    /// <summary>
+    /// Whether the elements <see cref="ScalarElement"/> found, at <paramref name="firstIndex"/> of <paramref name="first"/> and at
+    /// <paramref name="secondIndex"/> of <paramref name="second"/>, are one: a call given both by reference gives its parameters one place (MS-VBAL §5.3.1.11).
+    /// </summary>
+    public static bool IsTheSameElement(object first, int firstIndex, object second, int secondIndex)
+        => ReferenceEquals(first, second) && firstIndex == secondIndex;
+
+    /// <summary>
+    /// Writes what <paramref name="cell"/>, the cell a callee was given for the element at <paramref name="index"/> of <paramref name="array"/>, holds to that
+    /// element, of the cell's own <paramref name="kind"/>. A cell that holds no payload (the interpreter wrote it another way) leaves the element as it is.
+    /// </summary>
+    public static void WriteBack(object array, int index, ScalarKind kind, object cell)
+    {
+        if (Unsafe.As<ScalarCell>(cell).TryRead(out var payload))
+        {
+            _ = ScalarKinds.IsIntegral(kind) ? WriteIntegral(array, index, kind, payload.Integral) : WriteFloating(array, index, kind, payload.Floating);
+        }
+    }
+
     // whether the elements of an array are of a kind, held as bytes of its encoding: an element of an enumeration is a Long.
     internal static bool HoldsBytesOf(VBArrayValue array, ScalarKind kind)
         => array.ElementEncoding != RecordFieldEncoding.None && array.ElementEncoding == ScalarKinds.EncodingOf(kind)
@@ -87,7 +106,8 @@ public static class ArrayOperations
     /// <summary>
     /// An element read or written as a <c>Variant</c>: of an array of <c>Variant</c>s, or of the array a <c>Variant</c> holds, whose elements are of a type
     /// known only when it is found. It is the array, with the element's flat index in <paramref name="index"/>: what <see cref="ReadHeld"/> reads and
-    /// <see cref="WriteHeld"/> writes.
+    /// <see cref="WriteHeld"/> writes. A field of a scalar type of an element of an array of records is found this way too, and read and written by
+    /// <see cref="RecordOperations.ReadElementIntegral"/> and the others.
     /// </summary>
     /// <inheritdoc cref="KeptScalarElement" path="/param[@name='holder' or @name='rank' or @name='first' or @name='second' or @name='third' or @name='index']"/>
     public static object? HeldElement(object? holder, int rank, long first, long second, long third, out int index)

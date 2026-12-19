@@ -98,6 +98,7 @@ aucun de ses dossiers est refusé, avec la raison pour chacun.
 |---|---|---|
 |`rdc new <chemin>`|`n`|Fait d'un dossier un espace de travail : écrit un `.rdproj` qui nomme chaque fichier de module du dossier, et référence MSForms quand il contient un UserForm. `--name` fixe le nom du projet (celui du dossier par défaut), `--empty` écrit un projet sans fichiers, et `--force` remplace un `.rdproj` existant.|
 |`rdc import <chemin>`|`i`|Crée le `.rdproj` d'un projet VB6, à côté de son `.vbp` (voir [Projets VB6](vb6-projects.fr.md)). `--force` remplace un `.rdproj` existant.|
+|`rdc port <chemin>`|`p`|Porte un formulaire VB6 ou un UserForm vers RDForms : un formulaire, ou chaque formulaire du projet dans un dossier (ci-dessous).|
 |`rdc run [<options>] [<chemin>] [<arguments>]`|`r`|Exécute le programme de l'espace de travail (ci-dessous). Ce qui suit le chemin est la ligne de commande du programme, que retourne `Command$`.|
 |`rdc build [<chemin>]`|`bd`|Construit un programme à partir de l'espace de travail : son exécutable et le _runtime_ sur lequel il s'exécute (ci-dessous).|
 |`rdc compose [<chemin>]`|`co`|Compose l'espace de travail pour un hôte qui l'exécute sans analyseur syntaxique : écrit `bin/<configuration>/<projet>.rdcomposition`, ou le fichier que nomme `--output`, avec les descriptions des bibliothèques que son projet référence dans `Symbols` à côté. La composition nomme les bibliothèques d'extensions que le projet référence, dont l'hôte donne le code (voir [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.fr.md)).|
@@ -219,6 +220,70 @@ Le dossier contient aussi les conditions de licence de ce sur quoi le programme 
 
 Transmettez-les avec le programme. `NOTICE.md` dit ce qu'elles vous demandent, et que votre propre code reste le vôtre. `rdc` les copie depuis la
 plateforme d'où il s'exécute, et avertit quand il n'en a aucune à copier.
+
+### Porter un formulaire vers RDForms
+
+`rdc port Forms/Board.frm` porte un formulaire. Si on lui donne un dossier, `rdc port` porte chaque `.frm` du projet dans ce dossier, à toute profondeur. Le
+projet est celui du dossier le plus proche, en remontant à partir de là, qui a un `.rdproj` ou un `.vbp`.
+
+|Fichier|Après le portage|
+|---|---|
+|`Board.frm`|Renommé `Board.rdform`. Il garde les lignes `Attribute` et le code, réécrit là où RDForms le demande (ci-dessous), mais pas la description du formulaire qui les précède.|
+|`Board.xaml`|Nouveau, à côté : le formulaire et ses contrôles, avec les images que contenait le `.frx`.|
+|`Board.frx`|Supprimé, ou conservé si une partie n'a pas pu être lue.|
+|`.rdproj`|Liste `Board.rdform` là où il listait `Board.frm`, dans chaque projet de l'espace de travail qui liste le formulaire. Un projet sans `.rdproj` en reçoit un.|
+
+Un contrôle ou une propriété que RDForms n'a pas est conservé dans le `.xaml` sous forme de texte. `rdc port` écrit un message pour chacun, avec sa ligne dans un formulaire VB6.
+
+Les classes d'un formulaire RDForms sont celles de RDForms, et son code lit les positions et les tailles en pixels, celui d'un formulaire VB6 en twips. Le portage
+réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées :
+
+|Code|Réécrit|
+|---|---|
+|`cmdOK.Left = 120`|`cmdOK.Left = 8`|
+|`cmdOK.Left = margin`|`cmdOK.Left = margin / 15`|
+|`cmdOK.Width + 60`|`CSng(cmdOK.Width * 15) + 60`|
+|`cmdOK.Move x, y`|`cmdOK.Move x / 15, y / 15`|
+|`Dim box As VB.Label`|`Dim box As RDForms.Label`|
+|`Controls.Add("VB.Label", "box")`|`Controls.Add("RDForms.Label", "box")`|
+
+Un contrôle RDForms déclenche `Changed` quand sa valeur change, `SelectionChanged` quand l'élément choisi d'une liste change, et `Validate` et `Validated`
+quand le focus le quitte. Le portage déplace les gestionnaires de Change et de Click, et ceux de BeforeUpdate, AfterUpdate, Enter et Exit d'un UserForm, vers
+l'événement que RDForms déclenche à leur place. Un gestionnaire que chaque déclenchement de cet événement représente est renommé, avec chacun de ses appels
+dans tous les modules : `Text1_Change` devient `Text1_Changed`. Là où seuls certains déclenchements le représentent, le portage garde le gestionnaire sous
+son nom suivi de `_Legacy`, qu'aucun événement RDForms n'atteint, avec chacun de ses appels, et écrit un gestionnaire de l'événement RDForms qui l'appelle quand
+ils le représentent :
+
+```vb
+Private Sub Combo1_Changed()
+    If Combo1.ListIndex = -1 Then Combo1_Change_Legacy
+End Sub
+```
+
+Deux gestionnaires qui aboutissent au même événement sont gardés tous deux de la même façon, et appelés d'un seul gestionnaire, dans l'ordre où la
+bibliothèque du formulaire les déclenchait : Change avant Click, et BeforeUpdate avant Exit, qui n'est pas appelé une fois `Cancel` à True. Le
+`ByVal Cancel As MSForms.ReturnBoolean` d'un UserForm devient `Cancel As Boolean`. Le gestionnaire Click d'une ListBox d'un UserForm dont le `MultiSelect`
+n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et rien ne l'appelle : Excel ne le déclenche jamais. Le gestionnaire Click d'une ListBox
+de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
+
+Il ne réécrit une longueur que là où l'objet est assurément le formulaire ou l'un de ses contrôles. Il refuse un formulaire, et nomme chaque fichier et chaque
+ligne, quand le code contient un de ces éléments :
+
+- une position ou une taille d'un objet qui peut ne pas être du formulaire, comme un paramètre `Object` d'une procédure publique;
+- la position ou la taille d'un contrôle, quand le formulaire ou le code choisit un `ScaleMode` autre que les twips;
+- `CallByName` avec le nom d'un tel membre, ou avec un nom que le code calcule;
+- la `Value` d'une CheckBox de VB6, une `Appearance` ou le `Stretch` d'une Image;
+- un gestionnaire `DblClick` de VB6;
+- un gestionnaire que le portage renommerait et qu'une chaîne ou un appel à liaison tardive nomme, ou un gestionnaire dont le module a déjà le nouveau nom, ou son nom suivi de `_Legacy`;
+- le `Cancel` d'un gestionnaire d'un UserForm employé autrement que pour sa valeur, comme `Cancel.Value` ou un argument;
+- une classe de la bibliothèque du formulaire dans un autre module.
+
+Un UserForm est refusé quand son code contient un autre membre, une autre classe ou un autre gestionnaire qui est autre dans RDForms, comme `Width` ou `UserForm_Initialize`. Un
+formulaire est aussi refusé quand un module de son projet a une erreur de syntaxe, et quand un `.rdform` ou un `.xaml` de son nom existe. Un `MDIForm`, un
+`UserControl` et une `PropertyPage` ne sont pas portés.
+
+Chaque formulaire est porté en entier ou pas du tout, et un formulaire refusé n'empêche pas de porter les autres. Le code de sortie est 0 quand chaque formulaire a
+été porté, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le projet dans votre gestionnaire de versions.
 
 ### Installer la plateforme
 

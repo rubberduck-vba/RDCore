@@ -27,6 +27,15 @@
   <data name="Unreadable" xml:space="preserve">
     <value>{0} ne contient aucun formulaire lisible : {1}</value>
   </data>
+  <data name="NotChecked" xml:space="preserve">
+    <value>{0} n'est pas porté : le module {1} a une erreur de syntaxe, et le code qui utilise le formulaire ne peut pas être vérifié.</value>
+  </data>
+  <data name="CodeNotPorted" xml:space="preserve">
+    <value>{0} n'est pas porté : le portage ne peut pas réécrire ce code, qui a un autre sens avec RDForms, ou peut en avoir un : {1}</value>
+  </data>
+  <data name="CodePorted" xml:space="preserve">
+    <value>Le portage a réécrit du code pour RDForms, qui a ses propres classes et dont les longueurs sont en pixels : {0}</value>
+  </data>
   <data name="CompanionKept" xml:space="preserve">
     <value>{0} est conservé : une partie n'a pas pu être lue, et le portage ne supprime rien de ce qu'il n'a pas repris.</value>
   </data>

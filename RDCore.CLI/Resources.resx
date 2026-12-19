@@ -259,6 +259,30 @@
   <data name="ImportProject_ForceHelp" xml:space="preserve">
     <value>Overwrite an existing .rdproj.</value>
   </data>
+  <data name="Port_Summary" xml:space="preserve">
+    <value>Ports a VB6 form or a UserForm to RDForms: a .rdform for its code and a .xaml for its controls.</value>
+  </data>
+  <data name="Port_Title" xml:space="preserve">
+    <value>Port to RDForms</value>
+  </data>
+  <data name="Port_PathHelp" xml:space="preserve">
+    <value>The form (.frm) to port, or a folder: each form of the project in the folder is ported.</value>
+  </data>
+  <data name="Port_NotFound" xml:space="preserve">
+    <value>'{0}' was not found.</value>
+  </data>
+  <data name="Port_NoForm" xml:space="preserve">
+    <value>'{0}' has no form (.frm) of the project in '{1}' to port.</value>
+  </data>
+  <data name="Port_NotAModule" xml:space="preserve">
+    <value>'{0}' is not a module of the project in '{1}'.</value>
+  </data>
+  <data name="Port_Ported" xml:space="preserve">
+    <value>{0} is ported to RDForms.</value>
+  </data>
+  <data name="Port_AtLine" xml:space="preserve">
+    <value>{0}, line {1}: {2}</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>READY.</value>
   </data>

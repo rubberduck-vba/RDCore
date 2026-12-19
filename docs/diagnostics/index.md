@@ -340,7 +340,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC01004](rdc01004.md)|Empty code block|An `Else`, `Case`, `Do`, `For`, `For Each` or `While` block with no statement|
 |[RDC01005](rdc01005.md)|Hosted document code|The code of an Excel, Word or Access document, which RD-VBA does not host: move it into a class that automates the application|
 |[RDC01006](rdc01006.md)|Unsupported document module|A document of a host RD-VBA does not know, or a `.doccls` the project says nothing of|
-|[RDC01007](rdc01007.md)|Host library not referenced|A document module whose host's library the project does not reference|
+|[RDC01007](rdc01007.md)|Host library not referenced|A document module or a form whose library the project does not reference|
 |[RDC01008](rdc01008.md)|Native call reachable on every platform|A `Declare` that no `#If` on the platform constants guards, and a call of one compiled where it is not declared|
 |[RDC01009](rdc01009.md)|Empty procedure|A procedure with no statement|
 |[RDC01010](rdc01010.md)|Empty module|A module that declares nothing|
@@ -413,6 +413,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one standard module declares a `Sub Main`, and the `.rdproj` names none|
 |[RDC31001](rdc31001.md)|Circular reference of projects|A project that references itself, directly or through the projects it references|
 |[RDC31003](rdc31003.md)|Project file cannot be read|A `.rdproj` that is not JSON, or has a member that is not what the format says: each module is analyzed alone, and says why|
+|[RDC31004](rdc31004.md)|Library reference cannot be loaded|A library in the `References` of a `.rdproj` that the platform cannot load: its types are unknown to the project's code. Fixes: use a library of a near name, or remove the reference|
 
 ---
 [ACCUEIL](../index.fr.md) • [HOME](../index.md) | ℹ️ [BIENVENUE](../introduction.fr.md) • [WELCOME](../introduction.md) | 🧩 [BÂTISSONS](../getting-started.fr.md) • [BUILD](../getting-started.md) | [**RD-VBAL**](../specs/rd-vbal.md) | [SDK](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.html) | 🌐 [rubberduckvba.ca](https://rubberduckvba.ca)

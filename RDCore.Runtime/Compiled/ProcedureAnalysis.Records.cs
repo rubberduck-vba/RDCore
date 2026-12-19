@@ -123,7 +123,7 @@ internal sealed partial class ProcedureAnalysis
 
     // an element of an array of records or of objects, as a path starts at it: found in its array each time what it holds, or a field of it, is read or
     // written, as any element is (ArrayOperations.ElementCell), once the value the statement assigns is evaluated, as the interpreter finds it
-    // (AssignField, AssignElementOf). One with a subscript that calls is the interpreter's, which finds it in the array there was before the subscript ran.
+    // (AssignField, AssignElementOf). One with a subscript that calls is the interpreter's, which finds it in the array there is once the subscript ran.
     // So is one, in an instruction that calls inside an expression, whose subscript the interpreter would read again after the call (Admits).
     private FieldPath? ElementPathOf(BoundIndex index, CompiledArray array, VBUserDefinedType? record)
     {
@@ -196,4 +196,24 @@ internal sealed partial class ProcedureAnalysis
 
         return PayloadAs(Bind(assignment.Value), kind) is { } value ? new FieldLetStep(offset, path, value) : null;
     }
+
+    // MS-VBAL §5.4.3.8 of a record (§5.5.1.2.8): a record variable or an element of an array of records let another of its type, each found where a field of
+    // it is found, as the interpreter lets it in place (LetAssignmentEvaluator: Store, TryLetElementRecord). Any other record (a field that is a record, what
+    // a function returns, a Variant) is the interpreter's.
+    private RecordLetStep? AnalyzeRecordLet(int offset, AssignmentStatementNode assignment)
+    {
+        if (WholeRecordOf(Bind(assignment.Target)) is not var (target, type) || WholeRecordOf(Bind(assignment.Value)) is not var (source, _))
+        {
+            Refuse(IneligibilityKind.AssignmentTarget, assignment.Target.GetType().Name, assignment.SourceLocation);
+            return null;
+        }
+
+        return new RecordLetStep(offset, target, source, Execution.ObjectReferences.CanHoldAnObject(type));
+    }
+
+    // a whole record compiled code finds: a record variable of the activation (RecordSlotOf), or an element of an array of records (RecordElementOf).
+    private (FieldPath Path, VBUserDefinedType Type)? WholeRecordOf(BoundNode node)
+        => node is BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable
+            ? (RecordSlotOf(variable) is { } slot ? (new FieldPath(slot, [], declared), declared) : null)
+            : RecordElementOf(node);
 }

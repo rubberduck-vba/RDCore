@@ -14,6 +14,11 @@ internal enum ElementClass
     Other,
 }
 
+// the argument of a parameter passed by reference that is an element of an array of the parameter's own scalar type (MS-VBAL §5.3.1.11), given to a
+// callee that cannot tell a copy of the element from the element (CompiledBody.CopyIsEnough): the element is found once, before the call, and a cell
+// of its own holding it is given; what the cell holds when the callee is done is written to that element, found as it was. Only an argument of a call.
+internal sealed record class ElementReferenceNode(ElementNode Element) : PayloadNode(Element.Kind);
+
 // an array parameter or variable of the activation, and its elements: of Kind when they are scalars. An array held elsewhere than in an array slot
 // (HeldArray) is numbered apart from the slots, by the complement of its place among the body's held arrays (ProcedureAnalysis.HeldArrays), and found
 // where it is held each time.
