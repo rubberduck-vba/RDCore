@@ -247,6 +247,22 @@ réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les
 |`Dim box As VB.Label`|`Dim box As RDForms.Label`|
 |`Controls.Add("VB.Label", "box")`|`Controls.Add("RDForms.Label", "box")`|
 
+Un contrôle RDForms déclenche `Changed` quand sa valeur change, `SelectionChanged` quand l'élément choisi d'une liste change, et `Validate` et `Validated`
+quand le focus le quitte. Le portage déplace les gestionnaires de Change et de Click, et ceux de BeforeUpdate, AfterUpdate, Enter et Exit d'un UserForm, vers
+l'événement que RDForms déclenche à leur place. Un gestionnaire que chaque déclenchement de cet événement représente est renommé, avec chacun de ses appels
+dans tous les modules : `Text1_Change` devient `Text1_Changed`. Là où seuls certains déclenchements le représentent, le portage garde le gestionnaire et écrit
+un gestionnaire de l'événement RDForms qui l'appelle quand ils le représentent :
+
+```vb
+Private Sub Combo1_Changed()
+    If Combo1.ListIndex = -1 Then Combo1_Change
+End Sub
+```
+
+Deux gestionnaires qui aboutissent au même événement sont appelés d'un seul gestionnaire, dans l'ordre où la bibliothèque du formulaire les déclenchait :
+Change avant Click, et BeforeUpdate avant Exit, qui n'est pas appelé une fois `Cancel` à True. Le `ByVal Cancel As MSForms.ReturnBoolean` d'un UserForm
+devient `Cancel As Boolean`. Le gestionnaire Click d'une ListBox d'un UserForm dont le `MultiSelect` n'est pas 0 reste tel quel : Excel ne le déclenche jamais.
+
 Il ne réécrit une longueur que là où l'objet est assurément le formulaire ou l'un de ses contrôles. Il refuse un formulaire, et nomme chaque fichier et chaque
 ligne, quand le code contient un de ces éléments :
 
@@ -255,9 +271,11 @@ ligne, quand le code contient un de ces éléments :
 - `CallByName` avec le nom d'un tel membre, ou avec un nom que le code calcule;
 - la `Value` d'une CheckBox de VB6, une `Appearance` ou le `Stretch` d'une Image;
 - un gestionnaire `DblClick` de VB6;
+- un gestionnaire que le portage renommerait et qu'une chaîne ou un appel à liaison tardive nomme, ou un gestionnaire dont le module a déjà le nom RDForms;
+- le `Cancel` d'un gestionnaire d'un UserForm employé autrement que pour sa valeur, comme `Cancel.Value` ou un argument;
 - une classe de la bibliothèque du formulaire dans un autre module.
 
-Un UserForm est refusé quand son code contient un membre, une classe ou un gestionnaire qui est autre dans RDForms, comme `Width` ou `UserForm_Initialize`. Un
+Un UserForm est refusé quand son code contient un autre membre, une autre classe ou un autre gestionnaire qui est autre dans RDForms, comme `Width` ou `UserForm_Initialize`. Un
 formulaire est aussi refusé quand un module de son projet a une erreur de syntaxe, et quand un `.rdform` ou un `.xaml` de son nom existe. Un `MDIForm`, un
 `UserControl` et une `PropertyPage` ne sont pas portés.
 

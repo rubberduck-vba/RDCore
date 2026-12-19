@@ -53,28 +53,37 @@ internal sealed partial class FormPortCode
     private readonly Lazy<Func<ExpressionNode, SemanticId?>> _bindings;
     private readonly string[] _lines;
 
+    // the line ending of the form's file, which a procedure the port writes there ends its lines with.
+    private readonly string _newLine;
+
+    // the controls that never raise Click, whose handler of it is left as it is.
+    private readonly IReadOnlySet<string> _withoutClick;
+
     // the module read for a form of its own, which is not the one that is ported; none for a module of another kind.
     private readonly FormPortCode? _own;
 
     private FormPortCode(FormsPortMap map, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> described, RenameContext context,
-        RenameModule module, Uri form, FormDescriptor? designer, string text)
+        RenameModule module, Uri form, FormDescriptor? designer, string text, IReadOnlySet<string> withoutClick)
     {
-        (_map, _described, _context, _module, _form, _designer) = (map, described, context, module, form, designer);
+        (_map, _described, _context, _module, _form, _designer, _withoutClick) = (map, described, context, module, form, designer, withoutClick);
         _isForm = module.Module.AbsoluteUri == form.AbsoluteUri;
         _lines = _isForm && text.Length > 0 ? [.. text.Split('\n').Select(line => line.TrimEnd('\r'))] : [];
+        _newLine = text.Contains('\n') && !text.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n";
         _members = map.Members.Select(member => member.LegacyName).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _valued = (designer?.AllControls() ?? []).Where(HasPortedValue).Select(control => control.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         _parents = module.Syntax.WrittenParents();
         // a module that writes none of the names is not analyzed.
         _bindings = new(() => NameOccurrences.BindingsOf(context, module));
-        _own = !_isForm && module.Designer is { } its ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty) : null;
+        _own = !_isForm && module.Designer is { } its
+            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, new HashSet<string>())
+            : null;
     }
 
     // the uses in the order of the modules, and of the text of each. text is the form's file; inTwips, whether every scale its designer gives is twips. What
     // sets another scale makes the factor of a control's lengths unknown: they are not rewritten then, and neither is it. designer is null when the form's
-    // controls could not be read: their names are not known.
+    // controls could not be read: their names are not known. withoutClick names the form's controls that never raise Click.
     public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, bool inTwips,
-        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition)
+        IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, IReadOnlySet<string>? withoutClick = null)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [.. modules.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, string.Empty, module.Parse.Designer))]);
@@ -83,8 +92,10 @@ internal sealed partial class FormPortCode
         // interface (CheckBox, _CheckBox), and those of one name in two libraries (VB.CheckBox, MSForms.CheckBox), which the object's own class tells apart.
         var described = (composition.Symbols ?? []).OfType<VBClassModuleSymbol>().Where(type => type.GetProperty(SymbolProperties.Library) is not null)
             .SelectMany(type => type.Members.Select(member => (Class: type, Member: (Symbol)member))).ToLookup(each => each.Member.SemanticId);
-        var readers = context.Modules.Select(module => new FormPortCode(map, described, context, module, form, designer, text)).ToArray();
-        var uses = readers.SelectMany(reader => reader.Uses()).ToList();
+        var clickless = withoutClick ?? new HashSet<string>();
+        var readers = context.Modules.Select(module => new FormPortCode(map, described, context, module, form, designer, text, clickless)).ToArray();
+        var moves = readers.FirstOrDefault(reader => reader._isForm)?.MovesOfHandlers() ?? HandlerMoves.None;
+        var uses = readers.SelectMany(reader => reader.Uses(moves)).ToList();
         if (uses.Any(use => use.IsInAScale))
         {
             var scales = readers.SelectMany(reader => reader.ScaleChanges()).ToList();
@@ -103,14 +114,26 @@ internal sealed partial class FormPortCode
     private bool HasPortedValue(FormControlDescriptor control)
         => control.Class is { Library: { } library, Name: { } name } && library == _map.Library && _map.MemberOf(name, ValueMember)?.Value is not null;
 
-    private IEnumerable<FormCodeUse> Uses()
+    private IEnumerable<FormCodeUse> Uses(HandlerMoves moves)
     {
         foreach (var node in _module.Syntax.WrittenDescendants())
         {
             switch (node)
             {
+                case MemberDeclarationNode procedure when _isForm && moves.Procedures.TryGetValue(procedure, out var moved):
+                    foreach (var use in moved)
+                    {
+                        yield return use;
+                    }
+
+                    break;
+
                 case MemberDeclarationNode procedure when _isForm && procedure.MemberKind.IsProcedure() && IsPortedHandler(procedure.Name):
                     yield return Use(procedure.NameRange ?? procedure.SourceLocation.Range, node, procedure.Name);
+                    break;
+
+                // the declaration of a handler's parameter that the port writes again, as the handler's own use does.
+                case AsTypeExpressionNode type when _parents[type] is ParameterDeclarationNode declared && moves.Parameters.Contains(declared):
                     break;
 
                 case AsTypeExpressionNode type when IsPortedType(type.TypeName, type.QualifierName, node) && !IsOfItsOwnForm(type):
@@ -127,7 +150,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case SimpleNameExpressionNode name when !IsMemberName(name):
-                    if (MemberUse(name, name, receiver: null) is { } own)
+                    if ((RenamedUse(name, name, receiver: null, moves) ?? MemberUse(name, name, receiver: null)) is { } own)
                     {
                         yield return own;
                     }
@@ -135,7 +158,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case MemberAccessExpressionNode access:
-                    if (MemberUse(access, access.Member, ReceiverOf(access)) is { } used)
+                    if ((RenamedUse(access, access.Member, ReceiverOf(access), moves) ?? MemberUse(access, access.Member, ReceiverOf(access))) is { } used)
                     {
                         yield return used;
                     }
@@ -164,6 +187,11 @@ internal sealed partial class FormPortCode
                     yield return Use(node, $"\"{window}\"");
                     break;
 
+                // a handler the port renames, named by a string (CallByName Me, "Check1_Click"): what the string names is not known.
+                case LiteralExpressionNode { StaticValue: VBStringValue { Value: var named } } when moves.OldNames.ContainsKey(named):
+                    yield return Use(node, $"\"{named}\"");
+                    break;
+
                 case IndexExpressionNode call when IsComputed(call, call.Callee, call.Arguments) is { } written:
                     yield return Use(node, written);
                     break;
@@ -173,7 +201,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case UnbuiltExpressionTriviaNode unbuilt:
-                    foreach (var name in unbuilt.Names.Where(name => _members.Contains(name.Name)))
+                    foreach (var name in unbuilt.Names.Where(name => _members.Contains(name.Name) || moves.OldNames.ContainsKey(name.Name)))
                     {
                         yield return Use(name.Range, node, name.Name);
                     }
@@ -190,9 +218,10 @@ internal sealed partial class FormPortCode
 
     private static string Qualified(string name, string? library) => library is null ? name : $"{library}.{name}";
 
-    // the procedure handles an event of the form, or of one of its controls, by its name (MS-VBAL §5.3.1.8); of any object, when the controls are not known.
+    // the procedure handles an event of the form, or of one of its controls, by its name (MS-VBAL §5.3.1.8); of any object, when the controls are not known:
+    // no designer, or a UserForm without its .frx, whose designer has no controls.
     private bool IsPortedHandler(string procedure)
-        => _designer is null
+        => _designer is null or { IsMissingState: true }
             ? procedure.LastIndexOf('_') is > 0 and var at && _map.Events.Any(raised
                 => ChangesItsHandler(raised) && procedure.AsSpan(at + 1).Equals(raised.LegacyName, StringComparison.OrdinalIgnoreCase))
             : _designer.AllControls().Select(control => (control.Name, Class: control.Class.Name))
@@ -200,7 +229,8 @@ internal sealed partial class FormPortCode
             .Any(source => source is { Name.Length: > 0, Class: { } type }
                 && procedure.StartsWith($"{source.Name}_", StringComparison.OrdinalIgnoreCase)
                 && (_map.HandlerObjectOf(source.Name) is not null
-                    || (_map.EventOf(type, procedure[(source.Name.Length + 1)..]) is { } handled && ChangesItsHandler(handled))));
+                    || (_map.EventOf(type, procedure[(source.Name.Length + 1)..]) is { } handled && ChangesItsHandler(handled)
+                        && !IsNeverRaised(source.Name, handled.LegacyName))));
 
     // RDForms raises a mouse event's X and Y in twips, and a form's in its scale, as a VB6 form's code expects them.
     private bool ChangesItsHandler(EventPort handled)

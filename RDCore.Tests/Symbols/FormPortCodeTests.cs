@@ -9,6 +9,7 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
+using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.Symbols;
@@ -35,15 +36,16 @@ public sealed class FormPortCodeTests
     internal static (WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules) Compose(params (string File, string Source)[] files)
         => Compose([.. files.Select(file => (file.File, file.Source, ReadOnlyMemory<byte>.Empty))]);
 
+    // designers gives a file the designer its parse has, in place of the one its text and companion declare.
     internal static (WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules) Compose(
-        IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files)
+        IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files, Func<string, FormDescriptor?>? designers = null)
     {
         var modules = files.SelectMany(file =>
         {
             var uri = new Uri(Path.Combine(Path.GetTempPath(), "rdcore-form-porter", file.File));
             var parse = new ModuleParser().Parse(uri, file.Source) with
             {
-                Designer = FormDesigner.Read(file.File, file.Source, file.Companion, out _),
+                Designer = designers?.Invoke(file.File) ?? FormDesigner.Read(file.File, file.Source, file.Companion, out _),
             };
             return parse.SyntaxTree is null
                 ? []
@@ -77,6 +79,15 @@ public sealed class FormPortCodeTests
         "   End",
         "   Begin VB.TextBox Text1 ",
         "      Height          =   330",
+        "   End",
+        "   Begin VB.ComboBox Combo1 ",
+        "      Height          =   330",
+        "   End",
+        "   Begin VB.ListBox List1 ",
+        "      Height          =   330",
+        "   End",
+        "   Begin VB.OptionButton Opt ",
+        "      Index           =   0",
         "   End",
         "End",
         "Attribute VB_Name = \"Board\"",
@@ -392,6 +403,155 @@ public sealed class FormPortCodeTests
         var deep = $"n = {new string('(', 2600)}cmdOK.Left{new string(')', 2600)}";
 
         Assert.IsTrue(Port("Board", ("Board.frm", Board(Procedure(deep)))).IsRefused);
+    }
+
+    // the code after Option Explicit in the module the port leaves, its lines joined with " | ".
+    private static async Task<string> CodeAfterPort(string form, string module, IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files)
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
+        var (composition, modules) = Compose(files);
+        var frm = files.Single(each => each.File == $"{form}.frm");
+        var port = FormPorter.Port(new FormPortRequest(ModuleOf(form), new Uri(Path.Combine(folder, frm.File)), frm.Source, false, _ => false,
+            frm.Companion.IsEmpty ? null : frm.Companion.ToArray()), composition, modules);
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        var fileSystem = new MockFileSystem(files.ToDictionary(file => Path.Combine(folder, file.File), file => new MockFileData(file.Source)));
+        foreach (var companion in files.Where(file => !file.Companion.IsEmpty))
+        {
+            fileSystem.AddFile(Path.Combine(folder, Path.ChangeExtension(companion.File, ".frx")), new MockFileData(companion.Companion.ToArray()));
+        }
+
+        var applied = await new WorkspaceEditFiles(fileSystem, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
+        Assert.IsTrue(applied.Applied, applied.FailureReason);
+        var lines = fileSystem.File.ReadAllText(Path.Combine(folder, module)).Split("\r\n").ToList();
+        return string.Join(" | ", lines.Skip(lines.IndexOf("Option Explicit") + 1).TakeWhile(line => line.Length > 0));
+    }
+
+    private static Task<string> BoardAfterPort(string code, params (string File, string Source)[] others)
+        => CodeAfterPort("Board", "Board.rdform", [("Board.frm", Board(code.Split(" | ")), default), .. others.Select(other => (other.File, other.Source, ReadOnlyMemory<byte>.Empty))]);
+
+    // MVVM's ExampleView, a UserForm with TextBox1, ComboBox1 and OptionButton1 among its controls, and its .frx.
+    private static (string File, string Source, ReadOnlyMemory<byte> Companion) ExampleView(string code)
+        => ("ExampleView.frm", UnattendedRunTests.ExampleView(string.Join("\r\n", code.Split(" | ")) + "\r\n").Source, UnattendedRunTests.Fixture("ExampleView.frx"));
+
+    private static string ExampleViewRefusedFor(string code)
+    {
+        var form = ExampleView(code);
+        var (composition, modules) = Compose([form]);
+        var port = FormPorter.Port(new FormPortRequest(ModuleOf("ExampleView"), new Uri(Path.Combine(Path.GetTempPath(), "rdcore-form-porter", form.File)),
+            form.Source, false, _ => false, form.Companion.ToArray()), composition, modules);
+        Assert.AreEqual("portForm.codeNotPorted", port.Refusal?.Code, port.Refusal?.Message);
+        return string.Join(", ", Regex.Matches(port.Refusal!.Message, @"\d+ \(([^)]*)\)").Select(match => match.Groups[1].Value));
+    }
+
+    // a VB6 handler whose event RDForms raises under another name: one that every raise stands for is renamed; one that a condition tells apart is kept, and a
+    // handler of the RDForms event calls it where the condition holds, on the control the handler is of, or the element of the array that raised it.
+    [TestMethod]
+    [DataRow("Private Sub Text1_Change() | Debug.Print 1 | End Sub", "Private Sub Text1_Changed() | Debug.Print 1 | End Sub", DisplayName = "a TextBox's Change")]
+    [DataRow("Private Sub Check1_Click() | Debug.Print 1 | End Sub", "Private Sub Check1_Changed() | Debug.Print 1 | End Sub", DisplayName = "a CheckBox's Click")]
+    [DataRow("Private Sub List1_Click() | Debug.Print 1 | End Sub", "Private Sub List1_Click() | Debug.Print 1 | End Sub", DisplayName = "a ListBox's Click, which RDForms raises: as it is")]
+    [DataRow("Private Sub Many_Click(Index As Integer) | Debug.Print Index | End Sub", "Private Sub Many_Changed(Index As Integer) | Debug.Print Index | End Sub",
+        DisplayName = "a CheckBox array's Click, with its index")]
+    [DataRow("Private Sub Option1_Click() | Debug.Print 1 | End Sub",
+        "Private Sub Option1_Click() | Debug.Print 1 | End Sub | Private Sub Option1_Changed() |     If Option1.Value Then Option1_Click | End Sub",
+        DisplayName = "an OptionButton's Click, where its Value is True")]
+    [DataRow("Private Sub Opt_Click(Index As Integer) | Debug.Print Index | End Sub",
+        "Private Sub Opt_Click(Index As Integer) | Debug.Print Index | End Sub | Private Sub Opt_Changed(Index As Integer) |     If Opt(Index).Value Then Opt_Click Index | End Sub",
+        DisplayName = "an OptionButton array's Click: the element that raised it, and its index passed on")]
+    [DataRow("Private Sub Combo1_Click() | Debug.Print 2 | End Sub | Private Sub Combo1_Change() | Debug.Print 1 | End Sub",
+        "Private Sub Combo1_Click() | Debug.Print 2 | End Sub | Private Sub Combo1_SelectionChanged() |     If Combo1.ListIndex <> -1 Then Combo1_Click | End Sub"
+        + " | Private Sub Combo1_Change() | Debug.Print 1 | End Sub | Private Sub Combo1_Changed() |     If Combo1.ListIndex = -1 Then Combo1_Change | End Sub",
+        DisplayName = "a ComboBox's Click and Change: a pick, and typed text")]
+    [DataRow("Private Sub Check1_Click() | Debug.Print 1 | End Sub | Public Sub Poke() | Check1_Click | Me.Check1_Click | Call Check1_Click | End Sub",
+        "Private Sub Check1_Changed() | Debug.Print 1 | End Sub | Public Sub Poke() | Check1_Changed | Me.Check1_Changed | Call Check1_Changed | End Sub",
+        DisplayName = "a renamed handler called by name in its module")]
+    [DataRow("Private Sub Check1_Change() | Debug.Print 1 | End Sub | Private Sub Form_Click() | Debug.Print 2 | End Sub",
+        "Private Sub Check1_Change() | Debug.Print 1 | End Sub | Private Sub Form_Click() | Debug.Print 2 | End Sub",
+        DisplayName = "an event VB6 raises on no CheckBox, and the form's Click, as they are")]
+    public async Task AVisualBasic6Handler_IsRenamed_OrCalledFromTheRDFormsEventsHandler(string code, string ported)
+        => Assert.AreEqual(ported, await BoardAfterPort(code));
+
+    [TestMethod]
+    [DataRow("Board.Check1_Click", "Board.Check1_Changed")]
+    [DataRow("Call Board.Check1_Click", "Call Board.Check1_Changed")]
+    [DataRow("With Board | .Check1_Click | End With", "With Board | .Check1_Changed | End With")]
+    [DataRow("Dim b As Board | Set b = New Board | b.Check1_Click", "Dim b As Board | Set b = New Board | b.Check1_Changed")]
+    [DataRow("Dim w As Widget | w.Check1_Click", "Dim w As Widget | w.Check1_Click")]
+    public async Task ARenamedHandler_CalledFromAnotherModule_IsCalledByItsNewName_WhereItIsBoundToIt(string statements, string written)
+        => Assert.AreEqual(written, await Rewritten("Board", "Helpers.bas", ("Board.frm", Board("Public Sub Check1_Click()", "End Sub")),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)])),
+            ("Widget.cls", Widget + "Public Sub Check1_Click()\r\nEnd Sub\r\n")));
+
+    // where the port cannot tell what calls a handler it would rename, or the name of the RDForms event's handler is taken, it refuses the form at the handler.
+    [TestMethod]
+    [DataRow("Private Sub Text1_Change() | End Sub | Private Sub Text1_Changed() | End Sub", "Text1_Change", DisplayName = "a procedure has the new name")]
+    [DataRow("Private Text1_Changed As Long | Private Sub Text1_Change() | End Sub", "Text1_Change", DisplayName = "a variable has the new name")]
+    [DataRow("Private Sub Option1_Click() | End Sub | Public Sub Run() | Option1_Changed 1 | End Sub", "Option1_Click",
+        DisplayName = "the new name is written for something else")]
+    [DataRow("Private Sub Check1_Click() | End Sub | Public Sub Run() | CallByName Me, \"Check1_Click\", VbMethod | End Sub", "\"Check1_Click\"",
+        DisplayName = "a renamed handler named by a string")]
+    public void AHandlerThePortCannotMove_RefusesTheForm(string code, string written)
+        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(code.Split(" | ")))));
+
+    [TestMethod]
+    public void ARenamedHandler_CalledLateBoundFromAnotherModule_RefusesTheForm()
+        => Assert.AreEqual("Check1_Click", RefusedFor("Board", ("Board.frm", Board("Public Sub Check1_Click()", "End Sub")),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure("Dim f As Object | Set f = Board | f.Check1_Click")]))));
+
+    // the RDForms event's handler takes Index first, and the guard reads the array by its name: an array named Index would be the parameter there.
+    [TestMethod]
+    public void AControlArrayNamedLikeAParameterOfTheNewHandler_RefusesTheForm()
+    {
+        var form = Lines("VERSION 5.00", "Begin VB.Form Pad ", "   Begin VB.OptionButton Index ", "      Index           =   0", "   End", "End",
+            "Attribute VB_Name = \"Pad\"", "Option Explicit", "Private Sub Index_Click(Index As Integer)", "End Sub");
+
+        Assert.AreEqual("Index_Click", RefusedFor("Pad", ("Pad.frm", form)));
+    }
+
+    // a UserForm's handlers of Change, Click, BeforeUpdate, AfterUpdate, Exit and Enter: a ReturnBoolean Cancel is a Boolean, ByRef; BeforeUpdate is called
+    // before Exit, and Exit not once Cancel is True; Change before Click, whatever order the module writes them in.
+    [TestMethod]
+    [DataRow("Private Sub TextBox1_Change() | End Sub", "Private Sub TextBox1_Changed() | End Sub", DisplayName = "Change")]
+    [DataRow("Private Sub TextBox1_Enter() | End Sub", "Private Sub TextBox1_GotFocus() | End Sub", DisplayName = "Enter")]
+    [DataRow("Private Sub TextBox1_AfterUpdate() | End Sub", "Private Sub TextBox1_Validated() | End Sub", DisplayName = "a TextBox's AfterUpdate")]
+    [DataRow("Private Sub OptionButton1_AfterUpdate() | End Sub", "Private Sub OptionButton1_Changed() | End Sub", DisplayName = "an OptionButton's AfterUpdate")]
+    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Cancel = True | End Sub",
+        "Private Sub TextBox1_Validate(Cancel As Boolean) | Cancel = True | End Sub", DisplayName = "Exit")]
+    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | End Sub | Private Sub TextBox1_BeforeUpdate(ByVal Cancel As MSForms.ReturnBoolean) | Cancel = True | End Sub",
+        "Private Sub TextBox1_Exit(Cancel As Boolean) | End Sub | Private Sub TextBox1_BeforeUpdate(Cancel As Boolean) | Cancel = True | End Sub"
+        + " | Private Sub TextBox1_Validate(Cancel As Boolean) |     If TextBox1.Modified Then TextBox1_BeforeUpdate Cancel |     If Not Cancel Then TextBox1_Exit Cancel | End Sub",
+        DisplayName = "BeforeUpdate with Exit")]
+    [DataRow("Private Sub OptionButton1_Click() | End Sub | Private Sub OptionButton1_Change() | End Sub",
+        "Private Sub OptionButton1_Click() | End Sub | Private Sub OptionButton1_Change() | End Sub"
+        + " | Private Sub OptionButton1_Changed() |     OptionButton1_Change |     If OptionButton1.Value Then OptionButton1_Click | End Sub",
+        DisplayName = "two handlers on one event")]
+    [DataRow("Private Sub ComboBox1_Click() | End Sub", "Private Sub ComboBox1_Click() | End Sub"
+        + " | Private Sub ComboBox1_SelectionChanged() |     If ComboBox1.ListIndex <> -1 Then ComboBox1_Click | End Sub", DisplayName = "a ComboBox's Click")]
+    public async Task AUserFormsHandler_IsRenamed_OrCalledFromTheRDFormsEventsHandler(string code, string ported)
+        => Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+
+    [TestMethod]
+    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Cancel.Value = True | End Sub", "Cancel", DisplayName = "a member of Cancel")]
+    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Check Cancel | End Sub | Private Sub Check(ByVal c As Variant) | End Sub",
+        "Cancel", DisplayName = "Cancel given to a procedure")]
+    [DataRow("Private Sub TextBox1_Change() | End Sub | Private Sub TextBox1_Changed() | End Sub", "TextBox1_Change", DisplayName = "the new name is taken")]
+    public void AUserFormsHandlerThePortCannotMove_RefusesTheForm(string code, string written) => Assert.AreEqual(written, ExampleViewRefusedFor(code));
+
+    // Excel raises no Click for a ListBox whose MultiSelect is not 0: its handler never ran, and the port leaves it as it is.
+    [TestMethod]
+    [DataRow(true, "", DisplayName = "multi-select: left as is")]
+    [DataRow(false, "List1_Click", DisplayName = "single-select: moved")]
+    public void AUserFormListBoxsClick_IsLeftAsItIs_WhereItsListBoxNeverRaisesIt(bool multiSelect, string moved)
+    {
+        var designer = new FormDescriptor("Dialog", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
+            [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
+        var source = UserForm("Private Sub List1_Click()", "End Sub");
+        var (composition, modules) = Compose([("Dialog.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
+
+        var uses = FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, true, modules, composition,
+            multiSelect ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "list1" } : null);
+
+        Assert.AreEqual(moved, string.Join(", ", uses.Select(use => use.Written)));
+        Assert.IsTrue(uses.All(use => use.Edits is not null), "a moved handler is ported, not refused");
     }
 
     [TestMethod]

@@ -1,0 +1,150 @@
+using System.IO.Abstractions.TestingHelpers;
+using RDCore.Forms.Xaml;
+using RDCore.SDK.Client;
+using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
+using RDCore.Symbols;
+using RDCore.Tests.Cli;
+using RDCore.Tests.Symbols;
+using RDCore.Tests.Workspace.Forms;
+
+namespace RDCore.Tests.External;
+
+/// <summary>
+/// A VB6 form's Change and Click handlers run where they ran before the form was ported to RDForms: the same program prints the same lines with the
+/// <c>.frm</c>, which hears VB6's events, and with the <c>.rdform</c> and <c>.xaml</c> the port makes, which hear RDForms' Changed and SelectionChanged. Both are
+/// hosted by RDForms, headless. The port reads the form alone: the program's own code is not the subject.
+/// </summary>
+[TestClass]
+[TestCategory("External host")]
+[TestCategory(TestCategories.Slow)]
+public sealed class PortedHandlersTests
+{
+    private static string Lines(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
+
+    // Form1: a TextBox, a CheckBox, two OptionButtons and an array of two, a ComboBox of style 0 and a ListBox, with a handler of each that prints what it is.
+    private static readonly string Form1 = Lines(
+        "VERSION 5.00",
+        "Begin VB.Form Form1 ",
+        "   Caption         =   \"Form1\"",
+        "   ClientHeight    =   3195",
+        "   ClientWidth     =   4680",
+        "   Begin VB.TextBox Text1 ",
+        "      Height          =   285",
+        "      TabIndex        =   0",
+        "   End",
+        "   Begin VB.CheckBox Check1 ",
+        "      Height          =   285",
+        "      TabIndex        =   1",
+        "   End",
+        "   Begin VB.OptionButton Option1 ",
+        "      Height          =   285",
+        "      TabIndex        =   2",
+        "   End",
+        "   Begin VB.OptionButton Option2 ",
+        "      Height          =   285",
+        "      TabIndex        =   3",
+        "   End",
+        "   Begin VB.OptionButton Opt ",
+        "      Height          =   285",
+        "      Index           =   0",
+        "      TabIndex        =   4",
+        "   End",
+        "   Begin VB.OptionButton Opt ",
+        "      Height          =   285",
+        "      Index           =   1",
+        "      TabIndex        =   5",
+        "   End",
+        "   Begin VB.ComboBox Combo1 ",
+        "      Height          =   315",
+        "      Style           =   0  'Dropdown Combo",
+        "      TabIndex        =   6",
+        "   End",
+        "   Begin VB.ListBox List1 ",
+        "      Height          =   645",
+        "      TabIndex        =   7",
+        "   End",
+        "End",
+        "Attribute VB_Name = \"Form1\"",
+        "Attribute VB_GlobalNameSpace = False",
+        "Attribute VB_Creatable = False",
+        "Attribute VB_PredeclaredId = True",
+        "Attribute VB_Exposed = False",
+        "Option Explicit",
+        "Private Sub Form_Load()",
+        "    Debug.Print \"Load\"",
+        "    Combo1.AddItem \"one\"",
+        "    Combo1.AddItem \"two\"",
+        "    List1.AddItem \"a\"",
+        "    List1.AddItem \"b\"",
+        "End Sub",
+        "Private Sub Text1_Change()",
+        "    Debug.Print \"T1 Change \"; Text1.Text",
+        "End Sub",
+        "Private Sub Check1_Click()",
+        "    Debug.Print \"K1 Click\"",
+        "End Sub",
+        "Private Sub Option1_Click()",
+        "    Debug.Print \"O1 Click\"",
+        "End Sub",
+        "Private Sub Option2_Click()",
+        "    Debug.Print \"O2 Click\"",
+        "End Sub",
+        "Private Sub Opt_Click(Index As Integer)",
+        "    Debug.Print \"Opt Click \"; Index",
+        "End Sub",
+        "Private Sub Combo1_Change()",
+        "    Debug.Print \"C1 Change \"; Combo1.Text; Combo1.ListIndex",
+        "End Sub",
+        "Private Sub Combo1_Click()",
+        "    Debug.Print \"C1 Click \"; Combo1.ListIndex",
+        "End Sub",
+        "Private Sub List1_Click()",
+        "    Debug.Print \"L1 Click \"; List1.ListIndex",
+        "End Sub",
+        "Public Sub Poke()",
+        "    Check1_Click",
+        "End Sub");
+
+    private static string Program(string main)
+        => Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Load Form1", $"    {main}", "    Unload Form1", "End Sub");
+
+    private static ModuleWorkspace.WorkspaceLibraries Libraries
+        => new ModuleWorkspace.WorkspaceLibraries([], VisualBasicFormLifecycleTests.Shipped) with { Outside = VisualBasicFormLifecycleTests.RDFormsWorld() };
+
+    // the port of Form1: its .rdform's code and the .xaml's form.
+    private static async Task<(string Code, FormDescriptor Designer)> PortedAsync()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
+        var (composition, modules) = FormPortCodeTests.Compose(("Form1.frm", Form1));
+        var port = FormPorter.Port(new FormPortRequest(FormPortCodeTests.ModuleOf("Form1"), new Uri(Path.Combine(folder, "Form1.frm")), Form1, false, _ => false, null),
+            composition, modules);
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(folder, "Form1.frm")] = new(Form1) });
+        var applied = await new WorkspaceEditFiles(files, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
+        Assert.IsTrue(applied.Applied, applied.FailureReason);
+        return (files.File.ReadAllText(Path.Combine(folder, "Form1.rdform")), FormXamlDocumentReader.DescriptorOf(files.File.ReadAllText(Path.Combine(folder, "Form1.xaml"))));
+    }
+
+    [TestMethod]
+    [DataRow("Form1.Text1.Text = \"x\"", new[] { "T1 Change x" }, DisplayName = "a TextBox's text set")]
+    [DataRow("Form1.Text1.Text = Form1.Text1.Text", new string[0], DisplayName = "a TextBox's text set to what it is")]
+    [DataRow("Form1.Check1.Value = 1: Form1.Check1.Value = 0", new[] { "K1 Click", "K1 Click" }, DisplayName = "a CheckBox checked and cleared")]
+    [DataRow("Form1.Option1.Value = True: Form1.Option2.Value = True", new[] { "O1 Click", "O2 Click" }, DisplayName = "an OptionButton selected, then another")]
+    // Debug.Print writes a number that is not negative after a space.
+    [DataRow("Form1.Opt(1).Value = True", new[] { "Opt Click  1" }, DisplayName = "an element of an OptionButton array selected")]
+    [DataRow("Form1.Combo1.ListIndex = 1", new[] { "C1 Click  1" }, DisplayName = "a ComboBox's pick")]
+    [DataRow("Form1.Combo1.Text = \"typed\"", new[] { "C1 Change typed-1" }, DisplayName = "a ComboBox's text set")]
+    [DataRow("Form1.Combo1.ListIndex = 1: Form1.Combo1.Text = \"typed\"", new[] { "C1 Click  1", "C1 Change typed-1" }, DisplayName = "a pick, then text set")]
+    [DataRow("Form1.List1.ListIndex = 0: Form1.List1.ListIndex = -1", new[] { "L1 Click  0", "L1 Click -1" }, DisplayName = "a ListBox's item selected, then none")]
+    [DataRow("Form1.Poke", new[] { "K1 Click" }, DisplayName = "a handler called by name")]
+    public async Task TheProgram_PrintsTheSame_BeforeAndAfterTheFormIsPorted(string main, string[] expected)
+    {
+        var before = await ModuleWorkspace.RunAsync([], Program(main), Libraries, [("Form1", Form1, FormDesigner.Read(Form1)!)], SupportedLanguages.VB6);
+        var (code, designer) = await PortedAsync();
+        var after = await ModuleWorkspace.RunAsync([], Program(main), Libraries, [("Form1", code, designer)], SupportedLanguages.VB6);
+
+        CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), before, "the .frm: " + string.Join(" | ", before));
+        CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), after, "the port: " + string.Join(" | ", after));
+    }
+}

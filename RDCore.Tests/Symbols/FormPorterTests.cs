@@ -303,4 +303,21 @@ public sealed class FormPorterTests
         StringAssert.Contains(weak.Message, "git add -A");
         StringAssert.Contains(weak.Message, "git follows a rename");
     }
+
+    // Excel raises no Click for a ListBox whose MultiSelect is not 0; a single-select one raises it, and so does any other control.
+    [TestMethod]
+    public void TheControlsWithoutClick_AreTheListBoxesThatSelectMoreThanOneItem()
+    {
+        var root = new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.Form, "Dialog");
+        foreach (var (name, multiSelect) in new[] { ("Simple", RDCore.Forms.Model.ListBoxMultiSelect.Simple), ("Extended", RDCore.Forms.Model.ListBoxMultiSelect.Extended),
+            ("Single", RDCore.Forms.Model.ListBoxMultiSelect.None) })
+        {
+            new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ListBox, name)
+                .Set(RDCore.Forms.Model.Properties.MultiSelect, multiSelect).SetContainer(root);
+        }
+
+        new RDCore.Forms.Model.ComponentInstance(RDCore.Forms.Model.ComponentClasses.ComboBox, "Combo").SetContainer(root);
+
+        CollectionAssert.AreEquivalent(new[] { "Simple", "Extended" }, FormPorter.WithoutClick(new RDCore.Forms.Model.FormDefinition(root)).ToArray());
+    }
 }
