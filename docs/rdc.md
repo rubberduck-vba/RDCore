@@ -123,7 +123,7 @@ exist, is refused with exit code 2 before the platform starts. A verb of `rdc`'s
 
 `rdc run` runs the program's entry point:
 
-- the procedure the `.rdproj` names as its entry point in its `build` section, `Module.Procedure` or `Procedure`: `"build": { "entryPoint": "Module1.Main" }`. A name with no module also names a script by its module's name (`"entryPoint": "Backup"`), and the program starts at that script;
+- the procedure the `.rdproj` names as its entry point in its `build` section, `Module.Procedure` or `Procedure`: `"build": { "entryPoint": "Module1.Main" }`. A script is named by its module's name (`"entryPoint": "Backup"`) or as `Module.(Script)` (`"entryPoint": "Backup.(Script)"`), which also tells it from a procedure of that name, and the program starts at that script;
 - otherwise, the script of the one standard module that is a script;
 - otherwise, the `Sub Main` of the one standard module that declares one.
 

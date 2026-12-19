@@ -131,7 +131,7 @@ racine d'une autre plateforme.
 
 `rdc run` exécute le point d'entrée du programme :
 
-- la procédure que le `.rdproj` nomme comme point d'entrée dans sa section `build`, `Module.Procedure` ou `Procedure` : `"build": { "entryPoint": "Module1.Main" }`. Un nom sans module nomme aussi un script par le nom de son module (`"entryPoint": "Backup"`), et le programme commence à ce script;
+- la procédure que le `.rdproj` nomme comme point d'entrée dans sa section `build`, `Module.Procedure` ou `Procedure` : `"build": { "entryPoint": "Module1.Main" }`. Un script se nomme par le nom de son module (`"entryPoint": "Backup"`) ou sous la forme `Module.(Script)` (`"entryPoint": "Backup.(Script)"`), qui le distingue aussi d'une procédure de ce nom, et le programme commence à ce script;
 - sinon, le script du seul module standard qui est un script;
 - sinon, le `Sub Main` du seul module standard qui en déclare un.
 
