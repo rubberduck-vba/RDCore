@@ -29,7 +29,10 @@ internal static class NumberGrammar
     /// in front: what <see cref="decimal"/> and <see cref="double"/> read invariantly.</param>
     /// <param name="Exponent">The power of ten the number is multiplied by, when it is written with one.</param>
     /// <param name="Overflows">Whether the text is a hexadecimal literal of more than 64 bits, which no number holds.</param>
-    public readonly record struct Reading(ulong? Radix, Range Digits, int? Exponent, bool Overflows = false);
+    /// <param name="RadixDigits">The count of digits of a <c>&amp;H</c> or <c>&amp;O</c> literal, leading zeros not counted. MS-VBA decides how wide a literal is by
+    /// its digits, whatever its value (<c>&amp;O77777777777</c> is 11 digits and a <c>Long</c> overflows it, <c>&amp;O100000000000</c> is 12 and it is a
+    /// Type mismatch).</param>
+    public readonly record struct Reading(ulong? Radix, Range Digits, int? Exponent, bool Overflows = false, int RadixDigits = 0);
 
     /// <summary>
     /// The length of the buffer <see cref="TryRead"/> writes the digits of <paramref name="text"/> into: one more than the text, for the sign.
@@ -65,6 +68,7 @@ internal static class NumberGrammar
         var isHex = char.ToUpperInvariant(text[1]) == 'H';
         ulong value = 0;
         var overflows = false;
+        var significant = 0;
         foreach (var c in text[2..])
         {
             var digit = isHex ? HexDigit(c) : c is >= '0' and <= '7' ? c - '0' : -1;
@@ -76,6 +80,7 @@ internal static class NumberGrammar
 
             overflows |= value > (ulong.MaxValue - (ulong)digit) / radix;
             value = unchecked(value * radix + (ulong)digit);
+            significant += significant > 0 || digit > 0 ? 1 : 0;
         }
 
         // MS-VBA: more than 16 hexadecimal digits are an Overflow (6); an octal string past 63 bits is a Type mismatch (13), like a non-number.
@@ -90,7 +95,7 @@ internal static class NumberGrammar
             return false;
         }
 
-        reading = new Reading(value, default, null);
+        reading = new Reading(value, default, null, RadixDigits: significant);
         return true;
     }
 

@@ -221,10 +221,10 @@ internal static class RDFormsFontMembers
         var value = arguments[0];
         var failure = name.ToUpperInvariant() switch
         {
-            "NAME" => font.TrySetName((string)RDFormsValues.FromNeutral(value, typeof(string), culture)!),
-            "SIZE" => font.TrySetSize((decimal)RDFormsValues.FromNeutral(value, typeof(decimal), culture)!),
-            "WEIGHT" => font.TrySetWeight((short)RDFormsValues.FromNeutral(value, typeof(short), culture)!),
-            "CHARSET" => font.TrySetCharset((short)RDFormsValues.FromNeutral(value, typeof(short), culture)!),
+            "NAME" => font.TrySetName((string)RDFormsValues.LetCoerced(value, typeof(string), culture)!),
+            "SIZE" => font.TrySetSize((decimal)RDFormsValues.LetCoerced(value, typeof(decimal), culture)!),
+            "WEIGHT" => font.TrySetWeight((short)RDFormsValues.LetCoerced(value, typeof(short), culture)!),
+            "CHARSET" => font.TrySetCharset((short)RDFormsValues.LetCoerced(value, typeof(short), culture)!),
             "BOLD" => Assigned(() => font.Bold = Truth(value, culture)),
             "ITALIC" => Assigned(() => font.Italic = Truth(value, culture)),
             "UNDERLINE" => Assigned(() => font.Underline = Truth(value, culture)),
@@ -241,7 +241,7 @@ internal static class RDFormsFontMembers
         return new AutomationException(VisualBasicError | error.Number, error.Description);
     }
 
-    private static bool Truth(object? value, CultureInfo culture) => (bool)RDFormsValues.FromNeutral(value, typeof(bool), culture)!;
+    private static bool Truth(object? value, CultureInfo culture) => (bool)RDFormsValues.LetCoerced(value, typeof(bool), culture)!;
 
     private static StdFontFailure Assigned(Action assign)
     {

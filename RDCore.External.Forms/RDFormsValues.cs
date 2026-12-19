@@ -88,7 +88,43 @@ internal static class RDFormsValues
         }
     }
 
-    // what a program assigns to a property, as the property's type holds it.
+    // what a program assigns to a property, as the property's type holds it: let-coerced to that type (MS-VBAL §5.5.1.2), as an early-bound assignment is.
+    // A late-bound one reaches the server with the value as the program holds it, and the server is the one that knows the type. A Nullable property takes
+    // a Variant's Null and Empty as its own.
+    public static object? LetCoerced(object? value, Type type, CultureInfo culture)
+    {
+        var source = Unwrapped(value);
+        if (Nullable.GetUnderlyingType(type) is not null)
+        {
+            return FromNeutral(source, type, culture);
+        }
+
+        // MS-VBAL §5.5.1.2.10: Null is let-coerced to no type but a Variant: invalid use of Null.
+        if (source is DBNull)
+        {
+            throw new AutomationException(InvalidUseOfNull, "Invalid use of Null");
+        }
+
+        // MS-VBAL §5.5.1.2.11: Empty is the zero-length string, False, or the number 0.
+        source ??= type == typeof(string) ? string.Empty : type == typeof(bool) ? false : type == typeof(DateTime) ? DateTime.FromOADate(0) : (object)0;
+
+        // MS-VBAL §5.5.1.2.2 and §5.5.1.2.3: a Boolean is -1 or 0 as a number, and a Date is its serial number.
+        source = source switch
+        {
+            bool truth when type != typeof(bool) && type != typeof(string) => (short)(truth ? -1 : 0),
+            DateTime date when type != typeof(DateTime) && type != typeof(string) => date.ToOADate(),
+            _ => source,
+        };
+
+        // MS-VBAL §5.5.1.2.4: a String is True or False by its text, or by being a number that is not 0; any other text is a type mismatch.
+        return type == typeof(bool) && source is string text
+            ? bool.TryParse(text, out var named)
+                ? named
+                : double.TryParse(text, NumberStyles.Float, culture, out var number) ? number != 0 : throw new AutomationException(TypeMismatch, "Type mismatch")
+            : FromNeutral(source, type, culture);
+    }
+
+    // what a program gives a member that takes a Variant (an index, a name), as the type the member needs it. A property's assignment is LetCoerced.
     public static object? FromNeutral(object? value, Type type, CultureInfo culture)
     {
         try

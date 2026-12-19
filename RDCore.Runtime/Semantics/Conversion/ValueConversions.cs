@@ -317,7 +317,7 @@ public static partial class ValueConversions
             return ValueOfPayload(error, destination, integral, floating);
         }
 
-        return ReadNumber(text, regional ?? RegionalSettings.Default, out var bits, out var writtenValue, out var scaledValue) switch
+        return ReadNumber(text, regional ?? RegionalSettings.Default, out var bits, out _, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
             NumberRead.Overflow => Overflow,
@@ -344,11 +344,13 @@ public static partial class ValueConversions
     internal static VBRuntimeErrorId? TextToNumber(string? text, VBNumericType destination, RegionalSettings regional, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
-        return ReadNumber(text, regional, out var bits, out var writtenValue, out var scaledValue) switch
+        return ReadNumber(text, regional, out var bits, out var digits, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => VBRuntimeErrorId.TypeMismatch,
-            NumberRead.Overflow => VBRuntimeErrorId.Overflow,
-            NumberRead.Radix => RadixTo(bits, destination, out integral, out floating),
+
+            // more than 64 bits of hexadecimal: a Type mismatch to a Byte, an Integer and a Long, and an Overflow to anything else (observed in Excel).
+            NumberRead.Overflow => destination is VBByteType or VBIntegerType or VBLongType ? VBRuntimeErrorId.TypeMismatch : VBRuntimeErrorId.Overflow,
+            NumberRead.Radix => RadixTo(bits, digits, destination, out integral, out floating),
             NumberRead.Written => FixedTo(writtenValue, destination, out integral, out floating),
             _ => ScaledTo(scaledValue, destination, out integral, out floating),
         };
@@ -362,12 +364,13 @@ public static partial class ValueConversions
     /// <param name="regional">The regional settings the number is written by.</param>
     /// <returns>Whether the text reads as a number a <c>Double</c> holds.</returns>
     public static bool IsNumber(string? text, RegionalSettings regional)
-        => ReadNumber(text, regional, out _, out _, out var scaledValue, wantsValue: false) switch
+        => ReadNumber(text, regional, out _, out var digits, out _, out var scaledValue, wantsValue: false) switch
         {
             NumberRead.None or NumberRead.Overflow => false,
 
-            // a Double holds every whole number of 64 bits (FromRadix) and every Decimal (FromFixed), rounded.
-            NumberRead.Radix or NumberRead.Written => true,
+            // a Double holds every whole number of 64 bits (FromRadix) of fewer digits than DoubleRadixDigits, and every Decimal (FromFixed), rounded.
+            NumberRead.Radix => digits < DoubleRadixDigits,
+            NumberRead.Written => true,
             _ => !double.IsNaN(scaledValue) && Ranged(scaledValue, VBDoubleType.TypeInfo),
         };
 
@@ -389,10 +392,10 @@ public static partial class ValueConversions
 
     // for a caller that does not want the value (IsNumber), a number of at most 28 characters with no exponent is written without being read: a Decimal
     // holds it and a Double reads it, whatever its digits are.
-    private static NumberRead ReadNumber(string? text, RegionalSettings regional, out ulong bits, out decimal writtenValue, out double scaledValue,
-        bool wantsValue = true)
+    private static NumberRead ReadNumber(string? text, RegionalSettings regional, out ulong bits, out int radixDigits, out decimal writtenValue,
+        out double scaledValue, bool wantsValue = true)
     {
-        (bits, writtenValue, scaledValue) = (0, 0, 0);
+        (bits, radixDigits, writtenValue, scaledValue) = (0, 0, 0, 0);
         var span = text.AsSpan();
         var length = NumberGrammar.DigitsLengthOf(span);
         Span<char> buffer = length <= StackDigits ? stackalloc char[StackDigits] : new char[length];
@@ -408,7 +411,7 @@ public static partial class ValueConversions
 
         if (reading.Radix is { } radix)
         {
-            bits = radix;
+            (bits, radixDigits) = (radix, reading.RadixDigits);
             return NumberRead.Radix;
         }
 
@@ -434,21 +437,34 @@ public static partial class ValueConversions
 
     // the digits of an &H or &O literal, as MS-VBA converts them (observed in Excel, 64-bit): they are read as
     // a Long when 32 bits hold them (&HFFFF is 65535, &HFFFFFFFF is -1) and as a LongLong (two's complement) when they do not, and then converted to the
-    // destination. A Long takes only the first, and a LongLong past 63 bits is a Type mismatch to it (13), not an Overflow. An Integer takes up to 16 bits as
-    // the Integer they are, and more as that Long or LongLong, which may not fit (an Overflow). A LongLong reads every digit as the magnitude it is,
-    // unsigned: &H80000000 is 2147483648, and only 64 bits with the top one set wrap to a negative.
-    private static VBRuntimeErrorId? RadixTo(ulong bits, VBNumericType destination, out long integral, out double floating)
+    // destination. A Long takes only the first: more bits are an Overflow (6), and 12 digits or more a Type mismatch (13), whatever they spell
+    // (&O77777777777 is 11 digits, &O100000000000 is 12). An Integer and a Byte take up to 16 bits as the Integer they are, up to 32 as the Long they are,
+    // which may not fit (an Overflow), and more as the low 16 bits, as an Integer (&H100000000 is 0, &H111111111 is 4369): of 13 digits or more, a Type
+    // mismatch. A LongLong reads every digit as the magnitude it is, unsigned: &H80000000 is 2147483648, and only 64 bits with the top one set wrap to a
+    // negative. A Double reads 21 octal digits as a Type mismatch.
+    private static VBRuntimeErrorId? RadixTo(ulong bits, int digits, VBNumericType destination, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
         return destination switch
         {
             VBIntegerType or VBByteType when bits <= ushort.MaxValue => WholeTo((short)(ushort)bits, destination, out integral, out floating),
             VBLongLongType => WholeTo(unchecked((long)bits), destination, out integral, out floating),
-            VBLongType when bits > long.MaxValue => VBRuntimeErrorId.TypeMismatch,
+            VBDoubleType when digits >= DoubleRadixDigits => VBRuntimeErrorId.TypeMismatch,
+            VBLongType when digits >= LongRadixDigits => VBRuntimeErrorId.TypeMismatch,
+            VBIntegerType or VBByteType when digits >= IntegerRadixDigits => VBRuntimeErrorId.TypeMismatch,
+            VBIntegerType or VBByteType when bits > uint.MaxValue => WholeTo(unchecked((short)bits), destination, out integral, out floating),
             VBLongType => bits <= uint.MaxValue ? WholeTo((int)(uint)bits, destination, out integral, out floating) : VBRuntimeErrorId.Overflow,
             _ => WholeTo(RadixWholeOf(bits), destination, out integral, out floating),
         };
     }
+
+    // the count of digits of a radix literal (leading zeros not counted) from which MS-VBA raises a Type mismatch (13) to a Long, to an Integer or a Byte, and
+    // to a Double (observed in Excel, 64-bit: &H and &O strings of every width from 8 to 17 digits, and &O of 10 to 22).
+    private const int LongRadixDigits = 12;
+
+    private const int IntegerRadixDigits = 13;
+
+    private const int DoubleRadixDigits = 21;
 
     // the whole number the bits of a radix literal are, to any type but an Integer, a Byte, a Long or a LongLong, that read them their own way (RadixTo).
     private static long RadixWholeOf(ulong bits) => bits <= uint.MaxValue ? (int)(uint)bits : unchecked((long)bits);
