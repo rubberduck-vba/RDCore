@@ -2212,10 +2212,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // whether the subscripts of an element of callee can run code that resizes the array before it is read: callee is a variable declared as an array, and
-    // one of them is not known to run no code (bound: the arguments bound, when they are).
+    // one of them is not known to run no code (bound: the arguments bound, when they are). An empty argument list, `a()`, read as one missing argument, is
+    // no subscript: the array itself, or a second empty list's error 9 (IndexValue).
     private bool MayResizeTheArray(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode callee, ImmutableArray<ExpressionNode> arguments,
         ImmutableArray<BoundNode> bound)
-        => !arguments.IsDefaultOrEmpty
+        => !arguments.IsDefaultOrEmpty && !IndexExpressionNode.IsEmptyArgumentList(arguments)
             && !(bound.IsDefault ? arguments.All(argument => RunsNoCode(BoundTreeOf(session, argument, context))) : bound.All(RunsNoCode))
             && DeclaredTypeOf(session, callee, context) is VBArrayType && DenotesAVariable(session, context, callee);
 
