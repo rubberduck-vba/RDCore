@@ -57,6 +57,15 @@
   <data name="ProjectFileFormatUnparseable" xml:space="preserve">
     <value>Le fichier de projet indique le format « {0} », qui n'est la version d'aucun format : il a été lu au format {1}.</value>
   </data>
+  <data name="ProjectReferenceNotLoaded" xml:space="preserve">
+    <value>La bibliothèque « {0} » n'a pu être chargée ({1}) : ses types sont inconnus du code du projet.</value>
+  </data>
+  <data name="RemoveProjectReference" xml:space="preserve">
+    <value>Retirer la référence à {0}</value>
+  </data>
+  <data name="UseLibrary" xml:space="preserve">
+    <value>Utiliser {0}</value>
+  </data>
   <data name="ProjectReferencesNotLoaded" xml:space="preserve">
     <value>Le projet « {0} » référence des bibliothèques qui n'ont pu être chargées : {1}. Leurs types sont inconnus de son code. Vérifiez les « References » de {2}.</value>
   </data>

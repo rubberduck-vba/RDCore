@@ -178,6 +178,33 @@ namespace RDCore.LanguageServer.Workspace {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The library '{0}' could not be loaded ({1}): its types are unknown to the project's code..
+        /// </summary>
+        internal static string ProjectReferenceNotLoaded {
+            get {
+                return ResourceManager.GetString("ProjectReferenceNotLoaded", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Remove the reference to {0}.
+        /// </summary>
+        internal static string RemoveProjectReference {
+            get {
+                return ResourceManager.GetString("RemoveProjectReference", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Use {0}.
+        /// </summary>
+        internal static string UseLibrary {
+            get {
+                return ResourceManager.GetString("UseLibrary", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The project '{0}' references libraries that could not be loaded: {1}. Their types are unknown to its code. Check the "References" of {2}..
         /// </summary>
         internal static string ProjectReferencesNotLoaded {
