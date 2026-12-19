@@ -39,8 +39,9 @@ public sealed partial class HexOctalStringTests
     }
 
 
-    // Every row of the Excel run of 2026-12-19 (16.0 build 20625, 64-bit): "id | string | conversion | value:TypeName", or "ERR n". The id is the case and
-    // width (H12b is 12 hex digits, shape b); the conversions are CLng CInt CByte CLngLng CDbl Val, and a Let of the string to a Long, an Integer and a Byte variable.
+    // Every row observed in Excel (64-bit): "id | string | conversion | value:TypeName", or "ERR n". The id is the case and
+    // width (H12b is 12 hex digits, shape b); the conversions are CLng CInt CByte CLngLng CDbl Val, and a Let of the string to a Long, an Integer and a Byte
+    // variable.
     private const string WideRows = """
 H08a | &H11111111 | CLng | 286331153:Long
 H08a | &H11111111 | CInt | ERR 6

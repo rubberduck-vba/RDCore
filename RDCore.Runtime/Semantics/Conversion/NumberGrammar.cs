@@ -29,8 +29,9 @@ internal static class NumberGrammar
     /// in front: what <see cref="decimal"/> and <see cref="double"/> read invariantly.</param>
     /// <param name="Exponent">The power of ten the number is multiplied by, when it is written with one.</param>
     /// <param name="Overflows">Whether the text is a hexadecimal literal of more than 64 bits, which no number holds.</param>
-    /// <param name="RadixDigits">The count of digits of a <c>&amp;H</c> or <c>&amp;O</c> literal, leading zeros not counted: MS-VBA tells how wide a literal is
-    /// by it, not by its value (<c>&amp;O77777777777</c> is 11 digits and a <c>Long</c> overflows it, <c>&amp;O100000000000</c> is 12 and it is a Type mismatch).</param>
+    /// <param name="RadixDigits">The count of digits of a <c>&amp;H</c> or <c>&amp;O</c> literal, leading zeros not counted. MS-VBA decides how wide a literal is by
+    /// its digits, whatever its value (<c>&amp;O77777777777</c> is 11 digits and a <c>Long</c> overflows it, <c>&amp;O100000000000</c> is 12 and it is a
+    /// Type mismatch).</param>
     public readonly record struct Reading(ulong? Radix, Range Digits, int? Exponent, bool Overflows = false, int RadixDigits = 0);
 
     /// <summary>

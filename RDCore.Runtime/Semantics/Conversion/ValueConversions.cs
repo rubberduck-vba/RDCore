@@ -437,11 +437,11 @@ public static partial class ValueConversions
 
     // the digits of an &H or &O literal, as MS-VBA converts them (observed in Excel, 64-bit): they are read as
     // a Long when 32 bits hold them (&HFFFF is 65535, &HFFFFFFFF is -1) and as a LongLong (two's complement) when they do not, and then converted to the
-    // destination. A Long takes only the first: more bits are an Overflow (6), and 12 digits or more a Type mismatch (13), whatever they spell (&O77777777777 is
-    // 11 digits, &O100000000000 is 12). An Integer and a Byte take up to 16 bits as the Integer they are, up to 32 as the Long they are, which may not fit
-    // (an Overflow), and more as the low 16 bits, as an Integer (&H100000000 is 0, &H111111111 is 4369): of 13 digits or more, a Type mismatch. A LongLong reads
-    // every digit as the magnitude it is, unsigned: &H80000000 is 2147483648, and only 64 bits with the top one set wrap to a negative. A Double reads 21
-    // octal digits as a Type mismatch.
+    // destination. A Long takes only the first: more bits are an Overflow (6), and 12 digits or more a Type mismatch (13), whatever they spell
+    // (&O77777777777 is 11 digits, &O100000000000 is 12). An Integer and a Byte take up to 16 bits as the Integer they are, up to 32 as the Long they are,
+    // which may not fit (an Overflow), and more as the low 16 bits, as an Integer (&H100000000 is 0, &H111111111 is 4369): of 13 digits or more, a Type
+    // mismatch. A LongLong reads every digit as the magnitude it is, unsigned: &H80000000 is 2147483648, and only 64 bits with the top one set wrap to a
+    // negative. A Double reads 21 octal digits as a Type mismatch.
     private static VBRuntimeErrorId? RadixTo(ulong bits, int digits, VBNumericType destination, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
@@ -459,7 +459,7 @@ public static partial class ValueConversions
     }
 
     // the count of digits of a radix literal (leading zeros not counted) from which MS-VBA raises a Type mismatch (13) to a Long, to an Integer or a Byte, and
-    // to a Double (observed in Excel, 2026-12-19: &H and &O strings of every width from 8 to 17 digits, and &O of 10 to 22).
+    // to a Double (observed in Excel, 64-bit: &H and &O strings of every width from 8 to 17 digits, and &O of 10 to 22).
     private const int LongRadixDigits = 12;
 
     private const int IntegerRadixDigits = 13;
