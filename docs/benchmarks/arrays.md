@@ -2,7 +2,7 @@
 <sup>_Ce document est disponible en [français](arrays.fr.md)_</sup>
 
 ---
-Every element of an array written, then read. Each array of the first three cases has 30,000 elements (`Size`): 300 × 100 for the 2-D arrays. `BenchRecordArray` has `Size` records, written and read in two loops. `BenchRecordCopy` and `BenchRecordElementArgument` have `Size` records too, in one loop. `BenchObjectArray` has 1,000 objects and 100 passes.
+Every element of an array written, then read. Each array of the first three cases has 30,000 elements (`Size`): 300 × 100 for the 2-D arrays. `BenchRecordArray` has `Size` records, written and read in two loops. `BenchRecordCopy` has two arrays of `Size` records and `BenchRecordElementArgument` has one, each handled in a single loop. `BenchObjectArray` has 1,000 objects and 100 passes.
 
 The source is the module [`Arrays.bas`](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.CLI/Bench/Corpus/Arrays.bas) of the corpus built into `rdc`. Each badge gives RD-VBA's time as a multiple of MS-VBA's ([how the figures are measured](../performance.md#how-the-figures-are-measured)).
 
