@@ -92,6 +92,8 @@ dimension"; MS-VBA coerces it as any value is coerced to a `Long`
 |A `Null` subscript.|94 (Invalid use of Null)|
 |A subscript outside its dimension, or a number of subscripts other than the array's rank.|9 (Subscript out of range)|
 
+The subscripts are evaluated before the array is read: an element whose subscript calls a procedure that resizes the array belongs to the array after the call, whether it is read, assigned, passed or the target of a `With` block (oracle\with-subscript-resizes A to E: `a(Grown()).X = 77` assigns 77 to the element of the array `Grown` grew).
+
 ### Empty Argument List
 
 An array written with an empty argument list is the array itself (**MS-VBAL §5.6.13**), with the classification and the declared type of the array:

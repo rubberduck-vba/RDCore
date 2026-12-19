@@ -334,8 +334,7 @@ public sealed partial class RuntimeExpressionEvaluator
         BoundMember member => member.IsLateBound ? AsVariant(EvaluateBoundMember(session, member, context)) : EvaluateBoundMember(session, member, context),
         BoundNew created => CreateObject(session, created.New, created.Class),
         BoundTypeOf typeOf => EvaluateBoundTypeOf(session, typeOf, context),
-        BoundIndex index => IndexValue(session, context, index.Index, index.Index,
-            AssumesVariables && index.Callee is BoundVariable indexed ? ReadBoundVariable(session, indexed, boundsOnly: true) : EvaluateBoundNode(session, index.Callee, context)),
+        BoundIndex index => EvaluateBoundIndex(session, index, context),
         BoundInstance instance => ReadInstance(session, instance),
         BoundArrayBound arrayBound => EvaluateBoundArrayBound(session, arrayBound, context),
         BoundArray array => EvaluateBoundArray(session, array, context),
@@ -399,15 +398,37 @@ public sealed partial class RuntimeExpressionEvaluator
         public void Leaves() => (Block, Arrays) = (null, []);
     }
 
+    // an element of an array, or what the arguments of an index expression do to anything else its callee evaluates to, the subscripts of an array's
+    // element evaluated before the array is read (EvaluateSubscriptsFirst).
+    private RuntimeSemanticsEvaluationResult EvaluateBoundIndex(IRuntimeSession session, BoundIndex index, RuntimeEvaluationContext context)
+    {
+        using var first = EvaluateSubscriptsFirst(session, context, index.Index.Callee, index.Index.Arguments, index.Arguments, out var failure);
+        if (failure is { } failed)
+        {
+            return failed;
+        }
+
+        return IndexValue(session, context, index.Index, index.Index,
+            AssumesVariables && index.Callee is BoundVariable indexed ? ReadBoundVariable(session, indexed, boundsOnly: true) : EvaluateBoundNode(session, index.Callee, context));
+    }
+
     // what EvaluateBoundNode evaluates a node to, the block of the place it is and the arrays it subscripts (EvaluatePlace) kept in place.
     private RuntimeSemanticsEvaluationResult EvaluateBoundPlace(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context, PlaceTrace place)
     {
         switch (node)
         {
             case BoundIndex index when !IsKnown(session, node) && !(AssumesVariables && index.Callee is BoundVariable):
-                var callee = EvaluateBoundPlace(session, index.Callee, context, place);
-                place.Indexed(callee);
-                return IndexValue(session, context, index.Index, index.Index, callee);
+                using (EvaluateSubscriptsFirst(session, context, index.Index.Callee, index.Index.Arguments, index.Arguments, out var failure))
+                {
+                    if (failure is { } failed)
+                    {
+                        return failed;
+                    }
+
+                    var callee = EvaluateBoundPlace(session, index.Callee, context, place);
+                    place.Indexed(callee);
+                    return IndexValue(session, context, index.Index, index.Index, callee);
+                }
 
             case BoundMember { IsLateBound: false } member when !IsKnown(session, node):
                 return EvaluateBoundMember(session, member, context, place);

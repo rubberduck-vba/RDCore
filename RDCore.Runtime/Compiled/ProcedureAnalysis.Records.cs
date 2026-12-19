@@ -123,7 +123,7 @@ internal sealed partial class ProcedureAnalysis
 
     // an element of an array of records or of objects, as a path starts at it: found in its array each time what it holds, or a field of it, is read or
     // written, as any element is (ArrayOperations.ElementCell), once the value the statement assigns is evaluated, as the interpreter finds it
-    // (AssignField, AssignElementOf). One with a subscript that calls is the interpreter's, which finds it in the array there was before the subscript ran.
+    // (AssignField, AssignElementOf). One with a subscript that calls is the interpreter's, which finds it in the array there is once the subscript ran.
     // So is one, in an instruction that calls inside an expression, whose subscript the interpreter would read again after the call (Admits).
     private FieldPath? ElementPathOf(BoundIndex index, CompiledArray array, VBUserDefinedType? record)
     {
