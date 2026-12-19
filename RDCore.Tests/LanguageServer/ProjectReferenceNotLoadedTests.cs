@@ -239,7 +239,7 @@ public sealed class ProjectReferenceNotLoadedTests
     [TestMethod]
     public async Task ALibraryNotFoundByItsIdentity_IsNotOfferedItsOwnNameAsTheReplacement()
     {
-        // the platform has a library of the name, of another type library than the one the reference gives: the name is no near miss of itself.
+        // the platform has a library of the name, of another type library than the one the reference gives: the name is not a near miss of itself.
         var setup = Of("""["Scripting"]""", [new RDCoreReference { Name = "Scripting", Guid = Guid.NewGuid(), Major = 1, Minor = 0 }]);
 
         var found = (await FindingsAsync(setup)).Single();
