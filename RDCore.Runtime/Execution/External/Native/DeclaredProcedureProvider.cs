@@ -42,6 +42,8 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// <item>a <c>ByRef String</c> is a pointer to a <c>BSTR</c> of ANSI characters, and a <c>String</c> a function returns is one;</item>
 /// <item>anything else <c>ByRef</c> is a pointer to the value, and what the function left there is the variable's;</item>
 /// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
+/// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
+/// copies the characters of an ANSI copy of the <c>String</c>, and <c>CopyMemory L, ByVal p, 4</c> the four bytes at the address <c>p</c>;</item>
 /// <item>a <c>Variant</c> is a <c>VARIANT</c>.</item>
 /// </list>
 /// <para>
@@ -313,6 +315,11 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         takeBack = null;
         places = null;
 
+        // a ByRef parameter is given the address of what its argument names: a variable, or the temporary a value written without ByVal is passed in
+        // (RuntimeExpressionEvaluator.PassToDeclare). A value that names nothing was written ByVal, and is passed by value, as a ByVal parameter of its type
+        // takes it.
+        var byReference = RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && argument is VBRuntimeReference;
+
         // the variable an argument names, when it names one: what the function writes to is written to it.
         IBindingHandle? variable = null;
         VBType? referenced = null;
@@ -335,7 +342,6 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         }
 
         var declared = parameter.ResolvedType;
-        var byReference = RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind);
 
         // As Any: the argument is passed the way a parameter of its own type would take it - the declared type of the variable it names, or what a value is.
         // A Variant given a variable of another type is a Variant that holds the variable's value, of its type (MS-VBAL §5.3.1.11).

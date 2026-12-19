@@ -2858,6 +2858,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     return omitted;
                 }
 
+                // a Declare's ByRef parameter is given the address of the value an omitted argument gives it, as of any value written without ByVal.
+                if (external && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))
+                {
+                    if (InTemporary(session, argumentNode?.SourceLocation ?? default, omitted.Result!, out bound[i]) is { } omittedError)
+                    {
+                        return omittedError;
+                    }
+
+                    continue;
+                }
+
                 bound[i] = omitted.Result!.RuntimeValue;
                 continue;
             }
@@ -3007,8 +3018,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // `As Any` has no type to coerce to: the argument is passed as what it is.
         if (external && parameter.ResolvedType is VBUnknownType)
         {
-            bound = value.RuntimeValue;
-            return null;
+            return PassToDeclare(session, parameter, argumentNode, value, out bound);
         }
 
         // a library member's `As Any` is given an address (VarPtr): what is no variable is passed in a temporary of the statement, which has one until
@@ -3041,16 +3051,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 passed = coerced.Result!;
             }
 
-            if (!session.Storage.TryAllocate(passed.Size, SymbolAddressTable.FreshBinding(passed), out var temporary))
-            {
-                return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, argumentNode.SourceLocation,
-                    Exceptions.VBProcedureCall_OutOfMemory_Temporary_Verbose));
-            }
-
-            HoldsPointer(session, temporary, passed.TypeInfo);
-            session.Objects.PushTemporary(new ArgumentTemporary(temporary));
-            bound = new VBRuntimeReference(temporary, passed.TypeInfo);
-            return null;
+            return InTemporary(session, argumentNode.SourceLocation, passed, out bound);
         }
 
         // ByVal parameter passing Let-coerces the argument to the parameter's own declared type
@@ -3062,8 +3063,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // by its plan when it can be: a number, a Boolean, a date or a String let-coerced to a parameter of a type a plan converts to.
         if (TryConvertUnobserved(value, parameter.ResolvedType, out var planned))
         {
-            bound = planned.RuntimeValue;
-            return null;
+            return external ? PassToDeclare(session, parameter, argumentNode, planned, out bound) : Bound(planned, out bound);
         }
 
         var coercionFrame = new LetCoercionStackFrame(argumentNode.Identity, InputIndex.CoercionSourceValue,
@@ -3105,9 +3105,50 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return null;
         }
 
-        bound = coercionResult.Result is VBArrayValue array
-            ? new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array))
-            : coercionResult.Result!.RuntimeValue;
+        if (coercionResult.Result is VBArrayValue array)
+        {
+            bound = new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array));
+            return null;
+        }
+
+        return external ? PassToDeclare(session, parameter, argumentNode, coercionResult.Result!, out bound) : Bound(coercionResult.Result!, out bound);
+
+        static RuntimeSemanticsEvaluationResult? Bound(VBTypedValue given, out IRuntimeValue bound)
+        {
+            bound = given.RuntimeValue;
+            return null;
+        }
+    }
+
+    // what a Declare's parameter is given of a value: a ByRef parameter, As Any too, is given a value written without ByVal at the address of a temporary
+    // of the statement, as MS-VBA passes one (the fresh local of MS-VBAL §5.3.1.11), and what the function leaves there goes nowhere. A value written ByVal,
+    // and any value of a ByVal parameter, is passed as itself: DeclaredProcedureProvider passes a value that names no place by value, a number as the
+    // number and a String as the address of an ANSI copy of it - `CopyMemory L, ByVal "abcd", 4` copies the characters, not an address.
+    private static RuntimeSemanticsEvaluationResult? PassToDeclare(
+        IRuntimeSession session, VBParameterSymbol parameter, ExpressionNode argumentNode, VBTypedValue value, out IRuntimeValue bound)
+    {
+        if (argumentNode is ByValArgumentExpressionNode || !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))
+        {
+            bound = value.RuntimeValue;
+            return null;
+        }
+
+        return InTemporary(session, argumentNode.SourceLocation, value, out bound);
+    }
+
+    // a value passed by reference in a temporary of the statement, which holds it until the statement is over (ArgumentTemporary).
+    private static RuntimeSemanticsEvaluationResult? InTemporary(IRuntimeSession session, SourceLocation site, VBTypedValue value, out IRuntimeValue bound)
+    {
+        bound = null!;
+        if (!session.Storage.TryAllocate(value.Size, SymbolAddressTable.FreshBinding(value), out var temporary))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.OutOfMemory, site,
+                Exceptions.VBProcedureCall_OutOfMemory_Temporary_Verbose));
+        }
+
+        HoldsPointer(session, temporary, value.TypeInfo);
+        session.Objects.PushTemporary(new ArgumentTemporary(temporary));
+        bound = new VBRuntimeReference(temporary, value.TypeInfo);
         return null;
     }
 
