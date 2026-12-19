@@ -435,19 +435,21 @@ public static partial class ValueConversions
     // the digits of an &H or &O literal, as MS-VBA converts them (observed in Excel, 64-bit): they are read as
     // a Long when 32 bits hold them (&HFFFF is 65535, &HFFFFFFFF is -1) and as a LongLong (two's complement) when they do not, and then converted to the
     // destination. A Long takes only the first, and a LongLong past 63 bits is a Type mismatch to it (13), not an Overflow. An Integer takes up to 16 bits as
-    // the Integer they are, and more as that Long or LongLong, which may not fit (an Overflow).
+    // the Integer they are, and more as that Long or LongLong, which may not fit (an Overflow). A LongLong reads every digit as the magnitude it is,
+    // unsigned: &H80000000 is 2147483648, and only 64 bits with the top one set wrap to a negative.
     private static VBRuntimeErrorId? RadixTo(ulong bits, VBNumericType destination, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
         return destination switch
         {
             VBIntegerType or VBByteType when bits <= ushort.MaxValue => WholeTo((short)(ushort)bits, destination, out integral, out floating),
+            VBLongLongType => WholeTo(unchecked((long)bits), destination, out integral, out floating),
             VBLongType when bits > long.MaxValue => VBRuntimeErrorId.TypeMismatch,
             VBLongType => bits <= uint.MaxValue ? WholeTo((int)(uint)bits, destination, out integral, out floating) : VBRuntimeErrorId.Overflow,
             _ => WholeTo(RadixWholeOf(bits), destination, out integral, out floating),
         };
     }
 
-    // the whole number the bits of a radix literal are, to any type but an Integer, a Byte or a Long that reads them its own way (RadixTo).
+    // the whole number the bits of a radix literal are, to any type but an Integer, a Byte, a Long or a LongLong, that read them their own way (RadixTo).
     private static long RadixWholeOf(ulong bits) => bits <= uint.MaxValue ? (int)(uint)bits : unchecked((long)bits);
 }

@@ -55,7 +55,8 @@ public sealed class NumericStringTests
     [DataRow("&H7FFFFFFFFFFFFFFF", "9223372036854775807", DisplayName = "the largest LongLong")]
     [DataRow("&H8000000000000000", "-9223372036854775808", DisplayName = "the smallest LongLong")]
     [DataRow("&HFFFFFFFFFFFFFFFF", "-1", DisplayName = "64 bits set")]
-    [DataRow("&HFFFFFFFF", "-1", DisplayName = "32 bits are a Long")]
+    [DataRow("&HFFFFFFFF", "4294967295", DisplayName = "32 bits are a magnitude, not a Long")]
+    [DataRow("&H80000000", "2147483648", DisplayName = "8 digits with the high bit of a Long")]
     [DataRow("&H100000000", "4294967296", DisplayName = "33 bits")]
     public void AHexadecimalString_IsTheTwosComplementOfALongLong(string text, string expected)
     {
@@ -63,7 +64,8 @@ public sealed class NumericStringTests
         Assert.AreEqual(expected, ((VBLongLongValue)result.Value!).Value.ToString(CultureInfo.InvariantCulture));
     }
 
-    // observed in Excel (64-bit): the digits are read as a Long (up to 8) or a LongLong (9 to 16), then converted.
+    // observed in Excel (64-bit): the digits are read as a Long (up to 8) or a LongLong (9 to 16), then converted; a LongLong destination reads them
+    // unsigned from the start (oracle\hex8-clnglng, 2026-12-19).
     [TestMethod]
     [DataRow("&H10000000000000000", nameof(VBLongLongType), "err6", DisplayName = "17 digits")]
     [DataRow("&H8000000000000000", nameof(VBDoubleType), "-9.223372036854776E+18", DisplayName = "Double, 16 digits, high bit")]
