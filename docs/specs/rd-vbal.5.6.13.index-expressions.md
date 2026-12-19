@@ -92,7 +92,7 @@ dimension"; MS-VBA coerces it as any value is coerced to a `Long`
 |A `Null` subscript.|94 (Invalid use of Null)|
 |A subscript outside its dimension, or a number of subscripts other than the array's rank.|9 (Subscript out of range)|
 
-The subscripts are evaluated before the array is read: an element whose subscript calls a procedure that resizes the array belongs to the array after the call, whether it is read, assigned, passed or the target of a `With` block (oracle\with-subscript-resizes A to E: `a(Grown()).X = 77` assigns 77 to the element of the array `Grown` grew).
+The subscripts are evaluated before the array is read. An element whose subscript calls a procedure that resizes the array belongs to the array after the call, whether it is read, assigned, passed `ByRef` or the target of a `With` block. If `Grown` runs `ReDim Preserve a(3)`, `a(Grown()).X = 77` assigns 77 to the element of the grown array. A whole-element `Let` runs the subscript call once. This is what MS-VBA does (observed in Excel, 64-bit, en-US).
 
 ### Empty Argument List
 
