@@ -249,4 +249,29 @@ public sealed class ArrayDescriptorTests
         Assert.IsFalse(((VBArrayValue)other.FieldAt(0)!).IsInitialized);
         Assert.AreSame(held, record.FieldAt(0));
     }
+
+    // a pointer is 64 bits: one above 2 GB is no descriptor of the session's, so it is as any pointer that points at no descriptor - kept as it is written, the
+    // array what it was (TryPokeArrayPointer) - whatever its low 32 bits are. They are the address of another array's descriptor here.
+    [TestMethod]
+    public void APointerAbove2GBPoked_IsNoDescriptor_WhateverItsLow32BitsAre()
+    {
+        var (storage, record, address) = WithDynamicField(VBLongType.TypeInfo);
+        Assert.IsTrue(record.TrySetFieldAt(0, new VBResizableArrayValue([(0, 2)], VBLongType.TypeInfo)));
+        var other = new VBUserDefinedTypeValue((VBUserDefinedType)record.TypeInfo);
+        var handle = new ValueBindingHandle(new VBRuntimeValue<VBRuntimeUserDefinedTypeValue>(new VBRuntimeUserDefinedTypeValue(other)));
+        Assert.IsTrue(storage.TryAllocate(other.Size, handle, out var otherAddress));
+        var descriptor = PeekPointer(storage, address.Value);
+        var above = descriptor | 1L << 40;
+
+        // the highest byte first, so that no step of the write is the address of a descriptor.
+        var bytes = BitConverter.GetBytes(above);
+        for (var index = bytes.Length - 1; index >= 0; index--)
+        {
+            Assert.IsTrue(storage.TryPoke(new MemoryAddress(otherAddress.Value + index), bytes[index]), $"byte {index}");
+        }
+
+        Assert.AreNotSame(record.FieldAt(0), other.FieldAt(0), "the array is what it was");
+        Assert.IsFalse(((VBArrayValue)other.FieldAt(0)!).IsInitialized);
+        Assert.AreEqual(above, PeekPointer(storage, otherAddress.Value), "the pointer is kept as it is written");
+    }
 }

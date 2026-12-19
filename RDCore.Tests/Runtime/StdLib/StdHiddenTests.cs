@@ -1,10 +1,15 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.Memory;
 using RDCore.Runtime.StdLib;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using System.IO.Abstractions.TestingHelpers;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -217,6 +222,52 @@ public sealed class StdHiddenTests
         Assert.AreEqual("_HiddenModule", session.Symbols.Resolver.ResolveMember(
             session.Symbols.Resolver.ResolveQualifier("_HiddenModule", ScopeKind.Local, RuntimeSourceHarness.ModuleUri).Symbol!, "Array",
             RuntimeSourceHarness.ModuleUri).Symbol is { } member ? "_HiddenModule" : string.Empty);
+    }
+
+    #endregion
+
+    #region ObjPtr and StrPtr
+
+    // the address of a variable of the session's, given to the member as the evaluator gives it, and the answer of the member to it.
+    private static (Func<long, RuntimeSemanticsEvaluationResult<VBLongPtrValue>> Call, long Holder) PointerOfAVariable(bool objPtr)
+    {
+        var (_, _, session) = Run(null, ModuleDirectives.None);
+        Assert.IsInstanceOfType<SessionStorage>(session.Storage);
+        var storage = (SessionStorage)session.Storage;
+        var hidden = new StdHidden(session);
+        var cell = new ValueBindingHandle(objPtr ? new VBRuntimeValue<VBRuntimeObjectId>(new VBRuntimeObjectId()) : new VBRuntimeValue<string>("abc"));
+        Assert.IsTrue(storage.TryAllocate(0, cell, out var holder));
+        if (objPtr)
+        {
+            storage.HoldsObject(holder, VBObjectType.TypeInfo);
+        }
+        else
+        {
+            storage.HoldsString(holder);
+        }
+
+        return (at => objPtr ? hidden.ObjPtr(new VBLongLongValue(at)) : hidden.StrPtr(new VBLongLongValue(at)), holder.Value);
+    }
+
+    // a pointer is 64 bits: whatever is above its low 32 bits makes it no address of the session's, so the variable that is at the low 32 bits is not what is
+    // asked of - it is asked of an address nothing is at, which is error 7 (as an address in the session's range that holds no variable is).
+    [TestMethod]
+    [DataRow(true, DisplayName = "ObjPtr")]
+    [DataRow(false, DisplayName = "StrPtr")]
+    public void ObjPtrAndStrPtr_OfAnAddressAbove2GB_AreAsOfAnAddressNothingIsAt_NotOfTheVariableAtItsLow32Bits(bool objPtr)
+    {
+        var (call, holder) = PointerOfAVariable(objPtr);
+        var unknown = call(0x7FFF0000);
+        Assert.IsFalse(unknown.IsSuccess, "an address that holds nothing is refused");
+        Assert.IsTrue(call(holder).IsSuccess, "the variable is at the address");
+
+        foreach (var above in new[] { holder | 1L << 32, holder | 1L << 40, holder | long.MinValue })
+        {
+            var answer = call(above);
+
+            Assert.IsFalse(answer.IsSuccess, $"{above:X}");
+            Assert.AreEqual(unknown.ErrorInfo!.ErrorId, answer.ErrorInfo!.ErrorId, $"{above:X}");
+        }
     }
 
     #endregion
