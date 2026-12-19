@@ -25,8 +25,9 @@ public sealed partial class CompiledActivation
     /// (MS-VBAL §5.3.1.10).
     /// </returns>
     public bool TrySet(int slot, object? target, object? source, bool nothing)
+        // the variable's declared type is read only when it does not hold the object already: a Set of the same object, most of a loop's, never asks for it.
         => !FailsAccessAtRandom() && target is ValueBindingHandle holder
-            && TrySetIn(holder, ((ITypedSymbol)_body.SlotSymbols[slot]).ResolvedType, source, nothing);
+            && (HoldsAlready(holder, source, nothing) || Rebound(holder, ((ITypedSymbol)_body.SlotSymbols[slot]).ResolvedType, source, nothing));
 
     /// <summary>
     /// <c>Set</c> of the object field at <paramref name="index"/> of <paramref name="record"/> to the object held in <paramref name="source"/>, or to
@@ -52,7 +53,11 @@ public sealed partial class CompiledActivation
 
     // the Set of what holder holds, an object's cell, to source's object, or Nothing, Set-coerced to declared.
     private bool TrySetIn(ValueBindingHandle holder, VBType declared, object? source, bool nothing)
-        => HoldsAlready(holder, source, nothing) || Coerced(source, nothing, declared) is { } reference && Rebind(holder, reference);
+        => HoldsAlready(holder, source, nothing) || Rebound(holder, declared, source, nothing);
+
+    // the Set of what holder holds to source's object, or Nothing, Set-coerced to declared, when holder does not hold it already.
+    private bool Rebound(ValueBindingHandle holder, VBType declared, object? source, bool nothing)
+        => Coerced(source, nothing, declared) is { } reference && Rebind(holder, reference);
 
     // whether holder holds the object Set to it already, or Nothing when Nothing is: the Set stores what is there, counts it there and lets it go there, which
     // leaves the cell and the object as they were. The object was Set-coerced to the cell's type when it was stored.
