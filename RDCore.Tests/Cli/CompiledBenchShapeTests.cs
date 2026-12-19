@@ -1,13 +1,14 @@
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The loops of the bench's <c>IsEmpty</c>, <c>Variant</c> arithmetic and module and <c>Static</c> variable cases, run by compiled code from start to end:
-/// no statement stepped by the interpreter or recovered, no walk back, and no call of the standard library's function or support call. A program runs
-/// the same either way.
+/// The loops of the bench's <c>IsEmpty</c>, <c>Variant</c> arithmetic, module and <c>Static</c> variable and array element <c>ByRef</c> cases,
+/// run by compiled code from start to end: no statement stepped by the interpreter or recovered, no walk back, and no call of the standard library's
+/// function or support call. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledBenchShapeTests
@@ -137,4 +138,35 @@ public sealed class CompiledBenchShapeTests
     [TestMethod]
     public async Task AModuleVariable_InALoop_IsRunByCompiledCode()
         => await AssertRunByCompiledCodeAsync("KeptInModule");
+
+    // MS-VBAL §5.3.1.11: the corpus's Arrays.BenchArrayElementByRef, read from the corpus as the bench runs it. Its elements are given a cell and Bump is called
+    // directly each time, with no support call of the interpreter's: a case that went to the interpreter would time something else.
+    [TestMethod]
+    public async Task TheArrayElementByRefCaseOfTheCorpus_IsRunByCompiledCode_EveryCallOfBumpDirect()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = new System.IO.Abstractions.TestingHelpers.MockFileSystem();
+        var corpus = RDCore.CLI.App.Commands.BenchCommand.ExtractCorpus(fileSystem);
+        string Source(string file) => fileSystem.File.ReadAllText(fileSystem.Path.Combine(corpus, file));
+
+        IReadOnlyDictionary<string, CompilationResult>? compiled = null;
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync([("Point", Source("Point.cls"))],
+            Program("Public Sub Main()", "    Arrays.BenchArrayElementByRef", "End Sub"),
+            (provider, run, _) =>
+            {
+                Assert.AreEqual(ExecutionOutcome.Completed, run.Outcome, run.ErrorMessage);
+                compiled = CompiledExecutionTests.ByName(provider);
+                return Task.CompletedTask;
+            },
+            engine: VBExecutionEngine.Compiled, modules: [("Arrays", Source("Arrays.bas"))]);
+
+        var body = compiled!["BenchArrayElementByRef"].Body ?? throw new AssertFailedException("BenchArrayElementByRef is not compiled");
+        Assert.IsGreaterThan(0L, body.DirectCalls, "Bump is called directly");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(0L, body.SupportCallsMade, "no call is the interpreter's");
+            Assert.AreEqual(0L, body.Recoveries, "no statement is recovered");
+        }
+    }
 }

@@ -481,6 +481,74 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
+    // what each element given by reference to a call is held in, by the argument: the array it is found in, its flat index, and the cell of its own the callee
+    // is given, which holds what the element held when it was found (ElementReferenceNode).
+    private readonly Dictionary<ElementReferenceNode, (LocalBuilder Array, LocalBuilder Index, LocalBuilder Cell)> _elementCells = new(ReferenceEqualityComparer.Instance);
+
+    // the element found once, where the argument is evaluated, and a cell holding what it holds: the callee's parameter. None found is the interpreter's, which
+    // raises error 9.
+    private Operand EmitElementReference(ElementReferenceNode reference, Label failure)
+    {
+        var (array, index) = EmitElement(reference.Element, failure);
+        var kind = reference.Kind;
+        var read = _il.DeclareLocal(ClrTypeOf(kind));
+        _il.Emit(OpCodes.Ldloc, array);
+        _il.Emit(OpCodes.Ldloc, index);
+        _il.Emit(OpCodes.Ldc_I4, (int)kind);
+        _il.Emit(OpCodes.Ldloca, read);
+        _il.Emit(OpCodes.Call, ArraySupport.GetMethod(ScalarKinds.IsIntegral(kind) ? nameof(ArrayOperations.ReadIntegral) : nameof(ArrayOperations.ReadFloating))!);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+
+        var cell = _il.DeclareLocal(typeof(object));
+        _il.Emit(OpCodes.Ldc_I4, (int)kind);
+        LoadAsBoth(new Operand(read, 0, 0), kind);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.NewElementCell))!);
+        _il.Emit(OpCodes.Stloc, cell);
+        _elementCells[reference] = (array, index, cell);
+        return new Operand(cell, 0, 0);
+    }
+
+    // a call given elements is made with their copies only where nothing could tell (CompiledActivation.CopiesElements), and never given one element twice
+    // (ArrayOperations.IsTheSameElement), the parameters of which are second names for each other: the interpreter makes it otherwise.
+    private void EmitElementChecks(CallStep call, Label failure)
+    {
+        var held = call.Arguments.OfType<ElementReferenceNode>().Select(argument => _elementCells[argument]).ToList();
+        if (held.Count == 0)
+        {
+            return;
+        }
+
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CopiesElements))!);
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        for (var i = 0; i < held.Count; i++)
+        {
+            for (var j = i + 1; j < held.Count; j++)
+            {
+                _il.Emit(OpCodes.Ldloc, held[i].Array);
+                _il.Emit(OpCodes.Ldloc, held[i].Index);
+                _il.Emit(OpCodes.Ldloc, held[j].Array);
+                _il.Emit(OpCodes.Ldloc, held[j].Index);
+                _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.IsTheSameElement))!);
+                _il.Emit(OpCodes.Brtrue, Fail(failure));
+            }
+        }
+    }
+
+    // what each cell given for an element holds once the callee is done, written to the element it was found as, whether the callee returned or failed.
+    private void EmitElementWriteBacks(CallStep call)
+    {
+        foreach (var argument in call.Arguments.OfType<ElementReferenceNode>())
+        {
+            var (array, index, cell) = _elementCells[argument];
+            _il.Emit(OpCodes.Ldloc, array);
+            _il.Emit(OpCodes.Ldloc, index);
+            _il.Emit(OpCodes.Ldc_I4, (int)argument.Kind);
+            _il.Emit(OpCodes.Ldloc, cell);
+            _il.Emit(OpCodes.Call, ArraySupport.GetMethod(nameof(ArrayOperations.WriteBack))!);
+        }
+    }
+
     // an element of an array of a scalar kind, in locals: the array, which holds it as bytes, and its flat index; its subscripts evaluated first, none
     // outside a dimension.
     private (LocalBuilder Array, LocalBuilder Index) EmitElement(ElementNode element, Label failure)

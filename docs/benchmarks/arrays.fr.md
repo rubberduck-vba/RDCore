@@ -72,6 +72,14 @@ Il lit `X` et `Y` de [`Point`](statements.fr.md#point).
 
 [!code-vb[](../../RDCore.CLI/Bench/Corpus/Arrays.bas#BenchObjectArray)]
 
+### BenchArrayElementByRef
+
+Un élément d'un tableau passé par référence : chacun des `Size` éléments d'un tableau de `Long` donné à une procédure qui ajoute un à son paramètre, en 10 passes, puis les éléments additionnés.
+
+![Arrays.BenchArrayElementByRef](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Arrays.BenchArrayElementByRef.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Arrays.bas#BenchArrayElementByRef)]
+
 ## Voir aussi
 
 - [Bancs d'essai](index.fr.md)

@@ -726,7 +726,7 @@ public sealed class BenchCommandTests
             "Calls.BenchRecursion", "Strings.BenchStringBuilding", "Strings.BenchStringArguments", "Statements.BenchOnErrorResumeNext",
             "Numeric.BenchVariantTypedMix", "StdLib.BenchCStr", "StdLib.BenchLen", "StdLib.BenchFormat", "StdLib.BenchDateAdd",
             "Arrays.BenchRecordArray", "Arrays.BenchObjectArray", "Statements.BenchWithRecord", "Statements.BenchWithRecordInArray",
-            "Calls.BenchRaiseEvent", "Calls.BenchBangAccess", "Calls.BenchFactoryWithFields",
+            "Calls.BenchRaiseEvent", "Calls.BenchBangAccess", "Calls.BenchFactoryWithFields", "Arrays.BenchArrayElementByRef",
         })
         {
             StringAssert.Contains(text, expected);
