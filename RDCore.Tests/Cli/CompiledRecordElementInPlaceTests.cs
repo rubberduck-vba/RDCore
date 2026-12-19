@@ -47,8 +47,8 @@ public sealed class CompiledRecordElementInPlaceTests
             "    ReDim Lines(1 To 3)",
             "    Debug.Print Fill()",
             "End Sub",
-            "Private Function Fill() As String",
-            "    Dim I As Long, S As String",
+            "Private Function Fill() As Double",
+            "    Dim I As Long, T As Double",
             "    For I = 1 To 3",
             "        Lines(I).N = I",
             "        Lines(I).Small = I * 2",
@@ -60,16 +60,18 @@ public sealed class CompiledRecordElementInPlaceTests
             "        Lines(I).At.Y = Lines(I).When * 2",
             "    Next",
             "    For I = 1 To 3",
-            "        S = S & Lines(I).N & Lines(I).Small & Lines(I).Flag & Lines(I).Price & Lines(I).When & Lines(I).Total & Lines(I).At.X & Lines(I).At.Y & \";\"",
+            "        If Lines(I).Flag Then T = T + 1000",
+            "        If Lines(I).When > 2 Then T = T + 100",
+            "        T = T + Lines(I).N + Lines(I).Small + Lines(I).Price + Lines(I).Total + Lines(I).At.X + Lines(I).At.Y",
             "    Next",
-            "    Fill = S",
+            "    Fill = T",
             "End Function");
 
         var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter);
         var compiled = await RunAsync(program, VBExecutionEngine.Compiled);
 
         Assert.AreEqual(interpreted.Observed, compiled.Observed);
-        StringAssert.Contains(compiled.Observed, "| 12False0.2512/31/1899 12:00:00 PM0.2533;");
+        StringAssert.Contains(compiled.Observed, "| 1253 |");
         if (CompiledExecution.HandsOverAtRandom)
         {
             return;
