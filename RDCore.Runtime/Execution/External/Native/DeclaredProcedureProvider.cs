@@ -149,6 +149,32 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, string.Format(CultureInfo.CurrentCulture, verbose, parts)));
     }
 
+    // whether a call of the Declare may be made in the process that runs the program, as far as what never changes in a session says: the host allows it, and
+    // the execution policy trusts its library and function. Whether the session's trusted libraries run there is decided at its first trusted call
+    // (TryBindInProcess).
+    internal bool MayCallInProcess(VBTypeMemberSymbol member)
+        => world.InProcessLibraries is not null && ExecutionTarget.Of(member) is { } target && session.Environment.ExecutionPolicy.Trusts(target);
+
+    /// <summary>
+    /// The function a call of a <c>Declare</c> makes, found in the process that runs the program for compiled code to call it there with its arguments as
+    /// words (<see cref="NativeFunction"/>): only where an interpreted call would be made there too (<see cref="LibrariesOf"/>, which decides it as the
+    /// interpreter's first trusted call does, and says a trusted library kept out once a session).
+    /// </summary>
+    /// <param name="request">The call, without its arguments.</param>
+    /// <param name="returns">What the function returns, as <see cref="SlotOf"/> says of its declared type.</param>
+    /// <param name="takes">What each argument is passed as, as <see cref="TryDescribe"/> describes it, an address as a pointer.</param>
+    /// <returns>The function; <see langword="null"/> when the call is made in the external host, or the host has no such function: the interpreter makes it,
+    /// and raises what it raises.</returns>
+    internal NativeFunction? TryBindInProcess(ExternalCallRequest request, NativeSlot returns, NativeSlot[] takes)
+    {
+        if (world.InProcessLibraries is not { } inProcess || !ReferenceEquals(LibrariesOf(request), inProcess))
+        {
+            return null;
+        }
+
+        return inProcess.TryBind(request.Library!, ExecutionTarget.EntryPointOf(request.Member) ?? request.Member.Name, returns, takes);
+    }
+
     // the process a call is made in: the one that runs the program for a library the execution policy trusts, a function of it the policy has not withdrawn,
     // where the host allows it and the session has no reason to keep it out (SessionTrustedLibraries.WhyExternal: the profile's bitness, an address of its
     // own, what it declares that the settings do not trust or the policy refuses); the external host for any other call. A trusted library kept out is said
@@ -466,8 +492,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         array.TrySetElement(new ValueBindingHandle(value.RuntimeValue), subscripts);
     }
 
-    // what a function declared to return a type returns, natively.
-    private static NativeSlot? SlotOf(VBType declared) => declared switch
+    // what a function declared to return a type returns, natively: compiled code passes a number as what a function of its type returns
+    // (ProcedureAnalysis.Declares.cs).
+    internal static NativeSlot? SlotOf(VBType declared) => declared switch
     {
         VBVoidType => NativeSlot.Void,
         VBByteType => NativeSlot.Byte,

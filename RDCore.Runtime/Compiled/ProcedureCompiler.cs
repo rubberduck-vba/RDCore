@@ -298,6 +298,11 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             Append($"{library.Function.SemanticId}|{library.Parameters.Length}");
         }
 
+        foreach (var native in analysis.Natives)
+        {
+            Append($"{native.Procedure.SemanticId}|{native.Returns}|{native.Result}|{string.Join(',', native.Takes)}");
+        }
+
         return Convert.ToHexString(hash.GetHashAndReset());
     }
 
@@ -364,7 +369,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
             Classes = analysis.Classes, News = analysis.News, EntersWithoutFrame = analysis.EntersWithoutFrame, MeSlot = analysis.MeSlot ?? -1, MemberFields = analysis.MemberFields,
             Libraries = analysis.Libraries, ArithmeticSites = analysis.ArithmeticSites, TextSlots = [.. analysis.TextSlots],
             ObjectSlots = [.. analysis.HeldObjectSlots], AliasSlots = [.. analysis.AliasSlots], ResultIsObject = analysis.ResultIsObject,
-            ResultIsText = analysis.ResultIsText, ResultIsVariant = analysis.ResultIsVariant,
+            ResultIsText = analysis.ResultIsText, ResultIsVariant = analysis.ResultIsVariant, Natives = analysis.Natives,
         };
 
         // a call the body makes of itself is of the body just made.

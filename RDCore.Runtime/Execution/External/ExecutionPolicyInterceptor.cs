@@ -103,6 +103,25 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
             || (!request.IsLibraryImport && !request.IsAutomation && KeptCategoryOf(provider, request) is { } category
                 && policy[category].IsPassThrough);
 
+    // whether a call of a Declare needs nothing decided or recorded, so that it may be made without the pipeline: the rule it gets, the strictest that matches
+    // its library and its function, neither refuses it nor records it. A library import's rule is decided by its member alone, never by its arguments.
+    internal bool LetsLibraryImportThrough(ExternalCallRequest request)
+    {
+        if (!request.IsLibraryImport || _passThrough)
+        {
+            return request.IsLibraryImport;
+        }
+
+        var rule = policy[ExecutionCategory.LibraryImports];
+        if (policy.HasRules(ExecutionCategory.LibraryImports))
+        {
+            var (target, also) = TargetsOf(request);
+            rule = policy.RuleFor(ExecutionCategory.LibraryImports, target, also, out _);
+        }
+
+        return rule.IsPassThrough;
+    }
+
     private ExecutionCategory CategoryOf(ExternalCallRequest request, ref ExternalCallPipeline.Runner runner, IRuntimeSymbolResolver? resolver)
     {
         if (request.IsLibraryImport)

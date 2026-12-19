@@ -366,7 +366,7 @@ internal sealed partial class ProcedureAnalysis
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep
             or FieldSourceSetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep
+            or PrintStep or LibraryCallStep or NativeCallStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var steppedInALoop = false;
         foreach (var stepped in Steps)
@@ -619,6 +619,8 @@ internal sealed partial class ProcedureAnalysis
                         && ExtensionStatementOf(instruction.Offset, named, extension, ImmutableArray<BoundArgument>.Empty) is { } library => library,
                     BoundQualifiedName { Member: VBTypeMemberSymbol extension } qualified when SessionExtensionLibraries.ProvidesProcedure(_session, extension)
                         && ExtensionStatementOf(instruction.Offset, qualified, extension, ImmutableArray<BoundArgument>.Empty) is { } library => library,
+                    // a Declare of a library the policy trusts, given its arguments or none (ProcedureAnalysis.Declares.cs).
+                    var declared when NativeCallOf(instruction.Offset, declared, CallStep.NoResult, resultKind: null) is { } native => native,
                     BoundCall bound when CallOf(bound, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } made => made,
                     BoundMember member when MemberCallOf(member, CallStep.NoResult, instruction.Offset, CallUse.Statement) is { } madeOn => madeOn,
                     BoundName { Symbol: (VBProcedureMemberSymbol or VBFunctionMemberSymbol) and VBTypeMemberSymbol named }
@@ -779,6 +781,12 @@ internal sealed partial class ProcedureAnalysis
             case BoundVariable variable when assigned is BoundMember { IsLateBound: true } late && SlotOf(variable) is { } lateSlot:
                 return MemberCallOf(late, lateSlot, offset, CallUse.Read, _slots[lateSlot])
                     ?? RefusedCall(late.Access, assignment.SourceLocation);
+            // a Declare of a library the policy trusts, called for the whole value, of the kind assigned (ProcedureAnalysis.Declares.cs).
+            case BoundName { Symbol: var function } when ResultKind is { } nativeResult && IsOwnFunction(function)
+                && NativeCallOf(offset, assigned, -1, nativeResult) is { } resultNative:
+                return resultNative;
+            case BoundVariable variable when SlotOf(variable) is { } nativeSlot && NativeCallOf(offset, assigned, nativeSlot, _slots[nativeSlot]) is { } slotNative:
+                return slotNative;
             case BoundName { Symbol: var function } when ResultKind is { } result && IsOwnFunction(function):
                 return WholeCallOf(assigned) is { } resultCalled && ReturnsKind(resultCalled, result)
                     ? assigned switch

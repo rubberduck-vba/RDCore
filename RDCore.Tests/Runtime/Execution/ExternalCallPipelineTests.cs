@@ -421,4 +421,49 @@ public sealed class ExternalCallPipelineTests
     [TestMethod]
     public void WithAnInterceptorBesideThePolicy_NoLibraryFunctionIsCalledDirectly()
         => Assert.IsFalse(IsCalledDirectly("Len", ExecutionPolicy.Default, new RecordingInterceptor(ExternalCallDecision.Allow)));
+
+    // whether compiled code makes the calls of kernel32's Sleep itself, in a session whose policy states imports, where the host gives an in-process host
+    // of native libraries (inProcess), with the interceptors given beside the platform's.
+    private static bool IsDeclareCalledDirectly(SdkLibraryImportsRuleOptions imports, bool inProcess = true, params IExternalCallInterceptor[] interceptors)
+    {
+        var session = Substitute.For<IRuntimeSession>();
+        session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false) with
+        {
+            Policy = new SdkExecutionPolicyOptions { LibraryImports = imports }.ToPolicy(),
+        });
+        var world = new RDCore.External.ExternalWorld(Substitute.For<RDCore.External.Automation.IAutomationServer>(),
+            Substitute.For<RDCore.External.Native.INativeLibraryHost>())
+        {
+            InProcessLibraries = inProcess ? Substitute.For<RDCore.External.Native.INativeLibraryHost>() : null,
+        };
+        var declares = new RDCore.Runtime.Execution.External.Native.DeclaredProcedureProvider(session, world, new Dictionary<SemanticId,
+            RDCore.Runtime.LanguageCore.Instructions.InstructionList>());
+        return ExternalCallPipeline.For(session, [declares], interceptors).InProcessDeclaresOf(LibraryImport()) is not null;
+    }
+
+    private static SdkLibraryImportsRuleOptions TrustingKernel32() => new() { TrustedLibraries = ["kernel32"] };
+
+    // compiled code calls a Declare itself only where the policy trusts its library, has nothing to decide or record of its calls, and nothing else sees them,
+    // and where the host calls trusted libraries in process: anything else keeps the pipeline, which the interpreter's call passes.
+    [TestMethod]
+    public void ADeclare_IsCalledDirectly_OnlyWhereItsLibraryIsTrusted_AndNothingSeesOrDecidesItsCalls()
+    {
+        Assert.IsTrue(IsDeclareCalledDirectly(TrustingKernel32()), "a trusted library, with nothing to decide");
+        Assert.IsFalse(IsDeclareCalledDirectly(new()), "a library the policy does not trust");
+        Assert.IsFalse(IsDeclareCalledDirectly(TrustingKernel32(), inProcess: false), "a host that calls none in process");
+        Assert.IsFalse(IsDeclareCalledDirectly(TrustingKernel32(), interceptors: new RecordingInterceptor(ExternalCallDecision.Allow)),
+            "an interceptor beside the policy");
+
+        var blocked = TrustingKernel32();
+        blocked.Rules["kernel32!Sleep"] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Block };
+        Assert.IsFalse(IsDeclareCalledDirectly(blocked), "a function the policy blocks");
+
+        var audited = TrustingKernel32();
+        audited.Rules["kernel32!Sleep"] = new SdkExecutionChildRuleOptions { Audit = ExecutionAuditLevel.All };
+        Assert.IsFalse(IsDeclareCalledDirectly(audited), "a function the policy audits");
+
+        var other = TrustingKernel32();
+        other.Rules["kernel32!Beep"] = new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Block };
+        Assert.IsTrue(IsDeclareCalledDirectly(other), "a rule of another function decides nothing of this one");
+    }
 }
