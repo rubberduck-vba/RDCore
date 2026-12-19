@@ -73,7 +73,7 @@ public sealed class EntryCallTimeTests
             var pipeline = Compose(provider);
 
             var whole = Stopwatch.StartNew();
-            var result = await provider.Execution.RunAsync(pipeline, Entry(provider, "Main"), debug: false, CancellationToken.None);
+            var result = await provider.Execution.RunAsync(_ => pipeline, Entry(provider, "Main"), debug: false, CancellationToken.None);
             whole.Stop();
 
             Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
