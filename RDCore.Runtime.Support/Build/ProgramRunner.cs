@@ -44,7 +44,7 @@ internal static class ProgramRunner
         {
             null => null,
             ProgramEntryPointRefusal.Ambiguous => Refusal(AmbiguousEntryPoint, string.Format(CultureInfo.CurrentCulture, AmbiguityOf(resolved.Candidates),
-                string.Join(", ", resolved.Candidates.Select(candidate => $"{candidate.Module.Name}.{candidate.Procedure.Name}")))),
+                string.Join(", ", resolved.Candidates.Select(candidate => candidate.Name)))),
             ProgramEntryPointRefusal.Library => Refusal(NoEntryPoint, Resources.Build_LibraryNotRun),
             _ when build?.EntryPoint is { Length: > 0 } named => Refusal(NoEntryPoint,
                 string.Format(CultureInfo.CurrentCulture, Resources.Build_NamedEntryPointNotFound, named)),
