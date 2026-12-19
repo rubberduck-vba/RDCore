@@ -128,7 +128,7 @@ public sealed class HexOctalStringTests
         => Assert.AreEqual(string.Empty, await DifferencesFromExcelAsync(function, gaps: false), function);
 
     [TestMethod]
-    [Ignore("not implemented: CLng and CInt of the wide hex strings differ from Excel (cards clng-hex-int64-overflow-13, cint-hex-wide-string-rows)")]
+    [Ignore("not implemented: CLng and CInt of the wide hex strings differ from Excel")]
     [DataRow("CLng")]
     [DataRow("CInt")]
     public async Task TheKnownGapRows_OfTheHexStrings_GiveExcelsValueInBothEngines(string function)
