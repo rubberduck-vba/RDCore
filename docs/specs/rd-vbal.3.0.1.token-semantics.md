@@ -70,30 +70,38 @@ Surfacing `Attribute` statements does not necessarily make `@Description` annota
 Annotations may appear as an _annotations list_, separated by blanks or a comma, defined as follows:
 
 ```antlr
-annotationList : SINGLEQUOTE AT annotation (whiteSpace? COMMA? whiteSpace? AT annotation)* whiteSpace? COMMA? whiteSpace? ((SINGLEQUOTE | COLON) commentBody)?;
+annotationLine : annotationList EOF;
+annotationList : SINGLEQUOTE AT annotation (whiteSpace? COMMA? whiteSpace? AT annotation)* (whiteSpace? COMMA)?;
 ```
 
-An annotations list is a comment marker, one or more `@`-prefixed annotations, then an optional comma and an optional comment body after a `'` or a `:`.
+An annotations list is a comment marker, one or more `@`-prefixed annotations, then an optional comma.
 The tokens of the annotation grammar are:
 
 |Token|Definition|
 |---|---|
 |`SINGLEQUOTE`|A _comment marker_ token.|
 |`AT`|A literal `@` token.|
-|`COLON`|A literal `:` token.|
 |`LPAREN`|A literal `(` token.|
 |`RPAREN`|A literal `)` token.|
 |`COMMA`|A literal `,` token.|
 |`WS`|One space or tab.|
 |`LINE_CONTINUATION`|One space or tab, an underscore, optional blanks, the line break, and the blanks that begin the next line. Blanks before that one are `WS` tokens of their own.|
 
-The line is a comment. A `'` or `:` comment after its annotations is the rest of the comment, and the annotations before it keep their arguments:
-`'@Authorize "Admins" ' admins only` is `'@Authorize("Admins")`. A line that writes no name right after its `'@` (`' @Name`, `'@ Name`) is a plain
-comment.
+The line is a comment. A module's grammar reads all of it as a comment, and `annotationLine` reads the comment's tokens on their own: the annotations are
+the longest run of the line's first tokens that it reads. The tokens after them are the rest of the comment, whatever they are, and the annotations keep
+the arguments written before them:
 
-> [!NOTE]
-> **Not implemented.** A token after the arguments that begins no `'` or `:` comment (`'@Authorize "Admins" "Editors"`, `'@Authorize "Admins" admins only`)
-> is part of the comment and leaves the annotation valid with the arguments before it. The parser makes the whole line a plain comment, with no annotation.
+|Line|Annotations|Rest of the comment|
+|---|---|---|
+|`'@Authorize "Admins" ' admins only`|`@Authorize("Admins")`|`' admins only`|
+|`'@Authorize "Admins": admins only`|`@Authorize("Admins")`|`: admins only`|
+|`'@Authorize "Admins" admins only`|`@Authorize("Admins")`|`admins only`|
+|`'@Authorize "Admins" "Editors"`|`@Authorize("Admins")`|`"Editors"`|
+|`'@Authorize "Admins" +`|`@Authorize("Admins")`|`+`|
+|`'@A "x" @B "y" note`|`@A("x")`, `@B("y")`|`note`|
+
+A token that continues an argument is part of it: `'@Authorize "Admins" Or "Editors"` has one argument, the expression `"Admins" Or "Editors"`. A
+line that writes no name right after its `'@` (`' @Name`, `'@ Name`) is a plain comment.
 
 ### 3.0.1.1.2 Annotation
 
