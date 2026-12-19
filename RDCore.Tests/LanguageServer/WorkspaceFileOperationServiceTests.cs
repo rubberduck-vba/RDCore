@@ -45,7 +45,7 @@ public sealed class WorkspaceFileOperationServiceTests
             return Task.FromResult<WorkspaceReloadStep?>(new WorkspaceReloadStep(done, Task.FromResult(done)));
         });
 
-        _sut = new WorkspaceFileOperationService(_reload, _files.Path, _files.File, _files.Directory, () => SupportedLanguages.RDVBA, OneProject.Registry(), Substitute.For<IProjectFileWriter>(), Substitute.For<IWorkspaceDocumentService>(), Substitute.For<RDCore.LanguageServer.Workspace.States.IDocumentStateProvider>(),
+        _sut = new WorkspaceFileOperationService(_reload, Substitute.For<IProjectFileService>(), _files.Path, _files.File, _files.Directory, () => SupportedLanguages.RDVBA, OneProject.Registry(), Substitute.For<IProjectFileWriter>(), Substitute.For<IWorkspaceDocumentService>(), Substitute.For<RDCore.LanguageServer.Workspace.States.IDocumentStateProvider>(),
             NullLogger<WorkspaceFileOperationService>.Instance);
     }
 

@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Services.Workspace;
+using RDCore.SDK.Server.Commands;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 
@@ -42,9 +43,14 @@ internal sealed record class WorkspaceFileOperationResult(WorkspaceReloadResult 
 /// A module name is unique in a project (<strong>RD-VBAL §2.2.3.3</strong>): a file created with the <c>VB_Name</c> of a module the project has is not added
 /// to it, and the client is told so.
 /// </para>
+/// <para>
+/// A project file that cannot be read (<see cref="IProjectFileService.Unreadable"/>) is not written: the project the server keeps is not what the file says, and the
+/// user's text is not replaced by it. The operation is refused with <see cref="ServerCommandRefusedException"/>, the client is told why, and nothing is changed.
+/// </para>
 /// </remarks>
 internal sealed class WorkspaceFileOperationService(
     IWorkspaceReloadService reload,
+    IProjectFileService projectFiles,
     System.IO.Abstractions.IPath ioPath,
     System.IO.Abstractions.IFile ioFile,
     System.IO.Abstractions.IDirectory ioDirectory,
@@ -84,9 +90,20 @@ internal sealed class WorkspaceFileOperationService(
         // the primary project and the others are one operation in the order the client did them: a second rename reads the projects the first made.
         return await InOrderAsync(async () =>
         {
-            var result = await ChangeInOrderAsync((project, notAdded) => RenameInPrimaryProject(project, notAdded, renamed), token);
+            // the other projects are files of their own: a primary project file that cannot be read does not leave them listing the old paths.
+            ServerCommandRefusedException? unreadable = null;
+            WorkspaceFileOperationResult? result = null;
+            try
+            {
+                result = await ChangeInOrderAsync((project, notAdded) => RenameInPrimaryProject(project, notAdded, renamed), token);
+            }
+            catch (ServerCommandRefusedException refused)
+            {
+                unreadable = refused;
+            }
+
             await RenameInOtherProjectsAsync(renamed, token);
-            return result;
+            return unreadable is null ? result : throw unreadable;
         });
     }
 
@@ -248,7 +265,17 @@ internal sealed class WorkspaceFileOperationService(
     {
         var notAdded = new List<(string, string)>();
         // the project is written and its documents are made what it lists; the host and the symbols follow without this operation, or those the client sent after it, waiting for them.
-        if (await reload.BeginChangeAsync(project => change(project, notAdded), token) is not { } step)
+        // The project the server keeps is not what the file says when the file no longer reads, and writing it would replace the user's text with a project they did
+        // not write: asked under the lock of the changes, so the file is not read in between. Nothing is changed or written when it is refused.
+        if (await reload.BeginChangeAsync(project =>
+            {
+                if (projectFiles.Unreadable is { } unreadable)
+                {
+                    throw new ServerCommandRefusedException(string.Format(WorkspaceMessages.ProjectFileUnreadable, unreadable.Reason));
+                }
+
+                return change(project, notAdded);
+            }, token) is not { } step)
         {
             return null;
         }
