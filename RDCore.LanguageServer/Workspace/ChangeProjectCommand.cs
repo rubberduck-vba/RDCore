@@ -24,12 +24,14 @@ namespace RDCore.LanguageServer.Workspace;
 /// </para>
 /// <para>
 /// A change that cannot be made of the project as it is now (it changed since the fix was offered) is a refusal (<c>RequestFailed</c>, -32803) that says
-/// why, and nothing is changed; so is a project file the file system will not let be written.
+/// why, and nothing is changed; so is a project file the file system will not let be written, and a project file that cannot be read
+/// (<see cref="IProjectFileService.Unreadable"/>): the project the server keeps is not what the file says, and the user's text is not replaced by it.
 /// </para>
 /// </remarks>
 internal sealed class ChangeProjectCommand(
     IWorkspaceReloadService reload,
     ILibrarySource libraries,
+    IProjectFileService projectFiles,
     ILanguageServerFacade server,
     ILogger<ChangeProjectCommand> logger) : IServerCommand
 {
@@ -46,14 +48,23 @@ internal sealed class ChangeProjectCommand(
 
         var module = DocumentUri.From(uri.Value<string>()!).ToUri();
         ProjectChange? refused = null;
+        UnreadableProjectFile? unreadable = null;
         string? projectFolder = null;
         WorkspaceReloadResult? reloaded;
         try
         {
-            // a change that cannot be made leaves the project as it is, which writes nothing.
+            // a change that cannot be made leaves the project as it is, which writes nothing. The project the server keeps is not what the file says when the file
+            // no longer reads, and writing it would replace the user's text with a project they did not write: asked under the lock of the changes, so the file
+            // is not read in between.
             reloaded = await reload.ChangeAsync(project =>
             {
                 projectFolder = project.Uri;
+                if (projectFiles.Unreadable is { } cannotBeRead)
+                {
+                    unreadable = cannotBeRead;
+                    return project;
+                }
+
                 return fix.ApplyTo(project, module, libraries, out refused) ?? project;
             }, token);
         }
@@ -64,6 +75,11 @@ internal sealed class ChangeProjectCommand(
         catch (Exception exception) when (exception is UnauthorizedAccessException or IOException)
         {
             throw Refused(VbpImportText.NotReloaded(ProjectFileOf(projectFolder), exception), exception);
+        }
+
+        if (unreadable is not null)
+        {
+            throw new ServerCommandRefusedException(string.Format(WorkspaceMessages.ProjectFileUnreadable, unreadable.Reason));
         }
 
         if (refused is not null)
