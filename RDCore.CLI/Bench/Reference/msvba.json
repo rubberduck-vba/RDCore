@@ -1,6 +1,6 @@
 {
   "reference": {
-    "commit": "a30b06717116b5374df543b18ea8a63e7c25ae5d",
+    "commit": "d61e57da943e0d2f8b1e6ef8c90d94cb54450503",
     "date": "2026-12-19",
     "excel": "16.0 build 20625 (64-bit)",
     "os": "Windows 11 x64",
@@ -303,7 +303,7 @@
   },
   "excel": {
     "reference": {
-      "commit": "a30b06717116b5374df543b18ea8a63e7c25ae5d",
+      "commit": "d61e57da943e0d2f8b1e6ef8c90d94cb54450503",
       "date": "2026-12-19",
       "excel": "16.0 build 20625 (64-bit)",
       "os": "Windows 11 x64",
@@ -351,7 +351,7 @@
   },
   "declare": {
     "reference": {
-      "commit": "a30b06717116b5374df543b18ea8a63e7c25ae5d",
+      "commit": "d61e57da943e0d2f8b1e6ef8c90d94cb54450503",
       "date": "2026-12-19",
       "excel": "16.0 build 20625 (64-bit)",
       "os": "Windows 11 x64",
