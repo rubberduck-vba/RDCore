@@ -146,7 +146,7 @@ public sealed class ModuleNotLoadedDiagnosticsTests
         return disabled;
     }
 
-    // the form of the author's case: its code is refused by the host, and its handler of an event is the event's to write.
+    // the form of the reported case: its code is refused by the host, and its handler of an event is the event's to write.
     [TestMethod]
     [DataRow(true, DisplayName = "with the core extension")]
     [DataRow(false, DisplayName = "with no extension")]
