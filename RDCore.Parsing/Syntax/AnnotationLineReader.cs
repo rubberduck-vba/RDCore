@@ -32,8 +32,8 @@ internal static class AnnotationLineReader
         // module's own stream gave them, which the walk tells them apart by.
         var tokens = Tokens(comment).Select(token => (IToken)new ModuleToken(token)).ToList();
 
-        // the parentheses still open after each run of the tokens, and its @s. An annotation's list may be left open ('@A("x"), an argument's parentheses
-        // never are, and each annotation has an @: a run that leaves more open than it has @s, or closes one it didn't open, is no annotation list.
+        // the parentheses still open after each run of the tokens, and its @s. An annotation's own parenthesis may be left open ('@A("x"), but an argument's
+        // never is, and each annotation has an @: a run that leaves more open than it has @s, or closes one it didn't open, is not an annotation list.
         var open = new int[tokens.Count + 1];
         var ats = new int[tokens.Count + 1];
         for (var i = 0; i < tokens.Count; i++)
