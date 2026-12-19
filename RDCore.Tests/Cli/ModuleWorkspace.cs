@@ -80,6 +80,18 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: false, modules: modules);
 
     /// <summary>
+    /// Runs <c>Program.Main</c> like <see cref="RunAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/>,
+    /// in an environment <paramref name="environment"/> says more of.
+    /// </summary>
+    /// <param name="classes">The class modules of the workspace.</param>
+    /// <param name="modules">The standard modules of the workspace other than <c>Program</c> (<see cref="StandardModule"/>).</param>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="environment">What else the environment says, given the default profile.</param>
+    public static Task<string[]> RunAsync(IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program,
+        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
+        => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, environment: environment);
+
+    /// <summary>
     /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, when it has other standard modules
     /// besides <c>Program</c>.
     /// </summary>

@@ -410,7 +410,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11056](rdc11056.md)|Argument of a constant-only parameter not constant|Text a library runs as a command, such as SQL, built from a value: write it as a `Const`, and give the values as parameters|
 |[RDC20001](rdc20001.md)|Edit not applied to the waiting program|Made while it waits in the debugger, which can't go on with it|
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|
-|[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one standard module declares a `Sub Main`, and the `.rdproj` names none|
+|[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one entry point answers (a `Sub Main` in more than one standard module, more than one script, or a name that is a script's module and a procedure), and the `.rdproj` does not say which|
 |[RDC31001](rdc31001.md)|Circular reference of projects|A project that references itself, directly or through the projects it references|
 |[RDC31003](rdc31003.md)|Project file cannot be read|A `.rdproj` that is not JSON, or has a member that is not what the format says: each module is analyzed alone, and says why|
 |[RDC31004](rdc31004.md)|Library reference cannot be loaded|A library in the `References` of a `.rdproj` that the platform cannot load: its types are unknown to the project's code. Fixes: use a library of a near name, or remove the reference|

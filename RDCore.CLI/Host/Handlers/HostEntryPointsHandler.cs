@@ -35,7 +35,7 @@ internal sealed class HostEntryPointsHandler(IEnvironmentSessionProvider session
             Module = resolved.Module?.Name,
             EntryPoint = resolved.Procedure?.Name,
             Refusal = resolved.Refusal,
-            Candidates = [.. resolved.Candidates.Select(module => module.Name)],
+            Candidates = [.. resolved.Candidates.Select(candidate => candidate.Module.Name)],
         });
     }
 }

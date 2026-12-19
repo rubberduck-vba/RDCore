@@ -78,7 +78,7 @@ internal record class SessionMemorySegment : ISessionMemoryAllocator
         }
 
         var start = (int)SessionMemory.AlignUp(_currentAddress.Value, alignment);
-        address = Allocate(new SessionMemoryBlock(new MemoryAddress(start), size), start - _currentAddress.Value);
+        address = Allocate(new SessionMemoryBlock(new MemoryAddress(start), size), (int)(start - _currentAddress.Value));
         _currentAddress = new MemoryAddress(start + size);
 
         return true;

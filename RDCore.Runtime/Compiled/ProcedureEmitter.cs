@@ -1019,6 +1019,14 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.BeginStatement))!);
         }
 
+        // what the call returns is assigned by the interpreter once it returned (CompiledActivation.AssignReturned), in the context of the statement: a
+        // record block the With deferred is opened first, as it is before the interpreter is given the activation (EmitOpenDeferredBlocks), or the
+        // assignment finds no block, and a member written with no object before the dot is error 91.
+        if (_analysis.Callees[call.Callee].Use is CallUse.Assigned)
+        {
+            EmitOpenDeferredBlocks();
+        }
+
         var called = _il.DefineLabel();
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.SpillsBeforeCalls))!.GetMethod!);

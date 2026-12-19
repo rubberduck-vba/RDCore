@@ -38,6 +38,12 @@ public sealed class AddressOfTests
     public async Task AddressOf_IsTheAddressOfAProcedure(string body, string expected)
         => Assert.AreEqual(expected, await RunAsync(body));
 
+    // a LongPtr is a Long in a 32-bit environment (MS-VBAL §2.2), the address of a procedure too.
+    [TestMethod]
+    public async Task AddressOf_InA32BitSession_IsALong()
+        => Assert.AreEqual("Long True|", string.Join(" ", await ModuleWorkspace.RunAsync([], [Mem], Program("P Held(AddressOf SomeSub)"),
+            profile => profile with { Is64Bit = false })));
+
     // A02: AddressOf is an argument only, as MS-VBAL's grammar has it (MS-VBA: Syntax error).
     [TestMethod]
     public void AddressOfThatIsNoArgument_IsASyntaxError()

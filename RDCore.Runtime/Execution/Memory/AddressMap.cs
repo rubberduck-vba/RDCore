@@ -7,7 +7,7 @@ namespace RDCore.Runtime.Execution.Memory;
 internal sealed class AddressMap<T>
 {
     private readonly Dictionary<MemoryAddress, T> _byAddress = [];
-    private readonly SortedSet<int> _addresses = [];
+    private readonly SortedSet<long> _addresses = [];
 
     public int Count => _byAddress.Count;
 
@@ -30,13 +30,13 @@ internal sealed class AddressMap<T>
     // the addresses held in the size bytes from start, in address order, as they are before any of them is removed.
     public MemoryAddress[] In(MemoryAddress start, int size)
     {
-        var end = (long)start.Value + size;
+        var end = start.Value + size;
         if (size <= 0 || _addresses.Count == 0 || _addresses.Max < start.Value || _addresses.Min >= end)
         {
             return [];
         }
 
-        var held = _addresses.GetViewBetween(start.Value, (int)Math.Min(int.MaxValue, end - 1));
+        var held = _addresses.GetViewBetween(start.Value, end - 1);
         var found = new MemoryAddress[held.Count];
         var at = 0;
         foreach (var address in held)
