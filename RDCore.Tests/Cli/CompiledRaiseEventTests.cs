@@ -6,9 +6,10 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// <strong>MS-VBAL §5.4.2.20</strong> a <c>RaiseEvent</c> of an event whose parameters are scalars passed by value is raised by compiled code: its arguments
-/// evaluated once, each handler called in the order its <c>WithEvents</c> variable was assigned, with its own copy of them, on the subscribers as the raise
-/// starts; an error a handler leaves unhandled is the <c>RaiseEvent</c>'s, and no later handler runs. A program prints what it prints in the interpreter.
+/// <strong>MS-VBAL §5.4.2.20</strong> a <c>RaiseEvent</c> of an event whose parameters are scalars or Strings passed by value is raised by compiled code:
+/// its arguments evaluated once, each handler called in the order its <c>WithEvents</c> variable was assigned, with its own copy of them, on the subscribers
+/// as the raise starts; an error a handler leaves unhandled is the <c>RaiseEvent</c>'s, and no later handler runs. A program prints what it prints in the
+/// interpreter.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.2.20 RaiseEvent Statement")]

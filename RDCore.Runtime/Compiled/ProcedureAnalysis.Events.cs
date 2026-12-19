@@ -102,8 +102,12 @@ internal sealed record class RaiseSite(string Name)
     public RaiseReceivers? Receivers { get; set; }
 }
 
-/// <summary>The event <see cref="Event"/> that <see cref="Class"/> declares, which a <c>RaiseEvent</c> raises on an object of it.</summary>
+/// <summary>
+/// The event <see cref="Event"/> that <see cref="Class"/> declares, which a <c>RaiseEvent</c> raises on an object of it.
+/// </summary>
 internal sealed record class RaisedEvent(VBClassModuleSymbol Class, VBEventMemberSymbol Event);
 
-/// <summary>A list of subscribers, and the reference to each one its handler is called on, at the same position.</summary>
+/// <summary>
+/// A list of subscribers, and the reference to each one its handler is called on, at the same position.
+/// </summary>
 internal sealed record class RaiseReceivers(IReadOnlyList<SDK.Runtime.Abstract.Execution.EventSubscription> Subscribers, IRuntimeValue[] Values);

@@ -87,14 +87,16 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// How compiled code calls the subscriber at <paramref name="index"/> of the raise <see cref="BeginRaise"/> began: as the interpreter does, it calls
-    /// nothing of one the session no longer has an instance of, or whose class has no handler of the event for its <c>WithEvents</c> variable. A handler it
+    /// nothing of one the session has no instance of any more, or whose class has no handler of the event for its <c>WithEvents</c> variable. A handler it
     /// calls is called as a member of the subscriber is (<see cref="CanCallMember"/>): through its typed entry when its parameters are of the kinds the
     /// event's are, passed by value (<see cref="EnterMemberDirectly"/>), and through its binding otherwise (<see cref="CallMember"/>), with the arguments
     /// evaluated once for the raise.
     /// </summary>
     /// <param name="callee">The number of the call among the body's callees.</param>
     /// <param name="index">The position of the subscriber among those of the raise.</param>
-    /// <returns><c>0</c> when no handler is called; <c>1</c> when it is called through its typed entry; <c>2</c> when it is called through its binding.</returns>
+    /// <returns>
+    /// <c>0</c> when no handler is called; <c>1</c> when it is called through its typed entry; <c>2</c> when it is called through its binding.
+    /// </returns>
     public int CanCallHandler(int callee, int index)
     {
         (_member, _receiver, _memberInstance) = (null, null, null);
