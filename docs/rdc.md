@@ -92,6 +92,7 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 |---|---|---|
 |`rdc new <path>`|`n`|Makes a workspace of a folder: writes a `.rdproj` that names each module file the folder holds, and references MSForms when it holds a UserForm. `--name` sets the project's name (the folder's by default), `--empty` writes a project with no files, and `--force` replaces an existing `.rdproj`.|
 |`rdc import <path>`|`i`|Makes the `.rdproj` of a VB6 project, next to its `.vbp` (see [VB6 projects](vb6-projects.md)). `--force` replaces an existing `.rdproj`.|
+|`rdc port <path>`|`p`|Ports a VB6 form or a UserForm to RDForms: a form, or each form of the project in a folder (below).|
 |`rdc run [<options>] [<path>] [<arguments>]`|`r`|Runs the workspace's program (below). What follows the path is the program's command line, which `Command$` returns.|
 |`rdc build [<path>]`|`bd`|Builds the workspace into a program: its executable, and the runtime it runs on (below).|
 |`rdc compose [<path>]`|`co`|Composes the workspace for a host that runs it with no parser: writes `bin/<configuration>/<project>.rdcomposition`, or the file `--output` names, with the descriptions of the libraries its project references in `Symbols` beside it. The composition names the libraries of extensions the project references, whose code the host gives (see [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.md)).|
@@ -208,6 +209,68 @@ The folder also holds the license terms of what the program runs on:
 
 Pass them on with the program. `NOTICE.md` says what they ask of you, and that your own code stays yours. `rdc` copies them from the platform it runs
 from, and warns when it has none to copy.
+
+### Porting a form to RDForms
+
+`rdc port Forms/Board.frm` ports one form. Given a folder, `rdc port` ports each `.frm` of the project in that folder, at any depth. The project is the one
+of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
+
+|File|After the port|
+|---|---|
+|`Board.frm`|Renamed `Board.rdform`. It keeps the `Attribute` lines and the code, rewritten where RDForms needs it (below), and not the form's description above them.|
+|`Board.xaml`|New, beside it: the form and its controls, with the pictures the `.frx` held.|
+|`Board.frx`|Deleted, or kept when part of it could not be read.|
+|`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
+
+A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
+
+An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
+code for both, in its module and in the others that use it, and lists the lines it changed:
+
+|Code|Rewritten|
+|---|---|
+|`cmdOK.Left = 120`|`cmdOK.Left = 8`|
+|`cmdOK.Left = margin`|`cmdOK.Left = margin / 15`|
+|`cmdOK.Width + 60`|`CSng(cmdOK.Width * 15) + 60`|
+|`cmdOK.Move x, y`|`cmdOK.Move x / 15, y / 15`|
+|`Dim box As VB.Label`|`Dim box As RDForms.Label`|
+|`Controls.Add("VB.Label", "box")`|`Controls.Add("RDForms.Label", "box")`|
+
+An RDForms control raises `Changed` when its value changes, `SelectionChanged` when a list's selected item changes, and `Validate` and `Validated` as the
+focus leaves it. The port moves the handlers of Change and Click, and a UserForm's BeforeUpdate, AfterUpdate, Enter and Exit, to the event RDForms raises in
+their place. A handler that each raise of that event stands for is renamed, with each call of it in any module: `Text1_Change` becomes `Text1_Changed`.
+Where only some raises stand for it, the port keeps the handler under its name with `_Legacy` added, which no RDForms event reaches, with each call of it, and
+writes a handler of the RDForms event that calls it where they do:
+
+```vb
+Private Sub Combo1_Changed()
+    If Combo1.ListIndex = -1 Then Combo1_Change_Legacy
+End Sub
+```
+
+Two handlers that land on one event are both kept the same way, and called from one handler, in the order the form's library raised them: Change before Click,
+and BeforeUpdate before Exit, which is not called once `Cancel` is True. A UserForm's `ByVal Cancel As MSForms.ReturnBoolean` becomes `Cancel As Boolean`. The
+Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way under its name with `_Legacy` added, and nothing calls it: Excel never
+raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
+
+It rewrites a length only where the object is shown to be the form or a control of it. It refuses a form, and names each file and line, when the code has one of
+these:
+
+- a position or a size of an object that may not be the form's, such as an `Object` parameter of a public procedure;
+- a control's position or size, when the form or the code sets a `ScaleMode` other than twips;
+- `CallByName` with the name of such a member, or with one the code computes;
+- a VB6 CheckBox's `Value`, an `Appearance`, or an Image's `Stretch`;
+- a VB6 `DblClick` handler;
+- a handler the port would rename that a string or a late-bound call names, or a handler whose new name, or whose name with `_Legacy` added, the module already has;
+- a UserForm handler's `Cancel` used for anything but its value, such as `Cancel.Value` or an argument;
+- a class of the form's library in another module.
+
+A UserForm is refused when its code has any other member, class or handler that is another in RDForms, such as `Width` or `UserForm_Initialize`. A form is also
+refused when a module of its project has a syntax error, and when a `.rdform` or a `.xaml` of its name exists. An `MDIForm`, a `UserControl` and a
+`PropertyPage` are not ported.
+
+Each form is ported whole or not at all, and a refused form does not keep the others from being ported. The exit code is 0 when every form was ported, and 1
+otherwise. There is no command that takes a ported form back to a `.frm`: commit the project first.
 
 ### Installing the platform
 

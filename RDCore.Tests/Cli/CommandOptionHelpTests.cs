@@ -26,6 +26,7 @@ public sealed class CommandOptionHelpTests
         ["export-library"] = (typeof(ExportLibraryOptions), Help<ExportLibraryOptions>),
         ["new"] = (typeof(NewWorkspaceOptions), Help<NewWorkspaceOptions>),
         ["import"] = (typeof(ImportProjectOptions), Help<ImportProjectOptions>),
+        ["port"] = (typeof(PortCommandOptions), Help<PortCommandOptions>),
     };
 
     public static IEnumerable<object[]> Commands => Helped.Keys.Select(command => new object[] { command });

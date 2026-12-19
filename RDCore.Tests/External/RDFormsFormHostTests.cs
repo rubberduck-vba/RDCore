@@ -394,7 +394,8 @@ public sealed class RDFormsFormHostTests
     // a list's item chosen by an RDForms form's program: its value and its selection changed, and there is no Click.
     [TestMethod]
     [DoNotParallelize]
-    public void AnRDFormsFormsListBox_RaisesChangedThenSelectionChanged_NotTheClickAVisualBasicFormGets()
+    // a ListBox raises Click after SelectionChanged and Changed, as a VB6 form's ListBox raises Click for a ListIndex set.
+    public void AnRDFormsFormsListBox_RaisesChangedThenSelectionChangedThenClick()
     {
         var host = Host();
         var form = host.Create(PortedForm(
@@ -403,7 +404,7 @@ public sealed class RDFormsFormHostTests
             "</Form>\n"));
         try
         {
-            CollectionAssert.AreEqual(new[] { "Changed", "SelectionChanged" }, ValueEventsHeard(host, form, "List1", "ListIndex", (short)1, "First", "Second"));
+            CollectionAssert.AreEqual(new[] { "Changed", "SelectionChanged", "Click" }, ValueEventsHeard(host, form, "List1", "ListIndex", (short)1, "First", "Second"));
         }
         finally
         {
