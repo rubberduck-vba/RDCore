@@ -580,14 +580,6 @@ internal sealed partial class ProcedureEmitter
                 EmitSet(set);
                 break;
 
-            case FieldSetStep fieldSet:
-                EmitFieldSet(fieldSet);
-                break;
-
-            case FieldSourceSetStep fromField:
-                EmitSetFromField(fromField);
-                break;
-
             case SelectStep select:
             {
                 var locals = _selects[select.Select];
@@ -1308,7 +1300,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Ldloc, _objects[held]);
             _il.Emit(OpCodes.Ldc_I4_0);
         }
-        else if (given.Call is not null || given.New is not null)
+        else if (given.Call is not null || given.New is not null || given.Held is not null)
         {
             _il.Emit(OpCodes.Ldloc, argument.Local!);
             _il.Emit(OpCodes.Ldc_I4_0);
@@ -2037,6 +2029,10 @@ internal sealed partial class ProcedureEmitter
             // what a call returns, made where the argument is evaluated, in a cell of its own (EmitObjectCall).
             case ObjectArgumentNode { Call: { } returned }:
                 return new Operand(EmitObjectCall(returned, failure), 0, 0);
+
+            // an object field of a record, or an element of an array: its cell, found where the argument is evaluated.
+            case ObjectArgumentNode { Held: { } place }:
+                return new Operand(EmitObjectFieldCell(place, failure), 0, 0);
 
             // the object a New makes, made where the argument is evaluated, in a cell of its own (EmitNew).
             case ObjectArgumentNode { New: { } made }:

@@ -203,7 +203,9 @@ The interpreter runs these `Set`s as a call that compiled code makes (see What c
 again after each:
 
 - one of a `WithEvents` field: the interpreter detaches its handlers from the object it held and attaches them to the one it is given;
-- one of a parameter passed `ByRef`, or to anything else, such as `New`, a call or a member of an object.
+- one of a parameter passed `ByRef`, or to anything else, such as a public variable of an object.
+
+A `Set` to what a call returns, or to a `New`, is compiled too: the call is made, or the object is, then the `Set`.
 
 Compiled code also calls a member of such a variable declared as a class or an interface (`C.Add 1`, `N = C.Total()`). It reads a `Property Get` of it
 (`N = C.Count`, `If C.IsEmpty Then`) the same way, as a call of a function (MS-VBAL §5.3.1.7). Each time, it finds the member the
@@ -245,15 +247,15 @@ member, called with the procedure's own `Me`.
 
 Compiled code gives an object to a procedure or a member it calls as the interpreter does (MS-VBAL §5.3.1.11):
 
-- By value, the parameter gets the object held by a variable or field of the procedure, by `Me`, or `Nothing`, Set-coerced to the parameter's declared
-  type. The parameter holds and counts the reference while the callee runs, so the object lives at least as long as the call.
+- By value, the parameter gets the object held by a variable or field of the procedure, by an object field of one of its records, by an element of one of
+  its arrays, by `Me`, or `Nothing`, Set-coerced to the parameter's declared type. The parameter holds and counts the reference while the callee runs, so the object lives at least as long as the call.
 - By reference, the parameter is a second name for an object variable of the procedure of exactly the parameter's type. Whatever the callee `Set`s it to,
   the variable holds after the call.
 
 What a function or a `Property Get` returns is given by value the same way (`N = Doubled(S.Pos)`), in a statement that calls inside an expression (see
 Calls inside an expression, below). So is the object a `New` given as an argument makes (`Keep New Widget`): it runs its `Class_Initialize` where the
-argument is evaluated, and the statement holds it until it is over, as the interpreter does. A field given by reference, a `WithEvents` variable or a
-member given as an argument, and a call given as one in any other statement, are the interpreter's to give, and it makes the call. A call of a compiled
+argument is evaluated, and the statement holds it until it is over, as the interpreter does. A field or an element of an array given by
+reference, a `WithEvents` variable or a member given as an argument, and a call given as one in any other statement, are the interpreter's to give, and it makes the call. A call of a compiled
 procedure of a module that gives an object goes
 straight into the procedure's compiled code, which holds the reference the parameter is given, or, by reference, the variable's own. A call of a member
 that gives an object goes through the interpreter's binding of the member.
@@ -279,7 +281,7 @@ assigns the field. A subscript that calls a procedure or may run a default membe
 
 - A field of a scalar type is read and written as a variable of that type, and a `Variant` field as a `Variant` (see Variants, above).
 - An object field is compared with `Is`, tested with `TypeOf`, and Set as an object variable is (see Objects, above): to an object variable or field,
-  to another object field of a record, to `Me` or to `Nothing`. An object variable, or the result of a function that returns an object
+  to another object field of a record, to an element of an array, to `Me`, to `Nothing`, to what a call returns or to a `New`. An object variable, or the result of a function that returns an object
   (`Set Owner = this.Owner`, in a `Property Get`), is Set to the object a field holds. Each object field holds its object in a place of its own, where
   the reference is counted, so the object lives exactly as long as in the interpreter. The interpreter runs on its own the same `Set`s of a field as of
   a variable: one whose object does not Set-coerce, and one that lets go of the last reference to an object.
@@ -297,7 +299,7 @@ the field itself when it is passed `ByRef`.
 ### Members of objects and `With` blocks
 
 A `Let` of a member of an object declared as a class is compiled (MS-VBAL §5.4.3.8). The object can be held by one of the procedure's object variables
-or fields (`P.X = 1`), be `Me` (`Me.X = 1`), or be the object of the enclosing `With` block (`.X = 1`). Compiled code evaluates the value, then the
+or fields (`P.X = 1`) or by an element of one of its arrays (`A(I).X = 1`), be `Me` (`Me.X = 1`), or be the object of the enclosing `With` block (`.X = 1`). Compiled code evaluates the value, then the
 interpreter assigns it, as it assigns the value of any `Let`. The interpreter evaluates the object after the value, then finds the member on the object:
 
 - a public field is assigned the value, let-coerced to the field's declared type;
@@ -320,7 +322,7 @@ interpreter, as above.
 
 Compiled code also calls a member of the object of a `With` block (`.Add 1`, `N = .Total()`, `If .IsSunken Then`) as it calls a member of an object
 variable (see Objects, above), inside an expression too (see Calls inside an expression, below). It runs the `With` statement of an object variable or
-`Me`, an object field, a `New`, or a call that returns an object: it evaluates the object and holds it for the block where the interpreter holds it
+`Me`, an object field, an element of an array of objects, a `New`, or a call that returns an object: it evaluates the object and holds it for the block where the interpreter holds it
 (MS-VBAL §5.4.2.21). The block keeps the reference it read, which a `Set` of the variable inside the block does not change. The interpreter runs the
 `With` instead under a debugger, for a `Variant` or any other value, and when opening the block again before its `End With` would destroy the
 object it holds. The `End With` is compiled code's: the block has no object from there on, and what it held is let go of. The interpreter runs the
@@ -370,7 +372,11 @@ and reads its elements as `Variant`s: an element of a scalar type as a `Variant`
 - An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
   which holds a copy of a `String` assigned to it.
   An element of an array of an enumeration is a `Long` (**MS-VBAL §5.2.3.4**). An element of an array of variable-length `String`s is read and written as
-  a `String` variable (see Strings, above). An element of an array of objects can be compared with `Is` and tested with `TypeOf`.
+  a `String` variable (see Strings, above).
+- An element of an array of objects is an object variable (see Objects, above): it is compared with `Is`, tested with `TypeOf`, named by `TypeName`, `Set`
+  and given to a `Set`, called on (`A(I).Grow 1`, `N = A(I).Size`, `A(I)(K)` for its default member), and given to an object parameter by value. The element
+  holds its object in a place of its own, where the reference is counted, so the object lives exactly as long as in the interpreter. A subscript that
+  calls, or that may run a default member, makes the statement the interpreter's.
 - The interpreter runs these statements for compiled code, which calls the interpreter's statement and copies nothing itself:
   - a `ReDim` of an array variable of the procedure, of an array field of `Me` or of a standard module, or of a `Static` array, whose bounds compiled
     code computes, with `Preserve` or without (**MS-VBAL §5.4.3.3**);
@@ -392,7 +398,8 @@ The interpreter does the rest on its own:
 - An element of an array a `Variant` holds whose elements are neither `Variant`s nor of a scalar type, and a `String` assigned to one of a scalar type.
 - A value its element type cannot hold, which raises error 6 (**MS-VBAL §5.5.1.2.1**).
 - An element of a `ParamArray` given a variable of another type than `Variant`, which converts what is assigned to it to the variable's type.
-- A `Set` of an element of an array of objects.
+- A `Set` of an element of an array of objects that lets go of the last reference to an object whose class has a `Class_Terminate`, and a late-bound call of
+  a member of an element declared `As Object`.
 - An element passed `ByRef`: the array cannot be resized while the callee holds its element.
 - An element of an array of fixed-length `String`s, and an element of an array of records as a whole (its fields are compiled code's, see Records, above).
 - A `ReDim` or an `Erase` of an array field of a record (`ReDim Preserve this.Items(1 To N)`).
@@ -543,7 +550,7 @@ compiled code hands that statement to the interpreter after the call, it gives t
 `Resume` runs the statement again, and draws again, as in the interpreter.
 
 Compiled code calls `Count` and `Item` of a `Collection` (**MS-VBAL §6.1.3.1.1.1**, §6.1.3.1.1.2) on the object of one of the procedure's object
-variables, of an object field of one of its records, or of a `With` block: named (`C.Count`, `C.Item("a")`, `.Count`), or `Item` as the default member
+variables, of an object field of one of its records, of an element of one of its arrays, or of a `With` block: named (`C.Count`, `C.Item("a")`, `.Count`), or `Item` as the default member
 given the arguments of an index expression (`C(1)`, MS-VBAL §5.6.13). It reads the object before it evaluates the arguments, as the interpreter does
 (MS-VBAL §5.6.13.1), and calls the member of the object's class as the interpreter calls it. An `Item` that no member answers to is error 9 for a
 position and error 5 for a key, and `Nothing` is error 91, each raised where the interpreter raises it. The `Let` of a `Variant` whose whole value is
@@ -588,17 +595,17 @@ Compiled code does these itself:
 
 |Kind|What compiled code does|
 |---|---|
-|Expressions|Literals, `String` literals among them, constants, the procedure's parameters and variables, its `Variant`s and `String`s, the scalar and object fields of `Me` and of standard modules, the scalar, `Variant` and object fields of its records (see Records, above), the procedure's scalar and object `Static`s, the elements of its arrays of scalars and of `Variant`s, of such array fields of `Me`, of standard modules and of its records, and of such `Static` arrays, `LBound` and `UBound` of its arrays, array fields and `Static` arrays (see Arrays, above), the function's own result variable, a `Variant` one included, the scalar and `String` public variables of an object variable, of an object field of its records, of the default instance of a class or of the object of a `With` block (see Objects, above), `Err.Number`, `Err.Description` and `Err.Source`, `IsEmpty` of a `Variant` and `Count` and `Item` of a `Collection` (see Functions of the standard library, above), `Chr$` of a whole number, `TypeName` and `Replace` (see Strings, above), and parentheses.|
+|Expressions|Literals, `String` literals among them, constants, the procedure's parameters and variables, its `Variant`s and `String`s, the scalar and object fields of `Me` and of standard modules, the scalar, `Variant` and object fields of its records (see Records, above), the procedure's scalar and object `Static`s, the elements of its arrays of scalars and of `Variant`s, of such array fields of `Me`, of standard modules and of its records, and of such `Static` arrays, `LBound` and `UBound` of its arrays, array fields and `Static` arrays (see Arrays, above), the function's own result variable, a `Variant` one included, the scalar and `String` public variables of an object variable, of an object field of its records, of an element of its arrays, of the default instance of a class or of the object of a `With` block (see Objects, above), `Err.Number`, `Err.Description` and `Err.Source`, `IsEmpty` of a `Variant` and `Count` and `Item` of a `Collection` (see Functions of the standard library, above), `Chr$` of a whole number, `TypeName` and `Replace` (see Strings, above), and parentheses.|
 |Operators|`+`, `-`, `*`, `/`, `\`, `Mod`, the comparisons, `And`, `Or`, `Xor`, `Eqv`, `Imp`, `Not`, and negation, on operands of scalar types and on `Variant`s that hold one; `&`, `+` and the comparisons of two `String`s, and `&` of a `String` and a whole number; `Is` of the procedure's object variables, object fields, the elements of its arrays of objects, what a call returns (see Calls inside an expression, above), and `Nothing`, and `TypeOf` of one of its object variables or fields, of an element of one of its arrays of objects, or of one of its `Variant` variables.|
-|Statements|`Let` of a variable, of a `Variant`, of a `String`, of an element of an array of scalars or of `Variant`s, of a scalar field of `Me` or of a standard module, of a scalar or `Variant` field of one of its records, of a scalar `Static`, of the function's result, a `Variant` or a `String` one included, or of a member of an object declared as a class, the object of a `With` block included (see Members of objects and `With` blocks, above); `Set` of an object variable, field or `Static` (not `WithEvents`), or of a function's object result, to an object variable or field, `Me` or `Nothing`, and `Set` of an object field of one of its records to any of these or to another such field, and of an object variable or a function's object result to such a field; `ReDim`, with `Preserve` or without, and `Erase` of its array variables, of the array fields of `Me` and of standard modules and of its `Static` arrays, and the `Let` of an array variable to a `Variant`, which the interpreter runs for compiled code (see Arrays, above); `Debug.Print` of `String`s and numbers (see `Debug.Print`, above).|
-|Calls|A call statement with arguments, or without them for a procedure of a standard module or a member of `Me`, a function's result assigned whole, or a function's result assigned to a `Variant` or a `String` (see Variant function results, above), to a member of an object or to a field of a record, of a procedure of a standard module, of a member of `Me`, named with it or alone (see Objects, above), of a member of one of the procedure's own object variables or object fields declared as a class or interface, of an object field of one of its records, of the default instance of a class, or of the object of a `With` block declared as a class, when every parameter is of a scalar type (`Sub` or `Function`, and a member's `Property Get`, whose value is read); a parameter may also be an object (see Objects, above), and, of a procedure of a standard module, a `String`. A `Variant` parameter passed by reference may be given one of the procedure's `Variant` variables, its parameters among them, which the callee's parameter is a second name for (MS-VBAL §5.3.1.11); a `Variant` parameter of the procedure that is bound to a variable of another type passes that variable on, with its type. A `ByRef` argument is a variable of the procedure of the parameter's type, or a value that is not a variable, which the callee is given a copy of. An `Optional` parameter the call leaves out is given what the interpreter gives it (MS-VBAL §5.3.1.11): its declared default, let-coerced to its type, or the default value of its type, `Nothing` for an object; the interpreter makes a call that leaves out a `Variant` parameter, a parameter whose default is the calling module's `Option Compare`, or one whose default raises an error. A function or `Property Get` so called can also be called inside an expression (see Calls inside an expression, above), and so can the functions listed under Functions of the standard library, above. A `Let` or `Set` of a property of such an object, or of the object of a `With` block, calls its `Property Let` or `Property Set` (see Members of objects and `With` blocks, above). A procedure of an extension's library is called in a call statement or inside an expression (see Procedures of an extension's library, above).|
+|Statements|`Let` of a variable, of a `Variant`, of a `String`, of an element of an array of scalars or of `Variant`s, of a scalar field of `Me` or of a standard module, of a scalar or `Variant` field of one of its records, of a scalar `Static`, of the function's result, a `Variant` or a `String` one included, or of a member of an object declared as a class, the object of a `With` block included (see Members of objects and `With` blocks, above); `Set` of an object variable, field or `Static` (not `WithEvents`), or of a function's object result, to an object variable or field, `Me`, `Nothing`, what a call returns or a `New`, and `Set` of an object field of one of its records, or of an element of one of its arrays of objects, to any of these or to another such field or element, and of an object variable or a function's object result to one; `ReDim`, with `Preserve` or without, and `Erase` of its array variables, of the array fields of `Me` and of standard modules and of its `Static` arrays, and the `Let` of an array variable to a `Variant`, which the interpreter runs for compiled code (see Arrays, above); `Debug.Print` of `String`s and numbers (see `Debug.Print`, above).|
+|Calls|A call statement with arguments, or without them for a procedure of a standard module or a member of `Me`, a function's result assigned whole, or a function's result assigned to a `Variant` or a `String` (see Variant function results, above), to a member of an object or to a field of a record, of a procedure of a standard module, of a member of `Me`, named with it or alone (see Objects, above), of a member of one of the procedure's own object variables or object fields declared as a class or interface, of an object field of one of its records, of an element of one of its arrays, of the default instance of a class, or of the object of a `With` block declared as a class, when every parameter is of a scalar type (`Sub` or `Function`, and a member's `Property Get`, whose value is read); a parameter may also be an object (see Objects, above), and, of a procedure of a standard module, a `String`. A `Variant` parameter passed by reference may be given one of the procedure's `Variant` variables, its parameters among them, which the callee's parameter is a second name for (MS-VBAL §5.3.1.11); a `Variant` parameter of the procedure that is bound to a variable of another type passes that variable on, with its type. A `ByRef` argument is a variable of the procedure of the parameter's type, or a value that is not a variable, which the callee is given a copy of. An `Optional` parameter the call leaves out is given what the interpreter gives it (MS-VBAL §5.3.1.11): its declared default, let-coerced to its type, or the default value of its type, `Nothing` for an object; the interpreter makes a call that leaves out a `Variant` parameter, a parameter whose default is the calling module's `Option Compare`, or one whose default raises an error. A function or `Property Get` so called can also be called inside an expression (see Calls inside an expression, above), and so can the functions listed under Functions of the standard library, above. A `Let` or `Set` of a property of such an object, or of the object of a `With` block, calls its `Property Let` or `Property Set` (see Members of objects and `With` blocks, above). A procedure of an extension's library is called in a call statement or inside an expression (see Procedures of an extension's library, above).|
 |Control flow|`If`, `ElseIf` and `Else`; `Do` and `Loop` with `While` or `Until`; `While` … `Wend`; `For` … `Next` with a counter that is a variable of the procedure, not a `Boolean`, and not passed `ByRef`; the `Next` of a `For` with a `Variant` counter, whose `For` statement the interpreter runs, since it decides the type the loop counts in; `For Each` … `Next`, which the interpreter runs for compiled code (see below); `Select Case` of a scalar selector or of a `String` of variable length; `Exit Do`, `Exit For`, `Exit Sub`, `Exit Function` and `Exit Property`; `GoSub` and `Return`; `Debug.Assert`, whose condition compiled code evaluates as it evaluates an `If`'s; when the condition is false, the interpreter runs the statement, which enters `Break` mode ([**RD-VBAL §5.4.2.23** Assert Statement](rd-vbal.5.4.2.23.assert-statement.md)).|
 |Errors|`On Error GoTo` a label, `On Error Resume Next`, `On Error GoTo 0` and `On Error GoTo -1`.|
 
 The interpreter runs any other statement on its own, inside the compiled procedure. Examples are a `GoTo`; `On … GoTo` and `On … GoSub`; `Resume`,
 `Resume Next`, `Resume` a label and the `Error` statement (see Error handling, below); a statement that uses something that stays in the frame (a
 fixed-length `String`, an object other than as above, a field or a `Static` that is neither a scalar, an object nor an array); a call of a member of
-anything other than one of the procedure's object variables and fields, a default instance or the object of a `With` block (`Err.HelpContext` is one),
+anything other than one of the procedure's object variables, fields and elements of arrays, a default instance or the object of a `With` block (`Err.HelpContext` is one),
 and a member of what a call returns in any statement but one that calls inside an expression (see Calls inside an expression, above); a statement that
 calls a `Declare`d function inside an expression (`T = T + GetTickCount()`); an element of an array that compiled code does not handle (see Arrays,
 above); and a `For` whose counter or bounds compiled code does not do. Compiled code first writes its variables into the frame. The interpreter runs

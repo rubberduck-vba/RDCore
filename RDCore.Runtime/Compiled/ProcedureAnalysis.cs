@@ -363,8 +363,7 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
-            or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep or FieldSetStep
-            or FieldSourceSetStep
+            or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
             or PrintStep or LibraryCallStep or NativeCallStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
@@ -1828,15 +1827,13 @@ internal sealed partial class ProcedureAnalysis
         switch (node)
         {
             // an element of an array of objects, an object field of a record, or what a call returns, compared, and tested.
-            case BoundBinary { Operation.Token: Tokens.CompareIsOp } elementCompared when IsHeldObject(elementCompared.Left) || IsHeldObject(elementCompared.Right)
+            case BoundBinary { Operation.Token: Tokens.CompareIsOp } elementCompared
+                when ObjectFieldOf(elementCompared.Left) is not null || ObjectFieldOf(elementCompared.Right) is not null
                 || IsReturnedObject(elementCompared.Left) || IsReturnedObject(elementCompared.Right):
                 return ElementIs(elementCompared);
 
-            case BoundTypeOf { Operand: BoundIndex or BoundMember } elementTypeOf when IsObjectElement(elementTypeOf.Operand):
-                return ElementTypeOf(elementTypeOf, ElementOf(elementTypeOf.Operand)!);
-
-            case BoundTypeOf { Operand: BoundMember tested } fieldTypeOf when ObjectFieldOf(tested) is { } field:
-                return new ElementTypeOfNode(new ObjectFieldNode(field), ClassNumberOf(fieldTypeOf.Class));
+            case BoundTypeOf { Operand: BoundIndex or BoundMember } heldTypeOf when ObjectFieldOf(heldTypeOf.Operand) is { } place:
+                return new ElementTypeOfNode(new ObjectFieldNode(place), ClassNumberOf(heldTypeOf.Class));
 
             // MS-VBAL §5.6.9.7: two object references compared as they are.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp } compared:
