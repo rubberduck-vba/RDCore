@@ -18,6 +18,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Progress;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
@@ -126,7 +127,8 @@ internal sealed class DocumentDiagnosticsService(
     IWorkspaceProjects? projects = null,
     IDiagnosticsPublisher? publisher = null,
     Workspace.Services.IProjectFileService? projectFile = null,
-    PlatformAnnotations? annotations = null) : IDocumentDiagnosticsService
+    PlatformAnnotations? annotations = null,
+    Func<SupportedLanguage>? language = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -157,7 +159,7 @@ internal sealed class DocumentDiagnosticsService(
         var kind = ModuleKinds.Of((DocClassType?)null, source, documentUri.IsAbsoluteUri ? documentUri.LocalPath : documentUri.OriginalString);
         var payloadJson = PlatformJson.Serialize(new DiagnoseDocumentPayload(documentUri, 0, parseResult, semantics, phase)
         {
-            DisabledCodes = [.. Disabled],
+            DisabledCodes = DisabledFor(semantics),
             ModuleKind = kind,
             ModuleName = moduleName,
             // the module the host was just given as the client's own (AnalyzeInHostAsync), of the session and of no project.
@@ -265,7 +267,7 @@ internal sealed class DocumentDiagnosticsService(
             IReadOnlyList<Diagnostic> own =
             [
                 .. tellsEdits ? EditsNotApplied(document, cached) : [], .. RefusalsOf(RefusedOf(document, token), document, phase),
-                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase),
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase), .. FormLibraryOf(document, cached, phase),
             ];
             own = cached is not null ? IgnoreAnnotations.Apply(documentUri, cached, own, phase, Disabled, Catalogue) : own;
             return DocumentDiagnosticsResult.Fresh(version, own.Count == 0 ? [] : InTheTextOf(document, own), generation);
@@ -297,7 +299,7 @@ internal sealed class DocumentDiagnosticsService(
         // what the annotations suppress is dropped once every provider has answered: the analyzers ran, and their findings are not published.
         var found = IgnoreAnnotations.Apply(documentUri, parseResult,
             [.. Aggregate([.. reports, ofProject]), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
-                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase)], phase, Disabled, Catalogue);
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase), .. FormLibraryOf(document, parseResult, phase)], phase, Disabled, Catalogue);
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
     }
 
@@ -339,13 +341,68 @@ internal sealed class DocumentDiagnosticsService(
                 : null;
             return new DiagnoseDocumentPayload(module.Uri, document.Version, file.ParseOf(module.Uri)!, semantics, phase)
             {
-                DisabledCodes = [.. Disabled],
+                DisabledCodes = DisabledFor(semantics),
                 ModuleKind = module.Kind,
                 ModuleName = module.Name,
                 BelongsToNoProject = belongsToNoProject,
             };
         }));
     }
+
+    // the codes whose analyzers state something of a module that its model decides: a name the handler of an event or the member of an interface is given
+    // is not the code's to choose, and which members those are is the model's to say. Without one such an analyzer cannot tell, and says it of every one:
+    // RDC00104, RDC00201, RDC01001, RDC01002 and RDC01017 (the ids of RDCoreDiagnosticId).
+    private static readonly int[] WithoutAModelUnsaid = [104, 201, 1001, 1002, 1017];
+
+    // the codes disabled for the workspace, and for a module the host has no model of (not synced yet, a module it does not have, a host that does not analyze)
+    // those that need one.
+    private RDCoreDiagnosticCode[] DisabledFor(ModuleSemanticsDto? semantics)
+        => [.. Disabled, .. semantics is null ? WithoutAModelUnsaid.Select(id => new RDCoreDiagnosticCode(RDCoreDiagnosticCode.CorePrefix, id)) : []];
+
+    // RDC01007, of a form whose designer's library the project does not reference, at the form's first line: the controls of a form and the members of its
+    // class are names of that library, and are none of the code's without it. The static phase tells it, with the fix that references the library.
+    private IEnumerable<Diagnostic> FormLibraryOf(WorkspaceDocument document, ModuleParseResult? parse, AnalysisPhase phase)
+    {
+        if (!phase.HasFlag(AnalysisPhase.Static) || Disabled.Contains(HostLibraryNotReferenced) || UnreferencedLibraryOfForm(document, parse) is not { } library)
+        {
+            yield break;
+        }
+
+        var start = new SourcePosition(0, 0);
+        yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(HostLibraryNotReferenced, new SourceRange(start, start), DiagnosticSeverity.Error,
+            string.Format(WorkspaceMessages.FormLibraryNotReferenced, parse?.SyntaxTree?.GetDeclaredName() ?? document.Name, library))
+        {
+            Fixes = new DiagnosticFixes
+            {
+                Project = new ProjectFix
+                {
+                    Title = string.Format(WorkspaceMessages.FormLibraryNotReferenced_Fix, library),
+                    Changes = [ProjectChange.AddReference(library)],
+                },
+            },
+        });
+    }
+
+    // the library the designer of a form says its class is of, when the project the module is of does not reference it, and the language does not: the
+    // form's controls and the members of its class are names of that library. Nothing for a module with no designer, and for the designers whose class is
+    // not a library's the project references (an RDForms form is the platform's own).
+    private string? UnreferencedLibraryOfForm(WorkspaceDocument document, ModuleParseResult? parse)
+    {
+        if (parse?.Designer is not { Kind: FormDesignerKind.MSForms or FormDesignerKind.VisualBasic6, Class.Library: { Length: > 0 } library }
+            || projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, document.WorkspaceRoot)) is not { } project)
+        {
+            return null;
+        }
+
+        var info = project.Project.ProjectInfo;
+        var implicitly = language?.Invoke().ImplicitReferencesOf([.. (info.Modules ?? []).Select(module => module?.RelativeUri)]) ?? [];
+        return info.References.Concat(implicitly.Select(name => new RDCoreReference { Name = name }))
+            .Any(reference => string.Equals(reference.Name, library, StringComparison.OrdinalIgnoreCase))
+                ? null
+                : library;
+    }
+
+    private static readonly RDCoreDiagnosticCode HostLibraryNotReferenced = new(RDCoreDiagnosticCode.CorePrefix, 1007);
 
     // the errors of the modules the document's project refuses, by the document each is in (ProjectModules.Refused); none for a document of no project.
     private IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> RefusedOf(
