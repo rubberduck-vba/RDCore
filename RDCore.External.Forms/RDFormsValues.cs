@@ -88,62 +88,73 @@ internal static class RDFormsValues
         }
     }
 
-    // what a program assigns to a property, as the property's type holds it: let-coerced to that type (MS-VBAL §5.5.1.2), as an early-bound
-    // assignment is, and as DispInvoke does for a late-bound one, which reaches the server with the value as the program holds it.
+    // what a program assigns to a property, as the property's type holds it: let-coerced to that type (MS-VBAL §5.5.1.2), as an early-bound assignment is.
+    // A late-bound one reaches the server with the value as the program holds it, and the server is the one that knows the type. A Nullable property takes
+    // a Variant's Null and Empty as its own.
+    public static object? LetCoerced(object? value, Type type, CultureInfo culture)
+    {
+        var source = Unwrapped(value);
+        if (Nullable.GetUnderlyingType(type) is not null)
+        {
+            return FromNeutral(source, type, culture);
+        }
+
+        // MS-VBAL §5.5.1.2.10: Null is let-coerced to no type but a Variant: invalid use of Null.
+        if (source is DBNull)
+        {
+            throw new AutomationException(InvalidUseOfNull, "Invalid use of Null");
+        }
+
+        // MS-VBAL §5.5.1.2.11: Empty is the zero-length string, False, or the number 0.
+        source ??= type == typeof(string) ? string.Empty : type == typeof(bool) ? false : type == typeof(DateTime) ? DateTime.FromOADate(0) : (object)0;
+
+        // MS-VBAL §5.5.1.2.2 and §5.5.1.2.3: a Boolean is -1 or 0 as a number, and a Date is its serial number.
+        source = source switch
+        {
+            bool truth when type != typeof(bool) && type != typeof(string) => (short)(truth ? -1 : 0),
+            DateTime date when type != typeof(DateTime) && type != typeof(string) => date.ToOADate(),
+            _ => source,
+        };
+
+        // MS-VBAL §5.5.1.2.4: a String is True or False by its text, or by being a number that is not 0; any other text is a type mismatch.
+        return type == typeof(bool) && source is string text
+            ? bool.TryParse(text, out var named)
+                ? named
+                : double.TryParse(text, NumberStyles.Float, culture, out var number) ? number != 0 : throw new AutomationException(TypeMismatch, "Type mismatch")
+            : FromNeutral(source, type, culture);
+    }
+
+    // what a program gives a member that takes a Variant (an index, a name), as the type the member needs it. A property's assignment is LetCoerced.
     public static object? FromNeutral(object? value, Type type, CultureInfo culture)
     {
         try
         {
-            var source = Unwrapped(value);
+            if (type == typeof(string))
+            {
+                return Convert.ToString(value, culture) ?? string.Empty;
+            }
 
             // a Nullable property, such as a CheckBox's Value (True, False or Null): Null is null, and any other value is the underlying type's.
             if (Nullable.GetUnderlyingType(type) is { } underlying)
             {
-                return source is null or DBNull ? null : FromNeutral(source, underlying, culture);
-            }
-
-            // MS-VBAL §5.5.1.2.10: Null is let-coerced to no type but a Variant: invalid use of Null.
-            if (source is DBNull)
-            {
-                throw new AutomationException(InvalidUseOfNull, "Invalid use of Null");
-            }
-
-            // MS-VBAL §5.5.1.2.11: Empty is the zero-length string, False, or the number 0.
-            source ??= type == typeof(string) ? string.Empty : type == typeof(bool) ? false : type == typeof(DateTime) ? DateTime.FromOADate(0) : (object)0;
-
-            if (type == typeof(string))
-            {
-                return Convert.ToString(source, culture) ?? string.Empty;
-            }
-
-            // MS-VBAL §5.5.1.2.2 and §5.5.1.2.3: a Boolean is -1 or 0 as a number, and a Date is its serial number.
-            source = source switch
-            {
-                bool truth when type != typeof(bool) => (short)(truth ? -1 : 0),
-                DateTime date when type != typeof(DateTime) => date.ToOADate(),
-                _ => source,
-            };
-
-            if (type == typeof(bool) && source is string text)
-            {
-                return BooleanOf(text, culture);
+                return Unwrapped(value) is null or DBNull ? null : FromNeutral(value, underlying, culture);
             }
 
             if (type.IsEnum)
             {
-                var number = Convert.ChangeType(source, Enum.GetUnderlyingType(type), culture);
+                var number = Convert.ChangeType(Unwrapped(value), Enum.GetUnderlyingType(type), culture);
                 var constant = Enum.ToObject(type, number!);
                 return Enum.IsDefined(type, constant) ? constant : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
             }
 
             if (type == typeof(FormColor))
             {
-                return FormColor.TryFromOle(Convert.ToInt32(source, culture), out var color)
+                return FormColor.TryFromOle(Convert.ToInt32(Unwrapped(value), culture), out var color)
                     ? color
                     : throw new AutomationException(InvalidPropertyValue, "Invalid property value");
             }
 
-            return Convert.ChangeType(source, type, culture);
+            return Convert.ChangeType(Unwrapped(value), type, culture);
         }
         catch (OverflowException)
         {
@@ -154,12 +165,6 @@ internal static class RDFormsValues
             throw new AutomationException(TypeMismatch, "Type mismatch");
         }
     }
-
-    // MS-VBAL §5.5.1.2.4: a String is True or False by its text, or by being a number that is not 0; any other text is a type mismatch.
-    private static bool BooleanOf(string text, CultureInfo culture)
-        => bool.TryParse(text, out var truth)
-            ? truth
-            : double.TryParse(text, NumberStyles.Float, culture, out var number) ? number != 0 : throw new AutomationException(TypeMismatch, "Type mismatch");
 
     // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
 #pragma warning disable CS0618
