@@ -352,7 +352,7 @@ internal sealed partial class SessionStorage
             return false;
         }
 
-        var offset = holder.Value - found.Address.Value;
+        var offset = (int)(holder.Value - found.Address.Value);
         if (_arrayBlocks.TryGetValue(found.Address, out var elements))
         {
             return elements.TryRawAt(offset, out raw);
@@ -377,7 +377,7 @@ internal sealed partial class SessionStorage
             return false;
         }
 
-        var offset = holder.Value - found.Address.Value;
+        var offset = (int)(holder.Value - found.Address.Value);
         if (_arrayBlocks.TryGetValue(found.Address, out var elements))
         {
             return elements.TryWriteRawAt(offset, raw);

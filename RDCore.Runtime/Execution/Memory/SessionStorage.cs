@@ -153,7 +153,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             return false;
         }
 
-        offset = address.Value - found.Address.Value;
+        offset = (int)(address.Value - found.Address.Value);
         return true;
     }
 
@@ -263,7 +263,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             return false;
         }
 
-        var offset = address.Value - found.Address.Value;
+        var offset = (int)(address.Value - found.Address.Value);
         if (_arrayBlocks.TryGetValue(found.Address, out var block))
         {
             return block.TryGetArray(out var array)
@@ -438,7 +438,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
         }
 
         block = found.Address;
-        offset = address.Value - found.Address.Value;
+        offset = (int)(address.Value - found.Address.Value);
 
         if (_bytesByAddress.TryGetValue(block, out var bytes))
         {
