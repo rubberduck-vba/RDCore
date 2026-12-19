@@ -251,8 +251,10 @@ What is read is what MS-VBA reads (recorded in Excel), which is more than §5.5.
   `e` or `d`, after all of it;
 - a hexadecimal or octal literal is a number too (`&H10`, `&O7`), with no sign and no type character, and what it is depends on the type it is converted
   to: to an `Integer`, up to 16 bits are the `Integer` they are (`&HFFFF` is -1), up to 32 the `Long` they are (`&H80000000` overflows it), and more
-  their low 32 bits as a `Long` (`&H100000000` is 0, `&H1FFFFFFFF` is -1); to a `Long`, up to 32 bits are the `Long` they are, and more overflow it; 16
-  digits are a Type mismatch (13) to an `Integer` or a `Long`; to a `LongLong`, the
+  their low 16 bits (`&H100000000` is 0, `&H111111111` is 4369), or a Type mismatch (13) from 13 digits on; a `Byte` reads them the same way, then must
+  hold the `Integer`; to a `Long`, up to 32 bits are the `Long` they are, more overflow it, and 12 digits or more are a Type mismatch, whatever they
+  spell (`&O77777777777` overflows, `&O100000000000` is a Type mismatch); more than 64 bits of hexadecimal are a Type mismatch to a `Byte`, an
+  `Integer` and a `Long` and an Overflow (6) to any other; to a `Double`, 21 octal digits are a Type mismatch; to a `LongLong`, the
   digits are the number they write, unsigned (`&H80000000` is 2147483648, `&HFFFFFFFF` is 4294967295), and only 64 bits with the top one set are negative; to
   anything else, up to 32 bits are the `Long` they are (`&HFFFF` is 65535, `&HFFFFFFFF` is -1), and more are the number they are;
 - a date and a time are read by the grammar of a date literal, `date-or-time` (**MS-VBAL §3.3.3**), without its `#` delimiters: which number is the month

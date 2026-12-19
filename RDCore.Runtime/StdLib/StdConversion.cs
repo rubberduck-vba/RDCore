@@ -699,8 +699,9 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
 
     // MS-VBA reads the digits of a radix number as the bits of an integer, typed by its width and by the type-declaration character after them, if any, much
     // as a radix literal is (MS-VBAL §3.3.2), and the Double is that integer's value (observed in Excel). More than 64 bits
-    // overflow (6), whatever follows. Unsuffixed, up to 16 bits are an Integer and any more the low 32 bits of a Long: &HFFFF is -1, &H123456789 is
-    // &H23456789. % is an Integer, which more than 16 bits overflow; & the low 32 bits of a Long; ^ a LongLong; ! # @ a Long when 32 bits hold them, and a
+    // overflow (6), whatever follows. Unsuffixed, the low 32 bits are an Integer when 16 bits hold them and a Long when they do not: &HFFFF is -1, &H123456789 is
+    // &H23456789, &H800008000 is -32768. % is an Integer: up to 32 bits it is the Long they are, which 16 bits must hold (an Overflow), and more than 32 are
+    // the low 16 bits (&H800008000% is -32768); & the low 32 bits of a Long; ^ a LongLong; ! # @ a Long when 32 bits hold them, and a
     // LongLong when they do not (&H8000! is 32768, &HFFFFFFFF! is -1). Null when the bits overflow.
     private static double? Prefixed(string text, int radix)
     {
@@ -727,11 +728,13 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
 
         return (index < text.Length ? text[index] : '\0') switch
         {
-            '%' => bits <= 0xFFFF ? unchecked((short)(ushort)bits) : null,
+            '%' when bits <= 0xFFFF => unchecked((short)(ushort)bits),
+            '%' when bits > 0xFFFFFFFF => unchecked((short)bits),
+            '%' => unchecked((int)(uint)bits) is >= short.MinValue and <= short.MaxValue ? unchecked((int)(uint)bits) : null,
             '&' => unchecked((int)(uint)bits),
             '^' => unchecked((long)bits),
             '!' or '#' or '@' => bits <= 0xFFFFFFFF ? unchecked((int)(uint)bits) : unchecked((long)bits),
-            _ => bits <= 0xFFFF ? unchecked((short)(ushort)bits) : unchecked((int)(uint)bits),
+            _ => unchecked((uint)bits) <= 0xFFFF ? unchecked((short)(ushort)bits) : unchecked((int)(uint)bits),
         };
     }
 

@@ -65,7 +65,7 @@ public sealed class NumericStringTests
     }
 
     // observed in Excel (64-bit): the digits are read as a Long (up to 8) or a LongLong (9 to 16), then converted; a LongLong destination reads them
-    // unsigned from the start, and an Integer takes the low 32 bits of 9 digits.
+    // unsigned from the start, and an Integer takes the low 16 bits of 9 to 12 digits.
     [TestMethod]
     [DataRow("&H10000000000000000", nameof(VBLongLongType), "err6", DisplayName = "17 digits")]
     [DataRow("&H8000000000000000", nameof(VBDoubleType), "-9.223372036854776E+18", DisplayName = "Double, 16 digits, high bit")]
@@ -73,9 +73,8 @@ public sealed class NumericStringTests
     [DataRow("&H100000000", nameof(VBLongType), "err6", DisplayName = "Long, 9 digits")]
     [DataRow("&H10000", nameof(VBIntegerType), "err6", DisplayName = "Integer, 5 digits")]
     [DataRow("&HFFFFFFFF", nameof(VBDoubleType), "-1", DisplayName = "Double, 8 digits read as a Long")]
-    [DataRow("&H100000000", nameof(VBIntegerType), "0", DisplayName = "Integer, 9 digits: its low 32 bits, as a Long")]
+    [DataRow("&H100000000", nameof(VBIntegerType), "0", DisplayName = "Integer, 9 digits: its low 16 bits")]
     [DataRow("&H100", nameof(VBByteType), "err6", DisplayName = "Byte, 3 digits")]
-    [DataRow("&H100000001", nameof(VBByteType), "err6", DisplayName = "Byte, 9 digits: not its low 32 bits")]
     [DataRow("&H100000000", nameof(VBLongLongType), "4294967296", DisplayName = "LongLong, 9 digits")]
     [DataRow("&O1777777777777777777777", nameof(VBLongLongType), "err13", DisplayName = "22 octal digits")]
     [DataRow("&O2000000000000000000000", nameof(VBLongLongType), "err13", DisplayName = "octal 2^63")]

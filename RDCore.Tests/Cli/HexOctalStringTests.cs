@@ -8,7 +8,7 @@ namespace RDCore.Tests.Cli;
 /// the width is the count of significant digits, and <c>Val</c> reads no 16-digit hex.
 /// </summary>
 [TestClass]
-public sealed class HexOctalStringTests
+public sealed partial class HexOctalStringTests
 {
     [TestMethod]
     [DataRow("CDbl(\"&H0FFFFFFFF\")", "Double|-1")]
@@ -57,7 +57,7 @@ public sealed class HexOctalStringTests
         "Option Explicit",
         "Private Function One(ByVal fn As String, ByVal s As String) As String",
         "    On Error Resume Next",
-        "    Dim r As Variant",
+        "    Dim r As Variant, lv As Long, li As Integer, lb As Byte",
         "    Err.Clear",
         "    Select Case fn",
         "        Case \"CLngLng\": r = CLngLng(s)",
@@ -65,6 +65,10 @@ public sealed class HexOctalStringTests
         "        Case \"CInt\": r = CInt(s)",
         "        Case \"CDbl\": r = CDbl(s)",
         "        Case \"Val\": r = Val(s)",
+        "        Case \"CByte\": r = CByte(s)",
+        "        Case \"LetLong\": lv = s: r = lv",
+        "        Case \"LetInteger\": li = s: r = li",
+        "        Case \"LetByte\": lb = s: r = lb",
         "    End Select",
         "    If Err.Number <> 0 Then",
         "        One = \"err \" & Err.Number",
