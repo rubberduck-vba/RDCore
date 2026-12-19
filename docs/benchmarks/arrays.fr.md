@@ -2,7 +2,7 @@
 <sup>_This document is available in [English](arrays.md)_</sup>
 
 ---
-Chaque élément d'un tableau écrit, puis lu. Chaque tableau des trois premiers cas a 30 000 éléments (`Size`) : 300 × 100 pour les tableaux à deux dimensions. `BenchRecordArray` a `Size` enregistrements, écrits et lus en deux boucles. `BenchObjectArray` a 1 000 objets et 100 passes.
+Chaque élément d'un tableau écrit, puis lu. Chaque tableau des trois premiers cas a 30 000 éléments (`Size`) : 300 × 100 pour les tableaux à deux dimensions. `BenchRecordArray` a `Size` enregistrements, écrits et lus en deux boucles. `BenchRecordCopy` et `BenchRecordElementArgument` ont aussi `Size` enregistrements, en une boucle. `BenchObjectArray` a 1 000 objets et 100 passes.
 
 La source est le module [`Arrays.bas`](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.CLI/Bench/Corpus/Arrays.bas) du corpus intégré à `rdc`. Chaque badge donne le temps de RD-VBA en multiple de celui de MS-VBA ([comment les chiffres sont mesurés](../performance.fr.md#comment-les-chiffres-sont-mesurés)).
 
@@ -46,6 +46,22 @@ Les champs d'enregistrements dans un tableau : `Size` enregistrements `OrderLine
 ![Arrays.BenchRecordArray](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Arrays.BenchRecordArray.json)
 
 [!code-vb[](../../RDCore.CLI/Bench/Corpus/Arrays.bas#BenchRecordArray)]
+
+### BenchRecordCopy
+
+Des enregistrements copiés en entier : chaque ligne d'une commande copiée dans un second tableau, puis de celui-ci dans une variable d'enregistrement, qui est recopiée dans le premier tableau.
+
+![Arrays.BenchRecordCopy](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Arrays.BenchRecordCopy.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Arrays.bas#BenchRecordCopy)]
+
+### BenchRecordElementArgument
+
+Un enregistrement d'un tableau passé par référence : chaque ligne d'une commande donnée à une procédure qui écrit l'un de ses champs.
+
+![Arrays.BenchRecordElementArgument](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Arrays.BenchRecordElementArgument.json)
+
+[!code-vb[](../../RDCore.CLI/Bench/Corpus/Arrays.bas#BenchRecordElementArgument)]
 
 ### BenchObjectArray
 
