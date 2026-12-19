@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using RDCore.LanguageServer.Parsing;
@@ -51,6 +52,16 @@ internal interface ISymbolSyncService
     /// of its document.
     /// </remarks>
     IReadOnlyDictionary<string, string> Unsynced { get; }
+
+    /// <summary>
+    /// What the host refused the code of a module with, when the last load of it failed: such a module is not loaded, and the host has no model of it.
+    /// </summary>
+    /// <remarks>
+    /// A module that the host has not been sent the code of yet is not refused, and has none; neither has one the host loaded.
+    /// </remarks>
+    /// <param name="module">The module's address, as it was defined (<see cref="SyncModuleAsync"/>).</param>
+    /// <returns>The errors the load failed with; none when the module was not refused.</returns>
+    IReadOnlyList<string> LoadFailureOf(Uri module);
 
     /// <summary>
     /// Sends the symbols of one parsed module to the environment host.
@@ -283,6 +294,12 @@ internal sealed class SymbolSyncService(
             // edit asks for sends the same modules to the same session once more, and a failure it was told of already is not news.
             if (!replace || !ReferenceEquals(host, _loadFailuresHost))
             {
+                // a host started again has refused nothing; one that loads the workspace again has the modules it refused, until it is sent them again.
+                if (!ReferenceEquals(host, _loadFailuresHost))
+                {
+                    _refused.Clear();
+                }
+
                 _loadFailures = new ModuleLoadFailures();
                 _loadFailuresHost = host;
             }
@@ -901,6 +918,8 @@ internal sealed class SymbolSyncService(
             definedFrom.Remove(moduleName);
         }
 
+        _ = _refused.TryRemove(moduleUri.AbsoluteUri, out _);
+
         LogIfEnabled(LogLevel.Information, $"🗑️ {moduleName}: {result.Discarded} symbol(s) discarded.");
         return result;
     }
@@ -923,6 +942,19 @@ internal sealed class SymbolSyncService(
         var result = await orchestration.RuntimeEnvironment.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(
             definition.ToRequest(ParserJson.Of)!, token);
 
+        // a shell's program is a module of the session apart from the workspace's, which a module of the same name is not.
+        if (!fromShell)
+        {
+            if (result.CodeErrors.Count > 0)
+            {
+                _refused[definition.Module.Uri.AbsoluteUri] = [.. result.CodeErrors];
+            }
+            else
+            {
+                _ = _refused.TryRemove(definition.Module.Uri.AbsoluteUri, out _);
+            }
+        }
+
         switch (_loadFailures.Record((fromShell ? "shell " : string.Empty) + definition.Module.Uri.AbsoluteUri, result.CodeErrors))
         {
             case ModuleLoadChange.Failed:
@@ -944,9 +976,15 @@ internal sealed class SymbolSyncService(
     // the host the failures were reported to: another one has been told of none of them.
     private IRDCoreClientApp? _loadFailuresHost;
 
+    // the errors the host refused each module's code with the last time it was sent, by the module's address; a module that loaded has none.
+    private readonly ConcurrentDictionary<string, IReadOnlyList<string>> _refused = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<string> LoadFailureOf(Uri module) => _refused.GetValueOrDefault(module.AbsoluteUri) ?? [];
+
     public void SessionComposedAnew()
     {
         _loadFailures = new ModuleLoadFailures();
+        _refused.Clear();
 
         Sent();
 

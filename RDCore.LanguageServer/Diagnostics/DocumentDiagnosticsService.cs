@@ -18,6 +18,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Progress;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
@@ -265,7 +266,7 @@ internal sealed class DocumentDiagnosticsService(
             IReadOnlyList<Diagnostic> own =
             [
                 .. tellsEdits ? EditsNotApplied(document, cached) : [], .. RefusalsOf(RefusedOf(document, token), document, phase),
-                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase),
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase), .. NotLoadedOf(document, cached, phase),
             ];
             own = cached is not null ? IgnoreAnnotations.Apply(documentUri, cached, own, phase, Disabled, Catalogue) : own;
             return DocumentDiagnosticsResult.Fresh(version, own.Count == 0 ? [] : InTheTextOf(document, own), generation);
@@ -297,7 +298,7 @@ internal sealed class DocumentDiagnosticsService(
         // what the annotations suppress is dropped once every provider has answered: the analyzers ran, and their findings are not published.
         var found = IgnoreAnnotations.Apply(documentUri, parseResult,
             [.. Aggregate([.. reports, ofProject]), .. tellsEdits ? EditsNotApplied(document, parseResult) : [], .. RefusalsOf(refused, document, phase),
-                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase)], phase, Disabled, Catalogue);
+                .. LeftOutOf(document, phase), .. WithoutProjectOf(document, phase), .. NotLoadedOf(document, parseResult, phase)], phase, Disabled, Catalogue);
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
     }
 
@@ -315,16 +316,13 @@ internal sealed class DocumentDiagnosticsService(
         // out about it, addressed by its own URI. A syntax error is in the part of the module it is in, so each is told once.
         var documentUri = document.Id.Uri.ToUri();
         var file = new RDCoreDocument(documentUri, parseResult);
-        // each is the kind the workspace has it: the file's own module what the project and its text say, a block's module its block's.
-        IReadOnlyList<(Uri Uri, string Name, ModuleType Kind)> modules =
-        [
-            (documentUri, parseResult.SyntaxTree?.GetDeclaredName() ?? document.Name, ParsingClientService.ModuleTypeOf(document)),
-            .. parseResult.BlockModules.Select(block => (block.Uri, block.Name, block.Kind)).DistinctBy(block => block.Uri),
-        ];
         // a module its project refuses, one whose name another module of the project has or whose parts make it invalid, is none the host has: what it has
         // of that name, if anything, is another module. Only that module's semantics are left out.
         var isHostModule = IsHostModule(document);
         var root = SemanticsRootOf(document, isHostModule);
+        // a module the host refused the code of is not loaded, and has no model: no analyzer is asked of it, and the findings of the module are the
+        // language server's own (NotLoadedOf).
+        var modules = ModulesOf(document, parseResult).Where(module => !IsNotLoaded(root, module)).ToList();
         // a program of the BASIC (a .rdc file) belongs to no project, which lists none (RD-VBAL §2.2.3), whoever opens it: the shell, whose program it
         // is, an editor, or a workspace that holds the file; and so does a document no project lists, which is a project of its own (WorkspaceDocument.IsLone).
         // What is about a module's place in a project (its name as the project's other modules see it, the folder it is filed under) is not about it, as it is
@@ -346,6 +344,81 @@ internal sealed class DocumentDiagnosticsService(
             };
         }));
     }
+
+    // a module of a document: the file's own, or a block's (RD-VBAL §5.1), and the line it starts at.
+    private sealed record DocumentModule(Uri Uri, string Name, ModuleType Kind, int Line);
+
+    // each module of the document, each the kind the workspace has it: the file's own module what the project and its text say, a block's module its block's.
+    // Without the parse, the file's own module alone.
+    private static IReadOnlyList<DocumentModule> ModulesOf(WorkspaceDocument document, ModuleParseResult? parseResult)
+        =>
+        [
+            new(document.Id.Uri.ToUri(), parseResult?.SyntaxTree?.GetDeclaredName() ?? document.Name, ParsingClientService.ModuleTypeOf(document), 0),
+            .. parseResult?.BlockModules.Select(block => new DocumentModule(block.Uri, block.Name, block.Kind, block.Range.Start.Line)).DistinctBy(block => block.Uri) ?? [],
+        ];
+
+    // whether the host refused the code of the module when it was last sent it. A module it has not been sent yet is not refused, and is analyzed as it is.
+    private bool IsNotLoaded(Uri? root, DocumentModule module) => LoadFailureOf(root, module).Count > 0;
+
+    private IReadOnlyList<string> LoadFailureOf(Uri? root, DocumentModule module)
+        => root is null ? [] : symbols.LoadFailureOf(SymbolUri.Module(root, module.Name));
+
+    // RDC31005: each module of the document whose code the host refused, at its start, with the first of the host's errors; and, of a form whose designer's
+    // library the project does not reference, RDC01007, which says what the errors come of and has the fix. The static phase tells them.
+    private IEnumerable<Diagnostic> NotLoadedOf(WorkspaceDocument document, ModuleParseResult? parse, AnalysisPhase phase)
+    {
+        if (!phase.HasFlag(AnalysisPhase.Static))
+        {
+            yield break;
+        }
+
+        var root = SemanticsRootOf(document, IsHostModule(document));
+        var file = parse is null ? null : new RDCoreDocument(document.Id.Uri.ToUri(), parse);
+        foreach (var module in ModulesOf(document, parse))
+        {
+            if (LoadFailureOf(root, module) is not { Count: > 0 } errors)
+            {
+                continue;
+            }
+
+            var start = new SourcePosition(module.Line, 0);
+            if (!Disabled.Contains(ModuleNotLoaded))
+            {
+                yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(ModuleNotLoaded, new SourceRange(start, start), DiagnosticSeverity.Warning,
+                    string.Format(WorkspaceMessages.ModuleNotLoaded, module.Name, errors[0], errors.Count)));
+            }
+
+            if (!Disabled.Contains(HostLibraryNotReferenced) && UnreferencedLibraryOfForm(document, file?.ParseOf(module.Uri)) is { } library)
+            {
+                yield return Findings.FromAnalyzerFinding(new AnalyzerFinding(HostLibraryNotReferenced, new SourceRange(start, start), DiagnosticSeverity.Error,
+                    string.Format(WorkspaceMessages.FormLibraryNotReferenced, module.Name, library))
+                {
+                    Fixes = new DiagnosticFixes
+                    {
+                        Project = new ProjectFix
+                        {
+                            Title = string.Format(WorkspaceMessages.FormLibraryNotReferenced_Fix, library),
+                            Changes = [ProjectChange.AddReference(library)],
+                        },
+                    },
+                });
+            }
+        }
+    }
+
+    // the library the designer of a form says its class is of, when the project the module is of does not reference it: the form's controls and the members of its
+    // class are names of that library, and are none of the code's without it. Nothing for a module with no designer, and for the designers whose class is not
+    // a library's the project references (an RDForms form is the platform's own).
+    private string? UnreferencedLibraryOfForm(WorkspaceDocument document, ModuleParseResult? parse)
+        => parse?.Designer is { Kind: FormDesignerKind.MSForms or FormDesignerKind.VisualBasic6, Class.Library: { Length: > 0 } library }
+            && projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, document.WorkspaceRoot)) is { } project
+            && !project.Project.ProjectInfo.References.Any(reference => string.Equals(reference.Name, library, StringComparison.OrdinalIgnoreCase))
+                ? library
+                : null;
+
+    // core diagnostics the language server reports itself: the core extension's registry of RDC codes names them ModuleNotLoaded and HostLibraryNotReferenced.
+    private static readonly RDCoreDiagnosticCode ModuleNotLoaded = new(RDCoreDiagnosticCode.CorePrefix, 31005);
+    private static readonly RDCoreDiagnosticCode HostLibraryNotReferenced = new(RDCoreDiagnosticCode.CorePrefix, 1007);
 
     // the errors of the modules the document's project refuses, by the document each is in (ProjectModules.Refused); none for a document of no project.
     private IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> RefusedOf(

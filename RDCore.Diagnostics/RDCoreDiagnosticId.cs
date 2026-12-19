@@ -216,6 +216,8 @@ public enum RDCoreDiagnosticId
     // 31002 is WorkspaceFolderRefused, reserved by the .rdworkspace's spec and not implemented
     // a .rdproj that is not JSON, or has a member that is not what the format says: no project is loaded, and each module is analyzed alone
     ProjectFileUnreadable = 31003,
+    // 31004 is the reference of a .rdproj that cannot be loaded, reserved by another part
+    ModuleNotLoaded = 31005, // the environment host refused the code of a module: it is not loaded, has no model, and no analyzer ran on it
 }
 
 public static class RDCoreDiagnosticIds
