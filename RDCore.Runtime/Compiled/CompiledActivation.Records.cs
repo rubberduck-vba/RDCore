@@ -95,9 +95,22 @@ public sealed partial class CompiledActivation
     /// </summary>
     /// <param name="array">The array <see cref="ArrayOperations.HeldElement"/> found.</param>
     /// <param name="index">The element's flat index.</param>
+    /// <remarks>
+    /// An element the array holds as a record of its block, with no cell, is given a cell of its own over the record (<see cref="VBArrayValue.TryGetRecordAt"/>),
+    /// which the array does not keep: the record is the element, where it is, for as long as the call runs, since the array is locked meanwhile. Any other is
+    /// given the cell the array makes and keeps for it, as the interpreter gives it (<see cref="VBArrayValue.CellAt"/>).
+    /// </remarks>
     /// <returns><see langword="null"/> when the interpreter makes the call: no call stack compiled code can lock an array on.</returns>
     public object? AliasOfElement(object array, int index)
-        => _stack is null || FailsAccessAtRandom() ? null : Unsafe.As<VBArrayValue>(array).CellAt(index);
+    {
+        if (_stack is null || FailsAccessAtRandom())
+        {
+            return null;
+        }
+
+        var elements = Unsafe.As<VBArrayValue>(array);
+        return elements.TryGetRecordAt(index, out var record) ? new ValueBindingHandle(SymbolAddressTable.BoxedValue(record)) : elements.CellAt(index);
+    }
 
     /// <summary>
     /// Locks <paramref name="array"/> for the call compiled code is about to make, which is given an element of it by reference: a <c>ReDim</c> or an

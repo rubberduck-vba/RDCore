@@ -186,14 +186,15 @@ public sealed class ReDimArrayLockTests
 
     // the program run both ways, printing expected, and the call of Caller made by compiled code, directly or through the invoker: not handed to the
     // interpreter as a support call.
-    private static async Task AssertCallerCallsAsync(string program, string expected, IReadOnlyList<(string Name, string Source)>? classes = null)
+    private static async Task AssertCallerCallsAsync(string program, string expected, IReadOnlyList<(string Name, string Source)>? classes = null,
+        long expectedCalls = 1)
     {
         var compiled = await CompiledErrorHandlingTests.AssertAlikeAsync(program, classes, expected);
         if (!CompiledExecution.HandsOverAtRandom)
         {
             var caller = compiled["Caller"];
             var body = caller.Body ?? throw new AssertFailedException("Caller is not compiled");
-            Assert.AreEqual(1L, body.DirectCalls + body.IndirectCalls,
+            Assert.AreEqual(expectedCalls, body.DirectCalls + body.IndirectCalls,
                 $"the calls Caller made in compiled code; support calls: {string.Join("; ", caller.SupportCalls.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
         }
     }
@@ -261,6 +262,15 @@ public sealed class ReDimArrayLockTests
         => await AssertCallerCallsAsync(
             RecordProgram($"Twice Line\r\nEnd Sub\r\nPrivate Sub Twice(ByRef Line As TLine)\r\n    Line.Total = Line.Total * 2\r\n    {write}", field: field, shown: shown),
             expected);
+
+    // an element a With block of it, or a call that gave it by reference, read through its cell before: the callee writes the same element.
+    [TestMethod]
+    [DataRow("With Lines(I): .Price = 1: End With", DisplayName = "a With block before")]
+    [DataRow("Price Lines(I): Lines(I).Price = 1", DisplayName = "a call before")]
+    public async Task AnElementOfARecordArrayReadThroughItsCellBefore_PassedByRef_IsWhatTheCalleeWrites(string before)
+        => await AssertCallerCallsAsync(RecordProgram("Twice Line\r\nEnd Sub\r\nPrivate Sub Twice(ByRef Line As TLine)\r\n    Line.Total = Line.Total * 2",
+                caller: $"{before}\r\n    Price Lines(I)"),
+            "| 3  8", expectedCalls: before.StartsWith("Price", StringComparison.Ordinal) ? 2 : 1);
 
     // a record that can hold an object - a Variant field - is given as the interpreter gives it: what the callee writes is the element's.
     [TestMethod]
