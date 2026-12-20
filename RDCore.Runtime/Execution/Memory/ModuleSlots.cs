@@ -44,7 +44,9 @@ internal sealed class ModuleSlots : IDisposable
 
     private const int SlotWidth = SlotCell.SlotWidth;
 
-    /// <summary>Whether <paramref name="variable"/> has a slot.</summary>
+    /// <summary>
+    /// Whether <paramref name="variable"/> has a slot.
+    /// </summary>
     public bool HasSlot(Symbol variable) => _offsets.ContainsKey(variable.SemanticId);
 
     /// <summary>
@@ -69,10 +71,14 @@ internal sealed class ModuleSlots : IDisposable
         return slab;
     }
 
-    /// <summary>The slabs of the modules one of whose variables was given its cell.</summary>
+    /// <summary>
+    /// The slabs of the modules one of whose variables was given its cell.
+    /// </summary>
     internal IReadOnlyCollection<NativeSlab> Slabs => _slabs.Values;
 
-    /// <summary>Frees every slab: the cells they gave are not to be read or written after.</summary>
+    /// <summary>
+    /// Frees every slab: the cells they gave are not to be read or written after.
+    /// </summary>
     public void Dispose()
     {
         Free();

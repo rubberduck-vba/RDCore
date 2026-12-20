@@ -14,13 +14,15 @@ namespace RDCore.Runtime.Execution.Frames;
 /// </summary>
 /// <remarks>
 /// It knows the address it is bound at in the session's memory too (<see cref="IAddressedCell"/>), as a <see cref="ScalarCell"/> does, so that a
-/// <c>ByRef</c> parameter given the cell finds the variable's address, and the activation that owns the cell frees it. The slab's owner keeps the slot
-/// valid for as long as the cell is used: the activation, for a local (<see cref="CallStackFrame.ReleaseAll"/>); the session, for a variable of a module
-/// (<see cref="Memory.ModuleSlots"/>).
+/// <c>ByRef</c> parameter given the cell finds the variable's address, and the activation that owns the cell releases that address. The slab's owner keeps
+/// the slot valid for as long as the cell is used: the activation, for a local (<see cref="CallStackFrame.ReleaseAll"/>); the session, for a variable of a
+/// module (<see cref="Memory.ModuleSlots"/>).
 /// </remarks>
 internal sealed class SlotCell : IKnowledgeBinding, IAddressedCell
 {
-    /// <summary>How many bytes each variable of an activation or a module takes in its slab: any scalar fits, aligned to its width.</summary>
+    /// <summary>
+    /// How many bytes each variable of an activation or a module takes in its slab: any scalar fits, aligned to its width.
+    /// </summary>
     public const int SlotWidth = 8;
 
     private readonly NativeSlotCell _slot;
@@ -48,7 +50,9 @@ internal sealed class SlotCell : IKnowledgeBinding, IAddressedCell
         return true;
     }
 
-    /// <summary>The address of the variable's value in the process's memory: what <c>VarPtr</c> of it gives in address mode.</summary>
+    /// <summary>
+    /// The address of the variable's value in the process's memory: what <c>VarPtr</c> of it gives in address mode.
+    /// </summary>
     public MemoryAddress ProcessAddress => _slot.Address;
 
     /// <summary>

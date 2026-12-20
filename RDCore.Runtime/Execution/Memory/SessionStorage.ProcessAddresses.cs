@@ -18,7 +18,7 @@ internal sealed partial class SessionStorage
 
     /// <summary>
     /// The slots of the variables of the session's modules in address mode, whose cells their addresses are those of (<see cref="Frames.SlotCell"/>);
-    /// <see langword="null"/> outside it. Set with <see cref="GivesProcessAddresses"/>, before any of the variables is made.
+    /// <see langword="null"/> outside it. Set with <see cref="GivesProcessAddresses"/>, before any variable is held in a slot.
     /// </summary>
     public ModuleSlots? ModuleSlots { get; set; }
 

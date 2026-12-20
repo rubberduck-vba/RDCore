@@ -14,7 +14,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// In address mode, a variable of a scalar type is in a slot of native memory: <c>VarPtr</c> of it is the slot's address in the process, where native
 /// code reads what the program wrote and the program reads what native code wrote. A module's variables are in one slab per module, an activation's in one
-/// slab per activation, a slot of 8 bytes each. Outside address mode the program runs as it always does.
+/// slab per activation, a slot of 8 bytes each. Outside address mode the same program computes the same results.
 /// </summary>
 [TestClass]
 public sealed class AddressModeSlotTests
@@ -68,7 +68,7 @@ public sealed class AddressModeSlotTests
         {
             var address = Long(run("Addr"));
 
-            // the session's own address is not one of the process: it is never read there.
+            // the process's address of the variable is not an address of the session's memory.
             Assert.IsFalse(((SessionStorage)provider.Session.Storage).TryRead(new MemoryAddress(address), out _), "a session address");
             Assert.AreNotEqual(0L, address);
             Span<byte> bytes = stackalloc byte[8];
@@ -102,7 +102,7 @@ public sealed class AddressModeSlotTests
         "End Function",
         "Private Function Fact(ByVal n As Long) As Long", "    If n <= 1 Then Fact = 1 Else Fact = n * Fact(n - 1)", "End Function");
 
-    // MS-VBA lays out a slot of 8 bytes for each variable of the activation; two variables never share one.
+    // each variable of an activation has a slot of 8 bytes; two variables never share one.
     [TestMethod]
     public async Task TwoLocals_AreOneSlotApart()
         => await RunAsync(Locals, addressMode: true, (run, _) =>
@@ -143,7 +143,7 @@ public sealed class AddressModeSlotTests
         Assert.AreEqual("2.5|0.001|26|34|False|33|5", inSlots);
     }
 
-    // the session owns its modules' slabs: freed, no cell of them has an address any more.
+    // the session owns its modules' slabs: a slab freed with its owner cannot be used again.
     [TestMethod]
     public async Task TheModuleSlabs_AreFreedWithTheirOwner()
         => await RunAsync(Locals, addressMode: true, (run, provider) =>
