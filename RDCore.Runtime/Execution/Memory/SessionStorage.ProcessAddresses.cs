@@ -1,0 +1,79 @@
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime.Shared;
+
+namespace RDCore.Runtime.Execution.Memory;
+
+// the addresses of the process's own memory that a session in address mode gives: what the session keeps as bytes on the pinned object heap, laid out as
+// MS-VBA lays them out, is the memory native code reads and writes there.
+internal sealed partial class SessionStorage
+{
+    /// <summary>
+    /// Whether the session gives addresses of the process's own memory (address mode): <c>VarPtr</c> of what is held in a pinned block laid out as MS-VBA
+    /// lays it out is the address of its bytes (<see cref="TryGetProcessAddress"/>). Set when the session's program is composed, before any of its values is
+    /// made (<see cref="External.Native.SessionTrustedLibraries.GivesProcessAddresses"/>).
+    /// </summary>
+    public bool GivesProcessAddresses { get; set; }
+
+    /// <summary>
+    /// The address in the process's memory of the byte at <paramref name="address"/> of the session's: in an element of an array of a fixed-width type, or
+    /// in a record whose bytes are the whole record as MS-VBA lays it out (<see cref="RecordShape.IsLaidOutAs"/>), its record or array element pinned
+    /// (<see cref="ValueBlock.TryGetAddress"/>).
+    /// </summary>
+    /// <param name="address">The address in the session's memory.</param>
+    /// <param name="pointer">The address in the process's memory when the result is <see langword="true"/>; otherwise zero.</param>
+    /// <returns><see langword="true"/> when <paramref name="pointer"/> is the process's address. <see langword="false"/> for anything else, whose address
+    /// stays the session's: a <c>String</c>, a <c>Variant</c>, an object, a record with a field that is none of these bytes or laid out otherwise, or a block
+    /// not pinned when it was made.</returns>
+    public bool TryGetProcessAddress(MemoryAddress address, out long pointer)
+    {
+        pointer = 0;
+        if (!allocator.TryFindBlock(address, out var found))
+        {
+            return false;
+        }
+
+        var within = (int)(address.Value - found.Address.Value);
+        if (_arrayBlocks.TryGetValue(found.Address, out var elements))
+        {
+            if (!elements.TryGetArray(out var array) || array.Length == 0)
+            {
+                return false;
+            }
+
+            var (index, inElement) = (within / elements.ElementWidth, within % elements.ElementWidth);
+            if (index >= array.Length)
+            {
+                return false;
+            }
+
+            var cell = array.CellAt(index);
+            if (cell is BlockBytesCell bytes)
+            {
+                return TryPointerOf(bytes.Block, bytes.Offset + inElement, out pointer);
+            }
+
+            return cell?.Value is VBRuntimeValue<VBRuntimeUserDefinedTypeValue> { StoredValue.UserDefinedType: var element }
+                && TryPointerIntoRecord(element, inElement, out pointer);
+        }
+
+        return _handleByAddress.TryGetValue(found.Address, out var handle) && RecordOf(handle) is { } record
+            && TryPointerIntoRecord(record, within, out pointer);
+    }
+
+    // the address of a byte of a record whose bytes are the record as MS-VBA lays it out.
+    private bool TryPointerIntoRecord(VBUserDefinedTypeValue record, int within, out long pointer)
+    {
+        pointer = 0;
+        return record.Shape.IsLaidOutAs(VBUserDefinedTypeLayout.Of(record, pointerSize))
+            && TryPointerOf(record.Block, record.ByteOffset + within, out pointer);
+    }
+
+    private static bool TryPointerOf(ValueBlock block, int offset, out long pointer)
+    {
+        var found = block.TryGetAddress(offset, out var address);
+        pointer = address.Value;
+        return found;
+    }
+}

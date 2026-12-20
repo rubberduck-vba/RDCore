@@ -82,7 +82,7 @@ internal sealed partial class SessionStorage
             return true;
         }
 
-        if (!TryAsSessionAddress(pointer, out var address) || !_headers.TryGetValue(address, out var header))
+        if (!_headers.TryGetValue(new MemoryAddress(pointer), out var header))
         {
             return false;
         }
@@ -182,7 +182,7 @@ internal sealed partial class SessionStorage
         var bytes = StringHolders.PointerBytes(ObjectPointerAt(holder), pointerSize);
         bytes[within] = value;
         var pointer = pointerSize == sizeof(int) ? BitConverter.ToInt32(bytes) : BitConverter.ToInt64(bytes);
-        var header = TryAsSessionAddress(pointer, out var address) ? _headers.GetValueOrDefault(address) : null;
+        var header = _headers.GetValueOrDefault(new MemoryAddress(pointer));
         if (pointer != 0 && header is null)
         {
             _pendingPointers[holder] = bytes;

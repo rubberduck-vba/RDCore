@@ -28,26 +28,6 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
     private int _blocksLookedAtNext = FewestBlocksLookedAt;
 
     /// <summary>
-    /// Whether <paramref name="pointer"/>, a pointer a program holds, is in the range of the session's addresses: every address the session gives out fits a
-    /// <see cref="MemoryAddress"/>. A pointer outside that range points at nothing the session has, whatever its low 32 bits are. One inside it may still
-    /// point at nothing.
-    /// </summary>
-    /// <param name="pointer">The pointer, as the 64 bits a program holds.</param>
-    /// <param name="address">The address <paramref name="pointer"/> is when it is in range; otherwise the default address.</param>
-    /// <returns><see langword="true"/> when <paramref name="pointer"/> fits a <see cref="MemoryAddress"/>.</returns>
-    internal static bool TryAsSessionAddress(long pointer, out MemoryAddress address)
-    {
-        address = default;
-        if (pointer is < int.MinValue or > int.MaxValue)
-        {
-            return false;
-        }
-
-        address = new MemoryAddress((int)pointer);
-        return true;
-    }
-
-    /// <summary>
     /// The address of the element at <paramref name="flatIndex"/> of <paramref name="array"/>, in the order <see cref="SDK.Model.Values.Intrinsic.VBArrayValue.IndexOf"/>
     /// numbers them: in the block the array's elements are laid out in side by side (<see cref="ArrayBlock"/>), made the first time the address of one of
     /// them is asked for. Every element of the array is at the start of the block plus its index times the width of an element (<c>VarPtr</c>).
