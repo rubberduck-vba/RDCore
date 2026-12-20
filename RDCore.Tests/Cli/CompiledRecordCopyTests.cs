@@ -1,4 +1,7 @@
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Semantics;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 using static RDCore.Tests.Cli.ModuleWorkspace;
@@ -220,6 +223,159 @@ public sealed class CompiledRecordCopyTests
             "    Debug.Print \"not raised\"",
             "End Sub"]), Classes, expected: " 9  0 | 9  0");
     }
+
+    // a record of no object, copied into and out of elements of two arrays declared apart, and of a record parameter whose variable its caller declared.
+    private const string CopiesOfLines = """
+        Option Explicit
+        Private Type TSpot
+            X As Long
+            Y As Double
+        End Type
+        Private Type TLine
+            N As Long
+            Price As Double
+            At As TSpot
+        End Type
+        Private Lines() As TLine
+        Private Copies() As TLine
+        Public Sub Main()
+            Dim Kept As TLine
+            ReDim Lines(1 To 3)
+            ReDim Copies(1 To 3)
+            Kept.N = 7: Kept.Price = 0.25: Kept.At.X = 3: Kept.At.Y = 1.5
+            Debug.Print Copy(Kept); Kept.N; Kept.At.X
+        End Sub
+        Private Function Copy(ByRef Held As TLine) As Double
+            Dim Line As TLine
+            Lines(1) = Held
+            Copies(2) = Lines(1)
+            Line = Copies(2)
+            Line.N = Line.N + 1: Line.At.X = Line.At.X * 2
+            Lines(3) = Line
+            Held = Lines(3)
+            Lines(1).N = 0: Copies(2).At.Y = 0
+            Copy = Lines(1).N * 10000 + Lines(1).At.X * 1000 + Copies(2).N * 100 + Copies(2).At.Y * 10 + Lines(3).N + Lines(3).Price + Line.At.X
+        End Function
+        """;
+
+    // compiled code copies each record into and out of an element where the array holds it, and makes no cell of an element: what an element with a cell
+    // would make of the copy (MS-VBAL §5.4.3.8, §5.5.1.2.8), and what the interpreter prints.
+    [TestMethod]
+    public async Task ARecordOfNoObject_CopiedIntoAndOutOfElements_MakesNoCellOfAnElement()
+    {
+        var interpreted = await RunWithElementsAsync(CopiesOfLines, VBExecutionEngine.Interpreter);
+        var compiled = await RunWithElementsAsync(CopiesOfLines, VBExecutionEngine.Compiled);
+
+        Assert.AreEqual(interpreted.Observed, compiled.Observed);
+        StringAssert.Contains(compiled.Observed, " 3714.25  8  6 ");
+        Assert.IsTrue(compiled.Compiled.TryGetValue("Copy", out var copy) && copy.Body is not null, "Copy is compiled");
+        Assert.AreEqual(string.Empty, string.Join("; ", copy.Stepped.Concat(copy.SupportCalls).Select(reason => $"{reason.Kind} {reason.Detail}")));
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(0, copy.Body.Recoveries, "Copy's recoveries");
+            Assert.AreEqual("Lines: ; Copies: ", compiled.Made, "the elements compiled code made a cell of");
+        }
+    }
+
+    // the program run to its end with engine: what it printed, what was compiled, and the flat indices of the elements of Lines and Copies that have a cell.
+    private static async Task<(string Observed, IReadOnlyDictionary<string, CompilationResult> Compiled, string Made)> RunWithElementsAsync(string program,
+        VBExecutionEngine engine)
+    {
+        (string, IReadOnlyDictionary<string, CompilationResult>, string) made = default;
+        CompiledExecutionTests.RequirePayloads();
+        using var running = CompiledExecution.Running(engine);
+        await InspectAsync([], Program(program), (provider, run, _) =>
+        {
+            var symbols = provider.Session.Symbols;
+            Assert.IsTrue(symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
+            string MadeIn(string name)
+            {
+                Assert.IsTrue(symbols.TryResolveValue(name, module!, out var symbol));
+                var array = ArrayOperations.KnownArray(symbols.Resolver.GetValue(symbol!));
+                Assert.IsNotNull(array, $"{name} holds an array");
+                return $"{name}: {string.Join(",", array.MadeCells.Select(cell => cell.FlatIndex))}";
+            }
+
+            made = (Observed(run), CompiledExecutionTests.ByName(provider), $"{MadeIn("Lines")}; {MadeIn("Copies")}");
+            return Task.CompletedTask;
+        }, engine: engine);
+        return made;
+    }
+
+    // an element outside its array, of a record of no object, which compiled code finds with no cell (HeldElement): error 9, raised by the copy, as for any
+    // other record (AnElementNotInItsArray_RaisesError9).
+    [TestMethod]
+    [DataRow("A(3) = R", DisplayName = "the target outside its array")]
+    [DataRow("R = B(5)", DisplayName = "the source outside its array")]
+    [DataRow("A(0) = B(5)", DisplayName = "both outside their arrays")]
+    [DataRow("A(1) = Never(1)", DisplayName = "the source in an array never dimensioned")]
+    [DataRow("Never(1) = A(1)", DisplayName = "the target in an array never dimensioned")]
+    public async Task AnElementOfARecordOfNoObjectNotInItsArray_RaisesError9(string copy)
+        => await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type TLine", "    N As Long", "    Price As Double", "End Type",
+            "Private Never() As TLine",
+            "Public Sub Main()",
+            "    Copy",
+            "    On Error GoTo Failed",
+            "    Unhandled",
+            "    Exit Sub",
+            "Failed:",
+            "    Debug.Print \"|\"; Err.Number",
+            "End Sub",
+            "Private Sub Copy()",
+            "    Dim A(1 To 2) As TLine, B(1 To 2) As TLine, R As TLine",
+            "    R.N = 7",
+            "    On Error Resume Next",
+            $"    {copy}",
+            "    Debug.Print Err.Number; R.N; A(1).N",
+            "End Sub",
+            "Private Sub Unhandled()",
+            "    Dim A(1 To 2) As TLine, B(1 To 2) As TLine, R As TLine",
+            $"    {copy}",
+            "    Debug.Print \"not raised\"",
+            "End Sub"), Classes, expected: " 9  7  0 ; | 9");
+
+    // a record with a String field holds no object, and is copied through the elements' cells, by compiled code: each copy shares no String with its source.
+    [TestMethod]
+    public async Task ARecordWithAStringField_CopiedIntoAndOutOfElements_SharesNoTextWithItsSource()
+        => await AssertCopiedByCompiledCodeAsync(Program(
+            "Option Explicit",
+            "Private Type TNamed", "    N As Long", "    Name As String", "End Type",
+            "Public Sub Main()",
+            "    Debug.Print Copy()",
+            "End Sub",
+            "Private Function Copy() As String",
+            "    Dim A(1 To 2) As TNamed, B(1 To 2) As TNamed, R As TNamed",
+            "    R.N = 7: R.Name = \"seven\"",
+            "    A(1) = R",
+            "    B(2) = A(1)",
+            "    R.Name = \"\"",
+            "    R = B(2)",
+            "    A(1).Name = \"one\": B(2).Name = \"two\"",
+            "    Copy = R.N & R.Name & \"|\" & A(1).Name & B(2).Name",
+            "End Function"), "Copy", "7seven|onetwo");
+
+    // an object a nested record holds counts as the record's: the copy over the element lets go of the object it held, then and there.
+    [TestMethod]
+    public async Task TheObjectANestedRecordHeld_IsLetGoOfWhenARecordIsCopiedOverIt()
+        => await AssertAlikeAsync(Module([
+            "Private Type TBox", "    N As Long", "    Inner As TPoint", "    Item As TItem", "End Type",
+            "Public Sub Main()",
+            "    Copy",
+            "    Debug.Print \"|\";",
+            "End Sub",
+            "Private Sub Copy()",
+            "    Dim A(1 To 2) As TBox, R As TBox",
+            "    Set A(1).Item.Held = Named(\"old\")",
+            "    Set R.Item.Held = Named(\"older\")",
+            "    Debug.Print \"a\";",
+            "    A(1) = A(2)",
+            "    Debug.Print \"b\";",
+            "    R = A(2)",
+            "    Debug.Print \"c\";",
+            "End Sub",
+            .. Named]), Classes, expected: "a-oldb-olderc|");
 
     // the shape of the bench case Arrays.BenchRecordCopy: each copy compiled, the loop run by compiled code from start to end.
     [TestMethod]

@@ -208,7 +208,9 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return new RecordLetStep(offset, target, source, Execution.ObjectReferences.CanHoldAnObject(type));
+        // a record of numbers, Strings, Booleans and dates holds no object, whose references a Let would count: every record type can hold one as a type goes
+        // (ObjectReferences.CanHoldAnObject), and only its fields tell.
+        return new RecordLetStep(offset, target, source, !Execution.ObjectReferences.HoldsNoObject(type));
     }
 
     // a whole record compiled code finds: a record variable of the activation (RecordSlotOf), or an element of an array of records (RecordElementOf).

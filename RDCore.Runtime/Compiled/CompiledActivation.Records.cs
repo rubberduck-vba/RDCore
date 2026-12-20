@@ -42,9 +42,12 @@ public sealed partial class CompiledActivation
     /// <see langword="false"/> when the interpreter runs the statement: under an analysis, or when either holds no record, or a record or a cell not known.
     /// </returns>
     public bool TryLetRecord(object? target, object? source, bool counts)
+        => !FailsAccessAtRandom() && _executor.Observation is null && TryLetRecordInCell(target, source, counts);
+
+    // the record source holds let to the record the cell target is, or holds, as TryLetRecord says.
+    private bool TryLetRecordInCell(object? target, object? source, bool counts)
     {
-        if (FailsAccessAtRandom() || _executor.Observation is not null
-            || (target is RecordBytes bytes ? bytes.Cell : target) is not IBindingHandle cell || !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)
+        if ((target is RecordBytes bytes ? bytes.Cell : target) is not IBindingHandle cell || !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)
             || RecordOperations.RecordIn(source) is not VBUserDefinedTypeValue record)
         {
             return false;
@@ -63,6 +66,51 @@ public sealed partial class CompiledActivation
 
         return true;
     }
+
+    /// <summary>
+    /// Let-assigns the record <paramref name="source"/> holds to the element at <paramref name="index"/> of <paramref name="array"/>, as
+    /// <see cref="TryLetRecord"/> lets one, of a type whose records hold no object: written where the element's record is, with no cell made of an element
+    /// that has none (<see cref="VBArrayValue.TryLetRecordAt(int, VBUserDefinedTypeValue)"/>). An element the array does not let so (one not known, a record
+    /// of another shape) is let through its cell, as <see cref="TryLetRecord"/> lets it.
+    /// </summary>
+    /// <param name="array">The array <see cref="ArrayOperations.HeldElement"/> found; none outside its dimension.</param>
+    /// <param name="index">The flat index it found.</param>
+    /// <param name="source">The holder of the record assigned from.</param>
+    /// <returns><see langword="false"/> when the interpreter runs the statement, as <see cref="TryLetRecord"/> says.</returns>
+    public bool TryLetRecordElement(object? array, int index, object? source)
+        => !FailsAccessAtRandom() && _executor.Observation is null && array is VBArrayValue target
+            && (RecordOperations.RecordIn(source) is VBUserDefinedTypeValue record && target.TryLetRecordAt(index, record)
+                || TryLetRecordInCell(target.CellAt(index), source, counts: false));
+
+    /// <summary>
+    /// Let-assigns the record of the element at <paramref name="sourceIndex"/> of <paramref name="sourceArray"/> to the element at <paramref name="index"/>
+    /// of <paramref name="array"/>, as <see cref="TryLetRecordElement(object?, int, object?)"/> lets a record, with no cell made of either element that has
+    /// none (<see cref="VBArrayValue.TryLetRecordAt(int, VBArrayValue, int)"/>), or through their cells.
+    /// </summary>
+    /// <param name="array">The array of the element assigned, as <see cref="ArrayOperations.HeldElement"/> found it; none outside its dimension.</param>
+    /// <param name="index">The flat index of the element assigned.</param>
+    /// <param name="sourceArray">The array of the element assigned from, found the same way.</param>
+    /// <param name="sourceIndex">The flat index of the element assigned from.</param>
+    /// <returns><see langword="false"/> when the interpreter runs the statement, as <see cref="TryLetRecord"/> says.</returns>
+    public bool TryLetRecordElement(object? array, int index, object? sourceArray, int sourceIndex)
+        => !FailsAccessAtRandom() && _executor.Observation is null && array is VBArrayValue target && sourceArray is VBArrayValue from
+            && (target.TryLetRecordAt(index, from, sourceIndex) || TryLetRecordInCell(target.CellAt(index), from.CellAt(sourceIndex), counts: false));
+
+    /// <summary>
+    /// Let-assigns the record of the element at <paramref name="sourceIndex"/> of <paramref name="sourceArray"/> to the record <paramref name="target"/>
+    /// holds, as <see cref="TryLetRecord"/> lets one, of a type whose records hold no object, with no cell made of an element that has none
+    /// (<see cref="VBUserDefinedTypeValue.TryLetFromElement"/>), or through the element's cell.
+    /// </summary>
+    /// <param name="target">The holder of the record assigned: the cell of a record variable.</param>
+    /// <param name="sourceArray">The array of the element assigned from, as <see cref="ArrayOperations.HeldElement"/> found it; none outside its
+    /// dimension.</param>
+    /// <param name="sourceIndex">The flat index it found.</param>
+    /// <returns><see langword="false"/> when the interpreter runs the statement, as <see cref="TryLetRecord"/> says.</returns>
+    public bool TryLetRecordElement(object? target, object? sourceArray, int sourceIndex)
+        => !FailsAccessAtRandom() && _executor.Observation is null && sourceArray is VBArrayValue from
+            && ((target is RecordBytes bytes ? bytes.Cell : target) is IBindingHandle cell && cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)
+                    && SymbolAddressTable.RecordLetInPlace(cell) is { } held && held.TryLetFromElement(from, sourceIndex)
+                || TryLetRecordInCell(target, from.CellAt(sourceIndex), counts: false));
 
     // the cell of the caller's variable each record and array parameter of an activation without a frame is a second name for (CompiledBody.AliasSlots), by
     // its number: given by the call (TakeAlias), and to the frame when it is made (MakeFrame), or at once when the frame is already made (a debugged run).
