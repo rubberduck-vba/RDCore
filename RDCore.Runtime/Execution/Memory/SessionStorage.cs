@@ -121,6 +121,26 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
     /// <param name="address">The address.</param>
     public bool IsLentElement(MemoryAddress address) => _lentElements.ContainsKey(address);
 
+    /// <summary>
+    /// Frees the block every array's elements were laid out in (<see cref="TryAddressOfElement"/>), the next address of an element of one being in a new one:
+    /// in native memory, when the session enters address mode (<see cref="GivesProcessAddresses"/>) after a program it ran was given such addresses. No
+    /// element is lent then: no program runs.
+    /// </summary>
+    public void ForgetElementBlocks()
+    {
+        System.Diagnostics.Debug.Assert(_lentElements.Count == 0, "an element is lent while no program runs");
+        foreach (var (at, block) in _arrayBlocks.ToList())
+        {
+            FreeStringBlocksIn(at, block.Size);
+            FreeDescriptorsIn(at, block.Size);
+            _arrayBlocks.Remove(at);
+            allocator.TryDeallocate(at, out _);
+        }
+
+        _blockOfArray.Clear();
+        Generation++;
+    }
+
     // whether any was freed.
     private bool FreeBlocksOfArraysThatAreGone()
     {
