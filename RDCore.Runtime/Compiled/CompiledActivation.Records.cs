@@ -2,6 +2,7 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -86,6 +87,39 @@ public sealed partial class CompiledActivation
             GiveAliases(frame);
         }
     }
+
+    /// <summary>
+    /// The cell of the element at <paramref name="index"/> of <paramref name="array"/>, an array of records, which compiled code gives a record parameter
+    /// passed by reference (MS-VBAL §5.3.1.11): a call made directly gives it the callee's activation (<see cref="TakeAlias"/>), one made through the
+    /// invoker the callee's frame (<see cref="SetAliasReference"/>). The array is locked while the call runs (<see cref="LockArray"/>).
+    /// </summary>
+    /// <param name="array">The array <see cref="ArrayOperations.HeldElement"/> found.</param>
+    /// <param name="index">The element's flat index.</param>
+    /// <returns><see langword="null"/> when the interpreter makes the call: no call stack compiled code can lock an array on.</returns>
+    public object? AliasOfElement(object array, int index)
+        => _stack is null || FailsAccessAtRandom() ? null : Unsafe.As<VBArrayValue>(array).CellAt(index);
+
+    /// <summary>
+    /// Locks <paramref name="array"/> for the call compiled code is about to make, which is given an element of it by reference: a <c>ReDim</c> or an
+    /// <c>Erase</c> of it, or an array assigned to it, raises error 10 until the call returned (<see cref="UnlockArray"/>), as the interpreter's callee
+    /// locks it (MS-VBAL §5.4.3.3; <see cref="RuntimeCallStack.Lock"/>).
+    /// </summary>
+    /// <param name="array">The array <see cref="AliasOfElement"/> was given.</param>
+    public void LockArray(object array) => _stack!.Lock(Unsafe.As<VBArrayValue>(array));
+
+    /// <summary>
+    /// Lets go of the lock <see cref="LockArray"/> took on <paramref name="array"/>, as the call returns, whether it raised an error or not.
+    /// </summary>
+    /// <param name="array">The array <see cref="LockArray"/> was given.</param>
+    public void UnlockArray(object array) => _stack!.Unlock(Unsafe.As<VBArrayValue>(array));
+
+    /// <summary>
+    /// Gives the record parameter at <paramref name="index"/> of the call compiled code is about to make through the invoker the cell of an element of an
+    /// array (<see cref="AliasOfElement"/>), which the parameter's slot holds: the parameter is a second name for the element.
+    /// </summary>
+    /// <param name="index">The argument's position in the callee's parameter list.</param>
+    /// <param name="cell">The element's cell.</param>
+    public void SetAliasReference(int index, object cell) => SetReference(index, new CellReference(Unsafe.As<IBindingHandle>(cell)));
 
     // the cell the call gave the record or array parameter in slot, in an activation without a frame.
     private bool TryGetAlias(int slot, out IBindingHandle? cell)

@@ -668,7 +668,7 @@ internal static class ObjectReferences
     private static bool HoldsNoObject(Symbol variable) => variable is ITypedSymbol { ResolvedType: { } type } && HoldsNoObject(type);
 
     // a number, a String, a Boolean or a Date, or an array or a record made of them only: a Variant, an object and anything else may hold an object.
-    private static bool HoldsNoObject(VBType type) => type switch
+    internal static bool HoldsNoObject(VBType type) => type switch
     {
         VBNumericType or VBStringType or VBBooleanType or VBDateType => true,
         VBArrayType { ItemType: var item } => HoldsNoObject(item),
