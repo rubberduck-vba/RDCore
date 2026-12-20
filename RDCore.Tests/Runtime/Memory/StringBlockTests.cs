@@ -433,7 +433,7 @@ public sealed class StringBlockTests
         Assert.AreEqual("sey", ((VBStringValue)record.FieldAt(1)!).Value);
     }
 
-    // the length a BSTR's prefix may say: what the longest String .NET holds has as data, an odd byte of a byte string included; the edges are both ways.
+    // the length a BSTR's prefix may say: what the longest String .NET holds has as data, an odd byte of a byte string included. Both edges, on both sides.
     [TestMethod]
     [DataRow(0, true)]
     [DataRow(1, true)]

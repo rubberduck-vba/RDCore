@@ -3,11 +3,11 @@ using RDCore.SDK.Runtime.Shared;
 
 namespace RDCore.Runtime.Execution.Memory;
 
-// the debug check of the images (design §8 risk): not in a Release build, where the calls to it are not made.
+// the debug check of the images: not in a Release build, where the calls to it are not made.
 internal sealed partial class SessionStorage
 {
     // the images and BSTRs that native code wrote something into that the session refused (a header, a vtable, a length that goes past its block, a
-    // prefix that is no String's length): they differ from native memory by design, and are not a missed sync.
+    // prefix that is not a String's length): they differ from native memory by design, and are not a missed sync.
     private readonly HashSet<MemoryAddress> _refusedByNative = [];
 
     partial void Refused(MemoryAddress start) => _refusedByNative.Add(start);

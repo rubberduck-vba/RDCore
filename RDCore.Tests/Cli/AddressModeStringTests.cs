@@ -281,7 +281,7 @@ public sealed class AddressModeStringTests
     private static void WritePrefix(long characters, int length)
         => Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(characters - 4), BitConverter.GetBytes(length)));
 
-    // native code corrupts or frees the BSTR a String still holds, so that its length prefix is no String's length: the read is refused as an unreadable
+    // native code corrupts or frees the BSTR a String still holds, so that its length prefix is not a String's length: the read is refused as an unreadable
     // BSTR is, before anything is allocated or read, and the String keeps what it was. The BSTR is the session's own, or native code's put in the slot.
     [TestMethod]
     [DataRow(0x7FFFFFF0, false)]
@@ -320,7 +320,7 @@ public sealed class AddressModeStringTests
             }
         });
 
-    // native code puts a BSTR whose prefix is no String's length in a slot: it is not adopted, as an unreadable one is not, and the String keeps its text.
+    // native code puts a BSTR whose prefix is not a String's length in a slot: it is not adopted, as an unreadable one is not, and the String keeps its text.
     [TestMethod]
     [DataRow(0x7FFFFFF0)]
     [DataRow(0x7FFFFFFF)]

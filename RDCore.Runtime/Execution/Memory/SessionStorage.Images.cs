@@ -161,7 +161,7 @@ internal sealed partial class SessionStorage
     }
 
     // the bytes of the BSTR at start in native memory, as long as its length prefix says: the prefix, the data and the null character. null for one that
-    // cannot be read: a prefix that is no String's length (native code freed or corrupted the BSTR) is refused before anything is allocated or read, as
+    // cannot be read: a prefix that is not a String's length (native code freed or corrupted the BSTR) is refused before anything is allocated or read, as
     // an unreadable BSTR is.
     private static byte[]? ReadNative(MemoryAddress start)
     {
