@@ -52,7 +52,7 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
         var image = new byte[SafeArrayLayout.SizeFor(Rank, pointerWidth)];
 
         // a 4-byte pointer holds the low 32 bits of the elements' address.
-        var data =pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
+        var data = pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
 
         // the last dimension first (A02).
         var bounds = array.Dimensions.Reverse().Select(bound => (Count: bound.Length, bound.LowerBound)).ToImmutableArray();
