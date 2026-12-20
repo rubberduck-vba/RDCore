@@ -2,7 +2,6 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Shared;
-using System.Runtime.InteropServices;
 
 namespace RDCore.Runtime.Execution.Memory;
 
@@ -19,7 +18,8 @@ internal sealed partial class SessionStorage
 
     /// <summary>
     /// The address in the process's memory of the byte at <paramref name="address"/> of the session's: in an element of an array of a fixed-width type, or
-    /// in a record whose fields are all held as bytes, at the offsets MS-VBA gives them, its record or array element pinned (<see cref="ValueBlock.IsPinned"/>).
+    /// in a record whose bytes are the whole record as MS-VBA lays it out (<see cref="RecordShape.IsLaidOutAs"/>), its record or array element pinned
+    /// (<see cref="ValueBlock.TryGetAddress"/>).
     /// </summary>
     /// <returns><see langword="false"/> for anything else, whose address stays the session's: a <c>String</c>, a <c>Variant</c>, an object, a record
     /// with a field that is none of these bytes or laid out otherwise, or a block made before the session gave such addresses.</returns>
@@ -48,8 +48,7 @@ internal sealed partial class SessionStorage
             var cell = array.CellAt(index);
             if (cell is BlockBytesCell bytes)
             {
-                return RecordShape.WidthOf(bytes.Encoding) == elements.ElementWidth
-                    && TryPointerInto(bytes.Block, bytes.Offset + inElement, elements.ElementWidth - inElement, out pointer);
+                return TryPointerOf(bytes.Block, bytes.Offset + inElement, out pointer);
             }
 
             return cell?.Value is VBRuntimeValue<VBRuntimeUserDefinedTypeValue> { StoredValue.UserDefinedType: var element }
@@ -64,43 +63,14 @@ internal sealed partial class SessionStorage
     private bool TryPointerIntoRecord(VBUserDefinedTypeValue record, int within, out long pointer)
     {
         pointer = 0;
-        return IsLaidOutAsMsVba(record.Shape, VBUserDefinedTypeLayout.Of(record, pointerSize))
-            && TryPointerInto(record.Block, record.ByteOffset + within, record.Shape.ByteSize - within, out pointer);
+        return record.Shape.IsLaidOutAs(VBUserDefinedTypeLayout.Of(record, pointerSize))
+            && TryPointerOf(record.Block, record.ByteOffset + within, out pointer);
     }
 
-    // the address of the byte at an offset of a pinned block, with at least one byte of what it is in from there on.
-    private static bool TryPointerInto(ValueBlock block, int offset, int left, out long pointer)
+    private static bool TryPointerOf(ValueBlock block, int offset, out long pointer)
     {
-        pointer = 0;
-        if (!block.IsPinned || left <= 0 || offset < 0 || offset >= block.Bytes.Length)
-        {
-            return false;
-        }
-
-        pointer = (long)Marshal.UnsafeAddrOfPinnedArrayElement(block.Bytes, offset);
-        return true;
-    }
-
-    // whether a record's bytes are all of it, each field where MS-VBA lays it out and the whole as wide: no field is held outside the bytes (a String, a
-    // Variant, an object, an array), and every nested record is laid out so too.
-    private bool IsLaidOutAsMsVba(RecordShape shape, VBUserDefinedTypeLayout layout)
-    {
-        if (shape.SlotCount != 0 || shape.ByteSize != layout.Size || shape.Fields.Length != layout.Fields.Count)
-        {
-            return false;
-        }
-
-        for (var index = 0; index < shape.Fields.Length; index++)
-        {
-            var (field, laidOut) = (shape.Fields[index], layout.Fields[index]);
-            if (field.Offset != laidOut.Offset || field.Kind is RecordFieldKind.Reference
-                || field.Nested is { } nested && laidOut.Symbol.ResolvedType is VBUserDefinedType nestedType
-                    && !IsLaidOutAsMsVba(nested, VBUserDefinedTypeLayout.Of(nestedType, pointerSize)))
-            {
-                return false;
-            }
-        }
-
-        return true;
+        var found = block.TryGetAddress(offset, out var address);
+        pointer = address.Value;
+        return found;
     }
 }

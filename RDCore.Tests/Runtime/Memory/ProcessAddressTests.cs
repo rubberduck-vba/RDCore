@@ -25,15 +25,8 @@ public sealed class ProcessAddressTests
     // what is made while the flow pins new blocks, as an address-mode session's program is.
     private static T Pinned<T>(Func<T> make)
     {
-        ValueBlock.PinsNewBlocks = true;
-        try
-        {
-            return make();
-        }
-        finally
-        {
-            ValueBlock.PinsNewBlocks = false;
-        }
+        using var pinning = ValueBlock.PinNewBlocks();
+        return make();
     }
 
     private static VBFixedSizeArrayValue Longs(params int[] values)
@@ -141,15 +134,15 @@ public sealed class ProcessAddressTests
         Assert.AreEqual(7, ReadInt(one));
     }
 
-    // Long then Integer: MS-VBA pads the record to 8 bytes; its own bytes are 6. A record with a String has a field outside its bytes.
+    // a String and a Variant field are held outside the record's bytes, which are then not the record MS-VBA lays out (a BSTR pointer, a VARIANT).
     [TestMethod]
-    [DataRow("padded", DisplayName = "laid out otherwise")]
+    [DataRow("variant", DisplayName = "a Variant field")]
     [DataRow("string", DisplayName = "a String field")]
     public void ARecordNotLaidOutAsMsVba_KeepsTheSessionsAddress(string kind)
     {
         var storage = Storage();
-        var type = kind == "padded"
-            ? Record("TPadded", ("L", VBLongType.TypeInfo), ("I", VBIntegerType.TypeInfo))
+        var type = kind == "variant"
+            ? Record("TAny", ("L", VBLongType.TypeInfo), ("V", VBVariantType.TypeInfo))
             : Record("TNamed", ("L", VBLongType.TypeInfo), ("S", VBStringType.TypeInfo));
         var record = Pinned(() => new VBUserDefinedTypeValue(type));
         var address = Variable(storage, record);

@@ -288,15 +288,10 @@ public sealed class StdHiddenTests
         var type = new VBUserDefinedType(
             new VBUserDefinedTypeMemberSymbol(uri, uri, "TOne", ScopeKind.Module, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public),
             [new VBUserDefinedTypeFieldSymbol(fieldUri, fieldUri, "N", VBLongType.TypeInfo, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public)]);
-        ValueBlock.PinsNewBlocks = true;
         VBUserDefinedTypeValue record;
-        try
+        using (ValueBlock.PinNewBlocks())
         {
             record = new VBUserDefinedTypeValue(type);
-        }
-        finally
-        {
-            ValueBlock.PinsNewBlocks = false;
         }
 
         record.TrySetFieldAt(0, new VBLongValue(28));
