@@ -688,6 +688,29 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         return SessionBindings.TryGetAddress(variable, out var address) && SessionBindings.TryRead(address, out cell) && cell is not null;
     }
 
+    /// <summary>
+    /// Has the session give addresses of the process's own memory (address mode, <see cref="Memory.SessionStorage.GivesProcessAddresses"/>): the variables
+    /// of its modules of a scalar type move to their slots (<see cref="Memory.ModuleSlots"/>), holding what they hold. They were made when they were defined,
+    /// before the program was composed; nothing has their addresses yet.
+    /// </summary>
+    internal void EnterAddressMode()
+    {
+        if (storage is not Memory.SessionStorage { ModuleSlots: null } session)
+        {
+            return;
+        }
+
+        session.GivesProcessAddresses = true;
+        var slots = session.ModuleSlots = new Memory.ModuleSlots(table.ModuleLevelSymbols);
+        foreach (var variable in table.ModuleLevelSymbols.Where(slots.HasSlot).ToList())
+        {
+            if (TryGetSessionCell(variable, out var cell))
+            {
+                _ = SessionBindings.TryAllocate(variable, ((ITypedSymbol)variable).ResolvedType.CreateValue(new ValueBindingHandle(cell.Value)), out _);
+            }
+        }
+    }
+
     // a module is defined again by one request while a program that waits is asked what was edited by another.
     private readonly Lock _resetLock = new();
     private ImmutableArray<Symbol> _valuesReset = [];

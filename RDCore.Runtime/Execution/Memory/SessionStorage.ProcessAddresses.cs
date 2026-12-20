@@ -17,7 +17,14 @@ internal sealed partial class SessionStorage
     public bool GivesProcessAddresses { get; set; }
 
     /// <summary>
-    /// The address in the process's memory of the byte at <paramref name="address"/> of the session's: in an element of an array of a fixed-width type, or
+    /// The slots of the variables of the session's modules in address mode, whose cells their addresses are those of (<see cref="Frames.SlotCell"/>);
+    /// <see langword="null"/> outside it. Set with <see cref="GivesProcessAddresses"/>, before any variable is held in a slot.
+    /// </summary>
+    public ModuleSlots? ModuleSlots { get; set; }
+
+    /// <summary>
+    /// The address in the process's memory of the byte at <paramref name="address"/> of the session's: in a variable of a scalar type held in its slot
+    /// (<see cref="Frames.SlotCell"/>), in an element of an array of a fixed-width type, or
     /// in a record whose bytes are the whole record as MS-VBA lays it out (<see cref="RecordShape.IsLaidOutAs"/>), its record or array element pinned
     /// (<see cref="ValueBlock.TryGetAddress"/>).
     /// </summary>
@@ -35,6 +42,13 @@ internal sealed partial class SessionStorage
         }
 
         var within = (int)(address.Value - found.Address.Value);
+
+        // a variable of a scalar type is in its slot.
+        if (_handleByAddress.TryGetValue(found.Address, out var bound) && bound is Frames.SlotCell slot)
+        {
+            return slot.TryGetProcessAddress(within, out pointer);
+        }
+
         if (_arrayBlocks.TryGetValue(found.Address, out var elements))
         {
             if (!elements.TryGetArray(out var array) || array.Length == 0)
