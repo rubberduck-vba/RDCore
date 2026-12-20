@@ -133,8 +133,7 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
     public RuntimeSemanticsEvaluationResult<VBLongPtrValue> ObjPtr(VBLongLongValue ptr)
     {
         // what is at the address is an object, or a Variant holding one: the evaluator passes nothing else here (StdLibByAddressAttribute).
-        if (session.Storage is not Execution.Memory.SessionStorage storage || !Execution.Memory.SessionStorage.TryAsSessionAddress(ptr.Value, out var holder)
-            || !storage.TryGetObjectPointer(holder, out var pointer))
+        if (session.Storage is not Execution.Memory.SessionStorage storage || !storage.TryGetObjectPointer(new MemoryAddress(ptr.Value), out var pointer))
         {
             return Failed<VBLongPtrValue>(VBRuntimeErrorId.OutOfMemory, "no room for the interface of the object");
         }
@@ -148,8 +147,7 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
     public RuntimeSemanticsEvaluationResult<VBLongPtrValue> StrPtr(VBLongLongValue ptr)
     {
         // what is at the address is a String, or a Variant holding one: the evaluator passes nothing else here (StdLibByAddressAttribute).
-        if (session.Storage is not Execution.Memory.SessionStorage storage || !Execution.Memory.SessionStorage.TryAsSessionAddress(ptr.Value, out var holder)
-            || !storage.TryGetStringPointer(holder, out var pointer))
+        if (session.Storage is not Execution.Memory.SessionStorage storage || !storage.TryGetStringPointer(new MemoryAddress(ptr.Value), out var pointer))
         {
             return Failed<VBLongPtrValue>(VBRuntimeErrorId.OutOfMemory, "no room for the characters of the string");
         }

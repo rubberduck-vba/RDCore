@@ -148,7 +148,7 @@ internal sealed partial class SessionStorage
         var bytes = StringHolders.PointerBytes(ArrayPointerAt(holder), pointerSize);
         bytes[within] = value;
         var pointer = pointerSize == sizeof(int) ? BitConverter.ToInt32(bytes) : BitConverter.ToInt64(bytes);
-        var target = TryAsSessionAddress(pointer, out var address) ? _descriptors.GetValueOrDefault(address) : null;
+        var target = _descriptors.GetValueOrDefault(new MemoryAddress(pointer));
         if (pointer != 0 && target is null)
         {
             _pendingPointers[holder] = bytes;
