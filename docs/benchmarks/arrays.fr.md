@@ -50,6 +50,7 @@ Les champs d'enregistrements dans un tableau : `Size` enregistrements `OrderLine
 ### BenchRecordCopy
 
 Des enregistrements copiés en entier : chaque ligne d'une commande copiée dans un second tableau, puis de celui-ci dans une variable d'enregistrement, qui est recopiée dans le premier tableau.
+Le chiffre alloué est le stockage propre des tableaux : un tableau d'enregistrements reçoit ses octets à l'écriture de son premier élément, là où MS-VBA les reçoit au `ReDim`.
 
 ![Arrays.BenchRecordCopy](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Arrays.BenchRecordCopy.json)
 

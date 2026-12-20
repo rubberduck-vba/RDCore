@@ -50,6 +50,7 @@ The fields of records in an array: `Size` records of `OrderLine`, every line fil
 ### BenchRecordCopy
 
 Records copied whole: each line of an order copied into a second array, then out of it into a record variable, which is copied back into the first array.
+The allocated figure is the arrays' own storage: an array of records gets its bytes when its first element is written, where MS-VBA gets them at `ReDim`.
 
 ![Arrays.BenchRecordCopy](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/rubberduck-vba/RDCore/badges/bench-Arrays.BenchRecordCopy.json)
 
