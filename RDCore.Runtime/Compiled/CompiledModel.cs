@@ -408,11 +408,6 @@ internal sealed record class ObjectReferenceNode(int Slot) : PayloadNode(default
 // (CompiledActivation.TakeAlias), or its address, as the interpreter gives it. Only an argument of a call; its Kind is not read.
 internal sealed record class AliasReferenceNode(int Slot, bool IsArray) : PayloadNode(default(ScalarKind));
 
-// the argument of a record parameter that is an element of an array of records of the activation, of the parameter's very type, which can hold no object: the
-// element's cell, found once as its subscripts are evaluated, which the parameter is a second name for (CompiledActivation.AliasOfElement), the array locked
-// while the call runs (CompiledActivation.LockArray). Only an argument of a call; its Kind is not read.
-internal sealed record class ElementAliasNode(int Array, IReadOnlyList<PayloadNode> Subscripts) : PayloadNode(default(ScalarKind));
-
 // the argument of a Variant parameter passed by reference that is a Variant variable or parameter of the activation, or a String variable or parameter of
 // it (MS-VBAL §5.3.1.11): the variable's address, which the parameter is a second name for, as the interpreter gives it
 // (CompiledActivation.SetVariantReference). A String's appender is written into its cell first (OfText), so the callee reads the String as compiled code

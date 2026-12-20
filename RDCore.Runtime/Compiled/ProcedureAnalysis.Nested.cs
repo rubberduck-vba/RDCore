@@ -509,9 +509,8 @@ internal sealed partial class ProcedureAnalysis
     private static bool Admits(PayloadNode node) => node switch
     {
         KnownNode { Value: MemberFieldNode { ReceiverCall: { } returned } } => Admits(returned),
-        // an element, read once its subscripts are evaluated, calls among them; and one given by reference, found as they are.
+        // an element, read once its subscripts are evaluated, calls among them.
         KnownNode { Value: ElementNode element } => element.Subscripts.All(Admits),
-        ElementAliasNode alias => alias.Subscripts.All(Admits),
         ObjectArgumentNode { Call: { } returned } => Admits(returned),
         // the selector of a Select Case is what its Select evaluated, which no call changes.
         KnownNode or ConstantNode or ReferenceNode or VariantReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode or SelectorNode

@@ -1236,11 +1236,10 @@ internal sealed partial class ProcedureAnalysis
             }
 
             // a record or an array, given the cell of a variable of the activation, in the slot of the callee's layout that holds the parameter
-            // (CompiledCallee.AliasSlots); a member of an object, called through its binding, is given its address, as the interpreter gives it. An
-            // element of an array of records, which has no address of a variable, is given to a procedure of a module alone.
+            // (CompiledCallee.AliasSlots); a member of an object, called through its binding, is given its address, as the interpreter gives it.
             if (parameters[i].ResolvedType is VBUserDefinedType or VBArrayType)
             {
-                if (AliasArgumentOf(arguments[i]) is not { } alias || alias is ElementAliasNode && !ofAModule)
+                if (AliasArgumentOf(arguments[i]) is not { } alias)
                 {
                     return null;
                 }

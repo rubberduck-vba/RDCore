@@ -59,15 +59,10 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // the argument of a record or array parameter (MS-VBAL §5.3.1.11): a record or array variable or parameter of the activation of the parameter's very
-    // type, given by reference, is given its cell, which the parameter is a second name for; so is an element of an array of records of the activation
-    // (ElementAliasOf). Any other argument (a field, a variable of a module, an array of another declared type) is the interpreter's to give, which makes the
-    // call.
-    private PayloadNode? AliasArgumentOf(BoundArgument argument)
+    // type, given by reference, is given its cell, which the parameter is a second name for. Any other argument (an element, a field, a variable of a module,
+    // an array of another declared type) is the interpreter's to give, which makes the call.
+    private AliasReferenceNode? AliasArgumentOf(BoundArgument argument)
     {
-        if (ElementAliasOf(argument) is { } element)
-        {
-            return element;
-        }
         if (argument is not { Passing: ArgumentPassing.Reference, Value: BoundVariable { IsAutoInstantiated: false, Slot: { } slot } variable }
             || !ReferenceEquals(slot.Layout, _layout) || variable.Variable is not ITypedSymbol { ResolvedType: { } declared }
             || !declared.Equals(argument.Parameter.ResolvedType))
@@ -79,17 +74,6 @@ internal sealed partial class ProcedureAnalysis
             : ArrayOf(variable) is { Slot: var array } && array == slot.Index ? new AliasReferenceNode(slot.Index, IsArray: true)
             : null;
     }
-
-    // an element of an array of records compiled code finds, of the parameter's very type, given by reference: found once, as its subscripts are evaluated,
-    // which call nothing (ElementPathOf), and given its cell, its array locked while the call runs, as the interpreter's callee frame locks it
-    // (CallStackFrame.LocksArray). A record that can hold an object (a Variant, an object) is the interpreter's to give, which counts the references it
-    // holds through its cell.
-    private ElementAliasNode? ElementAliasOf(BoundArgument argument)
-        => argument is { Passing: ArgumentPassing.Reference, Value: { } given } && argument.Parameter.ResolvedType is VBUserDefinedType declared
-            && Execution.ObjectReferences.HoldsNoObject(declared)
-            && RecordElementOf(given) is ({ Subscripts: { } subscripts, Indexes.Length: 0 } path, var type) && type.Equals(declared)
-                ? new ElementAliasNode(path.Holder, subscripts)
-                : null;
 
     // a field of a record of the activation - `r.X`, `r.Inner.X` - and the type it is declared as: a member access of a record, which is bound with no
     // member (BoundMember), the field found by its name in the record's type as the interpreter finds it in the record (EvaluateInstanceField). A field

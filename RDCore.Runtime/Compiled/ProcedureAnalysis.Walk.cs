@@ -79,7 +79,6 @@ internal sealed partial class ProcedureAnalysis
 
         ElementNode element => element.Subscripts,
         ElementReferenceNode reference => reference.Element.Subscripts,
-        ElementAliasNode alias => alias.Subscripts,
         NativeElementNode native => [native.Element],
         ArrayBoundNode bound => [bound.Dimension],
         VariantElementNode element => element.Subscripts,
