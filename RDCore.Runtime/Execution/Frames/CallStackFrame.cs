@@ -1349,10 +1349,13 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     // a variable has one address, whichever of its names is asked for it first (MS-VBA: VarPtr of a ByRef parameter is the caller's variable's): the one
     // its cell is bound at, if it is, and a new one otherwise. The activation that declared the variable frees it - a parameter that is a second name for
     // a variable of the caller's (PushAlias) is then the reference parameter it is (PushByRef), and the address is the caller's to free, as is one that the
-    // caller's variable was given by a parameter of a call it made (ReleaseAll).
+    // caller's variable was given by a parameter of a call it made (ReleaseAll). An element of an array of records that compiled code gave the parameter
+    // (RecordElementBinding) is where the element is, the address VarPtr of the element gives.
     private bool TryGiveAddress(Symbol symbol, IBindingHandle cell, int size, bool isAlias, out MemoryAddress address)
     {
-        if (cell is IAddressedCell { Address: { } bound })
+        if (cell is IAddressedCell { Address: { } bound }
+            || cell is RecordElementBinding element && Storage is Memory.SessionStorage storage
+                && storage.TryAddressOfElement(element.Array, element.FlatIndex, out bound))
         {
             address = bound;
             if (isAlias)

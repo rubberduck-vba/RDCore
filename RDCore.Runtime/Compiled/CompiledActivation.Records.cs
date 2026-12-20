@@ -96,24 +96,14 @@ public sealed partial class CompiledActivation
     /// <param name="array">The array <see cref="ArrayOperations.HeldElement"/> found.</param>
     /// <param name="index">The element's flat index.</param>
     /// <remarks>
-    /// The cell holds the element's record: the record of its block when the array holds it with no cell (<see cref="VBArrayValue.TryGetRecordAt"/>), which
-    /// the array does not keep, and is the element for as long as the call runs, since the array is locked meanwhile; otherwise the record of the cell the
-    /// array makes and keeps for it (<see cref="VBArrayValue.CellAt"/>). It is bound where the element is (<see cref="ElementCell"/>): <c>VarPtr</c> of the
-    /// parameter is <c>VarPtr</c> of the element.
+    /// The cell is the array's binding of the element (<see cref="VBArrayValue.RecordBindingAt"/>), which holds the element's record, valid for as long as
+    /// the call runs since the array is locked meanwhile, and builds no boxed value while the callee reads and writes the record's fields. A frame made for
+    /// the callee binds the parameter where the element is (<c>CallStackFrame.TryGiveAddress</c>): <c>VarPtr</c> of the parameter is <c>VarPtr</c> of the
+    /// element.
     /// </remarks>
-    /// <returns><see langword="null"/> when the interpreter makes the call: no call stack compiled code can lock an array on.</returns>
+    /// <returns><see langword="null"/> when the interpreter makes the call: no call stack compiled code can lock an array on, or no record known.</returns>
     public object? AliasOfElement(object array, int index)
-    {
-        if (_stack is null || FailsAccessAtRandom())
-        {
-            return null;
-        }
-
-        var elements = Unsafe.As<VBArrayValue>(array);
-        return (elements.TryGetRecordAt(index, out var record) ? SymbolAddressTable.BoxedValue(record) : elements.CellAt(index)?.Value) is { } held
-            ? new ElementCell(held, _session.Storage as Execution.Memory.SessionStorage, elements, index)
-            : null;
-    }
+        => _stack is null || FailsAccessAtRandom() ? null : Unsafe.As<VBArrayValue>(array).RecordBindingAt(index);
 
     /// <summary>
     /// Locks <paramref name="array"/> for the call compiled code is about to make, which is given an element of it by reference: a <c>ReDim</c> or an
