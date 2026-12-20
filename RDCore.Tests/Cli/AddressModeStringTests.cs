@@ -243,6 +243,41 @@ public sealed class AddressModeStringTests
             Marshal.FreeBSTR(reallocated);
         });
 
+    // native code changes a BSTR in place, keeping its pointer (SysReAllocString where the allocation has room): the String is as long as its prefix says
+    // after each call, longer or shorter. The BSTR is native code's, with room for 100 characters, put in the slot first.
+    [TestMethod]
+    public async Task ABstrChangedInPlace_IsAsLongAsItsPrefixSays()
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            static void Put(long characters, string text)
+            {
+                Write(characters - 4, text.Length * 2);
+                Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(
+                    new MemoryAddress(characters), System.Text.Encoding.Unicode.GetBytes(text + "\0")));
+            }
+
+            run("Init");
+            var slot = Long(run("AddrS"));
+            var owned = Marshal.StringToBSTR(new string('x', 100));
+            storage.SyncBeforeNative();
+            Put(owned, "hello");
+            Write(slot, owned);
+            storage.SyncAfterNative();
+            Assert.AreEqual("hello", Text(run("GetS")));
+
+            storage.SyncBeforeNative();
+            Put(owned, "hello, grown in place");
+            storage.SyncAfterNative();
+            Assert.AreEqual("hello, grown in place", Text(run("GetS")), "longer");
+
+            storage.SyncBeforeNative();
+            Put(owned, "hell");
+            storage.SyncAfterNative();
+            Assert.AreEqual("hell", Text(run("GetS")), "shorter");
+            Assert.AreEqual((long)owned, Long(run("StrS")));
+            Marshal.FreeBSTR(owned);
+        });
+
     // H2: native code writes the characters of a BSTR two Strings point at: both read it.
     [TestMethod]
     public async Task CharactersNativeCodeWrote_AreEveryHoldersString()

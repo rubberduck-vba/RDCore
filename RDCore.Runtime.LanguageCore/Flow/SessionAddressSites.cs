@@ -53,11 +53,17 @@ public static class SessionAddressSites
     public static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context) => FirstIn(instructions, context, unimagedOnly: false);
 
     /// <summary>
-    /// What the first such place of the procedure is that gives the address of what address mode keeps no image of yet: a place other than a <c>StrPtr</c>,
-    /// or a <c>VarPtr</c> of a variable, an element or a field of a fixed-width type, a <c>String</c>, or a record of those. A program with none may be in
-    /// address mode; <see langword="null"/> where it has none.
+    /// What the first such place of the procedure is that gives an address native code could not use yet, even in address mode: every place but a
+    /// <c>StrPtr</c>, and a <c>VarPtr</c> of a variable, an element or a field of a fixed-width type, a <c>String</c>, or a record of only those, whose
+    /// memory the session keeps in native memory. A program that has no such place may run its trusted libraries in its own process.
     /// </summary>
-    internal static string? FirstUnimagedIn(InstructionList instructions, StaticEvaluationContext? context)
+    /// <param name="instructions">The procedure's lowered body.</param>
+    /// <param name="context">
+    /// The procedure's scope, as the static pass evaluates in it; <see langword="null"/> where it is not known, which counts every place
+    /// <see cref="FirstIn(InstructionList, StaticEvaluationContext?)"/> counts.
+    /// </param>
+    /// <returns>The function's name, <c>AddressOf</c> or <c>LSet</c>; <see langword="null"/> where the procedure has none.</returns>
+    public static string? FirstUnimagedIn(InstructionList instructions, StaticEvaluationContext? context)
         => FirstIn(instructions, context, unimagedOnly: true);
 
     private static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context, bool unimagedOnly)

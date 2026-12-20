@@ -98,14 +98,11 @@ internal sealed partial class SessionStorage
 
         foreach (var block in _stringBlocks.Values.ToList())
         {
-            if (block.Written is { } written && block.Holders.Count > 0)
+            // as long as its prefix says now: native code may have grown it in place (SysReAllocString that keeps the pointer).
+            if (block.Written is { } written && block.Holders.Count > 0 && ReadNative(block.Start) is { } now
+                && !now.AsSpan().SequenceEqual(written) && TryPokeCharacters(block, (byte[])now.Clone()))
             {
-                var now = new byte[written.Length];
-                if (ProcessAddressSpace.Instance.TryReadRange(block.Start, now) && !now.AsSpan().SequenceEqual(written))
-                {
-                    block.Written = now;
-                    TryPokeCharacters(block, (byte[])now.Clone());
-                }
+                block.Written = now;
             }
         }
     }
@@ -123,23 +120,28 @@ internal sealed partial class SessionStorage
     // frees (leaked, never freed twice; MS-VBA frees it at the next assignment, oracle M2).
     private StringBlock? Adopt(MemoryAddress holder, long characters)
     {
-        var prefix = new byte[StringBlock.PrefixSize];
-        if (!ProcessAddressSpace.Instance.TryReadRange(new MemoryAddress(characters - StringBlock.PrefixSize), prefix)
-            || BitConverter.ToInt32(prefix) is var length && length < 0)
+        var start = new MemoryAddress(characters - StringBlock.PrefixSize);
+        if (ReadNative(start) is not { } bytes)
         {
             return null;
         }
 
-        var data = new byte[length];
-        if (!ProcessAddressSpace.Instance.TryReadRange(new MemoryAddress(characters), data))
-        {
-            return null;
-        }
-
-        var text = SDK.Model.Values.Runtime.VBRuntimeByteStringValue.FromBytes(data);
-        var block = new StringBlock(new MemoryAddress(characters - StringBlock.PrefixSize), holder, text);
-        block.Written = (byte[])block.Bytes.Clone();
+        var text = SDK.Model.Values.Runtime.VBRuntimeByteStringValue.FromBytes(bytes.AsSpan(StringBlock.PrefixSize, bytes.Length - StringBlock.SizeFor(0)));
+        var block = new StringBlock(start, holder, text) { Written = bytes };
         _stringBlocks[block.Start] = block;
         return block;
+    }
+
+    // the bytes of the BSTR at start in native memory, as long as its length prefix says: the prefix, the data and the null character.
+    private static byte[]? ReadNative(MemoryAddress start)
+    {
+        var prefix = new byte[StringBlock.PrefixSize];
+        if (!ProcessAddressSpace.Instance.TryReadRange(start, prefix) || BitConverter.ToInt32(prefix) is var length && length < 0)
+        {
+            return null;
+        }
+
+        var bytes = new byte[StringBlock.SizeFor(length)];
+        return ProcessAddressSpace.Instance.TryReadRange(start, bytes) ? bytes : null;
     }
 }
