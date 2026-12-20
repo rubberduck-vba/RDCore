@@ -208,8 +208,8 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        // a record of numbers, Strings, Booleans and dates holds no object, whose references a Let would count: every record type can hold one as a type goes
-        // (ObjectReferences.CanHoldAnObject), and only its fields tell.
+        // a Let counts object references only for a record whose fields can hold an object: CanHoldAnObject is true of every record type, and only the
+        // fields tell (ObjectReferences.HoldsNoObject).
         return new RecordLetStep(offset, target, source, !Execution.ObjectReferences.HoldsNoObject(type));
     }
 

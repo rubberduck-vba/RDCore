@@ -44,7 +44,8 @@ public sealed partial class CompiledActivation
     public bool TryLetRecord(object? target, object? source, bool counts)
         => !FailsAccessAtRandom() && _executor.Observation is null && TryLetRecordInCell(target, source, counts);
 
-    // the record source holds let to the record the cell target is, or holds, as TryLetRecord says.
+    // lets the record source holds to the record the cell target is or holds: the body of TryLetRecord, which the element overloads fall back to for
+    // an element the array does not let in place.
     private bool TryLetRecordInCell(object? target, object? source, bool counts)
     {
         if ((target is RecordBytes bytes ? bytes.Cell : target) is not IBindingHandle cell || !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)
@@ -68,10 +69,10 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
-    /// Let-assigns the record <paramref name="source"/> holds to the element at <paramref name="index"/> of <paramref name="array"/>, as
-    /// <see cref="TryLetRecord"/> lets one, of a type whose records hold no object: written where the element's record is, with no cell made of an element
-    /// that has none (<see cref="VBArrayValue.TryLetRecordAt(int, VBUserDefinedTypeValue)"/>). An element the array does not let so (one not known, a record
-    /// of another shape) is let through its cell, as <see cref="TryLetRecord"/> lets it.
+    /// Let-assigns the record <paramref name="source"/> holds to the element at <paramref name="index"/> of <paramref name="array"/>
+    /// (MS-VBAL §5.4.3.8), as <see cref="TryLetRecord"/> lets one, of a type whose records hold no object: written where the element's record is, with no
+    /// cell made of an element that has none (<see cref="VBArrayValue.TryLetRecordAt(int, VBUserDefinedTypeValue)"/>). An element the array does not let so
+    /// (one not known, a record of another shape) is let through its cell, as <see cref="TryLetRecord"/> lets it.
     /// </summary>
     /// <param name="array">The array <see cref="ArrayOperations.HeldElement"/> found; none outside its dimension.</param>
     /// <param name="index">The flat index it found.</param>

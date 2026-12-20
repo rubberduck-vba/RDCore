@@ -258,8 +258,8 @@ public sealed class CompiledRecordCopyTests
         End Function
         """;
 
-    // compiled code copies each record into and out of an element where the array holds it, and makes no cell of an element: what an element with a cell
-    // would make of the copy (MS-VBAL §5.4.3.8, §5.5.1.2.8), and what the interpreter prints.
+    // compiled code copies each record into and out of an element where the array holds it and makes no cell of an element; it prints what the interpreter
+    // prints (MS-VBAL §5.4.3.8, §5.5.1.2.8).
     [TestMethod]
     public async Task ARecordOfNoObject_CopiedIntoAndOutOfElements_MakesNoCellOfAnElement()
     {
@@ -336,7 +336,7 @@ public sealed class CompiledRecordCopyTests
             "    Debug.Print \"not raised\"",
             "End Sub"), Classes, expected: " 9  7  0 ; | 9");
 
-    // a record with a String field holds no object, and is copied through the elements' cells, by compiled code: each copy shares no String with its source.
+    // a record with a String field holds no object, and is copied by compiled code: each copy shares no String with its source.
     [TestMethod]
     public async Task ARecordWithAStringField_CopiedIntoAndOutOfElements_SharesNoTextWithItsSource()
         => await AssertCopiedByCompiledCodeAsync(Program(

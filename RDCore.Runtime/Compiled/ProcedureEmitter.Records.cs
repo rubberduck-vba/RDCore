@@ -180,7 +180,8 @@ internal sealed partial class ProcedureEmitter
     }
 
     // a Let of a whole record into or out of an element, of a type whose records hold no object, which no reference count asks for: an element end is its
-    // array and flat index (ArrayOperations.HeldElement), with no cell made of the element (CompiledActivation.TryLetRecordElement). Found in the same order.
+    // array and flat index (ArrayOperations.HeldElement), with no cell made of the element (CompiledActivation.TryLetRecordElement). The source end is found
+    // before the target end, as HolderOf finds them, so error 9 comes from the same end.
     private void EmitRecordElementLet(RecordLetStep let, Label failure)
     {
         var (source, sourceIndex) = RecordEndOf(let.Source, failure);
