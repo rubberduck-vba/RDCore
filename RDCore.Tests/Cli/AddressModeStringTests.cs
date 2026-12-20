@@ -341,6 +341,57 @@ public sealed class AddressModeStringTests
             Marshal.FreeBSTR(foreign);
         });
 
+#if DEBUG
+    // the debug check (a Release build has none, and these rows are not in it): after a native call the session's rendering of every image and BSTR is what
+    // native memory holds, so a change the session did not see is a coherence bug.
+    [TestMethod]
+    public async Task ABstrNativeCodeChangedThatTheSyncMissed_IsACoherenceBug()
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var characters = Long(run("StrS"));
+            storage.SyncBeforeNative();
+            storage.SyncAfterNative();
+            storage.AssertCoherent();
+
+            Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(characters), "Z"u8.ToArray()));
+            var bug = Assert.ThrowsExactly<InvalidOperationException>(storage.AssertCoherent);
+            StringAssert.Contains(bug.Message, "a BSTR");
+        });
+
+    [TestMethod]
+    public async Task ASlotNativeCodeChangedThatTheSyncMissed_IsACoherenceBug()
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var slot = Long(run("AddrS"));
+            storage.SyncBeforeNative();
+            storage.SyncAfterNative();
+            var pointer = Read(slot);
+
+            Write(slot, 0);
+            var bug = Assert.ThrowsExactly<InvalidOperationException>(storage.AssertCoherent);
+            StringAssert.Contains(bug.Message, "an image");
+            Write(slot, pointer);
+            storage.AssertCoherent();
+        });
+
+    // SyncAfterNative runs the check itself: a String the program changed after native memory was written, with no SyncBeforeNative between.
+    [TestMethod]
+    public async Task AChangeTheSessionDidNotWriteToNativeMemory_IsFoundBySyncAfterNative()
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            run("AddrS");
+            storage.SyncBeforeNative();
+            storage.SyncAfterNative();
+            run("SetS");
+            run("StrS");
+
+            Assert.ThrowsExactly<InvalidOperationException>(storage.SyncAfterNative);
+        });
+#endif
+
     // native code writes the characters of a BSTR two Strings point at: both read it.
     [TestMethod]
     public async Task CharactersNativeCodeWrote_AreEveryHoldersString()
