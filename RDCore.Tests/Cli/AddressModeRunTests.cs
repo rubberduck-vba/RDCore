@@ -11,7 +11,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A program in address mode (native addresses, part 2) has the blocks it makes pinned while it runs, and only then: the pinning ends with the run, an
+/// A program in address mode has the blocks it makes pinned while it runs, and only then: the pinning ends with the run, an
 /// error included, so nothing the host makes after it is pinned.
 /// </summary>
 [TestClass]

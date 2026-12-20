@@ -67,9 +67,8 @@ internal sealed class SessionTrustedLibraries
 
     // whether a session gives addresses of the process's own memory (address mode, SessionStorage.GivesProcessAddresses): its code takes an address, and
     // its trusted libraries run in the process that runs the program, where the host allows them, so that they can use what the addresses point at.
-    // Decided when the program's pipeline is made, before any of its values is: their bytes are pinned from the start. While an address the code takes
-    // keeps its trusted libraries in the external host (WhyExternal), no session is in address mode: the trust rule's flip (native addresses, part 5)
-    // deletes that reason, and this predicate stays as it is.
+    // Decided when the program's pipeline is made, before any of its values is; RuntimeExecutionPipeline.RunProgram pins the blocks it makes. A session
+    // whose trusted libraries WhyExternal keeps in the external host, as an address the code takes does, is not in address mode.
     public static bool GivesProcessAddresses(
         IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies, bool librariesInProcess)
         => librariesInProcess && FirstSiteIn(session, bodies) is not null && WhyExternal(session, bodies) is null;

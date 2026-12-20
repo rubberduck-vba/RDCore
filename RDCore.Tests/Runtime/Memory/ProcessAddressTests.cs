@@ -14,7 +14,7 @@ using RDCore.SDK.Runtime.Shared;
 namespace RDCore.Tests.Runtime.Memory;
 
 /// <summary>
-/// The address of the process's memory that a session in address mode gives for a byte it keeps in a pinned block (native addresses, part 2): the bytes
+/// The address of the process's memory that a session in address mode gives for a byte it keeps in a pinned block: the bytes
 /// there are the variable's, read and written in place. What is not pinned, or not laid out as MS-VBA lays it out, keeps the session's address.
 /// </summary>
 [TestClass]

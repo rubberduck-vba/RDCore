@@ -273,7 +273,7 @@ public sealed class StdHiddenTests
         }
     }
 
-    // native addresses, part 2: in address mode, VarPtr of a pinned record laid out as MS-VBA lays it out is its bytes' address in the process's memory,
+    // in address mode, VarPtr of a pinned record laid out as MS-VBA lays it out is its bytes' address in the process's memory,
     // which holds its first field; out of it, the session's own address.
     [TestMethod]
     [DataRow(true, DisplayName = "address mode")]
@@ -307,7 +307,7 @@ public sealed class StdHiddenTests
             return;
         }
 
-        // the session's own address is no address of the process: it is never read there.
+        // the session's own address is not an address of the process: it is never read there.
         Assert.AreNotEqual(holder.Value, answer.Result!.Value, "the session's address");
         Span<byte> bytes = stackalloc byte[4];
         Assert.IsTrue(ProcessAddressSpace.Instance.TryReadRange(new MemoryAddress(answer.Result!.Value), bytes));
