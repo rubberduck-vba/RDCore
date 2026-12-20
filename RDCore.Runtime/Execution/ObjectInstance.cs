@@ -303,6 +303,27 @@ public sealed class ObjectInstance : IObjectInstance
     }
 
     /// <summary>
+    /// Frees the address every field of the instance was given (<see cref="TryGetAddress"/>), each holding its binding again: the next address asked for is
+    /// a new one, in native memory, when the session enters address mode after a program it ran was given such addresses
+    /// (<see cref="Memory.SessionStorage.GivesProcessAddresses"/>).
+    /// </summary>
+    internal void ForgetAddresses()
+    {
+        for (var slot = 0; slot < _slots.Length; slot++)
+        {
+            if (_slots[slot] is Placed placed)
+            {
+                _slots[slot] = _layout.Storage.TryRead(placed.Address, out var bound) ? bound : null;
+                _ = _layout.Storage.TryDeallocate(placed.Address);
+            }
+            else if (_slots[slot] is Frames.IAddressedCell { Address: { } given })
+            {
+                _ = _layout.Storage.TryDeallocate(given);
+            }
+        }
+    }
+
+    /// <summary>
     /// Frees every field this instance allocated. Called once the instance's reference count reaches
     /// zero and <see cref="ISessionObjects.TryRemoveObject"/> succeeds — an instance is never partially
     /// torn down.

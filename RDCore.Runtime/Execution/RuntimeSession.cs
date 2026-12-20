@@ -691,8 +691,9 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     /// <summary>
     /// Has the session give addresses of the process's own memory (address mode, <see cref="Memory.SessionStorage.GivesProcessAddresses"/>): the variables
     /// of its modules of a scalar type move to their slots (<see cref="Memory.ModuleSlots"/>), and those of a <c>String</c> or a record type to its native
-    /// memory (<see cref="Memory.NativeImages"/>), holding what they hold. They were made when they were defined,
-    /// before the program was composed; nothing has their addresses yet.
+    /// memory (<see cref="Memory.NativeImages"/>), holding what they hold; so do the <c>Static</c> locals of its standard modules' procedures, and the
+    /// arrays of both. They were made when they were defined, or by a program the session ran before; what such a program was given an address of (an
+    /// element of an array, a field of an object that lives on) is given another, in native memory, the next time one is asked for.
     /// </summary>
     internal void EnterAddressMode()
     {
@@ -703,16 +704,27 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
         session.GivesProcessAddresses = true;
         var slots = session.ModuleSlots = new Memory.ModuleSlots(table.ModuleLevelSymbols);
-        // and those of a String or a record type move to the session's native memory, whose addresses are the process's.
-        foreach (var variable in table.ModuleLevelSymbols.Where(variable => slots.HasSlot(variable)
-            || variable is ITypedSymbol { ResolvedType: VBStringType or VBFixedStringType or VBUserDefinedType }).ToList())
+        // and the others of a type whose bytes address mode images move to the session's native memory, whose addresses are the process's.
+        // a Static local is no symbol of the table: it is found among the locals of each procedure, as ResetStorage finds it.
+        foreach (var variable in table.ModuleLevelSymbols.Concat(table.All().OfType<VBTypeMemberSymbol>().SelectMany(StaticsOf))
+            .Where(variable => slots.HasSlot(variable) || variable is ITypedSymbol { ResolvedType: var type } && MovesToNativeMemory(type)).ToList())
         {
             if (TryGetSessionCell(variable, out var cell))
             {
                 _ = SessionBindings.TryAllocate(variable, ((ITypedSymbol)variable).ResolvedType.CreateValue(new ValueBindingHandle(cell.Value)), out _);
             }
         }
+
+        session.ForgetElementBlocks();
+        foreach (var instance in _instances.Values)
+        {
+            instance.ForgetAddresses();
+        }
     }
+
+    // a fixed-width intrinsic, a String, a record, an array: a Variant or an object reference keeps its cell (address mode keeps no image of either).
+    private static bool MovesToNativeMemory(VBType type)
+        => Frames.ScalarPayload.IsScalar(type) || type is VBStringType or VBFixedStringType or VBUserDefinedType or VBFixedSizeArrayType or VBArrayType;
 
     // a module is defined again by one request while a program that waits is asked what was edited by another.
     private readonly Lock _resetLock = new();
