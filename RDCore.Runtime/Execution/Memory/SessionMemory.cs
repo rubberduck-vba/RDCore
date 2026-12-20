@@ -96,7 +96,9 @@ internal sealed class SessionMemory : ISessionMemoryAllocator
 
     private HashSet<SessionMemorySegment>? _nativeSegments;
 
-    /// <summary>Whether <paramref name="address"/> is in a segment of native memory (<see cref="BackWithNativeMemory"/>).</summary>
+    /// <summary>
+    /// Whether <paramref name="address"/> is in a segment of native memory (<see cref="BackWithNativeMemory"/>).
+    /// </summary>
     internal bool IsNative(MemoryAddress address) => _nativeSegments is { } native && TryFindSegment(address, out var segment) && native.Contains(segment);
 
     /// <summary>

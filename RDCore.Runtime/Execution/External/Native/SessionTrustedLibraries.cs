@@ -69,7 +69,7 @@ internal sealed class SessionTrustedLibraries
     // its trusted libraries run in the process that runs the program, where the host allows them, so that they can use what the addresses point at.
     // Decided when the program's pipeline is made, before any of its values is; RuntimeExecutionPipeline.RunProgram pins the blocks it makes. A session
     // whose trusted libraries WhyExternal keeps in the external host, as an address the code takes does, is not in address mode.
-    // A program that takes the address of what address mode keeps no image of yet (FirstUnimagedSiteIn) is not in it either.
+    // A program that takes the address of what address mode keeps no image of (FirstUnimagedSiteIn) is not in it either.
     public static bool GivesProcessAddresses(
         IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies, bool librariesInProcess)
         => librariesInProcess && FirstSiteIn(session, bodies) is not null && FirstUnimagedSiteIn(session, bodies) is null
@@ -166,7 +166,7 @@ internal sealed class SessionTrustedLibraries
     public static string? FirstSiteIn(IRuntimeSession session, IEnumerable<KeyValuePair<SemanticId, InstructionList>> bodies)
         => FirstSiteIn(session, bodies, SessionAddressSites.FirstIn);
 
-    // the first place of the bodies that gives the address of what address mode keeps no image of yet (SessionAddressSites.FirstUnimagedIn).
+    // the first place of the bodies that gives the address of what address mode keeps no image of (SessionAddressSites.FirstUnimagedIn).
     public static string? FirstUnimagedSiteIn(IRuntimeSession session, IEnumerable<KeyValuePair<SemanticId, InstructionList>> bodies)
         => FirstSiteIn(session, bodies, SessionAddressSites.FirstUnimagedIn);
 

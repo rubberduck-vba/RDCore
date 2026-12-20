@@ -34,7 +34,9 @@ internal sealed class FreeBlocksList
     /// <summary>How many free blocks there are.</summary>
     public int Count => _blocks.Count;
 
-    /// <summary>Forgets every free block.</summary>
+    /// <summary>
+    /// Forgets every free block.
+    /// </summary>
     public void Clear() => _blocks.Clear();
 
     /// <summary>

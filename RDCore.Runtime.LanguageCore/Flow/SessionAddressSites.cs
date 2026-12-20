@@ -53,9 +53,9 @@ public static class SessionAddressSites
     public static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context) => FirstIn(instructions, context, unimagedOnly: false);
 
     /// <summary>
-    /// What the first such place of the procedure is that gives an address native code could not use yet, even in address mode: every place but a
-    /// <c>StrPtr</c>, and a <c>VarPtr</c> of a variable, an element or a field of a fixed-width type, a <c>String</c>, or a record of only those, whose
-    /// memory the session keeps in native memory. A program that has no such place may run its trusted libraries in its own process.
+    /// What the first place of the procedure is that gives an address (<see cref="FirstIn(InstructionList, StaticEvaluationContext?)"/>) of memory that
+    /// address mode keeps no image of in native memory: every such place but a <c>StrPtr</c>, and a <c>VarPtr</c> of a variable, an element or a field of a
+    /// fixed-width type, a <c>String</c>, or a record of only those. A program with no such place may run its trusted libraries in its own process.
     /// </summary>
     /// <param name="instructions">The procedure's lowered body.</param>
     /// <param name="context">
@@ -113,7 +113,7 @@ public static class SessionAddressSites
         return null;
     }
 
-    // whether address mode keeps the image of what an argument of VarPtr is (part 4a): a fixed-width intrinsic, a String, a record of those.
+    // whether address mode keeps the image of what an argument of VarPtr is: a fixed-width intrinsic, a String, a record of those.
     private static bool IsImaged(StaticEvaluationContext context, ExpressionNode argument)
         => argument is not NamedArgumentNode
             && !HoldsUnimaged(

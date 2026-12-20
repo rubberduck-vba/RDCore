@@ -9,7 +9,9 @@ internal sealed partial class SessionStorage
 {
     private NativeImages? _native;
 
-    /// <summary>The session's native memory in address mode; <see langword="null"/> outside it.</summary>
+    /// <summary>
+    /// The session's native memory in address mode; <see langword="null"/> outside it.
+    /// </summary>
     internal NativeImages? Native => _native;
 
     // the blocks whose address was given (TryGetProcessAddress), each with the bytes last written to its native memory or read from it.
@@ -18,9 +20,8 @@ internal sealed partial class SessionStorage
     private bool IsInNativeMemory(MemoryAddress address) => _native is not null && allocator is SessionMemory memory && memory.IsNative(address);
 
     /// <summary>
-    /// Writes what the session holds into the native memory of each image that differs from it: before native code runs (a <c>Declare</c> call; later every
-    /// memory intrinsic and callback). A <c>String</c> assigned since is given its <c>BSTR</c> then, and the one it was in is freed. Nothing outside address
-    /// mode.
+    /// Writes what the session holds into the native memory of each image that differs from it, before native code runs (a <c>Declare</c> call). The
+    /// <c>BSTR</c> of a <c>String</c> whose characters the session changed in place (the <c>Mid</c> statement) is written too. Nothing outside address mode.
     /// </summary>
     public void SyncBeforeNative()
     {

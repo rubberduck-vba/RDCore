@@ -215,8 +215,8 @@ internal sealed partial class SessionStorage
         return TrySetPointer(holder, bytes, adopt: false);
     }
 
-    // the pointer a String is set to bytes; native code writes the whole of it (SyncAfterNative), and one to a BSTR the session holds no block of is then
-    // taken as it is (Adopt).
+    // sets the pointer of the String at holder to bytes. Native code writes the whole pointer at once (SyncAfterNative): one to a BSTR the session holds no
+    // block of is then taken as it is (Adopt).
     private bool TrySetPointer(MemoryAddress holder, byte[] bytes, bool adopt)
     {
         var pointer = pointerSize == sizeof(int) ? BitConverter.ToInt32(bytes) : BitConverter.ToInt64(bytes);

@@ -10,14 +10,16 @@ namespace RDCore.Runtime.Execution.Memory;
 /// </summary>
 /// <remarks>
 /// Freed when the session is let go of (the finalizer), or by <see cref="Dispose"/>: every segment, and each <c>BSTR</c> still owned. A <c>BSTR</c> whose
-/// pointer native code moved out of its slot is no longer owned (<see cref="Forget"/>): native code may have freed it, so it is leaked, never freed twice.
+/// pointer native code moved out of its slot is not owned (<see cref="Forget"/>): native code may have freed it, so it is leaked, never freed twice.
 /// </remarks>
 internal sealed class NativeImages : IDisposable
 {
     private readonly List<NativeSlab> _segments = [];
     private readonly HashSet<nint> _strings = [];
 
-    /// <summary>A zeroed segment of <paramref name="size"/> bytes: its address.</summary>
+    /// <summary>
+    /// A zeroed segment of <paramref name="size"/> bytes: its address.
+    /// </summary>
     public long AllocateSegment(int size)
     {
         var segment = new NativeSlab(size);
@@ -43,7 +45,9 @@ internal sealed class NativeImages : IDisposable
         return characters - StringBlock.PrefixSize;
     }
 
-    /// <summary>Frees the owned <c>BSTR</c> whose length prefix is at <paramref name="start"/>.</summary>
+    /// <summary>
+    /// Frees the owned <c>BSTR</c> whose length prefix is at <paramref name="start"/>; nothing for one that is not owned.
+    /// </summary>
     public void FreeString(long start)
     {
         if (Forget(start))
@@ -53,10 +57,14 @@ internal sealed class NativeImages : IDisposable
         }
     }
 
-    /// <summary>How many <c>BSTR</c>s were freed before the session ended.</summary>
+    /// <summary>
+    /// How many <c>BSTR</c>s <see cref="FreeString"/> freed.
+    /// </summary>
     internal int FreedStrings { get; private set; }
 
-    /// <summary>Lets go of the <c>BSTR</c> whose length prefix is at <paramref name="start"/> without freeing it.</summary>
+    /// <summary>
+    /// Lets go of the <c>BSTR</c> whose length prefix is at <paramref name="start"/> without freeing it.
+    /// </summary>
     /// <returns>Whether it was owned.</returns>
     public bool Forget(long start)
     {
@@ -66,7 +74,9 @@ internal sealed class NativeImages : IDisposable
         }
     }
 
-    /// <summary>How many <c>BSTR</c>s are owned: those not freed and not let go of.</summary>
+    /// <summary>
+    /// How many <c>BSTR</c>s are owned: those not freed and not let go of.
+    /// </summary>
     internal int OwnedStrings
     {
         get

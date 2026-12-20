@@ -17,7 +17,7 @@ namespace RDCore.Tests.Cli;
 /// In address mode, a <c>String</c> is in a real <c>BSTR</c> (<c>StrPtr</c>), and <c>VarPtr</c> of it is the slot that holds the <c>BSTR</c>'s pointer, in
 /// native memory. Native code sees them as the program left them before it runs (<see cref="SessionStorage.SyncBeforeNative"/>), and the program sees what
 /// native code wrote after it returns (<see cref="SessionStorage.SyncAfterNative"/>): a test plays native code between the two, as a <c>Declare</c> call
-/// does. Oracle: <c>oracle\native-addr</c> O2a, O2b, O2c, M1, M2 (Excel 16.0, 64-bit).
+/// does. The behaviour is that observed in Excel (64-bit).
 /// </summary>
 [TestClass]
 public sealed class AddressModeStringTests
@@ -96,7 +96,7 @@ public sealed class AddressModeStringTests
             Assert.AreEqual(0L, Read(p + 10) & 0xFFFF, "the null character");
         });
 
-    // MS-VBA: every assignment makes a new BSTR, and frees the one the String was in (O2c).
+    // MS-VBA: every assignment makes a new BSTR, and frees the one the String was in.
     [TestMethod]
     public async Task StrPtr_IsAnotherBstrAfterAnAssignment_TheOldOneFreedOnce()
         => await RunAsync(Strings, addressMode: true, (run, storage) =>
@@ -140,7 +140,7 @@ public sealed class AddressModeStringTests
             Assert.AreEqual("untouched", Text(run("GetU")));
         });
 
-    // H1: a String assigned after its slot was written is written again before native code runs next.
+    // a String assigned after its slot was written is written again before native code runs next.
     [TestMethod]
     public async Task AnAssignment_IsSeenByNativeCodeAtTheNextCall()
         => await RunAsync(Strings, addressMode: true, (run, storage) =>
@@ -156,7 +156,7 @@ public sealed class AddressModeStringTests
             Assert.AreEqual("changed!", Marshal.PtrToStringBSTR((nint)Read(slot)));
         });
 
-    // O2a: CopyMemory swaps the pointers of two Strings: each holds the other's text and BSTR, and neither is freed.
+    // CopyMemory swaps the pointers of two Strings: each holds the other's text and BSTR, and neither is freed.
     [TestMethod]
     public async Task TwoPointersSwapped_EachStringHoldsTheOthersBstr_NothingFreed()
         => await RunAsync(Strings, addressMode: true, (run, storage) =>
@@ -207,7 +207,7 @@ public sealed class AddressModeStringTests
             Assert.AreEqual(1, storage.Native.FreedStrings, "pt is s's, which the assignment frees");
         });
 
-    // O2b: a zero pointer is vbNullString.
+    // a zero pointer is vbNullString.
     [TestMethod]
     public async Task AZeroPointer_IsVbNullString()
         => await RunAsync(Strings, addressMode: true, (run, storage) =>
@@ -221,7 +221,7 @@ public sealed class AddressModeStringTests
             Assert.AreEqual("True|True|0", Text(run("NullS")));
         });
 
-    // H3, M1: native code reallocates the BSTR in the slot (SysReAllocString) and frees the old one: the String is the new text, at the new BSTR, and the
+    // native code reallocates the BSTR in the slot (SysReAllocString) and frees the old one: the String is the new text, at the new BSTR, and the
     // old one is not read or freed again.
     [TestMethod]
     public async Task ABstrNativeCodeReallocated_IsTheNewText_TheOldOneNotFreedAgain()
@@ -278,7 +278,7 @@ public sealed class AddressModeStringTests
             Marshal.FreeBSTR(owned);
         });
 
-    // H2: native code writes the characters of a BSTR two Strings point at: both read it.
+    // native code writes the characters of a BSTR two Strings point at: both read it.
     [TestMethod]
     public async Task CharactersNativeCodeWrote_AreEveryHoldersString()
         => await RunAsync(Strings, addressMode: true, (run, storage) =>
@@ -295,7 +295,7 @@ public sealed class AddressModeStringTests
             Assert.AreEqual("Zlpha", Text(run("GetT")));
         });
 
-    // VarPtr of a record with a String field: its image holds the field's BSTR pointer where MS-VBA lays it out (O7a).
+    // VarPtr of a record with a String field: its image holds the field's BSTR pointer where MS-VBA lays it out.
     [TestMethod]
     public async Task ARecordsStringField_HoldsItsBstrPointer()
         => await RunAsync(Strings, addressMode: true, (run, storage) =>
@@ -322,7 +322,7 @@ public sealed class AddressModeStringTests
         Assert.AreEqual(outside, imaged);
     }
 
-    // the gate: a program that takes the address of what address mode keeps no image of yet stays in the external host.
+    // the gate: a program that takes the address of what address mode keeps no image of stays in the external host.
     [TestMethod]
     [DataRow("Dim x As String: Probe = StrPtr(x)", null)]
     [DataRow("Dim x As String: Probe = VarPtr(x)", null)]
