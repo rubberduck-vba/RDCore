@@ -65,6 +65,15 @@ internal sealed class SessionTrustedLibraries
             : ChainOf(session, bodies.Keys) is { Count: > 0 } untrusted ? (TrustedDeclareHostReason.UntrustedLibraryDeclared, string.Join(", ", untrusted))
             : null;
 
+    // whether a session gives addresses of the process's own memory (address mode, SessionStorage.GivesProcessAddresses): its code takes an address, and
+    // its trusted libraries run in the process that runs the program, where the host allows them, so that they can use what the addresses point at.
+    // Decided when the program's pipeline is made, before any of its values is: their bytes are pinned from the start. While an address the code takes
+    // keeps its trusted libraries in the external host (WhyExternal), no session is in address mode: the trust rule's flip (native addresses, part 5)
+    // deletes that reason, and this predicate stays as it is.
+    public static bool GivesProcessAddresses(
+        IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies, bool librariesInProcess)
+        => librariesInProcess && FirstSiteIn(session, bodies) is not null && WhyExternal(session, bodies) is null;
+
     // whether a call of the target may run in the program's process: the settings trust it, and the policy does not refuse it.
     private static bool MayRunInProcess(ExecutionPolicy policy, ExecutionTarget target)
         => policy.Trusts(target) && !policy.RuleFor(ExecutionCategory.LibraryImports, target).Refuses;

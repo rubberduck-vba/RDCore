@@ -405,6 +405,14 @@ public sealed class RuntimeExecutionPipeline
         }
         else
         {
+            // a program whose addresses native code uses has its blocks pinned from its first value on (address mode).
+            if (mode is PipelineMode.Run && session.Storage is Memory.SessionStorage storage
+                && External.Native.SessionTrustedLibraries.GivesProcessAddresses(session, bodies, world.InProcessLibraries is not null))
+            {
+                storage.GivesProcessAddresses = true;
+                SDK.Model.Values.Intrinsic.ValueBlock.PinsNewBlocks = true;
+            }
+
             session.Symbols.Defaults = defaults;
         }
 

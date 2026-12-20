@@ -161,8 +161,12 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
     public RuntimeSemanticsEvaluationResult<VBLongPtrValue> VarPtr(VBLongLongValue ptr)
     {
         Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(VarPtr));
+
+        // in address mode, what the session keeps as pinned bytes laid out as MS-VBA lays them out is at its address in the process's memory.
+        var address = session.Storage is Execution.Memory.SessionStorage { GivesProcessAddresses: true } storage
+            && storage.TryGetProcessAddress(new MemoryAddress(ptr.Value), out var pointer) ? pointer : ptr.Value;
         return RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
-            session.Environment.Is64Bit ? new VBLongPtrValue(ptr.Value) : new VBLongPtrValue(unchecked((int)ptr.Value)));
+            session.Environment.Is64Bit ? new VBLongPtrValue(address) : new VBLongPtrValue(unchecked((int)address)));
     }
 
     /// <inheritdoc/>

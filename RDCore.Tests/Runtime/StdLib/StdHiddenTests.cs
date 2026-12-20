@@ -8,6 +8,9 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using System.IO.Abstractions.TestingHelpers;
@@ -268,6 +271,52 @@ public sealed class StdHiddenTests
             Assert.IsFalse(answer.IsSuccess, $"{above:X}");
             Assert.AreEqual(unknown.ErrorInfo!.ErrorId, answer.ErrorInfo!.ErrorId, $"{above:X}");
         }
+    }
+
+    // native addresses, part 2: in address mode, VarPtr of a pinned record laid out as MS-VBA lays it out is its bytes' address in the process's memory,
+    // which holds its first field; out of it, the session's own address.
+    [TestMethod]
+    [DataRow(true, DisplayName = "address mode")]
+    [DataRow(false, DisplayName = "session addresses")]
+    public void VarPtr_OfAPinnedRecord_IsItsBytesAddress_InAddressModeOnly(bool addressMode)
+    {
+        var (_, _, session) = Run(null, ModuleDirectives.None);
+        var storage = (SessionStorage)session.Storage;
+        storage.GivesProcessAddresses = addressMode;
+        var uri = TestUri.TestModuleUserDefinedTypeUri("TOne");
+        var fieldUri = TestUri.TestUserDefinedTypeMemberUri("N");
+        var type = new VBUserDefinedType(
+            new VBUserDefinedTypeMemberSymbol(uri, uri, "TOne", ScopeKind.Module, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public),
+            [new VBUserDefinedTypeFieldSymbol(fieldUri, fieldUri, "N", VBLongType.TypeInfo, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public)]);
+        ValueBlock.PinsNewBlocks = true;
+        VBUserDefinedTypeValue record;
+        try
+        {
+            record = new VBUserDefinedTypeValue(type);
+        }
+        finally
+        {
+            ValueBlock.PinsNewBlocks = false;
+        }
+
+        record.TrySetFieldAt(0, new VBLongValue(28));
+        var handle = new ValueBindingHandle(new VBRuntimeValue<VBRuntimeUserDefinedTypeValue>(new VBRuntimeUserDefinedTypeValue(record)));
+        Assert.IsTrue(storage.TryAllocate(record.Size, handle, out var holder));
+
+        var answer = new StdHidden(session).VarPtr(new VBLongLongValue(holder.Value));
+
+        Assert.IsTrue(answer.IsSuccess);
+        if (!addressMode)
+        {
+            Assert.AreEqual(holder.Value, answer.Result!.Value);
+            return;
+        }
+
+        // the session's own address is no address of the process: it is never read there.
+        Assert.AreNotEqual(holder.Value, answer.Result!.Value, "the session's address");
+        Span<byte> bytes = stackalloc byte[4];
+        Assert.IsTrue(ProcessAddressSpace.Instance.TryReadRange(new MemoryAddress(answer.Result!.Value), bytes));
+        Assert.AreEqual(28, BitConverter.ToInt32(bytes));
     }
 
     #endregion
