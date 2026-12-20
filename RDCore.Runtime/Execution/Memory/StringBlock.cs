@@ -64,6 +64,17 @@ internal sealed class StringBlock
     /// </summary>
     public byte[]? Written { get; set; }
 
+    /// <summary>
+    /// The most data bytes a <c>String</c> can have: two per character of the longest <c>String</c> .NET holds, and the odd byte of a byte string.
+    /// </summary>
+    public const int LongestData = 2 * StdLib.StdStrings.LongestString + 1;
+
+    /// <summary>
+    /// Whether <paramref name="length"/>, read from the prefix of a <c>BSTR</c> in native memory, can be the length of a <c>String</c>'s data: a prefix
+    /// native code corrupted or freed is not.
+    /// </summary>
+    public static bool IsPossibleLength(int length) => length is >= 0 and <= LongestData;
+
     /// <summary>How many bytes a block for data of <paramref name="length"/> bytes occupies.</summary>
     public static int SizeFor(int length) => PrefixSize + length + TerminatorSize;
 

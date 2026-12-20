@@ -278,6 +278,120 @@ public sealed class AddressModeStringTests
             Marshal.FreeBSTR(owned);
         });
 
+    private static void WritePrefix(long characters, int length)
+        => Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(characters - 4), BitConverter.GetBytes(length)));
+
+    // native code corrupts or frees the BSTR a String still holds, so that its length prefix is not a String's length: the read is refused as an unreadable
+    // BSTR is, before anything is allocated or read, and the String keeps what it was. The BSTR is the session's own, or native code's put in the slot.
+    [TestMethod]
+    [DataRow(0x7FFFFFF0, false)]
+    [DataRow(0x7FFFFFFF, false)]
+    [DataRow(0x7FFFFFFD, true)]
+    [DataRow(-1, true)]
+    [DataRow(int.MinValue, false)]
+    public async Task AHeldBstrWithAWildPrefix_IsNotRead_TheStringKeepsItsText(int wild, bool native)
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var slot = Long(run("AddrS"));
+            storage.SyncBeforeNative();
+            var characters = Read(slot);
+            nint foreign = 0;
+            if (native)
+            {
+                foreign = Marshal.StringToBSTR("alpha");
+                Write(slot, foreign);
+                storage.SyncAfterNative();
+                characters = foreign;
+            }
+
+            Assert.AreEqual("alpha", Text(run("GetS")));
+            storage.SyncBeforeNative();
+            WritePrefix(characters, wild);
+            storage.SyncAfterNative();
+            Assert.AreEqual("alpha", Text(run("GetS")), "the String keeps its text");
+
+            WritePrefix(characters, 10);
+            storage.SyncAfterNative();
+            Assert.AreEqual("alpha", Text(run("GetS")));
+            if (native)
+            {
+                Marshal.FreeBSTR(foreign);
+            }
+        });
+
+    // native code puts a BSTR whose prefix is not a String's length in a slot: it is not adopted, as an unreadable one is not, and the String keeps its text.
+    [TestMethod]
+    [DataRow(0x7FFFFFF0)]
+    [DataRow(0x7FFFFFFF)]
+    [DataRow(-1)]
+    public async Task AForeignBstrWithAWildPrefix_IsNotAdopted_TheStringKeepsItsText(int wild)
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var slot = Long(run("AddrS"));
+            storage.SyncBeforeNative();
+            var foreign = Marshal.StringToBSTR("native");
+            WritePrefix(foreign, wild);
+            Write(slot, foreign);
+            storage.SyncAfterNative();
+            Assert.AreEqual("alpha", Text(run("GetS")), "the String keeps its text");
+
+            WritePrefix(foreign, 12);
+            Marshal.FreeBSTR(foreign);
+        });
+
+#if DEBUG
+    // the debug check (a Release build has none, and these rows are not in it): after a native call the session's rendering of every image and BSTR is what
+    // native memory holds, so a change the session did not see is a coherence bug.
+    [TestMethod]
+    public async Task ABstrNativeCodeChangedThatTheSyncMissed_IsACoherenceBug()
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var characters = Long(run("StrS"));
+            storage.SyncBeforeNative();
+            storage.SyncAfterNative();
+            storage.AssertCoherent();
+
+            Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(characters), "Z"u8.ToArray()));
+            var bug = Assert.ThrowsExactly<InvalidOperationException>(storage.AssertCoherent);
+            StringAssert.Contains(bug.Message, "a BSTR");
+        });
+
+    [TestMethod]
+    public async Task ASlotNativeCodeChangedThatTheSyncMissed_IsACoherenceBug()
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var slot = Long(run("AddrS"));
+            storage.SyncBeforeNative();
+            storage.SyncAfterNative();
+            var pointer = Read(slot);
+
+            Write(slot, 0);
+            var bug = Assert.ThrowsExactly<InvalidOperationException>(storage.AssertCoherent);
+            StringAssert.Contains(bug.Message, "an image");
+            Write(slot, pointer);
+            storage.AssertCoherent();
+        });
+
+    // SyncAfterNative runs the check itself: a String the program changed after native memory was written, with no SyncBeforeNative between.
+    [TestMethod]
+    public async Task AChangeTheSessionDidNotWriteToNativeMemory_IsFoundBySyncAfterNative()
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            run("AddrS");
+            storage.SyncBeforeNative();
+            storage.SyncAfterNative();
+            run("SetS");
+            run("StrS");
+
+            Assert.ThrowsExactly<InvalidOperationException>(storage.SyncAfterNative);
+        });
+#endif
+
     // native code writes the characters of a BSTR two Strings point at: both read it.
     [TestMethod]
     public async Task CharactersNativeCodeWrote_AreEveryHoldersString()

@@ -59,7 +59,7 @@ internal sealed partial class SessionStorage
     /// <summary>
     /// Reads back what native code wrote into each image, as a <c>POKE</c> of it would be: after native code ran, whether it returned or failed. The pointers
     /// in the blocks first, then the <c>BSTR</c>s they still point at: one whose pointer left its slot is never read again, as native code may have freed it.
-    /// Nothing outside address mode.
+    /// Nothing outside address mode. A Debug build then checks every image against native memory (<c>AssertCoherent</c>).
     /// </summary>
     public void SyncAfterNative()
     {
@@ -68,6 +68,7 @@ internal sealed partial class SessionStorage
             return;
         }
 
+        ForgetRefusals();
         foreach (var (start, written) in _images.ToList())
         {
             var now = new byte[written.Length];
@@ -83,30 +84,56 @@ internal sealed partial class SessionStorage
                 if (at + pointerSize <= now.Length && TryFindSlot(address, out var holder, out var within, out var type) && within == 0 && type is VBStringType)
                 {
                     // the whole pointer at once: a BSTR the session does not hold is taken as native code left it.
-                    if (!now.AsSpan(at, pointerSize).SequenceEqual(written.AsSpan(at, pointerSize)))
+                    if (!now.AsSpan(at, pointerSize).SequenceEqual(written.AsSpan(at, pointerSize))
+                        && !TrySetPointer(holder, now[at..(at + pointerSize)], adopt: true))
                     {
-                        TrySetPointer(holder, now[at..(at + pointerSize)], adopt: true);
+                        Refused(start);
                     }
 
                     at += pointerSize - 1;
                 }
-                else if (now[at] != written[at])
+                else if (now[at] != written[at] && !TryPoke(address, now[at]))
                 {
-                    TryPoke(address, now[at]);
+                    Refused(start);
                 }
             }
         }
 
         foreach (var block in _stringBlocks.Values.ToList())
         {
-            // as long as its prefix says now: native code may have grown it in place (SysReAllocString that keeps the pointer).
-            if (block.Written is { } written && block.Holders.Count > 0 && ReadNative(block.Start) is { } now
-                && !now.AsSpan().SequenceEqual(written) && TryPokeCharacters(block, (byte[])now.Clone()))
+            if (block.Written is not { } written || block.Holders.Count == 0)
             {
-                block.Written = now;
+                continue;
+            }
+
+            // as long as its prefix says now: native code may have grown it in place (SysReAllocString that keeps the pointer).
+            if (ReadNative(block.Start) is not { } now)
+            {
+                Refused(block.Start);
+            }
+            else if (!now.AsSpan().SequenceEqual(written))
+            {
+                if (TryPokeCharacters(block, (byte[])now.Clone()))
+                {
+                    block.Written = now;
+                }
+                else
+                {
+                    Refused(block.Start);
+                }
             }
         }
+
+        CheckCoherence();
     }
+
+    // DEBUG only (SessionStorage.Check.cs): what native code wrote that the session refused is noted, and after the read-back every image is compared with
+    // native memory. Without an implementation these calls are not made.
+    partial void Refused(MemoryAddress start);
+
+    partial void ForgetRefusals();
+
+    partial void CheckCoherence();
 
     // a BSTR of the session's in native memory holds the block's bytes.
     private static void WriteNative(StringBlock block)
@@ -133,16 +160,18 @@ internal sealed partial class SessionStorage
         return block;
     }
 
-    // the bytes of the BSTR at start in native memory, as long as its length prefix says: the prefix, the data and the null character.
+    // the bytes of the BSTR at start in native memory, as long as its length prefix says: the prefix, the data and the null character. null for one that
+    // cannot be read: a prefix that is not a String's length (native code freed or corrupted the BSTR) is refused before anything is allocated or read, as
+    // an unreadable BSTR is.
     private static byte[]? ReadNative(MemoryAddress start)
     {
         var prefix = new byte[StringBlock.PrefixSize];
-        if (!ProcessAddressSpace.Instance.TryReadRange(start, prefix) || BitConverter.ToInt32(prefix) is var length && length < 0)
+        if (!ProcessAddressSpace.Instance.TryReadRange(start, prefix) || BitConverter.ToInt32(prefix) is var length && !StringBlock.IsPossibleLength(length))
         {
             return null;
         }
 
-        var bytes = new byte[StringBlock.SizeFor(length)];
+        var bytes = new byte[checked(StringBlock.SizeFor(length))];
         return ProcessAddressSpace.Instance.TryReadRange(start, bytes) ? bytes : null;
     }
 }
