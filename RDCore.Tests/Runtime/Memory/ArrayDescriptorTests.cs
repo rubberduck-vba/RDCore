@@ -89,8 +89,8 @@ public sealed class ArrayDescriptorTests
         CollectionAssert.AreEqual(new[] { 5, 0, 3, 1 }, new[] { BitConverter.ToInt32(bounds, 0), BitConverter.ToInt32(bounds, 4), BitConverter.ToInt32(bounds, 8), BitConverter.ToInt32(bounds, 12) });
     }
 
-    // A02 for both pointer widths: the address of the elements is at 16 (8-byte pointers) or 12 (4-byte), the bounds follow it - three dimensions with
-    // negative lower bounds, the last dimension first - and the bytes between the locks and the address are zero. The offsets are literals, not SafeArrayLayout's.
+    // A02 for both pointer widths: the address of the elements is at 16 (8-byte pointers) or 12 (4-byte), and the bounds follow it, the last dimension
+    // first, here three dimensions with negative lower bounds. The bytes between the locks and the address are zero. The offsets are literals.
     [TestMethod]
     [DataRow(8, 16, 24)]
     [DataRow(4, 12, 16)]

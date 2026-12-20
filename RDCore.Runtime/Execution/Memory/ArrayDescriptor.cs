@@ -48,9 +48,11 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     /// <param name="pointerWidth">The session's pointer width.</param>
     public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth)
     {
-        // room for Rank dimensions, the header over the front of it; a 4-byte pointer holds the low 32 bits of an address, as it always did.
+        // room for the header and the bounds of Rank dimensions.
         var image = new byte[SafeArrayLayout.SizeFor(Rank, pointerWidth)];
-        var data = pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
+
+        // a 4-byte pointer holds the low 32 bits of the elements' address.
+        var data =pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
 
         // the last dimension first (A02).
         var bounds = array.Dimensions.Reverse().Select(bound => (Count: bound.Length, bound.LowerBound)).ToImmutableArray();
