@@ -58,6 +58,12 @@ internal sealed class StringBlock
     /// <summary>The block's bytes: the length prefix, the data, and the null character.</summary>
     public byte[] Bytes { get; private set; }
 
+    /// <summary>
+    /// For a <c>BSTR</c> in native memory (address mode), the bytes last written there or read from there; <see langword="null"/> for a block of the
+    /// session's memory.
+    /// </summary>
+    public byte[]? Written { get; set; }
+
     /// <summary>How many bytes a block for data of <paramref name="length"/> bytes occupies.</summary>
     public static int SizeFor(int length) => PrefixSize + length + TerminatorSize;
 

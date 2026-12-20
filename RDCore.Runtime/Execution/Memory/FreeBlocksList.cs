@@ -34,6 +34,9 @@ internal sealed class FreeBlocksList
     /// <summary>How many free blocks there are.</summary>
     public int Count => _blocks.Count;
 
+    /// <summary>Forgets every free block.</summary>
+    public void Clear() => _blocks.Clear();
+
     /// <summary>
     /// The largest single request the free list can satisfy without a new segment.
     /// </summary>

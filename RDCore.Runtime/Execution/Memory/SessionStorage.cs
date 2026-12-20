@@ -285,6 +285,11 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
 
         _stringVariables.Remove(address);
         _objectVariables.Remove(address);
+        if (_native is not null)
+        {
+            _images.Remove(address);
+        }
+
         Unbind(address);
         return (_handleByAddress.Remove(address) || _bytesByAddress.Remove(address) || _arrayBlocks.Remove(address)) && allocator.TryDeallocate(address, out _);
     }

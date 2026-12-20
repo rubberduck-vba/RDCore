@@ -59,12 +59,23 @@ internal sealed partial class SessionStorage
         var made = (StringBlock?)null;
         if (text.BoxedValue is not null)
         {
-            if (!allocator.TryAllocate(StringBlock.SizeFor(VBRuntimeByteStringValue.BytesOf(text).Length), out var start))
+            // in address mode, a real BSTR, which native code may free or reallocate.
+            var length = VBRuntimeByteStringValue.BytesOf(text).Length;
+            var start = default(MemoryAddress);
+            if (_native is not null)
+            {
+                start = new MemoryAddress(_native.AllocateString(length));
+            }
+            else if (!allocator.TryAllocate(StringBlock.SizeFor(length), out start))
             {
                 return false;
             }
 
             made = new StringBlock(start, holder, text);
+            if (_native is not null)
+            {
+                WriteNative(made);
+            }
         }
 
         if (known is not null)
@@ -154,7 +165,20 @@ internal sealed partial class SessionStorage
             _stringOfHolder.Remove(holder);
         }
 
-        if (free && block.Holders.Count == 0 && _stringBlocks.Remove(block.Start))
+        // in native memory, a BSTR no one holds is no longer the session's: freed when it was assigned away from, let go of when a pointer was (native code
+        // may have freed it, or holds it), so that it is never read or freed again.
+        if (block.Written is not null && block.Holders.Count == 0 && _stringBlocks.Remove(block.Start))
+        {
+            if (free)
+            {
+                _native!.FreeString(block.Start.Value);
+            }
+            else
+            {
+                _native!.Forget(block.Start.Value);
+            }
+        }
+        else if (free && block.Holders.Count == 0 && _stringBlocks.Remove(block.Start))
         {
             allocator.TryDeallocate(block.Start, out _);
         }
@@ -188,8 +212,15 @@ internal sealed partial class SessionStorage
     {
         var bytes = StringHolders.PointerBytes(PointerAt(holder), pointerSize);
         bytes[within] = value;
+        return TrySetPointer(holder, bytes, adopt: false);
+    }
+
+    // the pointer a String is set to bytes; native code writes the whole of it (SyncAfterNative), and one to a BSTR the session holds no block of is then
+    // taken as it is (Adopt).
+    private bool TrySetPointer(MemoryAddress holder, byte[] bytes, bool adopt)
+    {
         var pointer = pointerSize == sizeof(int) ? BitConverter.ToInt32(bytes) : BitConverter.ToInt64(bytes);
-        var target = pointer == 0 ? null : BlockAt(pointer);
+        var target = pointer == 0 ? null : BlockAt(pointer) ?? (adopt ? Adopt(holder, pointer) : null);
         if (pointer != 0 && target is null)
         {
             _pendingPointers[holder] = bytes;

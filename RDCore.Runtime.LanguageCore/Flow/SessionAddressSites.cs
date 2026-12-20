@@ -50,7 +50,16 @@ public static class SessionAddressSites
     /// The procedure's scope, as the static pass evaluates in it; <see langword="null"/> where it is not known, which counts every <c>LSet</c> and every name
     /// of the three functions as such a place.
     /// </param>
-    public static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context)
+    public static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context) => FirstIn(instructions, context, unimagedOnly: false);
+
+    /// <summary>
+    /// What the first such place of the procedure is that gives the address of what address mode keeps no image of yet: a place other than a <c>StrPtr</c>,
+    /// or a <c>VarPtr</c> of a variable, an element or a field of a fixed-width type, a <c>String</c>, or a record of those. A program with none may be in
+    /// address mode; <see langword="null"/> where it has none.
+    /// </summary>
+    internal static string? FirstUnimagedIn(InstructionList instructions, StaticEvaluationContext? context) => FirstIn(instructions, context, unimagedOnly: true);
+
+    private static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context, bool unimagedOnly)
     {
         foreach (var instruction in instructions.Items)
         {
@@ -70,8 +79,23 @@ public static class SessionAddressSites
                 return "LSet";
             }
 
+            // a call that is imaged is not a place; the name of its function, visited after the call, is skipped with it.
+            HashSet<SyntaxNode>? imaged = null;
             foreach (var node in FlowSymbols.ExpressionsOf(statement))
             {
+                if (imaged?.Contains(node) == true)
+                {
+                    continue;
+                }
+
+                if (unimagedOnly && at is { } scope && node is IndexExpressionNode { Arguments: [var argument], Callee: var callee }
+                    && FunctionOf(at, callee) is var called
+                    && (called is nameof(IStdHiddenModule.StrPtr) || called is nameof(IStdHiddenModule.VarPtr) && IsImaged(scope, argument)))
+                {
+                    (imaged ??= new(ReferenceEqualityComparer.Instance)).Add(callee);
+                    continue;
+                }
+
                 if (FunctionOf(at, node) is { } function)
                 {
                     return function;
@@ -81,6 +105,20 @@ public static class SessionAddressSites
 
         return null;
     }
+
+    // whether address mode keeps the image of what an argument of VarPtr is (part 4a): a fixed-width intrinsic, a String, a record of those.
+    private static bool IsImaged(StaticEvaluationContext context, ExpressionNode argument)
+        => argument is not NamedArgumentNode
+            && !HoldsUnimaged(context.Resolver, ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument).Result, []);
+
+    private static bool HoldsUnimaged(ISymbolResolver resolver, VBType? type, HashSet<VBUserDefinedType> seen) => type switch
+    {
+        VBFixedSizeArrayType array => HoldsUnimaged(resolver, array.ItemType, seen),
+        VBUserDefinedType record => CurrentTypes.Of(resolver, record) is var current && seen.Add(current)
+            && current.Fields().Any(field => HoldsUnimaged(resolver, field.ResolvedType, seen)),
+        VBVariantType or VBObjectType or VBClassType or VBArrayType or VBUnknownType or null => true,
+        _ => false,
+    };
 
     /// <summary>
     /// What the first such place of an expression is, such as a watch evaluated while the program waits: the function's name or <c>AddressOf</c>;

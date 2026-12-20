@@ -690,7 +690,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     /// <summary>
     /// Has the session give addresses of the process's own memory (address mode, <see cref="Memory.SessionStorage.GivesProcessAddresses"/>): the variables
-    /// of its modules of a scalar type move to their slots (<see cref="Memory.ModuleSlots"/>), holding what they hold. They were made when they were defined,
+    /// of its modules of a scalar type move to their slots (<see cref="Memory.ModuleSlots"/>), and those of a <c>String</c> or a record type to its native
+    /// memory (<see cref="Memory.NativeImages"/>), holding what they hold. They were made when they were defined,
     /// before the program was composed; nothing has their addresses yet.
     /// </summary>
     internal void EnterAddressMode()
@@ -702,7 +703,9 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
         session.GivesProcessAddresses = true;
         var slots = session.ModuleSlots = new Memory.ModuleSlots(table.ModuleLevelSymbols);
-        foreach (var variable in table.ModuleLevelSymbols.Where(slots.HasSlot).ToList())
+        // and those of a String or a record type move to the session's native memory, whose addresses are the process's.
+        foreach (var variable in table.ModuleLevelSymbols.Where(variable => slots.HasSlot(variable)
+            || variable is ITypedSymbol { ResolvedType: VBStringType or VBFixedStringType or VBUserDefinedType }).ToList())
         {
             if (TryGetSessionCell(variable, out var cell))
             {

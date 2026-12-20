@@ -86,11 +86,40 @@ internal sealed class SessionMemory : ISessionMemoryAllocator
         // a whole number of the widest alignment, so that the segment after it starts on that boundary too, and a block carved at the start of one is
         // never padded: a segment reserved for a block bigger than the usual size is as big as that block, rounded up to the boundary.
         var reserved = (int)Math.Min(int.MaxValue, AlignUp(Math.Max(size ?? _segmentSize, _segmentSize), VBUserDefinedTypeLayout.MaxAlignment));
-        var segment = new SessionMemorySegment(address, reserved, PointerSize);
+        var segment = new SessionMemorySegment(Native is { } native ? new MemoryAddress(native.AllocateSegment(reserved)) : address, reserved, PointerSize);
         _segments.Push(segment);
         _availableSegments.Add(segment);
+        _nativeSegments?.Add(segment);
 
         return segment;
+    }
+
+    private HashSet<SessionMemorySegment>? _nativeSegments;
+
+    /// <summary>Whether <paramref name="address"/> is in a segment of native memory (<see cref="BackWithNativeMemory"/>).</summary>
+    internal bool IsNative(MemoryAddress address) => _nativeSegments is { } native && TryFindSegment(address, out var segment) && native.Contains(segment);
+
+    /// <summary>
+    /// The native memory of the session in address mode, which every segment reserved from then on is (<see cref="BackWithNativeMemory"/>);
+    /// <see langword="null"/> outside it.
+    /// </summary>
+    internal NativeImages? Native { get; private set; }
+
+    /// <summary>
+    /// Has every block allocated from now on be in a segment of native memory, whose addresses are the process's: the segments reserved before are not
+    /// carved from or reused again, and the blocks in them keep their addresses.
+    /// </summary>
+    internal NativeImages BackWithNativeMemory()
+    {
+        if (Native is null)
+        {
+            Native = new NativeImages();
+            _nativeSegments = new(ReferenceEqualityComparer.Instance);
+            _availableSegments.Clear();
+            _freeLists.Clear();
+        }
+
+        return Native;
     }
 
     public PointerSize PointerSize { get; }
@@ -195,7 +224,13 @@ internal sealed class SessionMemory : ISessionMemoryAllocator
         // NOTE: deallocation does not check if the segment is left empty; this is intentional.
         if (TryFindSegment(address, out var segment) && segment.TryDeallocate(address, out block, out var padding))
         {
-            // the deallocated block becomes free memory, with the padding before it that aligned it
+            // the deallocated block becomes free memory, with the padding before it that aligned it; a segment reserved before the session's memory became
+            // native is not reused.
+            if (_nativeSegments?.Contains(segment) == false)
+            {
+                return true;
+            }
+
             _freeLists.Add(new SessionMemoryBlock(new MemoryAddress(block.Address.Value - padding), block.Size + padding), segment);
             return true;
         }
