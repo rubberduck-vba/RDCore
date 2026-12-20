@@ -31,6 +31,11 @@ internal class FreeListManager
     public void Add(SessionMemoryBlock block, SessionMemorySegment segment) => _free.Add(block, segment);
 
     /// <summary>
+    /// Forgets every free block: none is offered again.
+    /// </summary>
+    public void Clear() => _free.Clear();
+
+    /// <summary>
     /// Takes the free block of <paramref name="segment"/> that ends at <paramref name="end"/>, which is how the free memory at the end of a segment is found.
     /// </summary>
     /// <param name="segment">The segment the block belongs to.</param>
