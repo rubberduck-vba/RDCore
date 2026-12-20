@@ -20,8 +20,8 @@ namespace RDCore.Tests.Runtime.Memory;
 [TestClass]
 public sealed class ArrayDescriptorTests
 {
-    private static SessionStorage Storage(Func<VBArrayValue, int>? locks = null)
-        => new(new SessionMemory(new(), PointerSize.x64, SessionMemory.FirstAddress), pointerSize: 8) { LocksOf = locks };
+    private static SessionStorage Storage(Func<VBArrayValue, int>? locks = null, int pointerWidth = 8)
+        => new(new SessionMemory(new(), pointerWidth == 8 ? PointerSize.x64 : PointerSize.x86, SessionMemory.FirstAddress), pointerSize: pointerWidth) { LocksOf = locks };
 
     private static VBUserDefinedTypeFieldSymbol Field(string name, VBType type)
     {
@@ -30,12 +30,12 @@ public sealed class ArrayDescriptorTests
     }
 
     // a record whose first field is a dynamic array: its address is the field's (`Private Type TDyn: A() As Long: End Type`).
-    private static (SessionStorage Storage, VBUserDefinedTypeValue Record, MemoryAddress Address) WithDynamicField(VBType itemType, Func<VBArrayValue, int>? locks = null)
+    private static (SessionStorage Storage, VBUserDefinedTypeValue Record, MemoryAddress Address) WithDynamicField(VBType itemType, Func<VBArrayValue, int>? locks = null, int pointerWidth = 8)
     {
         var uri = TestUri.TestModuleUserDefinedTypeUri("TDyn");
         var symbol = new VBUserDefinedTypeMemberSymbol(uri, uri, "TDyn", ScopeKind.Module, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
         var record = new VBUserDefinedTypeValue(new VBUserDefinedType(symbol, [Field("A", new VBResizableArrayType(itemType)), Field("B", VBByteType.TypeInfo)]));
-        var storage = Storage(locks);
+        var storage = Storage(locks, pointerWidth);
         var handle = new ValueBindingHandle(new VBRuntimeValue<VBRuntimeUserDefinedTypeValue>(new VBRuntimeUserDefinedTypeValue(record)));
         Assert.IsTrue(storage.TryAllocate(record.Size, handle, out var address));
         return (storage, record, address);
@@ -87,6 +87,29 @@ public sealed class ArrayDescriptorTests
         Assert.AreEqual(first.Value, PeekPointer(storage, descriptor + 16));
         var bounds = Peek(storage, descriptor + 24, 16);
         CollectionAssert.AreEqual(new[] { 5, 0, 3, 1 }, new[] { BitConverter.ToInt32(bounds, 0), BitConverter.ToInt32(bounds, 4), BitConverter.ToInt32(bounds, 8), BitConverter.ToInt32(bounds, 12) });
+    }
+
+    // A02 for both pointer widths: the address of the elements is at 16 (8-byte pointers) or 12 (4-byte), and the bounds follow it, the last dimension
+    // first, here three dimensions with negative lower bounds. The bytes between the locks and the address are zero. The offsets are literals.
+    [TestMethod]
+    [DataRow(8, 16, 24)]
+    [DataRow(4, 12, 16)]
+    public void ALockedDescriptorOfThreeDimensions_HasEachFieldWhereAPointerOfThatWidthPutsIt(int width, int dataAt, int boundsAt)
+    {
+        var (storage, record, address) = WithDynamicField(VBLongType.TypeInfo, _ => 2, width);
+        Assert.IsTrue(record.TrySetFieldAt(0, new VBResizableArrayValue([(-2, 0), (1, 3), (-5, -1)], VBLongType.TypeInfo)));
+        var held = (VBArrayValue)record.FieldAt(0)!;
+        Assert.IsTrue(storage.TryAddressOfElement(held, 0, out var first));
+
+        var pointer = Peek(storage, address.Value, width);
+        var descriptor = width == 8 ? BitConverter.ToInt64(pointer) : BitConverter.ToUInt32(pointer);
+        var image = Peek(storage, descriptor, boundsAt + 3 * 8);
+
+        CollectionAssert.AreEqual(new[] { 3, 128, 4, 2 }, Header(storage, descriptor));
+        CollectionAssert.AreEqual(new byte[dataAt - 12], image[12..dataAt], "the padding before the address is zero");
+        Assert.AreEqual(first.Value, width == 8 ? BitConverter.ToInt64(image, dataAt) : BitConverter.ToUInt32(image, dataAt));
+        var bounds = Enumerable.Range(0, 6).Select(index => BitConverter.ToInt32(image, boundsAt + index * 4)).ToArray();
+        CollectionAssert.AreEqual(new[] { 5, -5, 3, 1, 3, -2 }, bounds, "the last dimension first: count, then lower bound");
     }
 
     // A03, A08-A10, B01-B06, B09: the features and the width of an element say what the elements are.

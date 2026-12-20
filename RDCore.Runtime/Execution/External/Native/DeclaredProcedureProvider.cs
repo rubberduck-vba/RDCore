@@ -104,6 +104,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
+        // in address mode, native code sees what the session holds where it was given addresses, and the session what native code wrote there.
+        var images = session.Storage is Memory.SessionStorage { GivesProcessAddresses: true } addressed ? addressed : null;
+        images?.SyncBeforeNative();
         NativeCallResult result;
         try
         {
@@ -119,6 +122,10 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         catch (ExternalHostStoppedException)
         {
             return Failed(VBRuntimeErrorId.BaddDllCallingConvention, Exceptions.VBDeclare_HostStopped_Verbose, request.Describe());
+        }
+        finally
+        {
+            images?.SyncAfterNative();
         }
 
         switch (result.Lookup)

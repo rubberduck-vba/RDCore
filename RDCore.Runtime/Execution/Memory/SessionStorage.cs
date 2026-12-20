@@ -28,26 +28,6 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
     private int _blocksLookedAtNext = FewestBlocksLookedAt;
 
     /// <summary>
-    /// Whether <paramref name="pointer"/>, a pointer a program holds, is in the range of the session's addresses: every address the session gives out fits a
-    /// <see cref="MemoryAddress"/>. A pointer outside that range points at nothing the session has, whatever its low 32 bits are. One inside it may still
-    /// point at nothing.
-    /// </summary>
-    /// <param name="pointer">The pointer, as the 64 bits a program holds.</param>
-    /// <param name="address">The address <paramref name="pointer"/> is when it is in range; otherwise the default address.</param>
-    /// <returns><see langword="true"/> when <paramref name="pointer"/> fits a <see cref="MemoryAddress"/>.</returns>
-    internal static bool TryAsSessionAddress(long pointer, out MemoryAddress address)
-    {
-        address = default;
-        if (pointer is < int.MinValue or > int.MaxValue)
-        {
-            return false;
-        }
-
-        address = new MemoryAddress((int)pointer);
-        return true;
-    }
-
-    /// <summary>
     /// The address of the element at <paramref name="flatIndex"/> of <paramref name="array"/>, in the order <see cref="SDK.Model.Values.Intrinsic.VBArrayValue.IndexOf"/>
     /// numbers them: in the block the array's elements are laid out in side by side (<see cref="ArrayBlock"/>), made the first time the address of one of
     /// them is asked for. Every element of the array is at the start of the block plus its index times the width of an element (<c>VarPtr</c>).
@@ -140,6 +120,26 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
     /// </summary>
     /// <param name="address">The address.</param>
     public bool IsLentElement(MemoryAddress address) => _lentElements.ContainsKey(address);
+
+    /// <summary>
+    /// Frees the block every array's elements were laid out in (<see cref="TryAddressOfElement"/>), the next address of an element of one being in a new one:
+    /// in native memory, when the session enters address mode (<see cref="GivesProcessAddresses"/>) after a program it ran was given such addresses. No
+    /// element is lent then: no program runs.
+    /// </summary>
+    public void ForgetElementBlocks()
+    {
+        System.Diagnostics.Debug.Assert(_lentElements.Count == 0, "an element is lent while no program runs");
+        foreach (var (at, block) in _arrayBlocks.ToList())
+        {
+            FreeStringBlocksIn(at, block.Size);
+            FreeDescriptorsIn(at, block.Size);
+            _arrayBlocks.Remove(at);
+            allocator.TryDeallocate(at, out _);
+        }
+
+        _blockOfArray.Clear();
+        Generation++;
+    }
 
     // whether any was freed.
     private bool FreeBlocksOfArraysThatAreGone()
@@ -305,6 +305,11 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
 
         _stringVariables.Remove(address);
         _objectVariables.Remove(address);
+        if (_native is not null)
+        {
+            _images.Remove(address);
+        }
+
         Unbind(address);
         return (_handleByAddress.Remove(address) || _bytesByAddress.Remove(address) || _arrayBlocks.Remove(address)) && allocator.TryDeallocate(address, out _);
     }

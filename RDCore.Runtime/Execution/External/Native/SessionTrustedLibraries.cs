@@ -65,6 +65,16 @@ internal sealed class SessionTrustedLibraries
             : ChainOf(session, bodies.Keys) is { Count: > 0 } untrusted ? (TrustedDeclareHostReason.UntrustedLibraryDeclared, string.Join(", ", untrusted))
             : null;
 
+    // whether a session gives addresses of the process's own memory (address mode, SessionStorage.GivesProcessAddresses): its code takes an address, and
+    // its trusted libraries run in the process that runs the program, where the host allows them, so that they can use what the addresses point at.
+    // Decided when the program's pipeline is made, before any of its values is; RuntimeExecutionPipeline.RunProgram pins the blocks it makes. A session
+    // whose trusted libraries WhyExternal keeps in the external host, as an address the code takes does, is not in address mode.
+    // A program that takes the address of what address mode keeps no image of (FirstUnimagedSiteIn) is not in it either.
+    public static bool GivesProcessAddresses(
+        IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies, bool librariesInProcess)
+        => librariesInProcess && FirstSiteIn(session, bodies) is not null && FirstUnimagedSiteIn(session, bodies) is null
+            && WhyExternal(session, bodies) is null;
+
     // whether a call of the target may run in the program's process: the settings trust it, and the policy does not refuse it.
     private static bool MayRunInProcess(ExecutionPolicy policy, ExecutionTarget target)
         => policy.Trusts(target) && !policy.RuleFor(ExecutionCategory.LibraryImports, target).Refuses;
@@ -154,10 +164,18 @@ internal sealed class SessionTrustedLibraries
 
     // the first place of the bodies that gives an address (SessionAddressSites), each read in its procedure's scope, or by name where it has none.
     public static string? FirstSiteIn(IRuntimeSession session, IEnumerable<KeyValuePair<SemanticId, InstructionList>> bodies)
+        => FirstSiteIn(session, bodies, SessionAddressSites.FirstIn);
+
+    // the first place of the bodies that gives the address of what address mode keeps no image of (SessionAddressSites.FirstUnimagedIn).
+    public static string? FirstUnimagedSiteIn(IRuntimeSession session, IEnumerable<KeyValuePair<SemanticId, InstructionList>> bodies)
+        => FirstSiteIn(session, bodies, SessionAddressSites.FirstUnimagedIn);
+
+    private static string? FirstSiteIn(
+        IRuntimeSession session, IEnumerable<KeyValuePair<SemanticId, InstructionList>> bodies, Func<InstructionList, StaticEvaluationContext?, string?> first)
     {
         foreach (var (procedure, body) in bodies)
         {
-            if (SessionAddressSites.FirstIn(body, ContextOf(session, procedure.Uri)) is { } site)
+            if (first(body, ContextOf(session, procedure.Uri)) is { } site)
             {
                 return site;
             }

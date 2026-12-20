@@ -32,12 +32,12 @@ public static class RecordOperations
     /// </summary>
     /// <remarks>
     /// A variable's cell is most often a <see cref="ValueBindingHandle"/>, whose value is read with no interface call; the binding of an element of an
-    /// array of records gives its record with no boxed value built (<see cref="RecordElementBinding.Record"/>); any other is read through its interface.
+    /// array of records gives its record with no boxed value built (<see cref="IRecordElementBinding.Record"/>); any other is read through its interface.
     /// </remarks>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static object? RecordIn(object? holder)
         => holder is ValueBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> cell } ? cell.StoredValue.UserDefinedType
-            : holder is RecordElementBinding element ? element.Record
+            : holder is IRecordElementBinding element ? element.Record
             : holder is IBindingHandle { Value: VBRuntimeValue<VBRuntimeUserDefinedTypeValue> boxed } ? boxed.StoredValue.UserDefinedType
             : holder is RecordBytes bytes ? RecordIn(bytes.Cell) : holder as VBUserDefinedTypeValue;
 

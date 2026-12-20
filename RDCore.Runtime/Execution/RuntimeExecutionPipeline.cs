@@ -106,6 +106,11 @@ public sealed class RuntimeExecutionPipeline
     public RuntimeSemanticsEvaluationResult RunProgram(
         VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default)
     {
+        // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
+        // Its procedures run in the interpreter, whose variables of a scalar type are in their slots (Frames.SlotCell): compiled code keeps them as payloads.
+        var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
+        using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
+        using var interpreted = addressMode ? Compiled.CompiledExecution.Running(VBExecutionEngine.Interpreter) : null;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         RuntimeSemanticsEvaluationResult result;
         try
@@ -405,6 +410,13 @@ public sealed class RuntimeExecutionPipeline
         }
         else
         {
+            // a program whose addresses native code uses is in address mode: its blocks are pinned while it runs (RunProgram).
+            if (mode is PipelineMode.Run && session.Storage is Memory.SessionStorage
+                && External.Native.SessionTrustedLibraries.GivesProcessAddresses(session, bodies, world.InProcessLibraries is not null))
+            {
+                ((SessionSymbols)session.Symbols).EnterAddressMode();
+            }
+
             session.Symbols.Defaults = defaults;
         }
 

@@ -60,7 +60,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     private const char SpaceCharacter = ' ';
 
     // the longest String .NET can hold; a longer one is out of string space.
-    private const int LongestString = 0x3FFFFFDF;
+    internal const int LongestString = 0x3FFFFFDF;
 
     // 👉 MS-VBAL 6.1.2.11.1.6 bounds ChrW at "-32,767", which is read as the bottom of an Integer: AscW of U+8000 is -32768,
     // and ChrW(AscW(c)) is c for every code unit.

@@ -59,6 +59,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         public List<Symbol>? RetiredLocals;
         public List<IBindingHandle>? RetiredCells;
         public List<MemoryAddress>? RetiredAddresses;
+        public SDK.Model.Values.Bindings.NativeSlab? Slab;
         public Dictionary<SemanticId, MemoryAddress>? ReferenceVariants;
     }
 
@@ -1086,7 +1087,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         // the variable is a cell of the activation, which takes no session memory until something asks for its address: most
         // locals are never passed by reference, and an activation of them reserves nothing. One the layout has a slot for is held in it.
-        Hold(symbol, CellFor(value), value.Size, slot);
+        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, value.TypeInfo, value.IsIndeterminate ? null : value.RuntimeValue) : null) ?? CellFor(value),
+            value.Size, slot);
     }
 
     /// <summary>
@@ -1130,6 +1132,11 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// </summary>
     internal IBindingHandle? HoldArgument(Symbol symbol, VBType type, IRuntimeValue value, int slot)
     {
+        if (_inSlots && SlotCellFor(symbol, slot, type, value) is { } inSlot)
+        {
+            return Hold(symbol, inSlot, type.DefaultValue.Size, slot);
+        }
+
         if (UnboxedEvaluation.IsEnabled && ScalarCell.TryCreate(type, value, out var scalar))
         {
             return Hold(symbol, scalar!, type.DefaultValue.Size, slot);
@@ -1176,7 +1183,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return;
         }
 
-        Hold(symbol, ScalarCell.Of(payload), payload.Type.DefaultValue.Size, slot);
+        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, payload.Type, payload.Box()) : null) ?? (IBindingHandle)ScalarCell.Of(payload),
+            payload.Type.DefaultValue.Size, slot);
     }
 
     /// <summary>
@@ -1283,6 +1291,23 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         _slots = layout.Count == 0 ? [] : new Slot[layout.Count];
     }
 
+    // whether the session gives addresses of the process's own memory (address mode), decided when its program was composed: the activation's variables
+    // of a scalar type are then in its slab, which it frees when it ends (ReleaseAll).
+    private readonly bool _inSlots = Storage is Memory.SessionStorage { GivesProcessAddresses: true };
+
+    // the cell of a variable of a scalar type that has a slot, in the place of the activation's slab its slot number gives (SlotCell); null for any other.
+    private SlotCell? SlotCellFor(Symbol symbol, int slot, VBType type, IRuntimeValue? value)
+    {
+        if ((uint)slot >= (uint)_slots.Length && !TryGetOwnSlot(symbol, out slot))
+        {
+            return null;
+        }
+
+        var slots = _slots.Length;
+        return SlotCell.TryCreate(() => Occasionally.Slab ??= new SDK.Model.Values.Bindings.NativeSlab(slots * SlotCell.SlotWidth),
+            slot * SlotCell.SlotWidth, type, value, out var cell) ? cell : null;
+    }
+
     // the slot of the activation's layout a variable of it is held in.
     private bool TryGetOwnSlot(Symbol symbol, out int index)
     {
@@ -1350,11 +1375,11 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     // its cell is bound at, if it is, and a new one otherwise. The activation that declared the variable frees it - a parameter that is a second name for
     // a variable of the caller's (PushAlias) is then the reference parameter it is (PushByRef), and the address is the caller's to free, as is one that the
     // caller's variable was given by a parameter of a call it made (ReleaseAll). An element of an array of records that compiled code gave the parameter
-    // (RecordElementBinding) is where the element is, the address VarPtr of the element gives.
+    // (IRecordElementBinding) is where the element is, the address VarPtr of the element gives.
     private bool TryGiveAddress(Symbol symbol, IBindingHandle cell, int size, bool isAlias, out MemoryAddress address)
     {
         if (cell is IAddressedCell { Address: { } bound }
-            || cell is RecordElementBinding element && Storage is Memory.SessionStorage storage
+            || cell is IRecordElementBinding element && Storage is Memory.SessionStorage storage
                 && storage.TryAddressOfElement(element.Array, element.FlatIndex, out bound))
         {
             address = bound;
@@ -1860,5 +1885,12 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         }
 
         _cells = null;
+
+        // the slots of the activation's variables in address mode: no cell of them is read after the activation ends.
+        if (_occasional?.Slab is { } slab)
+        {
+            slab.Dispose();
+            _occasional.Slab = null;
+        }
     }
 }
