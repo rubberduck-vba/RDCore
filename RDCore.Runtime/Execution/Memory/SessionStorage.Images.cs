@@ -133,16 +133,18 @@ internal sealed partial class SessionStorage
         return block;
     }
 
-    // the bytes of the BSTR at start in native memory, as long as its length prefix says: the prefix, the data and the null character.
+    // the bytes of the BSTR at start in native memory, as long as its length prefix says: the prefix, the data and the null character. null for one that
+    // cannot be read: a prefix that is no String's length (native code freed or corrupted the BSTR) is refused before anything is allocated or read, as
+    // an unreadable BSTR is.
     private static byte[]? ReadNative(MemoryAddress start)
     {
         var prefix = new byte[StringBlock.PrefixSize];
-        if (!ProcessAddressSpace.Instance.TryReadRange(start, prefix) || BitConverter.ToInt32(prefix) is var length && length < 0)
+        if (!ProcessAddressSpace.Instance.TryReadRange(start, prefix) || BitConverter.ToInt32(prefix) is var length && !StringBlock.IsPossibleLength(length))
         {
             return null;
         }
 
-        var bytes = new byte[StringBlock.SizeFor(length)];
+        var bytes = new byte[checked(StringBlock.SizeFor(length))];
         return ProcessAddressSpace.Instance.TryReadRange(start, bytes) ? bytes : null;
     }
 }

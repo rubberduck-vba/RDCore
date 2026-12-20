@@ -432,4 +432,23 @@ public sealed class StringBlockTests
         Assert.IsTrue(storage.TryPoke(new MemoryAddress((int)characters), 115));
         Assert.AreEqual("sey", ((VBStringValue)record.FieldAt(1)!).Value);
     }
+
+    // the length a BSTR's prefix may say: what the longest String .NET holds has as data, an odd byte of a byte string included; the edges are both ways.
+    [TestMethod]
+    [DataRow(0, true)]
+    [DataRow(1, true)]
+    [DataRow(StringBlock.LongestData - 1, true)]
+    [DataRow(StringBlock.LongestData, true)]
+    [DataRow(StringBlock.LongestData + 1, false)]
+    [DataRow(int.MaxValue, false)]
+    [DataRow(-1, false)]
+    [DataRow(int.MinValue, false)]
+    public void APrefix_IsALengthOnlyUpToTheLongestString(int length, bool possible)
+    {
+        Assert.AreEqual(possible, StringBlock.IsPossibleLength(length));
+        if (possible)
+        {
+            Assert.IsGreaterThan(0, StringBlock.SizeFor(length), "the block of the longest String has a size");
+        }
+    }
 }

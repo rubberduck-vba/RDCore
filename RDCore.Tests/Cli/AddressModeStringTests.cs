@@ -278,6 +278,69 @@ public sealed class AddressModeStringTests
             Marshal.FreeBSTR(owned);
         });
 
+    private static void WritePrefix(long characters, int length)
+        => Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(characters - 4), BitConverter.GetBytes(length)));
+
+    // native code corrupts or frees the BSTR a String still holds, so that its length prefix is no String's length: the read is refused as an unreadable
+    // BSTR is, before anything is allocated or read, and the String keeps what it was. The BSTR is the session's own, or native code's put in the slot.
+    [TestMethod]
+    [DataRow(0x7FFFFFF0, false)]
+    [DataRow(0x7FFFFFFF, false)]
+    [DataRow(0x7FFFFFFD, true)]
+    [DataRow(-1, true)]
+    [DataRow(int.MinValue, false)]
+    public async Task AHeldBstrWithAWildPrefix_IsNotRead_TheStringKeepsItsText(int wild, bool native)
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var slot = Long(run("AddrS"));
+            storage.SyncBeforeNative();
+            var characters = Read(slot);
+            nint foreign = 0;
+            if (native)
+            {
+                foreign = Marshal.StringToBSTR("alpha");
+                Write(slot, foreign);
+                storage.SyncAfterNative();
+                characters = foreign;
+            }
+
+            Assert.AreEqual("alpha", Text(run("GetS")));
+            storage.SyncBeforeNative();
+            WritePrefix(characters, wild);
+            storage.SyncAfterNative();
+            Assert.AreEqual("alpha", Text(run("GetS")), "the String keeps its text");
+
+            WritePrefix(characters, 10);
+            storage.SyncAfterNative();
+            Assert.AreEqual("alpha", Text(run("GetS")));
+            if (native)
+            {
+                Marshal.FreeBSTR(foreign);
+            }
+        });
+
+    // native code puts a BSTR whose prefix is no String's length in a slot: it is not adopted, as an unreadable one is not, and the String keeps its text.
+    [TestMethod]
+    [DataRow(0x7FFFFFF0)]
+    [DataRow(0x7FFFFFFF)]
+    [DataRow(-1)]
+    public async Task AForeignBstrWithAWildPrefix_IsNotAdopted_TheStringKeepsItsText(int wild)
+        => await RunAsync(Strings, addressMode: true, (run, storage) =>
+        {
+            run("Init");
+            var slot = Long(run("AddrS"));
+            storage.SyncBeforeNative();
+            var foreign = Marshal.StringToBSTR("native");
+            WritePrefix(foreign, wild);
+            Write(slot, foreign);
+            storage.SyncAfterNative();
+            Assert.AreEqual("alpha", Text(run("GetS")), "the String keeps its text");
+
+            WritePrefix(foreign, 12);
+            Marshal.FreeBSTR(foreign);
+        });
+
     // native code writes the characters of a BSTR two Strings point at: both read it.
     [TestMethod]
     public async Task CharactersNativeCodeWrote_AreEveryHoldersString()
