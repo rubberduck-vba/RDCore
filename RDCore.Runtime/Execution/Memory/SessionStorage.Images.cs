@@ -136,7 +136,8 @@ internal sealed partial class SessionStorage
             return null;
         }
 
-        var block = new StringBlock(new MemoryAddress(characters - StringBlock.PrefixSize), holder, SDK.Model.Values.Runtime.VBRuntimeByteStringValue.FromBytes(data));
+        var text = SDK.Model.Values.Runtime.VBRuntimeByteStringValue.FromBytes(data);
+        var block = new StringBlock(new MemoryAddress(characters - StringBlock.PrefixSize), holder, text);
         block.Written = (byte[])block.Bytes.Clone();
         _stringBlocks[block.Start] = block;
         return block;

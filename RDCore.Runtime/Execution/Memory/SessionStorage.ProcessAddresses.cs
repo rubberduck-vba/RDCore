@@ -39,9 +39,9 @@ internal sealed partial class SessionStorage
     /// </summary>
     /// <param name="address">The address in the session's memory.</param>
     /// <param name="pointer">The address in the process's memory when the result is <see langword="true"/>; otherwise zero.</param>
-    /// <returns><see langword="true"/> when <paramref name="pointer"/> is the process's address. <see langword="false"/> for anything else, whose address
-    /// stays the session's: a <c>String</c>, a <c>Variant</c>, an object, a record with a field that is none of these bytes or laid out otherwise, or a block
-    /// not pinned when it was made.</returns>
+    /// <returns><see langword="true"/> when <paramref name="pointer"/> is the process's address: in a block in the session's native memory too, whose image
+    /// native code is then given (<see cref="SyncBeforeNative"/>). <see langword="false"/> for anything else, whose address stays the session's: a block made
+    /// before the session entered address mode and not pinned.</returns>
     public bool TryGetProcessAddress(MemoryAddress address, out long pointer)
     {
         pointer = 0;
@@ -59,7 +59,8 @@ internal sealed partial class SessionStorage
         }
 
         if (_arrayBlocks.TryGetValue(found.Address, out var elements) ? TryPointerIntoElements(elements, within, out pointer)
-            : _handleByAddress.TryGetValue(found.Address, out var handle) && RecordOf(handle) is { } record && TryPointerIntoRecord(record, within, out pointer))
+            : _handleByAddress.TryGetValue(found.Address, out var handle) && RecordOf(handle) is { } record
+                && TryPointerIntoRecord(record, within, out pointer))
         {
             return true;
         }

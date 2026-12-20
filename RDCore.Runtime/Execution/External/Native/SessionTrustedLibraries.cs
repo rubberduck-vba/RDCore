@@ -72,7 +72,8 @@ internal sealed class SessionTrustedLibraries
     // A program that takes the address of what address mode keeps no image of yet (FirstUnimagedSiteIn) is not in it either.
     public static bool GivesProcessAddresses(
         IRuntimeSession session, IReadOnlyDictionary<SemanticId, InstructionList> bodies, bool librariesInProcess)
-        => librariesInProcess && FirstSiteIn(session, bodies) is not null && FirstUnimagedSiteIn(session, bodies) is null && WhyExternal(session, bodies) is null;
+        => librariesInProcess && FirstSiteIn(session, bodies) is not null && FirstUnimagedSiteIn(session, bodies) is null
+            && WhyExternal(session, bodies) is null;
 
     // whether a call of the target may run in the program's process: the settings trust it, and the policy does not refuse it.
     private static bool MayRunInProcess(ExecutionPolicy policy, ExecutionTarget target)

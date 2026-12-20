@@ -57,7 +57,8 @@ public static class SessionAddressSites
     /// or a <c>VarPtr</c> of a variable, an element or a field of a fixed-width type, a <c>String</c>, or a record of those. A program with none may be in
     /// address mode; <see langword="null"/> where it has none.
     /// </summary>
-    internal static string? FirstUnimagedIn(InstructionList instructions, StaticEvaluationContext? context) => FirstIn(instructions, context, unimagedOnly: true);
+    internal static string? FirstUnimagedIn(InstructionList instructions, StaticEvaluationContext? context)
+        => FirstIn(instructions, context, unimagedOnly: true);
 
     private static string? FirstIn(InstructionList instructions, StaticEvaluationContext? context, bool unimagedOnly)
     {
@@ -109,7 +110,8 @@ public static class SessionAddressSites
     // whether address mode keeps the image of what an argument of VarPtr is (part 4a): a fixed-width intrinsic, a String, a record of those.
     private static bool IsImaged(StaticEvaluationContext context, ExpressionNode argument)
         => argument is not NamedArgumentNode
-            && !HoldsUnimaged(context.Resolver, ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument).Result, []);
+            && !HoldsUnimaged(
+                context.Resolver, ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument).Result, []);
 
     private static bool HoldsUnimaged(ISymbolResolver resolver, VBType? type, HashSet<VBUserDefinedType> seen) => type switch
     {
