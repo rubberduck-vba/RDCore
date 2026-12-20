@@ -47,7 +47,7 @@ public sealed class ReferencedLibrariesTests
         var libraries = Load(source, "VBA", "wIdGeTs");
 
         CollectionAssert.AreEqual(new[] { "Widgets" }, Names(libraries));
-        CollectionAssert.AreEqual(new[] { "wIdGeTs" }, source.Asked, "the standard library is the platform's own");
+        CollectionAssert.AreEqual(new[] { "wIdGeTs" }, source.Asked.ToArray(), "the standard library is the platform's own");
     }
 
     [TestMethod]
