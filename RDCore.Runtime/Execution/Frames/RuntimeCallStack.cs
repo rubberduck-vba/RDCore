@@ -1,3 +1,4 @@
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using System.Diagnostics;
@@ -115,6 +116,84 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
                     _ = stack._eventFloors.Remove(floor);
                 }
             }
+        }
+    }
+
+    // the arrays compiled code gave an element of by reference to a call it made, each locked while the call runs (Lock, Unlock), with the depth of the stack
+    // it was locked at: a callee without a frame, or one the invoker gave the element's cell to, holds no address of it that its frame would lock the array by
+    // (CallStackFrame.LocksArray).
+    private (VBArrayValue Array, int Depth)[] _locks = [];
+    private int _lockCount;
+
+    /// <summary>
+    /// Locks <paramref name="array"/> for the call compiled code is making, which is given an element of it by reference (MS-VBAL §5.4.3.3): until
+    /// <see cref="Unlock"/>, or until the activations above the caller's are taken off the stack (<see cref="AbandonTo"/>), a <c>ReDim</c> or an
+    /// <c>Erase</c> of it, or an array assigned to it, raises error 10 (<see cref="IsLocked"/>).
+    /// </summary>
+    /// <param name="array">The array the element is in.</param>
+    internal void Lock(VBArrayValue array)
+    {
+        if (_lockCount == _locks.Length)
+        {
+            Array.Resize(ref _locks, Math.Max(4, _locks.Length * 2));
+        }
+
+        _locks[_lockCount++] = (array, Depth);
+    }
+
+    /// <summary>
+    /// Lets go of the lock <see cref="Lock"/> took on <paramref name="array"/> last, as the call it was taken for returns, whether it raised an error or not.
+    /// </summary>
+    /// <param name="array">The array the element given to the call is in.</param>
+    internal void Unlock(VBArrayValue array)
+    {
+        for (var at = _lockCount - 1; at >= 0; at--)
+        {
+            if (ReferenceEquals(_locks[at].Array, array))
+            {
+                Array.Copy(_locks, at + 1, _locks, at, _lockCount - at - 1);
+                _locks[--_lockCount] = default;
+                return;
+            }
+        }
+    }
+
+    /// <summary>
+    /// How many times <paramref name="array"/> is locked: by each activation on the stack that locks it (<see cref="CallStackFrame.LocksArray"/>), and by each
+    /// call compiled code is making that it gave an element of it to (<see cref="Lock"/>). What a SAFEARRAY of it counts as its locks.
+    /// </summary>
+    /// <param name="array">The array asked about.</param>
+    internal int LocksOf(VBArrayValue array) => CompiledLocksOf(array) + Frames.Count(frame => frame.LocksArray(array));
+
+    /// <summary>
+    /// Whether <paramref name="array"/> is locked (<see cref="LocksOf"/>): a <c>ReDim</c> or an <c>Erase</c> of it, or an array assigned to it, raises error 10
+    /// (MS-VBAL §5.4.3.3, §5.4.3.4).
+    /// </summary>
+    /// <param name="stack">The call stack of the session, which is a <see cref="RuntimeCallStack"/> when compiled code can lock an array.</param>
+    /// <param name="array">The array asked about.</param>
+    internal static bool IsLocked(ICallStack stack, VBArrayValue array)
+        => stack is RuntimeCallStack runtime && runtime.CompiledLocksOf(array) > 0 || stack.Frames.Any(frame => frame.LocksArray(array));
+
+    private int CompiledLocksOf(VBArrayValue array)
+    {
+        var count = 0;
+        for (var at = 0; at < _lockCount; at++)
+        {
+            if (_locks[at].Array.SharesElementsWith(array))
+            {
+                count++;
+            }
+        }
+
+        return count;
+    }
+
+    // the locks taken for the calls made above depth, whose activations a CLR exception took off the stack (AbandonTo), or all of them (OnStackCleared).
+    private void UnlockAbove(int depth)
+    {
+        while (_lockCount > 0 && _locks[_lockCount - 1].Depth > depth)
+        {
+            _locks[--_lockCount] = default;
         }
     }
 
@@ -249,6 +328,8 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         while (Depth > depth && TryPop(out _))
         {
         }
+
+        UnlockAbove(depth);
     }
 
     /// <summary>
@@ -296,6 +377,7 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
         Array.Clear(_lights, 0, _lightCount);
         _lightCount = 0;
         Array.Clear(_spares);
+        UnlockAbove(-1);
     }
 
     /// <inheritdoc cref="ICallStack.Current"/>
