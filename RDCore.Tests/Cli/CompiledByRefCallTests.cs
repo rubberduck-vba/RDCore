@@ -331,6 +331,8 @@ public sealed class CompiledByRefCallTests
     [DataRow("Private A(1 To 2) As Long", "", "A(1)", "Long", "", "2", "3", "0 ; 2 ; 3", DisplayName = "a Long element")]
     [DataRow("Private A(1 To 2) As Variant", "", "A(1)", "Variant", "", "\"t\"", "3", "0 ; t ; 3", DisplayName = "a Variant element")]
     [DataRow(Record + "\r\nPrivate A(1 To 2) As Rec", "", "A(2)", "Rec", ".S", "\"t\"", "\"a\"", "0 ; t ; a", DisplayName = "a record element")]
+    [DataRow("Private Type Num\r\n    X As Long\r\n    Y As Double\r\nEnd Type\r\nPrivate A(1 To 2) As Num", "", "A(2)", "Num", ".X", "2", "3", "0 ; 2 ; 3",
+        DisplayName = "an element of a record of numbers")]
     [DataRow("Private A(1 To 2, 1 To 3) As Long", "", "A(2, 3)", "Long", "", "2", "3", "0 ; 2 ; 3", DisplayName = "an element of a 2D array")]
     [DataRow("Private A() As String", "    ReDim A(0 To 4)", "A(3)", "String", "", "\"t\"", "\"a\"", "0 ; t ; a",
         DisplayName = "an element of a dynamic array")]

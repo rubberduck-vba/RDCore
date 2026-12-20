@@ -96,9 +96,10 @@ public sealed partial class CompiledActivation
     /// <param name="array">The array <see cref="ArrayOperations.HeldElement"/> found.</param>
     /// <param name="index">The element's flat index.</param>
     /// <remarks>
-    /// An element the array holds as a record of its block, with no cell, is given a cell of its own over the record (<see cref="VBArrayValue.TryGetRecordAt"/>),
-    /// which the array does not keep: the record is the element, where it is, for as long as the call runs, since the array is locked meanwhile. Any other is
-    /// given the cell the array makes and keeps for it, as the interpreter gives it (<see cref="VBArrayValue.CellAt"/>).
+    /// The cell holds the element's record: the record of its block when the array holds it with no cell (<see cref="VBArrayValue.TryGetRecordAt"/>), which
+    /// the array does not keep, and is the element for as long as the call runs, since the array is locked meanwhile; otherwise the record of the cell the
+    /// array makes and keeps for it (<see cref="VBArrayValue.CellAt"/>). It is bound where the element is (<see cref="ElementCell"/>): <c>VarPtr</c> of the
+    /// parameter is <c>VarPtr</c> of the element.
     /// </remarks>
     /// <returns><see langword="null"/> when the interpreter makes the call: no call stack compiled code can lock an array on.</returns>
     public object? AliasOfElement(object array, int index)
@@ -109,7 +110,9 @@ public sealed partial class CompiledActivation
         }
 
         var elements = Unsafe.As<VBArrayValue>(array);
-        return elements.TryGetRecordAt(index, out var record) ? new ValueBindingHandle(SymbolAddressTable.BoxedValue(record)) : elements.CellAt(index);
+        return (elements.TryGetRecordAt(index, out var record) ? SymbolAddressTable.BoxedValue(record) : elements.CellAt(index)?.Value) is { } held
+            ? new ElementCell(held, _session.Storage as Execution.Memory.SessionStorage, elements, index)
+            : null;
     }
 
     /// <summary>
