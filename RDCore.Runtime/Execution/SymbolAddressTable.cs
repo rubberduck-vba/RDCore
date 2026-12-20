@@ -120,8 +120,12 @@ internal sealed class SymbolAddressTable(ISessionStorage storage)
     // a record let to a cell that holds a record of its type is written into that record, where it is (VBUserDefinedTypeValue.TryLetFrom): a ByRef
     // parameter given one of its fields is bound to the field's cell (MS-VBAL §5.3.1.11). A record not known, or let to one that is not, is stored as it is.
     internal static bool TryLetRecordInPlace(IBindingHandle cell, VBTypedValue value)
-        => value is VBUserDefinedTypeValue { IsIndeterminate: false } record && cell is not (IndeterminateBindingHandle or IKnowledgeBinding { IsKnown: false })
-            && cell.Value is VBRuntimeValue<VBRuntimeUserDefinedTypeValue> { StoredValue.UserDefinedType: { IsIndeterminate: false } held } && held.TryLetFrom(record);
+        => value is VBUserDefinedTypeValue { IsIndeterminate: false } record && RecordLetInPlace(cell) is { } held && held.TryLetFrom(record);
+
+    // the record a record let to cell is written into, where it is (TryLetRecordInPlace): none in a cell not known, or of a record not known.
+    internal static VBUserDefinedTypeValue? RecordLetInPlace(IBindingHandle cell)
+        => cell is not (IndeterminateBindingHandle or IKnowledgeBinding { IsKnown: false })
+            && cell.Value is VBRuntimeValue<VBRuntimeUserDefinedTypeValue> { StoredValue.UserDefinedType: { IsIndeterminate: false } held } ? held : null;
 
     internal static IBindingHandle FreshBinding(VBTypedValue value)
     {
