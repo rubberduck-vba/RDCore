@@ -321,7 +321,7 @@ public sealed class LetAssignmentEvaluator(
             && session.Symbols.Resolver.TryGetAddress(symbol, out _)
             && (session.CallStack.Current is { } frame && frame.TryGetReferencedType(symbol, out var referenced) ? referenced : own) is var declared
             && Held(declared.CreateValue(session.Symbols.Resolver.GetValue(symbol).ForReading())) is VBArrayValue array
-            && session.CallStack.Frames.Any(frame => frame.LocksArray(array));
+            && RuntimeCallStack.IsLocked(session.CallStack, array);
     }
 
     private static VBTypedValue? Held(VBTypedValue? value)

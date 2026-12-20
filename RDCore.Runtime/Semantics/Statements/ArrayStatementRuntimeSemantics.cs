@@ -218,7 +218,7 @@ public sealed record class ArrayStatementRuntimeSemantics(
     // one way that is allowed - it is the very purpose of passing an array by reference.
     // what the target holds is an array some activation locks: one of its elements is passed by reference, or a For Each over it is running.
     private static bool IsLocked(IRuntimeSession session, Target target)
-        => Unwrapped(target.Current) is VBArrayValue array && session.CallStack.Frames.Any(frame => frame.LocksArray(array));
+        => Unwrapped(target.Current) is VBArrayValue array && Execution.Frames.RuntimeCallStack.IsLocked(session.CallStack, array);
 
     // an array with no dimensions yet is every uninitialized array's own default, which knows nothing of the element type its
     // variable was declared with: `Dim a() As Long` is an array of Long, and so is what a ReDim of it makes.
