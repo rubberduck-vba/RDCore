@@ -1,4 +1,5 @@
 using RDCore.SDK.Model.Types;
+using System.Collections.Immutable;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -38,15 +39,6 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     /// <summary>The array the descriptor was made for, which a <c>Variant</c>'s is the descriptor of for as long as it holds it.</summary>
     public VBArrayValue Array { get; set; } = array;
 
-    /// <summary>How many bytes a descriptor of <paramref name="rank"/> dimensions occupies.</summary>
-    public static int SizeFor(int rank, int pointerWidth) => BoundsOffset(pointerWidth) + rank * 2 * sizeof(int);
-
-    /// <summary>Where the dimensions' counts and lower bounds begin.</summary>
-    public static int BoundsOffset(int pointerWidth) => pointerWidth == sizeof(long) ? 24 : 16;
-
-    /// <summary>Where the address of the elements is.</summary>
-    public static int DataOffset(int pointerWidth) => pointerWidth == sizeof(long) ? 16 : 12;
-
     /// <summary>
     /// The descriptor's bytes for <paramref name="array"/>.
     /// </summary>
@@ -56,21 +48,14 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     /// <param name="pointerWidth">The session's pointer width.</param>
     public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth)
     {
-        var image = new byte[SizeFor(Rank, pointerWidth)];
-        BitConverter.TryWriteBytes(image.AsSpan(0, 2), (short)array.Rank);
-        BitConverter.TryWriteBytes(image.AsSpan(2, 2), Features(array.ItemType));
-        BitConverter.TryWriteBytes(image.AsSpan(4, 4), ElementWidth(array, pointerWidth));
-        BitConverter.TryWriteBytes(image.AsSpan(8, 4), locks);
-        StringHolders.PointerBytes(elements, pointerWidth).CopyTo(image, DataOffset(pointerWidth));
-        for (var dimension = 0; dimension < Math.Min(Rank, array.Rank); dimension++)
-        {
-            // the last dimension first (A02).
-            var bound = array.Dimensions[array.Rank - 1 - dimension];
-            var at = BoundsOffset(pointerWidth) + dimension * 2 * sizeof(int);
-            BitConverter.TryWriteBytes(image.AsSpan(at, 4), bound.Length);
-            BitConverter.TryWriteBytes(image.AsSpan(at + 4, 4), bound.LowerBound);
-        }
+        // room for Rank dimensions, the header over the front of it; a 4-byte pointer holds the low 32 bits of an address, as it always did.
+        var image = new byte[SafeArrayLayout.SizeFor(Rank, pointerWidth)];
+        var data = pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
 
+        // the last dimension first (A02).
+        var bounds = array.Dimensions.Reverse().Select(bound => (Count: bound.Length, bound.LowerBound)).ToImmutableArray();
+        SafeArrayLayout.Write(image, pointerWidth, new SafeArrayHeader(
+            (short)array.Rank, Features(array.ItemType), ElementWidth(array, pointerWidth), locks, new MemoryAddress(data), bounds));
         return image;
     }
 
@@ -81,8 +66,8 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     /// <returns><see langword="null"/> when the change is to anything else, or makes the array more elements than it has, which would be memory it is not.</returns>
     public System.Collections.Immutable.ImmutableArray<VBArrayValue.VBArrayDimension>? Reshaped(VBArrayValue array, byte[] image, byte[] was, int pointerWidth)
     {
-        var bounds = BoundsOffset(pointerWidth);
-        if (!image.AsSpan(0, bounds).SequenceEqual(was.AsSpan(0, bounds)) || array.Rank != Rank)
+        var bounds = SafeArrayLayout.BoundsOffset(pointerWidth);
+        if (!image.AsSpan(0, bounds).SequenceEqual(was.AsSpan(0, bounds)) || array.Rank != Rank || !SafeArrayLayout.TryRead(image, pointerWidth, out var header))
         {
             return null;
         }
@@ -91,9 +76,7 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
         var count = 1L;
         for (var dimension = 0; dimension < Rank; dimension++)
         {
-            var at = bounds + dimension * 2 * sizeof(int);
-            var length = BitConverter.ToInt32(image, at);
-            var lower = BitConverter.ToInt32(image, at + 4);
+            var (length, lower) = header.Bounds[dimension];
             if (length < 1)
             {
                 return null;
@@ -112,12 +95,12 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     {
         VBUserDefinedType => 0,
         // the order matters: a fixed-length String is a VBStringType, and is its characters.
-        VBFixedStringType => 0x80,
-        VBStringType => 0x180,
-        VBVariantType => 0x880,
-        VBClassType { Symbol.Name: "IUnknown" } => 0x240,
-        VBObjectType or VBClassType => 0x440,
-        _ => 0x80,
+        VBFixedStringType => SafeArrayLayout.FadfHaveVarType,
+        VBStringType => SafeArrayLayout.FadfHaveVarType | SafeArrayLayout.FadfBstr,
+        VBVariantType => SafeArrayLayout.FadfHaveVarType | SafeArrayLayout.FadfVariant,
+        VBClassType { Symbol.Name: "IUnknown" } => SafeArrayLayout.FadfUnknown | SafeArrayLayout.FadfHaveIid,
+        VBObjectType or VBClassType => SafeArrayLayout.FadfDispatch | SafeArrayLayout.FadfHaveIid,
+        _ => SafeArrayLayout.FadfHaveVarType,
     };
 
     // how wide an element is: a record's as the elements' own layout says (ArrayBlock).

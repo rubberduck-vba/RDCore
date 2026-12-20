@@ -52,7 +52,7 @@ internal sealed partial class SessionStorage
             return true;
         }
 
-        if (!allocator.TryAllocate(ArrayDescriptor.SizeFor(array.Rank, pointerSize), out var start))
+        if (!allocator.TryAllocate(SafeArrayLayout.SizeFor(array.Rank, pointerSize), out var start))
         {
             return false;
         }
