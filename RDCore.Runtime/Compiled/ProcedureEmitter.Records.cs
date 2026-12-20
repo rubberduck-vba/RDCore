@@ -163,6 +163,12 @@ internal sealed partial class ProcedureEmitter
     private void EmitRecordLet(RecordLetStep let)
     {
         var failure = RecoverAt(let.Offset);
+        if (!let.Counts && (let.Source.Subscripts is not null || let.Target.Subscripts is not null))
+        {
+            EmitRecordElementLet(let, failure);
+            return;
+        }
+
         var source = HolderOf(let.Source, failure);
         var target = HolderOf(let.Target, failure);
         _il.Emit(OpCodes.Ldarg_0);
@@ -171,6 +177,49 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(let.Counts ? OpCodes.Ldc_I4_1 : OpCodes.Ldc_I4_0);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryLetRecord))!);
         _il.Emit(OpCodes.Brfalse, failure);
+    }
+
+    // a Let of a whole record into or out of an element, of a type whose records hold no object, which no reference count asks for: an element end is its
+    // array and flat index (ArrayOperations.HeldElement), with no cell made of the element (CompiledActivation.TryLetRecordElement). The source end is found
+    // before the target end, as HolderOf finds them, so error 9 comes from the same end.
+    private void EmitRecordElementLet(RecordLetStep let, Label failure)
+    {
+        var (source, sourceIndex) = RecordEndOf(let.Source, failure);
+        var (target, targetIndex) = RecordEndOf(let.Target, failure);
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldloc, target);
+        if (targetIndex is not null)
+        {
+            _il.Emit(OpCodes.Ldloc, targetIndex);
+        }
+
+        _il.Emit(OpCodes.Ldloc, source);
+        if (sourceIndex is not null)
+        {
+            _il.Emit(OpCodes.Ldloc, sourceIndex);
+        }
+
+        Type[] parameters = (targetIndex, sourceIndex) switch
+        {
+            (null, _) => [typeof(object), typeof(object), typeof(int)],
+            (_, null) => [typeof(object), typeof(int), typeof(object)],
+            _ => [typeof(object), typeof(int), typeof(object), typeof(int)],
+        };
+        _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryLetRecordElement), parameters)!);
+        _il.Emit(OpCodes.Brfalse, failure);
+    }
+
+    // one end of a record let in locals: an element's array and its flat index, none outside its dimension, which TryLetRecordElement declines; or a record
+    // slot's holder.
+    private (LocalBuilder Holder, LocalBuilder? Index) RecordEndOf(FieldPath end, Label failure)
+    {
+        if (end.Subscripts is not { } subscripts)
+        {
+            return (_records[end.Holder], null);
+        }
+
+        var array = EmitElementOf(end.Holder, subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: true, out var index);
+        return (array, index);
     }
 
     // a String field, read into text; one that holds no known text goes to failure.

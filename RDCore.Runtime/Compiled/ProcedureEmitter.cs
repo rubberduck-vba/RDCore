@@ -1141,12 +1141,23 @@ internal sealed partial class ProcedureEmitter
                     LoadAliasCell(alias);
                     _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeAlias))!);
                 }
+
+                // or the cell of an element: its array is locked while the callee runs.
+                else if (call.Arguments[i] is ElementAliasNode element)
+                {
+                    _il.Emit(OpCodes.Ldloc, callee);
+                    _il.Emit(OpCodes.Ldc_I4, _analysis.Callees[call.Callee].AliasSlots[i]);
+                    _il.Emit(OpCodes.Ldloc, _elementAliases[element].Cell);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TakeAlias))!);
+                }
             }
 
+            EmitArrayLocks(call, locks: true);
             _il.Emit(OpCodes.Ldloc, callee);
             for (var i = 0; i < given.Length; i++)
             {
-                if (call.Arguments[i] is not (TextArgumentNode or TextReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode))
+                if (call.Arguments[i] is not (TextArgumentNode or TextReferenceNode or ObjectArgumentNode or ObjectReferenceNode or AliasReferenceNode
+                    or ElementAliasNode))
                 {
                     Load(given[i], call.Arguments[i].Kind);
                 }
@@ -1167,6 +1178,7 @@ internal sealed partial class ProcedureEmitter
             }
 
             _il.Emit(OpCodes.Stloc, answer);
+            EmitArrayLocks(call, locks: false);
             EmitElementWriteBacks(call);
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, call.Callee);
@@ -1216,6 +1228,14 @@ internal sealed partial class ProcedureEmitter
             {
                 Load(arguments[i], call.Arguments[i].Kind);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetReference))!);
+                continue;
+            }
+
+            // an element of an array of records: its cell, which the parameter is a second name for, its array locked while the call runs.
+            if (call.Arguments[i] is ElementAliasNode element)
+            {
+                _il.Emit(OpCodes.Ldloc, _elementAliases[element].Cell);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetAliasReference))!);
                 continue;
             }
 
@@ -1292,11 +1312,13 @@ internal sealed partial class ProcedureEmitter
         _returnedFloating ??= _il.DeclareLocal(typeof(double));
         _il.Emit(OpCodes.Ldloca, _returnedIntegral);
         _il.Emit(OpCodes.Ldloca, _returnedFloating);
+        EmitArrayLocks(call, locks: true);
         _il.Emit(OpCodes.Call, Activation.GetMethod(call.IsOfAMember ? nameof(CompiledActivation.CallMember) : nameof(CompiledActivation.Call))!);
-        if (call.Arguments.Any(static argument => argument is ElementReferenceNode))
+        if (call.Arguments.Any(static argument => argument is ElementReferenceNode or ElementAliasNode))
         {
             var made = _il.DeclareLocal(typeof(bool));
             _il.Emit(OpCodes.Stloc, made);
+            EmitArrayLocks(call, locks: false);
             EmitElementWriteBacks(call);
             _il.Emit(OpCodes.Ldloc, made);
         }
@@ -2050,6 +2072,8 @@ internal sealed partial class ProcedureEmitter
                 return new Operand(_cells[reference.Slot], 0, 0);
             case ElementReferenceNode element:
                 return EmitElementReference(element, failure);
+            case ElementAliasNode alias:
+                return EmitElementAlias(alias, failure);
             case TemporaryNode temporary:
                 return EmitPayload(temporary.Value, failure);
             case TextArgumentNode text:

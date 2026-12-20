@@ -33,7 +33,7 @@ public sealed class StatementOperandStaticSemanticsTests
     private static readonly SourceRange R = SourceRange.Empty;
     private static int _id = 100;
 
-    private static SyntaxNodeId NextId() => new(TestUri.TestModuleUri().AbsolutePath, [_id++]);
+    private static SyntaxNodeId NextId() => new(TestUri.TestModuleUri().AbsolutePath, [Interlocked.Increment(ref _id) - 1]);
 
     private static SimpleNameExpressionNode NameOf(string identifier) => new(NextId(), TestLocations.TestLocation, identifier);
 

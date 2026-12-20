@@ -1,4 +1,5 @@
-﻿using System.Diagnostics.CodeAnalysis;
+﻿using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using RDCore.SDK.Runtime.Libraries;
 
 namespace RDCore.Tests.Runtime.Libraries;
@@ -106,8 +107,10 @@ internal sealed class InMemoryLibrarySource(params LibraryDescription[] descript
     public IEnumerable<LibraryDescription> DescriptionsOf(string name)
         => [.. descriptions.Where(description => string.Equals(description.Name, name, StringComparison.OrdinalIgnoreCase))];
 
-    /// <summary>The names asked of the source, in order.</summary>
-    public List<string> Asked { get; } = [];
+    /// <summary>
+    /// The names asked of the source, in the order they came. A source held by a static field is asked by every test method that uses it, in parallel.
+    /// </summary>
+    public ConcurrentQueue<string> Asked { get; } = [];
 
     /// <summary>The names of libraries that are there and cannot be read.</summary>
     public HashSet<string> Unreadable { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -116,7 +119,7 @@ internal sealed class InMemoryLibrarySource(params LibraryDescription[] descript
 
     public bool TryGet(string name, [NotNullWhen(true)] out LibraryDescription? description)
     {
-        Asked.Add(name);
+        Asked.Enqueue(name);
         if (Unreadable.Contains(name))
         {
             throw new InvalidDataException($"{name}.json: cannot be read.");
