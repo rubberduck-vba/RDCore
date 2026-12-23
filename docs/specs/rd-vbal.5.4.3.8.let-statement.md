@@ -238,8 +238,8 @@ Some members of an object have no `Property Let` to assign through: a function; 
 arguments it takes (`c.Item(1) = 5` of a `Property Get Item(ByVal i As Long) As Slot`); and a `Property Get` that takes no argument, given arguments
 that index what it returns. Such a member is called, with the arguments written after it, and what it returns is assigned through its default member, as
 a function of a module is. A `Property Get` declared another type is error 451. Late-bound, through an `Object` or a `Variant`, it runs before that
-error is raised, as in MS-VBA (observed in Excel), and an error it raises is the statement's. It does not run when it is given more arguments than it
-takes, nor on an object of a library's class. `c(1) = 5` and `c.Item(1) = 5`, with `Dim c As Collection`
+error is raised, as in MS-VBA (observed in Excel from a project that references the class's), and an error it raises is the statement's. It does not
+run when it is given more arguments than it takes, nor on an object of a library's class. `c(1) = 5` and `c.Item(1) = 5`, with `Dim c As Collection`
 holding a number, are error 424; an item that is an object is assigned its own default member, and one that takes an argument is error 438.
 
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.3.8** raises error 451 for a `Property Get` declared `Variant`, and error 450 for a function
