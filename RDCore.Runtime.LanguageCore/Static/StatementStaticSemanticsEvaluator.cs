@@ -1387,8 +1387,8 @@ public static class StatementStaticSemanticsEvaluator
             : null;
     }
 
-    // the accessors of the property the target names, and whatever else the module declares of the name; none when the target names no property, or names
-    // the procedure it is assigned in.
+    // the accessors of the property the target names, and whatever else the module declares of the name; none when the target names no property, or is the
+    // result of the Property Get it is assigned in: a Property Let and a Property Set have none, and their name is the property.
     internal static VBTypeMemberSymbol[]? AccessorsOf(StaticEvaluationContext context, ExpressionNode target)
     {
         VBTypeMemberSymbol[] members;
@@ -1400,7 +1400,7 @@ public static class StatementStaticSemanticsEvaluator
             var module = context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Module)?.Uri;
             if (context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not VBTypeMemberSymbol { } property
                 || property is not IVBPropertyMemberSymbol
-                || property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri
+                || property is VBPropertyGetMemberSymbol && property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri
                 || module is null
                 || property.ParentUri.AbsoluteUri != module.AbsoluteUri && property.GetProperty(SymbolProperties.ExternalTarget) is { Length: > 0 })
             {
@@ -1418,7 +1418,7 @@ public static class StatementStaticSemanticsEvaluator
             // (MS-VBA, observed in Excel): its accessors are the module's members of the name.
             if (context.Resolver.ResolveMember(qualifier, moduleAccess.Member, context.Scope.Uri).Symbol is not VBTypeMemberSymbol { } property
                 || property is not IVBPropertyMemberSymbol
-                || property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri)
+                || property is VBPropertyGetMemberSymbol && property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri)
             {
                 return null;
             }

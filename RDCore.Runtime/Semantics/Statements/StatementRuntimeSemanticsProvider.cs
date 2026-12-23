@@ -567,7 +567,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         // MS-VBAL §5.4.3.9: a property is Set by invoking its Property Set with the value - one of a standard module on nothing, from anywhere, by its bare
         // name or through its module (MS-VBA, observed in Excel); one of a class, from the class's own code, on the object whose code it is. It has no storage of
         // its own for the value to be written to.
-        if (!isOwnResult && target is IVBPropertyMemberSymbol && ((Symbol)target).Uri.AbsoluteUri != context.Scope.AbsoluteUri
+        if (!isOwnResult && target is IVBPropertyMemberSymbol
             && SetAccessorOf(session, (VBTypeMemberSymbol)target) is { } setter)
         {
             return SetProperty(session, context, assignment, setter, valueResult.Result!);
