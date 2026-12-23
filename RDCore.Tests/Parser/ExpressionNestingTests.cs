@@ -321,7 +321,7 @@ public sealed class ExpressionNestingTests
     public void AWalkOfADirectivesTree_AtTheEndOfItsStack_Stops()
     {
         IParseTreeListener[] walks =
-            [new PrecompilerDirectiveListener(TestUri.TestModuleUri(), new ErrorListener(TestUri.TestModuleUri(), default)), new AnchorOffsetListener(default)];
+            [new PrecompilerDirectiveListener(TestUri.TestModuleUri(), new ErrorListener(TestUri.TestModuleUri(), default)) { Clock = TimeProvider.System }, new AnchorOffsetListener(default)];
 
         foreach (var walk in walks)
         {
