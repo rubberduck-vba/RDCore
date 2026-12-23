@@ -100,6 +100,16 @@ internal static class AutomationMarshaller
         }
     }
 
+    /// <summary>
+    /// The object <paramref name="value"/> refers to, alone or in a <c>Variant</c>; <see langword="null"/> for a value that is no reference to one.
+    /// </summary>
+    public static VBRuntimeObjectId? ObjectIn(VBTypedValue value) => value switch
+    {
+        VBVariantValue variant => ObjectIn(variant.TypedValue),
+        VBObjectValue reference => reference.Value,
+        _ => null,
+    };
+
     // a SAFEARRAY has the bounds the array has, and the element type its elements are declared: a Variant array is an array of objects.
     private static Array ToAutomation(VBArrayValue array, Func<VBRuntimeObjectId, object?> handleOf)
     {

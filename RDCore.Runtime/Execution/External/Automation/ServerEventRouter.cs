@@ -3,6 +3,7 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -199,6 +200,7 @@ internal sealed class ServerEventRouter(
         var resolver = session.Symbols.Resolver;
         var temporaries = new List<(int Parameter, MemoryAddress Address)>();
         var bound = new IRuntimeValue[parameters.Count];
+        var given = new VBTypedValue[parameters.Count];
 
         try
         {
@@ -220,6 +222,7 @@ internal sealed class ServerEventRouter(
 
                         return wrapped;
                     });
+                given[index] = value;
 
                 // MS-VBAL §5.4.2.20: the argument of a ByRef parameter is the location the handlers share, and the one the server reads when they are done.
                 if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
@@ -249,12 +252,19 @@ internal sealed class ServerEventRouter(
                 }
             }
 
-            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with.
+            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with. The object it
+            // passed, left there, is the server's argument as it is: it is not handed to the server again, which would count it as held once more.
             foreach (var (index, address) in temporaries)
             {
                 if (resolver.TryRead(address, out var cell))
                 {
-                    arguments[index] = AutomationMarshaller.ToAutomation(parameters[index].ResolvedType.CreateValue(new ValueBindingHandle(cell.Value)), _objects.ToServer);
+                    var left = parameters[index].ResolvedType.CreateValue(new ValueBindingHandle(cell.Value));
+                    if (AutomationMarshaller.ObjectIn(left) is { } instance && AutomationMarshaller.ObjectIn(given[index]) == instance)
+                    {
+                        continue;
+                    }
+
+                    arguments[index] = AutomationMarshaller.ToAutomation(left, _objects.ToServer);
                 }
             }
 

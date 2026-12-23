@@ -438,7 +438,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
 
         void Raise(string name, object?[] arguments, int? dispatchId)
             => sink.OnEvent(new AutomationEvent(name, arguments, _apartment.IsInCall, _apartment.Serve) { DispatchId = dispatchId });
-        var receiver = new EventReceiver(declaring, events, (name, dispatchId, arguments) => Raise(name, arguments, dispatchId));
+        var receiver = new EventReceiver(declaring, events, (name, dispatchId, arguments) => Raise(name, arguments, dispatchId), ToServer);
         point.Advise(receiver, out var cookie);
         _connections[source] = new Connection(point, cookie, receiver, (name, arguments) => Raise(name, arguments, null));
         return null;
@@ -635,7 +635,9 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
 
     [ComVisible(true)]
     [ClassInterface(ClassInterfaceType.None)]
-    private sealed class EventReceiver(Guid declaring, IReadOnlyDictionary<int, string> events, Action<string, int, object?[]> raise) : IEventDispatch, ICustomQueryInterface
+    private sealed class EventReceiver(
+        Guid declaring, IReadOnlyDictionary<int, string> events, Action<string, int, object?[]> raise, Func<object?, object?> toServer)
+        : IEventDispatch, ICustomQueryInterface
     {
         // A server asks a sink for the interface its events are declared by, not for IDispatch, and refuses one that does not have it. That interface is a dispinterface, which
         // is nothing but IDispatch with the names a type library gives it: the sink is IDispatch, and says so for that identifier.
@@ -719,14 +721,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             }
 
             // what the handlers left in an argument that was passed by reference is what the server reads when this returns.
-            for (var index = 0; index < count; index++)
-            {
-                if (!Equals(sent[index], arguments[index]))
-                {
-                    WriteBack(locations[index], arguments[index], ByReference);
-                }
-            }
-
+            WriteBackChanged(locations, sent, arguments, toServer);
             return 0;
         }
 
@@ -781,6 +776,32 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             }
         }
     }
+
+    // the arguments of an event or of a call of the program's, written back into the server's where they are not what it passed. The session counted an object
+    // it left there as handed over, so it is given to the server (toServer), which counts it too, even where the server passed no reference to write it
+    // through: its stand-in is let go of then, which lets go of the object. One the server passed was not handed over again, and is not counted again.
+    private static void WriteBackChanged(IntPtr[] locations, object?[] sent, object?[] arguments, Func<object?, object?> toServer)
+    {
+        const ushort ByReference = 0x4000;
+        for (var index = 0; index < locations.Length; index++)
+        {
+            if (!IsSame(sent[index], arguments[index]))
+            {
+                EventReceiver.WriteBack(locations[index], toServer(arguments[index]), ByReference);
+            }
+        }
+    }
+
+    // whether an argument is what the server passed: an object of the session's is, whichever side's value of it came back.
+    private static bool IsSame(object? sent, object? left) => (sent, left) switch
+    {
+        (ISessionObjectStandIn passed, ISessionObjectStandIn returned) => passed.SessionObject == returned.SessionObject,
+        (Array passed, Array returned) => passed.Rank == returned.Rank
+            && Enumerable.Range(0, passed.Rank).All(dimension
+                => passed.GetLowerBound(dimension) == returned.GetLowerBound(dimension) && passed.GetLength(dimension) == returned.GetLength(dimension))
+            && passed.Cast<object?>().Zip(returned.Cast<object?>()).All(pair => IsSame(pair.First, pair.Second)),
+        _ => Equals(sent, left),
+    };
 
     // the stand-ins of the session's objects, by identity: one object is one stand-in for as long as anything holds it, which is what the server compares
     // (`d.Exists(o)`, `d(k) Is o`). Read and written on the apartment.
@@ -849,7 +870,6 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
         : IEventDispatch, ICustomQueryInterface, ISessionObjectStandIn
     {
         private static readonly Guid Dispatch = new("00020400-0000-0000-C000-000000000046");
-        private const ushort ByReference = 0x4000;
         private const ushort PropertyPut = 4;
         private const ushort PropertyPutReference = 8;
         private const ushort Method = 1;
@@ -960,14 +980,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
                 _handlingEvent = outer;
             }
 
-            for (var index = 0; index < count; index++)
-            {
-                if (!Equals(sent[index], arguments[index]))
-                {
-                    EventReceiver.WriteBack(locations[index], toServer(arguments[index]), ByReference);
-                }
-            }
-
+            WriteBackChanged(locations, sent, arguments, toServer);
             if (result != IntPtr.Zero)
             {
                 Marshal.GetNativeVariantForObject(toServer(returned), result);

@@ -34,6 +34,11 @@ public sealed class ServerEventTests
                         Parameters = [new ParameterDescription { Name = "Amount", Type = "Long", IsByVal = true }],
                     },
                     new MemberDescription { Name = "Gate", Kind = MemberKind.Method },
+                    new MemberDescription
+                    {
+                        Name = "Offer", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Item", Type = "Object", IsByVal = true }],
+                    },
                 ],
                 Events =
                 [
@@ -42,6 +47,7 @@ public sealed class ServerEventTests
                         Name = "Spilled",
                         Parameters = [new ParameterDescription { Name = "Amount", Type = "Long", IsByVal = true }, new ParameterDescription { Name = "Cancel", Type = "Boolean" }],
                     },
+                    new EventDescription { Name = "Offered", Parameters = [new ParameterDescription { Name = "Item", Type = "Object" }] },
                 ],
             },
         ],
@@ -59,6 +65,14 @@ public sealed class ServerEventTests
             var arguments = new object?[] { amount, false };
             Raise?.Invoke("Spilled", arguments);
             return $"{amount} cancelled={arguments[1]}";
+        }
+
+        // raises an event that passes back the object the program gave, by reference: whether the server is left its own argument, or was given another.
+        public string Offer(object item)
+        {
+            var arguments = new object?[] { item };
+            Raise?.Invoke("Offered", arguments);
+            return ReferenceEquals(item, arguments[0]) ? "its own" : "another";
         }
 
         public void Gate() => Gating?.Invoke();
@@ -187,6 +201,38 @@ public sealed class ServerEventTests
             "Debug.Print valve.Tap(5)"), Libraries(server));
 
         CollectionAssert.AreEqual(new[] { "event 5", "5 cancelled=True" }, output);
+    }
+
+    // an object of the program's a server passes to an event by reference is counted as handed to the server again only when a handler leaves another there: the
+    // server's argument is left as it is otherwise, as the server lets go of it once for each time it was handed over.
+    [TestMethod]
+    [DataRow("Debug.Print TypeName(Item)", "its own")]
+    [DataRow("Set Item = Item", "its own")]
+    [DataRow("Set Item = New Widget", "another")]
+    [DataRow("Set Item = Nothing", "another")]
+    public async Task AnObjectOfTheProgramsAnEventPassesBack_IsHandedToTheServerAgain_OnlyWhenAHandlerLeavesAnother(string handler, string expected)
+    {
+        (string, string)[] classes =
+        [
+            ("Widget", ClassModule("Widget", "Public Value As Long")),
+            ("Watcher", ClassModule(
+                "Watcher",
+                "Private WithEvents Source As Rig.Valve",
+                "Public Sub Watch(ByVal valve As Rig.Valve)",
+                "    Set Source = valve",
+                "End Sub",
+                "Private Sub Source_Offered(Item As Object)",
+                "    " + handler,
+                "End Sub")),
+        ];
+
+        var output = await RunAsync(classes, Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.Offer(New Widget)"), Libraries(new FakeServer()));
+
+        Assert.AreEqual(expected, output[^1]);
     }
 
     // a late-bound object, which CreateObject gives: the WithEvents variable handles the events its class declares, which its server is asked for.

@@ -117,6 +117,97 @@ public sealed class SessionObjectTests
         }
     }
 
+    // calls an object's default member through its IDispatch with one argument the caller passes by reference, as a VT_DISPATCH (9) or in a VARIANT (12): what
+    // its location holds after the call, and how many times what it held before was let go of.
+    private static (object? Left, int LetGoOf) PassByReference(object target, object passed, ushort kind)
+    {
+        var size = IntPtr.Size == 8 ? 24 : 16;
+        var dispatch = Marshal.GetIDispatchForObject(target);
+        var reference = Marshal.GetIDispatchForObject(passed);
+        var held = Marshal.AddRef(reference);
+        var location = Marshal.AllocCoTaskMem(size);
+        var argument = Marshal.AllocCoTaskMem(size);
+        try
+        {
+            for (var offset = 0; offset < size; offset += sizeof(int))
+            {
+                Marshal.WriteInt32(location, offset, 0);
+                Marshal.WriteInt32(argument, offset, 0);
+            }
+
+            var valueAt = kind == 12 ? 8 : 0;
+            if (kind == 12)
+            {
+                Marshal.WriteInt16(location, 9);
+            }
+
+            Marshal.WriteIntPtr(location, valueAt, reference);
+            Marshal.WriteInt16(argument, (short)(0x4000 | kind));
+            Marshal.WriteIntPtr(argument, 8, location);
+
+            var noInterface = Guid.Empty;
+            var parameters = new DispatchParameters { Arguments = argument, ArgumentCount = 1 };
+            var status = Marshal.GetDelegateForFunctionPointer<Invoke>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(dispatch), 6 * IntPtr.Size))(
+                dispatch, 0, ref noInterface, 0, 1, ref parameters, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+            Assert.AreEqual(0, status);
+
+            var left = Marshal.ReadIntPtr(location, valueAt);
+            var found = left == IntPtr.Zero ? null : Marshal.GetObjectForIUnknown(left);
+            if (left != IntPtr.Zero)
+            {
+                _ = Marshal.Release(left);
+            }
+
+            return (found, held - 1 - Marshal.Release(reference));
+        }
+        finally
+        {
+            Marshal.FreeCoTaskMem(argument);
+            Marshal.FreeCoTaskMem(location);
+            _ = Marshal.Release(dispatch);
+        }
+    }
+
+    // an object of the program's a server passes it by reference, and is left where it was: the server is not handed it again, and the session is told of the
+    // one time it was.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AnObjectAServerPassesByReference_LeftWhereItWas_IsHandedOverOnce()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        RecordingHost? host = null;
+        host = new RecordingHost(call =>
+        {
+            call.Arguments[0] = new SessionObjectReference("object-1", host!);
+            return null;
+        });
+
+        HoldAndPass(server, host);
+        for (var attempt = 0; attempt < 20 && host.Releases.IsEmpty; attempt++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
+        CollectionAssert.AreEqual(new[] { ("object-1", 1) }, host.Releases.ToArray());
+    }
+
+    // a frame of its own, as HoldAndCall's is. The call is kept by the host, which would keep the stand-in it was given.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void HoldAndPass(ComAutomationServer server, RecordingHost host)
+    {
+        var dictionary = server.CreateObject("Scripting.Dictionary");
+        _ = server.Invoke(dictionary, "Add", AutomationInvocation.Method, ["k", new SessionObjectReference("object-1", host)], [false, false], CultureInfo.InvariantCulture);
+        var standIn = server.Invoke(dictionary, "Item", AutomationInvocation.Get, ["k"], [false], CultureInfo.InvariantCulture)!;
+
+        Assert.AreSame(standIn, PassByReference(standIn, standIn, 9).Left);
+
+        host.Calls.Clear();
+        _ = server.Invoke(dictionary, "RemoveAll", AutomationInvocation.Method, [], [], CultureInfo.InvariantCulture);
+        server.Release(dictionary);
+    }
+
     // the stand-in a server holds answers its IDispatch by calling the session: by the name the server asked for, by the default member's 0; and tells the session
     // when nothing holds it any more, with the crossings it was made or found for.
     [TestMethod]
