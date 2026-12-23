@@ -3520,6 +3520,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         var declared = DeclaredTypeOf(session, argumentSymbol, typed.ResolvedType);
+
+        if (IsReadAsAVariant(parameter, typed.ResolvedType, declared))
+        {
+            return false;
+        }
+
         if (anyByAddress)
         {
             HoldsPointer(session, address, declared);
@@ -3828,6 +3834,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             cell = array.GetElementHandle(indices)!;
         }
 
+        // an element of a param array given a variable is the variable (MS-VBAL §5.3.1.5): passed on, it is the variable's declared type that what the callee
+        // assigns is coerced to, as an assignment to the element is (VariantReferenceBindingHandle).
+        var itemType = cell is null ? array.ItemType : VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
+        if (IsReadAsAVariant(parameter, array.ItemType, itemType))
+        {
+            evaluated = array[indices] is { } referred ? RuntimeSemanticsEvaluationResult.Success(referred) : null;
+            return false;
+        }
+
         // the elements of an array are side by side, at the addresses MS-VBA gives them: those of a fixed-size array field of a record
         // in the record, at the field's offset, and those of any other array in a block of the array's own.
         if (inRecord is { } fieldStart)
@@ -3874,9 +3889,6 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        // an element of a param array given a variable is the variable (MS-VBAL §5.3.1.5): passed on, it is the variable's declared type that what the callee
-        // assigns is coerced to, as an assignment to the element is (VariantReferenceBindingHandle).
-        var itemType = cell is null ? array.ItemType : VariantReferenceBindingHandle.DeclaredTypeOf(cell, array.ItemType);
         borrowed.Add(address);
         reference = external
             ? new VBRuntimeReference(address, parameter.ResolvedType is VBUnknownType ? itemType : ReferencedType(parameter, itemType),
@@ -4131,6 +4143,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         => parameterType is VBClassType parameterClass && variableType is VBClassType variableClass
             ? parameterClass.Symbol.SemanticId == variableClass.Symbol.SemanticId
             : parameterType.Equals(variableType);
+
+    // a parameter the library only reads (StdLibByRefAttribute) is told what a variable is declared as. What is declared a Variant and refers to a variable of
+    // another type (a Variant parameter, an element of a param array) is a Variant to it, and is given by value, as compiled code gives it
+    // (CompiledActivation.VariantValueOf). An array stays the array it is, which IsMissing tells from a Variant that holds one.
+    private static bool IsReadAsAVariant(VBParameterSymbol parameter, VBType? declaredAs, VBType refersTo)
+        => declaredAs is VBVariantType && refersTo is not (VBVariantType or VBArrayType) && parameter.GetProperty(StdLibSymbolProperties.ReadsByReference);
 
     // MS-VBAL §5.3.1.11: a Variant parameter given a variable of another type is bound to it, and the binding knows what the variable is declared to be - the
     // binding reads as a Variant, and is assigned as that type. A parameter of the variable's own type needs nothing more than the address.
