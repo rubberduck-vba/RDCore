@@ -350,7 +350,7 @@ public sealed class PropertyBindingByContextTests
     }
 
     // RD-VBAL §5.4.3.9: MS-VBA compiles a Set of Empty or Null to a property and always raises error 424 when it runs; RD-VBA refuses it when it compiles.
-    // A control: it pins a refusal that does not depend on which accessors the property is missing.
+    // A control: the property has a Property Set, so what is refused is the value.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
     [DataRow("Empty")]
