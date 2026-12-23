@@ -981,8 +981,8 @@ public sealed class SymbolSyncServiceTests
         var root = new Uri("file:///c:/ws/");
         ParsedModule[] modules =
         [
-            new(SymbolUri.Module(root, "Program"), "Program", ModuleType.StdModule, Parse("Public Sub Main()\r\nEnd Sub\r\n")),
-            new(SymbolUri.Module(root, "Foo"), "Foo", ModuleType.ClassModule, Parse(ClassHeader + "Public Sub Go()\r\nEnd Sub\r\n")),
+            new(SDK.Model.Symbols.SymbolUri.Module(root, "Program"), "Program", ModuleType.StdModule, Parse("Public Sub Main()\r\nEnd Sub\r\n")),
+            new(SDK.Model.Symbols.SymbolUri.Module(root, "Foo"), "Foo", ModuleType.ClassModule, Parse(ClassHeader + "Public Sub Go()\r\nEnd Sub\r\n")),
         ];
 
         var requests = SessionDefinitions.Of(root, modules, new IntrinsicSymbolResolver(), ImplicitDeclarationScope.Procedure, replace: true)
