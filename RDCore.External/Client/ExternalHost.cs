@@ -226,10 +226,6 @@ public sealed class ExternalHost : IDisposable
             case CallsInProgress.Waits.BehindAnother:
                 run.Leave();
                 break;
-            case CallsInProgress.Waits.BehindAnotherForGood:
-                // the other run's call is not this one's to end: looked at again until this run's own call is made, or returns.
-                run.AfterTheGrace(_clock, () => EndCallsOf(run, incarnation));
-                break;
         }
     }
 

@@ -15,7 +15,8 @@ namespace RDCore.Tests.External;
 /// </summary>
 /// <remarks>
 /// While <see cref="Holds"/> is set, these never return before the test lets them (<see cref="Let"/>): the creation of <c>Lab.Held</c>, the member <c>Wait</c> of
-/// any object, and the function <c>Hang</c> of any library. <c>Ping</c> returns <c>1</c>, and <c>Raise</c> raises <c>Pinged</c> and returns once it is handled.
+/// any object, and the function <c>Hang</c> of any library. <c>Ping</c> returns <c>1</c>, <c>Raise</c> raises <c>Pinged</c> and returns once it is handled, and
+/// <c>RaiseThenWait</c> does as <c>Wait</c> once it is.
 /// </remarks>
 internal sealed class HeldExternalHost : IDisposable
 {
@@ -213,13 +214,19 @@ internal sealed class HeldExternalHost : IDisposable
                         owner.Hold();
                         break;
                     case "Raise":
-                        _sinks[target].OnEvent(new AutomationEvent("Pinged", [], isSynchronous: true, Thread.Sleep));
+                        RaisePinged(target);
+                        break;
+                    case "RaiseThenWait":
+                        RaisePinged(target);
+                        owner.Hold();
                         break;
                 }
 
                 return 1;
             }
         }
+
+        private void RaisePinged(object source) => _sinks[source].OnEvent(new AutomationEvent("Pinged", [], isSynchronous: true, Thread.Sleep));
 
         public string? ClassNameOf(object target) => null;
 

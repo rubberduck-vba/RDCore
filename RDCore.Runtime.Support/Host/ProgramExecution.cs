@@ -1393,25 +1393,26 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         var output = _output;
         if (!stop.IsSuspended)
         {
+            bool ended, wipe;
+            RunCalls? calls;
+            lock (_sync)
+            {
+                (ended, wipe, calls) = (_terminating, _wipeOnTerminate, _calls);
+            }
+
+            // a program the debugger's End was asked of lets go of its objects without waiting: another session's call may be in progress in the external
+            // host, which lets go of them after it.
+            using var lettingGo = ended ? RunCalls.LettingGo() : RunCalls.OnThisThread(null);
             try
             {
                 // a program the debugger's End was asked of that ends with an error before its next instruction ended with what a call it was in answered
                 // once the run's cancellation was cancelled (a library's query, cancelled): the error is the End's and not the program's, and the run is
                 // ended as the End ends it, saying no error, as MS-VBA's Reset ends one. So is a program whose call to the external host was ended.
-                bool ended, wipe;
-                RunCalls? calls;
-                lock (_sync)
-                {
-                    (ended, wipe, calls) = (_terminating, _wipeOnTerminate, _calls);
-                }
-
                 if (ended && !stop.Result!.Value.IsSuccess && (session.Halt.Pending is null || calls is { WasCut: true }))
                 {
                     session.Halt.Clear();
                     if (wipe)
                     {
-                        // another session's call may still be in progress in the external host, and the objects this one lets go of are released after it.
-                        using var lettingGo = calls is { LeftOneBehind: true } ? RunCalls.LettingGo() : RunCalls.OnThisThread(null);
                         SessionWipe.End(session);
                     }
 
@@ -1473,9 +1474,12 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// <param name="mode">Which. The session's, and it is still so when the program is started again.</param>
     public void SetErrorBreak(ErrorBreakMode mode) => provider.Session.Halt.BreakOnErrors = mode;
 
-    // ends the program that waits. Called with the lock held.
+    // ends the program that waits. Called with the lock held, so nothing here waits for a call to the external host: another session's may never return, and
+    // the objects this session lets go of (a wipe, an edit applied) are let go of there after it.
     private void EndSuspended(IRuntimeSession session, bool wipe)
     {
+        using var lettingGo = RunCalls.LettingGo();
+
         // a program that waits in the handler of an event is in the call that raised it, which may never return once the handler has.
         _calls?.EndTheCall();
         _execution?.Abandon();

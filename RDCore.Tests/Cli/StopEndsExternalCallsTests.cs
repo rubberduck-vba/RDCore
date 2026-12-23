@@ -1,5 +1,6 @@
 using NSubstitute;
 using RDCore.CLI.Host.Handlers;
+using RDCore.External.Automation;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
@@ -8,9 +9,11 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Hosting;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
 using RDCore.Tests.External;
 using RDCore.Tests.Runtime.Libraries;
+using System.Globalization;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -216,6 +219,168 @@ public sealed class StopEndsExternalCallsTests
             _ = await running.WaitAsync(AnswerGuard);
             Assert.AreEqual(1, external.Host.Running?.Number);
         }, libraries: LibrariesOf(external));
+    }
+
+    // another session's call in progress, on a thread of its own as a program's is, which returns once the test lets it.
+    private static async Task<Task> AnothersCallAsync(HeldExternalHost external)
+    {
+        var servers = external.World.Automation;
+        var target = servers.CreateObject("Lab.Thing");
+        external.Holds = true;
+        var call = Task.Factory.StartNew(
+            () => servers.Invoke(target, "Wait", AutomationInvocation.Method, [], [], CultureInfo.InvariantCulture),
+            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        await external.Called.Task.WaitAsync(AnswerGuard);
+        return call;
+    }
+
+    // the program ended has an object, which the external host can let go of only after the other session's call.
+    [TestMethod]
+    public async Task AProgramAtAStop_IsEndedAndWiped_WithoutWaitingForAnotherSessionsCall()
+    {
+        using var external = new HeldExternalHost();
+        await InspectAsync([], Program("Stop"), async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
+            var other = await AnothersCallAsync(external);
+            try
+            {
+                // the end of a program at a stop is made on the thread that asks for it.
+                Assert.IsTrue((await Task.Run(() => EndAsync(provider, wipe: true)).WaitAsync(AnswerGuard)).Acted);
+                Assert.IsFalse(other.IsCompleted, "the other session's call goes on");
+                Assert.IsFalse(external.Released.Task.IsCompleted, "the host lets go of the object in its turn");
+            }
+            finally
+            {
+                // an end that waits for the call fails the test, and is not left waiting.
+                external.Let.Set();
+            }
+
+            await other.WaitAsync(AnswerGuard);
+            await external.Released.Task.WaitAsync(AnswerGuard);
+            Assert.AreEqual(1, external.Host.Running?.Number);
+        }, debug: true, libraries: LibrariesOf(external));
+    }
+
+    [TestMethod]
+    public async Task AProgramWhoseCallWaitsBehindAnotherSessions_IsEndedAndWiped_WithoutWaitingForIt()
+    {
+        using var external = new HeldExternalHost();
+        await InspectAsync([], Program("Stop\r\ns.Ping"), async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
+            var other = await AnothersCallAsync(external);
+            try
+            {
+                var running = provider.Execution.ResumeAsync(step: null, CancellationToken.None);
+                await external.PingArrived.Task.WaitAsync(AnswerGuard);
+                var ending = Task.Run(() => EndAsync(provider, wipe: true));
+                await external.Clock.Armed.Task.WaitAsync(AnswerGuard);
+                external.Clock.PassTheGrace();
+
+                Assert.AreEqual(ExecutionOutcome.Halted, (await running.WaitAsync(AnswerGuard)).Outcome);
+                Assert.IsTrue((await ending.WaitAsync(AnswerGuard)).Acted);
+                Assert.IsFalse(other.IsCompleted, "the other session's call goes on");
+                Assert.IsFalse(external.Released.Task.IsCompleted, "the host lets go of the object in its turn");
+            }
+            finally
+            {
+                external.Let.Set();
+            }
+
+            await other.WaitAsync(AnswerGuard);
+            await external.Released.Task.WaitAsync(AnswerGuard);
+            Assert.AreEqual(1, external.Host.Running?.Number);
+        }, debug: true, libraries: LibrariesOf(external));
+    }
+
+    private static readonly LibraryDescription Lab = new()
+    {
+        Name = "Lab",
+        Classes =
+        [
+            new ClassDescription
+            {
+                Name = "Thing",
+                ProgId = "Lab.Thing",
+                IsCreatable = true,
+                Members =
+                [
+                    new MemberDescription { Name = "Raise", Kind = MemberKind.Method, Type = "Variant" },
+                    new MemberDescription { Name = "RaiseThenWait", Kind = MemberKind.Method, Type = "Variant" },
+                ],
+                Events = [new EventDescription { Name = "Pinged" }],
+            },
+        ],
+    };
+
+    private static WorkspaceLibraries LabOf(HeldExternalHost external) => new(["Lab"], new InMemoryLibrarySource(Lab), Outside: external.World);
+
+    // a handler of the event that stops, and a program that calls the member that raises it.
+    private static readonly (string Name, string Source)[] Listener =
+    [
+        ("Listener", ClassModule("Listener",
+            "Option Explicit",
+            "Private WithEvents Source As Lab.Thing",
+            "Public Sub Attach(ByVal thing As Lab.Thing)",
+            "Set Source = thing",
+            "End Sub",
+            "Private Sub Source_Pinged()",
+            "Debug.Print \"handling\"",
+            "Stop",
+            "End Sub")),
+    ];
+
+    private static string Raising(string member) => StandardModule("Program",
+        "Option Explicit",
+        "Public Sub Main()",
+        "Dim thing As Lab.Thing",
+        "Set thing = New Lab.Thing",
+        "Dim heard As Listener",
+        "Set heard = New Listener",
+        "heard.Attach thing",
+        $"thing.{member}",
+        "Debug.Print \"after\"",
+        "End Sub");
+
+    // the call that raised the event goes on once the handler is ended, and does not return.
+    [TestMethod]
+    public async Task AProgramAtAStopInAnEventsHandler_IsEndedWithTheCallThatRaisedTheEvent()
+    {
+        using var external = new HeldExternalHost { Holds = true };
+        await InspectAsync(Listener, Raising("RaiseThenWait"), async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, first.Outcome, first.ErrorMessage);
+            Assert.AreEqual("handling", OutputOf(first));
+            try
+            {
+                var ending = Task.Run(() => EndAsync(provider));
+                await external.Called.Task.WaitAsync(AnswerGuard);
+                await external.Clock.Armed.Task.WaitAsync(AnswerGuard);
+                external.Clock.PassTheGrace();
+
+                Assert.IsTrue((await ending.WaitAsync(AnswerGuard)).Acted);
+                Assert.IsNull(external.Host.Running, "the host that made the call is ended");
+            }
+            finally
+            {
+                external.Let.Set();
+            }
+        }, debug: true, libraries: LabOf(external));
+    }
+
+    // whatever the program does after the handler, all that is printed is its own.
+    [TestMethod]
+    public async Task AHandlerThatAStopEnds_WithNoDebugger_IsNotSaidToHaveFailed()
+    {
+        using var external = new HeldExternalHost();
+        await InspectAsync(Listener, Raising("Raise"), (_, result, _) =>
+        {
+            string[] printed = [.. result.Output.Select(line => line.Trim()).Where(line => line.Length > 0)];
+            CollectionAssert.Contains(printed, "handling");
+            CollectionAssert.IsSubsetOf(printed, new[] { "handling", "after" });
+            return Task.CompletedTask;
+        }, libraries: LabOf(external));
     }
 
     // the real external host, in a function of Windows that never returns: it signals the test's event as it starts to wait on one that nobody signals.

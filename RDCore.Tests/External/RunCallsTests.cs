@@ -56,7 +56,7 @@ public sealed class RunCallsTests
         external.Clock.PassTheGrace();
 
         Assert.AreEqual(CallFailed, (await waiting.WaitAsync(AnswerGuard))?.HResult);
-        Assert.IsTrue(stopped.IsCut && stopped.LeftOneBehind, "the run lost the call to its stop, and the host has still to make it");
+        Assert.IsTrue(stopped.IsCut, "the run lost the call to its stop");
         Assert.AreSame(host, external.Host.Running, "the other run's call keeps the host");
         Assert.IsFalse(other.IsCompleted, "the other run's call goes on");
         external.Let.Set();

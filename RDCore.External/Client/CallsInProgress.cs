@@ -23,8 +23,8 @@ internal sealed class CallsInProgress
         OnItsOwn,
     }
 
-    // CanLeave: the run waits for the call in a way it can stop. IsLeft: it stopped, and the process has still to make the call or to finish it.
-    private readonly record struct Call(long Number, RunCalls? Run, Making Making, bool CanLeave, bool IsLeft);
+    // IsLeft: the run stopped waiting for the call, and the process has still to make it or to finish it.
+    private readonly record struct Call(long Number, RunCalls? Run, Making Making, bool IsLeft);
 
     /// <summary>
     /// What a stopped run waits for.
@@ -42,14 +42,9 @@ internal sealed class CallsInProgress
         ForItsOwnCall,
 
         /// <summary>
-        /// Another run's call, before its own is made, and it can stop waiting.
+        /// Another run's call, before its own is made.
         /// </summary>
         BehindAnother,
-
-        /// <summary>
-        /// Another run's call, before its own is made, and it cannot stop waiting.
-        /// </summary>
-        BehindAnotherForGood,
     }
 
     /// <summary>
@@ -88,7 +83,7 @@ internal sealed class CallsInProgress
             }
 
             canLeave = making is Making.InTurn && run is { CanEnd: true } && IsBehindAnother(run, _calls.Count);
-            _calls.Add(new Call(++_last, run, making, canLeave, IsLeft: false));
+            _calls.Add(new Call(++_last, run, making, IsLeft: false));
             return _last;
         }
     }
@@ -131,7 +126,7 @@ internal sealed class CallsInProgress
     }
 
     /// <summary>
-    /// Takes the calls of a stopped run from it, unless it waits behind another run's call and cannot stop.
+    /// Takes the calls of a stopped run from it.
     /// </summary>
     /// <param name="run">The run.</param>
     /// <returns>What the run waits for, which says how its wait is ended.</returns>
@@ -152,11 +147,7 @@ internal sealed class CallsInProgress
                 return Waits.ForItsOwnCall;
             }
 
-            if (_calls.Exists(call => call.Run == run && !call.IsLeft && !call.CanLeave))
-            {
-                return Waits.BehindAnotherForGood;
-            }
-
+            // a call that is behind another now was as it was added, and is waited for in a way the run can stop (Add): the calls before it only go.
             for (var index = first; index < _calls.Count; index++)
             {
                 if (_calls[index].Run == run)
@@ -165,7 +156,7 @@ internal sealed class CallsInProgress
                 }
             }
 
-            run.Cut(leaving: true);
+            run.Cut();
             return Waits.BehindAnother;
         }
     }

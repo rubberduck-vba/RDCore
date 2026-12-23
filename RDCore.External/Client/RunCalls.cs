@@ -32,7 +32,6 @@ public sealed class RunCalls(ExternalHost host)
     private volatile bool _ending;
     private volatile bool _isCut;
     private volatile bool _wasCut;
-    private volatile bool _leftOneBehind;
     private ITimer? _grace;
 
     /// <summary>
@@ -69,12 +68,6 @@ public sealed class RunCalls(ExternalHost host)
     /// Whether the run lost a call to its stop, once it is over too.
     /// </summary>
     public bool WasCut => _wasCut;
-
-    /// <summary>
-    /// Whether the run stopped waiting for a call that the external host has still to make: what is let go of afterwards waits behind that call
-    /// (<see cref="LettingGo"/>).
-    /// </summary>
-    public bool LeftOneBehind => _leftOneBehind;
 
     /// <summary>
     /// Says the current thread runs the code of <paramref name="run"/>, until what is returned is disposed of.
@@ -135,12 +128,10 @@ public sealed class RunCalls(ExternalHost host)
     /// <summary>
     /// Says the run lost a call to its stop.
     /// </summary>
-    /// <param name="leaving">Whether the call is one that waits for another run's, and is left to the external host.</param>
-    internal void Cut(bool leaving = false)
+    internal void Cut()
     {
         _isCut = true;
         _wasCut = true;
-        _leftOneBehind |= leaving;
     }
 
     /// <summary>
