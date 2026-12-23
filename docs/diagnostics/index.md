@@ -150,6 +150,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09387](vbc09387.md)|Duplicate Option statement|A module states an option directive more than once, such as `Option Explicit`|
 |[VBC09388](vbc09388.md)|Module part of another kind|A `Partial Class` block has the name of a standard module|
 |[VBC09389](vbc09389.md)|Module directive stated differently|Two parts of a module state its visibility differently|
+|[VBC09392](vbc09392.md)|For Each control variable must be Variant or Object|A `For Each` loop over a `Collection` gives its items to a `String`|
 
 ### Runtime errors
 
