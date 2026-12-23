@@ -96,7 +96,7 @@ The declared type of an arithmetic expression is its effective type, as **MS-VBA
 |---|---|
 |One is declared `Variant`|`Variant`|
 |One is declared `Object`, none `Variant`|Not known before the code runs.|
-|An array or a user-defined type|Compile error [`VBC09310`](../diagnostics/vbc09310.md) Type mismatch|
+|An array or a user-defined type, whatever the other operand|Compile error [`VBC09310`](../diagnostics/vbc09310.md) Type mismatch|
 
 ## 5.6.9.3.1 Unary - Operator
 
@@ -110,7 +110,7 @@ The declared type of an arithmetic expression is its effective type, as **MS-VBA
 |`Null`|`Null`: the result is `Null`.|
 |Any other numeric type, or `Date`|The operand's type|
 
-Negating the least value of an integral type overflows (6): `i = -i` for an `Integer` of -32768 raises the error and leaves `i` unchanged.
+Negating the least value of a declared `Integer`, `Long` or `LongLong` overflows (6): `i = -i` for an `Integer` of -32768 raises the error and leaves `i` unchanged. A `Variant` operand's result is widened instead ([Runtime Semantics](#runtime-semantics)).
 
 ## 5.6.9.3.2 + Operator
 

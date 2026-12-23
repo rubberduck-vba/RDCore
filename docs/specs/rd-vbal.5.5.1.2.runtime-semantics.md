@@ -359,7 +359,7 @@ difference.
 |`Error`|`Variant`|A copy.|
 |`Error`|Any other declared type that is not a fixed-size array, `String` included|13 (Type mismatch)|
 
-The conversion functions read an `Error`'s code instead: `CStr(CVErr(5))` is `Error 5`, and `CBool` and the numeric `C*` functions convert the code.
+Some conversion functions read an `Error`'s code instead. `CStr(CVErr(5))` is `Error 5`; `CBool`, `CByte`, `CCur`, `CDbl`, `CInt`, `CLng`, `CLngLng`, `CLngPtr` and `CSng` convert the code. `CDate`, `CVDate` and `CDec` raise 13.
 
 `CVErr` makes an `Error` from a number: it is converted to `Long` and must be from 0 to 65535, else run-time error 5 ([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md)).
 

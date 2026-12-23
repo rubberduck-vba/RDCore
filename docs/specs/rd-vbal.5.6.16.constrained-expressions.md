@@ -50,7 +50,7 @@ Array subscripts and bounds are Let-coerced to `Long`: see [**RD-VBAL §5.6.13**
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.6.16.5** Variable Expressions](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/e59342b3-dfe4-4c1e-9c43-acd48fc18a3b).
 
-The targets of `Line Input #` and `Get` must be variables. Anything that certainly is not one, such as a constant, is [`VBC09333`](../diagnostics/vbc09333.md) Variable required ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).
+The targets of `Line Input #`, `Input #` and `Get` must be variables. Anything that certainly is not one, such as a constant, is [`VBC09333`](../diagnostics/vbc09333.md) Variable required ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).
 
 
 ## 5.6.16.6 Bound Variable Expressions
