@@ -110,7 +110,7 @@ public sealed class ProjectOwnFilesLoadTests
 
     [TestMethod]
     [DataRow("App.vbp")]
-    [DataRow(ProjectFile.FileName, DisplayName = "the project file the import writes")]
+    [DataRow(".rdproj", DisplayName = "the project file the import writes")]
     public async Task AnImport_OfFilesOnAnotherMachine_IsRefused_AndNamesTheFile(string name)
     {
         var files = Files(Path.Combine(App, name), Elsewhere);
@@ -129,7 +129,7 @@ public sealed class ProjectOwnFilesLoadTests
 
     [TestMethod]
     [DataRow("App.vbp")]
-    [DataRow(ProjectFile.FileName)]
+    [DataRow(".rdproj")]
     public async Task AnImport_OfFilesThatAreLinksOnThisMachine_IsMade(string name)
     {
         var files = Files(Path.Combine(App, name), Here);
