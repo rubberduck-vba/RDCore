@@ -103,7 +103,7 @@ internal static class NativeValues
     /// <summary>
     /// The value a <c>VARIANT</c> that a function left holds, from its bytes.
     /// </summary>
-    /// <returns><see langword="null"/> for a type the language has no value of, and for an array or an object, which only its memory holds.</returns>
+    /// <returns><see langword="null"/> for a type the language has no value of, and for an array or an object other than <c>Nothing</c>, which only its memory holds.</returns>
     public static VBTypedValue? VariantOf(ExternalValue written, int pointerWidth)
     {
         var image = written.Bytes!;

@@ -17,7 +17,9 @@ namespace RDCore.Runtime.Execution.Memory;
 /// </remarks>
 internal static class VariantImage
 {
-    /// <summary>Where the data begins.</summary>
+    /// <summary>
+    /// Where the data begins.
+    /// </summary>
     public const int DataOffset = 8;
 
     /// <summary>
