@@ -235,6 +235,33 @@ public sealed class ExtensionLibraryObjectTests
         }, cancelWhen: _ => shelf.Spun.Task, libraries: shelf.Libraries, engine: engine);
     }
 
+    // a run that is not under a debugger, cancelled while it is in a library's call: the program is interrupted, whatever the library answers once cancelled,
+    // and what it made of the session stays, as after any break. An error the library raises for the cancellation is not the program's.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Returns)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.RaisesAnError)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Throws)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Returns)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.RaisesAnError)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Throws)]
+    public Task ALibrarysCallInProgress_WhenTheRunIsCancelled_InterruptsTheProgram(VBExecutionEngine engine, WaitEnd cancelled)
+    {
+        var shelf = new ShelfLibrary { OnCancelled = cancelled, Holds = true };
+        var program = StandardModule("Program", ["Option Explicit", "Public Runs As Long", "Public Sub Main()", "Runs = Runs + 1",
+            "Debug.Print Runs & \"|\" & Err.Number", "Shelf.Wait", "Debug.Print \"after\"", "End Sub"]);
+        return InspectAsync([], program, async (_, first, runAgain) =>
+        {
+            Assert.IsTrue(shelf.WaitCancelled, "the call was ended by its cancellation");
+            Assert.AreEqual(ExecutionOutcome.Interrupted, first.Outcome, first.ErrorMessage);
+            Assert.AreEqual("1|0", string.Join(";", first.Output.Select(line => line.Trim())));
+
+            shelf.Holds = false;
+            var again = await runAgain().WaitAsync(AnswerGuard);
+            Assert.AreEqual(ExecutionOutcome.Completed, again.Outcome, again.ErrorMessage);
+            Assert.AreEqual("2|0;after", string.Join(";", again.Output.Select(line => line.Trim())));
+        }, cancelWhen: _ => shelf.Waiting.Task, libraries: shelf.Libraries, engine: engine);
+    }
+
     // a program run under a debugger with the run's cancellation (a host's deadline) breaks there and waits; resumed, it goes on, and the calls it makes
     // from then on are given no cancellation: the one they had is cancelled, and would end each of them at once.
     [TestMethod]
