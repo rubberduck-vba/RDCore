@@ -1,4 +1,4 @@
-using RDCore.Runtime.Semantics.Conversion;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Tests.Runtime.Semantics.Conversion;
 

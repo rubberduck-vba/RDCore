@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="RDCore.LanguageServer" />
+    <InternalsVisibleTo Include="RDCore.Parsing" />
+    <InternalsVisibleTo Include="RDCore.Runtime" />
     <InternalsVisibleTo Include="RDCore.Symbols" />
     <InternalsVisibleTo Include="RDCore.Tests" />
     <InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
