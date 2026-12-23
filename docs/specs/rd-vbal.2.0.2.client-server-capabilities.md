@@ -900,6 +900,26 @@ The settings are the server's (`Formatting`, [**RD-VBAL §2.3.3**](rd-vbal.2.3.3
 > Two of Rubberduck's indenter cases are not met: a line number on a line of its own inside a continued statement is not placed, and a hexadecimal line number
 > is not listed in decimal, as the VBE lists a line from its compiled form.
 
+### `textDocument/onTypeFormatting`
+
+The language server answers `textDocument/onTypeFormatting` (**LSP 3.17** §Document on Type Formatting Request) for a line break, when `Formatting.FormatOnType` is on. The line the break ends and the new line are indented, and an unclosed block that the first of them opens gets its closer when `Formatting.CompleteBlocks` is on.
+
+A string literal (**MS-VBAL §3.3.4**) the break is typed in is completed, with `|` where the caret was:
+
+|Typed|After Enter|
+|---|---|
+|`x = "abc\|`|`x = "abc"`|
+|`x = "abc\|def"`|`x = "abc" & _`, and `"def"` on the new line, indented as a continued line is|
+
+A literal that nothing after the caret closes gets its closing quote where the line ends, spaces included, unless the line ends with ` _`. A literal is not split in a directive, an `Attribute` line or a `Declare`, nor in a logical line that has its 24 line continuations.
+
+The blanks before the position of the request are the indentation the client gave the new line, and are replaced; what is after it is the user's text.
+
+> [!NOTE]
+> `&` binds less tightly than an arithmetic operator, and a literal is split without parentheses: `1 + "23"`, split after the `2`, is `1 + "2" & "3"`, another value.
+
+A `.rdc` program is given no edit.
+
 ### `textDocument/foldingRange`
 
 The language server answers `textDocument/foldingRange` (**LSP 3.17** §Folding Range Request) with what folds in each module of a document, a block's included:

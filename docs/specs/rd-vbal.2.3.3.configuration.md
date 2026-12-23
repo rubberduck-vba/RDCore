@@ -225,7 +225,7 @@ RDCore's own:
 
 |Setting|Value|Default|Does|
 |---|---|---|---|
-|`FormatOnType`|Boolean|`True`|Formats the line just finished, and indents the new one, on Enter.|
+|`FormatOnType`|Boolean|`True`|On Enter, formats the line just finished, indents the new one, and [closes or splits the string](rd-vbal.2.0.2.client-server-capabilities.md#textdocumentontypeformatting) the caret is in.|
 |`CompleteBlocks`|Boolean|`True`|On Enter after a block opener with no closer, inserts the closer and leaves the caret in the indented body.|
 |`Snippets`|Boolean|`True`|Completion offers snippets of blocks, with placeholders.|
 |`SnippetDimPlacement`|`AboveBlock`, `ProcedureTop`|`AboveBlock`|Where the `Dim` a snippet declares goes: right above the block, where it follows the variable's name as it is typed; or at the top of the procedure, where it does not.|
