@@ -11,8 +11,8 @@ defaults they share, the extensions the platform loads among them
 A `platform-settings.json` that is there is refused as a whole in two cases:
 
 - it can't be read: it can't be opened, or it is not JSON. A program that is saving the file may hold it for a moment, so it is tried five times over 0.4 seconds;
-- it says something of the execution policy, or of its `AllowDllImports` and `AllowAutomation` switches, that can't be used and may be a restriction: a name or a
-  value they do not have, a section at the wrong level, a value set twice, or a rule that would be ignored
+- it says something of the execution policy, or of its `AllowDllImports` and `AllowAutomation` switches, that can't be used: a name or a value they do not
+  have, a section or a list of the wrong shape (`"TrustedLibraries": "mylib"`) or at the wrong level, a value set twice, or a stricter rule that would be ignored
   ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
 None of the values of a refused file apply, and no code runs: no program, no procedure a test runner or the assistant asks for, and no statement typed in the shell
@@ -24,10 +24,10 @@ environment variable or argument changes that.
   may be one of an extension the file allows, which did not load.
 - A built program does the same for the file of its own folder.
 
-Anything else that can't be used restricts nothing, and code runs. A setting whose value is of the wrong type, such as `"Lcid": "0x0409"`, or is set twice
-keeps its default, and so does a `TrustedLibraries` that is not a list of names. A name of the execution policy with nothing written in it, such as
-`"kernel32": {}`, sets nothing. Each is reported with the name of the file and of the setting: as a warning in the platform's log, and on the error output of
-a built program.
+Code runs when any other setting is of the wrong type, such as `"Lcid": "0x0409"`, or is set twice: it keeps its default. A name of the execution policy with
+nothing written in it, such as `"kernel32": {}`, sets nothing. Each is reported with the name of the file and of the setting: as a warning in the platform's
+log, and on the error output of a built program. A misspelt `ExecutionPolicy`, `AllowDllImports` or `AllowAutomation` is not noticed, and what it says does not
+apply.
 
 A component reads the file when it starts, and keeps what it read until it ends, whatever becomes of the file. Once a refused file is corrected, code runs when
 the platform is started again. A platform with no such file has the settings' defaults.
