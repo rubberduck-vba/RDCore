@@ -298,10 +298,11 @@ internal sealed class ServerEventRouter(
             ? AutomationMarshaller.ObjectIn(given) == instance
             : left.Unwrapped is not VBArrayValue && left.Unwrapped.Equals(given.Unwrapped);
 
-    // a value the server cannot be given is told as a handler that fails is, but ends no program: the handlers did what they were written to do.
+    // a value the server cannot be given is told as a handler that fails is, but ends no program: the handlers did what they were
+    // written to do. A program that was stopped is told nothing, as Failed tells it nothing.
     private void NotGivenBack(VBParameterSymbol parameter, AutomationException failure)
     {
-        if (session.Halt.Pending is not RuntimeHaltKind.End)
+        if (session.Halt.Pending is null)
         {
             Report(RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, default, $"Giving '{parameter.Name}' back to the server")));
         }
