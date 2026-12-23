@@ -13,6 +13,7 @@ public sealed class LateBoundParamArrayUseTests
     private static readonly IReadOnlyList<(string Name, string Source)> Classes =
         [("Taker", ClassModule("Taker",
             "Public Sub Take(ByRef a As Variant)", "End Sub",
+            "Public Sub TakeVal(ByVal a As Variant)", "End Sub",
             "Public Function Fn(ByRef a As Variant) As Variant", "End Function",
             "Public Property Let Item(ByRef key As Variant, ByVal value As Variant)", "End Property"))];
 
@@ -41,6 +42,7 @@ public sealed class LateBoundParamArrayUseTests
     [DataRow("x = UBound(p)")]
     [DataRow("o.Take UBound(p)")]
     [DataRow("t.Take p(0)")]
+    [DataRow("t.TakeVal p", DisplayName = "early bound, ByVal")]
     // not measured late bound: what is assigned through is not refused.
     [DataRow("o.Item(p) = 1")]
     public async Task AParamArray_UsedAnyOtherWay_Compiles(string statement)
