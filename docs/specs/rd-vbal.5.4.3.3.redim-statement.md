@@ -178,7 +178,8 @@ The most elements an array in RD-VBA holds, in every dimension together, depends
 |Any type, in a fixed-size array that is a field of a user-defined type|16,777,216 (2<sup>24</sup>)|The array is part of the record.|
 
 A `ReDim` of more, with `Preserve` or without, is runtime error 7, `Out of memory`, before any element is made. A fixed-size array declared with more is the
-compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_.
+compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_, except for an array of records: more than 16,777,216 of them is the compile error, and
+fewer that are still more than one block holds, such as 16,000,000 of a record of 33 `Double`s, compile and are an array there is no memory for.
 
 An array within the limit takes memory that may not be there. The elements of an array of numbers or records that are 16 MB or more are given their memory when
 the array is made, and an array there is no memory for is runtime error 7: at the `ReDim`; for a local or `Static` array, at the call of the
