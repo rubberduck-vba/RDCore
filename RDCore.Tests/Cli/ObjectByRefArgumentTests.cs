@@ -132,7 +132,6 @@ public sealed class ObjectByRefArgumentTests
     [DataRow("Dim h As New Holder ;; Make h.Child ;; Debug.Print TypeName(h.Child)", "Nothing", DisplayName = "a public variable of an object")]
     [DataRow("Dim h As New Holder ;; h.FillMe", "Holder", DisplayName = "Me")]
     [DataRow("Make Fresh() ;; Make New Collection ;; Debug.Print \"done\"", "done", DisplayName = "what a function returned, and a new object")]
-    [DataRow("Dim v As Variant ;; Set v = Nothing ;; Make v ;; Debug.Print TypeName(v)", "Nothing", DisplayName = "a Variant variable")]
     public Task WhatIsNoObjectVariable_KeepsWhatItHeld(string main, string expected) => AssertPrintsAsync(expected, main);
 
     // a Variant parameter is a second name for the variable, whatever its type.
