@@ -23,7 +23,8 @@ internal static class FlowSymbols
 
     /// <summary>
     /// What a statement itself evaluates, every expression under it in tree order: the values of the clauses of a <c>Case</c> are among them. What is in the
-    /// blocks it guards is not, since a block is no child of its statement: its statements are instructions of their own.
+    /// blocks it guards is not, since a block is not a child of its statement (a <c>Do While</c> or <c>Do Until</c> the parser could not build aside): its
+    /// statements are instructions of their own.
     /// </summary>
     /// <param name="node">The statement, or an expression of one; <see langword="null"/> for none.</param>
     public static IEnumerable<SyntaxNode> ExpressionsOf(SyntaxNode? node)
