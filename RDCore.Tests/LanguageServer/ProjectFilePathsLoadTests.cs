@@ -6,7 +6,7 @@ using RDCore.LanguageServer.Server.Handlers.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.Runtime.Composer;
 using RDCore.Runtime.Support.Host.Symbols;
-using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Workspace;
 using RDCore.Tests.Workspace;
 
