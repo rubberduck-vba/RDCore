@@ -78,6 +78,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         channel.Handle<FormCloseDialogParams, ExternalDoneResult>(ExternalProtocol.FormCloseDialog, CloseDialog);
         channel.Handle<FormKeepSystemThemeParams, ExternalDoneResult>(ExternalProtocol.FormKeepSystemTheme, KeepSystemTheme);
         channel.Handle<FormApplicationNameParams, ExternalDoneResult>(ExternalProtocol.FormApplicationName, ApplicationName);
+        channel.Handle<FormScreenParams, FormScreenResult>(ExternalProtocol.FormScreen, ScreenSize);
         RaiseOnClient = raised => channel.CallAsync<AutomationEventParams, AutomationEventResult>(ExternalProtocol.AutomationEvent, raised);
         InvokeOnClient = call => channel.CallAsync<SessionInvokeParams, SessionInvokeResult>(ExternalProtocol.SessionInvoke, call);
         ReleaseOnClient = released => channel.CallAsync<SessionReleaseParams, ExternalDoneResult>(ExternalProtocol.SessionRelease, released);
@@ -307,6 +308,16 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
     /// <summary>Answers <see cref="ExternalProtocol.FormIsShown"/>.</summary>
     public FormIsShownResult IsFormShown(FormParams request)
         => Answer(request.HandlingEvent, () => new FormIsShownResult { IsShown = _forms.IsShown(_handles.ObjectOf(request.Target)) }, Failed<FormIsShownResult>);
+
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.FormScreen"/>.
+    /// </summary>
+    /// <param name="request">The request, which says whether the program runs unattended.</param>
+    public FormScreenResult ScreenSize(FormScreenParams request) => Answer(request.HandlingEvent, () =>
+    {
+        var size = _forms.GetScreenSize(request.Unattended);
+        return new FormScreenResult { Width = size.Width, Height = size.Height };
+    }, Failed<FormScreenResult>);
 
     /// <summary>Answers <see cref="ExternalProtocol.FormCaption"/>.</summary>
     public FormCaptionResult FormCaption(FormCaptionParams request) => Answer(request.HandlingEvent, () =>

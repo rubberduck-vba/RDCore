@@ -1,4 +1,5 @@
 using RDCore.External.Automation;
+using RDCore.Forms.Avalonia.Rendering;
 using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Model;
 using RDCore.Forms.Xaml;
@@ -97,6 +98,27 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
     }
 
     /// <inheritdoc/>
+    public ScreenSize GetScreenSize(bool unattended)
+    {
+        StartWindows(unattended);
+        var size = RDFormsUI.Run(Server.Program, RDFormsScreen.Primary);
+        return new(size.Width, size.Height);
+    }
+
+    // an unattended program's windows are where no screen is needed, and never the desktop's: the process's windows would be the desktop's for good.
+    private void StartWindows(bool unattended)
+    {
+        if (unattended)
+        {
+            RDFormsUI.StartUnattended(_applicationName);
+        }
+        else
+        {
+            RDFormsUI.Start(Server.Platform, _applicationName);
+        }
+    }
+
+    /// <inheritdoc/>
     public object Create(FormDefinition form)
     {
         if (form.Kind is not (FormDesignerKind.VisualBasic6 or FormDesignerKind.RDForms))
@@ -105,14 +127,7 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
         }
 
         var root = RootOf(form);
-        if (form.Unattended)
-        {
-            RDFormsUI.StartUnattended(_applicationName);
-        }
-        else
-        {
-            RDFormsUI.Start(Server.Platform, _applicationName);
-        }
+        StartWindows(form.Unattended);
 
         return RDFormsUI.Run(Server.Program, () =>
         {

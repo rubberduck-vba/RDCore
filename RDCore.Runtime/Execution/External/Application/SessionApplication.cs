@@ -11,7 +11,7 @@ namespace RDCore.Runtime.Execution.External.Application;
 /// The host that composes the session says where the program is (<see cref="Runs"/>, <see cref="Built"/>). What the program assigns to <c>App</c> is kept
 /// by the session, which outlives the pipelines that run its programs, until the session is composed again.
 /// </remarks>
-public sealed class SessionApplication
+public sealed class SessionApplication : ISessionGlobalObject
 {
     private static readonly ConditionalWeakTable<IRuntimeSession, SessionApplication> Sessions = [];
 
@@ -139,8 +139,7 @@ public sealed class SessionApplication
     /// </summary>
     public string OleRequestPendingMessageText { get; set; } = string.Empty;
 
-    // the one App object of the session, while something holds it.
-    internal VBRuntimeObjectId? Object { get; set; }
+    VBRuntimeObjectId? ISessionGlobalObject.Object { get; set; }
 
     // App.Path has no separator at its end, unless it is the root of a drive or of the file system.
     private static string Trimmed(string folder) => System.IO.Path.TrimEndingDirectorySeparator(folder);

@@ -1172,6 +1172,38 @@ public sealed class RDFormsFormHostTests
         Assert.IsNull(host.Running);
     }
 
+    // an external host's screen is RDForms' to read, whatever hosts its forms: Avalonia's headless screen is 1920 x 1280.
+    [TestMethod]
+    public void AnExternalHost_ReadsTheScreensSize_WithRDForms()
+    {
+        var userForms = NSubstitute.Substitute.For<IFormHost>();
+        var (_, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, userForms, new FormsOptions { Headless = true });
+
+        Assert.AreEqual(new ScreenSize(1920, 1280), forms.GetScreenSize(unattended: false));
+    }
+
+    [TestMethod]
+    public void AnExternalHost_WithRDFormsTurnedOff_CannotReadTheScreensSize()
+    {
+        var (_, forms) = RDFormsHosting.Compose(
+            UnavailableAutomationServer.Instance, NSubstitute.Substitute.For<IFormHost>(), new FormsOptions { VB = VisualBasicFormsHost.Off });
+
+        var refused = Assert.ThrowsExactly<AutomationException>(() => forms.GetScreenSize(unattended: false));
+
+        Assert.AreEqual(unchecked((int)0x80040154), refused.HResult);
+    }
+
+    // the failure of a host that cannot read the screen crosses the wire with its text.
+    [TestMethod]
+    public void AnExternalHost_AskedForTheScreensSize_AnswersItsFailure()
+    {
+        var answered = new ExternalAutomationService(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance)
+            .ScreenSize(new FormScreenParams());
+
+        Assert.AreEqual(unchecked((int)0x80040154), answered.Failure!.HResult);
+        Assert.IsFalse(string.IsNullOrEmpty(answered.Failure.Message));
+    }
+
     // what an external host tells its environment host, which raises 429 at the New of a Visual Basic 6.0 form's class where nothing hosts its form.
     [TestMethod]
     [DataRow(VisualBasicFormsHost.RDForms, true, DisplayName = "RDForms hosts them")]

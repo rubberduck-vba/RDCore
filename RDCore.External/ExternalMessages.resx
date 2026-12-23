@@ -33,6 +33,9 @@
   <data name="FormsUnavailable" xml:space="preserve">
     <value>Forms cannot be hosted on this platform: Microsoft Forms is a Windows library.</value>
   </data>
+  <data name="ScreenUnavailable" xml:space="preserve">
+    <value>The size of the screen cannot be read: RDForms, which reads it, is not part of this program or this installation.</value>
+  </data>
   <data name="FormsNotInstalled" xml:space="preserve">
     <value>Microsoft Forms 2.0 is not installed on this machine: it comes with Microsoft Office.</value>
   </data>

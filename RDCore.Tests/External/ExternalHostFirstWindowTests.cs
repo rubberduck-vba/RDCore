@@ -64,6 +64,11 @@ public sealed class ExternalHostFirstWindowTests
         /// A form.
         /// </summary>
         Form,
+
+        /// <summary>
+        /// The screen's size, which can start the host's windows.
+        /// </summary>
+        Screen,
     }
 
     // what the external host's forms had been told when the program's first window was made: the theme, whether a program runs (null when not told), the name.
@@ -88,6 +93,11 @@ public sealed class ExternalHostFirstWindowTests
             told = Now();
             return VBMsgBoxResult.VBOK;
         });
+        forms.GetScreenSize(Arg.Any<bool>()).Returns(_ =>
+        {
+            told = Now();
+            return new ScreenSize(1920, 1080);
+        });
         using var host = HostOf(forms, dialogs);
         var servers = new RemoteAutomationServer(host);
         say(servers);
@@ -98,6 +108,11 @@ public sealed class ExternalHostFirstWindowTests
             var answer = new RemoteUserInteraction(servers, NoUserInteraction.Instance)
                 .ShowMessage(new MessageBoxRequest("Sure?", "T", VBMsgBoxStyle.VBOKOnly));
             Assert.AreEqual(VBMsgBoxResult.VBOK, answer, "the external host showed the dialog");
+        }
+        else if (window == FirstWindow.Screen)
+        {
+            Assert.AreEqual(new ScreenSize(1920, 1080), ((IFormHost)servers).GetScreenSize(unattended: true), "the external host answered with its size");
+            forms.Received().GetScreenSize(true);
         }
         else
         {
@@ -126,6 +141,7 @@ public sealed class ExternalHostFirstWindowTests
     [TestMethod]
     [DataRow(FirstWindow.Dialog, DisplayName = "a MsgBox")]
     [DataRow(FirstWindow.Form, DisplayName = "a form")]
+    [DataRow(FirstWindow.Screen, DisplayName = "the screen's size")]
     public void AProgramsFirstWindow_IsMadeUnderTheProgramsName(FirstWindow window)
         => Assert.AreEqual("Payroll", WhenTheFirstWindowIsMade(window, servers => servers.ApplicationName = "Payroll").Name,
             "the external host's forms have the program's name by the time the window is made");
