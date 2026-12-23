@@ -328,7 +328,7 @@ public partial class ModuleParser(
             var sanitized = content;
             if (hasDirectives)
             {
-                precompilerTrivia = ParsePrecompilerNodes(content, [new PrecompilerDirectiveListener(uri, errorListener, module)], anchorOffset, token);
+                precompilerTrivia = ParsePrecompilerNodes(content, [new PrecompilerDirectiveListener(uri, errorListener, module) { Clock = Clock }], anchorOffset, token);
 
                 // the directive pass reads a directive it cannot place as text: what is wrong with the directives is found on their own lines. The main pass
                 // reads the module with each directive's lines blank.
@@ -361,7 +361,7 @@ public partial class ModuleParser(
             }
             else if (!ForceSegments
                 && TryParseFast(sanitized, errorListener,
-                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling }, anchorOffset, token) is { } fast)
+                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock }, anchorOffset, token) is { } fast)
             {
                 (ast, trivia) = (fast.BuildModuleNode(), fast.Trivia);
                 statistics?.Count(SegmentationStatistics.Path.Whole);
@@ -374,7 +374,7 @@ public partial class ModuleParser(
             }
             else
             {
-                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling },
+                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock },
                     anchorOffset, token);
                 (ast, trivia) = (slow.BuildModuleNode(), slow.Trivia);
                 if (!Segmented)
@@ -566,7 +566,7 @@ public partial class ModuleParser(
             var errors = new ErrorListener(uri, anchor);
             var first = next;
             var listener = ParseWithFallback(text, errors,
-                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor, RuleDepthCeiling = RuleDepthCeiling }, anchor, token);
+                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock }, anchor, token);
             next = listener.NextModuleChildId;
             if (errors.HasGrammarErrors)
             {
@@ -627,7 +627,7 @@ public partial class ModuleParser(
             DeclarationsParseTreeListener listener;
             try
             {
-                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start, RuleDepthCeiling = RuleDepthCeiling },
+                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock },
                     start, token);
             }
             catch (Exception exception) when (IsOutOfStack(exception))

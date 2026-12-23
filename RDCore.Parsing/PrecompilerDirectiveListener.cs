@@ -46,6 +46,9 @@ internal class PrecompilerDirectiveListener(Uri sourceUri, ErrorListener errors,
     private readonly ErrorListener _errors = errors;
     private readonly Stack<PrecompilerNodeBuilder> _builderStack = new([new(sourceUri, new($"{module ?? sourceUri}/conditional", []))]);
 
+    // tells the year of a date literal that has none.
+    public required TimeProvider Clock { get; init; }
+
     private PrecompilerNodeBuilder CurrentBuilder => _builderStack.Peek();
 
     private SyntaxNodeId GetCurrentNodeId() => CurrentBuilder.AllocateChildId();
@@ -268,7 +271,7 @@ internal class PrecompilerDirectiveListener(Uri sourceUri, ErrorListener errors,
         }
         else if (context.DATELITERAL() is ITerminalNode dateNode)
         {
-            if (DateLiteral.Read(dateNode.Symbol.Text) is { } date)
+            if (DateLiteral.Read(dateNode.Symbol.Text, Clock) is { } date)
             {
                 OnExpression(new LiteralExpressionNode(GetCurrentNodeId(), location, date));
             }

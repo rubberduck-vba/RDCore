@@ -53,6 +53,11 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     /// </summary>
     public SourcePosition Anchor { get; init; }
 
+    /// <summary>
+    /// Tells the year of a date literal that has none.
+    /// </summary>
+    public required TimeProvider Clock { get; init; }
+
     // pathological nesting recurses through the expression rule to an uncatchable stack overflow;
     // this turns it into a catchable exception the boundary net degrades to a located failure.
     public override void EnterEveryRule([NotNull] ParserRuleContext context)
@@ -2499,7 +2504,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         if (context.DATELITERAL() is ITerminalNode dateLiteral)
         {
             // a text that cannot be read as a date builds nothing here: the expression it is reports it (ExitEveryRule).
-            if (DateLiteral.Read(dateLiteral.Symbol.Text) is { } date)
+            if (DateLiteral.Read(dateLiteral.Symbol.Text, Clock) is { } date)
             {
                 OnExpression(new LiteralExpressionNode(GetCurrentNodeId(), location, date) { Spelling = dateLiteral.Symbol.Text });
             }

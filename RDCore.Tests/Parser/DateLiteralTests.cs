@@ -22,9 +22,19 @@ public sealed class DateLiteralTests
 {
     private static readonly Uri Uri = TestUri.TestModuleUri();
 
-    private static DateTime? ResolveFirstConstDate(string source)
+    // noon on June 15 of the year, in a zone with no offset: the local year is the one given, on any machine.
+    private sealed class ClockIn(int year) : TimeProvider
     {
-        var result = new ModuleParser().Parse(Uri, source);
+        public override DateTimeOffset GetUtcNow() => new(year, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private static DateTime? ResolveFirstConstDate(string source) => ResolveFirstConstDate(new ModuleParser(), source);
+
+    private static DateTime? ResolveFirstConstDate(ModuleParser parser, string source)
+    {
+        var result = parser.Parse(Uri, source);
         Assert.IsTrue(result.IsSuccess, result.SyntaxErrors.IsEmpty ? "" : result.SyntaxErrors[0].Description);
         var literal = result.SyntaxTree!.Children.OfType<ConstantDeclarationNode>().Single()
             .Children.OfType<LiteralExpressionNode>().Single();
@@ -108,12 +118,29 @@ public sealed class DateLiteralTests
     // recorded in Excel (2026-12-23): a directive reads a literal as code does.
     [TestMethod]
     public void ADateInADirective_IsTheDateMSVBAReads()
+        => Assert.AreEqual(new DateTime(2003, 1, 13), ResolveDirectiveDate(new ModuleParser(), "#13/1/2003#"));
+
+    // the clock is in a past year: a value taken from the system's clock is never the one expected.
+    [TestMethod]
+    [DataRow("#1/2#", 2019, 2019, 1, 2, DisplayName = "two numbers")]
+    [DataRow("#Jan 2#", 2019, 2019, 1, 2, DisplayName = "a month name and a day")]
+    [DataRow("#2/29#", 2020, 2020, 2, 29, DisplayName = "February 29, in a leap year")]
+    [DataRow("#2/29#", 2019, 2029, 2, 1, DisplayName = "February 29 is no day of another year: 29 is the year, as 30 is in #2/30#")]
+    public void ADateWithNoYear_IsInTheYearItIsCompiled(string literal, int now, int year, int month, int day)
     {
-        var result = new ModuleParser().Parse(Uri, "#Const D = #13/1/2003#\n");
+        var parser = new ModuleParser { Clock = new ClockIn(now) };
+
+        Assert.AreEqual(new DateTime(year, month, day), ResolveFirstConstDate(parser, $"Public Const D = {literal}"), "in code");
+        Assert.AreEqual(new DateTime(year, month, day), ResolveDirectiveDate(parser, literal), "in a directive");
+    }
+
+    private static DateTime ResolveDirectiveDate(ModuleParser parser, string date)
+    {
+        var result = parser.Parse(Uri, $"#Const D = {date}\n");
 
         Assert.IsTrue(result.IsSuccess, result.SyntaxErrors.IsEmpty ? "" : result.SyntaxErrors[0].Verbose);
         var literal = result.PrecompilerTrivia.SelectMany(node => node.Descendants()).OfType<LiteralExpressionNode>().Single();
-        Assert.AreEqual(new DateTime(2003, 1, 13), Assert.IsInstanceOfType<VBDateValue>(literal.StaticValue).Value);
+        return Assert.IsInstanceOfType<VBDateValue>(literal.StaticValue).Value;
     }
 
     [TestMethod]

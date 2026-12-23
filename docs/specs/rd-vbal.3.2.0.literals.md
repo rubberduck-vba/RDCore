@@ -127,13 +127,10 @@ directive (`#Const`, `#If`). Each value below is what **MS-VBA** gives (recorded
 
 A literal that is not a date is a syntax error (`VBC00001`) at the literal: `#13/13/2003#`, `#2/29/2003#`, `#1.2.2003#`, `#12#`, `#2Jan2003#`.
 
-The value of a literal is the same whatever the day the program is compiled, the regional settings and the machine. A `String` converted to a `Date` is
-read by the same grammar, but its two-digit years follow the session's regional settings, and it can leave the year out
-([**RD-VBAL §5.5.1.2** Let-coercion](rd-vbal.5.5.1.2.runtime-semantics.md)).
+A date literal with no year, such as `#1/2#`, takes the year in which it is compiled, where the **VBA editor** writes that year into the code.
 
-> [!NOTE]
-> A day of a month with no year, such as `#1/2#`, is a syntax error in RD-VBA. The **VBA editor** writes the current year in it as it is typed, so
-> the code of a VBA project always has the year. **MS-VBAL §3.3.3** gives such a date "an implementation-defined default year".
+The value of a literal doesn't depend on the regional settings. A `String` converted to a `Date` is read by the same grammar, but its two-digit years
+follow the session's regional settings ([**RD-VBAL §5.5.1.2** Let-coercion](rd-vbal.5.5.1.2.runtime-semantics.md)).
 
 **MS-VBAL §3.3.3** puts the two-digit years from 30 to 99 in the 1900s. RD-VBA does what MS-VBA does.
 
