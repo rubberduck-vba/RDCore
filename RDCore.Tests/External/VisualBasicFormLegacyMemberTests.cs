@@ -136,8 +136,8 @@ public sealed class VisualBasicFormLegacyMemberTests
         Assert.AreEqual((short)2, Get(host, element, "Value"), "Checks(0)");
     });
 
-    // VB6's answers to Check1.Value = x, with the box at 0 (oracle/vb6-form-lists/results-2026-12-23.md, "Check1.Value"): True, -1, 1, 2, 3, "1", Null and False
-    // are measured there. Empty (null here), "True", 1.5 and 1E20 are not: they convert as for any other Integer member.
+    // VB6's answers to Check1.Value = x, with the box at 0: those for True, -1, 1, 2, 3, "1", Null and False are measured in VB6. Those for Empty (null here),
+    // "True", 1.5 and 1E20 are not: these convert as for any other Integer member.
     [TestMethod]
     [DataRow((short)1, (short)1, 0)]
     [DataRow((short)2, (short)2, 0)]
