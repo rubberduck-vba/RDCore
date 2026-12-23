@@ -43,7 +43,9 @@ internal sealed class ArrayBlock
     /// <summary>How many bytes an element occupies.</summary>
     public int ElementWidth { get; }
 
-    /// <summary>How many bytes the block is: every element's; 0, which nothing allocates, when they are more than one block of the session's memory.</summary>
+    /// <summary>
+    /// How many bytes the block is: every element's; 0, which nothing allocates, when they are more than one block of the session's memory.
+    /// </summary>
     public int Size { get; }
 
     /// <summary>The array whose elements the block holds, while it is not gone.</summary>

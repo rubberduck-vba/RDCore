@@ -196,7 +196,8 @@ public static class DeclaredSizeStaticSemantics
     }
 
     // an array of more elements than one of its type holds (VBArrayValue.MaximumLengthOf) is out of memory, its bounds reduced: one whose bounds
-    // are all literals is ConstantExpressionStaticSemantics's to report. A dimension with no lower bound starts at the Option Base, as the array the runtime makes of it does.
+    // are all literals is ConstantExpressionStaticSemantics's to report. A dimension with no lower bound starts at the Option Base, as the array the
+    // runtime makes of it does.
     private static VBCompileErrorInfo? SizeError(IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol array, int optionBase)
     {
         if (!array.TryGetProperty(SymbolProperties.ArrayBounds, out var declared) || declared.IsDefaultOrEmpty

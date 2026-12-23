@@ -171,7 +171,7 @@ The most elements an array in RD-VBA holds, in every dimension together, depends
 |---|---|---|
 |`Byte`|2,147,483,591|The elements are the bytes of one block, and a block is at most 2,147,483,591 bytes.|
 |`Integer`, `Boolean`|1,073,741,795|The same block, at 2 bytes an element.|
-|`Long`, `Single`, an `Enum`|536,870,897|The same block, at 4 bytes an element.|
+|`Long`, `Single`, an `Enum`, a 32-bit `LongPtr`|536,870,897|The same block, at 4 bytes an element.|
 |`LongLong`, `Double`, `Currency`, `Date`, a 64-bit `LongPtr`|268,435,448|The same block, at 8 bytes an element.|
 |A user-defined type|16,777,216 (2<sup>24</sup>), or fewer|As many records as one block holds the fixed-width fields of: 8,134,407 of a record of 33 `Double`s.|
 |`Variant`, `String`, an object|16,777,216 (2<sup>24</sup>)|An element can be an object of the runtime, many times the size of its data.|
@@ -182,9 +182,13 @@ compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_, except for
 fewer that are still more than one block holds, such as 16,000,000 of a record of 33 `Double`s, compile and are an array there is no memory for.
 
 An array within the limit takes memory that may not be there. The elements of an array of numbers or records that are 16 MB or more are given their memory when
-the array is made, and an array there is no memory for is runtime error 7: at the `ReDim`; for a local or `Static` array, at the call of the
-procedure that declares it, which does not run, and whose caller handles the error; for an array of a standard module, as the program starts. A smaller array takes
-its memory when its first element is written.
+the array is made, and an array there is no memory for is runtime error 7:
+
+- at the `ReDim`, or at an assignment that copies an array of numbers;
+- for a local or `Static` array, at the call of the procedure that declares it, which does not run, and whose caller handles the error;
+- for an array of a standard module, as the program starts: no code of the program runs, so none can handle the error.
+
+A smaller array takes its memory when its first element is written.
 
 A `ReDim` without `Preserve` that is out of memory has let go of what the variable held: a variable declared as an array loses its dimensions, a local or a
 module's, directly or through a reference parameter, through two calls too; a `Variant` is left `Empty`, a `ByVal` parameter's copy too, and the caller's array

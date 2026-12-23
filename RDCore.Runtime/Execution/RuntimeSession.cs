@@ -868,10 +868,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     // the variables given a large array since a run last reserved the memory of them all, by their identity: nearly every program has none.
     private ImmutableDictionary<SemanticId, Symbol> _largeArrays = ImmutableDictionary<SemanticId, Symbol>.Empty;
 
-    /// <summary>
-    /// Remembers a variable of the session's storage that was given a large array to start as (<see cref="VBArrayValue.IsLarge"/>), whose memory the next run
-    /// reserves (<see cref="TryReserveLargeArrays"/>): so a run looks for none among the variables of the program.
-    /// </summary>
+    // remembers a variable of the session's storage that was given a large array to start as (VBArrayValue.IsLarge), whose memory the next run reserves
+    // (TryReserveLargeArrays): so a run looks for none among the variables of the program.
     internal void StartsAs(Symbol variable, VBTypedValue initial)
     {
         if (initial is VBArrayValue { IsLarge: true })
@@ -883,10 +881,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         }
     }
 
-    /// <summary>
-    /// Reserves the memory of the large arrays the variables of the modules were given since the last run that did (<see cref="ArrayMemory"/>).
-    /// </summary>
-    /// <returns><see langword="false"/> when there is none for one of them: the program does not start, and the next run tries again.</returns>
+    // reserves the memory of the large arrays the variables of the modules were given since the last run that did (ArrayMemory). False when there is none
+    // for one of them: the program does not start, and the next run tries again.
     internal bool TryReserveLargeArrays(IRuntimeSession session)
     {
         var arrays = _largeArrays;
