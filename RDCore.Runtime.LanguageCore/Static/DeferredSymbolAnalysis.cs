@@ -42,7 +42,7 @@ public static class DeferredSymbolAnalysis
                 names[name.IdentifierName] = builder = new Builder(name.WrittenName, name.SourceLocation, local);
             }
 
-            builder.Uses.Add(Use(role, name.SourceLocation, builder.Candidates, parameterTypes, name.Identity));
+            builder.Uses.Add(Use(role, name.SourceLocation, builder.Candidates, parameterTypes, name.Identity, facts));
         }
 
         return [.. names.Values.OrderBy(builder => builder.Location.Range.Start).Select(builder => builder.ToFact())];

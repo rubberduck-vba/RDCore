@@ -741,8 +741,11 @@ public static class ExpressionStaticSemanticsEvaluator
             operand = value.Result!;
         }
 
+        // MS-VBAL §5.6.6: "the declared type of a parenthesized expression is that of the enclosed expression": LongPtr is not replaced with what it is an
+        // alias of, as it is for an operator that has a table of types.
+        var keepsLongPtr = operand.IsLongPtr && unaryOperator.Token is OperatorSymbolNames.UnaryLetCoerceOp or OperatorSymbolNames.UnaryArithmeticPrecedenceOp;
         return ResolveUnaryOperatorRule(unaryOperator.Token) is { } rule
-            ? rule.DetermineDeclaredType(context, expression, AsOperand(operand))
+            ? rule.DetermineDeclaredType(context, expression, keepsLongPtr ? operand : AsOperand(operand))
             : StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo);
     }
 

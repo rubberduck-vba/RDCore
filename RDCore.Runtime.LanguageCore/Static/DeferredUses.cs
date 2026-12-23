@@ -19,7 +19,7 @@ internal static class DeferredUses
     {
         public ImmutableArray<string> ArgumentTypes { get; init; } = [];
 
-        public ImmutableArray<DeclaredTypeFact> ArgumentDeclaredTypes { get; init; } = [];
+        public ImmutableArray<ExpressionNode> Arguments { get; init; } = [];
     }
 
     // a name, or a member of an object a name or another member gives.
@@ -40,8 +40,7 @@ internal static class DeferredUses
             => arguments is [MissingArgumentNode] ? new Role(DeferredUseKind.Call, candidate) : new Role(DeferredUseKind.Call, candidate)
             {
                 ArgumentTypes = [.. arguments.Select(argument => (TypeOf(argument) ?? VBUnknownType.TypeInfo).Name)],
-                // a Variant is a declared type too, though it is no candidate.
-                ArgumentDeclaredTypes = [.. arguments.Select(argument => DeclaredTypeFact.Of(facts.GetValueOrDefault(argument.Identity)?.DeclaredType))],
+                Arguments = arguments,
             };
 
         var roles = new Dictionary<SyntaxNodeId, Role>();
@@ -149,7 +148,7 @@ internal static class DeferredUses
 
     // a use of a name or a member, with the candidates it gives.
     internal static DeferredUseFact Use(Role role, SourceLocation location, Candidates candidates, IReadOnlyDictionary<SyntaxNodeId, VBType?> parameterTypes,
-        SyntaxNodeId node)
+        SyntaxNodeId node, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts)
     {
         candidates.Add(role.Candidate);
         if (role.Kind is DeferredUseKind.Read && parameterTypes.TryGetValue(node, out var parameterType))
@@ -157,6 +156,11 @@ internal static class DeferredUses
             candidates.Add(parameterType);
         }
 
-        return new DeferredUseFact(role.Kind, location) { ArgumentTypes = role.ArgumentTypes, ArgumentDeclaredTypes = role.ArgumentDeclaredTypes };
+        return new DeferredUseFact(role.Kind, location)
+        {
+            ArgumentTypes = role.ArgumentTypes,
+            // a Variant is a declared type too, though it is no candidate.
+            ArgumentDeclaredTypes = [.. role.Arguments.Select(argument => DeclaredTypeFact.Of(facts.GetValueOrDefault(argument.Identity)?.DeclaredType))],
+        };
     }
 }
