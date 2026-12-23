@@ -59,6 +59,12 @@ public sealed class ModuleOrderTests
                 "Public Function Origin() As Path", "    Origin.Ends.X = 9", "End Function"))],
             MainModule("Dim p As Path", "p = Origin()", "Debug.Print p.Ends.X", "Debug.Print UBound(p.Steps)")));
 
+    [TestMethod]
+    public async Task AModuleListedAfterTheModuleThatUsesIt_HasItsConstantsAndProcedures()
+        => CollectionAssert.AreEqual(new[] { "100", "42" }, await RunProgramFirstAsync([],
+            [("Consts", StandardModule("Consts", "Public Const MaxItems = 100")), ("Greetings", StandardModule("Greetings", "Public Sub PrintGreeting()", "    Debug.Print 42", "End Sub"))],
+            MainModule("Debug.Print Consts.MaxItems", "PrintGreeting")));
+
     // the fields of a record are of types of modules listed after the one that declares it, which is listed after the program.
     private static readonly (string, string)[] Shapes =
     [
@@ -118,10 +124,4 @@ public sealed class ModuleOrderTests
             [("Holder", ClassModule("Holder", ["Private V(0 To 1) As Item", .. SetK, "Public Function Kinds() As String", "    Kinds = V(1).K & V(1).P.K",
                 "    SetK V(1).K", "    V(1).P.K = Solid", "    Kinds = Kinds & V(1).K & V(1).P.K", "End Function"]))],
             Shapes, MainModule("Dim h As New Holder", "Debug.Print h.Kinds"), engine));
-
-    [TestMethod]
-    public async Task AModuleListedAfterTheModuleThatUsesIt_HasItsConstantsAndProcedures()
-        => CollectionAssert.AreEqual(new[] { "100", "42" }, await RunProgramFirstAsync([],
-            [("Consts", StandardModule("Consts", "Public Const MaxItems = 100")), ("Greetings", StandardModule("Greetings", "Public Sub PrintGreeting()", "    Debug.Print 42", "End Sub"))],
-            MainModule("Debug.Print Consts.MaxItems", "PrintGreeting")));
 }
