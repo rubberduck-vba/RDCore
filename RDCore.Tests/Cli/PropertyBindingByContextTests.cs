@@ -281,4 +281,21 @@ public sealed class PropertyBindingByContextTests
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
     }
+
+    // RD-VBAL §5.4.3.9: MS-VBA compiles a Set of Empty or Null to a property and always raises error 424 when it runs; RD-VBA refuses it when it compiles.
+    // A control: it pins a refusal that does not depend on which accessors the property is missing.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DataRow("Empty")]
+    [DataRow("Null")]
+    public async Task ASetOfAPropertyToAValueThatIsNoObject_IsACompileError(string value)
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(SetOnly, Set));
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As New Cell", $"    Set c.Value = {value}", "End Sub");
+
+        var model = await ModuleWorkspace.ModelAsync([("Cell", cell)], program);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.TypeMismatch }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
+    }
 }

@@ -36,6 +36,10 @@ A `Set` never calls a `Property Let`. Early-bound, a `Set` of a property of an o
 `Property Get` is [`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_, whatever is assigned (`Set c.Value = x`), as in MS-VBA (recorded
 in Excel). Through an `Object` or a `Variant`, it compiles.
 
+**RD-VBA differs from MS-VBA:** `Set h.S = Empty` and `Set h.S = Null`, early-bound, of a property or a public variable declared as a class or
+`Object`, are [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_. MS-VBA compiles them, and they can only raise run-time error 424 (observed in
+Excel). An error that classic VB always raises when the statement runs may be a compile error in RD-VBA.
+
 The default instance variable of a predeclared class is a valid target of a `Set` assignment, whatever is assigned to it,
 as it is in **MS-VBA**.
 [**MS-VBAL §5.2.4.1.2** Default Instance Variables Static Semantics](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/189fb41b-cc3a-4999-a6d2-ba89f72d2870)
