@@ -36,6 +36,11 @@ public sealed class ExtractMethodRunTests
         => Assert.AreEqual("6", await SameAsync("Dim y As Long\ny = n * 2\nDebug.Print y", 1, 1, returnValue: "y"));
 
     [TestMethod]
+    public async Task AVariableOnlyACaseClauseReads_IsWhatItWasInline()
+        => Assert.AreEqual("limit", await SameAsync(
+            "Dim limit As Long\nlimit = 3\nSelect Case n\nCase limit\nDebug.Print \"limit\"\nCase Else\nDebug.Print \"other\"\nEnd Select", 2, 7));
+
+    [TestMethod]
     public async Task ADeclarationThatMoves_LeavesTheOthersAsTheyWere()
         => Assert.AreEqual("7", await SameAsync("Dim a As Long, b As Long\nb = n * 2\na = b + 1\nDebug.Print a", 1, 2));
 

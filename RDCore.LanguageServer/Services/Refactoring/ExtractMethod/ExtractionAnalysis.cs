@@ -180,7 +180,7 @@ internal static class ExtractionAnalysis
     {
         IEnumerable<(SyntaxNode Node, VBLocalConstantSymbol Constant)> ReadBy(IEnumerable<Instruction> where) => where
             .Select(instruction => instruction.Node).OfType<StatementNode>()
-            .SelectMany(OwnExpressionsOf)
+            .SelectMany(FlowSymbols.ExpressionsOf)
             .Select(node => (Node: node, Fact: model.Expressions.TryGetValue(node.Identity, out var fact) ? fact : null))
             .Where(read => read.Fact is { Classification: ExpressionClassification.Constant, Binding: not null })
             .Select(read => (read.Node, Constant: SymbolOf(scopes, read.Fact!.Binding!.Value) as VBLocalConstantSymbol))
@@ -214,15 +214,11 @@ internal static class ExtractionAnalysis
     // whether the selection reads the library's Err or Erl, which the library runs (an external target): a name the workspace declares is its own.
     private static bool ReadsErr(IReadOnlySet<int> region, InstructionList instructions, ScopeTree scopes, ProcedureSemanticModel model)
         => region.Select(offset => instructions.Items[offset].Node).OfType<StatementNode>()
-            .SelectMany(OwnExpressionsOf)
+            .SelectMany(FlowSymbols.ExpressionsOf)
             .OfType<SimpleNameExpressionNode>()
             .Any(name => (name.IdentifierName.Equals("Err", StringComparison.OrdinalIgnoreCase) || name.IdentifierName.Equals("Erl", StringComparison.OrdinalIgnoreCase))
                 && model.Expressions.TryGetValue(name.Identity, out var fact) && fact.Binding is { } binding
                 && SymbolOf(scopes, binding)?.GetProperty(SymbolProperties.ExternalTarget) is not null);
-
-    // the expressions of the statement itself, nested ones included: those of the statements of its blocks are theirs.
-    private static IEnumerable<SyntaxNode> OwnExpressionsOf(SyntaxNode node)
-        => node.Children.Where(child => child is not StatementNode).SelectMany(child => (IEnumerable<SyntaxNode>)[child, .. OwnExpressionsOf(child)]);
 
     // whether every path through the selection, from its first instruction to where it leaves it for a place the variable is live at, replaces the whole of it:
     // an instruction that raises has not completed, and replaces nothing on its error edge. The result of a function is no value of an activation an error ends,
@@ -332,8 +328,8 @@ internal static class ExtractionAnalysis
     }
 
     // a member written relative to a With block (`.Name`), among the expressions of the statement itself: those of the statements of its blocks are theirs.
-    private static bool UsesAMemberOfTheBlock(SyntaxNode node)
-        => node is MemberAccessExpressionNode { Owner: null } || node.Children.Any(child => child is not StatementNode && UsesAMemberOfTheBlock(child));
+    private static bool UsesAMemberOfTheBlock(StatementNode node)
+        => FlowSymbols.ExpressionsOf(node).Any(each => each is MemberAccessExpressionNode { Owner: null });
 
     // the symbol a binding of the static pass names, when one of the scopes declares it: what kind of variable it is.
     internal static Symbol? SymbolOf(ScopeTree scopes, SemanticId id)

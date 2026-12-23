@@ -77,6 +77,7 @@ public sealed class SessionTrustedLibrariesTests
     // its libraries and the host allow: this expectation changes with that clause.
     [TestMethod]
     [DataRow("Dim n As Long: n = VarPtr(n)", "VarPtr")]
+    [DataRow("Dim n As Long: Select Case 1: Case VarPtr(n): End Select", "VarPtr")]
     [DataRow("Dim s As String: Dim p As LongPtr: p = StrPtr(s)", "StrPtr")]
     [DataRow("Dim p As LongPtr: p = Bar(AddressOf Foo)", "AddressOf")]
     public void ASessionWhoseCodeGivesAnAddress_WithItsLibrariesInProcess_IsNotInAddressMode(string statements, string site)

@@ -73,6 +73,14 @@ public sealed class VariantReadSubtypeTests
     }
 
     [TestMethod]
+    public async Task AReadInACaseClause_IsStatedWithTheSubtypeThatReachesIt()
+    {
+        var model = await ModelAsync("v = 1", "Select Case n", "Case v", "    n = 2", "End Select");
+
+        Assert.AreEqual("Integer", model.Procedures.Single().VariantReads.SingleOrDefault(read => read.Name == "v")?.Subtypes.OnlySubtype);
+    }
+
+    [TestMethod]
     public async Task AReadThatOneSubtypeReaches_HasIt_WhenTheLastWriteEvaluatedIsOfAnother()
     {
         // the jump passes over v = "a", which the evaluation evaluates all the same: only v = 1 reaches the read.
