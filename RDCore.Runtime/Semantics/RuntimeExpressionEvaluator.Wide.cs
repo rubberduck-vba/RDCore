@@ -252,6 +252,10 @@ public sealed partial class RuntimeExpressionEvaluator
         {
             SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
             MemberAccessExpressionNode access => ResolveNamespaceQualified(session, context, access) ?? MemberOfTheObject(session, context, access, PropertyUse.LetTarget),
+            // an indexed Property Let is named by the callee; one that takes the value alone is not what an index is given to.
+            IndexExpressionNode { Callee: MemberAccessExpressionNode access }
+                => MemberOfTheObject(session, context, access, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol indexed
+                    && MemberParameters.WithoutMe(indexed.Parameters).Length > 1 ? indexed : null,
             _ => null,
         };
 

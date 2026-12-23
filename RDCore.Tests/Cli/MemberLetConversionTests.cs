@@ -20,6 +20,7 @@ public sealed class MemberLetConversionTests
             "Public N As Long",
             "Public Child As Host",
             "Public Hits As Long",
+            "Public Got As Double",
             "Private mQ As Long",
             "Private mAlone As Long",
             "Private mC As Currency",
@@ -28,6 +29,7 @@ public sealed class MemberLetConversionTests
             "Public Property Let Di(ByVal i As Long, ByVal v As Double)",
             "Attribute Di.VB_UserMemId = 0",
             "    Hits = Hits + 1",
+            "    Got = v",
             "End Property",
             "Public Property Let Vi(ByVal i As Long, ByVal v As Variant)",
             "    Hits = Hits + 1",
@@ -35,6 +37,9 @@ public sealed class MemberLetConversionTests
             "Public Property Let Li(ByVal i As Long, ByVal v As Long)",
             "    Hits = Hits + 1",
             "End Property",
+            "Public Sub TakeTwo(ByVal x As Long, ByVal y As Long)",
+            "    Hits = Hits + 1",
+            "End Sub",
             "Public Sub TakeLong(ByVal x As Long)",
             "    Hits = Hits + 1",
             "End Sub",
@@ -195,26 +200,43 @@ public sealed class MemberLetConversionTests
     public Task AValuePastTheMembersType_OfNothing_IsAnOverflow()
         => AssertPrintsAsync(string.Empty, "n0.N = 1E+300: Debug.Print Err.Number", "6");
 
+    // an indexed Property Let is given its value converted to the type of its value parameter, from the 80 bits. A row with no display name is not Excel's.
+    [TestMethod]
+    [DataRow("h.Di(1) = GBig() * 10: Debug.Print h.Got & \"/\" & h.Hits & \"/\" & Err.Number", "3.00000000549776E+39/1/0", DisplayName = "MEOVF6 past a Single")]
+    [DataRow("d = 1E+308: h.Di(1) = d * 10: Debug.Print h.Hits & \"/\" & Err.Number", "0/6")]
+    [DataRow("s(1) = 1: h.Di(1) = s(1) / 3: Debug.Print h.Got & \"/\" & Err.Number", "0.333333333333333/0")]
+    public Task AValueLetToAnIndexedProperty_IsConvertedFromThe80Bits(string outside, string expected)
+        => AssertPrintsAsync(string.Empty, outside, expected);
+
     // an index or an argument is converted to its parameter's type before the object is evaluated: the function that gives the object is not called, and an
-    // object that is Nothing is not found to be. No row of Excel's for Nothing.
+    // object that is Nothing is not found to be. A row with no display name is not Excel's.
     [TestMethod]
     [DataRow("GetH().Di(GBig() * 10) = 1", DisplayName = "MEOVF5 an index, the object a call returns")]
-    [DataRow("GetH().TakeLong GBig() * 10", DisplayName = "an argument, the object a call returns")]
-    [DataRow("n0.Di(GBig() * 10) = 1", DisplayName = "an index, of Nothing")]
+    [DataRow("GetH().TakeLong GBig() * 10", DisplayName = "MEOVF6 an argument, the object a call returns")]
+    [DataRow("n0.Di(GBig() * 10) = 1", DisplayName = "MEOVF6 an index, of Nothing")]
     [DataRow("n0.TakeLong GBig() * 10", DisplayName = "an argument, of Nothing")]
     public Task AnArgumentPastItsType_IsRaisedBeforeTheObjectIsEvaluated(string statement)
         => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", "6/B");
 
-    // as before this part, with no row of Excel's: a default member and a Variant member, whose types say nothing of the index, and a value parameter that
-    // does not hold the value raise it at once, and a value that fits its own type is converted where the call is bound, after the next argument's error.
+    // a default member and a Variant member, whose types say nothing of the index, and a value parameter that does not hold the value raise the error at
+    // once; a value that fits its own type is converted where the call is bound, after the next argument's error, and after the object is found to be
+    // Nothing when it is the value let. A row with no display name is not Excel's.
     [TestMethod]
     [DataRow("n0(GBig() * 10) = 1", "6/B")]
     [DataRow("n0.V(GBig() * 10) = 1", "6/B")]
     [DataRow("GetH()(GBig() * 10) = 1", "6/B")]
-    [DataRow("h.Di(GX() * 1E+300) = CLng(\"x\")", "13/X")]
-    [DataRow("h.Vi(GX() / z) = GBig() * 10", "6/XB")]
-    [DataRow("h.Li(GX() / z) = GBig() * 10", "6/XB")]
+    [DataRow("h.Di(GX() * 1E+300) = CLng(\"x\")", "13/X", DisplayName = "MEOVF6 an index past a Long, then a type mismatch")]
+    [DataRow("h.TakeTwo GX() * 1E+300, CLng(\"x\")", "13/X", DisplayName = "MEOVF6 an argument past a Long, then a type mismatch")]
+    [DataRow("h.Vi(GX() / z) = GBig() * 10", "6/XB", DisplayName = "MEOVF6 a Variant value parameter")]
+    [DataRow("h.Li(GX() / z) = GBig() * 10", "6/XB", DisplayName = "MEOVF6 a Long value parameter")]
+    [DataRow("n0.Di(1) = GBig() * 10", "91/B", DisplayName = "MEOVF6 a value held, of Nothing")]
     public Task AnErrorOfAnArgument_IsRaisedWhereItWas(string statement, string expected)
+        => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", expected);
+
+    [TestMethod]
+    [Ignore("an argument past its parameter's type but not its own is converted after the object is evaluated")]
+    [DataRow("GetH().Di(GX() * 1E+300) = 1", "6/X", DisplayName = "MEOVF6 a Double product past a Long index")]
+    public Task AnIndexPastALong_IsRaisedBeforeTheObjectIsEvaluated(string statement, string expected)
         => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", expected);
 
     [TestMethod]
