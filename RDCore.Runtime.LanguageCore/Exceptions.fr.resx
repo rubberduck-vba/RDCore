@@ -463,10 +463,10 @@
     <value>End Select sans Select Case</value>
   </data>
   <data name="VBCompileError_StatementInvalidOutsideTypeBlock" xml:space="preserve">
-    <value>Instruction incorrecte à l'apos;extérieur d'apos;un bloc de type</value>
+    <value>Instruction incorrecte à l&apos;extérieur d&apos;un bloc de type</value>
   </data>
   <data name="VBCompileError_StatementInvalidInsideTypeBlock" xml:space="preserve">
-    <value>Instruction incorrecte à l'apos;intérieur d'apos;un bloc de type</value>
+    <value>Instruction incorrecte à l&apos;intérieur d&apos;un bloc de type</value>
   </data>
   <data name="VBCompileError_InvalidInsideEnum" xml:space="preserve">
     <value>Enum interne invalide</value>

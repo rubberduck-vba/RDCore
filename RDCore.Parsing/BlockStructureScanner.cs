@@ -46,7 +46,8 @@ internal static class BlockStructureScanner
     /// <summary>
     /// A block error, with the extent of its statement: its first token, the end of its last one, and the token that ends it (a line end or a colon).
     /// </summary>
-    public readonly record struct BlockError(VBSyntaxErrorInfo Error, GrammarError Grammar, SourcePosition Start, SourcePosition End, SourcePosition Terminator);
+    public readonly record struct BlockError(
+        VBSyntaxErrorInfo Error, GrammarError Grammar, SourcePosition Start, SourcePosition End, SourcePosition Terminator);
 
     private readonly record struct Statement(List<IToken> Tokens, bool Modified, IToken? Terminator);
 

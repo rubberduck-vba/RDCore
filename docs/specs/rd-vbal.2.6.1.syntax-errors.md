@@ -149,8 +149,8 @@ the line ends:
 Where the grammar does not tell what was expected, the error is `Syntax error`, at the token. The other syntax errors (`VBC00042` and up, and the
 directives' below) say what their own code says.
 
-Where a `For` or a `Select Case` header cannot be read and its block is not closed either, the error is the header's. A `Select` with no `Case` after it is
-such a header.
+Where a `For` header cannot be read and its loop is not closed either, the error is the header's. So it is for a `Select` with no `Case` after it. A
+`Select Case` whose expression cannot be read, and that is not closed, is `VBC00051`.
 
 ## Conditional Compilation
 
@@ -210,7 +210,7 @@ The host evaluates the directives with the session's constants (`PrecompilerLive
 
 > [!NOTE]
 > **Not implemented.**
-> - Of a live header of another kind than its closing statement, only a `Sub` closed by `End Function` is reported ("Expected End Sub").
+> - Where the live header is of another kind than its closing statement, RD-VBA reports only a `Sub` closed by `End Function` ("Expected End Sub").
 > - The language server's own analysis - completion, diagnostics, navigation - still reads a fused symbol as its first branch declares it.
 
 > [!NOTE]

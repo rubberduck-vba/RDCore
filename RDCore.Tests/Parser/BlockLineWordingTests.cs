@@ -83,6 +83,29 @@ public sealed class BlockLineWordingTests
         => AssertTheOneError("Private Enum E\r\n1\r\nEnd Enum\r\n", VBCompileErrorId.InvalidInsideEnum, "Invalid inside Enum", Range(1, 0, 1, 1));
 
     [TestMethod]
+    [DataRow("Private Enum E\r\n1\r\nA\r\nEnd Enum", 1, DisplayName = "before an Enum's member")]
+    [DataRow("Private Enum E\r\nA\r\n    1\r\nEnd Enum", 2, DisplayName = "after an Enum's member")]
+    [DataRow("Private Type T\r\n1\r\nEnd Type", 1, DisplayName = "a Type's only line")]
+    [DataRow("Private Type T\r\n1\r\nA As Long\r\nEnd Type", 1, DisplayName = "before a Type's member")]
+    [DataRow("Private Type T\r\nA As Long\r\n1\r\nEnd Type", 2, DisplayName = "after a Type's member")]
+    public void ALineNoMemberBeginsWith_IsTheOnlyError(string source, int line)
+    {
+        var errors = ErrorsOf(source + "\r\nPublic Sub S()\r\nEnd Sub\r\n");
+
+        Assert.HasCount(1, errors, Said(errors));
+        Assert.AreEqual(line, errors[0].Location.Range.Start.Line, Said(errors));
+    }
+
+    [TestMethod]
+    public void AnEnumWithALineNoMemberBeginsWith_KeepsTheMemberAfterIt()
+    {
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), "Private Enum E\r\n1\r\nA\r\nEnd Enum\r\n");
+
+        var declaration = parse.SyntaxTree!.Children.OfType<SDK.Model.AST.Declarations.MemberDeclarationNode>().Single(member => member.Name == "E");
+        Assert.AreEqual("A", declaration.Children.OfType<SDK.Model.AST.Declarations.ConstantDeclarationNode>().Single().Name);
+    }
+
+    [TestMethod]
     public void OptionAlone_SaysWhatWasExpected()
         => AssertTheOneError("Option\r\n", VBCompileErrorId.SyntaxError, "Expected: Base or Compare or Explicit or Private", Range(0, 6, 0, 6));
 
