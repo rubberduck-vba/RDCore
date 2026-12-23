@@ -1139,7 +1139,8 @@ public static class StatementStaticSemanticsEvaluator
 
         var name = asType.QualifierName is { Length: > 0 } qualifier ? $"{qualifier}.{asType.TypeName}" : asType.TypeName;
         var resolved = DeclaredTypes.Resolve(
-            context.Resolver, name, context.Scope.Uri, context.Environment?.Is64Bit ?? true, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(context.Scope));
+            context.Resolver, name, context.Scope.Uri, context.Environment?.Is64Bit ?? true, ProjectVisibility.Instance,
+            ProjectVisibility.ProjectOf(context.Scope));
         return resolved is { } type and not VBUnknownType ? type : null;
     }
 
