@@ -160,8 +160,76 @@ public sealed class LongPtrFactsTests
 
             Assert.AreEqual(("LongPtr", (bool?)true), (assigned.Single().Source, assigned.Single().SourceIsLongPtr), value);
             Assert.IsNotEmpty(enclosed, $"{value}: the parentheses convert what they enclose");
-            Assert.IsTrue(enclosed.All(conversion => conversion is { Source: "LongPtr", SourceIsLongPtr: true }), $"{value}: what they enclose");
+            Assert.IsTrue(enclosed.All(conversion => conversion is
+                { Source: "LongPtr", SourceIsLongPtr: true, Destination: "LongPtr", DestinationIsLongPtr: true }), $"{value}: what they enclose");
         }
+    }
+
+    // MS-VBAL §5.6.9: an operation has a type of its own, which is not its operand's.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task TheResultOfAUnaryOperator_IsNotLongPtr(bool is64Bit)
+    {
+        foreach (var value in new[] { "-v", "Not v", "-(v)", "-p", "Not p", "-(p)" })
+        {
+            var (assigned, _) = await ReadingBothNamesAsync(is64Bit, true, $"    d = {value}");
+
+            Assert.AreEqual((OwnTypeOf(is64Bit), (bool?)false), (assigned.Single(conversion => conversion.Site is ConversionSite.Assignment).Source,
+                assigned.Single(conversion => conversion.Site is ConversionSite.Assignment).SourceIsLongPtr), value);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task ALongPtrInParentheses_IsDeclaredLongPtr(bool is64Bit)
+    {
+        foreach (var value in new[] { "(p)", "((p))" })
+        {
+            var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+                "Public Sub Main()",
+                "    Dim o As Object, p As LongPtr, v As Variant, d As Double, s As String",
+                $"    d = {value}",
+                $"    o.Report {value}",
+                $"    undeclared = {value}",
+                $"    v = {value}",
+                "    s = v",
+                $"    Select Case {value}",
+                "    Case d",
+                "    End Select",
+                "End Sub"), is64Bit);
+            var procedure = model.Procedures.Single();
+            var conversions = procedure.Runtime!.Conversions;
+            var longPtr = new DeclaredTypeFact[] { new("LongPtr", false, true) };
+
+            var assigned = conversions.Single(conversion => conversion is { Site: ConversionSite.Assignment, Destination: "Double" });
+            Assert.AreEqual(("LongPtr", (bool?)true), (assigned.Source, assigned.SourceIsLongPtr), $"d = {value}");
+            CollectionAssert.AreEqual(longPtr, procedure.DeferredMembers!.Value.Single().Uses.Single().ArgumentDeclaredTypes!.Value.ToArray(), $"o.Report {value}");
+            CollectionAssert.AreEqual(longPtr, procedure.DeferredSymbols!.Value.Single().CandidateTypes!.Value.ToArray(), $"undeclared = {value}");
+            var read = procedure.VariantReads!.Value.Single().Subtypes;
+            Assert.AreEqual(("LongPtr", (bool?)true), (read.OnlySubtype, read.HasLongPtr), $"v = {value}");
+            var clause = conversions.Single(conversion => conversion is { Site: ConversionSite.CaseTest, Source: "Double" });
+            Assert.AreEqual(("LongPtr", (bool?)true), (clause.Destination, clause.DestinationIsLongPtr), $"Select Case {value}");
+        }
+    }
+
+    // the value of the parentheses is a LongPtr, and what it is converted to is the selector's type.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task ALongPtrInParentheses_IsConvertedToTheTypeItIsGivenTo(bool is64Bit)
+    {
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+            "Public Sub Main()",
+            $"    Dim p As LongPtr, own As {OwnTypeOf(is64Bit)}",
+            "    Select Case own",
+            "    Case (p)",
+            "    End Select",
+            "End Sub"), is64Bit);
+        var clause = model.Procedures.Single().Runtime!.Conversions.Single(conversion => conversion.Site is ConversionSite.CaseTest);
+
+        Assert.AreEqual(("LongPtr", OwnTypeOf(is64Bit)), (clause.Source, clause.Destination));
     }
 
     [TestMethod]

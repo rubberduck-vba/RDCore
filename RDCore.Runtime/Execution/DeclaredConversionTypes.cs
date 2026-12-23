@@ -50,6 +50,12 @@ internal sealed class DeclaredConversionTypes(Lazy<IReadOnlyDictionary<SyntaxNod
         if (SourceOf(fact, node) is { } source && source.Equals(fact.Source))
         {
             fact = fact with { Source = source };
+
+            // MS-VBAL §5.6.6: parentheses convert what they enclose to its own type. A conversion of their value, at another site, is to the type it is given to.
+            if (fact.Site is ConversionSite.OperatorOperand && !ReferenceEquals(Enclosed(node), node) && source.Equals(fact.Destination))
+            {
+                return fact with { Destination = source };
+            }
         }
 
         // the value of a clause is converted to the declared type of the selector.
