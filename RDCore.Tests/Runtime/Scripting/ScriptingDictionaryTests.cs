@@ -227,6 +227,24 @@ public sealed class ScriptingDictionaryTests
             "o.Add \"a\", 2",
             "Debug.Print o.CompareMode & \" \" & v & \" \" & o.Count"));
 
+    // observed in Excel: a digraph or the fi ligature is not its two letters for a key, where = under Option Compare Text takes them for equal.
+    [TestMethod]
+    [DataRow("ChrW(&H133)", "\"ij\"", "False 2", DisplayName = "ij digraph is not ij")]
+    [DataRow("ChrW(&H1C6)", "\"d\" & ChrW(&H17E)", "False 2", DisplayName = "dz caron digraph is not d, z caron")]
+    [DataRow("ChrW(&H1C9)", "\"lj\"", "False 2", DisplayName = "lj digraph is not lj")]
+    [DataRow("ChrW(&H1F3)", "\"dz\"", "False 2", DisplayName = "dz digraph is not dz")]
+    [DataRow("ChrW(&HFB01)", "\"fi\"", "False 2", DisplayName = "fi ligature is not fi")]
+    [DataRow("\"A\"", "\"a\"", "True 1", DisplayName = "A = a")]
+    public async Task ATextModeKey_IsNotItsLigatureOrDigraphLetters(string added, string looked, string printed)
+        => Printed([printed], await RunAsync(Unreferenced,
+            "Set o = CreateObject(\"Scripting.Dictionary\")",
+            "o.CompareMode = 1",
+            $"o.Add {added}, 1",
+            $"v = o.Exists({looked})",
+            "On Error Resume Next",
+            $"o.Add {looked}, 2",
+            "Debug.Print v & \" \" & o.Count"));
+
     [TestMethod]
     public async Task ReadingTheItemOfAKeyThatIsNotThere_AddsTheKey_HoldingEmpty()
         => Printed(["True 1 True", "2 5"], await RunAsync(Unreferenced,

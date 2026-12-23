@@ -12,7 +12,7 @@ namespace RDCore.Runtime.Semantics;
 /// case and expands <c>æ</c>, <c>œ</c>, <c>ß</c> and <c>þ</c>, and nothing else: a soft hyphen, a full-width
 /// letter, katakana, an accented letter and the Kelvin sign are characters of their own; <c>ĳ</c>, the ligatures <c>ﬀ</c> to <c>ﬆ</c>, <c>ǆ</c> and <c>ẞ</c>
 /// are not expanded. The comparison group (<c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys, <see cref="StringComparisonRulesExtensions"/>) reads
-/// the same letters (<see cref="ComparisonLetters"/>) after <see cref="ComparisonExtra"/>, which ignores width, kana type and ligatures as well.
+/// the same letters (<see cref="ComparisonLetters"/>) after <see cref="ComparisonExtra"/>, which ignores width, kana type, ligatures and digraphs as well.
 /// </remarks>
 public static class TextModeCharacters
 {
@@ -92,7 +92,7 @@ public static class TextModeCharacters
 
     /// <summary>
     /// The letters of a text as the comparison group (<c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys) compares it: <see cref="Letters"/>, and
-    /// also the width, kana type and ligatures a comparison ignores (<see cref="ComparisonExtra"/>).
+    /// also the width, kana type, ligatures and digraphs a comparison ignores (<see cref="ComparisonExtra"/>).
     /// </summary>
     /// <remarks>
     /// Two texts are equal in a comparison when their letters are. The search group (<c>InStr</c>, <c>InStrRev</c>, <c>Replace</c>, <c>Like</c>) reads
@@ -101,12 +101,13 @@ public static class TextModeCharacters
     /// <param name="text">The text.</param>
     /// <param name="textInfo">The casing of the regional settings.</param>
     /// <param name="keepsAshAndThorn">Whether <c>æ</c> and <c>þ</c> are letters of their own (<see cref="Expansion"/>).</param>
-    public static string ComparisonLetters(ReadOnlySpan<char> text, TextInfo textInfo, bool keepsAshAndThorn = false)
+    /// <param name="keepsLigaturesAndDigraphs">Whether a ligature or a digraph is read as itself, as a <c>Scripting.Dictionary</c>'s keys read it.</param>
+    public static string ComparisonLetters(ReadOnlySpan<char> text, TextInfo textInfo, bool keepsAshAndThorn = false, bool keepsLigaturesAndDigraphs = false)
     {
         var letters = new StringBuilder(text.Length + 4);
         foreach (var c in text)
         {
-            if (ComparisonExtra(c) is { } extra)
+            if (!(keepsLigaturesAndDigraphs && IsLigatureOrDigraph(c)) && ComparisonExtra(c) is { } extra)
             {
                 foreach (var letter in extra)
                 {
@@ -125,7 +126,7 @@ public static class TextModeCharacters
     /// <summary>
     /// What the comparison group reads a character as before it folds it, where the search group does not: a full-width form as its ordinary
     /// character (<c>Ａ</c> is <c>A</c>), a half-width katakana as its full-width one (<c>ｶ</c> is <c>カ</c>), a hiragana as its katakana (<c>か</c>
-    /// is <c>カ</c>), a ligature as its letters (<c>ﬁ</c> is <c>fi</c>) and <c>ẞ</c> as <c>ß</c>.
+    /// is <c>カ</c>), a ligature as its letters (<c>ﬁ</c> is <c>fi</c>), a digraph as its two letters (<c>ĳ</c> is <c>ij</c>) and <c>ẞ</c> as <c>ß</c>.
     /// </summary>
     /// <remarks>
     /// Observed in Excel: every ligature <c>ﬀ</c> to <c>ﬆ</c> is its letters, so <c>ﬅ</c> is
@@ -137,10 +138,16 @@ public static class TextModeCharacters
     {
         'ẞ' => "ß",
         'ﬅ' => "ſt",
-        (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') or (>= 'ﬀ' and <= 'ﬆ') => c.ToString().Normalize(NormalizationForm.FormKC),
+        (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') => c.ToString().Normalize(NormalizationForm.FormKC),
+        _ when IsLigatureOrDigraph(c) => c.ToString().Normalize(NormalizationForm.FormKC),
         (>= 'ぁ' and <= 'ゖ') or 'ゝ' or 'ゞ' => ((char)(c + 0x60)).ToString(),
         _ => null,
     };
+
+    // the ligatures and digraphs, which the comparison operators read as their letters and a Scripting.Dictionary's keys do not
+    // (observed in Excel; for the keys, with ﬁ and the digraphs).
+    private static bool IsLigatureOrDigraph(char c)
+        => c is (>= 'ﬀ' and <= 'ﬆ') or (>= 'Ĳ' and <= 'ĳ') or (>= 'Ǆ' and <= 'ǌ') or (>= 'Ǳ' and <= 'ǳ');
 
     // a character as its letters: folded, and as the two letters it expands to when it is one that is.
     private static void AppendFolded(StringBuilder letters, char c, TextInfo textInfo, bool keepsAshAndThorn)

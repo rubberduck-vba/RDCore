@@ -368,7 +368,7 @@ internal sealed class ScriptingDictionary
             _ => session.StringComparisonIn(OptionCompare.Text),
         };
 
-        return rules.Comparer;
+        return rules.DictionaryKeyComparer;
     }
 
     // what a key is compared as; false for a value that can be no key (an array, a record).
