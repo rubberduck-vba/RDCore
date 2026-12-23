@@ -75,7 +75,7 @@ public sealed class ProcedureLocalDescriptorTests
             ModuleUri = ModuleUri,
             ModuleName = "Program",
             Symbols = descriptors,
-        }, name => IntrinsicVBTypes.TryResolve(name, out var type) ? type : null).ToArray();
+        }, name => IntrinsicVBTypes.TryResolve(name, is64Bit: true, out var type) ? type : null).ToArray();
 
         var main = reconstructed.OfType<VBProcedureMemberSymbol>().Single(symbol => symbol.Name == "Main");
         var local = main.Locals.OfType<VBLocalVariableSymbol>().SingleOrDefault(symbol => symbol.Name == "Counter");

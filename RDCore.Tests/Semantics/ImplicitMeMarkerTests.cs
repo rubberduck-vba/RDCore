@@ -86,7 +86,7 @@ public sealed class ImplicitMeMarkerTests
             ModuleName = "Thing",
             Symbols = SymbolDescriptorProjector.Project(symbols, moduleUri),
         });
-        var read = SymbolDescriptorReader.Read(descriptors, name => IntrinsicVBTypes.TryResolve(name, out var type) ? type : null)
+        var read = SymbolDescriptorReader.Read(descriptors, name => IntrinsicVBTypes.TryResolve(name, is64Bit: true, out var type) ? type : null)
             .OfType<VBProcedureMemberSymbol>().Single(member => member.Name == "Run");
 
         Assert.IsTrue(read.Parameters[0].IsImplicitMe);

@@ -36,7 +36,7 @@ internal sealed class ImplicitConstantTypeAnalyzer : IModuleAnalyzer
                 DiagnosticSeverity.Information,
                 AnalyzerMessages.Format(RDCoreDiagnosticsResources.ImplicitConstantType_Message, constant.Name))
             {
-                Fixes = constant.NameRange is { } name && MaterializedTypes.Declarable(context, TypeOf(constant)) is { } type
+                Fixes = constant.NameRange is { } name && MaterializedTypes.Declarable(context, TypeOf(constant, context.Semantics?.Is64Bit ?? true)) is { } type
                     ? new DiagnosticFixes
                     {
                         Edits = [SyntaxEdits.Fix(
@@ -47,9 +47,9 @@ internal sealed class ImplicitConstantTypeAnalyzer : IModuleAnalyzer
             });
 
     // the declared type of a literal value (a number with its minus sign is one literal): a declaration states it; null for any other value.
-    private static string? TypeOf(ConstantDeclarationNode constant)
+    private static string? TypeOf(ConstantDeclarationNode constant, bool is64Bit)
         => constant.Children is [LiteralExpressionNode literal]
-            && IntrinsicVBTypes.TryResolve(literal.StaticValue.TypeInfo.Name, out var type) && type is not (VBVariantType or VBObjectType)
+            && IntrinsicVBTypes.TryResolve(literal.StaticValue.TypeInfo.Name, is64Bit, out var type) && type is not (VBVariantType or VBObjectType)
                 ? type.Name
                 : null;
 }

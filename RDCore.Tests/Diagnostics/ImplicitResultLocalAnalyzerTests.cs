@@ -60,6 +60,12 @@ public sealed class ImplicitResultLocalAnalyzerTests
             "1", "1");
 
     [TestMethod]
+    public async Task InAStaticProcedure_ThatReturnsALongPtr_TheLocalStartsAtZero()
+        => await AssertFixedAsync(
+            ["Public Static Function NextId() As LongPtr", "    NextId = NextId + 1", "End Function"],
+            ["Public Static Function NextId() As LongPtr", "    Dim result As LongPtr", "    result = 0", "    result = result + 1", "    NextId = result", "End Function"]);
+
+    [TestMethod]
     public async Task InAStaticProcedure_ThatReturnsAClass_NoFixIsOffered()
         => Assert.IsNull(await FixOfAsync("Public Static Function Items() As Collection", "    Set Items = New Collection", "    Items.Add 1", "End Function"));
 

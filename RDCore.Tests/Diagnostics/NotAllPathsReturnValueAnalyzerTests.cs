@@ -115,6 +115,7 @@ public sealed class NotAllPathsReturnValueAnalyzerTests
 
     [TestMethod]
     [DataRow("As Long", "    F = 0", DisplayName = "a number")]
+    [DataRow("As LongPtr", "    F = 0", DisplayName = "a LongPtr")]
     [DataRow("As Date", "    F = #12:00:00 AM#", DisplayName = "a date")]
     [DataRow("As String", "    F = vbNullString", DisplayName = "a string")]
     [DataRow("As Boolean", "    F = False", DisplayName = "a Boolean")]
@@ -137,6 +138,7 @@ public sealed class NotAllPathsReturnValueAnalyzerTests
 
     [TestMethod]
     [DataRow("Attribute VB_Name = \"Program\"\r\nPublic Type Shape\r\n    Sides As Long\r\nEnd Type\r\nPublic Function F(ByVal c As Boolean) As Shape\r\n    If c Then Exit Function\r\nEnd Function", DisplayName = "a user-defined type")]
+    [DataRow("Attribute VB_Name = \"Program\"\r\nPublic Enum Color\r\n    Red\r\nEnd Enum\r\nPublic Function F(ByVal c As Boolean) As Color\r\n    If c Then Exit Function\r\nEnd Function", DisplayName = "an Enum")]
     [DataRow("Attribute VB_Name = \"Program\"\r\nPublic Function F(ByVal c As Boolean) As Long()\r\n    If c Then Exit Function\r\nEnd Function", DisplayName = "an array")]
     [DataRow("Attribute VB_Name = \"Program\"\r\nDefLng A-Z\r\nPublic Function F(ByVal c As Boolean)\r\n    If c Then Exit Function\r\nEnd Function", DisplayName = "a type a DefType statement sets")]
     public async Task NoFixIsOffered_WhereTheDefaultHasNoLiteral(string source)

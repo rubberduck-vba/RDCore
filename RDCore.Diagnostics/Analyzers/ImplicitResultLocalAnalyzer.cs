@@ -128,7 +128,7 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
         List<string> declaration = [$"{indent}{Declaration(local, type)}"];
         if (procedure.IsStatic)
         {
-            if (ResetOf(local, type) is not { } reset)
+            if (ResetOf(local, type, semantics.Is64Bit ?? true) is not { } reset)
             {
                 return null;
             }
@@ -170,10 +170,10 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
 
     // the statement that gives the local the default value of the type; none for a type whose default only its declaration knows (a class, a user-defined type,
     // an Enum).
-    private static string? ResetOf(string local, (string Name, bool IsArray) type)
+    private static string? ResetOf(string local, (string Name, bool IsArray) type, bool is64Bit)
         => type.IsArray
             ? $"Erase {local}"
-            : IntrinsicVBTypes.TryResolve(type.Name, out var intrinsic) && IntrinsicVBTypes.DefaultLiteralOf(intrinsic) is { } value
+            : IntrinsicVBTypes.TryResolve(type.Name, is64Bit, out var intrinsic) && IntrinsicVBTypes.DefaultLiteralOf(intrinsic) is { } value
                 ? intrinsic is VBObjectType ? $"Set {local} = {value}" : $"{local} = {value}"
                 : null;
 

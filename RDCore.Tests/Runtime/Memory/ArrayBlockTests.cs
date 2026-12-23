@@ -63,7 +63,7 @@ public sealed class ArrayBlockTests
     [DataRow("Object", 8)]
     public void TheElements_AreAsFarApartAsAnElementIsWide(string typeName, int width)
     {
-        Assert.IsTrue(IntrinsicVBTypes.TryResolve(typeName, out var type));
+        Assert.IsTrue(IntrinsicVBTypes.TryResolve(typeName, is64Bit: true, out var type));
         var storage = Storage();
         var array = new VBFixedSizeArrayValue([(0, 3)], type!);
 
