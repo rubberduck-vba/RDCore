@@ -160,14 +160,19 @@ public sealed class RuntimeExecutionPipeline
     /// <c>Declare</c> statements name. The runtime does not know the platform it runs on: its host says, and a pipeline it does not say it for reaches none
     /// (<see cref="ExternalWorld.None"/>).
     /// </param>
+    /// <param name="interceptors">
+    /// What sees each external call after the platform's execution policy and before the call is made, in order, and may refuse it or answer it. A program with
+    /// any runs in the interpreter, whatever engine the session runs with (<strong>RD-VBAL §3.5.6</strong>).
+    /// </param>
     public static RuntimeExecutionPipeline Create(
         IRuntimeSession session,
         IReadOnlyDictionary<SemanticId, InstructionList> bodies,
         IErrorDetailsRecorder errorDetails,
         CancellationToken cancellation = default,
         IAnalysisObserver? observer = null,
-        ExternalWorld? outside = null)
-        => Build(session, bodies, errorDetails, cancellation, observer, PipelineMode.Run, outside);
+        ExternalWorld? outside = null,
+        IEnumerable<IExternalCallInterceptor>? interceptors = null)
+        => Build(session, bodies, errorDetails, cancellation, observer, PipelineMode.Run, outside, interceptors);
 
     /// <summary>
     /// Composes the pipeline for <paramref name="session"/>, a session composed to be analyzed (<see cref="RuntimeSessionComposer.ComposeForAnalysis"/>).
@@ -260,7 +265,8 @@ public sealed class RuntimeExecutionPipeline
         CancellationToken cancellation,
         IAnalysisObserver? observer,
         PipelineMode mode,
-        ExternalWorld? outside = null)
+        ExternalWorld? outside = null,
+        IEnumerable<IExternalCallInterceptor>? interceptors = null)
     {
         var analysis = mode is PipelineMode.Analysis or PipelineMode.Sweep;
         // the parts of the pipeline that state facts share one observation, so that describing a fact is not itself observed.
@@ -376,7 +382,9 @@ public sealed class RuntimeExecutionPipeline
                 ],
                 // a library the platform implements does not count as automation: an environment that allows none still has stdole's pictures
                 // and fonts, App, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
+                interceptors,
                 implementations: [pictures, fonts, app, script, scripting, json, .. extensions]) with { Run = executor };
+        running.Interprets = external.HasOtherInterceptors;
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.
         forms.Bindings = bindings;

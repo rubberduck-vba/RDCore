@@ -3354,6 +3354,26 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             => HashCode.Combine(RuntimeHelpers.GetHashCode(Arguments), RuntimeHelpers.GetHashCode(First), Count);
     }
 
+    /// <summary>
+    /// A value that no code wrote, what an interceptor answers a call with, coerced to a declared type as an argument given to a parameter of that type is
+    /// (MS-VBAL §5.3.1.11): an object is Set-coerced to a class, <c>Object</c> or <c>Variant</c>, and any other value is Let-coerced.
+    /// </summary>
+    /// <param name="session">The session the value is given in.</param>
+    /// <param name="value">The value.</param>
+    /// <param name="type">The type it is coerced to.</param>
+    /// <param name="site">Where an error the coercion raises is said to be.</param>
+    internal RuntimeSemanticsEvaluationResult CoerceGiven(IRuntimeSession session, VBTypedValue value, VBType type, SourceLocation site)
+    {
+        if (SetCoercion is { } setCoercion && (type is VBObjectType or VBClassType || type is VBVariantType && HeldObject(value) is not null))
+        {
+            return setCoercion.EvaluateSetCoercion(session, ValueLetCoercion.Literal(value, site), value, type);
+        }
+
+        return LetCoercionProvider is { } letCoercion
+            ? ValueLetCoercion.Coerce(letCoercion, session, value, type, site)
+            : RuntimeSemanticsEvaluationResult.InternalError();
+    }
+
     // the object a value is, or a Variant holds - however many Variants deep.
     private static VBObjectValue? HeldObject(VBTypedValue? value) => value switch
     {

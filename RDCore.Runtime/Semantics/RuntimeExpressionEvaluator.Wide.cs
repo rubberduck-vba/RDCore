@@ -1,3 +1,5 @@
+using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK;
@@ -10,6 +12,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Meta;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Runtime;
@@ -115,11 +118,51 @@ public sealed partial class RuntimeExpressionEvaluator
             case BoundCall call when WideFunctionOf(call) is { } function:
             {
                 var argument = EvaluateWide(session, function.Argument, context);
-                return argument.Failed is not null ? argument : new WideResult(ExtendedIntermediates.Apply(function.Key, argument.Value)!.Value, null);
+                if (argument.Failed is not null)
+                {
+                    return argument;
+                }
+
+                return Intercepted(session, call, argument.Value) is { } decided
+                    ? WidenedAnswer(session, call, decided)
+                    : new WideResult(ExtendedIntermediates.Apply(function.Key, argument.Value)!.Value, null);
             }
             default:
                 return new WideResult(default, RuntimeSemanticsEvaluationResult.InternalError());
         }
+    }
+
+    // the pipeline of the session's external calls, when an interceptor beside the platform's policy sees them; null when none does.
+    private ExternalCallPipeline? InterceptedCalls
+        => Bindings is RuntimeCallableBindingFactory { External: ExternalCallPipeline { HasOtherInterceptors: true } pipeline } ? pipeline : null;
+
+    // what a call of a library function computed here, on an extended value, yields when an interceptor refuses or answers it, which is shown the argument as
+    // the function would be given it, stored in a Variant; null when the function is computed.
+    private RuntimeSemanticsEvaluationResult? Intercepted(IRuntimeSession session, BoundCall call, WideValue argument)
+    {
+        if (InterceptedCalls is not { } pipeline || call.Procedure is not VBTypeMemberSymbol function
+            || ExtendedIntermediates.Store(argument, out _) is not { } stored)
+        {
+            return null;
+        }
+
+        var given = new VBVariantValue(stored.Type.CreateValue(new ValueBindingHandle(stored.Box()))).RuntimeValue;
+        return pipeline.Intercept(new ExternalCallRequest(function, [given], call.Expression.SourceLocation), session.Symbols.Resolver);
+    }
+
+    // the answer to a call that is an extended intermediate: let-coerced to the type of its expression, and an operand of that type from then on.
+    private WideResult WidenedAnswer(IRuntimeSession session, BoundCall call, RuntimeSemanticsEvaluationResult decided)
+    {
+        if (!decided.IsSuccess)
+        {
+            return new WideResult(default, decided);
+        }
+
+        var type = WideTypeOf(call)!;
+        var coerced = CoercedOperand(session, call, decided.Result!, type);
+        return coerced.IsSuccess && ScalarPayload.TryOf(coerced.Result!.TypeInfo, coerced.Result.RuntimeValue, out var payload)
+            ? new WideResult(ExtendedIntermediates.Widened(payload, type), null)
+            : new WideResult(default, coerced.IsSuccess ? RuntimeSemanticsEvaluationResult.InternalError() : Unvalued(coerced));
     }
 
     // an operand of an extended operation: an extended intermediate itself, or a value of a declared type, let-coerced to the type the operation's operands
@@ -286,17 +329,20 @@ public sealed partial class RuntimeExpressionEvaluator
             return null;
         }
 
-        if (ExtendedIntermediates.ConversionOf(function.Key) is { } type)
+        var type = ExtendedIntermediates.ConversionOf(function.Key);
+        if (type is null && function.Key != ExtendedIntermediates.SgnFunction)
         {
-            return Unvalued(EvaluateConverted(session, function.Argument, type, context));
+            return null;
         }
 
-        if (function.Key == ExtendedIntermediates.SgnFunction)
+        var argument = EvaluateWide(session, function.Argument, context);
+        if ((argument.Failed ?? Intercepted(session, call, argument.Value)) is { } decided)
         {
-            var argument = EvaluateWide(session, function.Argument, context);
-            return argument.Failed ?? ResultOf(ExtendedIntermediates.SignOf(argument.Value, out var error), error, call);
+            return Unvalued(decided);
         }
 
-        return null;
+        return type is not null
+            ? Unvalued(ResultOf(ExtendedIntermediates.Convert(argument.Value, type, out var overflow), overflow, function.Argument))
+            : ResultOf(ExtendedIntermediates.SignOf(argument.Value, out var error), error, call);
     }
 }

@@ -607,7 +607,7 @@ public sealed class LetAssignmentEvaluator(
     // Variant, an array or a record that holds some. Only a cell that cannot be written - the inert one an element of a class,
     // user-defined type or Object type starts with - is given a binding that can. An array or a record is stored boxed, as a
     // variable stores one.
-    private static IBindingHandle StoreElement(IRuntimeSession session, VBArrayValue array, int[] indices, VBTypedValue source)
+    internal static IBindingHandle StoreElement(IRuntimeSession session, VBArrayValue array, int[] indices, VBTypedValue source)
     {
         var cell = array.GetElementHandle(indices)!;
         var before = ObjectReferences.HeldIn(session, cell);
