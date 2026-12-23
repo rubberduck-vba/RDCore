@@ -45,7 +45,9 @@ what follows with the item:
 are one item. RD-VBA ends the line there, on purpose: the line feed ends the item and is read with it, and an empty line
 that ends with one is an empty item. RD-VBA runs on Linux, where text files end their lines that way.
 
-For a `String` target, an empty line is an empty item: the target is assigned `""`.
+An empty line is an empty item, whatever the type of its target, and so is what follows a comma at the end of a line. The
+target is assigned the default value of its declared type: `""` for a `String`, `0` for a number, day `0` for a `Date`,
+`Empty` for a `Variant`.
 
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** doesn't say that the line end after an item is read. MS-VBA reads
 it with the item, and RD-VBA follows it.

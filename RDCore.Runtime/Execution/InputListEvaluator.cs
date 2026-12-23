@@ -93,7 +93,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         // "Each <input-variable> defined in <input-list> is processed in the order specified" - and the last
         // assignment to the same underlying variable is the one that sticks, which falls out of doing them in
         // order rather than needing a rule of its own.
-        var afterComma = false;
         for (var i = 0; i < variables.Count; i++)
         {
             var variable = variables[i];
@@ -102,7 +101,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // "If one of the operations described in this section causes more characters to be read from the
             // file but file-pointer-position is already pointing at the last character in the file, then an
             // 'Input past end of file' error is raised."
-            if (!TryReadField(input, declaredType, ref afterComma, out var field))
+            if (!TryReadField(input, declaredType, out var field))
             {
                 return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into a {declaredType.Name} variable");
             }
@@ -127,13 +126,11 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
 
     // "Characters are read using the file number value until a non-whitespace character is encountered. These
     // whitespace characters are discarded" - a record separator counts as whitespace here, so a list spanning
-    // several records reads as one sequence of fields. For a String target a line end isn't discarded: an empty line is an empty item.
-    // Other targets skip it, and so does a String after a comma of the same statement.
-    private static bool TryReadField(IFileChannelInput input, VBType declaredType, ref bool afterComma, out Field field)
+    // several records reads as one sequence of fields. A line end isn't discarded here: an item that starts at one is empty.
+    private static bool TryReadField(IFileChannelInput input, VBType declaredType, out Field field)
     {
         field = default;
-        var emptyAtLineEnd = IsTextual(declaredType) && !afterComma;
-        while (input.Peek() is var peeked && peeked >= 0 && char.IsWhiteSpace((char)peeked) && !(peeked is '\r' or '\n' && emptyAtLineEnd))
+        while (input.Peek() is var peeked && peeked >= 0 && peeked is not ('\r' or '\n') && char.IsWhiteSpace((char)peeked))
         {
             input.Read();
         }
@@ -152,7 +149,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             _ => new(FieldKind.Bare, ReadBare(input)),
         };
 
-        afterComma = EndItem(input);
+        EndItem(input);
         return true;
     }
 
@@ -183,14 +180,14 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         return text.ToString().Trim();
     }
 
-    // what belongs to the item just read rather than to the next: a comma and nothing after it (the result is then true); otherwise the spaces and
-    // tabs, and then the line end: CR LF, CR or LF.
-    private static bool EndItem(IFileChannelInput input)
+    // what belongs to the item just read rather than to the next: a comma and nothing after it; otherwise the spaces and tabs, and then the line
+    // end: CR LF, CR or LF.
+    private static void EndItem(IFileChannelInput input)
     {
         if (input.Peek() == Separator)
         {
             input.Read();
-            return true;
+            return;
         }
 
         while (input.Peek() is ' ' or '\t')
@@ -202,8 +199,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         {
             input.ReadLine();
         }
-
-        return false;
     }
 
     // the declared types a field is assigned to as text rather than being read for a value. Fixed-length
@@ -217,6 +212,13 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         {
             // a String variable is assigned the characters, whatever they look like.
             value = new VBStringValue(field.Text);
+            return true;
+        }
+
+        // an empty item gives every other type its default value, a Date included.
+        if (field is { Kind: FieldKind.Bare, Text.Length: 0 })
+        {
+            value = declaredType.DefaultValue;
             return true;
         }
 
@@ -258,7 +260,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // "If the sequence of characters are all numbers or characters which are valid in a VBA number
             // then the characters are concatenated together into a string and Let-coerced into the declared
             // type" - which is what assigning the String below does, for a numeric field and for any other.
-            _ when field.Text.Length == 0 => declaredType.DefaultValue,
             _ => new VBStringValue(field.Text),
         };
 

@@ -136,6 +136,39 @@ public sealed class FileReadTargetTests
             "    Debug.Print l & \" \" & t",
             "End Sub");
 
+    // QJ11: an empty line is an empty item for a Long, a Date and a Variant too, and so is what follows a comma at the end of a line.
+    [TestMethod]
+    public async Task InputOfAnEmptyLine_GivesTheTypesDefault()
+        => await AssertPrintsAsync("0 6; 0 6; Empty [] 6; [a][] 5 b",
+            "Public Sub Main()",
+            "    Dim n As Long, d As Date, v As Variant, s As String, u As String, r As String",
+            "    Open P For Output As #1: Print #1, \"1\": Print #1, \"\": Print #1, \"2\": Close #1",
+            "    Open P For Input As #1: Input #1, n: n = -1: Input #1, n: r = n & \" \" & Seek(1): Close #1",
+            "    Open P For Input As #1: Input #1, n: d = 5: Input #1, d: r = r & \"; \" & CDbl(d) & \" \" & Seek(1): Close #1",
+            "    Open P For Input As #1: Input #1, n: v = 5: Input #1, v: r = r & \"; \" & TypeName(v) & \" [\" & v & \"] \" & Seek(1): Close #1",
+            "    Open P For Output As #1: Print #1, \"a,\": Print #1, \"b\": Close #1",
+            "    Open P For Input As #1",
+            "    Input #1, s, u: r = r & \"; [\" & s & \"][\" & u & \"] \" & Seek(1)",
+            "    Input #1, s: r = r & \" \" & s",
+            "    Close #1",
+            "    Debug.Print r",
+            "End Sub");
+
+    // QJ08, QJ11: a file of numbers that ends with an empty line is read to its end, the last item being 0.
+    [TestMethod]
+    public async Task InputOfNumbersEndingWithAnEmptyLine_ReadsAZeroAndStops()
+        => await AssertPrintsAsync("1;2;0;",
+            "Public Sub Main()",
+            "    Dim n As Long, r As String",
+            "    Open P For Output As #1: Print #1, \"1\": Print #1, \"2\": Print #1, \"\": Close #1",
+            "    Open P For Input As #1",
+            "    Do While Not EOF(1)",
+            "        n = -1: Input #1, n: r = r & n & \";\"",
+            "    Loop",
+            "    Close #1",
+            "    Debug.Print r",
+            "End Sub");
+
     // MS-VBA's answer for `Input #1, i, a(i)` (recorded in Excel); the calls and the Variant follow from it.
     [TestMethod]
     public async Task InputResolvesEveryTargetBeforeItReadsTheFirstItem()
