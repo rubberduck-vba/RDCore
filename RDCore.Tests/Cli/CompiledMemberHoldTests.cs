@@ -283,12 +283,17 @@ public sealed class CompiledMemberHoldTests
     }
 
     // a .NET exception that goes by a running member - a defect of the platform - leaves the object held by what held it before the call: once that lets go
-    // of it, it is destroyed. Compiled code's own (RuntimeCallStack.AbandonTo): where values are held boxed nothing is compiled, and the interpreter
-    // unwinds nothing a defect goes by, which the wipe that ends the program clears (SessionWipe).
+    // of it, it is destroyed, whichever engine ran the member (RuntimeCallStack.AbandonTo).
     [TestMethod]
-    public async Task AnExceptionThatGoesByAMember_LeavesItsObjectHeldAsItWas()
+    [DataRow(VBExecutionEngine.Compiled)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    public async Task AnExceptionThatGoesByAMember_LeavesItsObjectHeldAsItWas(VBExecutionEngine engine)
     {
-        CompiledExecutionTests.RequirePayloads();
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
         var probe = new ProbeLibrary();
         await ModuleWorkspace.InspectAsync(Callers, Calling, async (provider, first, runAgain) =>
         {
@@ -301,6 +306,6 @@ public sealed class CompiledMemberHoldTests
             Assert.AreEqual(1, session.Objects.RefCount(instance));
             Assert.IsTrue(session.ReleaseReference(instance, cell), "nothing else holds it");
             Assert.IsFalse(session.Symbols.TryGetInstance(instance, out _));
-        }, libraries: probe.Libraries, engine: VBExecutionEngine.Compiled);
+        }, libraries: probe.Libraries, engine: engine);
     }
 }
