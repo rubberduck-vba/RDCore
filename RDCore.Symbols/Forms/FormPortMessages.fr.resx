@@ -60,6 +60,39 @@
   <data name="Scale" xml:space="preserve">
     <value>{0} est en pixels dans RDForms, quel que soit le ScaleMode. Convertissez cette valeur depuis l'échelle du formulaire.</value>
   </data>
+  <data name="Values" xml:space="preserve">
+    <value>{0} a d'autres valeurs dans RDForms : {1}.</value>
+  </data>
+  <data name="Renamed" xml:space="preserve">
+    <value>{0} s'appelle {1} dans RDForms. Écrivez {1}.</value>
+  </data>
+  <data name="RenamedIf" xml:space="preserve">
+    <value>{0} s'appelle {1} dans RDForms. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {1}.</value>
+  </data>
+  <data name="RenamedValues" xml:space="preserve">
+    <value>{0} s'appelle {1} dans RDForms, avec d'autres valeurs : {2}.</value>
+  </data>
+  <data name="NotInRDForms" xml:space="preserve">
+    <value>RDForms n'a pas de {0}. Retirez la ligne, ou faites autrement.</value>
+  </data>
+  <data name="Accelerator" xml:space="preserve">
+    <value>RDForms n'a pas d'Accelerator. Mettez &amp; devant la lettre dans le Caption, comme "&amp;OK".</value>
+  </data>
+  <data name="OfAClass" xml:space="preserve">
+    <value>Si l'objet est le formulaire porté ou l'un de ses contrôles, de la classe {0} : {1}</value>
+  </data>
+  <data name="ClassOfAControl" xml:space="preserve">
+    <value>Un contrôle du formulaire porté n'est pas un {0}. Pour l'un d'eux, écrivez {1}.</value>
+  </data>
+  <data name="ClassOfTheForm" xml:space="preserve">
+    <value>Le formulaire porté n'est pas un {0}. Pour lui, écrivez {1}.</value>
+  </data>
+  <data name="ComputedName" xml:space="preserve">
+    <value>{0} reçoit un nom que le portage ne peut pas lire. Si ce nom peut être l'un de ceux-ci, voyez ce que RDForms a : {1}.</value>
+  </data>
+  <data name="WindowClass" xml:space="preserve">
+    <value>La fenêtre d'un formulaire RDForms n'est pas de la classe {0}, donc FindWindow ne la trouve pas. Pour changer l'icône du formulaire, affectez son Icon.</value>
+  </data>
   <data name="CodePorted" xml:space="preserve">
     <value>Le portage a réécrit du code pour RDForms, qui a ses propres classes et dont les longueurs sont en pixels : {0}</value>
   </data>

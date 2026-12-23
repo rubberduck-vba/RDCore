@@ -194,7 +194,7 @@ public sealed class FormPortCodeTests
         return string.Join(", ", port.Findings.Where(finding => EffectOf(finding) is not null).Select(warning =>
         {
             var at = warning.Location!.Value;
-            var reason = warning.Code["portForm.".Length..];
+            var reason = warning.Code.Split('.')[1];
             var line = ported.File.ReadAllLines(at.Uri.LocalPath)[at.Range.Start.Line].Trim();
             return $"{EffectOf(warning)} {char.ToUpperInvariant(reason[0])}{reason[1..]}: {line}";
         }));
@@ -326,11 +326,17 @@ public sealed class FormPortCodeTests
         StringAssert.Contains(warning.Message, advice.Replace("(value)", FormPorter.Format("AValue")));
     }
 
+    // a string names a member as the code does, and has the member's own warning; a computed one may name any.
     [TestMethod]
-    [DataRow("CallByName cmdOK, \"Left\", VbLet, 5", "CallByName")]
-    [DataRow("CallByName cmdOK, s, VbLet, 5", "CallByName")]
-    public void APositionOfWhatMayNotBeTheForms_RefusesTheForm(string statements, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+    [DataRow("CallByName cmdOK, \"Left\", VbLet, 5", "AnotherResult LengthGiven: CallByName cmdOK, \"Left\", VbLet, 5")]
+    [DataRow("n = CallByName(ctl, \"Left\", VbGet)", "AnotherResult LengthRead: n = CallByName(ctl, \"Left\", VbGet)")]
+    [DataRow("CallByName Check1, \"Value\", VbLet, 1", "AnotherResult Values: CallByName Check1, \"Value\", VbLet, 1")]
+    [DataRow("CallByName ctl, \"Value\", VbLet, 1", "AnotherResult OfAClass: CallByName ctl, \"Value\", VbLet, 1")]
+    [DataRow("CallByName Option1, \"Value\", VbLet, True", "")]
+    [DataRow("CallByName cmdOK, s, VbLet, 5", "AnotherResult ComputedName: CallByName cmdOK, s, VbLet, 5")]
+    [DataRow("Dim w As Widget | CallByName w, s, VbLet, 5", "")]
+    public async Task AMemberCalledByName_HasAWarning_WhereRDFormsDoesItDifferently(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(Procedure(statements))), ("Widget.cls", Widget)));
 
     // a control's length is in its container's scale: where the code gives one another, the factor is not known. The form's own are in twips in every scale.
     [TestMethod]
@@ -364,15 +370,33 @@ public sealed class FormPortCodeTests
 
     // a value RDForms writes otherwise: a CheckBox's is True, False or Null, and is the control's own when the code names the control for it.
     [TestMethod]
-    [DataRow("Check1.Value = 1", "Value")]
-    [DataRow("Check1 = 1", "Check1")]
-    [DataRow("n = Me.Check1", "Check1")]
-    [DataRow("Many(0) = 1", "Many")]
-    [DataRow("Me!Check1 = 1", "Check1")]
-    [DataRow("Me.Controls(\"Check1\") = 1", "Check1")]
-    [DataRow("Image1.Stretch = True", "Stretch")]
-    public void AValueRDFormsWritesOtherwise_RefusesTheForm(string statements, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+    [DataRow("Check1.Value = 1", "AnotherResult Values: Check1.Value = 1")]
+    [DataRow("Check1 = 1", "AnotherResult Values: Check1 = 1")]
+    [DataRow("n = Me.Check1", "AnotherResult Values: n = Me.Check1")]
+    [DataRow("Many(0) = 1", "AnotherResult Values: Many(0) = 1")]
+    [DataRow("Me!Check1 = 1", "AnotherResult Values: Me!Check1 = 1")]
+    [DataRow("Me.Controls(\"Check1\") = 1", "AnotherResult Values: Me.Controls(\"Check1\") = 1")]
+    [DataRow("ctl.Value = 1", "AnotherResult OfAClass: ctl.Value = 1")]
+    [DataRow("s = CStr(Check1)", "AnotherResult Values: s = CStr(Check1)")]
+    [DataRow("Run Check1, n, s", "")]
+    [DataRow("Image1.Stretch = True", "Fails RenamedValues: Image1.Stretch = True")]
+    public async Task AValueRDFormsWritesOtherwise_StaysAsItIs_WithAWarning(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+
+    // the texts say what to write from the map's row: its values, its name in RDForms, and the class it is of where the object is not known.
+    [TestMethod]
+    [DataRow("Check1.Value = 1", "Value|0 = False, 1 = True, 2 = Null")]
+    [DataRow("Image1.Stretch = True", "Stretch|PictureSizeMode|False = 0, True = 1")]
+    [DataRow("ctl.Stretch = True", " Image|Stretch|PictureSizeMode|False = 0, True = 1")]
+    public void AWarning_SaysWhatRDFormsHas(string statement, string said)
+    {
+        var warning = Port("Board", ("Board.frm", Board(Procedure(statement)))).Findings.Single(finding => EffectOf(finding) is not null);
+
+        foreach (var text in said.Split('|'))
+        {
+            StringAssert.Contains(warning.Message, text);
+        }
+    }
 
     [TestMethod]
     [DataRow("Dim x As VB.Label", "Dim x As RDForms.Label")]
@@ -436,7 +460,10 @@ public sealed class FormPortCodeTests
             ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
 
     [TestMethod]
-    [DataRow("Board.Check1 = 1", "Check1")]
+    [DataRow("Board.Check1 = 1", "AnotherResult Values: Board.Check1 = 1")]
+    [DataRow("Dim t As VB.TextBox", "Fails ClassOfAControl: Dim t As VB.TextBox")]
+    [DataRow("Dim f As VB.Form", "Fails ClassOfTheForm: Dim f As VB.Form")]
+    [DataRow("If TypeOf ctl Is VB.TextBox Then n = 1", "AnotherResult ClassOfAControl: If TypeOf ctl Is VB.TextBox Then n = 1")]
     [DataRow("Other.Left = 5", "")]
     [DataRow("Other.Text2.Left = 5", "")]
     [DataRow("Other.Text3(0).Left = 5", "")]
@@ -444,8 +471,8 @@ public sealed class FormPortCodeTests
     [DataRow("With Other | .Left = 5 | .Text2.Top = 5 | End With", "")]
     [DataRow("Dim o As Other | Set o = New Other | o.Left = 5", "")]
     [DataRow("Board.Show", "")]
-    public void CodeOfAnotherModule_RefusesTheForm_WhereItMayBeOfIt(string statements, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board()), ("Other.frm", Other()),
+    public async Task CodeOfAnotherModule_StaysAsItIs_WithAWarning_WhereItMayBeOfTheForm(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board()), ("Other.frm", Other()),
             ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
 
     [TestMethod]
@@ -460,41 +487,83 @@ public sealed class FormPortCodeTests
             .. statements.Contains("Place ", StringComparison.Ordinal) ? new[] { "Private Sub Place(ByVal target As Object)", "    target.Left = 5", "End Sub" } : []]))));
 
     [TestMethod]
-    [DataRow("Dim t As VB.TextBox | Set t = ctl | t.Left = 5", "VB.TextBox")]
-    [DataRow("Dim t As VB.CommandButton | Set t = Board.cmdOK | t.Left = 5", "VB.CommandButton")]
-    public void CodeOfAnotherForm_RefusesTheForm_WhereItMayHoldAControlOfIt(string statements, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board()), ("Other.frm", Other(Procedure(statements)))));
+    [DataRow("Dim t As VB.TextBox | Set t = ctl | t.Left = 5",
+        "Fails ClassOfAControl: Dim t As VB.TextBox, AnotherResult LengthGiven: t.Left = 5")]
+    [DataRow("Dim t As VB.CommandButton | Set t = Board.cmdOK | t.Left = 5",
+        "Fails ClassOfAControl: Dim t As VB.CommandButton, AnotherResult LengthGiven: t.Left = 5")]
+    public async Task CodeOfAnotherForm_StaysAsItIs_WithAWarning_WhereItMayHoldAControlOfTheForm(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board()), ("Other.frm", Other(Procedure(statements)))));
 
     [TestMethod]
-    [DataRow("Private Sub UserForm_Initialize() | End Sub", "UserForm_Initialize")]
-    [DataRow("Public Sub Run(ByVal x As Object) | Set x = New MSForms.DataObject | End Sub", "MSForms.DataObject")]
-    [DataRow("Public Sub Run() | Me.Width = 100 | End Sub", "Width")]
-    [DataRow("Public Sub Run() | Dim x As MSForms.Label | End Sub", "MSForms.Label")]
-    [DataRow("Public Sub Run() | Me.Controls.Add \"Forms.Label.1\" | End Sub", "\"Forms.Label.1\"")]
-    [DataRow("Public Function Class() As String | Class = \"ThunderDFrame\" | End Function", "\"ThunderDFrame\"")]
-    [DataRow("Public Sub Run() | Me.Caption = \"x\" | End Sub", "")]
-    public void AUserFormsCode_IsReadByItsOwnLibrarysMap(string code, string written)
-        => Assert.AreEqual(written, RefusedFor("Dialog", ("Dialog.frm", UserForm(code.Split(" | ")))));
+    public void AUserFormsOwnHandler_RefusesTheForm()
+        => Assert.AreEqual("UserForm_Initialize", RefusedFor("Dialog", ("Dialog.frm", UserForm("Private Sub UserForm_Initialize()", "End Sub"))));
 
+    // a UserForm's lengths are in points, and its classes, ProgIDs and members are MSForms'. What names no control of the form stands.
     [TestMethod]
-    public void TheRefusal_NamesEachFileAndLine_CountedFromOne()
+    [DataRow("Set x = New MSForms.DataObject", "")]
+    [DataRow("Dim d As MSForms.DataObject", "")]
+    [DataRow("Dim t As TextBox", "")]
+    [DataRow("Dim e As MSForms.fmBorderStyle", "")]
+    [DataRow("Me.Caption = \"x\"", "")]
+    [DataRow("Me.Width = 100", "AnotherResult LengthGiven: Me.Width = 100")]
+    [DataRow("Me.Width = Me.Height", "")]
+    [DataRow("Debug.Print Me.InsideWidth", "DoesNotCompile Renamed: Debug.Print Me.InsideWidth")]
+    [DataRow("x.InsideWidth = 5", "Fails OfAClass: x.InsideWidth = 5")]
+    [DataRow("x.ControlTipText = \"x\"", "Fails RenamedIf: x.ControlTipText = \"x\"")]
+    [DataRow("x.Value = 1", "Fails OfAClass: x.Value = 1")]
+    [DataRow("x.Accelerator = \"O\"", "Fails OfAClass: x.Accelerator = \"O\"")]
+    [DataRow("Dim l As MSForms.Label", "Fails ClassOfAControl: Dim l As MSForms.Label")]
+    [DataRow("Me.Controls.Add \"Forms.Label.1\"", "Fails Renamed: Me.Controls.Add \"Forms.Label.1\"")]
+    [DataRow("Me.Controls.Add CStr(x)", "Fails ComputedName: Me.Controls.Add CStr(x)")]
+    [DataRow("Debug.Print \"ThunderDFrame\"", "AnotherResult WindowClass: Debug.Print \"ThunderDFrame\"")]
+    public async Task AUserFormsCode_IsReadByItsOwnLibrarysMap(string statement, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Dialog", ("Dialog.frm", UserForm("Public Sub Run(ByVal x As Object)", statement, "End Sub"))));
+
+    // a member of a control the form names: the library declares it, and RDForms' class has another, or none.
+    [TestMethod]
+    [DataRow("TextBox1.Value = \"x\"", "Fails Renamed: TextBox1.Value = \"x\"")]
+    [DataRow("TextBox1.ControlTipText = \"x\"", "Fails Renamed: TextBox1.ControlTipText = \"x\"")]
+    [DataRow("TextBox1.TextAlign = 2", "Fails RenamedValues: TextBox1.TextAlign = 2")]
+    [DataRow("OptionButton1.Alignment = 0", "Fails NotInRDForms: OptionButton1.Alignment = 0")]
+    [DataRow("OptionButton1.Accelerator = \"O\"", "Fails Accelerator: OptionButton1.Accelerator = \"O\"")]
+    [DataRow("OptionButton1.Value = True", "")]
+    [DataRow("TextBox1.Left = OptionButton1.Left", "")]
+    [DataRow("TextBox1.Left = OptionButton1.Left + 6", "AnotherResult LengthGiven: TextBox1.Left = OptionButton1.Left + 6, "
+        + "AnotherResult LengthRead: TextBox1.Left = OptionButton1.Left + 6")]
+    public async Task AMemberOfAUserFormsControl_StaysAsItIs_WithAWarning(string statement, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView($"Public Sub Run() | {statement} | End Sub")]));
+
+    // the port adds a procedure to the form, and takes its designer out of the file: a warning has the line its code is at then.
+    [TestMethod]
+    public async Task TheWarnings_AreAtTheLinesOfThePortedFiles()
     {
-        var board = Board(Procedure("Check1.Value = 1 | Image1.Stretch = True"));
+        var board = Board("Public Sub Above()", "    Check1.Value = 1", "End Sub", "Private Sub Option1_Click()", "End Sub", "Public Sub Below()",
+            "    Image1.Stretch = True", "End Sub");
         var helpers = Lines("Attribute VB_Name = \"Helpers\"", "Public Sub Run()", "    Board.Check1.Value = 1", "End Sub");
 
-        var refusal = Port("Board", ("Board.frm", board), ("Helpers.bas", helpers)).Refusal!;
+        var (port, files) = await Ported("Board", WithoutCompanions([("Board.frm", board), ("Helpers.bas", helpers)]));
 
-        var first = Array.IndexOf(board.Split("\r\n"), "Check1.Value = 1") + 1;
-        StringAssert.EndsWith(refusal.Message, $"Board.frm {first} (Value), {first + 1} (Stretch); Helpers.bas 3 (Value)");
+        var lines = files.File.ReadAllLines(Path.Combine(Folder, "Board.rdform"));
+        Assert.Contains("Private Sub Option1_Changed()", lines);
+        var warned = port.Findings.Where(finding => EffectOf(finding) is not null)
+            .Select(warning => (Path.GetFileName(warning.Location!.Value.Uri.LocalPath), warning.Location.Value.Range.Start.Line)).ToArray();
+        CollectionAssert.AreEqual(new[]
+        {
+            ("Board.rdform", Array.IndexOf(lines, "    Check1.Value = 1")),
+            ("Board.rdform", Array.IndexOf(lines, "    Image1.Stretch = True")),
+            ("Helpers.bas", 2),
+        }, warned);
     }
 
     // an expression nested too deeply to be analyzed holds names that are bound to nothing.
     [TestMethod]
-    public void AnExpressionThatIsNotAnalyzed_RefusesTheForm()
+    public void AnExpressionThatIsNotAnalyzed_HasTheWarningOfItsMember()
     {
         var deep = $"n = {new string('(', 2600)}cmdOK.Left{new string(')', 2600)}";
 
-        Assert.IsTrue(Port("Board", ("Board.frm", Board(Procedure(deep)))).IsRefused);
+        var warning = Port("Board", ("Board.frm", Board(Procedure(deep)))).Findings.Single(finding => EffectOf(finding) is not null);
+
+        Assert.AreEqual("portForm.lengthRead.unknownObject", warning.Code);
     }
 
     // the code after Option Explicit in the module the port leaves, its lines joined with " | ".

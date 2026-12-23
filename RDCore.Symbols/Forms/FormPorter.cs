@@ -34,7 +34,8 @@ public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Uns
 /// <param name="Refusal">Why the port is refused, as a <see cref="RefactorNoticeKind.Refusal"/>; <see langword="null"/> when it is not.</param>
 /// <param name="Findings">
 /// What the reader has to look at: what the form's designer read reports, a companion that is kept, and each line of code the port leaves that RDForms does
-/// differently, where it is once the edit is made. Each is a <see cref="RefactorNoticeKind.Note"/> whose code is <c>portForm.</c> and the finding's kind.
+/// differently, where it is once the edit is made. Each is a <see cref="RefactorNoticeKind.Note"/> whose code is <c>portForm.</c> and the finding's kind,
+/// and <c>.unknownObject</c> after them where it holds only if the object of the code is the form or a control of it.
 /// </param>
 /// <param name="Notes">What the port did, for information: the code it rewrote, and how much of the file git can follow. Each is as a finding is.</param>
 public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IReadOnlyList<RefactorNotice> Findings, IReadOnlyList<RefactorNotice> Notes)
@@ -61,7 +62,7 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
         }
 
         // what an object of this form's module is, this port knows better: it has its own finding where it does not.
-        var isJudgedAgain = Renamed(place.Uri) != place.Uri && FormCodeWarning.OfAnUnknownObject.Any(reason => FormPorter.Code(reason) == finding.Code);
+        var isJudgedAgain = Renamed(place.Uri) != place.Uri && finding.Code.EndsWith(FormCodeWarning.UnknownObject, StringComparison.Ordinal);
         return isJudgedAgain || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
             ? null
             : finding with { Location = LocationAfter(place) };
@@ -237,7 +238,7 @@ public static class FormPorter
         var port = new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices, notes);
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
         {
-            Code = Code(use.Warning!.Reason), Kind = RefactorNoticeKind.Note,
+            Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,
             Message = Format($"Effect{use.Warning.Effect}", Format(use.Warning.Reason, use.Warning.Arguments)),
             Location = port.LocationAfter(new SourceLocation(use.Document, use.Range)),
         }));

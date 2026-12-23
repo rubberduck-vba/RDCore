@@ -60,6 +60,39 @@
   <data name="Scale" xml:space="preserve">
     <value>{0} is in pixels in RDForms, whatever the ScaleMode. Convert this value from the scale of the form.</value>
   </data>
+  <data name="Values" xml:space="preserve">
+    <value>{0} has other values in RDForms: {1}.</value>
+  </data>
+  <data name="Renamed" xml:space="preserve">
+    <value>{0} is {1} in RDForms. Write {1}.</value>
+  </data>
+  <data name="RenamedIf" xml:space="preserve">
+    <value>{0} is {1} in RDForms. If the object is the ported form or one of its controls, write {1}.</value>
+  </data>
+  <data name="RenamedValues" xml:space="preserve">
+    <value>{0} is {1} in RDForms, with other values: {2}.</value>
+  </data>
+  <data name="NotInRDForms" xml:space="preserve">
+    <value>RDForms has no {0}. Remove the line, or do it another way.</value>
+  </data>
+  <data name="Accelerator" xml:space="preserve">
+    <value>RDForms has no Accelerator. Put &amp; before the letter in the Caption, such as "&amp;OK".</value>
+  </data>
+  <data name="OfAClass" xml:space="preserve">
+    <value>If the object is the ported form or one of its controls, of the class {0}: {1}</value>
+  </data>
+  <data name="ClassOfAControl" xml:space="preserve">
+    <value>A control of the ported form is not a {0}. For one, write {1}.</value>
+  </data>
+  <data name="ClassOfTheForm" xml:space="preserve">
+    <value>The ported form is not a {0}. For it, write {1}.</value>
+  </data>
+  <data name="ComputedName" xml:space="preserve">
+    <value>{0} is given a name the port cannot read. If the name can be one of these, see what RDForms has: {1}.</value>
+  </data>
+  <data name="WindowClass" xml:space="preserve">
+    <value>The window of an RDForms form is not of the class {0}, so FindWindow does not find it. To change the form's icon, set its Icon.</value>
+  </data>
   <data name="CodePorted" xml:space="preserve">
     <value>The port rewrote code for RDForms, whose classes are its own and whose lengths are in pixels: {0}</value>
   </data>

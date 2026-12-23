@@ -51,18 +51,17 @@ internal sealed partial class FormPortCode
     {
         if (!IsPortedMember(node, name.IdentifierName, receiver))
         {
-            return IsPortedValue(node, name.IdentifierName) ? Use(name, name.IdentifierName) : null;
+            return IsPortedValue(node, name.IdentifierName)
+                ? ValueUse(name, name.IdentifierName, isKnown: SymbolOf(node) is not null || (node is MemberAccessExpressionNode && IsTheForm(receiver)))
+                : null;
         }
 
-        if (_map.LegacyUnit != LegacyUnit.Twips || !Extents.Contains(name.IdentifierName))
-        {
-            return Use(name, name.IdentifierName);
-        }
-
+        // only VB6's lengths are converted, and one that is copied from another stands in any unit.
         var placed = PlacedOf(receiver);
-        if (placed == Placed.Unknown || LengthEdits(node, name.IdentifierName, placed) is not { } edits)
+        var edits = placed == Placed.Unknown || !Extents.Contains(name.IdentifierName) ? null : LengthEdits(node, name.IdentifierName, placed);
+        if (edits is null || (edits.Count > 0 && _map.LegacyUnit != LegacyUnit.Twips))
         {
-            return Use(name, name.IdentifierName, [], LengthWarning(name.IdentifierName, ReadOf(node, name.IdentifierName)));
+            return Use(name, name.IdentifierName, [], WarningOf(node, name.IdentifierName, receiver, ReadOf(node, name.IdentifierName)));
         }
 
         // the form's own lengths are twips in every scale, and one that is copied from another in the same scale stands. A control's in pixels are RDForms'.
@@ -72,13 +71,14 @@ internal sealed partial class FormPortCode
                 _scale.Value == FormScale.Pixels ? null : new FormCodeWarning(FormCodeEffect.AnotherResult, "Scale", name.IdentifierName));
     }
 
-    // what a length that stays says where the object is not shown to be the form's. read is how the code reads it, null where it gives it a value.
-    private FormCodeWarning LengthWarning(string name, string? read)
+    // what a length that stays says. read is how the code reads it, null where it gives it a value.
+    private FormCodeWarning LengthWarning(string name, string? read, bool isKnown)
     {
         var (unit, converted) = FormLengths.Converted(_map.LegacyUnit, read);
-        return _map.LegacyUnit == LegacyUnit.Twips && _scale.Value != FormScale.Twips
+        var warning = _map.LegacyUnit == LegacyUnit.Twips && _scale.Value != FormScale.Twips
             ? new FormCodeWarning(FormCodeEffect.AnotherResult, "LengthInAScale", name, converted)
             : new FormCodeWarning(FormCodeEffect.AnotherResult, read is null ? "LengthGiven" : "LengthRead", name, unit, converted);
+        return warning with { IsOfAnUnknownObject = !isKnown };
     }
 
     // how the code reads a length, as far as a name says it; null where the code gives the length a value, as each call of Move does.
@@ -266,11 +266,20 @@ internal sealed partial class FormPortCode
 
     // an argument of a procedure of the module, or of a library's, that cannot give the variable another object.
     private bool IsGivenByValue(ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, SimpleNameExpressionNode name)
+        => ParameterOf(callee, arguments, name)?.ParameterKind == ParameterKind.ExplicitByVal;
+
+    // the parameter an argument is given to by its place; none where the callee is not known.
+    private VBParameterSymbol? ParameterOf(ExpressionNode callee, ImmutableArray<ExpressionNode> arguments, SyntaxNode given)
     {
-        var at = arguments.ToList().FindIndex(argument => ReferenceEquals(argument, name));
+        var at = arguments.ToList().FindIndex(argument => ReferenceEquals(argument, given));
+        ImmutableArray<VBParameterSymbol> parameters = SymbolOf(callee) switch
+        {
+            VBProcedureMemberSymbol called => called.Parameters,
+            VBReturningMemberSymbol called => called.Parameters,
+            _ => [],
+        };
         // a class's member starts with its implicit Me, which no call writes.
-        return at >= 0 && SymbolOf(callee) is VBProcedureMemberSymbol called
-            && called.Parameters.Where(parameter => !parameter.IsImplicitMe).ElementAtOrDefault(at)?.ParameterKind == ParameterKind.ExplicitByVal;
+        return at < 0 ? null : parameters.Where(parameter => !parameter.IsImplicitMe).ElementAtOrDefault(at);
     }
 
     private bool IsCalledWithTheFormsObjects(MemberDeclarationNode procedure, string parameter)
@@ -340,9 +349,10 @@ internal sealed partial class FormPortCode
             : (SymbolOf(node) is not { } member || IsOfLibrary(member)) && (_isForm || !IsOfAnotherForm(receiver));
     }
 
-    // the literal is the ProgID of a control that the form's Controls.Add makes.
-    private bool IsAddedToTheForm(LiteralExpressionNode progId)
+    // the literal is the ProgID of a control that Controls.Add makes: on what.
+    private bool IsAdded(LiteralExpressionNode progId, out ExpressionNode? owner)
     {
+        owner = null;
         var argument = _parents[progId] is NamedArgumentNode named ? named : (ExpressionNode)progId;
         var (callee, arguments) = _parents[argument] switch
         {
@@ -350,9 +360,15 @@ internal sealed partial class FormPortCode
             IndexExpressionNode call => (call.Callee, call.Arguments),
             _ => default,
         };
-        return _isForm && callee is MemberAccessExpressionNode added && ReferenceEquals(arguments[0], argument)
+        if (callee is MemberAccessExpressionNode added && ReferenceEquals(arguments[0], argument)
             && string.Equals(added.Member.IdentifierName, AddMethod, StringComparison.OrdinalIgnoreCase)
-            && ReceiverOf(added) is { } collection && IsControls(collection) && IsTheForm(OwnerOf(collection));
+            && ReceiverOf(added) is { } collection && IsControls(collection))
+        {
+            owner = OwnerOf(collection);
+            return true;
+        }
+
+        return false;
     }
 
     // the class's name in RDForms, where the form's file writes it on one line; elsewhere a class may be another form's control's.

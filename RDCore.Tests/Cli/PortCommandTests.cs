@@ -155,6 +155,27 @@ public sealed class PortCommandTests
         Assert.AreEqual((MessageKind.Information, Done(ported: 2, forms: 2, warnings: 2)), written[^1]);
     }
 
+    // Board's port does not know what a variable of Options' module is, and Options' own port does: it writes the class and the length again, and neither
+    // line has a warning left. What Options does to Board stays, with its warning.
+    [TestMethod]
+    public async Task AWarningAboutTheCodeOfAForm_IsNotWritten_WhenItsOwnPortWritesTheLineAgain()
+    {
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\", \"Options.frm\"")),
+            ("Board.frm", Form("Board").Replace("VB.CommandButton cmdOK ", "VB.CheckBox cmdOK ")),
+            ("Options.frm", Form("Options") + "Private Function Found() As Object\r\n    Set Found = cmdOK\r\nEnd Function\r\n"
+                + "Private Sub Place()\r\n    Dim button As VB.CommandButton\r\n    Set button = Found\r\n    button.Left = 30\r\n"
+                + "    Board.cmdOK.Value = 1\r\nEnd Sub\r\n"));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var options = fileSystem.File.ReadAllText(Path.Combine(Root, "Options.rdform"));
+        StringAssert.Contains(options, "    Dim button As RDForms.CommandButton\r\n");
+        StringAssert.Contains(options, "    button.Left = 2\r\n");
+        var warning = Assert.ContainsSingle(Of(written, MessageKind.Warning));
+        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", "Board.cmdOK.Value = 1"));
+    }
+
     [TestMethod]
     public async Task AFormWhoseFilesCannotBeWritten_IsLeftAsItWas_WithItsProject()
     {
