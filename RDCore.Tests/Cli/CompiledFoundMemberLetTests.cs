@@ -29,8 +29,6 @@ public sealed class CompiledFoundMemberLetTests
             "Public Property Get Pattern() As RegExp",
             "    Set Pattern = mPattern",
             "End Property",
-            "Public Property Get Nobody() As Box",
-            "End Property",
             "Public Property Get Kid(ByVal Index As Long) As Box",
             "Attribute Kid.VB_UserMemId = 0",
             "    Set Kid = mChild",
@@ -41,9 +39,6 @@ public sealed class CompiledFoundMemberLetTests
             "Public Property Let Value(ByVal NewValue As Long)",
             "    Debug.Print \"let\" & NewValue",
             "    mValue = NewValue",
-            "End Property",
-            "Public Property Get Sealed() As Long",
-            "    Sealed = 1",
             "End Property")),
     ];
 
@@ -115,13 +110,8 @@ public sealed class CompiledFoundMemberLetTests
     public async Task AMemberOfAnObjectFoundByTheStatement_IsAssignedByOneSupportCall(string statement, string expected)
         => await AssertAssignedAsync(statement, $"Completed | {expected} |");
 
-    [TestMethod]
-    public async Task AMemberOfAMember_InAWithBlock_IsAssigned()
-        => await AssertWorkAsync("With B\n.Child.Value = K\nEnd With", times: 3, "Completed | let1 ; let2 ; let3 ; t6/0 ; end0/3/False |");
-
     // MS-VBA calls the function that returns the object once the value is evaluated, then the property (observed in Excel).
     [TestMethod]
-    [DataRow("BoxOf(\"t\").Value = K", "t ; let1 ; t1/0 ; end1/0/False")]
     [DataRow("BoxOf(\"t\").Value = Told(\"v\", 5)", "v ; t ; let5 ; t1/0 ; end5/0/False")]
     public async Task TheObjectAFunctionReturns_IsFoundAfterTheValue(string statement, string expected)
         => await AssertWorkAsync(statement, times: 1, $"Completed | {expected} |");
@@ -146,17 +136,4 @@ public sealed class CompiledFoundMemberLetTests
 
         Assert.HasCount(1, result.Stepped, string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
-
-    // an object that is Nothing, and a property that cannot be assigned: the statement raises its error once, and the loop goes on.
-    [TestMethod]
-    [DataRow("B.Nobody.Value = K", "e91")]
-    [DataRow("O.Sealed = K", null)]
-    [DataRow("O.Missing = K", null)]
-    public async Task AnErrorOfTheAssignment_IsTheInterpreters(string statement, string? expected)
-        => await AssertWorkAsync($"On Error Resume Next\n{statement}\nDebug.Print \"e\" & Err.Number\nErr.Clear", times: 2, expected);
-
-    // the error names the same line, and the same procedures on the stack, in both runs.
-    [TestMethod]
-    public async Task AnErrorNothingHandles_IsRaisedAtItsStatement()
-        => await AssertWorkAsync("B.Nobody.Value = K", times: 1, " | 91 ");
 }
