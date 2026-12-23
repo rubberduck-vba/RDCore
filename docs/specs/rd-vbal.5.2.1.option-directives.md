@@ -56,7 +56,8 @@ comparison mode may instead be a _host-defined token_, which dynamically configu
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.2.1.2** Option Base Directive](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/a4d229ea-e66e-4e3d-bd17-7d7cf2ac9290).
 
-The `Option Base` directive determines the base (0 or 1) of implicitly-sized arrays.
+The `Option Base` directive determines the base (0 or 1) of implicitly-sized arrays. Another whole
+number, such as `Option Base 2`, is a syntax error (`VBC00001`, _Expected: 0 or 1_).
 
 The _lower bound_ of an _uninitialized array value_ depends on the value of the `Option Base` directive
 ([**RD-VBAL §2.5.2.1.2** Array Values](rd-vbal.2.5.2.1.2.array-values.md)):

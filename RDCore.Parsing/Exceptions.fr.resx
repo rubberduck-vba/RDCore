@@ -219,4 +219,7 @@
   <data name="VBCompileError_ExpectedTextOrBinary_Verbose" xml:space="preserve">
     <value>Attendu : Text ou Binary</value>
   </data>
+  <data name="VBCompileError_ExpectedZeroOrOne_Verbose" xml:space="preserve">
+    <value>Attendu : 0 ou 1</value>
+  </data>
 </root>
