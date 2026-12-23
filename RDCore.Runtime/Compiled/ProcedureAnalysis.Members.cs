@@ -2,6 +2,7 @@ using RDCore.Runtime.Execution;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -22,7 +23,8 @@ namespace RDCore.Runtime.Compiled;
 /// member found on the object and assigned by the interpreter's own assignment, a field or a <c>Property Let</c>. A scalar public variable is written by
 /// compiled code, and so is a <c>String</c> one named through <c>Me</c> (<see cref="MemberFieldLetOf"/>). A <c>Property Let</c> or <c>Property Set</c> of
 /// an object variable compiled code holds, of <c>Me</c>, of the object an object field of one of its records holds, or of the object of the enclosing
-/// <c>With</c> block, is called by compiled code, as a member is (<see cref="AccessorCallOf"/>). A member of the object of a <c>With</c> block
+/// <c>With</c> block, is called by compiled code, as a member is (<see cref="AccessorCallOf"/>), and so is one of the class whose code runs, named alone
+/// (<see cref="OwnAccessorCallOf"/>). A member of the object of a <c>With</c> block
 /// is called as a member of an object variable is, the object the one the interpreter holds for the block: the <c>With</c> statement is the
 /// interpreter's, which evaluates and holds it.
 /// </remarks>
@@ -162,25 +164,59 @@ internal sealed partial class ProcedureAnalysis
         if (Bind(assignment.Target) is not BoundMember { IsLateBound: false, Arguments: null } target
             || (target.DeclaredClass ?? DeclaredClassOf(target)) is not { } declared
             || AccessorOf(declared, target.Access.Member.IdentifierName, isSet) is not { } accessor
-            || MemberParameters.Of(accessor) is not [{ IsImplicitMe: true }, var valueParameter]
-            || IsObjectType(valueParameter.ResolvedType) != isSet
-            || !ConvertsWithoutDeclining(assignment.Value, valueParameter)
+            || ValueParameterOf(accessor, assignment.Value, isSet) is not { } valueParameter
             || ReceiverOf(target) is not { } receiver)
         {
             return null;
         }
 
+        return AccessorCallWith(accessor, valueParameter, offset, assignment, target with { Member = accessor, DeclaredClass = declared }, receiver.Slot) is { } call
+            ? call with { WithAt = receiver.WithAt, ReceiverField = receiver.Field }
+            : null;
+    }
+
+    // MS-VBAL §5.4.3.8, §5.4.3.9 with a target that is a property of the class whose code runs, named alone (`Size = 3`): its Property Let, or its Property
+    // Set, a Private one included, called on Me as itself (CompiledCallee.CallsOwnMember) with the value as AccessorCallOf gives it. A property of a standard
+    // module is the interpreter's to assign. The interpreter converts an extended value to the type the property reads as, before it is given to the
+    // parameter; a property that reads as another type, or that has no Property Get, is the interpreter's to assign such a value.
+    private CallStep? OwnAccessorCallOf(int offset, AssignmentStatementNode assignment, bool isSet)
+        => OwnPropertyOf(Bind(assignment.Target)) is { } property
+            && LetAssignmentEvaluator.AccessorOf(_session, property, isSet) is { } accessor
+            && ValueParameterOf(accessor, assignment.Value, isSet) is { } valueParameter
+            && OwnMemberReceiver(accessor, assignment.Target) is { } me
+            && (!IsExtended(Bind(assignment.Value)) || (property as VBPropertyGetMemberSymbol)?.ResolvedType == valueParameter.ResolvedType)
+                ? AccessorCallWith(accessor, valueParameter, offset, assignment, site: null, me)
+                : null;
+
+    // the property of the class whose code runs that a name is, assigned by its accessor: none when the name is the procedure's own, which is the result
+    // variable in a Property Get (MS-VBAL §5.3.1).
+    private VBTypeMemberSymbol? OwnPropertyOf(BoundNode target)
+        => target is BoundName { Name: var name, Symbol: IVBPropertyMemberSymbol and VBTypeMemberSymbol property } && !IsOwnFunction(property)
+            && OwnMemberReceiver(property, name) is not null
+                ? property
+                : null;
+
+    // the parameter an accessor of an object takes the value by, when it is the only one after Me, takes an object for a Set and any other value for a Let, and
+    // compiled code gives it the value.
+    private VBParameterSymbol? ValueParameterOf(VBTypeMemberSymbol accessor, ExpressionNode value, bool isSet)
+        => MemberParameters.Of(accessor) is [{ IsImplicitMe: true }, var parameter] && IsObjectType(parameter.ResolvedType) == isSet
+            && ConvertsWithoutDeclining(value, parameter)
+                ? parameter
+                : null;
+
+    // the call of an accessor with the value of the assignment; the reasons found when compiled code does not make it are not the statement's.
+    private CallStep? AccessorCallWith(VBTypeMemberSymbol accessor, VBParameterSymbol valueParameter, int offset, AssignmentStatementNode assignment,
+        BoundMember? site, int? receiver)
+    {
         var mark = _reasons.Count;
         var value = new BoundArgument(valueParameter, ArgumentPassing.Value, assignment.Value, Bind(assignment.Value), Plan: null, Elements: []);
-        var call = CallWith(accessor, [valueParameter], [value], CallStep.NoResult, offset, CallUse.Statement, resultKind: null,
-            target with { Member = accessor, DeclaredClass = declared }, receiver.Slot, at: null);
+        var call = CallWith(accessor, [valueParameter], [value], CallStep.NoResult, offset, CallUse.Statement, resultKind: null, site, receiver, at: null);
         if (call is null)
         {
             ForgetReasonsSince(mark);
-            return null;
         }
 
-        return call with { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
+        return call;
     }
 
     // whether compiled code converts the value to the kind of the parameter without declining, whatever value of its declared type it is, short of one out of
