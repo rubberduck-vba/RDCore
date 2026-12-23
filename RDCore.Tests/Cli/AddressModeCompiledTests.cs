@@ -188,7 +188,7 @@ public sealed class AddressModeCompiledTests
     }
 
     // native code reads each count and moves the counter on, which the next Next counts from: the passes are
-    // of 1, 5 and 9, and the loop ends at 13.
+    // of 1, 5 and 9, and the loop ends at 13. CLng, since a LongLong is not let-coerced to a Long (MS-VBAL 5.5.1.1).
     [TestMethod]
     public async Task AForCounter_IsTheOneNativeCodeReadsAndWrites()
     {
@@ -200,7 +200,7 @@ public sealed class AddressModeCompiledTests
             "    p = VarPtr(x)",
             "    For x = 1 To 10",
             $"        Peek y, p, {scalar.Width}",
-            "        read = read * 10 + y",
+            "        read = read * 10 + CLng(y)",
             "        passes = passes + 1",
             "        y = y + 3",
             $"        Poke p, y, {scalar.Width}",
@@ -295,7 +295,7 @@ public sealed class AddressModeCompiledTests
             "Private Function Text() As String",
             "    Dim q As LongPtr, c As Integer", "    Text = \"abc\"", "    q = StrPtr(Text)", "    c = 88", "    Poke q, c, 2", "    Text = Text & \"d\"",
             "End Function",
-            "Public Function Run() As String", "    Run = CStr(Whole()) & Text()", "End Function",
+            "Public Function Run() As String", "    Dim n As Long, s As String", "    n = Whole()", "    s = Text()", "    Run = CStr(n) & s", "End Function",
         ]), [("Run", "51Xbcd")], ["Run"], ["Whole", "Text"]);
 
     // a body compiled for a session outside address mode holds its variables where no address reaches them: the session compiles it again in address mode.
