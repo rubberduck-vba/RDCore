@@ -34,6 +34,20 @@ every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of be
 **RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
 [`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
 
+An item ends with its closing `"` or `#`, or, written without either, before a comma or a line end. `Input #` reads
+what follows with the item:
+
+- a comma, and nothing after it;
+- otherwise the spaces after the item and, if one follows, the line end (CR LF or CR). `EOF` is then `True` after the
+  last item of an Input file.
+
+A line feed alone ends an item written without `"` or `#`, and is not read with the item.
+
+For a `String` target, an empty line is an empty item: the target is assigned `""`.
+
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** doesn't say that the line end after an item is read. MS-VBA reads
+it with the item, and RD-VBA follows it.
+
 ## Implementation
 
 |Name|Role|
