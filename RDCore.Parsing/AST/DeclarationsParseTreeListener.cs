@@ -59,14 +59,63 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     public override void EnterEveryRule([NotNull] ParserRuleContext context)
         => RuntimeHelpers.EnsureSufficientExecutionStack();
 
-    // an expression a binary operator the parse could not read is written right after, at the end of its statement (ModuleParser.MarkDanglingOperators): the
+    // Every expression the grammar read leaves one node. This runs after the expression's own Exit handler: one that built nothing (a date literal that is no
+    // date) is kept as the text it is, and is a syntax error, so that the statement, the argument or the clause it is in is never left out without a word.
+    //
+    // An expression a binary operator the parse could not read is written right after, at the end of its statement (ModuleParser.MarkDanglingOperators): the
     // operation, its right operand missing, is kept unbuilt with the expression in it, and not the expression alone, as if it were all the statement said.
     public override void ExitEveryRule([NotNull] ParserRuleContext context)
     {
-        if (context is VBAParser.ExpressionContext { DanglingOperator: var (@operator, text) } expression && IsDeclarationPassExpression)
+        if (context is not VBAParser.ExpressionContext expression || !IsDeclarationPassExpression)
+        {
+            return;
+        }
+
+        if (!IsBuilt(expression) && !WasRefused(expression) && !IsInTrivia(expression))
+        {
+            ReportLeftOut(expression);
+            CurrentBuilder.AddChild(BuildUnbuiltExpressionTrivia(expression, 0));
+        }
+
+        if (expression is { DanglingOperator: var (@operator, text) })
         {
             CurrentBuilder.AddChild(new UnbuiltExpressionTriviaNode(GetCurrentNodeId(), expression.GetSourceLocation(_rootUri, @operator), text,
                 CurrentBuilder.PopLastChildren(1)));
+        }
+    }
+
+    // whether the last node built is the expression's: it begins where the expression does, or after (the operand of a unary +). One that begins before is
+    // what is written before the expression.
+    private bool IsBuilt(VBAParser.ExpressionContext expression)
+        => expression.Start is not { } start
+            || CurrentBuilder.LastChild is { } last
+                && last.SourceLocation.Range.Start.CompareTo(new SourcePosition(start.Line - 1, start.Column).AnchoredAt(expression.AnchorOffset)) >= 0;
+
+    // whether the grammar did not read all of a rule: the parse reported an error there, and what is left of it builds what it can.
+    private static bool WasRefused(IParseTree node)
+        => node is IErrorNode or ParserRuleContext { exception: not null }
+            || Enumerable.Range(0, node.ChildCount).Any(index => WasRefused(node.GetChild(index)));
+
+    // an annotation is a comment, and the designer's part of a form module is no code: neither has a syntax error of the module.
+    private static bool IsInTrivia(RuleContext? context)
+    {
+        for (; context is not null; context = context.Parent)
+        {
+            if (context is VBAParser.AnnotationContext or VBAParser.ModuleConfigContext)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // reports what the grammar read and the tree leaves out. A statement has one syntax error: none is added to one that has an error already.
+    private void ReportLeftOut(VBABaseParserRuleContext context)
+    {
+        if (!WasRefused(context) && !_errors.HasAnErrorInTheStatementOf(context))
+        {
+            _errors.Report(context.GetSourceLocation(_rootUri), VBCompileErrorId.SyntaxError, Exceptions.VBCompileError_SyntaxError_Verbose);
         }
     }
 
@@ -526,6 +575,12 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         {
             if (argument.positionalArgument()?.argumentExpression() is not { } expression)
             {
+                // a named argument, or one left out among others, is no dimension. `ReDim a()` writes none, and leaves none out.
+                if (argument.missingArgument() is null || arguments.Length > 1)
+                {
+                    ReportLeftOut(argument);
+                }
+
                 continue;
             }
 
@@ -538,6 +593,11 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             {
                 dimensions.Add(new RedimDimensionNode(
                     GetCurrentNodeId(), argument.GetSourceLocation(_rootUri), lower, upper));
+            }
+            else
+            {
+                // `ReDim a(AddressOf F)`: no dimension either.
+                ReportLeftOut(argument);
             }
         }
 
@@ -689,6 +749,12 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         var step = CaptureIsolatedExpression(context.stepStmt()?.expression());
         var next = CaptureIsolatedExpression(context.expression(2));
         OnExitParentIfBuilt(builder => builder.BuildForStatement(context, assignment, end, step, next));
+
+        // `For i To 3`: the grammar reads any expression before the To, and only one that assigns the control variable makes a loop.
+        if (assignment is not null && DeclarationNodeBuilder.ControlAndStart(assignment) is null)
+        {
+            ReportLeftOut(context.expression(0));
+        }
     }
 
     // `For Each...Next` (MS-VBAL 5.4.2.9). Same body/capture shape as For; no assignment to split —
@@ -1044,6 +1110,12 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
                     GetCurrentNodeId(), context.GetSourceLocation(_rootUri), condition,
                     assertTarget.debugObject().SourceRange, assertTarget.debugAssertMember().SourceRange));
             }
+            else
+            {
+                // `Debug.Assert(x) = 0, 1`: Assert has one argument.
+                ReportLeftOut(context);
+                CurrentBuilder.AddChild(BuildUnbuiltStatementTrivia(context));
+            }
 
             return;
         }
@@ -1268,6 +1340,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         // the rule takes any l-expression before the coordinates, and only the word Line makes it this statement; anything else stays the text it was.
         if (!callee.GetText().EndsWith(Tokens.Line, StringComparison.OrdinalIgnoreCase))
         {
+            ReportLeftOut(context);
             CurrentBuilder.AddChild(BuildUnbuiltStatementTrivia(context));
             return;
         }

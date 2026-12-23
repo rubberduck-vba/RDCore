@@ -1015,6 +1015,7 @@ public partial class ModuleParser(
         {
             MarkDanglingOperators(tree, tokens);
         }
+        findings.ParsedTokens = tokens;
         ParseTreeWalker.Default.Walk(listener, tree);
         return listener;
     }
@@ -1974,6 +1975,35 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         {
             _inTheVBEsWords[error] = told;
         }
+    }
+
+    // the tokens of the parse whose tree is walked, which tell where a statement of it begins and ends.
+    public ITokenStream? ParsedTokens { private get; set; }
+
+    // whether an error is recorded in the statement a rule of that parse is in, from its first token to the token that ends it, which an error at the end of
+    // the statement is at. It is asked only where something was left out of the tree.
+    public bool HasAnErrorInTheStatementOf(ParserRuleContext context)
+    {
+        if (ParsedTokens is not { } tokens || context.Start is not { TokenIndex: >= 0 and var at })
+        {
+            return false;
+        }
+
+        var (first, last) = (at, at);
+        while (first > 0 && !StatementBoundErrorStrategy.EndsAStatement(tokens.Get(first - 1).Type))
+        {
+            first--;
+        }
+
+        while (last < tokens.Size - 1 && !StatementBoundErrorStrategy.EndsAStatement(tokens.Get(last).Type))
+        {
+            last++;
+        }
+
+        var (from, to) = (PositionOf(tokens.Get(first)), PositionOf(tokens.Get(last)));
+        return _errors.Any(error => error.Location.Range.Start.CompareTo(from) >= 0 && error.Location.Range.Start.CompareTo(to) <= 0);
+
+        SourcePosition PositionOf(IToken token) => new SourcePosition(token.Line - 1, token.Column).AnchoredAt(anchorOffset);
     }
 
     // records a token-semantic syntax error; idempotent per (location, id) so the two-stage parse
