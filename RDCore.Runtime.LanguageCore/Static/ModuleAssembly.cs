@@ -1,4 +1,5 @@
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
@@ -194,7 +195,7 @@ public static class ModuleAssembly
             }
 
             // the header of a Class block alone states whether other projects see the class: nothing reads an '@Exposed of the block.
-            redundant.AddRange(ordered.Where(part => part.IsBlock && part.Kind.IsClass()).SelectMany(part => AnnotationsOf(part, "Exposed")
+            redundant.AddRange(ordered.Where(part => part.IsBlock && part.Kind.IsClass()).SelectMany(part => AnnotationsOf(part, Exposed)
                 .Select(annotation => new RedundantStatement(annotation.SourceLocation, part.Visibility is null
                     ? RedundantStatementKind.ExposedAnnotationWithoutVisibility
                     : RedundantStatementKind.ExposedAnnotation))));
@@ -273,14 +274,18 @@ public static class ModuleAssembly
             yield return new Statement(Directive.Creatable, true, HeaderLocationOf(part, part.Block?.CreatableRange), "Creatable", IsModifier: true);
         }
 
-        foreach (var annotation in AnnotationsOf(part, "PredeclaredId"))
+        foreach (var annotation in AnnotationsOf(part, PredeclaredId))
         {
             yield return new Statement(Directive.PredeclaredId, true, annotation.SourceLocation, "@PredeclaredId", IsAnnotation: true);
         }
     }
 
-    private static IEnumerable<AnnotationTriviaNode> AnnotationsOf(ModulePart part, string name)
-        => part.Parse.Trivia.OfType<AnnotationTriviaNode>().Where(annotation => string.Equals(annotation.Name, name, StringComparison.OrdinalIgnoreCase));
+    // the annotations that state a directive (RD-VBAL §3.0.1.1), which take no argument. One with text left over after it states nothing.
+    private static readonly AnnotationDeclaration Exposed = new() { Name = "Exposed", Targets = AnnotationTargets.Module };
+    private static readonly AnnotationDeclaration PredeclaredId = new() { Name = "PredeclaredId", Targets = AnnotationTargets.Module };
+
+    private static IEnumerable<AnnotationTriviaNode> AnnotationsOf(ModulePart part, AnnotationDeclaration declaration)
+        => part.Parse.Trivia.OfType<AnnotationTriviaNode>().Where(annotation => declaration.Declares(annotation) && declaration.Bind(annotation).IsValid);
 
     private static Directive? AttributeDirectiveOf(string name) => name switch
     {

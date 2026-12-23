@@ -173,6 +173,25 @@ public sealed class ModuleAssemblyTests
         Assert.AreEqual((First, "@Exposed"), (redundant.Location.Uri, TextAt(lines, redundant.Location.Range)));
     }
 
+    // an annotation with text left over after it states nothing: the words are no comment, which a colon starts. An argument in parentheses is ignored.
+    [TestMethod]
+    [DataRow("'@PredeclaredId", true, DisplayName = "the annotation alone")]
+    [DataRow("'@PredeclaredId : for now", true, DisplayName = "a comment after it")]
+    [DataRow("'@PredeclaredId(\"x\")", true, DisplayName = "an argument in parentheses")]
+    [DataRow("'@PredeclaredId temporary", false, DisplayName = "a word after it")]
+    [DataRow("'@PredeclaredId ' for now", false, DisplayName = "an apostrophe after it")]
+    public void APredeclaredIdAnnotation_StatesTheDirective_UnlessTextIsLeftOverAfterIt(string annotation, bool isPredeclared)
+    {
+        var account = Single(ModuleAssembly.Of(PartsOf(First, "First", ModuleType.StdModule, $"Class Account|{annotation}|End Class")).Modules, "Account");
+
+        Assert.AreEqual(isPredeclared, account.Directives.PredeclaredId);
+    }
+
+    [TestMethod]
+    public void AnExposedAnnotationWithTextAfterIt_IsNoRedundantStatement()
+        => Assert.IsEmpty(Single(ModuleAssembly.Of(PartsOf(First, "First", ModuleType.StdModule, "Public Class Account|'@Exposed to all|End Class")).Modules, "Account")
+            .Redundant);
+
     // MS-VBAL §4.2: two plain parts are two modules of one name, neither of which is the module: each is reported where it says its name.
     [TestMethod]
     public void TwoPlainPartsOfOneName_RefuseTheModule_AtEachName()
