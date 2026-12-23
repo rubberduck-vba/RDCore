@@ -169,6 +169,9 @@ A number is a `Date` when it is strictly between -657435 and 2958466: a time of 
 (`VBDateType.IsValidSerial`). A number past either end, and a `Date` operation whose result is past it
 (`#12/31/9999# + 1`), is run-time error 6, _Overflow_ (MS-VBA, recorded in Excel).
 
+**RD-VBA differs from MS-VBAL:** a number past either end that a `Variant` holds is run-time error 13, _Type mismatch_, as in MS-VBA,
+where MS-VBAL §5.5.1.2.3 raises 6. The `Date` it was to be assigned to keeps its value.
+
 > A `Date` source let-coerced to a numeric or `Boolean` destination is handled by the numeric or `Boolean`
 > strategy, which reports its `DateSerial` flag
 > ([**RD-VBAL §5.5.1.2.1** Let-coercion between numeric types](#55121-let-coercion-between-numeric-types),
