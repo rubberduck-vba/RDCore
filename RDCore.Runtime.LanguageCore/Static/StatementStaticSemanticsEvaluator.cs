@@ -359,7 +359,7 @@ public static class StatementStaticSemanticsEvaluator
 
                 // RD-VBAL §5.4.3.8: the array parameter of an object's Property Let is not given an array declared with fixed dimensions, which a variable is
                 // assigned (MS-VBA, recorded in Excel). A Property Let that takes a Variant is given one.
-                if (isLet && coercion.IsSuccess && valueResult.Result is VBFixedSizeArrayType
+                if (coercion.IsSuccess && valueResult.Result is VBFixedSizeArrayType
                     && assignment.Target is MemberAccessExpressionNode { Owner: var holder } && (holder is null || context.NamespaceOf(holder) is null)
                     && LetValueParameterTypeOf(context, assignment) is VBArrayType)
                 {
