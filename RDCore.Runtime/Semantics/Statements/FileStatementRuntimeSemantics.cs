@@ -146,7 +146,7 @@ public sealed record class FileStatementRuntimeSemantics(
         }
 
         return print.Token.Equals(Tokens.Write, StringComparison.OrdinalIgnoreCase)
-            ? Writing.Execute(session, context, print.Items, channel!.Output)
+            ? Writing.Execute(session, context, print.Items, channel!.Output, Printing)
             : Printing.Execute(session, context, print.Items, channel!.Output);
     }
 

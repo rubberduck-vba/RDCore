@@ -42,6 +42,10 @@ A comma follows every value but the last, whatever separates the two in the sour
 (`Write #1, 1 2` writes `1,2`), which is an implicit `;`. After the last value, a `,` or a `;` writes a comma and
 leaves the line open; with neither, the line ends.
 
+`Spc(n)` and `Tab(n)` write what they write in `Print #` ([**RD-VBAL §5.4.5.8** Print Statement](rd-vbal.5.4.5.8.print-statement.md)), and no comma of
+their own. A value before a clause keeps its comma. A `;` after a clause writes no comma, and a `,` after one writes a comma. A `Tab` with no column
+writes a comma. `Write #1, "a"; Spc(3); "b"` writes `"a",   "b"`, as in MS-VBA (recorded in Excel).
+
 ## Implementation
 
 `Write #` writes through the channel's character output surface,

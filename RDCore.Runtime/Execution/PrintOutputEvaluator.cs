@@ -106,27 +106,11 @@ public sealed class PrintOutputEvaluator(
                 // a bare separator: nothing is printed before the column move below.
                 break;
 
-            case PrintSpcClauseNode spc:
-                var spaces = Evaluate(session, context, spc.Count);
-                if (spaces.Outcome is { } spcFailure)
+            case PrintSpcClauseNode or PrintTabClauseNode:
+                if (ApplyClause(session, context, sink, item.Value) is { } clauseFailure)
                 {
-                    return spcFailure;
+                    return clauseFailure;
                 }
-                sink.Spaces(Math.Max(0, spaces.Count));
-                break;
-
-            case PrintTabClauseNode { Column: null }:
-                // bare Tab: "advanced to the next print zone ... until (current line position modulo 14) equals 1".
-                sink.NextZone();
-                break;
-
-            case PrintTabClauseNode tab:
-                var column = Evaluate(session, context, tab.Column!);
-                if (column.Outcome is { } tabFailure)
-                {
-                    return tabFailure;
-                }
-                sink.Tab(column.Count);
                 break;
 
             default:
@@ -157,6 +141,42 @@ public sealed class PrintOutputEvaluator(
         return null;
     }
 
+    // a Spc or Tab clause of an output list that is not Print's (Write #'s): null when it was written, or the outcome of the count that raised an error.
+    internal RuntimeExecutionOutcome? WriteClause(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode clause, IRuntimeOutput output)
+        => ApplyClause(session, context, new OutputSink(output), clause);
+
+    // a Spc or Tab clause: null when it was applied, or the outcome that stopped it.
+    private RuntimeExecutionOutcome? ApplyClause(IRuntimeSession session, RuntimeEvaluationContext context, IPrintSink sink, ExpressionNode clause)
+    {
+        switch (clause)
+        {
+            case PrintSpcClauseNode spc:
+                var spaces = Evaluate(session, context, spc.Count);
+                if (spaces.Outcome is { } spcFailure)
+                {
+                    return spcFailure;
+                }
+                sink.Spaces(Math.Max(0, spaces.Count));
+                break;
+
+            case PrintTabClauseNode { Column: null }:
+                // bare Tab: "advanced to the next print zone ... until (current line position modulo 14) equals 1".
+                sink.NextZone();
+                break;
+
+            case PrintTabClauseNode tab:
+                var column = Evaluate(session, context, tab.Column!);
+                if (column.Outcome is { } tabFailure)
+                {
+                    return tabFailure;
+                }
+                sink.Tab(column.Count);
+                break;
+        }
+
+        return null;
+    }
+
     // where the items of an output list go: an output the rules lay them out on, or the parts an object lays out itself.
     private interface IPrintSink
     {
@@ -177,10 +197,12 @@ public sealed class PrintOutputEvaluator(
 
         public void Spaces(int count) => output.Write(new string(' ', count));
 
-        // "If t less than or equal to the current line position, output the line termination sequence", then pad out to column t.
+        // A column below 1 is column 1. A new line is started only when the column is before the current line position: at the position, nothing is
+        // written, as MS-VBA does, where MS-VBAL 5.4.5.8 says "less than or equal to" (RD-VBAL §5.4.5.8, observed in Excel). Then pad out to the column.
         public void Tab(int column)
         {
-            if (column <= output.LinePosition)
+            column = Math.Max(1, column);
+            if (column < output.LinePosition)
             {
                 output.WriteLine();
             }
