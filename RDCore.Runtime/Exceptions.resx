@@ -367,6 +367,9 @@
   <data name="JsonValues_NotIsoDate_Verbose" xml:space="preserve">
     <value>The text '{0}' is not an ISO 8601 date and time with no offset.</value>
   </data>
+  <data name="JsonValues_DateTooEarly_Verbose" xml:space="preserve">
+    <value>The date {0} is before January 1, 100, the first day a Date holds.</value>
+  </data>
   <data name="JsonValues_ValueNotType_Verbose" xml:space="preserve">
     <value>The JSON value is not a '{0}'.</value>
   </data>
@@ -405,6 +408,9 @@
   </data>
   <data name="JsonValues_NotJsonText_Verbose" xml:space="preserve">
     <value>The text is not JSON (line {0}, position {1}).</value>
+  </data>
+  <data name="JsonValues_NotUnicodeText_Verbose" xml:space="preserve">
+    <value>The JSON has a string or a key that is not valid Unicode text.</value>
   </data>
   <data name="JsonValues_NotAHandling_Verbose" xml:space="preserve">
     <value>{0} is not a JsonMemberHandling value.</value>

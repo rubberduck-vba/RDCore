@@ -257,42 +257,42 @@ case and the four expanded letters only: a width, a kana type, a ligature, `ẞ`
 
 ## 5.6.9.5.1 = Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.5.1** = Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/34660fe0-2ce9-4526-b0c3-00613c9fa19e).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.5.1** = Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/34660fe0-2ce9-4526-b0c3-00613c9fa19e).
+
+`True` when the operands are equal, compared as [Runtime Semantics](#runtime-semantics) describes. A `Null` operand makes the result `Null`.
 
 ## 5.6.9.5.2 <> Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.5.2** <> Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/a5a4bd2c-a89d-4e88-a634-40a8bca8d458).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.5.2** <> Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/a5a4bd2c-a89d-4e88-a634-40a8bca8d458).
+
+`True` when the operands are not equal, compared as [Runtime Semantics](#runtime-semantics) describes. A `Null` operand makes the result `Null`.
 
 ## 5.6.9.5.3 < Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.5.3** < Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/6b25b2c5-a96f-4e20-b77e-d328a13c66cd).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.5.3** < Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/6b25b2c5-a96f-4e20-b77e-d328a13c66cd).
+
+`True` when the left operand is less than the right, compared as [Runtime Semantics](#runtime-semantics) describes. A `Null` operand makes the result `Null`.
 
 ## 5.6.9.5.4 > Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.5.4** > Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/c648bb41-d1b0-4462-9da1-a37c251521a4).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.5.4** > Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/c648bb41-d1b0-4462-9da1-a37c251521a4).
+
+`True` when the left operand is greater than the right, compared as [Runtime Semantics](#runtime-semantics) describes. A `Null` operand makes the result `Null`.
 
 ## 5.6.9.5.5 <= Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.5.5** <= Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/66dfebc2-a5e1-43fd-965f-75334e04f5ec).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.5.5** <= Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/66dfebc2-a5e1-43fd-965f-75334e04f5ec).
+
+`True` when the left operand is less than or equal to the right, compared as [Runtime Semantics](#runtime-semantics) describes. A `Null` operand makes the result `Null`.
 
 ## 5.6.9.5.6 >= Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.5.6** >= Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/0720f474-42ca-429c-ac1d-09f2453128a6).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.5.6** >= Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/0720f474-42ca-429c-ac1d-09f2453128a6).
+
+`True` when the left operand is greater than or equal to the right, compared as [Runtime Semantics](#runtime-semantics) describes. A `Null` operand makes the result `Null`.

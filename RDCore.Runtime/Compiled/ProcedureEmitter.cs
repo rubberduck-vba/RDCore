@@ -555,6 +555,14 @@ internal sealed partial class ProcedureEmitter
                     EmitPoll(goSub.Offset);
                 }
 
+                // the interpreter runs one that jumps into a For loop, as it runs a GoTo: the loop's For statement may never have run, and Recover goes on in
+                // compiled code only when the frame holds the loop's state.
+                if (JumpsIntoAFor(goSub))
+                {
+                    _il.Emit(OpCodes.Br, RecoverAt(goSub.Offset));
+                    break;
+                }
+
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldc_I4, goSub.Offset + 1);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GoSub))!);
@@ -1586,6 +1594,12 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.Interpret))!);
         _il.Emit(OpCodes.Ret);
     }
+
+    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not.
+    private bool JumpsIntoAFor(GoSubStep goSub)
+        => _analysis.Steps.OfType<ForOpenStep>().Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
+
+    private static bool IsInside(ForOpenStep loop, int offset) => offset > loop.Offset && offset < loop.Past;
 
     // the activation is handed to the interpreter between two instructions, before this one, when the program is to stop or a debugger is attached.
     private void EmitPoll(int offset)

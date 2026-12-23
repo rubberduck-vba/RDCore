@@ -685,7 +685,14 @@ public sealed class StdInteraction(
             text.Result!.ToString()!, caption.Result!.ToString()!, buttons, HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
-            return Succeed(new VBLongValue((int)_outside.Interaction.ShowMessage(request, cancellation)));
+            // the program waits for the dialog with its turn given up, as for any call: what its forms raise meanwhile is handled now.
+            VBMsgBoxResult chosen;
+            using (session.Turn.Yield())
+            {
+                chosen = _outside.Interaction.ShowMessage(request, cancellation);
+            }
+
+            return Succeed(new VBLongValue((int)chosen));
         }
         catch (OperationCanceledException)
         {
@@ -731,8 +738,14 @@ public sealed class StdInteraction(
             HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
+            string? answer;
+            using (session.Turn.Yield())
+            {
+                answer = _outside.Interaction.Prompt(request, cancellation);
+            }
+
             // a dialog that was cancelled answers vbNullString, and one that was confirmed with nothing in it a zero-length string: StrPtr tells them apart.
-            return Succeed(_outside.Interaction.Prompt(request, cancellation) is { } typed ? new VBStringValue(typed) : VBStringValue.VBNullString);
+            return Succeed(answer is not null ? new VBStringValue(answer) : VBStringValue.VBNullString);
         }
         catch (OperationCanceledException)
         {
@@ -776,9 +789,9 @@ public sealed class StdInteraction(
         using (session.Turn.Yield())
         {
             _outside.Forms.DoEvents();
+            _outside.Desktop.DoEvents();
         }
 
-        _outside.Desktop.DoEvents();
         return Succeed(new VBIntegerValue(0));
     }
 
@@ -836,7 +849,11 @@ public sealed class StdInteraction(
 
         try
         {
-            _outside.Desktop.SendKeys(@string.Value, IsTrue(waits.Result!));
+            using (session.Turn.Yield())
+            {
+                _outside.Desktop.SendKeys(@string.Value, IsTrue(waits.Result!));
+            }
+
             return Done();
         }
         catch (FormatException exception)
