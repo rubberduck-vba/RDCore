@@ -380,9 +380,9 @@ section is a number section, even one of letters only, so an `e` that ends the f
   placeholder writes its literals and then the whole `String`.
 
 `Null` and `Empty` are no number and no date here, and the result for them is a `String`, never `Null` (recorded in
-Excel). A number format writes them by its fourth section, its date and time symbols being plain letters there: `Format(Null, "0;-0;z;n")`
-is `n`. A string format writes them, as it writes a zero-length `String`, by its second section: `Format(Empty, "@@;t")`
-is `t`. Without that section, and by a named or a date format, the result is zero-length.
+Excel). A number format writes them by its fourth section, its date and time symbols being plain letters there:
+`Format(Null, "0;-0;z;n")` is `n`. A string format writes them, as it writes a zero-length `String`, by its second section:
+`Format(Empty, "@@;t")` is `t`. Without that section, and by a named or a date format, the result is zero-length.
 
 When the first section is a string section, any value is written as its `String`, and a zero-length one by the second
 section, or as nothing when there is none. Otherwise a `String` that reads as a number is that number, one that reads
