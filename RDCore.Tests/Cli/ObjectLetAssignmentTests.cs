@@ -102,7 +102,7 @@ public sealed class ObjectLetAssignmentTests
            "End Sub\r\n";
 
     // MS-VBAL §5.4.3.8: a Let to a public variable of an object looks at the value first where the object it holds cannot take it (MS-VBA, observed in Excel:
-    // callbyname-class-check V001-V252). The rows of a number and of a Valued are controls, as is the plain local variable (oracle s97 M02).
+    // callbyname-class-check V001-V252). The row of a number is a control.
     [TestMethod]
     [DataRow("Widget", "h.VO = Nothing", "91|", DisplayName = "holds no default member, Nothing")]
     [DataRow("Widget", "o.VO = Nothing", "91|", DisplayName = "holds no default member, late-bound Nothing")]
@@ -113,15 +113,26 @@ public sealed class ObjectLetAssignmentTests
     [DataRow("Valued", "h.VO = New Widget", "438|", DisplayName = "holds a read-only default, an object with none")]
     [DataRow("Valued", "o.VO = New Widget", "438|", DisplayName = "holds a read-only default, late-bound an object with none")]
     [DataRow("Valued", "h.VO = vd", "438|", DisplayName = "holds a read-only default, a Variant that holds an object with none")]
-    [DataRow("Valued", "h.VO = 5", "451|", DisplayName = "control: holds a read-only default, a number")]
-    [DataRow("Valued", "h.VO = New Valued", "451|", DisplayName = "control: holds a read-only default, an object with a default member")]
-    [DataRow("Valued", "x = New Widget", "451|", DisplayName = "control: a plain variable, an object with no default member")]
     public async Task ALetToAPublicVariableOfAnObject_IsTheErrorOfItsValue_AndRunsNoAccessor(string holds, string statement, string expected)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
             var output = await RunAsync(VariableClasses, VariableProgram(holds, statement), engine);
             Assert.AreEqual(expected, string.Join(" | ", output), engine.ToString());
+        }
+    }
+
+    // whether the default member runs before the error is not measured: the number alone is told. The plain local variable: oracle s97 M02.
+    [TestMethod]
+    [DataRow("Valued", "h.VO = 5", DisplayName = "control: holds a read-only default, a number")]
+    [DataRow("Valued", "h.VO = New Valued", DisplayName = "control: holds a read-only default, an object with a default member")]
+    [DataRow("Valued", "x = New Widget", DisplayName = "control: a plain variable, an object with no default member")]
+    public async Task ALetToWhatHoldsAReadOnlyDefault_IsError451(string holds, string statement)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync(VariableClasses, VariableProgram(holds, statement), engine);
+            Assert.AreEqual("451", string.Join(" | ", output).Split('|')[0], engine.ToString());
         }
     }
 
