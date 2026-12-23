@@ -16,9 +16,15 @@ See [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md).
 `Get` reads through the record surface of a file channel, which it shares with `Put`
 ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).
 
-`Get` resolves its target with the same target resolution the Let assignment statement uses
-([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)). It Let-assigns what it reads to its
-target, as **MS-VBAL §5.4.5.12** specifies.
+The target is a variable (also named through its module), an array element or a record's field, and its declared
+type says what `Get` reads; a `String` in `Binary` mode reads as many characters as it holds. `Get` fills a record,
+a fixed-size array and, in `Binary` mode, a resizable array in place (arrays as the table below says). It
+Let-assigns any other value, a resizable array read in `Random` mode included, to the target
+([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)), as **MS-VBAL §5.4.5.12** specifies. The
+subscripts of an array element are evaluated once.
+
+**RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
+[`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
 
 ### Record Format
 
@@ -58,4 +64,4 @@ does not have reads as zero, and the file-pointer-position moves past the whole 
 |---|---|
 |[IFileChannel](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IFileChannel.html)|A file channel. Its record surface is the one `Put` and `Get` use.|
 |`RecordDataFormat`|Implements the `Put`/`Get` record format.|
-|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the target: the same target resolution `Input #`, `Line Input #` and the Let assignment statement use.|
+|`LetAssignmentEvaluator.Assign`|Let-assigns what `Get` reads to a target it does not fill in place.|

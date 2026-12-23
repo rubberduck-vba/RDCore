@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
@@ -55,20 +56,18 @@ public sealed class LetAssignmentEvaluator(
 {
 
     /// <summary>
-    /// Resolves the symbol <paramref name="target"/> names.
+    /// Resolves the symbol <paramref name="target"/> names, when it is a name.
     /// </summary>
     /// <remarks>
-    /// Separate from <see cref="Assign(IRuntimeSession, RuntimeEvaluationContext, StatementNode, Symbol, ExpressionNode, ExpressionNode, VBTypedValue)"/>
-    /// because <c>Input #</c> (<strong>MS-VBAL §5.4.5.10</strong>) reads a <em>different number of characters</em>
-    /// depending on the declared type of the variable it is about to assign — so it has to know the target
-    /// before it has a value for it.
+    /// Separate from <see cref="Assign(IRuntimeSession, RuntimeEvaluationContext, StatementNode, Symbol, ExpressionNode, ExpressionNode, VBTypedValue)"/>,
+    /// which assigns the variable a symbol is. Any other target (an element, a field) has no symbol of its own.
     /// </remarks>
     /// <param name="session">The session whose symbols the target is resolved against.</param>
     /// <param name="context">The evaluation context, whose scope the target is resolved in.</param>
     /// <param name="target">The variable expression.</param>
     /// <param name="symbol">The symbol it names.</param>
     /// <returns><c>false</c> when the expression is not a shape this can resolve, or names nothing.</returns>
-    public bool TryResolveTarget(
+    internal bool TryResolveTarget(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, out Symbol? symbol)
     {
         symbol = target is SimpleNameExpressionNode simpleName
@@ -76,6 +75,55 @@ public sealed class LetAssignmentEvaluator(
             : null;
 
         return symbol is not null;
+    }
+
+    // the declared type of a variable expression, which a statement that reads into one needs before it has a value for it: it says how much of a file
+    // to read (MS-VBAL §5.4.5.10, §5.4.5.12). Nothing is evaluated.
+    internal VBType DeclaredTypeOfTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+        => expressions.DeclaredTypeOf(session, target, context) ?? VBVariantType.TypeInfo;
+
+    // Input # resolves every target before it reads the first item (MS-VBA, observed in Excel: `Input #1, i, a(i)` stores into the element that the `i`
+    // of before the statement selects). What is kept of a target is what its subscripts evaluated to: the path to it is navigated from its variable when
+    // it is assigned, so nothing held goes stale when an earlier item changes what that variable holds. The element is read here for its error 9, which
+    // then comes before anything is read from the file.
+    internal RuntimeExecutionOutcome? ResolveTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
+        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts> subscripts)
+    {
+        subscripts = [];
+        var lists = IndexListsOf(session, context, target, out _, throughVariants: true);
+        if (lists.IsEmpty)
+        {
+            return null;
+        }
+
+        if (EvaluateIndexLists(session, context, lists, uses: 1, out subscripts) is { } failure)
+        {
+            return failure;
+        }
+
+        var read = expressions.WithEvaluatedSubscripts([.. subscripts], () => expressions.Evaluate(session, target, context));
+        return read.IsSuccess ? null : Failed(read);
+    }
+
+    // Let-assigns value to a target ResolveTarget resolved, at the subscripts it evaluated.
+    internal RuntimeExecutionOutcome AssignResolved(IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts> subscripts, VBTypedValue value)
+        => expressions.WithEvaluatedSubscripts(subscripts, () => Assign(session, context, statement, target, target, value));
+
+    // runs step, which evaluates target `uses` times, with the subscripts of a target that is an element of an array evaluated once for it; failed makes
+    // step's result of the error a subscript raised.
+    internal T AtPlace<T>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, int uses, Func<T> step,
+        Func<RuntimeExecutionOutcome, T> failed)
+    {
+        var lists = IndexListsOf(session, context, target, out _);
+        if (lists.IsEmpty)
+        {
+            return step();
+        }
+
+        return EvaluateIndexLists(session, context, lists, uses, out var evaluated) is { } failure
+            ? failed(failure)
+            : expressions.WithEvaluatedSubscripts(evaluated, step);
     }
 
     /// <summary>
@@ -213,15 +261,17 @@ public sealed class LetAssignmentEvaluator(
         return path.Lists;
     }
 
-    // the index lists of the elements of arrays a target is reached through, the last list first, and the expression they are reached from.
+    // the index lists of the elements of arrays a target is reached through, the last list first, and the expression they are reached from. With
+    // throughVariants, an element of what a Variant holds is one of them.
     internal System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>> IndexListsOf(
-        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, out ExpressionNode root)
+        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, out ExpressionNode root, bool throughVariants = false)
     {
         var lists = System.Collections.Immutable.ImmutableArray.CreateBuilder<System.Collections.Immutable.ImmutableArray<ExpressionNode>>();
         root = target;
         while (true)
         {
-            if (root is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is VBArrayType)
+            if (root is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is { } indexed
+                && (indexed is VBArrayType || throughVariants && indexed is VBVariantType))
             {
                 lists.Add(index.Arguments);
                 root = index.Callee;

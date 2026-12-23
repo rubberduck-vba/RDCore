@@ -267,7 +267,7 @@ floating-point operation, and RD-VBA follows MS-VBA. As text, an infinity is `in
 |Statement|Shares|
 |---|---|
 |`For` (`ForOpener`)|Let-assigns the loop counter to `start-value` through the same Let-assignment machinery a `Let` statement uses. See [**RD-VBAL §5.4.2.3** For Statement](rd-vbal.5.4.2.3.for-statement.md).|
-|`Input #`, `Line Input #`, `Get`|Resolve their targets with `LetAssignmentEvaluator.TryResolveTarget`, the same target resolution the `Let` statement uses. See [**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md).|
+|`Input #`, `Line Input #`, `Get`|Let-assign through `LetAssignmentEvaluator.Assign`, to a variable (also named through its module), an array element or a record's field. See [**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md).|
 
 ## Implementation
 
@@ -277,6 +277,6 @@ floating-point operation, and RD-VBA follows MS-VBA. As text, an infinity is `in
 |`RDCore.Runtime.Semantics.Statements.LetAssignmentEvaluator.Assign`|Assigns an evaluated value to the target: the function result variable, a UDT field, or a variable through `"__let_op"`.|
 |`LetAssignmentEvaluator.IndexListsOfARecordPath`|The index lists of a target that is a path through records, the last first: evaluated before the path is navigated.|
 |`LetAssignmentEvaluator.IsAnAccessorCall`|Whether a target is a call of an accessor, whose arguments and value are evaluated before its object (`RuntimeExpressionEvaluator.WithAccessorArgumentsFirst`).|
-|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the symbol a target names; shared with `Input #`, `Line Input #` and `Get`.|
+|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the symbol of a target that is a name.|
 |[OperatorSymbolNames](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.Operators.OperatorSymbolNames.html)`.BinaryAssignmentValueOp`|The name of the `"__let_op"` Let-assignment operator (**RDCore.SDK**).|
 |[ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.ReturnValue`|The function result variable.|
