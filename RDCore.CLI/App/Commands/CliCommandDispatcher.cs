@@ -24,17 +24,18 @@ internal sealed class CliCommandDispatcher(
             string.Equals(command.Name, verb, StringComparison.OrdinalIgnoreCase)
             || command.Aliases.Any(alias => string.Equals(alias, verb, StringComparison.OrdinalIgnoreCase)));
 
+        // said before the command reads a workspace: nothing it would find there changes the answer. A verb nobody has may be one of an extension the
+        // refused file allows, which didn't load.
+        if (match is not { RunsPrograms: false } && environment.ExecutionPolicy.RefusedSettings is { } refusal)
+        {
+            await (error ?? global::System.Console.Error).WriteLineAsync(refusal.Message);
+            return ProgramRunner.Refused;
+        }
+
         if (match is null)
         {
             WriteUnknownVerb(verb, commands);
             return 2;
-        }
-
-        // said before the command reads a workspace: nothing it would find there changes the answer.
-        if (match.RunsPrograms && environment.ExecutionPolicy.RefusedSettings is { } refusal)
-        {
-            await (error ?? global::System.Console.Error).WriteLineAsync(refusal.Message);
-            return ProgramRunner.Refused;
         }
 
         try

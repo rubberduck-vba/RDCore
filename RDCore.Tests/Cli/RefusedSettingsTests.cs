@@ -83,6 +83,22 @@ public sealed class RefusedSettingsTests
             AssertRefused(ran.Outcome, ran.ErrorMessage);
         }, environment: Refused);
 
+    // the refused file is what allows the extensions of the platform to load: a verb of one that didn't is not said to be unknown.
+    [TestMethod]
+    public async Task AVerbNobodyProvides_IsAnsweredWithTheRefusal()
+    {
+        var writer = Substitute.For<IConsoleMessageWriter>();
+        var error = new StringWriter();
+        var commands = Substitute.For<ICliCommandProvider>();
+        commands.GetCommands().Returns([]);
+
+        var exit = await new CliCommandDispatcher([commands], writer, Refused, error).DispatchAsync("test", [], CancellationToken.None);
+
+        Assert.AreEqual(2, exit);
+        Assert.AreEqual(Refusal.Message, error.ToString().TrimEnd());
+        writer.DidNotReceiveWithAnyArgs().WriteMessage(default!);
+    }
+
     // a verb that runs a program, or makes one, writes why on the error stream and is not started; any other verb is.
     [TestMethod]
     [DataRow(true, true, 2)]
