@@ -1,4 +1,4 @@
-namespace RDCore.Runtime.Semantics.Conversion;
+namespace RDCore.Runtime.LanguageCore.Static;
 
 /// <summary>
 /// The grammar of a date and a time (<strong>MS-VBAL §3.3.3</strong> <c>date-or-time</c>), read from text: a date literal's contents, and a <c>String</c>
