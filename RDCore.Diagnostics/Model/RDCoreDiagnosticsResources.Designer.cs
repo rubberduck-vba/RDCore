@@ -145,6 +145,24 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a Friend member: RD-VBA runs this late-bound call, as MS-VBAL §5.3.1.1 has it, and MS-VBA raises run-time error 438..
+        /// </summary>
+        public static string LateBoundFriendMemberAccess_Message {
+            get {
+                return ResourceManager.GetString("LateBoundFriendMemberAccess_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This runs the {2} {0} of &apos;{1}&apos;, which MS-VBAL §5.3.1.1 does not make accessible here. MS-VBA runs it too, because the property has a Public accessor..
+        /// </summary>
+        public static string LateBoundInaccessibleAccessor_Message {
+            get {
+                return ResourceManager.GetString("LateBoundInaccessibleAccessor_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch)..
         /// </summary>
         public static string LSetOfARecordWithAString_Message {
