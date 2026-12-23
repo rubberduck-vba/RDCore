@@ -128,7 +128,7 @@ public sealed record class ExternalValue
 
     /// <summary>
     /// The elements of an <see cref="ExternalValueKind.Array"/>, the first subscript varying fastest: the order a <c>SAFEARRAY</c> is laid out in.
-    /// <see langword="null"/> when the array crosses packed, as <see cref="ElementKinds"/>.
+    /// <see langword="null"/> when the array crosses packed, as <see cref="ElementKinds"/>, or as its <see cref="Bytes"/>.
     /// </summary>
     public ExternalValue[]? Elements { get; init; }
 
@@ -155,7 +155,8 @@ public sealed record class ExternalValue
 
     /// <summary>
     /// The memory of a record's runs that cross as their memory (<see cref="NativeField.AsBytes"/>), one after the other in the order of its fields,
-    /// beside the values of its other fields: in <see cref="NativeRecord.Values"/>, or in what the function left in them.
+    /// beside the values of its other fields: in <see cref="NativeRecord.Values"/>, or in what the function left in them. For an
+    /// <see cref="ExternalValueKind.Array"/> of one dimension whose elements are each a <see cref="byte"/>, the elements, in order.
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public byte[]? Bytes { get; init; }
@@ -263,12 +264,12 @@ public static class ExternalValues
         or ExternalValueKind.Double or ExternalValueKind.Date;
 
     // an array whose elements are all scalars, as the values of a block of cells are, crosses as their kinds, their numbers and their texts: a value of the
-    // wire for each element would be most of what such an array costs to cross. Any other array crosses element by element.
+    // wire for each element would be most of what such an array costs to cross. An array of bytes of one dimension, as the body of a response is, crosses as
+    // its bytes. Any other array crosses element by element.
     private static ExternalValue ToWire(Array array, Func<object, long> handleOf)
     {
         var lowerBounds = Enumerable.Range(0, array.Rank).Select(array.GetLowerBound).ToArray();
         var lengths = Enumerable.Range(0, array.Rank).Select(array.GetLength).ToArray();
-        var elements = ElementsOf(array, lowerBounds, lengths);
         var wire = new ExternalValue
         {
             Kind = ExternalValueKind.Array,
@@ -277,6 +278,14 @@ public static class ExternalValues
             Lengths = lengths,
         };
 
+        if (wire.ElementKind == ExternalValueKind.Byte && array.Rank == 1)
+        {
+            var bytes = new byte[array.Length];
+            Buffer.BlockCopy(array, 0, bytes, 0, bytes.Length);
+            return wire with { Bytes = bytes };
+        }
+
+        var elements = ElementsOf(array, lowerBounds, lengths);
         return Packed(elements) is { } packed
             ? wire with { ElementKinds = packed.Kinds, Numbers = packed.Numbers, Texts = packed.Texts }
             : wire with { Elements = [.. elements.Select(element => ToWire(element, handleOf))] };
@@ -466,7 +475,21 @@ public static class ExternalValues
     {
         var lowerBounds = value.LowerBounds ?? [];
         var lengths = value.Lengths ?? [];
+
+        // the bytes of a record's runs are beside an array of its values, which is an array of anything (FieldsToWire).
+        var bytes = value.ElementKind == ExternalValueKind.Byte ? value.Bytes : null;
+        if (bytes is not null && (lengths is not [var length] || length != bytes.Length))
+        {
+            throw new AutomationException(TypeMismatch, string.Format(CultureInfo.CurrentCulture, ExternalMessages.ValueCannotCross, value.Kind));
+        }
+
         var result = System.Array.CreateInstance(TypeOf(value.ElementKind), lengths, lowerBounds);
+        if (bytes is not null)
+        {
+            Buffer.BlockCopy(bytes, 0, result, 0, bytes.Length);
+            return result;
+        }
+
         var elements = value.ElementKinds is { } kinds
             ? Unpacked(kinds, value.Numbers ?? [], value.Texts ?? [])
             : [.. (value.Elements ?? []).Select(element => FromWire(element, objectOf, sessionObjectOf))];
