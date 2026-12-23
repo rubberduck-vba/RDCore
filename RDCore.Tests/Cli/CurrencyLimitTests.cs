@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -12,7 +13,7 @@ namespace RDCore.Tests.Cli;
 public sealed class CurrencyLimitTests
 {
     // the program of a case: P writes what it is given, as a Variant, and what was written is printed at the end.
-    private static async Task<string> Run(string body)
+    private static async Task<string> Run(string body, VBExecutionEngine engine = VBExecutionEngine.Interpreter)
     {
         string[] lines =
         [
@@ -26,7 +27,7 @@ public sealed class CurrencyLimitTests
             "    Debug.Print acc",
             "End Sub",
         ];
-        return string.Join("/", await RunAsync([], string.Join("\r\n", lines) + "\r\n"));
+        return string.Join("/", await RunAsync([], string.Join("\r\n", lines) + "\r\n", engine));
     }
 
     [TestMethod]
@@ -70,6 +71,33 @@ public sealed class CurrencyLimitTests
     [DataRow("Dim c As Currency, s As Single ;; s = 1.03125 ;; c = s ;; P c ;; s = 2.15625 ;; c = s ;; P c", "1.0312|2.1562|", DisplayName = "an exact tie of a Single, to the even one")]
     public async Task ACurrencyMadeOfAFloatingPointNumber_IsItsExactValue_RoundedToFourDecimals(string body, string printed)
         => Assert.AreEqual(printed, await Run(body));
+
+    [TestMethod]
+    [DataRow("Dim c As Currency, r As Currency ;; c = CCur(\"-922337203685477.5808\") ;; r = 5 ;; r = Int(c) ;; P Err.Number ;; P r", "6|5|",
+        DisplayName = "Int of the smallest")]
+    [DataRow("Dim c As Currency, r As Currency ;; c = CCur(\"-922337203685477.0001\") ;; r = 5 ;; r = Int(c) ;; P Err.Number ;; P r", "6|5|",
+        DisplayName = "Int just below the last whole number")]
+    [DataRow("Dim v As Variant, r As Variant ;; v = CCur(\"-922337203685477.5808\") ;; r = 5 ;; r = Int(v) ;; P Err.Number ;; P r", "6|5|",
+        DisplayName = "Int of the smallest, in a Variant")]
+    [DataRow("Dim c As Currency ;; c = CCur(\"-922337203685477\") ;; P Int(c) ;; P Err.Number", "-922337203685477|0|", DisplayName = "Int of the last whole number")]
+    [DataRow("Dim c As Currency ;; c = CCur(\"922337203685477.5807\") ;; P Int(c) ;; P Err.Number", "922337203685477|0|", DisplayName = "Int of the largest")]
+    [DataRow("Dim c As Currency ;; c = CCur(\"-922337203685477.5808\") ;; P Fix(c) ;; P TypeName(Fix(c)) ;; P Err.Number", "-922337203685477|Currency|0|",
+        DisplayName = "Fix of the smallest")]
+    [DataRow("Dim c As Currency, r As Currency ;; c = CCur(\"-922337203685477.5808\") ;; r = 5 ;; r = Round(c) ;; P Err.Number ;; P r", "6|5|",
+        DisplayName = "Round of the smallest")]
+    [DataRow("Dim c As Currency ;; c = CCur(\"-922337203685477.5808\") ;; P Round(c, 2) ;; P Err.Number", "-922337203685477.58|0|",
+        DisplayName = "Round of the smallest to two digits")]
+    [DataRow("Dim c As Currency, r As Currency ;; c = CCur(\"-922337203685477.5808\") ;; r = 5 ;; r = Abs(c) ;; P Err.Number ;; P r", "6|5|",
+        DisplayName = "Abs of the smallest")]
+    [DataRow("Dim c As Currency, r As Currency ;; c = CCur(\"-922337203685477.5808\") ;; r = 5 ;; r = -c ;; P Err.Number ;; P r", "6|5|",
+        DisplayName = "minus the smallest")]
+    public async Task ARoundingOrSignOfTheSmallestCurrency_PastTheRange_IsAnOverflow(string body, string printed)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(printed, await Run(body, engine), $"{engine}");
+        }
+    }
 
     [TestMethod]
     public void TheTypesLimits_AreExact()
