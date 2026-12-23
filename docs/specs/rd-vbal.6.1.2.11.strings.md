@@ -191,7 +191,7 @@ error `5` though a zero-length expression gives a zero-length string.
 |A date to format before the first day of the Hijri calendar, when the session's calendar is Hijri|`5`|
 |A `Variant` argument the member needs as a number or a date, `Format`'s `Format`, `Join`'s or `Split`'s `Delimiter`, or an element of a `SourceArray` is `Null`|`94`|
 |A start below `1`, `InStrRev`'s `Start` of `0` or below `-1`, a negative `Length` or `Number`, `Replace`'s `Count` below `-1`, `Split`'s `Limit` below `-1`|`5`|
-|An explicit `Compare` other than `0` or `1`|`5`|
+|A `Compare` the member does not take ([Compare and Option Compare](#compare-and-option-compare))|`5`|
 |A `FirstDayOfWeek`, `FirstWeekOfYear`, `NamedFormat` or tristate that is no value of its enumeration; a `NumDigitsAfterDecimal` below `-1`|`5`|
 |`Asc`, `AscB` or `AscW` of a zero-length `String`; a code `Chr`, `ChrW` or `String` has no character for|`5`|
 |`MonthName` of a `Month` other than `1` to `12`; `WeekdayName` of a `Weekday` other than `1` to `7`|`5`|
@@ -622,7 +622,7 @@ Hijri month name is not abbreviated. A `Month` other than `1` to `12` is error `
 > This section describes the implementation of [**MS-VBAL §6.1.2.11.1.29** Replace](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/6af9457c-70ea-4691-80d6-3dca9f152aee).
 
 `Replace` returns the `String` from `Start` on, with at most `Count` matches replaced, all of them when `Count` is
-`-1`. A `Start` below `1`, a `Count` below `-1` and an explicit `Compare` other than `0` or `1` are error `5`, before
+`-1`. A `Start` below `1`, a `Count` below `-1` and a [`Compare` it does not take](#compare-and-option-compare) are error `5`, before
 anything else. A zero-length `Expression`, or a `Start` past its end, gives a zero-length string; a zero-length `Find`,
 or a `Count` of `0`, gives the `String` from `Start`, unchanged. What a replacement puts in is not searched again.
 
