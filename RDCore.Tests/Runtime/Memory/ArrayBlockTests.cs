@@ -194,6 +194,18 @@ public sealed class ArrayBlockTests
         Assert.AreEqual(9, ((VBLongValue)((VBUserDefinedTypeValue)array.ElementAt(1)!).FieldAt(0)!).Value);
     }
 
+    // counted past what an int holds: 8,000,000 elements of 400 characters are 6,400,000,000 bytes, which no block holds, and none of them has an address.
+    [TestMethod]
+    public void TheElementsOfMoreBytesThanOneBlockHolds_HaveNoAddress()
+    {
+        var fits = new VBResizableArrayValue([(1, 8_000_000)], new VBFixedStringType(127));
+        var tooWide = new VBResizableArrayValue([(1, 8_000_000)], new VBFixedStringType(400));
+
+        Assert.AreEqual(2_032_000_000, new ArrayBlock(fits, pointerWidth: 8).Size);
+        Assert.AreEqual(0, new ArrayBlock(tooWide, pointerWidth: 8).Size);
+        Assert.IsFalse(Storage().TryAddressOfElement(tooWide, 0, out _));
+    }
+
     // V25: a record variable's bytes are its fields at their offsets, and a POKE writes the field it falls in.
     [TestMethod]
     public void ARecordVariable_IsItsFieldsBytes()
