@@ -318,7 +318,7 @@ public sealed class CallByNameTests
     public Task ALetByNameThroughAPropertyGet_IsTheErrorOfWhatItReturns(string statement, string expected)
         => AssertInBothEngines("Widget", statement, expected, numberOnly: true);
 
-    // RD-VBA's answer for now, as MS-VBAL §5.4.3.8 has a Let of an object: MS-VBA was not asked what the object returned is let. How often the Get runs is not
+    // RD-VBA's answer, as MS-VBAL §5.4.3.8 has a Let of an object: MS-VBA was not asked what the object returned is let. How often the Get runs is not
     // pinned.
     [TestMethod]
     public Task ALetByNameThroughAPropertyGet_AssignsTheDefaultMemberOfWhatItReturns()
