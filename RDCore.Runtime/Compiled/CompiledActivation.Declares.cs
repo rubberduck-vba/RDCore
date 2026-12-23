@@ -1,6 +1,7 @@
 using RDCore.External.Native;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External;
+using RDCore.Runtime.Execution.Memory;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Runtime.InteropServices;
@@ -86,7 +87,8 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Makes the call numbered <paramref name="native"/>, given its arguments: <c>Err.LastDllError</c> is the system error code the function left, and what
-    /// it left in the copy of a <c>String</c> or of an array's elements is the variable's, as the interpreter gives it back.
+    /// it left in the copy of a <c>String</c> or of an array's elements is the variable's, as the interpreter gives it back. In address mode, native code sees
+    /// what the session holds where it was given addresses, and the session what native code wrote there (<see cref="SessionStorage.SyncBeforeNative"/>).
     /// </summary>
     /// <param name="native">The number of the call among the body's.</param>
     /// <param name="integral">What the function returned, of the kind it is declared to return, when that is integral.</param>
@@ -98,7 +100,18 @@ public sealed partial class CompiledActivation
 
         // the function may run code of the program that makes this very call again: it is given another site, and this one is back once the function returned.
         sites[native] = site.Nested;
-        var returned = site.Function!.Call(ref MemoryMarshal.GetArrayDataReference(site.Words), out var lastError);
+        site.Images?.SyncBeforeNative();
+        long returned;
+        int lastError;
+        try
+        {
+            returned = site.Function!.Call(ref MemoryMarshal.GetArrayDataReference(site.Words), out lastError);
+        }
+        finally
+        {
+            site.Images?.SyncAfterNative();
+        }
+
         site.Nested = sites[native];
         sites[native] = site;
 
@@ -151,6 +164,7 @@ internal sealed class NativeSite
     {
         (Session, Call, Function) = (session, call, function);
         Words = GC.AllocateArray<long>(Math.Max(2 * call.Takes.Length, 1), pinned: true);
+        Images = session.Storage is SessionStorage { GivesProcessAddresses: true } addressed ? addressed : null;
         _texts = new TextCopy?[call.Takes.Length];
         _elements = new ElementCopy?[call.Takes.Length];
         _ansi = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(session.Environment.AnsiCodePage) ?? Encoding.Latin1;
@@ -161,6 +175,10 @@ internal sealed class NativeSite
     public CompiledNativeCall Call { get; }
 
     public NativeFunction? Function { get; }
+
+    // the session's storage in address mode, whose images native code reads and writes; none outside it. A session that enters address mode compiles its
+    // procedures again (ProcedureCompiler.Compile), so a site is of one mode.
+    public SessionStorage? Images { get; }
 
     public long[] Words { get; }
 

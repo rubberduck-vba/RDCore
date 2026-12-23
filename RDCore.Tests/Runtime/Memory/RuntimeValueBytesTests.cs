@@ -36,4 +36,14 @@ public sealed class RuntimeValueBytesTests
     [TestMethod]
     public void From_AStringImage_KeepsALoneSurrogate()
         => Assert.AreEqual("\uD800", RuntimeValueBytes.From(new VBRuntimeValue<string>("a"), [0x00, 0xD8])!.BoxedValue);
+
+    [TestMethod]
+    public void ACurrency_IsItsTenThousandthsInEightBytes()
+    {
+        var currency = new VBRuntimeValue<VBRuntimeCurrencyValue>(new VBRuntimeCurrencyValue(35000L));
+
+        CollectionAssert.AreEqual(BitConverter.GetBytes(35000L), RuntimeValueBytes.Of(currency));
+        Assert.AreEqual(new VBRuntimeValue<VBRuntimeCurrencyValue>(new VBRuntimeCurrencyValue(12345L)),
+            RuntimeValueBytes.From(currency, BitConverter.GetBytes(12345L)));
+    }
 }

@@ -33,6 +33,8 @@ internal static class RuntimeValueBytes
         VBRuntimeBooleanValue boolean => BitConverter.GetBytes(boolean.StoredValue),
         // a String with an odd number of bytes holds the last one beside its characters.
         VBRuntimeByteStringValue odd => VBRuntimeByteStringValue.BytesOf(odd),
+        // a Currency boxes as a Decimal but is a 64-bit count of ten-thousandths (MS-VBAL §2.1).
+        VBRuntimeValue<VBRuntimeCurrencyValue> currency => BitConverter.GetBytes(currency.Value.StoredValue),
         _ => OfBoxed(value.BoxedValue),
     };
 
@@ -71,6 +73,7 @@ internal static class RuntimeValueBytes
         // MS-VBAL Boolean is two bytes, and anything non-zero is True.
         VBRuntimeBooleanValue => new VBRuntimeBooleanValue(BitConverter.ToInt16(bytes)),
         VBRuntimeByteStringValue => VBRuntimeByteStringValue.FromBytes(bytes),
+        VBRuntimeValue<VBRuntimeCurrencyValue> => new VBRuntimeValue<VBRuntimeCurrencyValue>(new VBRuntimeCurrencyValue(BitConverter.ToInt64(bytes))),
         _ => FromBoxed(value.BoxedValue, bytes),
     };
 

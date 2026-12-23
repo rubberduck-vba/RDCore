@@ -690,24 +690,23 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     /// <summary>
     /// Has the session give addresses of the process's own memory (address mode, <see cref="Memory.SessionStorage.GivesProcessAddresses"/>): the variables
-    /// of its modules of a scalar type move to their slots (<see cref="Memory.ModuleSlots"/>), and those of a <c>String</c> or a record type to its native
-    /// memory (<see cref="Memory.NativeImages"/>), holding what they hold; so do the <c>Static</c> locals of its standard modules' procedures, and the
+    /// of its modules of a scalar type, a <c>String</c>, a record or an array type move to its native memory (<see cref="Memory.NativeImages"/>), whose
+    /// addresses are the process's, holding what they hold; so do the <c>Static</c> locals of its standard modules' procedures, and the
     /// arrays of both. They were made when they were defined, or by a program the session ran before; what such a program was given an address of (an
     /// element of an array, a field of an object that lives on) is given another, in native memory, the next time one is asked for.
     /// </summary>
     internal void EnterAddressMode()
     {
-        if (storage is not Memory.SessionStorage { ModuleSlots: null } session)
+        if (storage is not Memory.SessionStorage { GivesProcessAddresses: false } session)
         {
             return;
         }
 
         session.GivesProcessAddresses = true;
-        var slots = session.ModuleSlots = new Memory.ModuleSlots(table.ModuleLevelSymbols);
-        // and the others of a type whose bytes address mode images move to the session's native memory, whose addresses are the process's.
+
         // a Static local is no symbol of the table: it is found among the locals of each procedure, as ResetStorage finds it.
         foreach (var variable in table.ModuleLevelSymbols.Concat(table.All().OfType<VBTypeMemberSymbol>().SelectMany(StaticsOf))
-            .Where(variable => slots.HasSlot(variable) || variable is ITypedSymbol { ResolvedType: var type } && MovesToNativeMemory(type)).ToList())
+            .Where(variable => variable is ITypedSymbol { ResolvedType: var type } && MovesToNativeMemory(type)).ToList())
         {
             if (TryGetSessionCell(variable, out var cell))
             {
