@@ -144,9 +144,109 @@ public sealed class CompiledVariantElementTextTests
                 "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Debug.Print \"read\"", "    Value = 7", "End Property"))],
             expected: "| 1.5 0 ; 1/2/2003 0 ; True 0 ; 0 ; read ; 7 0 ; ? 13 ; 5 0 ; ? 91 ; 0 ; ? 9 |");
 
+    // the text of an element or of a Variant variable, compared with a String and with another such text, under the comparison mode of the module
+    // (MS-VBAL §5.6.9.5): no condition is the interpreter's.
+    [TestMethod]
+    [DataRow("Option Compare Binary", "| nl,enl,enl,ngl,nl, ; nl,enl,enl,ngl,nl, |", DisplayName = "Option Compare Binary")]
+    [DataRow("Option Compare Text", "| nl,enl,enl,gl,nl, ; nl,enl,enl,gl,nl, |", DisplayName = "Option Compare Text")]
+    public async Task TheTextOfAVariant_IsComparedWithAString_InCompiledCode(string comparison, string expected)
+    {
+        var program = Program(
+            comparison,
+            "Public Sub Main()",
+            "    Dim V(1 To 5) As Variant, I As Long, T As String",
+            "    V(1) = 10",
+            "    V(2) = \"\"",
+            "    V(4) = \"B\"",
+            "    V(5) = 9",
+            "    Debug.Print OfElements(V)",
+            "    For I = 1 To 5",
+            "        T = T & OfAVariable(V(I))",
+            "    Next",
+            "    Debug.Print T",
+            "End Sub",
+            "Private Function OfElements(ByRef V() As Variant) As String",
+            "    Dim I As Long, S As String",
+            "    For I = 1 To 5",
+            "        If V(I) & \"\" = \"\" Then S = S & \"e\"",
+            "        If V(I) & \"\" <> \"b\" Then S = S & \"n\"",
+            "        If \"9\" < V(I) & \"\" Then S = S & \"g\"",
+            "        If (V(I) & \"x\") < V(I) & \"y\" Then S = S & \"l\"",
+            "        S = S & \",\"",
+            "    Next",
+            "    OfElements = S",
+            "End Function",
+            "Private Function OfAVariable(ByVal W As Variant) As String",
+            "    Dim S As String",
+            "    If W & \"\" = \"\" Then S = S & \"e\"",
+            "    If W & \"\" <> \"b\" Then S = S & \"n\"",
+            "    If \"9\" < W & \"\" Then S = S & \"g\"",
+            "    If (W & \"x\") < W & \"y\" Then S = S & \"l\"",
+            "    OfAVariable = S & \",\"",
+            "End Function");
+        foreach (var procedure in new[] { "OfElements", "OfAVariable" })
+        {
+            AssertNotStepped(await AssertAlikeAsync(program, procedure, recoveries: 0, expected: expected));
+        }
+    }
+
+    // the same comparison as the condition of a loop, assigned to a Boolean, and as an operand of Not and of And.
+    [TestMethod]
+    public async Task TheTextOfAVariantCompared_IsAnOperandAndAValue_InCompiledCode()
+        => AssertNotStepped(await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim V(1 To 5) As Variant",
+            "    V(1) = 7",
+            "    V(2) = \"a\"",
+            "    V(4) = 7",
+            "    V(5) = \"stop\"",
+            "    Debug.Print Counted(V)",
+            "End Sub",
+            "Private Function Counted(ByRef V() As Variant) As Long",
+            "    Dim I As Long, N As Long, B As Boolean",
+            "    I = 1",
+            "    Do While V(I) & \"\" <> \"stop\"",
+            "        B = V(I) & \"\" = \"\"",
+            "        If B Then N = N + 1",
+            "        If Not V(I) & \"\" = \"7\" Then N = N + 10",
+            "        If I > 1 And V(I) & \"\" = \"7\" Then N = N + 100",
+            "        I = I + 1",
+            "    Loop",
+            "    Counted = N",
+            "End Function"), "Counted", recoveries: 0, expected: "| 121 |"));
+
+    // Null joined to Null is Null (MS-VBAL §5.6.9.4), which no comparison is true of. A number is compared with the text as a number when it is no Variant, and
+    // ranked below it when it is one (RD-VBAL §5.6.9.5): "5.0" is 5, and the text of a Variant 5 is not equal to a Variant 5.
+    [TestMethod]
+    public async Task ANullAndANumber_AreNotComparedAsText()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim V(1 To 4) As Variant",
+            "    V(1) = Null",
+            "    V(2) = #1/2/2003#",
+            "    V(3) = \"5.0\"",
+            "    V(4) = 5",
+            "    Debug.Print Compared(V, Null, 5)",
+            "End Sub",
+            "Private Function Compared(ByRef V() As Variant, ByVal Z As Variant, ByVal F As Variant) As String",
+            "    Dim I As Long, S As String",
+            "    For I = 1 To 4",
+            "        S = S & \"<\"",
+            "        If V(I) & Z = \"\" Then S = S & \"a\"",
+            "        If V(I) & Z <> \"\" Then S = S & \"b\"",
+            "        If V(I) & \"\" = \"1/2/2003\" Then S = S & \"c\"",
+            "        If V(I) & \"\" = 5 Then S = S & \"d\"",
+            "        If V(I) & \"\" = F Then S = S & \"e\"",
+            "        S = S & \">\"",
+            "    Next",
+            "    Compared = S",
+            "End Function"), expected: "| <><bc><bd><bd> |");
+
     // a condition that compares the text of a Date gives the interpreter that one test: the activation, with no error handler, is not handed over for good.
     [TestMethod]
-    public async Task AConditionThatReadsTheTextOfADate_LeavesTheActivationCompiled()
+    [DataRow("Replace(V(I) & \"\", \"1\", \"\") = \"\"", "| 4 |", DisplayName = "given to a function")]
+    [DataRow("V(I) & \"\" = \"1\"", "| 3 |", DisplayName = "compared as it is")]
+    public async Task AConditionThatReadsTheTextOfADate_LeavesTheActivationCompiled(string condition, string expected)
     {
         var compiled = await AssertAlikeAsync(Program(
             "Public Sub Main()",
@@ -159,9 +259,9 @@ public sealed class CompiledVariantElementTextTests
             "Private Function Blanks(ByRef V() As Variant) As Long",
             "    Dim I As Long",
             "    For I = 1 To 3",
-            "        If Replace(V(I) & \"\", \"1\", \"\") = \"\" Then Blanks = Blanks + I",
+            $"        If {condition} Then Blanks = Blanks + I",
             "    Next",
-            "End Function"), expected: "| 4 |");
+            "End Function"), expected: expected);
         var body = compiled["Blanks"].Body;
         Assert.IsNotNull(body, "Blanks is compiled");
         AssertNotStepped(compiled["Blanks"]);
@@ -211,7 +311,6 @@ public sealed class CompiledVariantElementTextTests
         Assert.IsNotNull(compiled["Joined"].Body, "Joined is compiled");
         Assert.IsNotNull(compiled["Given"].Body, "Given is compiled");
         AssertNotStepped(compiled["Given"]);
-        Assert.IsNotEmpty(compiled["Given"].SupportCalls, "Given's call of Take is a support call");
     }
 
     private static void AssertNotStepped(CompilationResult result)

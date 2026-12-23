@@ -287,6 +287,22 @@ internal sealed partial class ProcedureAnalysis
         return new TextCompareNode(comparison, left, right);
     }
 
+    // whether a comparison of a Variant's value is one of two Strings: each side an expression of Strings Text translates, one of them at least joined by an &
+    // of a Variant, which is a String unless both its operands are Null (MS-VBAL §5.6.9.4) - and Text gives a Null to the interpreter. A side of any other
+    // type, a Variant variable among them, is compared as its value type says.
+    private bool ComparesJoinedText(BoundBinary compared)
+        => compared.Plan is { } plan && VariantOperators.ComparisonOf(plan.Operator) is not null
+            && (IsJoinedOfAVariant(compared.Left) || IsJoinedOfAVariant(compared.Right))
+            && IsStringItem(compared.Left) && IsStringItem(compared.Right);
+
+    private static bool IsJoinedOfAVariant(BoundNode node) => node switch
+    {
+        BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: var enclosed }
+            => IsJoinedOfAVariant(enclosed),
+        BoundBinary { Plan: { IsDeferred: true, Operator: Tokens.ConcatOp } } => true,
+        _ => false,
+    };
+
     // the argument of a String parameter, as the interpreter gives it (MS-VBAL §5.3.1.11): a String variable of the activation given by reference is given
     // its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value are given their text, of which the
     // callee makes a cell of its own. Anything else (a Variant, a number, a field given by reference, an element) is let-coerced or passed by the
