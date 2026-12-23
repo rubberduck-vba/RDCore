@@ -766,8 +766,8 @@ A procedure with an `On Error` statement is handed to the interpreter for one in
 - **The `On Error` statements** set the policy of the activation's frame, as the interpreter does.
 - **`Resume`, the `Error` statement, `On … GoTo` and `On … GoSub`** are always run by the interpreter alone, in any procedure. Compiled code goes on where
   the interpreter leaves the activation.
-- **`GoSub` and `Return`** use the frame's list of the places to return to. The interpreter runs a `GoSub` that jumps into a `For` loop from outside
-  it. A `Return` with no `GoSub` is error 3, which the interpreter raises.
+- **`GoSub` and `Return`** use the frame's list of the places to return to. The interpreter runs a `GoSub` that jumps from outside into a `For` loop
+  whose `For` statement compiled code runs itself. A `Return` with no `GoSub` is error 3, which the interpreter raises.
 
 The rest of the activation runs in the interpreter instead when any of these holds:
 
