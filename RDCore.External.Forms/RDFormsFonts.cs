@@ -198,7 +198,7 @@ internal static class RDFormsFontMembers
         if (handle.Program is { } program)
         {
             return RDFormsValues.Unwrapped(program.Host.Invoke(
-                new SessionObjectCall(program.SessionObject, name, ByName, invocation, arguments, IsSynchronous: true, _ => RDFormsUI.Serve())));
+                new SessionObjectCall(program.SessionObject, name, ByName, invocation, arguments, IsSynchronous: true, RDFormsUI.Serve)));
         }
 
         if (!assigns)

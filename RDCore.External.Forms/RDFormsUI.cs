@@ -59,9 +59,12 @@ internal static class RDFormsUI
     // wakes the UI thread, where it waits for a call rather than for the windows' messages (a hold, Served), for a call or for the end of the hold.
     private static readonly AutoResetEvent Arrived = new(false);
 
-    // whether the UI thread is in its hold, and whether a hold asked for during a call waits for that call to be answered. Touched on the UI thread only.
+    // how many events of the windows the UI thread raised that are not handled yet, one inside another. Touched on the UI thread only.
+    private static int _handlers;
+
+    // whether the UI thread is in its hold, and whether a hold asked for during a call or an event waits for it to be over. Touched on the UI thread only.
     private static bool _inHold;
-    private static bool _holdAfterCall;
+    private static bool _holdAfterwards;
 
     // whether the UI thread is making a call of `program`, which is what makes an event of that program's forms synchronous.
     public static bool IsInCallOf(RDFormsProgram program) => Callers.Contains(program);
@@ -176,7 +179,21 @@ internal static class RDFormsUI
         var dispatcher = Dispatcher;
         if (dispatcher.CheckAccess())
         {
-            return Make(program, call);
+            if (SynchronizationContext.Current is not HandlerContext handler)
+            {
+                return Make(program, call);
+            }
+
+            // a call a handler makes: what RDForms awaits comes back to the UI thread.
+            SynchronizationContext.SetSynchronizationContext(handler.Windows);
+            try
+            {
+                return Make(program, call);
+            }
+            finally
+            {
+                SynchronizationContext.SetSynchronizationContext(handler);
+            }
         }
 
         // the call is made for the event of the external host its thread handles, if any: what a handler of the form calls there is too.
@@ -222,12 +239,62 @@ internal static class RDFormsUI
         finally
         {
             Callers.RemoveAt(Callers.Count - 1);
-            if (Callers.Count == 0 && _holdAfterCall)
+            HoldIfAsked();
+        }
+    }
+
+    // raises an event of the windows to the program, whose handlers run on this thread or make this thread wait for them. What a handler calls outside RDForms
+    // can wait for work of its own, which must not go on on this thread, since it is the one that waits: it goes on on the thread pool, as it does when a
+    // thread of the program's makes the call.
+    public static void Raise(IAutomationEventSink sink, string name, object?[] arguments, RDFormsProgram program)
+    {
+        var windows = SynchronizationContext.Current;
+        if (windows is not null and not HandlerContext)
+        {
+            SynchronizationContext.SetSynchronizationContext(new HandlerContext(windows));
+        }
+
+        _handlers++;
+        try
+        {
+            sink.OnEvent(new AutomationEvent(name, arguments, IsInCallOf(program), Serve));
+        }
+        finally
+        {
+            _handlers--;
+            SynchronizationContext.SetSynchronizationContext(windows);
+            HoldIfAsked();
+        }
+    }
+
+    // begins the hold that was asked for during a call or an event, once the last of them is over.
+    private static void HoldIfAsked()
+    {
+        if (_holdAfterwards && Callers.Count == 0 && _handlers == 0)
+        {
+            _holdAfterwards = false;
+            Dispatcher.Post(HoldMessages, DispatcherPriority.Send);
+        }
+    }
+
+    // the context a handler runs in: it waits as the windows' own does, and what it awaits goes on on the thread pool, where a context posts unless it says
+    // otherwise.
+    private sealed class HandlerContext : SynchronizationContext
+    {
+        public HandlerContext(SynchronizationContext windows)
+        {
+            Windows = windows;
+            if (windows.IsWaitNotificationRequired())
             {
-                _holdAfterCall = false;
-                Dispatcher.Post(HoldMessages, DispatcherPriority.Send);
+                SetWaitNotificationRequired();
             }
         }
+
+        public SynchronizationContext Windows { get; }
+
+        public override SynchronizationContext CreateCopy() => this;
+
+        public override int Wait(IntPtr[] waitHandles, bool waitAll, int millisecondsTimeout) => Windows.Wait(waitHandles, waitAll, millisecondsTimeout);
     }
 
     // the UI thread as the threads that ask it for calls see it, while it waits for something else than them. Only their calls are made, and none of the
@@ -253,8 +320,16 @@ internal static class RDFormsUI
     // does the work that waits on the UI thread, held or not: what a DoEvents dispatches.
     public static void Pump() => Dispatcher.RunJobs(null);
 
-    // what an event that waits for its handlers lets through meanwhile: their calls, and while a program runs nothing else.
-    public static void Serve() => Dispatcher.RunJobs(_holding ? DispatcherPriority.Send : null);
+    // what an event that waits for its handlers lets through meanwhile: their calls, and while a program runs nothing else. The hold of that program waits for
+    // the event to be over, so its calls are made here, as they come, until none has come for as long as the event has to give.
+    public static void Serve(TimeSpan time)
+    {
+        Dispatcher.RunJobs(_holding ? DispatcherPriority.Send : null);
+        while (_holding && Callers.Count == 0 && Arrived.WaitOne(time))
+        {
+            Dispatcher.RunJobs(DispatcherPriority.Send);
+        }
+    }
 
     // a form host's program starts or stops running.
     public static void Hold(bool running)
@@ -280,8 +355,8 @@ internal static class RDFormsUI
         }
     }
 
-    // on the UI thread: makes the programs' calls, and runs no other job, until no program runs. A hold asked for while a call is being made begins once it is
-    // answered, since what the call waits on serves the calls meanwhile.
+    // on the UI thread: makes the programs' calls, and runs no other job, until no program runs. A hold asked for while a call is being made or an event is
+    // handled begins once it is over, since what it waits on serves the calls meanwhile: the program can wait for that event itself, in a DoEvents.
     private static void HoldMessages()
     {
         if (_inHold || !_holding)
@@ -289,9 +364,9 @@ internal static class RDFormsUI
             return;
         }
 
-        if (Callers.Count > 0)
+        if (Callers.Count > 0 || _handlers > 0)
         {
-            _holdAfterCall = true;
+            _holdAfterwards = true;
             return;
         }
 
