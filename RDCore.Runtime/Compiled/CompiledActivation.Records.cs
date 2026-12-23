@@ -139,8 +139,8 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Whether a call made directly can give the cell to a record or array parameter (<see cref="TakeAlias"/>): one whose address can be found, which is
-    /// a variable's cell or the binding compiled code makes for an element of an array of records (<see cref="AliasOfElement"/>). A parameter given any other, the element's
-    /// own cell included, is given its address, through the invoker.
+    /// a variable's cell or the binding compiled code makes for an element of an array of records (<see cref="AliasOfElement"/>). A parameter
+    /// given any other, the element's own cell included, is given its address, through the invoker.
     /// </summary>
     /// <param name="cell">The cell, as <see cref="RecordCellOf"/> or <see cref="ArrayCellOf"/> found it.</param>
     public static bool IsAliasCell(object? cell) => cell is IAddressedCell or IRecordElementBinding;
