@@ -490,7 +490,7 @@ public sealed partial class RuntimeExpressionEvaluator
             dimension = evaluated.Result;
         }
 
-        return ArrayBoundOf(arrayBound.ArrayBound, array.Result!, dimension);
+        return ArrayBoundOf(session, arrayBound.ArrayBound, array.Result!, dimension);
     }
 
     // what EvaluateArray does, its elements evaluated through their nodes.

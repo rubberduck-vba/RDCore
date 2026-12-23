@@ -166,10 +166,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // MS-VBAL 3.3.5.2: the array operand is evaluated as the expression it is - for a variable, that is the array it holds (VBArrayType.CreateValue hands
     // back the stored instance, not a copy) - and only its bounds are read. An array that is not known has bounds that are not known, and is not known to be
     // no array: the error it would raise is the assumed value's, which is not stated. The same goes for a dimension that is not known.
-    private static RuntimeSemanticsEvaluationResult ArrayBoundOf(ArrayBoundExpressionNode arrayBound, VBTypedValue array, VBTypedValue? dimension)
+    private static RuntimeSemanticsEvaluationResult ArrayBoundOf(
+        IRuntimeSession session, ArrayBoundExpressionNode arrayBound, VBTypedValue array, VBTypedValue? dimension)
         => array.IsIndeterminate || dimension is { IsIndeterminate: true }
             ? RuntimeSemanticsEvaluationResult.Success(VBLongType.TypeInfo.CreateIndeterminateValue())
-            : ArrayBoundRuntimeSemantics.Evaluate(arrayBound, array, dimension);
+            : ArrayBoundRuntimeSemantics.Evaluate(arrayBound, array, dimension, session.Environment.Regional);
 
     private RuntimeSemanticsEvaluationResult EvaluateSimpleName(IRuntimeSession session, RuntimeEvaluationContext context, SimpleNameExpressionNode simpleName)
         => ReadSymbol(

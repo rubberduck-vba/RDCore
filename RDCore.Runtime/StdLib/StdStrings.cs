@@ -136,7 +136,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return false;
         }
 
-        var converted = ValueConversions.ToNumeric(value, VBLongType.TypeInfo);
+        var converted = ValueConversions.ToNumeric(value, VBLongType.TypeInfo, session.Environment.Regional);
         if (converted.IsSuccess)
         {
             number = (int)((VBNumericTypedValue)converted.Value!).AsDouble;
