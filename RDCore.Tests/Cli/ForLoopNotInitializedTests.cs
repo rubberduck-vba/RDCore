@@ -140,6 +140,71 @@ public sealed class ForLoopNotInitializedTests
             ["    a(1) = 1: a(2) = 2", "    GoTo L", "10 For Each x In a", $"{first}", $"{second}", "30 Next x", "40 acc = acc & \"after|\""]),
             $"| {expected} |");
 
+    // a GoSub to the label L in the body of the loop, whose Return, after the loop, goes back to the statement after the GoSub.
+    private static string[] AGoSubIntoTheBody(string header) =>
+        ["    GoSub L", "    acc = acc & \"returned|\"", "    GoTo X", .. IntoTheBody(header), "    Return"];
+
+    [TestMethod]
+    [DataRow("", "b0|after i=1|returned|", DisplayName = "a counter never given a value: one pass, at 0")]
+    [DataRow("i = 7", "b7|after i=8|returned|", DisplayName = "a counter of 7: one pass, stepped past the 0 end")]
+    [DataRow("i = -3", "b-3|b-2|b-1|b0|after i=1|returned|", DisplayName = "a counter below 0: counted up to the 0 end")]
+    public async Task AGoSubIntoTheBody_OfALongCounter_RunsTheLoopToA0End_StepBy1(string before, string expected)
+        => await AssertRunsAsync(Probe("i As Long", [$"    {before}", .. AGoSubIntoTheBody("i = 1 To 3")]), $"| {expected} |");
+
+    [TestMethod]
+    [DataRow("Integer", "i = 1 To 3", "b0|after i=1|returned|", DisplayName = "an Integer: stepped by 1")]
+    [DataRow("LongLong", "i = 1 To 3", "b0|after i=1|returned|", DisplayName = "a LongLong: stepped by 1")]
+    [DataRow("Byte", "i = 1 To 3", "b0|b0|b0|b0|b0|after i=0|returned|", DisplayName = "a Byte: stepped by 0")]
+    [DataRow("Double", "i = 1 To 3", "b0|b0|b0|b0|b0|after i=0|returned|", DisplayName = "a Double: stepped by 0")]
+    [DataRow("Long", "i = 1 To 3 Step 2", "b0|b0|b0|b0|b0|after i=0|returned|", DisplayName = "a Long, in a loop that writes a Step: stepped by 0")]
+    public async Task AGoSubIntoTheBody_StepsByWhatTheCountersTypeAndTheStepClauseGive(string type, string header, string expected)
+        => await AssertRunsAsync(Probe($"i As {type}", AGoSubIntoTheBody(header)), $"| {expected} |");
+
+    [TestMethod]
+    public async Task AGoSubIntoTheBody_InAProcedureWithNoErrorHandler_RunsTheLoopToA0End()
+        => await AssertRunsAsync(Program(
+        [
+            "Public Sub Main()",
+            "    Dim i As Long, n As Long",
+            "    GoSub Inside",
+            "    Debug.Print \"returned\"; i",
+            "    Exit Sub",
+            "    For i = 1 To 3",
+            "Inside:",
+            "        n = n + 1",
+            "        If n > 3 Then Debug.Print \"looping\"; i: Exit Sub",
+            "    Next i",
+            "    Return",
+            "End Sub",
+        ]), "| returned 1 |");
+
+    [TestMethod]
+    public async Task AGoSubIntoALoopThatAlreadyRan_GoesOnWithTheEndAndTheStepItHad()
+        => await AssertRunsAsync(Probe("i As Long, again As Boolean",
+        [
+            .. IntoTheBody("i = 1 To 3 Step 2"),
+            "    If again Then Return",
+            "    again = True",
+            "    i = 2",
+            "    GoSub L",
+            "    acc = acc & \"returned|\"",
+        ]), "| b1|b3|after i=5|b2|after i=4|returned| |");
+
+    [TestMethod]
+    public async Task AGoSubFromALoop_IntoALoopNestedInIt_RunsTheNestedLoopToA0End()
+        // the GoSub is inside the outer loop, whose For statement ran, and outside the nested one, whose For statement never does.
+        => await AssertRunsAsync(Probe("i As Long, k As Long",
+        [
+            "    For k = 1 To 2",
+            "        GoSub L",
+            "        acc = acc & \"r\" & k & \"|\"",
+            "        If k < 0 Then",
+            .. IntoTheBody("i = 1 To 3"),
+            "            Return",
+            "        End If",
+            "    Next k",
+        ]), "| b0|after i=1|r1|b1|after i=2|r2| |");
+
     // the program run in the interpreter and in compiled code, alike, as MS-VBA runs it.
     private static async Task AssertRunsAsync(string program, string expected)
     {
