@@ -375,7 +375,7 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool AnyIn((int First, int Last) range, Predicate<CompiledStep> matches)
             => Steps.Exists(step => step.Offset >= range.First && step.Offset <= range.Last && matches(step));
-        // the Next of a For, or of one with no body, whose body compiled code runs whole.
+        // a For's Next is a gain when compiled code runs all of its body, one with nothing in it included.
         bool CountsForItsBody(CompiledStep next)
             => list.Items[next.Offset].Matching is { } opener && !AnyIn((opener + 1, next.Offset - 1), step => step is SteppedStep);
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
