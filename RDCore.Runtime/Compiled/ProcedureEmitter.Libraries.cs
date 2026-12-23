@@ -113,7 +113,7 @@ internal sealed partial class ProcedureEmitter
             if (arguments[i] is CallValueNode valued)
             {
                 payloads[i] = _il.DeclareLocal(typeof(VariantPayload));
-                values[i] = EmitValueCall(valued, library, i, failure);
+                values[i] = _ahead.TryGetValue(valued, out var made) ? (LocalBuilder)made : EmitValueCall(valued, library, i, failure);
                 EmitDeclineObject(library, values[i]!, failure);
                 continue;
             }

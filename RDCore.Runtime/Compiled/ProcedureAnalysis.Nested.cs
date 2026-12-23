@@ -337,10 +337,10 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        return new CallValueNode(made.Callee, made.Arguments, made.Receiver, syntax)
+        return Called(node, new CallValueNode(made.Callee, made.Arguments, made.Receiver, syntax)
         {
             WithAt = made.WithAt, ReceiverField = made.ReceiverField, ReceiverCall = made.ReceiverCall,
-        };
+        });
     }
 
     // a procedure of a standard module named by itself, which is a call of it given no argument (MS-VBAL §5.6.10), and a member of the class whose code runs
@@ -377,6 +377,50 @@ internal sealed partial class ProcedureAnalysis
         return !arguments.IsDefault && arguments.Length == parameters.Length
             ? CallWith(function, parameters, arguments, CallStep.NoResult, offset, use, resultKind, site: null, receiver, named.SourceLocation)
             : null;
+    }
+
+    // what the calls of the body (ArgumentOrder.IsCall) were translated to.
+    private readonly HashSet<object> _called = new(ReferenceEqualityComparer.Instance);
+
+    // what node was translated to, kept when node is a call; a Variant of a payload is kept as the payload.
+    private T? Called<T>(BoundNode node, T? made) where T : class
+    {
+        if (made is not (null or VariantOfNode) && ArgumentOrder.IsCall(node))
+        {
+            _ = _called.Add(made);
+        }
+
+        return made;
+    }
+
+    // the calls inside an argument that are made ahead of the rest of it (ArgumentOrder.CallsIn), left to right, in what the argument was translated to; null
+    // when one of them is not found in it, and the call given the argument is the interpreter's.
+    private List<CallAhead>? CallsAheadOf(BoundNode argument, PayloadNode value)
+    {
+        List<CallAhead> found = [];
+        Collect(value, library: -1, at: -1);
+        return found.Count == ArgumentOrder.CallsIn(argument).Count() ? found : null;
+
+        void Collect(object node, int library, int at)
+        {
+            if (_called.Contains(node))
+            {
+                found.Add(new CallAhead(node, library, at));
+                return;
+            }
+
+            var given = node switch { LibraryCallNode call => call.Library, LibraryVariantNode call => call.Library, _ => -1 };
+            var position = 0;
+            foreach (var child in ChildrenOf(node))
+            {
+                if (child is not null)
+                {
+                    Collect(child, given, position);
+                }
+
+                position++;
+            }
+        }
     }
 
     // a variable, or the function result variable, read in an instruction that calls inside an expression: known as it was read.
@@ -613,17 +657,16 @@ internal sealed partial class ProcedureAnalysis
     // the reads made by the arguments that call nothing of the workspace, which compiled code evaluates where the interpreter does, in the order of their
     // call (RD-VBAL §5.3.1.11, ArgumentOrder): after the calls among the arguments beside them, whatever those change, right to left. The reads of any other
     // argument are left to the rule above:
-    // - of a call bound late, whose arguments are evaluated as written;
-    // - of a call on what a call returns, which is made after them;
+    // - of a call on what a call returns, which is made after them, where the interpreter reads an element or a field after it;
     // - of one evaluated before an argument left of it that runs code of the workspace at its own turn, no call to ArgumentOrder: a New, whose Initialize
     //   may change what was read.
-    // One whose own calls are made ahead of the rest of it is read where they are made, which nothing evaluated after it changes (WaitsForACallAfterIt).
+    // One that calls the standard library is read as the interpreter reads it too: inside those calls as they are made, the rest of it in its turn.
     private HashSet<KnownNode> ReadAsTheirCallIsMade(CompiledStep step)
     {
         var reads = new HashSet<KnownNode>(ReferenceEqualityComparer.Instance);
         foreach (var node in Within(step))
         {
-            if (ArgumentsOf(node) is not { } arguments || CalleeOf(node) is not (var callee, null) || Callees[callee] is { Site.IsLateBound: true })
+            if (ArgumentsOf(node) is not { } arguments || CalleeOf(node) is not (var callee, null))
             {
                 continue;
             }

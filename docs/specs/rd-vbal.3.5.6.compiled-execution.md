@@ -499,11 +499,14 @@ what they left in the variable ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.proced
 The interpreter runs any other such statement on its own: one that reads the variable as an operand and computes a `Single`, a `Double` or a `Date`, and
 one that reads the variable in an argument:
 
-- that also makes a call beside the read (`X = Sum2(F() + A, Bump(A))`). An operation of calls that return numbers is compiled, and so are the reads
-  inside those calls' own arguments: `X = Sum2(Sum2(A, 1) + Sum2(A, 2), Bump(A))`. When the operation fails, the interpreter finishes the statement:
-  it evaluates the arguments to the right first, then the operation, and the first error found is the one raised;
-- of a member call bound late, or of a call on what a call returns (`X = Made(A).Sum(A)`);
+- that also calls a procedure of the workspace beside the read (`X = Sum2(F() + A, Bump(A))`). An operation of calls that return numbers is compiled,
+  and so are the reads inside those calls' own arguments: `X = Sum2(Sum2(A, 1) + Sum2(A, 2), Bump(A))`;
+- of a call on what a call returns (`X = Made(A).Sum(A)`);
 - written after an argument that makes an object with `New`, whose `Class_Initialize` may change the variable.
+
+Compiled code makes the calls inside an argument with the calls among the arguments, left to right, and evaluates the rest of the argument in its turn,
+right to left, as MS-VBA does: in `X = Sum2(A + F(), G())`, it calls `F`, then `G`, then reads `A` and adds. So the sum has the value a debugger gives
+`A` while the program waits in `F` or `G`, and an error the operation raises comes after both calls.
 
 In a `Let` of a `String` and in a `Debug.Print`, compiled code also runs a statement that reads such a variable after every call in it, in the order
 the text is evaluated: the left of a `&` before its right, an item before the next. In `Debug.Print "a" & G.Size & "(" & Shots & ")"`, `Shots` is read

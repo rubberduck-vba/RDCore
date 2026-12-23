@@ -757,6 +757,12 @@ internal sealed record class CompiledCallee(SDK.Model.Symbols.Abstract.VBTypeMem
     public bool HoldsWhatItReturns { get; init; }
 
     /// <summary>
+    /// For each argument whose calls are made ahead of the rest of it (<see cref="LanguageCore.Binding.ArgumentOrder.Hoists"/>), those calls, left to
+    /// right; <see langword="null"/> for any other. Empty when the call has no such argument.
+    /// </summary>
+    public IReadOnlyList<IReadOnlyList<CallAhead>?> CallsAhead { get; init; } = [];
+
+    /// <summary>
     /// Whether more than one of the call's arguments and its target hold objects that calls inside them returned: what each made is put in the order
     /// MS-VBA lets go of it once they are evaluated (<see cref="CompiledActivation.SettleCall"/>), as the interpreter puts it.
     /// </summary>
@@ -987,6 +993,10 @@ internal enum FieldScope
 internal sealed record class CompiledField(int Slot, SDK.Model.Symbols.Abstract.Symbol Symbol, FieldScope Scope)
 {
 }
+
+// a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead): the node it was translated to, and, of a CallValueNode given to a
+// function of the standard library evaluated inline, the number of that function's call among the body's and which of its arguments it is; -1 otherwise.
+internal sealed record class CallAhead(object Node, int Library, int At);
 
 /// <summary>
 /// A call compiled code makes of a procedure that is compiled too: the callee's typed entry, which the caller's IL calls with the

@@ -504,17 +504,45 @@ public sealed class CompiledNestedCallTests
     public async Task AVariableReadBesideACallInAnArgument_TakesItsValueAfterTheCallThatChangesIt(string statement, string expected)
         => StringAssert.Contains(await AssertInterpretedAlikeAsync(Changing("Long", statement)), expected);
 
-    // an operation of two calls that overflows (20000 + 20000, of type Integer), left of another argument: that one is evaluated before the operation is, so
-    // the call it makes is made, once, and the error it raises is the one raised (RD-VBAL §5.3.1.11). Nothing is assigned.
+    // a parameter passed by reference, of a variable of the module that the call beside its read changes: the parameter is that variable, read after the call,
+    // whatever is right of the argument.
     [TestMethod]
-    [DataRow("x = Sum2(Big() + Big(), Other())", "| 6 ; 5 ; 2 ; 1 |", DisplayName = "a call")]
-    [DataRow("x = Sum2(Big() + Big(), 1 \\ z)", "| 11 ; 5 ; 2 ; 0 |", DisplayName = "an operation that fails")]
-    public async Task AnOperationOfCallsThatOverflows_LeftOfAnotherArgument_FailsAfterThatIsEvaluated(string statement, string expected)
+    [DataRow("0", "| 20 ; 2 |", DisplayName = "left of a literal")]
+    [DataRow("Sqr(4)", "| 22 ; 2 |", DisplayName = "left of a function of the standard library")]
+    public async Task AParameterReadBesideACallThatChangesItsVariable_IsReadAfterTheCall(string right, string expected)
         => StringAssert.Contains(await AssertAlikeAsync(Ordering("Long", string.Join(" ;; ",
+            "Private g As Long", "Private Function SetG() As Long", "g = g + 1", "End Function",
+            "Private Function Own(ByRef p As Long) As Long", $"Own = Sum2(p + SetG(), {right})", "End Function"),
+            "Dim x As Long", "g = 1", "x = Own(g)", "x ;; g"), "Own", 2), expected);
+
+    // a public variable of an object declared As New, read in an argument: the read makes the object, whose Initialize changes what the argument reads beside
+    // it, or what the argument left of it reads outside its own calls. The object is made once, and so is the call.
+    [TestMethod]
+    [DataRow("x = Sum3(Five(), g + o.X, 5)", "| 50205 ; 2 ; 1 |", DisplayName = "in the same argument")]
+    [DataRow("x = Sum3(Five(), Sqr(g) + g, o.X)", "| 50300 ; 2 ; 1 |", DisplayName = "in the argument right of it")]
+    public async Task AReadThatMakesAnObject_ComesBeforeWhatAnArgumentReadsOutsideItsCalls(string statement, string expected)
+        => StringAssert.Contains(await AssertInterpretedAlikeAsync(Ordering("Long", string.Join(" ;; ",
+            "Public g As Long", "Private Fives As Long",
+            "Private Function Five() As Long", "Fives = Fives + 1", "Five = 5", "End Function",
+            "Private Function Sum3(ByVal u As Long, ByVal v As Long, ByVal w As Long) As Long", "Sum3 = u * 10000 + v * 100 + w", "End Function"),
+            "Dim o As New Counter, x As Long", "g = 1", statement, "x ;; g ;; Fives"),
+            [("Counter", ModuleWorkspace.ClassModule("Counter", "Option Explicit", "Public X As Long",
+                "Private Sub Class_Initialize()", "    g = g + 1", "End Sub"))]), expected);
+
+    // an operation that fails, in an argument that also calls: it is computed once the calls among the arguments are made, its own argument's included, and
+    // the arguments right of it are evaluated, so each call is made, once, and the error raised is the first of that order (RD-VBAL §5.3.1.11). Big() + Big()
+    // is 20000 + 20000, of type Integer. Nothing is assigned.
+    [TestMethod]
+    [DataRow("x = Sum2(Big() + Big(), Other())", "| 6 ; 5 ; 2 ; 1 |", DisplayName = "left of a call")]
+    [DataRow("x = Sum2(Big() + Big(), 1 \\ z)", "| 11 ; 5 ; 2 ; 0 |", DisplayName = "left of an operation that fails")]
+    [DataRow("x = Sum2(1 \\ z + Big(), 0)", "| 11 ; 5 ; 1 ; 0 |", DisplayName = "left of its own argument's call")]
+    [DataRow("x = Sum2(1 \\ z + Sqr(-1), 0)", "| 5 ; 5 ; 0 ; 0 |", DisplayName = "left of a function of the standard library that fails")]
+    public async Task AnOperationThatFails_InAnArgumentThatCalls_FailsAfterWhatComesBeforeIt(string statement, string expected)
+        => StringAssert.Contains(await AssertInterpretedAlikeAsync(Ordering("Long", string.Join(" ;; ",
             "Private Bigs As Long", "Private Others As Long",
             "Private Function Big() As Integer", "Bigs = Bigs + 1", "Big = 20000", "End Function",
             "Private Function Other() As Long", "Others = Others + 1", "Other = 1", "End Function"),
-            "Dim x As Long, z As Long", "x = 5 : On Error Resume Next", statement, "Err.Number ;; x ;; Bigs ;; Others"), "Outer", 2), expected);
+            "Dim x As Long, z As Long", "x = 5 : On Error Resume Next", statement, "Err.Number ;; x ;; Bigs ;; Others")), expected);
 
     // the fields of the record a With names, given to a call inside another.
     [TestMethod]
@@ -585,12 +613,12 @@ public sealed class CompiledNestedCallTests
             "Private Calls As Long ;; Private Function Counted() As Long ;; Calls = Calls + 1 ;; Counted = 1 ;; End Function",
             "Dim v(1 To 3) As Long, x As Long", "x = 5 : On Error Resume Next", statement, "Err.Number ;; x ;; Calls"), "Outer", 1), "| 9 ; 5 ; 1 |");
 
-    // a call on the object another call returns: that call is made after the arguments were read.
+    // a call on the object another call returns, given an element of the array that call changes.
     [TestMethod]
     public async Task AnArgumentOfACallOnWhatACallReturns_RunsAsTheInterpreterRunsIt()
         => await AssertInterpretedAlikeAsync(Ordering("Long",
-            "Private Function Made(ByRef y As Long) As Echo ;; y = y + 1 ;; Set Made = New Echo ;; End Function",
-            "Dim a As Long, x As Long", "a = 1", "x = Made(a).Same(a)", "x ;; a"),
+            "Private Function Made(ByRef w() As Long) As Echo ;; w(1) = w(1) + 1 ;; Set Made = New Echo ;; End Function",
+            "Dim v() As Long, x As Long", "ReDim v(1 To 3) : v(1) = 1", "x = Made(v).Same(v(1))", "x ;; v(1)"),
             [("Echo", ModuleWorkspace.ClassModule("Echo", "Option Explicit", "Public Function Same(ByVal N As Long) As Long", "    Same = N", "End Function"))]);
 
     // an argument read beside one that makes an object whose Initialize changes what it reads.
@@ -808,6 +836,13 @@ public sealed class CompiledNestedCallTests
     public async Task AVariableReadBesideACallInAnArgument_SetWhileTheCallBesideItWaits_IsWhatItWasSetTo()
         => StringAssert.Contains(await AssertWaitedAlikeAsync(
             Summing("t = t + Twice(0) : t = t + Pair(Twice(1) + a, Inner(i))") + Pair + Twice(), null, "a = 100"), "| 7120 |");
+
+    // a variable read left of the call in the same argument, set while the program waits in that call: read after it.
+    [TestMethod]
+    [DataRow("4", DisplayName = "left of a literal")]
+    [DataRow("Sqr(16)", DisplayName = "left of a function of the standard library")]
+    public async Task AVariableReadLeftOfACallInAnArgument_SetWhileItWaits_IsWhatItWasSetTo(string right)
+        => StringAssert.Contains(await AssertWaitedAlikeAsync(Summing($"t = t + Pair(a + Inner(i), {right})") + Pair, null, "a = 100"), "| 7612 |");
 
     // a member of an object of the standard library read before a call that changes it, the procedure edited while the program waits in that call: the
     // statement goes on with what was read. (0 + 1) * 10 + 1, 22 and 33, times 3.

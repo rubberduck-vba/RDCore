@@ -1114,13 +1114,8 @@ internal sealed partial class ProcedureAnalysis
         int[]? texts = null;
         int[]? objectSlots = null;
         int[]? aliasSlots = null;
-
-        // the operations of the argument at i are numbered from sites[i], before sites[i + 1] (ArithmeticSites).
-        var sites = new int[parameters.Length + 1];
         for (var i = 0; i < parameters.Length; i++)
         {
-            sites[i] = _arithmeticSites.Count;
-
             // a ParamArray, of a procedure called as itself: the array of what it collects, made as the call is made (ParamArrayOf). A member's is the
             // interpreter's to collect.
             if (parameters[i] is ParamArrayParameterSymbol)
@@ -1291,15 +1286,13 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
-        sites[^1] = _arithmeticSites.Count;
-
         // MS-VBA makes the calls among the arguments first, left to right, then evaluates the others, right to left, the target last (ArgumentOrder); what
         // the call is given itself, an object a call returned or New made, is let go of after what the calls and the members inside the arguments and the
         // target were given, in the order of the parameters, then the target's (ObjectReferences.SettleCall). Compiled code lets go of them in the order they
         // were made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
-        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. An argument whose calls are made ahead
-        // of the rest of it is evaluated whole where they are made: a call given one that has to wait for what comes after it (WaitsForACallAfterIt), or
-        // whose target's member calls make calls among their arguments, is the interpreter's.
+        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call given an argument whose calls,
+        // made ahead of the rest of it, the interpreter would evaluate again (EvaluatesAgainAfterACall), and one whose target's member calls make calls among
+        // their arguments, are the interpreter's.
         // a call bound late evaluates its arguments as the interpreter does (ArgumentOrder.InWrittenOrder): one compiled code makes has no named or omitted
         // argument, so its arguments by parameter are its arguments as written.
         var order = site is { IsLateBound: true }
@@ -1308,18 +1301,24 @@ internal sealed partial class ProcedureAnalysis
         var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null });
         var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode or NewNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
-        if (WaitsForACallAfterIt(order, arguments, values, holdsObjects: holdingObjects + targetReturned > 0)
+        if (EvaluatesAgainAfterACall(order, values, holdsObjects: holdingObjects + targetReturned > 0)
             || returnedObjects > 0 && use is CallUse.Object
             || site is { Owner: { } owner } && TargetArgumentsCall(owner))
         {
             return null;
         }
 
-        for (var i = 0; i < order.Count; i++)
+        var ahead = order.AnyHoisted ? new IReadOnlyList<CallAhead>[values.Count] : [];
+        for (var i = 0; i < ahead.Length; i++)
         {
             if (order.Hoists(i))
             {
-                LeaveErrorsToTheInterpreter(sites[i], sites[i + 1]);
+                if (arguments[i].Value is not { } hoisted || CallsAheadOf(hoisted, values[i]) is not { } made)
+                {
+                    return null;
+                }
+
+                ahead[i] = made;
             }
         }
 
@@ -1328,6 +1327,7 @@ internal sealed partial class ProcedureAnalysis
         Callees.Add(new CompiledCallee(procedure, kinds, resultKind, byReference)
         {
             Order = order,
+            CallsAhead = ahead,
             Site = site,
             DefaultOf = defaultOf,
             CallsOwnMember = site is null && defaultOf is null && receiver is not null,
@@ -1361,46 +1361,25 @@ internal sealed partial class ProcedureAnalysis
     internal static VBType? ReturnedType(VBTypeMemberSymbol procedure)
         => procedure is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol ? ((VBReturningMemberSymbol)procedure).ResolvedType : null;
 
-    // whether an argument whose calls are made ahead of the rest of it (ArgumentOrder.Hoists) cannot be evaluated whole where they are made, before what the
-    // arguments right of it do. The operations of it give the same result there as later, and one that fails leaves its error to the interpreter, which
-    // evaluates what is right of it first (RaisesWhereFound). But for:
-    // - what it reads outside its calls (`Sum2(Sqr(A) + A, Bump(A))`), left of an argument that runs a procedure, a New's Initialize included: MS-VBA reads
-    //   it after that procedure, which may change it, as a debugger may while the program waits there;
-    // - what the interpreter would evaluate again after a call right of it, not being given it known (a text, a member of an object of the standard
-    //   library), and the objects and Variants calls return, let go of in an order of their own.
-    private bool WaitsForACallAfterIt(ArgumentOrder order, ImmutableArray<BoundArgument> arguments, List<PayloadNode> values, bool holdsObjects)
+    // whether an argument left of a call has calls made ahead of the rest of it (ArgumentOrder.Hoists) that give the interpreter, handed the statement after
+    // that call, what it would evaluate again, not being given it known (a text, a member of an object of the standard library), or that return objects and
+    // Variants, let go of in an order of their own.
+    private static bool EvaluatesAgainAfterACall(ArgumentOrder order, List<PayloadNode> values, bool holdsObjects)
     {
         var callAfter = order.LastCalls;
-        var procedureAfter = false;
         for (var i = order.Count - 1; i >= 0; i--)
         {
-            if (order.Hoists(i)
-                && (procedureAfter && !(arguments[i].Value is { } value && ReadsInItsCallsAlone(value))
-                    || callAfter && (holdsObjects || Within(values[i]).Any(static part => part is TextNode or CallValueNode or LibraryMemberNode))))
+            if (callAfter && order.Hoists(i)
+                && (holdsObjects || Within(values[i]).Any(static part => part is TextNode or CallValueNode or LibraryMemberNode)))
             {
                 return true;
             }
 
             callAfter |= order.IsCall(i) || order.Hoists(i);
-            procedureAfter |= GivenACall(arguments[i]);
         }
 
         return false;
     }
-
-    // whether all an expression reads, it reads inside the calls it makes (ArgumentOrder.IsCall): it is made of them, of constants, and of operations and
-    // functions evaluated inline (CLng) of these.
-    private static bool ReadsInItsCallsAlone(BoundNode node) => ArgumentOrder.IsCall(node) || node switch
-    {
-        BoundLiteral => true,
-        BoundName { Symbol: var constant } => RuntimeExpressionEvaluator.IsConstant(constant),
-        BoundQualifiedName { Member: var constant } => RuntimeExpressionEvaluator.IsConstant(constant),
-        BoundBinary binary => ReadsInItsCallsAlone(binary.Left) && ReadsInItsCallsAlone(binary.Right),
-        BoundUnary unary => ReadsInItsCallsAlone(unary.Operand),
-        BoundCall { BoundArguments: { } arguments } => arguments.All(static argument => argument.Elements.IsDefaultOrEmpty
-            && (argument.Value is null || ReadsInItsCallsAlone(argument.Value))),
-        _ => false,
-    };
 
     // whether a member call of the target makes a call among its arguments, which a call statement makes ahead of its last argument and the rest of the
     // target (ArgumentOrder.TargetCallsIn).
@@ -1880,8 +1859,10 @@ internal sealed partial class ProcedureAnalysis
         return new ConvertNode(payload, destination);
     }
 
+    private PayloadNode? Payload(BoundNode node) => Called(node, PayloadOf(node));
+
     // TryEvaluatePayload, case for case.
-    private PayloadNode? Payload(BoundNode node)
+    private PayloadNode? PayloadOf(BoundNode node)
     {
         switch (node)
         {
@@ -2039,9 +2020,11 @@ internal sealed partial class ProcedureAnalysis
         }
     }
 
+    private VariantNode? Dynamic(BoundNode node) => Called(node, DynamicOf(node));
+
     // TryEvaluatePayload of what a Variant is: a Variant variable of the activation; an operation of a Variant operand, whose plan is
     // deferred - each operand evaluated on payloads, then planned for their types (PlanFor); and anything else evaluated on payloads, of its own kind.
-    private VariantNode? Dynamic(BoundNode node)
+    private VariantNode? DynamicOf(BoundNode node)
     {
         switch (node)
         {

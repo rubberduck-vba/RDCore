@@ -83,6 +83,11 @@ internal sealed partial class ProcedureEmitter
     // from then on: the call is not made again.
     private LocalBuilder EmitObjectCall(ObjectCallNode node, Label failure)
     {
+        if (_ahead.TryGetValue(node, out var made))
+        {
+            return (LocalBuilder)made;
+        }
+
         var offset = _knowingAt;
         _ = EmitCallOf(new CallStep(offset, node.Callee, node.Arguments, CallStep.NoResult, node.Receiver)
         {
