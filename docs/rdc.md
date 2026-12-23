@@ -70,6 +70,13 @@ nothing: it says only `BREAK IN` and the line number, or shows the error it stop
 sets how many lines are listed on each side, from the next start of the shell; `0` lists none. At a stop you can type statements as in the VBIDE's
 immediate pane, and edit the program before you go on.
 
+Ending a program that waits for a call to a `Declare`d procedure or to an automation server's object ends that call half a second later, if it has not
+returned: when a debugger ends the program (Stop in VS Code), or at a `Ctrl+C` in `rdc run`. The program is stopped with no error, and none of its error handlers
+runs. The process that makes the calls is stopped with the call, and the next call starts another. Every object that process held is lost: a variable of
+another session that holds one gets error 462 at its next use. An application the program started with `CreateObject` that runs in its own process, such
+as Excel, is left running, and may stay open with no window. `Ctrl+C` in the shell is a break and ends no call: the program stops once the call returns.
+A test run that is cancelled ends no call either.
+
 A line typed at the prompt runs under the debugger as `RUN` does: a `Stop`, a breakpoint or an error in the code it calls stops it there, and `STACK`
 shows the line's own procedure under the one that stopped. A stop in a module of a workspace lists the module's lines around it as `LIST` lists the
 program, then says `BREAK IN`, the module and its line. A stop at an error in a module of a workspace lists the module's lines the same way, then shows the error with the module and its line.
