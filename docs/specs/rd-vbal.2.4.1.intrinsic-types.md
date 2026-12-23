@@ -33,8 +33,6 @@ A declaration `As LongPtr` is bound to [VBLongLongType](https://rubberduck-vba.g
 
 A `ByRef` parameter declared as either name takes a variable declared as the other by reference; see [**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md).
 
-The data value type [VBLongPtrValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBLongPtrValue.html), which `CLngPtr`, `VarPtr`, `StrPtr` and `ObjPtr` return, has the `VBType` [VBLongPtrType_x64](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x64.html) or [VBLongPtrType_x86](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x86.html). A variable it is assigned to holds a `LongLong` or a `Long`. Which of the two it has depends on the host environment; see [**RD-VBAL §2.5.2.1** Intrinsic Type Values](rd-vbal.2.5.2.1.intrinsic-type-values.md).
-
 ## 2.4.1.1 VBNumericType
 
 _Numeric types_ are intrinsic types that represent a _numeric_ value, regardless of the value's representation. [VBNumericType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Abstract.VBNumericType.html) is the type-system abstraction that formalizes this classification.
