@@ -96,7 +96,8 @@ called, and a later bound that is no number raises `13`, or `6` when it overflow
 Excel, `oracle\s58` R01-R05).
 
 The bounds are evaluated first, then the target, its index lists from the last back to the first, as **MS-VBA** does (recorded in Excel):
-`ReDim Recs(F()).Kids(G()).Vals(H() To I())` calls `H`, `I`, `G`, `F`. An error that a bound raises comes before one of the target. Each target of a
+`ReDim Recs(F()).Kids(G()).Vals(H() To I())` calls `H`, `I`, `G`, `F`. An error raised while a bound is evaluated comes before one of
+the target. An upper bound below its lower raises its error once the target is evaluated. Each target of a
 comma-separated list is re-dimensioned in turn, its own bounds first. The array is read after the bounds: when a function called for a bound
 re-dimensions that array, `ReDim Preserve` keeps the elements of the new one. A bound of a locked array is evaluated before error 10.
 
