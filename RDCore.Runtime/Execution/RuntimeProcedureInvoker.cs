@@ -902,7 +902,13 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // in Excel), and the session is wiped once the program is over. A statement run while the program waits, and a breakpoint's condition, are not the
     // program, and an event handled between two programs ends none: what they leave is let go of.
     private bool EndsTheProgram(RuntimeExecutionOutcome outcome)
-        => outcome.Kind is RuntimeExecutionOutcomeKind.Error && Session.Turn.IsRunning && !Executor.EvaluatesACondition
+        => outcome.Kind is RuntimeExecutionOutcomeKind.Error && AnErrorEndsTheProgram;
+
+    /// <summary>
+    /// Whether an error raised where the program is ends it, with nothing unwound: what the activations and the call that failed hold is not let go of.
+    /// </summary>
+    internal bool AnErrorEndsTheProgram
+        => Session.Turn.IsRunning && !Executor.EvaluatesACondition
             && Session.Halt.Gate is not SuspendableExecution { IsSuspended: true }
             && (Session.Errors.Untrappable is not null
                 || !Session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));

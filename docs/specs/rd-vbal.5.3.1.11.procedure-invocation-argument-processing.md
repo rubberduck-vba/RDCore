@@ -268,8 +268,10 @@ what the server writes into it is the variable's, as MS-VBA passes it.
    writable variable whose declared type exactly matches the parameter's declared type, or the parameter's
    declared type is `Variant`.
 
-These two shapes (an exact declared-type match, or a `Variant` parameter) are the two that **MS-VBAL §5.3.1.11**
-allows a plain reference binding for without a class/`Object` copy-back. An `Enum` is the declared type `Long`
+An object variable given to a `ByRef` parameter of another class or of `Object` is neither: see
+[An object variable of another type](#an-object-variable-of-another-type).
+
+An `Enum` is the declared type `Long`
 ([**RD-VBAL §5.2.3.4**](rd-vbal.5.2.3.module-declarations.md#5234-enum-declarations)), so a variable of an `Enum`
 exactly matches a parameter declared `Long` or as another `Enum`, and a `Long` variable a parameter of an `Enum`. An
 array of an `Enum` does not match an array parameter of `Long`, nor an array of `Long` one of an `Enum`: the element
@@ -288,7 +290,7 @@ its bounds kept.
 |`ByRef`|An addressable, writable variable whose declared type exactly matches the parameter's: a name (`x`), that name through its module (`Module1.x`), or an element of an array a variable holds (`arr(1)`, `v(1)`)|A reference binding.|
 |`ByRef`|A public variable of an object, named as its member (`obj.Count`, `Me.Count`, `.Count`), or an element of one (`obj.V(0)`)|A copy, as **MS-VBA** passes it; see [A public variable of an object](#a-public-variable-of-an-object).|
 |`ByRef`, declared `Variant`|An addressable, writable variable, of either of those|A reference binding.|
-|`ByRef`, declared as a class or `Object`|A variable of a different declared type|A `ByVal`-style copy: the class/`Object` copy-back is not modeled.|
+|`ByRef`, declared as a class or `Object`|A variable declared as another class or as `Object`, without `WithEvents`|A variable of the parameter's own, which the argument is Set to when the call returns; see [An object variable of another type](#an-object-variable-of-another-type).|
 |`ByRef`|Not recognized as aliasable: an expression, a literal, a variable of mismatched declared type, a read-only target|The same `ByVal`-style Let-coerced copy: **MS-VBAL §5.3.1.11**'s "otherwise" case. Never an error.|
 |`Optional`|None (unmapped)|The default value; see [Optional Parameters](#optional-parameters).|
 |`ParamArray`|The remaining positional arguments|A fresh, 0-based `Variant` array whose elements given variables are those variables; see [ParamArray](#paramarray).|
@@ -326,6 +328,25 @@ frame, a library member and a `Declare`d procedure alike.
 > [!NOTE]
 > **Not implemented.** A field named through a `With` block (`.X` in `With r`) is bound at an address of its own, which the call site gives back once the
 > call is over. The parameter reads and writes the field, but `VarPtr` of it is not the field's address.
+
+#### An object variable of another type
+
+A `ByRef` parameter declared as a class or `Object`, given a variable declared as another class or as `Object`, is a variable of its own for as long
+as the call runs (**MS-VBAL §5.3.1.11**):
+
+1. The parameter is Set-assigned what the variable holds. An object it can't hold is runtime error 13, and the procedure is not entered.
+2. The procedure runs. The variable keeps the object it holds, whatever the parameter is Set to.
+3. When the procedure returns, the variable is Set-assigned what the parameter holds, `Nothing` included. An object the variable can't hold is runtime
+   error 13, and the variable keeps its object. For a `RaiseEvent`, this happens after the last handler.
+
+The variable can be a local, a module variable, a parameter, a field of a record, an element of an array, or the result variable of the
+function that makes the call. A procedure that ends with an error leaves it as it was.
+
+The procedure can resize the array of an element it is given so, with a `ReDim Preserve` that keeps the element: the element of the resized array is the one
+that is Set (recorded in Excel).
+
+A variable declared `WithEvents` is passed as a copy instead, as **MS-VBA** passes it (recorded in Excel): it keeps the object it holds and goes on
+handling that object's events, whatever the parameter is Set to.
 
 #### A public variable of an object
 
@@ -400,11 +421,6 @@ element and a field of another. A copy between them overlaps as `memmove` does: 
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,
 for the same reason; see [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md).
-
-> [!NOTE]
-> **Not implemented.** The **MS-VBAL §5.3.1.11** class/`Object` copy-back for `ByRef` arguments is not modeled.
-> A `ByRef` parameter declared as a class or `Object`, whose argument is a variable of a different declared
-> type, falls through to a `ByVal`-style copy.
 
 > UDT values **must** be passed by reference (`ByRef`). See
 > [**RD-VBAL §2.5.2.1.3** User-Defined Type (UDT) Values](rd-vbal.2.5.2.1.3.udt-values.md).
