@@ -74,6 +74,9 @@ A `Let` never calls a `Property Set`. Early-bound, a `Let` of a property of an o
 `Property Get` is [`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_, whatever is assigned (`c.Value = 5`), as in MS-VBA (recorded in
 Excel). Through an `Object` or a `Variant`, it compiles.
 
+Early-bound, a `Let` of a property whose `Property Let` is `Private` to its class can be refused as a member that is not found
+([**RD-VBAL §5.3.1.1** Procedure Scope](rd-vbal.5.3.1.1.procedure-scope.md)).
+
 ## Runtime Semantics
 
 The executor dispatches a Let-assignment statement to its statement runtime semantics: Let-assignment is one of
