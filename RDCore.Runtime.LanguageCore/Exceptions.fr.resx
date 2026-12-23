@@ -250,7 +250,7 @@
     <value>Déclaration existante dans la portée en cours</value>
   </data>
   <data name="VBCompileError_MethodOrDataMemberNotFound" xml:space="preserve">
-    <value>Méthode ou membre de données introuvable</value>
+    <value>Membre de méthode ou de données introuvable</value>
   </data>
   <data name="VBCompileError_WithExpressionOutsideWithBlock" xml:space="preserve">
     <value>Référence implicite hors d'un bloc With</value>
@@ -973,7 +973,7 @@
     <value>Format de Presse-papiers incorrect</value>
   </data>
   <data name="RuntimeError_MethodOrDataMemberNotFound" xml:space="preserve">
-    <value>Méthode ou membre de données introuvable</value>
+    <value>Membre de méthode ou de données introuvable</value>
   </data>
   <data name="RuntimeError_RemoteMachineNotAvailable" xml:space="preserve">
     <value>L&apos;ordinateur distant n&apos;existe pas ou n&apos;est pas disponible</value>
