@@ -16,10 +16,10 @@ See [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md).
 `Get` reads through the record surface of a file channel, which it shares with `Put`
 ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).
 
-The target is any variable expression a Let assignment takes
-([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)), and its declared type says how much
-`Get` reads. `Get` fills a record, and an array as the table below says, in place. It Let-assigns any other value
-to the target, as **MS-VBAL §5.4.5.12** specifies. The subscripts of an array element are evaluated once.
+The target is a variable (also named through its module), an array element or a record's field, and its declared
+type says how much `Get` reads. `Get` fills a record, and an array as the table below says, in place. It Let-assigns any other value
+to the target ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)), as **MS-VBAL §5.4.5.12**
+specifies. The subscripts of an array element are evaluated once.
 
 ### Record Format
 

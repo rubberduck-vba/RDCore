@@ -59,7 +59,7 @@ public sealed class LetAssignmentEvaluator(
     /// </summary>
     /// <remarks>
     /// Separate from <see cref="Assign(IRuntimeSession, RuntimeEvaluationContext, StatementNode, Symbol, ExpressionNode, ExpressionNode, VBTypedValue)"/>,
-    /// which assigns the variable a symbol is. Any other target (an element, a field, a member) has no symbol of its own.
+    /// which assigns the variable a symbol is. Any other target (an element, a field) has no symbol of its own.
     /// </remarks>
     /// <param name="session">The session whose symbols the target is resolved against.</param>
     /// <param name="context">The evaluation context, whose scope the target is resolved in.</param>

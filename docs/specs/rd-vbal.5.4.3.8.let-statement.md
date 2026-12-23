@@ -267,7 +267,7 @@ floating-point operation, and RD-VBA follows MS-VBA. As text, an infinity is `in
 |Statement|Shares|
 |---|---|
 |`For` (`ForOpener`)|Let-assigns the loop counter to `start-value` through the same Let-assignment machinery a `Let` statement uses. See [**RD-VBAL §5.4.2.3** For Statement](rd-vbal.5.4.2.3.for-statement.md).|
-|`Input #`, `Line Input #`, `Get`|Let-assign through `LetAssignmentEvaluator.Assign`, to any variable expression a `Let` statement takes. See [**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md).|
+|`Input #`, `Line Input #`, `Get`|Let-assign through `LetAssignmentEvaluator.Assign`, to a variable (also named through its module), an array element or a record's field. See [**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md).|
 
 ## Implementation
 

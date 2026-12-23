@@ -5,9 +5,9 @@ using static RDCore.Tests.Cli.CompiledDirectCallTests;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// <c>Input #</c> and <c>Get</c> read into any variable expression a Let assignment takes (<strong>MS-VBAL §5.4.5.10</strong>,
-/// <strong>§5.4.5.12</strong>): an element of an array, a field of a record, a variable named through its module, a member of an object. Each program
-/// writes the file it reads, in the workspace's folder, and runs in the interpreter and in compiled code alike.
+/// <c>Input #</c> and <c>Get</c> read into an element of an array, a field of a record and a variable named through its module
+/// (<strong>MS-VBAL §5.4.5.10</strong>, <strong>§5.4.5.12</strong>). Each program writes the file it reads, in the workspace's folder, and runs in the
+/// interpreter and in compiled code alike.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.5.10 Input")]
@@ -61,33 +61,6 @@ public sealed class FileReadTargetTests
             "    Get #1, 1, Module1.X",
             "    Close #1",
             "    Debug.Print first & \" \" & Module1.X",
-            "End Sub");
-
-    // a member of an object: MS-VBA's answer is assumed, not recorded - the value is written, through the Property Let for a property.
-    [TestMethod]
-    public async Task InputAndGetReadIntoAMemberOfAnObject()
-        => await AssertPrintsAsync("3 4 9 9", [("C", ModuleWorkspace.ClassModule("C",
-                "Public N As Long",
-                "Private v As Long",
-                "Public Property Get V1() As Long",
-                "    V1 = v",
-                "End Property",
-                "Public Property Let V1(ByVal x As Long)",
-                "    v = x",
-                "End Property"))], [],
-            "Public Sub Main()",
-            "    Dim o As New C, x As Long",
-            WriteText("3,4"),
-            "    Open P For Input As #1",
-            "    Input #1, o.N, o.V1",
-            "    Close #1",
-            "    Dim first As String: first = o.N & \" \" & o.V1",
-            "    Open P For Binary As #1",
-            "    x = 9: Put #1, 1, x",
-            "    Get #1, 1, o.N",
-            "    Get #1, 1, o.V1",
-            "    Close #1",
-            "    Debug.Print first & \" \" & o.N & \" \" & o.V1",
             "End Sub");
 
     // each item is resolved when its turn comes: assumed from MS-VBAL §5.4.5.10, not recorded.

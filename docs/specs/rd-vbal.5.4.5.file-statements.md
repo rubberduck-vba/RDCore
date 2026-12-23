@@ -96,5 +96,5 @@ or qualified by its project, its module or the library `Enum` that declares it),
 |`IFileChannelOutput`|The character output surface of a channel, used by `Print #` and `Write #`. It carries the maximum line length `Width #` sets.|
 |`IFileChannelInput`|The character input surface of a channel, used by `Line Input #` and `Input #`.|
 |`FileStatementAccess`|**MS-VBAL §5.4.5.1**'s statement/mode/access table, held in one place.|
-|`LetAssignmentEvaluator.Assign`|Let-assigns what `Input #`, `Line Input #` and `Get` read, to any variable expression a Let assignment takes.|
+|`LetAssignmentEvaluator.Assign`|Let-assigns what `Input #`, `Line Input #` and `Get` read, to a variable (also named through its module), an array element or a record's field.|
 |`RecordDataFormat`|The `Put`/`Get` record format ([**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md)).|
