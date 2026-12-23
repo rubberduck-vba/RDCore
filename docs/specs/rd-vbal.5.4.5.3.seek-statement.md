@@ -20,6 +20,12 @@ The record number of the `Put` and `Get` statements and the file-pointer-positio
 [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md) and
 [**RD-VBAL §5.4.5.12** Get Statement](rd-vbal.5.4.5.12.get-statement.md).
 
+### Past the End of the File
+
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.3** extends the file to the new position unless its access is
+`Read`. In RD-VBA, as in MS-VBA (recorded in Excel), neither a `Seek` nor a `Get` past the end of the file makes it
+longer. A write there does, and the bytes between read as zero.
+
 ## Implementation
 
 Like every file statement, `Seek` runs through the session's file-channel shim,

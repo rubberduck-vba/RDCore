@@ -88,9 +88,20 @@ why record number 1 is byte 0 of the file
 
 **The next record.** On a `Random` channel, a `Put` or a `Get` leaves the file-pointer-position at the start of the
 next record, however much of its own record it wrote or read, as in MS-VBA (recorded in Excel). The next `Put` or
-`Get` without a record number reads or writes the next record, and `Loc` is the number of the record just written or
-read. After a `Get`, `EOF` is `True` when the file ends inside the record read, even when the file holds all of the
-variable read.
+`Get` without a record number reads or writes that next record, and `Loc` is the number of the record just written or
+read. Neither holds after a `Get` past the end of the file (below). After a `Get`, `EOF` is `True` when the file ends
+inside the record read, even when the file holds all of the variable read.
+
+**After a `Get` past the end of the file.** `Seek` and `Loc` count the whole record, or on a `Binary` channel every
+byte asked for. The next `Get` or `Put` without a record number does not start that far, as in MS-VBA (recorded in
+Excel):
+
+- When the file ends inside what was read, it starts at the end of the file.
+- When the `Get` began at or past the end of the file, it starts where that `Get` began.
+
+A `Put` then moves a `Random` channel to the position `Seek` gives. A `Binary` channel stays behind it: each later
+`Get` or `Put` without a record number goes on from where the last one ended. A record number or a `Seek` statement
+sets the position directly.
 
 ## Implementation
 
