@@ -11,7 +11,7 @@ namespace RDCore.External.Forms.RDForms;
 /// <summary>
 /// The automation server of the RDForms forms a <see cref="RDFormsFormHost"/> hosts: a form and each of its controls are objects of it. An object's properties are
 /// those of its RDForms component, and a form's controls are reached by their names. A Visual Basic 6.0 form's code also reaches, by VB's name and values, a
-/// member that VB names or values otherwise than the component, such as an Image's <c>Stretch</c>.
+/// member that VB values otherwise than the component, such as an Image's <c>Stretch</c>.
 /// </summary>
 /// <remarks>
 /// It creates nothing by name: a form is created by its form host, and its controls with it. Every call on its objects is made on the RDForms UI thread, inline
@@ -73,9 +73,6 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     /// </summary>
     public RDFormsPlatform Platform { get; }
 
-    // how a member of a VB class ports; a test gives the rows the package's map does not have yet.
-    internal Func<string, string, MemberPort?> VisualBasicMemberOf { get; init; } = FormsPortMap.VB6.MemberOf;
-
     /// <summary>
     /// Whether an object is one of this server's: a form, one of its controls, or a font one of them hands out.
     /// </summary>
@@ -135,43 +132,34 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             }
 
             return handle.Form.IsVisualBasic && LegacyMemberOf(component, member) is { } port
-                ? InvokeLegacy(handle, port, member, invocation, arguments, byReference, culture)
+                ? InvokeLegacy(handle, port, invocation, arguments, byReference, culture)
                 : InvokeMember(handle, member, invocation, arguments, byReference, culture);
         });
     }
 
-    // a member a VB6 form's code knows by another name, or with other values, than the model's, as the port map's row says: a form that is not ported keeps its
-    // code. Every other member, a length among them, is the model's own.
-    private MemberPort? LegacyMemberOf(ComponentInstance component, string member)
+    // a member whose values a VB6 form's code knows otherwise than the model holds them, as the port map's row says: a form that is not ported keeps its code.
+    // Every other member, a length among them, is the model's own.
+    private static MemberPort? LegacyMemberOf(ComponentInstance component, string member)
         => VisualBasicClasses.TryGetValue(component.Class.TypeName, out var ported)
-            && VisualBasicMemberOf(ported.LegacyName, member) is { } port
-            && (port.Value is not null || port.IsRenamed && component.Class.Method(member) is null && component.Class.Property(member) is null)
+            && FormsPortMap.VB6.MemberOf(ported.LegacyName, member) is { Value: not null } port
                 ? port
                 : null;
 
     // the model's member the row names, its values converted both ways. The row's name is not looked up again: CheckBox.Value ports to Value.
-    private object? InvokeLegacy(RDFormsObject handle, MemberPort port, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference,
+    private object? InvokeLegacy(RDFormsObject handle, MemberPort port, AutomationInvocation invocation, object?[] arguments, bool[] byReference,
         CultureInfo culture)
     {
+        var values = port.Value!;
         var assigns = invocation is AutomationInvocation.Let or AutomationInvocation.Set;
-        if (assigns && port.Value is { } values && arguments.Length > 0)
+        if (assigns && arguments.Length > 0)
         {
             // a copy: the caller writes the array it gave back into the variables passed by reference.
             arguments = [.. arguments];
             arguments[^1] = ModelValueOf(values, arguments[^1], culture);
         }
 
-        object? result;
-        try
-        {
-            result = InvokeMember(handle, port.RDFormsName, invocation, arguments, byReference, culture);
-        }
-        catch (AutomationException exception) when (exception.HResult == (VisualBasicError | FormError.PropertyIsReadOnly(member).Number))
-        {
-            throw FormFailure(FormError.PropertyIsReadOnly(member));
-        }
-
-        return assigns ? result : LegacyResultOf(port.Value, result);
+        var result = InvokeMember(handle, port.RDFormsName, invocation, arguments, byReference, culture);
+        return assigns ? result : LegacyResultOf(values, result);
     }
 
     // what the model takes for what a program assigns: the row converts the program's value as VB types it, a Boolean or an Integer. A value the row does not
@@ -193,21 +181,18 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     }
 
     // what a program reads for the model's value: VB's value of it, and an Integer where VB's member is one.
-    private static object? LegacyResultOf(ValuePort? values, object? result)
+    private static object? LegacyResultOf(ValuePort values, object? result)
     {
-        if (values is not null)
+        foreach (var (legacy, model) in values.Values)
         {
-            foreach (var (legacy, model) in values.Values)
+            if (Equals(model, result ?? DBNull.Value))
             {
-                if (Equals(model, result ?? DBNull.Value))
-                {
-                    result = legacy;
-                    break;
-                }
+                result = legacy;
+                break;
             }
         }
 
-        return result is int number and >= short.MinValue and <= short.MaxValue ? (short)number : result;
+        return result is int number ? (short)number : result;
     }
 
     // a member of a form or a control, by the name its model has for it; on the UI thread.

@@ -1,14 +1,13 @@
 using RDCore.External.Automation;
 using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
-using RDCore.Forms.Porting;
 using RDCore.SDK.Workspace.Forms;
 using System.Globalization;
 
 namespace RDCore.Tests.External;
 
 /// <summary>
-/// The members of a Visual Basic 6.0 form's controls that the RDForms model names or values otherwise, reached as the code of a form that is not ported writes
+/// The members of a Visual Basic 6.0 form's controls whose values the RDForms model holds otherwise, reached as the code of a form that is not ported writes
 /// them: an Image's <c>Stretch</c>, a CheckBox's <c>Value</c> and a ListBox's <c>Style</c>.
 /// </summary>
 [TestClass]
@@ -72,9 +71,9 @@ public sealed class VisualBasicFormLegacyMemberTests
     private static int ErrorOf(Action call)
         => Assert.ThrowsExactly<AutomationException>(call).HResult;
 
-    private static void OnForm(Action<RDFormsFormHost, object> test, RDFormsAutomationServer? server = null, FormDesignerKind kind = FormDesignerKind.VisualBasic6)
+    private static void OnForm(Action<RDFormsFormHost, object> test, FormDesignerKind kind = FormDesignerKind.VisualBasic6)
     {
-        var host = new RDFormsFormHost(server ?? new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
         var text = kind == FormDesignerKind.VisualBasic6 ? Designer : Document;
         var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty) { Kind = kind, Caption = "Form1", DesignerText = text });
         try
@@ -131,11 +130,12 @@ public sealed class VisualBasicFormLegacyMemberTests
         Assert.AreEqual((short)2, Get(host, element, "Value"), "Checks(0)");
     });
 
-    // assigned as VB's Integer; one that is then none of 0, 1 and 2 goes on as the program gave it, so that nothing new is refused.
+    // assigned as VB's Integer; one that is then none of 0, 1 and 2 goes on as the program gave it, so that nothing new is refused. What VB6 does when a program
+    // assigns True, -1 or 3 is not measured: those rows pin today's behaviour, kept.
     [TestMethod]
-    [DataRow(true, (short)1)]
-    [DataRow((short)-1, (short)1)]
-    [DataRow(3, (short)1)]
+    [DataRow(true, (short)1, DisplayName = "True: today's behaviour, kept")]
+    [DataRow((short)-1, (short)1, DisplayName = "-1: today's behaviour, kept")]
+    [DataRow(3, (short)1, DisplayName = "3: today's behaviour, kept")]
     [DataRow("True", (short)1)]
     [DataRow("2", (short)2)]
     [DataRow(1.5, (short)2)]
@@ -183,50 +183,4 @@ public sealed class VisualBasicFormLegacyMemberTests
         Assert.AreEqual(true, Get(host, check, "Value"));
         Assert.AreEqual(UnknownName, ErrorOf(() => Get(host, Get(host, form, "Image1")!, "Stretch")));
     }, kind: FormDesignerKind.RDForms);
-
-    // the rows the package's map does not have yet: a member renamed, its values the same.
-    private static RDFormsAutomationServer Renaming(string legacyName, string rdformsName)
-        => new(RDFormsPlatform.Headless)
-        {
-            VisualBasicMemberOf = (legacyClass, member) => legacyClass == "ListBox" && member == legacyName
-                ? new MemberPort(legacyClass, legacyName, rdformsName, PortUnit.None, null, null)
-                : FormsPortMap.VB6.MemberOf(legacyClass, member),
-        };
-
-    [TestMethod]
-    public void ARenamedMember_IsTheModels_AndItsLongReadsAsAnInteger() => OnForm((host, form) =>
-    {
-        var list = Get(host, form, "List1")!;
-        host.Server.Invoke(list, "AddItem", AutomationInvocation.Method, ["one"], [false], CultureInfo.InvariantCulture);
-
-        Let(host, list, "OldData", 0, 7);
-        Assert.AreEqual((short)7, Get(host, list, "OldData", 0));
-
-        Let(host, list, "OldData", 0, 100000);
-        Assert.AreEqual(100000, Get(host, list, "OldData", 0), "one no Integer holds stays a Long");
-    }, Renaming("OldData", "ItemData"));
-
-    [TestMethod]
-    public void ARenamedReadOnlyMember_IsError383_ByTheNameTheProgramWrote() => OnForm((host, form) =>
-    {
-        var list = Get(host, form, "List1")!;
-
-        var failure = Assert.ThrowsExactly<AutomationException>(() => Let(host, list, "OldCount", 0));
-
-        Assert.AreEqual(VisualBasicError | 383, failure.HResult);
-        StringAssert.Contains(failure.Message, "OldCount");
-    }, Renaming("OldCount", "ListCount"));
-
-    // List is a method and a property of the model, NewIndex a method alone, Enabled a property alone.
-    [TestMethod]
-    [DataRow("List", "ListCount", 0, "one")]
-    [DataRow("NewIndex", "ListCount", null, (short)0)]
-    [DataRow("Enabled", "ListCount", null, true)]
-    public void AMemberTheModelHasByTheNameWritten_IsNotRenamed(string written, string renamedTo, int? argument, object read) => OnForm((host, form) =>
-    {
-        var list = Get(host, form, "List1")!;
-        host.Server.Invoke(list, "AddItem", AutomationInvocation.Method, ["one"], [false], CultureInfo.InvariantCulture);
-
-        Assert.AreEqual(read, Get(host, list, written, argument is { } index ? [index] : []));
-    }, Renaming(written, renamedTo));
 }
