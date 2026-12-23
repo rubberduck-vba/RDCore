@@ -79,6 +79,28 @@ public sealed class FormatTests
     public void UserDefinedNumberFormats(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    [DataRow(50d, "0 e", "50 ")]
+    [DataRow(50d, "0 E", "50 ")]
+    [DataRow(50d, "0e", "50")]
+    [DataRow(50d, "# e", "50 ")]
+    [DataRow(50d, "0.0 e", "50.0 ")]
+    [DataRow(50d, "0 ee", "50 e")]
+    [DataRow(50d, "0 e.", "50 e.")]
+    [DataRow(50d, "e 0", "e 50")]
+    [DataRow(50d, "0 e 0", "5 e 0")]
+    [DataRow(50d, "0 euros", "50 euros")]
+    [DataRow(50d, "0 \\e", "50 e")]
+    [DataRow(50d, "0 \"e\"", "50 e")]
+    [DataRow(50d, "0 e;0 e;0 e", "50 e")]
+    [DataRow(-50d, "0 e;0 e;0 e", "50 e")]
+    [DataRow(0d, "0 e;0 e;0 e", "0 ")]
+    [DataRow(50d, "0e+0", "5e+1")]
+    [DataRow(50d, "0 e+0", "5 e+1")]
+    public void ALoneE_ThatEndsTheFormat_IsNotWritten(double number, string format, string expected)
+        => Assert.AreEqual(expected, Formatted(V(number), format));
+
     // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
     [TestMethod]
     public void ADateLetterBeforeADigitPlaceholder_IsADateFormat()

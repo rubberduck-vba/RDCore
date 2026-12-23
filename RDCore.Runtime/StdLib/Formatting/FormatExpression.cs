@@ -235,7 +235,8 @@ internal static class FormatExpression
                     return null;
                 }
 
-                NumberFormatting.WriteSection(ref output, text, number, signed, settings);
+                var endsFormat = section.Kind is FormatSectionKind.Number && section.Start + section.Length == format.Length;
+                NumberFormatting.WriteSection(ref output, text, number, signed, settings, endsFormat);
                 return null;
         }
     }
