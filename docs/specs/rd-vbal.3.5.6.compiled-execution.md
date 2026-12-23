@@ -706,6 +706,7 @@ A `ByRef` parameter is a second name for its caller's variable (MS-VBAL §5.3.1.
 variable it passes `ByRef`, in a cell for the whole activation, and the activation's frame holds the same cell. So what the callee writes, the caller reads.
 The same is true when either is handed to the interpreter, when a debugger reads or assigns the variable, and when the same variable is passed to two
 parameters. A parameter bound to something other than a variable's cell, such as a field or an element of an array, is the interpreter's from the start.
+`VarPtr` of a `ByRef` parameter of a scalar type, a `String` or a record that is given a variable is the address of that variable, in either engine.
 
 An element of an array passed `ByRef` is the exception when its type is the parameter's own scalar type (`Byte`, `Integer`, `Long`, `LongLong`, `Single`, `Double` or
 `Boolean`) and the callee is a procedure of a module that can only be seen through its own variables: its instructions are assignments, branches, loops and

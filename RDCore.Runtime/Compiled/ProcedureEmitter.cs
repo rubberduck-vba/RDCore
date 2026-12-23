@@ -1090,10 +1090,12 @@ internal sealed partial class ProcedureEmitter
                 }
 
                 // a record or an array variable is given its cell, which the parameter is a second name for; one the frame holds in no cell compiled code
-                // reads is given its address, through the invoker.
+                // reads, or in one whose address cannot be found (a record in a record, read at its address, or an element's own cell), is given its
+                // address, through the invoker.
                 if (call.Arguments[i] is AliasReferenceNode alias)
                 {
                     LoadAliasCell(alias);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.IsAliasCell))!);
                     _il.Emit(OpCodes.Brfalse, indirect);
                 }
             }

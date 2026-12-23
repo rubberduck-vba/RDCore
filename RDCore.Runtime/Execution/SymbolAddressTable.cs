@@ -146,8 +146,8 @@ internal sealed class SymbolAddressTable(ISessionStorage storage)
 
     private static IBindingHandle FreshCell(VBTypedValue value) => value switch
     {
-        VBArrayValue array => new ValueBindingHandle(new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array))),
-        VBUserDefinedTypeValue udt => new ValueBindingHandle(new VBRuntimeValue<VBRuntimeUserDefinedTypeValue>(new VBRuntimeUserDefinedTypeValue(udt))),
+        VBArrayValue array => new Frames.AggregateCell(new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array))),
+        VBUserDefinedTypeValue udt => new Frames.AggregateCell(new VBRuntimeValue<VBRuntimeUserDefinedTypeValue>(new VBRuntimeUserDefinedTypeValue(udt))),
         VBVariantValue variant => new ValueBindingHandle(new VBRuntimeVariantValue(variant.TypedValue.TypeInfo.VarType(), variant.TypedValue)),
         _ => value.Handle switch
         {

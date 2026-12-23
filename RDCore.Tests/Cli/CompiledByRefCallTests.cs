@@ -428,6 +428,39 @@ public sealed class CompiledByRefCallTests
         }
     }
 
+    private const string Rec = "Private Type TRec\r\n    X As Long\r\n    Y As Long\r\nEnd Type\r\n";
+
+    // a record or an array a procedure was given directly, and gives on through the invoker, is asked its address: the address is that of the caller's
+    // variable, which frees it.
+    [TestMethod]
+    [DataRow("    Dim i As Long, R As TRec\r\n    For i = 1 To count\r\n        Touch R\r\n    Next\r\n    Go = R.X",
+        "Private Sub Touch(ByRef P As TRec)\r\n    Dim q As LongPtr\r\n    q = VarPtr(P)\r\n    P.X = P.X + 1\r\nEnd Sub",
+        DisplayName = "a record asked its address")]
+    [DataRow("    Dim i As Long, R As TRec\r\n    For i = 1 To count\r\n        Touch R\r\n    Next\r\n    Go = R.X",
+        "Private Sub Touch(ByRef P As TRec)\r\n    P.X = P.X + 1\r\n    Leaf P\r\nEnd Sub\r\n"
+            + "Private Sub Leaf(ByRef P As TRec)\r\n    Dim T As TRec\r\n    T.X = P.X\r\n    P.Y = T.X\r\nEnd Sub",
+        DisplayName = "a record given on")]
+    [DataRow("    Dim i As Long, A() As Long\r\n    ReDim A(1 To 2)\r\n    For i = 1 To count\r\n        Touch A\r\n    Next\r\n    Go = A(1)",
+        "Private Sub Touch(ByRef P() As Long)\r\n    P(1) = P(1) + 1\r\n    Leaf P\r\nEnd Sub\r\n"
+            + "Private Sub Leaf(ByRef P() As Long)\r\n    Dim T As TRec\r\n    T.X = P(1)\r\n    P(2) = T.X\r\nEnd Sub",
+        DisplayName = "a dynamic array given on")]
+    public async Task ARecordOrAnArrayGivenOn_LeavesNothingAllocated(string go, string callees)
+    {
+        var program = Rec + Program("Public Sub Main()", "    Debug.Print Go(100)", "End Sub",
+            "Private Function Go(ByVal count As Long) As Long", go, "End Function", callees);
+        CompiledExecutionTests.RequirePayloads();
+        var interpreted = await AllocatedAfterAsync(program, VBExecutionEngine.Interpreter);
+        var compiled = await AllocatedAfterAsync(program, VBExecutionEngine.Compiled);
+
+        StringAssert.Contains(compiled.Observed, "| 100 |");
+        Assert.IsTrue(compiled.Touch.IsCompiled, $"Touch: {compiled.Touch.Reasons}");
+        Assert.AreEqual((interpreted.Observed, interpreted.Allocated), (compiled.Observed, compiled.Allocated));
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(0L, compiled.Indirect, "Go calls Touch through its typed entry");
+        }
+    }
+
     // the program run to its end with engine: what it did, the bytes of the session's memory still allocated, the calls Go made through the invoker, and
     // whether Touch was compiled (and why not).
     private static async Task<(string Observed, int Allocated, long Indirect, (bool IsCompiled, string Reasons) Touch)> AllocatedAfterAsync(string program,

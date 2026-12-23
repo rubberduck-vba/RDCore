@@ -35,7 +35,7 @@ internal sealed class RecordBytes(VBUserDefinedTypeValue start)
 
             var record = start.DataCopy() with { Handle = new ValueBindingHandle(new VBRuntimeReference(MemoryAddress.Zero)) };
             ((byte[])_held).CopyTo(record.Block.Bytes, 0);
-            var cell = new ValueBindingHandle(SymbolAddressTable.BoxedValue(record));
+            var cell = new Frames.AggregateCell(SymbolAddressTable.BoxedValue(record));
             _held = cell;
             return cell;
         }

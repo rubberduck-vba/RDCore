@@ -138,6 +138,14 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
+    /// Whether a call made directly can give the cell to a record or array parameter (<see cref="TakeAlias"/>): one whose address can be found, which is
+    /// a variable's cell or the binding compiled code makes for an element of an array of records (<see cref="AliasOfElement"/>). A parameter
+    /// given any other, the element's own cell included, is given its address, through the invoker.
+    /// </summary>
+    /// <param name="cell">The cell, as <see cref="RecordCellOf"/> or <see cref="ArrayCellOf"/> found it.</param>
+    public static bool IsAliasCell(object? cell) => cell is IAddressedCell or IRecordElementBinding;
+
+    /// <summary>
     /// The cell of the element at <paramref name="index"/> of <paramref name="array"/>, an array of records, which compiled code gives a record parameter
     /// passed by reference (MS-VBAL §5.3.1.11): a call made directly gives it the callee's activation (<see cref="TakeAlias"/>), one made through the
     /// invoker the callee's frame (<see cref="SetAliasReference"/>). The array is locked while the call runs (<see cref="LockArray"/>).
