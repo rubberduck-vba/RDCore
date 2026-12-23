@@ -102,4 +102,8 @@ An implicit declaration by an unqualified `ReDim` target is legal under `Option 
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.2.1.4** Option Private Directive](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/41e5d997-61bf-4b9b-b62d-661a33578927).
 
-The `Option Private Module` directive determines the _accessibility_ of a module.
+The `Option Private Module` directive determines the _accessibility_ of a module. A project that references the module's project
+does not see the members of a procedural module that declares it. Within the module's project, its `Public` members stay `Public`.
+
+A class or module block states its visibility in its header
+([**RD-VBAL §5.1** Module Body Structure](rd-vbal.5.1.module-body-structure.md)).

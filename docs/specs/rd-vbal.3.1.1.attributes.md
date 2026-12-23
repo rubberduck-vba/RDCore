@@ -32,11 +32,14 @@ attribute semantics according to their original VB6 intent, because nothing in R
 |3.1.1.1|`VB_Name`|The `Name` of the module's symbol.|
 |3.1.1.2|`VB_Creatable`|Whether a class module can be directly instantiated from a referencing project.|
 |3.1.1.3|`VB_Exposed`|Whether a class module is visible at all to a referencing project.|
-|3.1.1.4|`VB_GlobalNameSpace`|Whether a class module is exposed to the global namespace.|
+|3.1.1.4|`VB_GlobalNameSpace`|No effect: no class puts its members in the global namespace.|
 |3.1.1.5|`VB_Customizable`|Whether a class, method or property is customizable in designer hosts.|
 |3.1.1.6|`VB_PredeclaredId`|Whether the environment host declares a global auto-object instance of the class.|
 |3.1.1.7|`VB_Description`, `VB_VarDescription`|A short documentation string for IDE tooltips; `VB_VarDescription` for a module variable.|
 |3.1.1.8|`VB_Extensible`|Whether a class module is an extensible ("document") module, whose members a host extends.|
+
+A module that does not write `VB_Creatable`, `VB_Exposed`, `VB_PredeclaredId` or `VB_Extensible` has `False` for it
+(**MS-VBAL §4.2**).
 
 Members of a class can also carry a `VB_UserMemId` attribute, which can specify a number of flags that modify the
 behavior of the member. A class can have exactly one member with a `VB_UserMemId` attribute value of `0`: that member
@@ -50,26 +53,7 @@ of an `RDCoreModule` is always supplied by a `VB_Name` attribute: on a mismatch 
 value of the attribute, the attribute value always takes precedence
 ([**RD-VBAL §2.2.3** ProjectFile](rd-vbal.2.2.3.projectfile.md#2233-rdcoremodule)).
 
-If `VB_Name` is omitted, the _environment host_ may inject a `VB_Name` attribute whose value matches the _file name_
-of the module, stripped of spaces and of any other characters that would be illegal in a valid _identifier name_.
-If no module name can be inferred from the file, the module is named as follows:
-
-|The module header|Module name|
-|---|---|
-|Contains no other attributes|`Module` followed by as many digits as necessary to make a unique module name: `Module1`, then `Module2`, and so on until a unique name is determined.|
-|Contains any other attributes|`Class` followed by as many digits as necessary to make a unique module name: `Class1`, then `Class2`, and so on until a unique name is determined.|
-
-The environment host **must** inject any missing attributes _before_ requesting the parsing of that module. It
-injects them only if the module file is not currently owned by any IDE or _editor client_.
-
-If a module is missing a `VB_Name` attribute and is currently opened in an IDE or editor client, the language
-server may send a `WorkspaceEdit` notification, to have the editor-owned file modified by the editor.
-[LSP 3.17 § WorkspaceEdit](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#workspaceEdit)
-describes commanding client-side _workspace edits_ from the _language server_.
-
-An implementation that commands client-side workspace edits must ensure that the LSP client supports the
-capabilities required for the requested edits
-([**RD-VBAL §2.0.2** Client/Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
+A module with no `VB_Name` attribute is named by its file name, without the directory and the extension, as written.
 
 ## 3.1.1.2 VB_Creatable
 
@@ -112,10 +96,8 @@ Together, `VB_Creatable` and `VB_Exposed` determine the _instancing mode_ of a c
 
 ## 3.1.1.4 VB_GlobalNameSpace
 
-`VB_GlobalNameSpace` determines whether a class module is exposed to the _global namespace_.
-
-> [!NOTE]
-> `VB_GlobalNameSpace` is only meaningful in a _library project_.
+**RD-VBA differs from MS-VBA:** `VB_GlobalNameSpace` has no effect. A member of a class that has it is called through an object of the class
+([**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md#class-members-are-not-global-names)).
 
 ## 3.1.1.5 VB_Customizable
 
