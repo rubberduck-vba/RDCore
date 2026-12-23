@@ -1011,6 +1011,7 @@ public partial class ModuleParser(
         ReportOutputItemsNotSeparated(outputLists.Lists, tokens, findings);
         ReportReservedDeclarationNames(declarationNames, tokens, findings);
         ReportBracketedProcedureNames(declarationNames, tokens, findings);
+        ReportOptionBaseValues(declarationNames.OptionBaseValues, findings);
         if (parser.NumberOfSyntaxErrors > 0)
         {
             MarkDanglingOperators(tree, tokens);
@@ -1188,6 +1189,19 @@ public partial class ModuleParser(
         {
             var (from, to, verbose) = VBEWording.OfAName(tokens, name, findings.AfterAProcedure);
             findings.ReplaceGrammarErrorAt(from, to, VBCompileErrorId.SyntaxError, verbose);
+        }
+    }
+
+    // MS-VBAL §5.2.1.2: the base is 0 or 1, and MS-VBA refuses another whole number at the number. The other forms the grammar reads there (a suffix, a base,
+    // a fraction, a leading zero) are not reported.
+    private static void ReportOptionBaseValues(IEnumerable<IToken> values, ErrorListener findings)
+    {
+        foreach (var value in values)
+        {
+            if (value.Text is [>= '1' and <= '9', ..] text && text != "1" && text.All(char.IsAsciiDigit))
+            {
+                findings.ReplaceGrammarErrorAt(value, VBCompileErrorId.SyntaxError, Exceptions.VBCompileError_ExpectedZeroOrOne_Verbose);
+            }
         }
     }
 
@@ -1557,7 +1571,7 @@ internal sealed class OutputListCollector : VBAParserBaseListener
 
 // the names of a parse's declarations that are reserved identifiers (MS-VBAL 3.3.5.2), registered live: a name the rule read whole, which is no identifier,
 // or an identifier that is one reserved word the grammar reads as a name (Len, Array, Then). A member of a user-defined type can be named with any reserved
-// identifier (MS-VBAL 5.2.3.3 <reserved-name-member-dcl>), and is not collected.
+// identifier (MS-VBAL 5.2.3.3 <reserved-name-member-dcl>), and is not collected. The numbers of the Option Base directives are collected with them.
 internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
 {
     // the statement keywords (MS-VBAL 3.3.5.2) the grammar's keyword rule reads as a name: no procedure is named with one.
@@ -1601,6 +1615,17 @@ internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
 
     // the procedures named in brackets: MS-VBAL §5.3.1.3 names a Sub, a Function or a Property with an identifier, which a foreign name is not.
     public List<VBAParser.ForeignNameContext> BracketedProcedureNames { get; } = [];
+
+    // the number each Option Base directive writes.
+    public List<IToken> OptionBaseValues { get; } = [];
+
+    public override void ExitOptionBaseStmt([NotNull] VBAParser.OptionBaseStmtContext context)
+    {
+        if (context.numberLiteral()?.Start is { TokenIndex: >= 0 } value)
+        {
+            OptionBaseValues.Add(value);
+        }
+    }
 
     public override void ExitArg([NotNull] VBAParser.ArgContext context)
     {

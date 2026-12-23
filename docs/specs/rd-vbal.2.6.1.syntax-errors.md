@@ -141,6 +141,7 @@ the line ends:
 |`Property X()`|Expected: Get or Let or Set|`X`|
 |`Declare PtrSafe Sub Foo`|Expected: Lib|the end of the line|
 |`Option Compare`|Expected: Text or Binary|the end of the line|
+|`Option Base 2`, or another whole number than 0 or 1|Expected: 0 or 1|the number|
 
 Where the grammar does not tell what was expected, the error is `Syntax error`, at the token. The other syntax errors (`VBC00042` and up, and the
 directives' below) say what their own code says.

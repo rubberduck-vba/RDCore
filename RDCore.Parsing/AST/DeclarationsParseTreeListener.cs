@@ -308,7 +308,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         }
         var location = context.GetSourceLocation(_rootUri);
         // Option Base only accepts a bare 0 or 1; anything else the grammar's numberLiteral admits
-        // (hex/oct/float, a suffix, an out-of-range value) is not base 1 and must not throw here.
+        // (hex/oct/float, a suffix, an out-of-range value) is not base 1 and must not throw here. The parser reports a value that is refused.
         var isBase1 = int.TryParse(context.numberLiteral()?.GetText(), out var value) && value == 1;
         OnModuleOptionDirective(location, isBase1 ? ModuleOptions.OptionBase1 : ModuleOptions.OptionBase0);
     }
