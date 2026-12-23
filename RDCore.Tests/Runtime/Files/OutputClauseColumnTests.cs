@@ -9,7 +9,7 @@ namespace RDCore.Tests.Runtime.Files;
 /// <strong>MS-VBAL §5.4.5.8/.9</strong> the column <c>Spc</c> and <c>Tab</c> leave the line at, in <c>Print #</c> and <c>Write #</c>.
 /// </summary>
 /// <remarks>
-/// Every expected text of a data row is what Excel wrote (16.0 build 20625).
+/// Every expected text of a data row is what Excel wrote.
 /// </remarks>
 [TestClass]
 public sealed class OutputClauseColumnTests

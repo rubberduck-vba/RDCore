@@ -141,10 +141,7 @@ public sealed class PrintOutputEvaluator(
         return null;
     }
 
-    /// <summary>
-    /// Writes a <c>Spc(n)</c> or <c>Tab</c> clause to <paramref name="output"/>, for an output list that is not <c>Print</c>'s: <c>Write #</c>'s.
-    /// </summary>
-    /// <returns><c>null</c> when the clause was written, or the outcome of the count that raised an error.</returns>
+    // a Spc or Tab clause of an output list that is not Print's (Write #'s): null when it was written, or the outcome of the count that raised an error.
     internal RuntimeExecutionOutcome? WriteClause(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode clause, IRuntimeOutput output)
         => ApplyClause(session, context, new OutputSink(output), clause);
 

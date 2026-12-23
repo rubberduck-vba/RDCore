@@ -70,8 +70,8 @@ whose default member takes an argument (a `Collection`) error 450.
 `Spc(n)` writes `n` spaces; a count below 0 is 0.
 
 `Tab(n)` moves to column `n`, where the first column of a line is 1; a column below 1 is 1. A column at the current line position writes nothing. A
-column before it starts a new line, then pads to the column. This is what MS-VBA does in `Print #` (recorded in Excel; a column below 1 after text on
-the line), and RD-VBA applies the same rules to `Debug.Print`. Step 3 of the Runtime Semantics of **MS-VBAL §5.4.5.8** starts a new line when the
+column before it starts a new line, then pads to the column. This is what MS-VBA does in `Print #` (recorded in Excel), and RD-VBA applies the same
+rules to `Debug.Print`. Step 3 of the Runtime Semantics of **MS-VBAL §5.4.5.8** starts a new line when the
 column is less than or equal to the current line position.
 
 `Tab` with no column moves to the next print zone.
