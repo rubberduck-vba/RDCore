@@ -41,6 +41,7 @@ one statement.
 
 The dimensions and element counts of a resizable array are read from the file. A negative number of dimensions, a negative count, or more elements than an
 array holds ([**RD-VBAL §5.4.3.3** ReDim Statement](rd-vbal.5.4.3.3.redim-statement.md)) is runtime error 7, `Out of memory`, and no array is made.
+After a negative number of dimensions, a record's array field has no dimensions, as in MS-VBA (recorded in Excel).
 A file that ends before the elements do is no error, as below.
 
 ### Past the End of the File

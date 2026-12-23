@@ -236,7 +236,7 @@ internal static class RecordDataFormat
             // a nested record and a fixed-size array are read into in place, so they keep their identity the way the outer record does; any other field
             // is let what was read in place (TryLetFieldAt): a ByRef parameter given it is bound to its cell (MS-VBAL §5.3.1.11).
             var current = udt.FieldAt(index);
-            if (!TryReadMember(stream, udt.Fields[index].ResolvedType ?? VBVariantType.TypeInfo, current, mode, out var value)
+            if (!TryReadMember(stream, udt.Fields[index].ResolvedType ?? VBVariantType.TypeInfo, current, mode, out var value, udt, index)
                 || (!ReferenceEquals(value, current) && !udt.TryLetFieldAt(index, value!)))
             {
                 return false;
@@ -323,7 +323,9 @@ internal static class RecordDataFormat
 
     // the read side of TryWriteMember. A record, and a fixed-size array, is read into the value the member holds, which is what value is then; a resizable
     // array is a new one of the bounds the record gives, or one with none.
-    private static bool TryReadMember(Stream stream, VBType declared, VBTypedValue? current, VBFileMode mode, out VBTypedValue? value)
+    private static bool TryReadMember(
+        Stream stream, VBType declared, VBTypedValue? current, VBFileMode mode, out VBTypedValue? value,
+        VBUserDefinedTypeValue? owner = null, int field = 0)
     {
         value = null;
         switch (declared)
@@ -354,19 +356,23 @@ internal static class RecordDataFormat
                 return TryReadElements(stream, fixedArray.ItemType, elements, mode);
 
             case VBArrayType arrayType:
-                return TryReadResizable(stream, arrayType.ItemType, mode, out value);
+                return TryReadResizable(stream, arrayType.ItemType, mode, out value, owner, field);
 
             default:
                 return TryReadTyped(stream, declared, mode, 0, out value);
         }
     }
 
-    private static bool TryReadResizable(Stream stream, VBType itemType, VBFileMode mode, out VBTypedValue? value)
+    // owner and field say which field of a record the array is, when it is one.
+    private static bool TryReadResizable(
+        Stream stream, VBType itemType, VBFileMode mode, out VBTypedValue? value, VBUserDefinedTypeValue? owner = null, int field = 0)
     {
         value = null;
         var rank = BitConverter.ToInt16(ReadBytes(stream, sizeof(short)));
         if (rank < 0)
         {
+            // a record's array field is left with no dimensions (MS-VBA, recorded in Excel).
+            owner?.TryLetFieldAt(field, itemType is VBByteType ? new VBResizableByteArrayValue([]) : new VBResizableArrayValue([], itemType));
             throw new InsufficientMemoryException($"a record that gives an array {rank} dimensions");
         }
 
@@ -398,10 +404,12 @@ internal static class RecordDataFormat
     private static bool TryReadElements(Stream stream, VBType itemType, VBArrayValue array, VBFileMode mode, bool isNew = false)
     {
         var zeroWidth = isNew ? ZeroWidthOf(itemType) : null;
+        // asked once: the length of a file open for writing can be a system call.
+        var end = zeroWidth is null ? 0 : stream.Length;
         for (var index = 0; index < (array.IsInitialized ? array.Length : 0); index++)
         {
             // past the end of the file there is nothing but zeros to read, which a new array's elements already are: only the position moves on.
-            if (zeroWidth is { } width && stream.Position >= stream.Length)
+            if (zeroWidth is { } width && stream.Position >= end)
             {
                 stream.Seek((long)(array.Length - index) * width, SeekOrigin.Current);
                 break;
@@ -418,13 +426,17 @@ internal static class RecordDataFormat
         return true;
     }
 
-    // how many bytes of zeros read as an element's default value, or null for an element that has to be read to know: a record, or a String * n.
-    private static int? ZeroWidthOf(VBType itemType) => itemType switch
+    // how many bytes of zeros read as an element's or a field's default value, or null when its type doesn't say: an object, which is not read, or a
+    // fixed-size array, whose bounds are its declaration's. A resizable array of no dimensions is its two-byte rank.
+    private static int? ZeroWidthOf(VBType type) => type switch
     {
-        VBFixedStringType => null,
+        VBFixedStringType fixedString => fixedString.Length,
         VBStringType => StringLengthPrefixSize,
         VBVariantType => DescriptorSize,
-        _ => SizeOf(itemType),
+        VBUserDefinedType record => record.Fields().Aggregate((int?)0, (width, field) => width + ZeroWidthOf(field.ResolvedType ?? VBVariantType.TypeInfo)),
+        VBFixedSizeArrayType => null,
+        VBArrayType => sizeof(short),
+        _ => SizeOf(type),
     };
 
     private static int WriteValue(Stream stream, VBTypedValue value, VBFileMode mode) => value switch

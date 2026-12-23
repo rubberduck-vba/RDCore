@@ -108,8 +108,13 @@ public sealed class GetArrayHeaderTests
 
     // MS-VBA's Loc is 10 here, which RD-VBA's is not: the number alone is asserted.
     [TestMethod]
-    public void ANegativeNumberOfDimensions_IsOutOfMemory()
-        => StringAssert.StartsWith(GetRecord(Header(-1, 2, 0)).Answer, "7 ");
+    public void ANegativeNumberOfDimensions_IsOutOfMemory_AndLetsTheArrayGo()
+    {
+        var (answer, field) = GetRecord(Header(-1, 2, 0), "ReDim X.A(1 To 3)");
+
+        StringAssert.StartsWith(answer, "7 ");
+        Assert.AreEqual(0, field.Dimensions.Length);
+    }
 
     [TestMethod]
     public void AnUpperBoundPastTheEndOfALong_WrapsAround()
@@ -160,15 +165,13 @@ public sealed class GetArrayHeaderTests
         Assert.AreEqual("7 Empty", output.Single());
     }
 
+    // a read of every element is what these tests are against: past a hundred reads they fail, rather than go on for millions.
     private sealed class CountingStream(byte[] content) : MemoryStream(content)
     {
         public int Reads { get; private set; }
 
         public override int Read(byte[] buffer, int offset, int count)
-        {
-            Reads++;
-            return base.Read(buffer, offset, count);
-        }
+            => ++Reads > 100 ? throw new InvalidOperationException("an element was read for each") : base.Read(buffer, offset, count);
     }
 
     private static VBArrayValue ReadArray(Stream stream, VBType itemType)
@@ -223,6 +226,80 @@ public sealed class GetArrayHeaderTests
         ReadArray(stream, new VBFixedStringType(3));
 
         Assert.AreEqual(40, stream.Position);
+    }
+
+    [TestMethod]
+    public void TheMostElementsAnArrayHolds_AreRead()
+    {
+        using var stream = new CountingStream(Header(1, 1 << 24, 0));
+
+        Assert.AreEqual(1 << 24, ReadArray(stream, VBIntegerType.TypeInfo).Length);
+    }
+
+    [TestMethod]
+    public void ANegativeCountInARandomFile_IsOutOfMemory()
+        => Assert.ThrowsExactly<InsufficientMemoryException>(() => ReadArray(new MemoryStream(Header(1, -1, 0)), VBIntegerType.TypeInfo));
+
+    [TestMethod]
+    public void AnElementTheFileEndsInside_IsReadAsFarAsItGoes()
+    {
+        using var stream = new MemoryStream([.. Header(1, 3, 0), 1, 0, 2]);
+
+        var array = ReadArray(stream, VBIntegerType.TypeInfo);
+
+        Assert.AreEqual(2, Convert.ToInt32(array.ElementAt(1)!.Handle.Value.BoxedValue));
+        Assert.AreEqual(16, stream.Position);
+    }
+
+    private static VBUserDefinedType Udt(string name, params (string Name, VBType Type)[] fields)
+    {
+        var uri = TestUri.TestModuleUserDefinedTypeUri(name);
+        var symbol = new VBUserDefinedTypeMemberSymbol(uri, uri, name, ScopeKind.Module, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
+        return new VBUserDefinedType(symbol, [.. fields.Select(field =>
+        {
+            var fieldUri = TestUri.TestUserDefinedTypeMemberUri(field.Name, name);
+            return (VBTypeMemberSymbol)new VBUserDefinedTypeFieldSymbol(
+                fieldUri, fieldUri, field.Name, field.Type, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
+        })]);
+    }
+
+    // a record of zeros is as wide as its fields: 4 + 8 + 5 + 2 (a String) + 2 (a Variant) + 2 (a resizable array) + 4 (a record of 2 + 2) + 2.
+    [TestMethod]
+    public void RecordsPastTheEndOfTheFile_AreNotRead_AndAreZeros()
+    {
+        var record = Udt("TWide",
+            ("L", VBLongType.TypeInfo), ("D", VBDoubleType.TypeInfo), ("F", new VBFixedStringType(5)), ("S", VBStringType.TypeInfo),
+            ("V", VBVariantType.TypeInfo), ("R", new VBResizableArrayType(VBLongType.TypeInfo)),
+            ("N", Udt("TIn", ("I", VBIntegerType.TypeInfo), ("T", VBStringType.TypeInfo))), ("B", VBBooleanType.TypeInfo));
+        using var stream = new CountingStream(Header(1, 1000, 0));
+
+        var array = ReadArray(stream, record);
+
+        Assert.AreEqual(2, stream.Reads);
+        Assert.AreEqual(10 + (1000 * 29), stream.Position);
+        var last = (VBUserDefinedTypeValue)array.ElementAt(999)!;
+        Assert.AreEqual(0, Convert.ToInt32(last["L"]!.Handle.Value.BoxedValue));
+        Assert.AreEqual(new string('\0', 5), last["F"]!.Handle.Value.BoxedValue);
+        Assert.AreEqual(0, ((VBArrayValue)last["R"]!).Dimensions.Length);
+    }
+
+    // a fixed-size array field's bounds are not in its type, so its record's width is not known: each element is read.
+    [TestMethod]
+    public void RecordsWithAFixedSizeArray_AreReadOneByOne()
+    {
+        using var stream = new CountingStream(Header(1, 10, 0));
+
+        ReadArray(stream, Udt("TFixed", ("N", VBIntegerType.TypeInfo), ("A", new VBFixedSizeArrayType(VBIntegerType.TypeInfo))));
+
+        Assert.IsGreaterThanOrEqualTo(12, stream.Reads);
+    }
+
+    [TestMethod]
+    public void RecordsWithAnObject_AreNotRead_PastTheEndOfTheFileEither()
+    {
+        var record = Udt("TObject", ("N", VBIntegerType.TypeInfo), ("O", VBObjectType.TypeInfo));
+
+        Assert.IsFalse(RecordDataFormat.TryRead(new MemoryStream(Header(1, 10, 0)), new VBResizableArrayType(record), VBFileMode.Random, 0, out _));
     }
 
     // an array that was there before the Get has values of its own: what the file does not have makes them zeros.
