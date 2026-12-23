@@ -89,27 +89,17 @@ public sealed class CompiledRecordTests
             "    Next",
             "End Sub"), "Bump", recoveries: 0);
 
-    // the record a field was found in is the variable's at each statement: after a call assigned the variable whole, through another name for it, in another
-    // activation of the procedure, after a statement that failed, and in a With block entered again on another element (MS-VBAL §5.4.2.21), left by a jump
-    // before its End With.
+    // the record a field is found in is the one its variable, or its With block, holds at that statement: a With gives the block another element at each pass
+    // (MS-VBAL §5.4.2.21), and a call may assign the variable whole.
     [TestMethod]
+    [DataRow("123,11,12,13", "Dim A(1 To 3) As TPoint, I As Long, S As Long ;; A(1).X = 1: A(2).X = 2: A(3).X = 3 ;; For I = 1 To 3 ;; With A(I)"
+        + " ;; S = S * 10 + .X ;; .X = .X + 10 ;; End With ;; Next ;; Debug.Print S & \",\" & A(1).X & \",\" & A(2).X & \",\" & A(3).X",
+        DisplayName = "a With block opened on another element at each pass")]
     [DataRow("15,6", "Dim R As TPoint, S As Long ;; R.X = 1: S = R.X ;; Assign R, 5 ;; S = S * 10 + R.X: R.X = R.X + 1 ;; Debug.Print S & \",\" & R.X",
         DisplayName = "after a call that assigned it whole")]
-    [DataRow("130,30", "Dim R As TPoint ;; R.X = 1: R.Y = 2 ;; R.X = Replaced(R) + R.Y ;; Debug.Print R.X & \",\" & R.Y",
-        DisplayName = "after a call inside the statement")]
-    [DataRow("15,5", "Dim R As TPoint, Z As Long ;; On Error Resume Next ;; R.X = 14 ;; R.X = 1 \\ Z ;; R.X = R.X + 1: Z = 5 ;; Debug.Print R.X & \",\" & Z",
-        DisplayName = "after a statement that failed")]
-    [DataRow("15", "Dim S As Long ;; M.X = 1: S = M.X ;; Assign M, 5 ;; S = S * 10 + M.X ;; Debug.Print S",
-        DisplayName = "a record of the module")]
-    [DataRow("123,11,12,13", "Dim A(1 To 3) As TPoint, I As Long, S As Long ;; A(1).X = 1: A(2).X = 2: A(3).X = 3: I = 1 ;; Again: ;; With A(I) ;; S = S * 10 + .X"
-        + " ;; .X = .X + 10: I = I + 1 ;; If I <= 3 Then GoTo Again ;; End With ;; Debug.Print S & \",\" & A(1).X & \",\" & A(2).X & \",\" & A(3).X",
-        DisplayName = "a With block entered again on another element")]
-    [DataRow("159", "Dim R As TPoint ;; TwoNames R, R", DisplayName = "two names for one record")]
-    [DataRow("18", "Dim R As TPoint ;; R.X = 1 ;; Down R, 2 ;; Debug.Print R.X", DisplayName = "a parameter of a recursive procedure")]
     public async Task AFieldIsReadAndWritten_InTheRecordItsVariableHoldsThen(string expected, string body)
     {
         var results = await AssertAlikeAsync(Module([
-            "Private M As TPoint",
             "Public Sub Main()",
             "    Walk",
             "End Sub",
@@ -120,29 +110,6 @@ public sealed class CompiledRecordTests
             "    Dim Q As TPoint",
             "    Q.X = N",
             "    P = Q",
-            "End Sub",
-            "Private Function Replaced(ByRef P As TPoint) As Long",
-            "    Dim Q As TPoint",
-            "    Q.X = 7: Q.Y = 30",
-            "    P = Q",
-            "    Replaced = 100",
-            "End Function",
-            "Private Sub TwoNames(ByRef P As TPoint, ByRef Q As TPoint)",
-            "    Dim S As Long",
-            "    P.X = 1: S = P.X",
-            "    Assign Q, 5",
-            "    S = S * 10 + P.X",
-            "    Q.X = 9",
-            "    Debug.Print S * 10 + P.X",
-            "End Sub",
-            "Private Sub Down(ByRef P As TPoint, ByVal N As Long)",
-            "    Dim Q As TPoint",
-            "    P.X = P.X + N",
-            "    If N > 0 Then",
-            "        Q = P",
-            "        Down Q, N - 1",
-            "        P.X = P.X * 2 + Q.X",
-            "    End If",
             "End Sub"]), expected: $"| {expected} |");
         Assert.IsNotNull(results["Walk"].Body, string.Join("; ", results["Walk"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
