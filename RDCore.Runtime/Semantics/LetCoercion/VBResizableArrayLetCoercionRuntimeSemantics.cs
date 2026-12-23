@@ -26,8 +26,8 @@ namespace RDCore.Runtime.Semantics.LetCoercion;
 /// that holds an object is Set-assigned, and refers to the same object as the source's element.
 /// <para>
 /// An array of any other element type, and a numeric, Boolean, Date or String source, is a Type mismatch (runtime error
-/// 13), except that an array of objects is copied into one of objects of another class, or of <c>Object</c>, and an array
-/// of an <c>Enum</c> into a <c>Long()</c>, as MS-VBA copies them (RD-VBAL §5.5.1.2.7). The Byte() rows are
+/// 13), except that an array of objects is copied into one of objects of another class, or of <c>Object</c>, as MS-VBA
+/// copies it (RD-VBAL §5.5.1.2.7). An <c>Enum</c> element type is <c>Long</c> here. The Byte() rows are
 /// <see cref="VBResizableByteArrayLetCoercionRuntimeSemantics"/>'s.
 /// </para>
 /// </remarks>
@@ -50,8 +50,9 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         {
             // MS-VBAL 5.5.1.2.7: "Any non-Byte array -> Array with same element type as source type: the result is a
             // shallow copy of the array."
-            VBArrayValue source when SameElementType(source.ItemType, destination.ItemType)
-                => LetCoercionResult.Success(CopyOf(source, destination.ItemType)),
+            // An Enum element type is Long here (MS-VBAL §5.2.3.4; observed in Excel).
+            VBArrayValue source when SameElementType(VBEnumType.AsDeclaredType(source.ItemType), VBEnumType.AsDeclaredType(destination.ItemType))
+                =>LetCoercionResult.Success(CopyOf(source, destination.ItemType)),
 
             // MS-VBA copies an array of objects into one of objects of another type as well, Object or any class, and checks no element's class: a Box()
             // is given a Collection (RD-VBAL §5.5.1.2.7; observed in Excel). An array of Variants is still another type.
@@ -74,16 +75,13 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         ExpressionNode expression,
         LetCoercionStackFrame frame) => builder.AddFlags(ConversionSemanticFlags.ArrayTarget);
 
-    // a class, user-defined type or Enum element type is a reference to its declaration, and two of them are the same
+    // a class or user-defined type element type is a reference to its declaration, and two of them are the same
     // type when they are the same declaration: record equality would compare the symbols' uris, which ignore the
     // fragment that tells two declarations of one module apart.
     private static bool SameElementType(VBType source, VBType destination) => (source, destination) switch
     {
         (VBClassType s, VBClassType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
         (VBUserDefinedType s, VBUserDefinedType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
-        (VBEnumType s, VBEnumType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
-        // a Long() takes an array of an Enum as well, whose elements are the Long they are (observed in Excel).
-        (VBEnumType, VBLongType) => true,
         _ => source.Equals(destination),
     };
 

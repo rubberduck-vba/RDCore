@@ -254,9 +254,9 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 > to it raises error 13, Type mismatch, and reading it raises error 51, Internal error, where a variable of a
 > user-defined type of such a module stops the run.
 >
-> An array's element type is not mapped: an array of an `Enum` given to a `ByRef` array parameter of `Long`, or an
-> array of `Long` given to one of an `Enum`, is not bound to the parameter, and copying it to the parameter raises
-> error 13, Type mismatch.
+> An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
+> `Enum`: the call is refused when the module loads. A late-bound call gives the parameter a copy, so what the
+> procedure writes there does not reach the argument.
 
 
 ## 5.2.3.5 External Procedure Declaration

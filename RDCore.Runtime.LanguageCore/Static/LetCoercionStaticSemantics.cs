@@ -93,7 +93,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         VBClassType type when type.DefaultMember is null || IsDefaultMemberInvalid(type, destination, followed) => true,
         VBFixedSizeArrayType or VBResizableArrayType and not VBResizableByteArrayType
             when destination is not VBVariantType && (destination is not VBArrayType
-                || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray && !IsSameItemType(dstArray.ItemType, srcArray.ItemType)) => true,
+                || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray && !IsSameItemType(VBEnumType.AsDeclaredType(dstArray.ItemType), VBEnumType.AsDeclaredType(srcArray.ItemType))) => true,
         VBUserDefinedType srcUdt when destination is not VBVariantType
             && (destination is not VBUserDefinedType || destination is VBUserDefinedType dstUdt && !srcUdt.Equals(dstUdt)) => true,
         VBUserDefinedType and not VBExternalUserDefinedType when destination is VBVariantType => true,
@@ -133,13 +133,11 @@ public record class LetCoercionStaticSemantics : StaticSemantics
 
     // the element types of two arrays are the same type when they are: a class is the same class when it is the same class module, whichever of
     // the records that describe it each array was declared with - one built when the module's symbols were read, another when a declaration's
-    // type was resolved - and which differ in what they carry (its members) while naming the one class. A Long() takes an array of an Enum as well,
-    // whose elements are read as the Long they are (observed in Excel).
-    private static bool IsSameItemType(VBType destination, VBType source)
-        => (destination is VBLongType && source is VBEnumType)
-            || (destination is VBClassType destinationClass && source is VBClassType sourceClass
-                ? string.Equals(destinationClass.Symbol.Uri.AbsoluteUri, sourceClass.Symbol.Uri.AbsoluteUri, StringComparison.Ordinal)
-                : destination == source);
+    // type was resolved - and which differ in what they carry (its members) while naming the one class.
+    private static bool IsSameItemType(VBType left, VBType right)
+        => left is VBClassType leftClass && right is VBClassType rightClass
+            ? string.Equals(leftClass.Symbol.Uri.AbsoluteUri, rightClass.Symbol.Uri.AbsoluteUri, StringComparison.Ordinal)
+            : left == right;
 
     // matched by kind, not by value: a parameterized type has one instance per element type.
     private static bool AnyTypeExceptNonByteResizableArrayOr(VBType source, params Type[] exceptTypeKinds)
