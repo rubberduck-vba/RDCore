@@ -321,6 +321,61 @@ public sealed class SessionTurnTests
             CollectionAssert.AreEqual(new[] { "the program goes on", "done" }, said);
         }).WaitAsync(Hang);
 
+    // the handler of before the program is done during a call of the program: the event that waits next is not taken for it.
+    [TestMethod]
+    public async Task AProgramThatPumps_HandlesAnEvent_AfterAHandlerOfBeforeItStartedIsDone()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            using var inCall = new ManualResetEventSlim();
+            using var returns = new ManualResetEventSlim();
+            using var waits = new ManualResetEventSlim();
+            var before = Started(() =>
+            {
+                using (turn.Waiting())
+                {
+                    turn.RunEvent(() =>
+                    {
+                        using (turn.Yield())
+                        {
+                            inCall.Set();
+                            returns.Wait();
+                        }
+
+                        said.Add("done");
+                    });
+                }
+            });
+            inCall.Wait();
+
+            turn.Enter();
+            using (turn.Yield())
+            {
+                returns.Set();
+                before.Join();
+            }
+
+            var second = Started(() =>
+            {
+                using (turn.Waiting())
+                {
+                    waits.Set();
+                    turn.RunEvent(() => said.Add("second"));
+                }
+            });
+            waits.Wait();
+            turn.Pump();
+            said.Add("the program goes on");
+            turn.Exit();
+            second.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "done", "second", "the program goes on" }, said);
+    }
+
     [TestMethod]
     public void AProgramThatIsNotInItsTurn_HasNothingToYield_AndNothingToPump()
     {
