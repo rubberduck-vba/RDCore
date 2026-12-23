@@ -44,6 +44,8 @@ public sealed class RDFormsGridTests
             "v = Form2.Grid1.ItemsSource",
             "Debug.Print v(2, 1)",
             "Form2.Grid1.SelectedIndex = 1",
+            "rows(1, 1) = \"Ash\"",
+            "Form2.Grid1.ItemsSource = rows",
             "Unload Form2"));
 
     [TestMethod]
