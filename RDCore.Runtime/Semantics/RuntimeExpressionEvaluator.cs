@@ -1626,7 +1626,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var result = InvokeAssignment(session, context, accessor, receiver, indexArguments, value, source, isSet, borrowed,
                 DispatchedThrough(accessor, reachedThrough), receiver is not null ? reachedThrough : null);
-            if (result.IsSuccess && WriteBack(session, context, borrowed) is { } failed)
+            if (result.IsSuccess && WriteBack(session, borrowed) is { } failed)
             {
                 return failed;
             }
@@ -2478,7 +2478,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var returned = Bindings is { } bindings
                 ? bindings.ForMember(procedure).Call(session.Symbols.Resolver, callArguments)
                 : ProcedureInvoker.Invoke(procedure, session.Symbols.Resolver, callArguments);
-            if (returned.IsSuccess && WriteBack(session, context, borrowed) is { } failed)
+            if (returned.IsSuccess && WriteBack(session, borrowed) is { } failed)
             {
                 return failed;
             }
@@ -2674,7 +2674,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 }
             }
 
-            if (WriteBack(session, context, temporaries) is { } failed)
+            if (WriteBack(session, temporaries) is { } failed)
             {
                 return failed;
             }
@@ -3998,7 +3998,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // the variables passed as a variable of the parameter's own, assigned what the parameter holds, in the order they were bound: the call returned. One that
     // raised an error leaves them as they were (MS-VBA, observed in Excel). An object the variable cannot hold is a type mismatch, the call's error; so is
     // what a Class_Terminate run by the assignment left unhandled (ISessionErrorState.Untrappable).
-    private RuntimeSemanticsEvaluationResult? WriteBack(IRuntimeSession session, RuntimeEvaluationContext context, List<MemoryAddress> borrowed)
+    private RuntimeSemanticsEvaluationResult? WriteBack(IRuntimeSession session, List<MemoryAddress> borrowed)
     {
         foreach (var address in borrowed)
         {
@@ -4013,7 +4013,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             {
                 fixedString.WriteBack(session.Symbols.Resolver);
             }
-            else if (passed is ObjectArgument instance && SetBack(session, context, instance) is { } failed)
+            else if (passed is ObjectArgument instance && SetBack(session, instance) is { } failed)
             {
                 return failed;
             }
@@ -4023,7 +4023,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // MS-VBAL §5.3.1.11: the variable Set-assigned what the parameter given it holds.
-    private RuntimeSemanticsEvaluationResult? SetBack(IRuntimeSession session, RuntimeEvaluationContext context, ObjectArgument passed)
+    private RuntimeSemanticsEvaluationResult? SetBack(IRuntimeSession session, ObjectArgument passed)
     {
         var activation = session.CallStack.Current as Execution.Frames.CallStackFrame;
         IBindingHandle? cell = null;
@@ -4054,7 +4054,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
         else
         {
-            ObjectReferences.SetVariable(session, context, passed.Symbol, passed.DeclaredType, cell, coerced.Result!);
+            var before = ObjectReferences.HeldIn(session, cell);
+            cell.Store(session.Symbols.Resolver, coerced.Result!);
+            ObjectReferences.Rebind(session, cell, before);
         }
 
         return session.Errors.Untrappable is { } untrappable ? RuntimeSemanticsEvaluationResult.Error(untrappable) : null;
@@ -4149,7 +4151,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        var passed = new ObjectArgument(given, argument, declared, variable, symbol);
+        var passed = new ObjectArgument(given, argument, declared, variable);
         if (!session.Storage.TryAllocate(given.Size, passed, out var address))
         {
             evaluated = coerced;
@@ -4163,8 +4165,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // the declared type of the variable an argument is, when it is one declared as a class or as Object, without evaluating anything of it, and its symbol
-    // when the argument is its name. Null for any other argument, which is passed as a value: Me and the default instance of a class are no variables of
-    // the caller's, and a public variable named as a member of an object is a copy (MS-VBA, observed in Excel).
+    // when the argument is its name. Null for any other argument, which is passed as a value: Me, the default instance of a class, a WithEvents variable, which
+    // keeps its object and its handlers, and a public variable named as a member of an object (both a copy in MS-VBA, observed in Excel).
     private VBType? ObjectVariableTypeOf(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument, BoundNode? bound, out Symbol? symbol)
     {
@@ -4200,7 +4202,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         var isOwnResult = symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol && symbol.Uri.AbsoluteUri == context.Scope.AbsoluteUri;
         return symbol is null || isOwnResult
-            || IsAVariable(symbol) && symbol is not (VBParameterSymbol { IsImplicitMe: true } or VBPredeclaredInstanceSymbol)
+            || IsAVariable(symbol) && !symbol.GetProperty(SymbolProperties.WithEvents)
+                && symbol is not (VBParameterSymbol { IsImplicitMe: true } or VBPredeclaredInstanceSymbol)
             ? declared
             : null;
     }

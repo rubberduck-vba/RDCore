@@ -1,5 +1,4 @@
 using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -25,14 +24,12 @@ internal sealed record class ObjectArgument : ValueBindingHandle
     /// <param name="argument">The argument, as written: where the assignment back is raised as an error when the variable cannot hold the object.</param>
     /// <param name="declaredType">The declared type of the caller's variable.</param>
     /// <param name="variable">Where the caller's variable is; <see langword="null"/> for the result variable of the function whose code makes the call.</param>
-    /// <param name="symbol">The variable, when the argument is its name; <see langword="null"/> for a field of a record and an element of an array.</param>
-    public ObjectArgument(VBObjectValue given, ExpressionNode argument, VBType declaredType, VBRuntimeReference? variable, Symbol? symbol)
+    public ObjectArgument(VBObjectValue given, ExpressionNode argument, VBType declaredType, VBRuntimeReference? variable)
         : base(given.RuntimeValue)
     {
         Argument = argument;
         DeclaredType = declaredType;
         Variable = variable;
-        Symbol = symbol;
     }
 
     public ExpressionNode Argument { get; }
@@ -41,8 +38,6 @@ internal sealed record class ObjectArgument : ValueBindingHandle
 
     // where the variable is and not its cell: an element or a field the callee's assignments gave another cell is found again.
     public VBRuntimeReference? Variable { get; }
-
-    public Symbol? Symbol { get; }
 
     /// <summary>
     /// The object the parameter holds as of now, and not a view of the cell.

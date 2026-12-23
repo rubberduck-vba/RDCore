@@ -1,5 +1,4 @@
 using RDCore.Runtime.Execution.Frames;
-using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
@@ -425,44 +424,6 @@ internal static class ObjectReferences
         }
 
         Release(session, before);
-    }
-
-    /// <summary>
-    /// Set-assigns a variable (<strong>MS-VBAL §5.4.3.9</strong>): stores the object, counts it, lets go of the one the variable held, and moves the handlers
-    /// of a <c>WithEvents</c> variable from the one to the other.
-    /// </summary>
-    /// <param name="session">The session whose objects they are.</param>
-    /// <param name="context">The scope of the assignment.</param>
-    /// <param name="variable">The variable; <see langword="null"/> for a field of a record or an element of an array, which handles no events.</param>
-    /// <param name="declared">The variable's declared type.</param>
-    /// <param name="handle">The variable's cell.</param>
-    /// <param name="value">The value assigned, Set-coerced to the declared type.</param>
-    public static void SetVariable(
-        IRuntimeSession session, RuntimeEvaluationContext context, Symbol? variable, VBType declared, IBindingHandle handle, VBTypedValue value)
-    {
-        // a value is a view of its handle, which is about to be written to: what the variable held is its object's
-        // identity as of now.
-        var previous = declared.CreateValue(handle) is VBObjectValue held ? new VBObjectValue(held.Value) : null;
-
-        // MS-VBAL §5.4.3.9: a WithEvents variable's handlers are detached from the object it holds before the
-        // assignment, and attached to the object it is given after it.
-        var withEvents = variable is not null && variable.GetProperty(SymbolProperties.WithEvents);
-        if (withEvents)
-        {
-            EventAttachments.Detach(session, context, variable!, previous);
-        }
-
-        var before = HeldIn(session, handle);
-        handle.Store(session.Symbols.Resolver, value);
-
-        // MS-VBAL §5.3.1.10: the object the variable held loses a reference, and Terminate runs when it was the last.
-        // The variable already holds the new one by now, so a handler that reads it sees what the program wrote.
-        Rebind(session, handle, before);
-
-        if (withEvents)
-        {
-            EventAttachments.Attach(session, context, variable!, value as VBObjectValue);
-        }
     }
 
     /// <summary>

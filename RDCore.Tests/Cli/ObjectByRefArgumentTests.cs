@@ -38,16 +38,22 @@ public sealed class ObjectByRefArgumentTests
         ("Source", ClassModule("Source", "Option Explicit", "Public Event Fired(ByVal text As String)", "Public Event Need(ByRef o As Object)",
             "Public Sub Fire(ByVal text As String)", "    RaiseEvent Fired(text)", "End Sub",
             "Public Sub Ask()", "    Dim c As Collection", "    RaiseEvent Need(c)", "    Debug.Print TypeName(c); c.Count", "End Sub")),
-        ("Listener", ClassModule("Listener", "Option Explicit", "Public WithEvents Heard As Source", "Public Old As Source",
-            "Public Sub Hook()", "    MakeSource Heard", "    Set Old = Heard", "    MakeSource Heard", "    Old.Fire \"old\"", "    Heard.Fire \"new\"", "End Sub",
+        ("Listener", ClassModule("Listener", "Option Explicit", "Public WithEvents Heard As Source",
+            "Private Sub Give(ByRef o As Object, ByVal other As Source)", "    Set o = other", "End Sub",
+            "Public Sub Hook()", "    Dim a As New Source, b As New Source", "    Set Heard = a", "    Give Heard, b", "    a.Fire \"old\"", "    b.Fire \"new\"",
+            "    Debug.Print \"holds new \" & (Heard Is b)", "End Sub",
             "Private Sub Heard_Fired(ByVal text As String)", "    Debug.Print \"heard \" & text", "End Sub",
             "Private Sub Heard_Need(ByRef o As Object)", "    If o Is Nothing Then Set o = New Collection", "    o.Add 1", "End Sub")),
+        // has a default instance.
+        ("Pre", "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Pre\"\r\nAttribute VB_PredeclaredId = True\r\nOption Explicit\r\n"),
     ];
 
     private static string Program(string main) => StandardModule("Program",
         "Option Explicit",
         "Private Type Rec", "    C As Collection", "    N As New Collection", "End Type",
         "Public Kept As Collection",
+        "Private KeptObject As Object",
+        "Private Items() As Collection",
         "Private Calls As Long",
         "Public Sub Make(ByRef o As Object)", "    Set o = New Collection", "End Sub",
         "Public Sub MakeCollection(ByRef c As Collection)", "    Set c = New Collection", "End Sub",
@@ -63,6 +69,8 @@ public sealed class ObjectByRefArgumentTests
         "Private Function Own() As Collection", "    Make Own", "End Function",
         "Private Function Fresh() As Collection", "    Set Fresh = New Collection", "End Function",
         "Private Function Nxt() As Long", "    Calls = Calls + 1", "    Nxt = 1", "End Function",
+        "Private Sub Forget(ByRef o As Object)", "    Set Kept = Nothing", "    Set KeptObject = Nothing", "End Sub",
+        "Private Sub Grow(ByRef o As Object)", "    ReDim Preserve Items(1 To 3)", "    Set o = New Collection", "End Sub",
         "Private Sub PassOn(ByRef c As Collection)", "    Make c", "End Sub",
         "Private Sub PassOnValue(ByVal c As Collection)", "    Make c", "    Debug.Print TypeName(c)", "End Sub",
         "Private Function Named(ByVal n As String) As Thing", "    Set Named = New Thing", "    Named.Name = n", "End Function",
@@ -106,11 +114,13 @@ public sealed class ObjectByRefArgumentTests
     [DataRow("Dim c As New Collection ;; Dim k As Collection ;; Set k = c ;; Drop k ;; Debug.Print TypeName(k)", "Nothing", DisplayName = "Nothing")]
     public Task AVariable_HoldsWhatTheProcedureSet_WhenItReturns(string main, string expected) => AssertPrintsAsync(expected, main);
 
-    // Not observed in Excel yet (B4): an element, a field and a parameter passed on, expected to be written back as a variable is.
+    // MS-VBA, observed in Excel (B4, and QB107 for the array resized during the call).
     [TestMethod]
     [DataRow("Dim a(1 To 2) As Collection ;; Make a(2) ;; Debug.Print TypeName(a(1)); TypeName(a(2))", "NothingCollection", DisplayName = "an element of an array")]
     [DataRow("Dim a() As Collection ;; ReDim a(1 To 2) ;; Make a(Nxt()) ;; Debug.Print TypeName(a(1)); Calls", "Collection 1",
         DisplayName = "an element whose subscript is a call, made once")]
+    [DataRow("ReDim Items(1 To 2) ;; Grow Items(1) ;; Debug.Print UBound(Items); TypeName(Items(1))", "3 Collection",
+        DisplayName = "an element of an array the procedure resizes")]
     [DataRow("Dim r As Rec ;; Make r.C ;; Debug.Print TypeName(r.C)", "Collection", DisplayName = "a field of a record")]
     [DataRow("Dim r As Rec ;; With r ;; Make .C ;; End With ;; Debug.Print TypeName(r.C)", "Collection", DisplayName = "a field in a With block of the record")]
     [DataRow("Dim r(1 To 2) As Rec ;; Make r(Nxt()).C ;; Debug.Print TypeName(r(1).C); Calls", "Collection 1",
@@ -121,16 +131,17 @@ public sealed class ObjectByRefArgumentTests
         "set | end a | after b | end b | last", DisplayName = "an element lets go of the object it held, once")]
     public Task AnElementAFieldAndAParameter_HoldWhatTheProcedureSet_WhenItReturns(string main, string expected) => AssertPrintsAsync(expected, main);
 
-    // Not observed in Excel yet (B6).
+    // MS-VBA, observed in Excel (B6).
     [TestMethod]
     public Task AVariable_GivenToAProcedureCalledLate_HoldsWhatItSet()
         => AssertPrintsAsync("Collection", "Dim h As Object, c As Collection ;; Set h = New Holder ;; h.Give c ;; Debug.Print TypeName(c)");
 
-    // what is no object variable of the caller's is passed as a value. The Variant variable is not observed in Excel yet (B5).
+    // any other argument is passed as a value.
     [TestMethod]
     [DataRow("Dim h As New Holder ;; Make h.Item ;; Debug.Print TypeName(h.Item)", "Nothing", DisplayName = "a property")]
     [DataRow("Dim h As New Holder ;; Make h.Child ;; Debug.Print TypeName(h.Child)", "Nothing", DisplayName = "a public variable of an object")]
     [DataRow("Dim h As New Holder ;; h.FillMe", "Holder", DisplayName = "Me")]
+    [DataRow("Show Pre", "Pre", DisplayName = "the default instance of a class")]
     [DataRow("Make Fresh() ;; Make New Collection ;; Debug.Print \"done\"", "done", DisplayName = "what a function returned, and a new object")]
     public Task WhatIsNoObjectVariable_KeepsWhatItHeld(string main, string expected) => AssertPrintsAsync(expected, main);
 
@@ -142,6 +153,13 @@ public sealed class ObjectByRefArgumentTests
     [TestMethod]
     public Task TheVariable_IsNotSet_WhileTheProcedureRuns()
         => AssertPrintsAsync("NothingCollection | Collection", "MakeAndLook Kept ;; Debug.Print TypeName(Kept)");
+
+    // MS-VBA, observed in Excel (QB86): the parameter holds the object itself, and gives it back to a variable of another type; one of its own type is the
+    // variable. Nothing else holds the object once the procedure clears the variable.
+    [TestMethod]
+    [DataRow("Set Kept = New Collection ;; Kept.Add 1 ;; Forget Kept ;; Debug.Print TypeName(Kept); Kept.Count", "Collection 1", DisplayName = "a class variable")]
+    [DataRow("Set KeptObject = New Collection ;; Forget KeptObject ;; Debug.Print TypeName(KeptObject)", "Nothing", DisplayName = "an Object variable")]
+    public Task AVariableTheProcedureClearsByItsName_IsGivenBackWhatTheParameterHolds(string main, string expected) => AssertPrintsAsync(expected, main);
 
     [TestMethod]
     public Task AnErrorInTheProcedure_LeavesTheVariableAsItWas()
@@ -196,10 +214,10 @@ public sealed class ObjectByRefArgumentTests
         }
     }
 
-    // MS-VBAL §5.4.3.9: the variable's handlers leave the object it held, and handle the events of the one it is given.
+    // MS-VBA, observed in Excel (QD08): a WithEvents variable is passed as a copy.
     [TestMethod]
-    public Task AWithEventsVariable_HandlesTheEventsOfTheObjectItIsGiven()
-        => AssertPrintsAsync("heard new", "Dim l As New Listener ;; l.Hook");
+    public Task AWithEventsVariable_KeepsItsObjectAndItsHandlers()
+        => AssertPrintsAsync("heard old | holds new False", "Dim l As New Listener ;; l.Hook");
 
     // MS-VBAL §5.4.2.20: the second handler is given what the first left in the parameter, and the variable what the last did.
     [TestMethod]
