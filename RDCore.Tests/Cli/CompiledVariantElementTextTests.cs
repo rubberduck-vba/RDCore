@@ -171,6 +171,49 @@ public sealed class CompiledVariantElementTextTests
         }
     }
 
+    // a function of the workspace called left of an element is called once, whatever the element holds: joined to it in one String expression, and given
+    // with its text to a call statement, which stays a support call.
+    [TestMethod]
+    public async Task ACallLeftOfAnElement_IsMadeOnce()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Private Calls As Long",
+            "Public Sub Main()",
+            "    Dim V(1 To 3) As Variant",
+            "    V(1) = #1/2/2003#",
+            "    V(2) = True",
+            "    V(3) = \"x\"",
+            "    Joined V",
+            "    Debug.Print \"calls \" & Calls",
+            "    Given V",
+            "    Debug.Print \"calls \" & Calls",
+            "End Sub",
+            "Private Function Counted(ByVal N As Long) As Long",
+            "    Calls = Calls + 1",
+            "    Counted = N * 10",
+            "End Function",
+            "Private Sub Joined(ByRef V() As Variant)",
+            "    Dim I As Long, T As String",
+            "    For I = 1 To 3",
+            "        T = Counted(I) & \":\" & V(I)",
+            "        Debug.Print T",
+            "    Next",
+            "End Sub",
+            "Private Sub Given(ByRef V() As Variant)",
+            "    Dim I As Long",
+            "    For I = 1 To 3",
+            "        Take Counted(I), V(I) & \"\"",
+            "    Next",
+            "End Sub",
+            "Private Sub Take(ByVal N As Long, ByVal S As String)",
+            "    Debug.Print N & \"=\" & S",
+            "End Sub"), expected: "| 10:1/2/2003 ; 20:True ; 30:x ; calls 3 ; 10=1/2/2003 ; 20=True ; 30=x ; calls 6 |");
+        Assert.IsNotNull(compiled["Joined"].Body, "Joined is compiled");
+        Assert.IsNotNull(compiled["Given"].Body, "Given is compiled");
+        AssertNotStepped(compiled["Given"]);
+        Assert.IsNotEmpty(compiled["Given"].SupportCalls, "Given's call of Take is a support call");
+    }
+
     private static void AssertNotStepped(CompilationResult result)
         => Assert.IsEmpty(result.Stepped, $"stepped: {string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location}"))}");
 }

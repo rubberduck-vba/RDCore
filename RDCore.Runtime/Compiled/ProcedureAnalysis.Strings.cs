@@ -149,7 +149,8 @@ internal sealed partial class ProcedureAnalysis
             case BoundIndex or BoundMember when IsTextElement(node):
                 return TextElement(ElementOf(node)!);
 
-            // an element of an array of Variants, where a Variant variable is read, and for the same reason.
+            // an element of an array of Variants, where a Variant variable is read. An instruction that calls inside an expression admits neither (Admits):
+            // refused here, before the step is made, a call statement given one is a support call, and not stepped.
             case BoundIndex or BoundMember when _nesting is null && IsVariantElement(node):
                 return VariantElement(ElementOf(node)!) is VariantElementNode variantElement ? new VariantElementTextNode(variantElement) : null;
 
