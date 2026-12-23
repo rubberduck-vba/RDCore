@@ -2,6 +2,7 @@ using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -11,6 +12,8 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.Symbols;
 
 namespace RDCore.Runtime.Execution;
 
@@ -64,6 +67,60 @@ internal static class ObjectDefaultMember
         }
 
         return member is not null;
+    }
+
+    /// <summary>
+    /// The error of a <c>Let</c> to a public variable of an object that holds <paramref name="held"/>, where the object cannot take it through its default
+    /// member (<strong>MS-VBAL §5.4.3.8</strong>): its class has none (438), or has a <c>Property Get</c> that returns no object and no <c>Property Let</c>
+    /// (451).
+    /// </summary>
+    /// <remarks>
+    /// MS-VBA then looks at the value first: <c>Nothing</c> is error 91, and an object whose class has no default member error 438. Anything else is the
+    /// held object's error. A library's object and a late-bound one are not judged here.
+    /// </remarks>
+    /// <param name="session">The session the objects live in.</param>
+    /// <param name="held">The object the variable holds, which is not <c>Nothing</c>.</param>
+    /// <param name="value">The value being let.</param>
+    /// <param name="lateBoundFrom">
+    /// The root of the project whose code assigns the held object late-bound, which can reach a <c>Property Let</c> it does not see
+    /// (<see cref="ProjectVisibility.MembersReachedLate"/>); <see langword="null"/> when the object is assigned early-bound.
+    /// </param>
+    /// <returns>The error, or <see langword="null"/> when this decides none.</returns>
+    public static VBRuntimeErrorId? LetRefusal(IRuntimeSession session, VBObjectValue held, VBTypedValue value, Uri? lateBoundFrom)
+    {
+        if (!session.Symbols.TryGetInstance(held.Value, out var instance)
+            || SymbolProperties.IsOfALibraryProject(instance.ClassModule)
+            || External.Automation.LateBinding.IsLateBound(instance.ClassModule))
+        {
+            return null;
+        }
+
+        VBRuntimeErrorId refused;
+        if (Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get) is null)
+        {
+            refused = VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod;
+        }
+        else if (TryFind(instance.ClassModule, out var member)
+            && PropertyBinding.Bind(instance.ClassModule.DefaultInterfaceMembers
+                    .Where(candidate => string.Equals(candidate.Name, member.Name, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget)
+                is VBPropertyGetMemberSymbol { ResolvedType: not (VBClassType or VBObjectType or VBVariantType) }
+            && PropertyBinding.Assigned(ProjectVisibility.MembersReachedLate(instance.ClassModule, member.Name, lateBoundFrom), PropertyUse.LetTarget) is null)
+        {
+            refused = VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject;
+        }
+        else
+        {
+            return null;
+        }
+
+        return Unwrapped(value) switch
+        {
+            VBObjectValue given when given.IsNothing() => VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet,
+            VBObjectValue given when session.Symbols.TryGetInstance(given.Value, out var givenInstance)
+                && Of(givenInstance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get) is null
+                => VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+            _ => refused,
+        };
     }
 
     /// <summary>

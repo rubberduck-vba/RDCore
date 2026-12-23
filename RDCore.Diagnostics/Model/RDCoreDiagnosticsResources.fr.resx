@@ -168,6 +168,12 @@
   <data name="UnresolvedLateBoundMemberAccess_Message" xml:space="preserve">
     <value>Aucune des classes que l&apos;objet peut avoir n&apos;a de membre &apos;{0}&apos; que ce code peut atteindre : l&apos;accès soulève l&apos;erreur d&apos;exécution 438 quand il s&apos;exécute.</value>
   </data>
+  <data name="LateBoundFriendMemberAccess_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; est un membre Friend : RD-VBA exécute cet appel à liaison tardive, comme le veut MS-VBAL §5.3.1.1, et MS-VBA soulève l&apos;erreur d&apos;exécution 438.</value>
+  </data>
+  <data name="LateBoundInaccessibleAccessor_Message" xml:space="preserve">
+    <value>Ceci exécute le {0} {2} de &apos;{1}&apos;, que MS-VBAL §5.3.1.1 ne rend pas accessible ici. MS-VBA l&apos;exécute aussi, parce que la propriété a un accesseur Public.</value>
+  </data>
   <data name="ImplicitDeclarationsEnabled_Message" xml:space="preserve">
     <value>Option Explicit n'est pas spécifiée; un nom non déclaré n'est pas une erreur, et une variable est créée où il est utilisé. Un nom mal écrit passe inaperçu.</value>
   </data>

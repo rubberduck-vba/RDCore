@@ -448,4 +448,13 @@
   <data name="VBLoadPicture_MetafileStatesNoSize_Verbose" xml:space="preserve">
     <value>{0}: the metafile states no size.</value>
   </data>
+  <data name="VBMemberAssignment_OtherAccessorOnly_Verbose" xml:space="preserve">
+    <value>The object's {0} property has no accessor for this assignment: it has a Property Set and is being let, or a Property Let and is being set.</value>
+  </data>
+  <data name="VBMemberAssignment_SetOfNoObject_Verbose" xml:space="preserve">
+    <value>The object's {0} property has a Property Let and no Property Set, and what is being set into it is not an object.</value>
+  </data>
+  <data name="VBMemberAssignment_HeldObjectRefuses_Verbose" xml:space="preserve">
+    <value>The object the {0} variable holds cannot be assigned this value through a default member.</value>
+  </data>
 </root>

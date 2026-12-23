@@ -1237,7 +1237,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return (objectValue.RuntimeValue, implementation);
         }
 
-        if (InvocableMemberOf(session, context, instance.ClassModule, memberName) is { } member)
+        if (InvocableMemberOf(session, context, instance.ClassModule, memberName, reachedThrough ?? ownerExpression) is { } member)
         {
             return (objectValue.RuntimeValue, member);
         }
@@ -1263,28 +1263,67 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             && classModule.DefaultInterfaceMembers.Any(candidate => candidate is VBPropertyGetMemberSymbol
                 && string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
 
-    // MS-VBAL §5.3.1.1, §5.6.3: the members of an object's class that the code in the scope reaches by name, as it reaches them early-bound:
+    // MS-VBAL §5.3.1.1, §5.6.3: the members of an object's class that the code in the scope sees, and reaches by name as it reaches them early-bound:
     // a Friend member from the class's own project only; from another, its name is unknown, error 438.
-    internal static IEnumerable<VBTypeMemberSymbol> InterfaceSeenFrom(
+    private static IEnumerable<VBTypeMemberSymbol> InterfaceSeenFrom(
         IRuntimeSession session, RuntimeEvaluationContext context, VBClassModuleSymbol classModule)
         => ProjectVisibility.MembersSeenFrom(classModule.DefaultInterfaceMembers, classModule, ProjectVisibility.ProjectOf(session.Symbols, context.Scope));
 
+    // RD-VBAL §5.3.1.1: the members of the name an access reaches on an object of the class: the ones the code sees and, where the access is late-bound,
+    // the other accessors of a property it sees a Public accessor of (ProjectVisibility.MembersReachedLate). It costs more than InterfaceSeenFrom, and
+    // types the owner where there is an accessor the code does not see: it is asked where the members seen do not settle the access, or once for its site.
+    internal static IReadOnlyList<VBTypeMemberSymbol> MembersReached(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBClassModuleSymbol classModule, string memberName, ExpressionNode? reachedThrough)
+    {
+        var project = ProjectVisibility.ProjectOf(session.Symbols, context.Scope);
+        var reached = ProjectVisibility.MembersReachedLate(classModule, memberName, project);
+        VBTypeMemberSymbol[] seen = [.. ProjectVisibility.MembersSeenFrom(reached, classModule, project)];
+        return seen.Length == reached.Count || IsReachedLate(session, context, reachedThrough) ? reached : seen;
+    }
+
+    // whether the expression an object is reached through is declared Object or Variant, one written with no object before its dot (`.Kid`) included: it is
+    // typed in the With block it is written in, which IsLateBound doesn't type it in. The expression of a block inside another (`With .Kid`) isn't typed.
+    internal static bool IsReachedLate(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
+    {
+        if (reachedThrough is null)
+        {
+            return false;
+        }
+
+        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
+        return ExpressionStaticSemanticsEvaluator.Evaluate(StaticContextOf(session, scope, context) with { Facts = null, Bindings = null }, reachedThrough).Result
+            is VBObjectType or VBVariantType;
+    }
+
     // a member of a class's own interface that a read or a call invokes by name. A Property Let or Set derives from the subroutine's symbol and is not one:
-    // reading the property is its Get.
+    // reading the property is its Get, which a late-bound access reaches where the code sees the Let or the Set alone (MembersReached).
     // A late-bound object's class declares nothing, and every name reaches the member of that name, which the object answers to or not when it is called.
     // It is the member compiled code calls late-bound (CompiledActivation.InvokedOf).
     internal static VBTypeMemberSymbol? InvocableMemberOf(
-        IRuntimeSession session, RuntimeEvaluationContext context, VBClassModuleSymbol classModule, string memberName)
-        => InvocableMemberOf(classModule, InterfaceSeenFrom(session, context, classModule), memberName);
+        IRuntimeSession session, RuntimeEvaluationContext context, VBClassModuleSymbol classModule, string memberName, ExpressionNode? reachedThrough)
+    {
+        if (Execution.External.Automation.LateBinding.IsLateBound(classModule))
+        {
+            return Execution.External.Automation.LateBinding.MemberOf(classModule, memberName, RDCore.External.Automation.AutomationInvocation.Get);
+        }
+
+        var seen = InterfaceSeenFrom(session, context, classModule)
+            .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase));
+        return PropertyBinding.Bind(seen, PropertyUse.Read) switch
+        {
+            VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol
+                => PropertyBinding.Invoked(MembersReached(session, context, classModule, memberName, reachedThrough)),
+            (VBPropertyGetMemberSymbol or VBFunctionMemberSymbol or VBProcedureMemberSymbol) and var member => member,
+            _ => null,
+        };
+    }
 
     // the same, of the whole interface: for an access bound early, whose name the static semantics found accessible where it is written.
     private static VBTypeMemberSymbol? InvocableMemberOf(VBClassModuleSymbol classModule, string memberName)
-        => InvocableMemberOf(classModule, classModule.DefaultInterfaceMembers, memberName);
-
-    private static VBTypeMemberSymbol? InvocableMemberOf(VBClassModuleSymbol classModule, IEnumerable<VBTypeMemberSymbol> members, string memberName)
         => Execution.External.Automation.LateBinding.IsLateBound(classModule)
             ? Execution.External.Automation.LateBinding.MemberOf(classModule, memberName, RDCore.External.Automation.AutomationInvocation.Get)
-            : PropertyBinding.Invoked(members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)));
+            : PropertyBinding.Invoked(
+                classModule.DefaultInterfaceMembers.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>
     /// The default member of an object - the one a class marks with <c>VB_UserMemId = 0</c> - and the object it is invoked on
@@ -1593,8 +1632,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
         }
 
-        var candidates = InterfaceSeenFrom(session, context, actual)
-            .Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var candidates = MembersReached(session, context, actual, memberName, ReachedThrough(memberAccess, context));
 
         var assigned = PropertyBinding.Assigned(candidates, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
         return (assigned, assigned is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol);
@@ -2565,7 +2603,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // the expression the object a member access is on was reached through: the owner written before the dot, the target of the enclosing With block for one
     // that names none.
-    private static ExpressionNode? ReachedThrough(MemberAccessExpressionNode memberAccess, RuntimeEvaluationContext context)
+    internal static ExpressionNode? ReachedThrough(MemberAccessExpressionNode memberAccess, RuntimeEvaluationContext context)
         => memberAccess.Owner ?? context.EnclosingWithTargetExpression;
 
     private readonly ConcurrentDictionary<VBTypeMemberSymbol, ImmutableArray<VBParameterSymbol>> _parametersAfterMe = new(ReferenceEqualityComparer.Instance);

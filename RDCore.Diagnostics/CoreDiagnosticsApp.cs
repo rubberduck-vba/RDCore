@@ -182,6 +182,7 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, RecursiveBangNotationAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, SuspiciousLetAssignmentAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UnresolvedLateBoundMemberAccessAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, LateBoundAccessibilityAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, MemberNotOnDeclaredInterfaceAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ConstantOnlyArgumentAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ParenthesizedDeclareStringAnalyzer>();

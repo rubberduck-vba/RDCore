@@ -444,4 +444,13 @@
   <data name="VBLoadPicture_MetafileStatesNoSize_Verbose" xml:space="preserve">
     <value>{0} : le métafichier n'indique pas sa taille.</value>
   </data>
+  <data name="VBMemberAssignment_OtherAccessorOnly_Verbose" xml:space="preserve">
+    <value>La propriété {0} de l'objet n'a aucun accesseur pour cette affectation : elle a un Property Set et reçoit un Let, ou un Property Let et reçoit un Set.</value>
+  </data>
+  <data name="VBMemberAssignment_SetOfNoObject_Verbose" xml:space="preserve">
+    <value>La propriété {0} de l'objet a un Property Let et aucun Property Set, et ce qui lui est affecté par Set n'est pas un objet.</value>
+  </data>
+  <data name="VBMemberAssignment_HeldObjectRefuses_Verbose" xml:space="preserve">
+    <value>L'objet que contient la variable {0} ne peut pas recevoir cette valeur par un membre par défaut.</value>
+  </data>
 </root>

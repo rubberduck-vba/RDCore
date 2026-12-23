@@ -405,6 +405,33 @@ namespace RDCore.Runtime {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The object&apos;s {0} property has no accessor for this assignment: it has a Property Set and is being let, or a Property Let and is being set..
+        /// </summary>
+        internal static string VBMemberAssignment_OtherAccessorOnly_Verbose {
+            get {
+                return ResourceManager.GetString("VBMemberAssignment_OtherAccessorOnly_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The object&apos;s {0} property has a Property Let and no Property Set, and what is being set into it is not an object..
+        /// </summary>
+        internal static string VBMemberAssignment_SetOfNoObject_Verbose {
+            get {
+                return ResourceManager.GetString("VBMemberAssignment_SetOfNoObject_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The object the {0} variable holds cannot be assigned this value through a default member..
+        /// </summary>
+        internal static string VBMemberAssignment_HeldObjectRefuses_Verbose {
+            get {
+                return ResourceManager.GetString("VBMemberAssignment_HeldObjectRefuses_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The object&apos;s {0} property has a Property Get and no Property Let, and what it returns is no object whose default member could be assigned instead..
         /// </summary>
         internal static string VBMemberAssignment_ReadOnlyProperty_Verbose {

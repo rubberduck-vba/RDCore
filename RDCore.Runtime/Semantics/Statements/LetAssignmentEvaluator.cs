@@ -30,6 +30,7 @@ using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.Symbols;
 
 namespace RDCore.Runtime.Semantics.Statements;
 
@@ -846,9 +847,9 @@ public sealed class LetAssignmentEvaluator(
             // returns, or let a value when it is declared a class, Object or Variant), is called, and what it returns is assigned through its default
             // member: error 424 when it is no object (MS-VBA, Excel-verified: `c(1) = 5` of a Collection holding a number, `Set c.Item(1) = …`, `o.V = 5`
             // of a Variant function of a class).
-            if (IsCalledToBeAssignedThrough(session, context, owner, memberAccess.Member.IdentifierName, indexArguments, isSet))
+            if (IsCalledToBeAssignedThrough(session, context, owner, memberAccess, indexArguments, isSet))
             {
-                if (!indexArguments.IsEmpty && ParameterlessReaderOf(session, context, owner, memberAccess.Member.IdentifierName) is { } reader)
+                if (!indexArguments.IsEmpty && ParameterlessReaderOf(session, context, owner, memberAccess) is { } reader)
                 {
                     return AssignThroughWhatItReturns(session, context, statement, memberAccess, reader, indexArguments, owner, source, value, isSet);
                 }
@@ -857,14 +858,24 @@ public sealed class LetAssignmentEvaluator(
                 return AssignThroughFunction(session, context, statement, called, source, value, isSet);
             }
 
-            // a property the object can read and not assign - a Property Get, and no Property Let or Set - is error 451 for a Let of one that returns no
-            // object, and 450 for a Set; no member of the name at all is 438 (MS-VBA, Excel-verified).
+            // a property that has only the other assignment's accessor is error 450, and 424 for a Set of what is not an object. One the object can read and
+            // not assign - a Property Get, and no Property Let or Set - is error 451 for a Let of one that returns no object, and 450 for a Set. No member of
+            // the name at all is 438 (MS-VBA, Excel-verified).
             var name = memberAccess.Member.IdentifierName;
+            if (HasOnlyTheOtherAssignmentAccessor(session, context, owner, memberAccess, isSet))
+            {
+                return RuntimeExecutionOutcome.Error(isSet && Held(value) is not VBObjectValue
+                    ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.SourceLocation,
+                        string.Format(Exceptions.VBMemberAssignment_SetOfNoObject_Verbose, name))
+                    : VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.SourceLocation,
+                        string.Format(Exceptions.VBMemberAssignment_OtherAccessorOnly_Verbose, name)));
+            }
+
             return RuntimeExecutionOutcome.Error(
-                isSet && HasPropertyGet(session, context, owner, name, returningAValueOnly: false)
+                isSet && HasPropertyGet(session, context, owner, memberAccess, returningAValueOnly: false)
                     ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.SourceLocation,
                         string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, name))
-                : !isSet && HasPropertyGet(session, context, owner, name, returningAValueOnly: true)
+                : !isSet && HasPropertyGet(session, context, owner, memberAccess, returningAValueOnly: true)
                     ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, memberAccess.SourceLocation,
                         string.Format(Exceptions.VBMemberAssignment_ReadOnlyProperty_Verbose, name))
                 : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, memberAccess.SourceLocation,
@@ -900,7 +911,16 @@ public sealed class LetAssignmentEvaluator(
             // MS-VBAL §5.4.3.8: a value let to a variable of a class or Object is let to the default property of the object it holds.
             if (field.ResolvedType is VBClassType or VBObjectType)
             {
-                return AssignDefaultMemberOfHeld(session, context, statement, memberAccess, expressions.ReadField(session, field, handle), source, value);
+                // a public variable of an object refuses in an order of its own; a plain variable goes to AssignDefaultMemberOf without it.
+                var read = expressions.ReadField(session, field, handle);
+                if (read is { IsSuccess: true, Result: VBObjectValue holder } && !holder.IsNothing()
+                    && HeldObjectRefusal(session, context, memberAccess, holder, value) is { } refusal)
+                {
+                    return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(refusal, memberAccess.SourceLocation,
+                        string.Format(Exceptions.VBMemberAssignment_HeldObjectRefuses_Verbose, field.Name)));
+                }
+
+                return AssignDefaultMemberOfHeld(session, context, statement, memberAccess, read, source, value);
             }
 
             if (!TryLetCoerce(session, statement, source, value, field.ResolvedType, out var coerced, out var coercionFailure))
@@ -945,6 +965,16 @@ public sealed class LetAssignmentEvaluator(
 
         return RuntimeExecutionOutcome.Next;
     }
+
+    // the error of a Let to a public variable of an object that holds one which cannot take the value (ObjectDefaultMember.LetRefusal): none where the
+    // variable is declared Object or Variant, and its object is assigned late-bound, through a default Property Let the code does not see.
+    private static VBRuntimeErrorId? HeldObjectRefusal(
+        IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode variable, VBObjectValue held, VBTypedValue value)
+        => Execution.ObjectDefaultMember.LetRefusal(session, held, value, lateBoundFrom: null) is { } refusal
+            && (Execution.ObjectDefaultMember.LetRefusal(session, held, value, ProjectVisibility.ProjectOf(session.Symbols, context.Scope)) is not null
+                || !RuntimeExpressionEvaluator.IsReachedLate(session, context, variable))
+                    ? refusal
+                    : null;
 
     // the class of an object of the standard library that an assignment reaches late-bound - through an expression declared Object or Variant - which MS-VBA
     // assigns through the object's IDispatch (AssignThroughDispatch); null for an object of the workspace's, or one reached through its class.
@@ -1059,26 +1089,29 @@ public sealed class LetAssignmentEvaluator(
     // whether the member of the name is called when it is assigned, for what it returns to be assigned through: a function; a Property Get that declares no
     // parameter and is given arguments, which index what it returns; and, for a Let, a Property Get declared a class, Object or Variant, which is invoked with
     // the arguments it is given (MS-VBAL §5.4.3.8: `c.Item(1) = 5`, where Item(i) returns an object, assigns that object's default member; MS-VBA, recorded
-    // in Excel).
-    private static bool IsCalledToBeAssignedThrough(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, string name,
-        System.Collections.Immutable.ImmutableArray<ExpressionNode> arguments, bool isSet)
+    // in Excel). Asked where the assignment has no accessor to call (ResolveAssignableMember).
+    private static bool IsCalledToBeAssignedThrough(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner,
+        MemberAccessExpressionNode memberAccess, System.Collections.Immutable.ImmutableArray<ExpressionNode> arguments, bool isSet)
+        => ReaderOf(session, context, owner, memberAccess) switch
+        {
+            VBFunctionMemberSymbol => true,
+            VBPropertyGetMemberSymbol get => !isSet && get.ResolvedType is VBClassType or VBObjectType or VBVariantType
+                || MemberParameters.Of(get) is [] or [{ IsImplicitMe: true }] && !arguments.IsEmpty,
+            _ => false,
+        };
+
+    // the Function, Sub or Property Get of the name that a read of the member through the same expression invokes.
+    private static VBTypeMemberSymbol? ReaderOf(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess)
         => session.Symbols.TryGetInstance(owner.Value, out var instance)
-            && PropertyBinding.Bind(RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
-                .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)),
-                isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget) switch
-            {
-                VBFunctionMemberSymbol => true,
-                VBPropertyGetMemberSymbol get => !isSet && get.ResolvedType is VBClassType or VBObjectType or VBVariantType
-                    || MemberParameters.Of(get) is [] or [{ IsImplicitMe: true }] && !arguments.IsEmpty,
-                _ => false,
-            };
+            ? RuntimeExpressionEvaluator.InvocableMemberOf(session, context, instance.ClassModule, memberAccess.Member.IdentifierName,
+                RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context))
+            : null;
 
     // the Function or Property Get of the name that declares no parameter, which arguments given to it do not call (MS-VBAL §5.6.13).
-    private static VBTypeMemberSymbol? ParameterlessReaderOf(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, string name)
-        => session.Symbols.TryGetInstance(owner.Value, out var instance)
-            && PropertyBinding.Invoked(RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
-                .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)))
-                is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var reader
+    private static VBTypeMemberSymbol? ParameterlessReaderOf(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess)
+        => ReaderOf(session, context, owner, memberAccess) is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and var reader
             && MemberParameters.Of(reader) is [] or [{ IsImplicitMe: true }]
                 ? reader
                 : null;
@@ -1183,14 +1216,21 @@ public sealed class LetAssignmentEvaluator(
                 ? AssignDefaultMemberOf(session, context, statement, target, owner, source, value)
                 : RuntimeExecutionOutcome.InternalError;
 
+    // whether the name is a property of the object that has only the accessor of the other assignment, and no Property Get.
+    private static bool HasOnlyTheOtherAssignmentAccessor(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess, bool isSet)
+        => session.Symbols.TryGetInstance(owner.Value, out var instance)
+            && PropertyBinding.HasOnlyTheOtherAccessor(
+                RuntimeExpressionEvaluator.MembersReached(session, context, instance.ClassModule, memberAccess.Member.IdentifierName,
+                    RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context)),
+                isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
+
     // whether the class of the object has a Property Get of the name - for a Let, one declared as a type that holds no object: one that does is the default
     // member of the object it returns that MS-VBAL §5.4.3.8 assigns, which is not this.
-    private static bool HasPropertyGet(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, string name, bool returningAValueOnly)
-        => session.Symbols.TryGetInstance(owner.Value, out var instance)
-            && RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
-                .Any(member => member is VBPropertyGetMemberSymbol { ResolvedType: var type }
-                && (!returningAValueOnly || type is not (VBClassType or VBObjectType or VBVariantType))
-                && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase));
+    private static bool HasPropertyGet(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess, bool returningAValueOnly)
+        => ReaderOf(session, context, owner, memberAccess) is VBPropertyGetMemberSymbol { ResolvedType: var type }
+            && (!returningAValueOnly || type is not (VBClassType or VBObjectType or VBVariantType));
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target whose owner is a UDT. A UDT field is not an
     // addressable Symbol the way a variable is - it lives on the value, which is what makes it reachable at

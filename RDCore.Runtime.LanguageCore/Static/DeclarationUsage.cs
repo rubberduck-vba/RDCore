@@ -537,7 +537,8 @@ public static class DeclarationUsage
     private static string Key(SemanticId symbol)
     {
         var address = Uri.UnescapeDataString(symbol.Uri.AbsoluteUri).ToUpperInvariant();
-        return address.EndsWith("]LET", StringComparison.Ordinal) || address.EndsWith("]SET", StringComparison.Ordinal) ? address[..^4] : address;
+        // the suffix of an accessor's address is what follows its last ']'.
+        return SymbolUri.AccessorOf(symbol.Uri) is PropertyAccessors.None ? address : address[..address.LastIndexOf(']')];
     }
 
     // a member that a form's designer declares on its class is declared by no text of the module. Its parameters are those of the form object's member, or of

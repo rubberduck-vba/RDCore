@@ -168,6 +168,12 @@
   <data name="UnresolvedLateBoundMemberAccess_Message" xml:space="preserve">
     <value>No class the object can be of has a member &apos;{0}&apos; that this code can reach: the access raises run-time error 438 when it runs.</value>
   </data>
+  <data name="LateBoundFriendMemberAccess_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; is a Friend member: RD-VBA runs this late-bound call, as MS-VBAL §5.3.1.1 has it, and MS-VBA raises run-time error 438.</value>
+  </data>
+  <data name="LateBoundInaccessibleAccessor_Message" xml:space="preserve">
+    <value>This runs the {2} {0} of &apos;{1}&apos;, which MS-VBAL §5.3.1.1 does not make accessible here. MS-VBA runs it too, because the property has a Public accessor.</value>
+  </data>
   <data name="ImplicitDeclarationsEnabled_Message" xml:space="preserve">
     <value>Option Explicit is not specified: a name that is not declared is not an error, and a variable is created where it is used. A misspelled name goes unnoticed.</value>
   </data>
