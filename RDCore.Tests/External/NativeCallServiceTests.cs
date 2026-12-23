@@ -47,22 +47,33 @@ public sealed class NativeCallServiceTests
         }
 
         public void FreeText(IntPtr text) => Freed.Add(text);
-        public void FreeString(IntPtr bstr) => Freed.Add(bstr);
+
+        // what is freed is written over, as memory given back may be.
+        public void FreeString(IntPtr bstr)
+        {
+            Freed.Add(bstr);
+            Marshal.WriteInt16(bstr, 0);
+        }
+
         public void ClearVariant(IntPtr variant) => Cleared++;
         public void WriteVariant(object? value, IntPtr variant) { }
         public object? ReadVariant(IntPtr variant) => null;
         public bool HasAutomationTypes => true;
         public int VariantSize => IntPtr.Size == 8 ? 24 : 16;
         public bool TryGetOrdinal(IntPtr library, int ordinal, out IntPtr function) => UnsupportedNativePlatform.Instance.TryGetOrdinal(library, ordinal, out function);
-        public IntPtr AllocateByteString(byte[] bytes) => throw new NotSupportedException();
-        public byte[] ReadByteString(IntPtr bstr) => throw new NotSupportedException();
+        public IntPtr AllocateByteString(byte[] bytes) => AllocateText(System.Text.Encoding.Latin1.GetString(bytes));
+        public byte[] ReadByteString(IntPtr bstr) => [];
     }
 
     // memmove(first, second, 16), with what is given after them: a VARIANT written over another.
     private static NativeCallResult MoveVariant(INativePlatform platform, params NativeArgument[] arguments)
+        => MoveVariant(platform, NativeSlot.Pointer, arguments);
+
+    // memmove returns its first argument, which returns says what to read as.
+    private static NativeCallResult MoveVariant(INativePlatform platform, NativeSlot returns, NativeArgument[] arguments)
         => new NativeCallService(platform).Call(new NativeCallParams
         {
-            Library = CLibrary, EntryPoint = "memmove", Returns = NativeSlot.Pointer,
+            Library = CLibrary, EntryPoint = "memmove", Returns = returns,
             Arguments = [arguments[0], arguments[1], Pass(NativeSlot.Pointer, 16L), .. arguments[2..]], AnsiCodePage = 1252,
         });
 
@@ -113,6 +124,36 @@ public sealed class NativeCallServiceTests
 
         Assert.AreEqual(0, platform.Cleared);
         CollectionAssert.AreEqual(new[] { "shared" }, platform.FreedTexts);
+    }
+
+    // the VARIANT's pointer lands in the String field of a record, which is freed when the call is over: not a string made for another argument.
+    [TestMethod]
+    public void AStringCopiedToARecordsStringField_IsFreedByTheArgumentItWasMadeForOnly()
+    {
+        var platform = new RecordingPlatform();
+        var record = new NativeRecord
+        {
+            Size = 16,
+            Fields = [new NativeField { Offset = 0, Slot = NativeSlot.Int64 }, new NativeField { Offset = 8, Slot = NativeSlot.AnsiBstr }],
+            Values = ExternalValues.ToWire(new object?[] { 0L, "over" }, _ => 0),
+        };
+
+        var result = MoveVariant(platform, new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = record }, Image("shared"));
+
+        Assert.AreEqual(NativeLookup.Found, result.Lookup);
+        CollectionAssert.AreEqual(new[] { "shared" }, platform.FreedTexts);
+    }
+
+    // the function returns its first argument, as a String: the memory freed as the result is the first VARIANT's own, which was read before.
+    [TestMethod]
+    public void WhatTheFunctionReturned_IsFreedAfterTheArgumentsAreRead()
+    {
+        var platform = new RecordingPlatform();
+
+        var result = MoveVariant(platform, NativeSlot.AnsiBstr, [Image(null), Image("read")]);
+
+        Assert.HasCount(2, platform.Freed, "the result, and the string of the second argument");
+        Assert.AreEqual("read", result.Written[0].Text);
     }
 
     [TestMethod]
