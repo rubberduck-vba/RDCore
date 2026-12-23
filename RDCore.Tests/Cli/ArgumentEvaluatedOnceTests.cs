@@ -241,6 +241,8 @@ public sealed class ArgumentEvaluatedOnceTests
         DisplayName = "given to a String")]
     [DataRow("h.Widen: Debug.Print \"[\" & h.Last & \"]\";", "[3.00000000549776E+39]<0>",
         DisplayName = "assigned to a Double through Me")]
+    [DataRow("On Error Resume Next: o.Take2 Huge() * 10, G(): Debug.Print \"[\" & Err.Number & \"]\";", "[6]<0>",
+        DisplayName = "late bound, raised before the next argument")]
     public Task AProductPastASingle_IsAnErrorWhereASingleIsTaken(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
