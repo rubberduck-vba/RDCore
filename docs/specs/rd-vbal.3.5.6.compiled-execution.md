@@ -241,7 +241,7 @@ interpreter makes the call instead:
 - when an argument's let-coercion fails: the interpreter raises its error where MS-VBA raises it;
 - within an expression (`S = 1 + O.Count`), where its result is a `Variant` operand.
 
-A statement that reads a variable and also passes it `ByRef` to the call is the interpreter's, as for any call (see Calls inside an expression, below).
+When a statement reads a variable and also passes it `ByRef` to such a call, the rules are those of any call (see Calls inside an expression, below).
 
 Compiled code calls a member of the default instance of a class (MS-VBAL §5.2.4.1.2, `Board.Grow 1`, `N = Board.Size`) the same way, on the object
 the default instance holds. A default instance that holds no object yet, or holds none since a `Set` of it to `Nothing`, is the interpreter's: it makes

@@ -402,9 +402,10 @@ public sealed class CompiledLateBoundCallTests
     // to the interpreter, a recovery (N42, N43, N45, N46). A Property Let, late-bound or not, is a statement the interpreter runs alone, a recovery. The
     // same orders as call statements: Take2 1 / 0, CLng("x") raises 11 and Take2 CLng("x"), 1 / 0 raises 13, as N42 and N45 do; Vl before 1 / 0 runs,
     // Vl after Z \ Z does not, as in N37 and N38. A bare variable passed by reference before a call that changes it is the variable itself (N56 to N59):
-    // compiled code calls Bump and RefSum or AddTo, 11 + 11. It makes both calls of N60 since an argument can nest a call in compiled code
-    // (CompiledNestedCallTests): what Bump returns is given to the ByRef parameter as a temporary. A member of a Variant (N61) is the interpreter's, a
-    // recovery. Rows N44, N50 and N55, whose object is Nothing, leave Body nothing to compile: they are the interpreter's whole.
+    // compiled code calls Bump and RefSum or AddTo, 11 + 11. N60 reads X beside Bump, which is given X by reference:
+    // compiled code reads an argument that calls nothing after the calls beside it (RD-VBAL §5.3.1.11), so it makes both calls, and what Bump returns is
+    // given to the ByRef parameter as a temporary. A member of a Variant (N61) is the interpreter's, a recovery. Rows N44, N50 and N55, whose object is
+    // Nothing, leave Body nothing to compile: they are the interpreter's whole.
     [TestMethod]
     [DataRow("N42", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / 0, CLng(\"x\"))"
         + " ;; P Err.Number ;; P Trail", "11||", 1, 0)]
