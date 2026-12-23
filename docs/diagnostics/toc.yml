@@ -228,6 +228,8 @@
   href: vbc09388.md
 - name: "VBC09389: Module directive stated differently"
   href: vbc09389.md
+- name: "VBC09393: Invalid use of Null"
+  href: vbc09393.md
 - name: "VBR-0001: Application-defined or object-defined error"
   href: vbr-0001.md
 - name: "VBR00003: Return without GoSub"

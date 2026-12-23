@@ -201,6 +201,9 @@
   <data name="VBCompileError_DeclaredTypeIsAProceduralModule_Verbose" xml:space="preserve">
     <value>Le type déclaré '{0}' est un module standard, pas un type.</value>
   </data>
+  <data name="VBCompileError_InvalidUseOfNull" xml:space="preserve">
+    <value>Utilisation incorrecte de Null</value>
+  </data>
   <data name="VBCompileError_InvalidUseOfObject" xml:space="preserve">
     <value>Utilisation invalide d'un objet</value>
   </data>

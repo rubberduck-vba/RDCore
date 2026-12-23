@@ -214,6 +214,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Invalid use of Null.
+        /// </summary>
+        internal static string VBCompileError_InvalidUseOfNull {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidUseOfNull", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Type mismatch.
         /// </summary>
         internal static string VBCompileError_TypeMismatch {
