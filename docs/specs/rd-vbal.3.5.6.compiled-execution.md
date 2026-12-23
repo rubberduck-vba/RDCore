@@ -619,8 +619,9 @@ fixed-length `String` or a fixed-length `String` field, an object other than as 
 anything other than one of the procedure's object variables, fields and elements of arrays, a default instance or the object of a `With` block (`Err.HelpContext` is one),
 and a member of what a call returns in any statement but one that calls inside an expression (see Calls inside an expression, above); a statement that
 calls a `Declare`d function inside an expression (`T = T + GetTickCount()`); an element of an array that compiled code does not handle (see Arrays,
-above); and a `For` whose counter or bounds compiled code does not do. Compiled code first writes its variables into the frame. The interpreter runs
-the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the interpreter runs
+above); and a `For` whose counter or bounds compiled code does not do. When only the start, the end or the step is the reason, the interpreter runs the
+`For` once each time the program enters the loop, and its `Next` is compiled, whatever the type of the counter. Compiled code first writes its
+variables into the frame. The interpreter runs the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the interpreter runs
 this way behaves exactly as it does in the interpreter, errors included.
 
 The interpreter runs a call statement that compiled code does not make (`Err.Clear`, `C.Add 1` with `C` a `Collection`, a call given a late-bound
@@ -770,7 +771,7 @@ A procedure with an `On Error` statement is handed to the interpreter for one in
 - **`Resume`, the `Error` statement, `On … GoTo` and `On … GoSub`** are always run by the interpreter alone, in any procedure. Compiled code goes on where
   the interpreter leaves the activation.
 - **`GoSub` and `Return`** use the frame's list of the places to return to. The interpreter runs a `GoSub` that jumps from outside into a `For` loop
-  whose `For` statement compiled code runs itself. A `Return` with no `GoSub` is error 3, which the interpreter raises.
+  whose `Next` compiled code runs. A `Return` with no `GoSub` is error 3, which the interpreter raises.
 
 The rest of the activation runs in the interpreter instead when any of these holds:
 

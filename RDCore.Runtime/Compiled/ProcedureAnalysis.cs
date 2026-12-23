@@ -432,8 +432,9 @@ internal sealed partial class ProcedureAnalysis
         }
 
         // a For statement in one, whose Next compiled code steps, which is a gain, has its Next past it: a GoTo goes back from inside the For to before it.
-        // The interpreter would open the For again, and compiled code would step it with the end and the step it had. The body stays the interpreter's.
-        if (!loops.Exists(loop => AnyIn(loop, Gains)) || merged.Exists(range => AnyIn(range, step => step is ForOpenStep)))
+        // The interpreter would open the For again, and compiled code would step it with the end and the step it had, whichever of them ran the For first. The
+        // body stays the interpreter's.
+        if (!loops.Exists(loop => AnyIn(loop, Gains)) || merged.Exists(range => AnyIn(range, step => _loopOfOpener.ContainsKey(step.Offset))))
         {
             return false;
         }
@@ -1543,6 +1544,16 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
+        // the loop is known by its counter alone: when compiled code does not do its start, its end or its step, the interpreter runs the For statement, and
+        // compiled code steps the loop with the state it gives the frame. A statement translated again (AnalyzeInstruction) is the same loop.
+        if (!_loopOfOpener.TryGetValue(offset, out var loop))
+        {
+            loop = _loops.Count;
+            _loops.Add(new CompiledForLoop(offset, past, counter.Variable, forStatement.ControlExpression, kind));
+            _loopOfOpener[offset] = loop;
+            _counterSlots.Add(slot);
+        }
+
         // MS-VBAL 5.4.2.3: "If no <step-clause> is present, the <step-increment> value is the integer data value 1", let-coerced to the counter's type.
         _ = PayloadOperations.Convert(ScalarKind.Integer, 1, 0, kind, out var one, out var oneFloating);
         var start = PayloadAs(Bind(forStatement.StartExpression), kind);
@@ -1553,10 +1564,6 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var loop = _loops.Count;
-        _loops.Add(new CompiledForLoop(offset, counter.Variable, forStatement.ControlExpression, kind));
-        _loopOfOpener[offset] = loop;
-        _counterSlots.Add(slot);
         return new ForOpenStep(offset, loop, slot, kind, start, end, step, past);
     }
 
