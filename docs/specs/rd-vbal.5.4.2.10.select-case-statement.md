@@ -131,13 +131,11 @@ that departure is the expression's, not the clause's.
 - `ProcedureExecutor` dispatches `Select`, and the `ConditionalBranch` of a `Case` header.
 - The selector is stored through `CallStackFrame.SetBlockState` and read back through
   [ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.TryGetBlockState`, keyed by
-  the opener's offset. A single block-state value is enough for the selector. There is no separate closer
-  instruction to pop the stored state on exit
-  ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).
+  the opener's offset. A single block-state value is enough for the selector. No instruction clears the stored value
+  on the way out ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).
 - A `Case` header's `Matching` is the same field a `ForNext` instruction uses for its back-reference to its opener
   ([**RD-VBAL §5.4.2.3** For Statement](rd-vbal.5.4.2.3.for-statement.md)).
-- `Select Case` needs no synthesized closer: leaving the last branch, or `Case Else`, already reaches the offset
-  that the construct's own `End`/`Else` chaining designates
+- The synthesized `End Select` closer is a `Jump` to the next instruction
   ([**RD-VBAL §3.5.3** Lowering Block Statements](rd-vbal.3.5.3.lowering-block-statements.md)).
 - `ProcedureExecutor.ExecuteCaseHeader`'s `Null`-selector short-circuit unwraps a `Variant` selector before testing
   it for `Null`. The clauses are matched against the selector as it was evaluated, the `Variant` included.
