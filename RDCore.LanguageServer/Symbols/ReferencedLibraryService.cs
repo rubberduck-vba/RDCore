@@ -81,9 +81,9 @@ internal sealed class ReferencedLibraryService(
     ILogger<ReferencedLibraryService> logger) : IReferencedLibraryService
 {
     /// <summary>
-    /// How many lists of symbols are kept: those asked for last.
+    /// How many lists of symbols are kept: those asked for last. A workspace of more projects than this has its lists made again at each round of them.
     /// </summary>
-    internal const int ListsKept = 8;
+    internal const int ListsKept = 32;
 
     private readonly object _loading = new();
     private ILanguageServerFacade? _server;
