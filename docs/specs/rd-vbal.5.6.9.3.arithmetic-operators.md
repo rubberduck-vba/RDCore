@@ -65,10 +65,13 @@ An operation with an operand declared `Variant` is MS-VBA's `Variant` arithmetic
 
 When an operand is declared `Variant`, an overflowing result is evaluated again in a wider type instead
 ([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)); a result no `Double` holds is still 6. A `Date` result past the range of a
-`Date` is that `Double`, even where a `Long` would hold it (`#12/31/9999#` in a `Variant`, plus 1, is the `Double` 2958466).
+`Date` is that `Double`, even where a `Long` would hold it (`#12/31/9999#` in a `Variant`, plus 1, is the `Double` 2958466), as in MS-VBAL §5.6.9.3 and in
+MS-VBA.
 
 A `LongLong` result that overflows, with an operand declared `Variant`, is what MS-VBA 64-bit gives (observed in Excel,
-64-bit; MS-VBAL has no `LongLong` arithmetic). A `LongLong` operation of typed operands that overflows is 6.
+64-bit). A `LongLong` operation of typed operands that overflows is 6.
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL §5.6.9.3 raises 6 for a `LongLong` overflow with an operand declared `Variant` too.
 
 |Operation|Result|
 |---|---|

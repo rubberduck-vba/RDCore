@@ -16,7 +16,7 @@ namespace RDCore.Runtime.Semantics.Operators;
 /// Double, runtime error 6 (Overflow) is raised." With no Variant operand the overflow is error 6.
 /// </para>
 /// <para>
-/// A Date effective type is widened too, always to a Double (MS-VBAL 5.6.9.3.1 and 5.6.9.3.2; observed in Excel), which <see cref="WidensDate"/> is for.
+/// A Date effective type is widened too, always to a Double (MS-VBAL 5.6.9.3.1 to 5.6.9.3.3; observed in Excel), which <see cref="WidensDate"/> is for.
 /// </para>
 /// <para>
 /// The specification lists no rule for a Byte effective type, and MS-VBA widens it as it does an Integer: a Variant Byte result that overflows is an Integer
@@ -36,7 +36,7 @@ internal static class VariantArithmeticOverflow
 
     /// <summary>
     /// Whether a LongLong operation that overflows is evaluated again, as a Double, because an operand is a Variant: a Double, with no error. This is
-    /// MS-VBA 64-bit behaviour, observed in Excel (MS-VBAL §5.6.9.3 has no LongLong; RD-VBAL §5.6.9.3).
+    /// MS-VBA 64-bit behaviour, observed in Excel (MS-VBAL §5.6.9.3 raises error 6; RD-VBAL §5.6.9.3).
     /// </summary>
     /// <param name="frame">The frame of the operation.</param>
     /// <param name="effectiveType">The effective type of the operation.</param>
@@ -44,8 +44,8 @@ internal static class VariantArithmeticOverflow
         => frame.HasVariantOperand && effectiveType is VBLongLongType;
 
     /// <summary>
-    /// Whether a Date operation whose value is no Date's serial yields that value as a Double, because an operand is a Variant: a Date past the last day is
-    /// the Double 2958466, where a Long would hold it too (observed in Excel). A value that is not finite is error 6.
+    /// Whether a Date operation whose value is outside the range of a Date yields that value as a Double, because an operand is a Variant: the day after the
+    /// last one is the Double 2958466, where a Long would hold it too (observed in Excel). A value that is not finite is error 6.
     /// </summary>
     /// <param name="frame">The frame of the operation.</param>
     /// <param name="serial">The value of the operation, as a Date's serial.</param>
