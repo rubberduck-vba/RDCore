@@ -28,6 +28,10 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
             "End Property",
             "Public Property Let PtrProperty(ByVal value As LongPtr)",
             "End Property",
+            $"Public Property Let Both(ByVal value As {type})",
+            "End Property",
+            $"Public Property Get Both() As {type}",
+            "End Property",
             "Public Sub Work()",
             "    Dim v As Variant",
             "    v = Me.Kept",
@@ -117,7 +121,6 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
     [DataRow("n = FunctionOf()", 0, 1, true, false)]
     [DataRow("n = PropertyOf", 0, 1, true, false)]
     [DataRow("n = Api()", 0, 1, true, false)]
-    [DataRow("n = CLngPtr(5)", 0, 1, false, false)]
     [DataRow("n = VarPtr(n)", 0, 1, false, false)]
     [DataRow("n = StrPtr(s)", 0, 1, false, false)]
     [DataRow("n = ObjPtr(o)", 0, 1, false, false)]
@@ -125,7 +128,6 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
     [DataRow("v = FunctionOf()", 1, 1, true, true)]
     [DataRow("v = PropertyOf", 1, 1, true, true)]
     [DataRow("v = Api()", 1, 1, true, true)]
-    [DataRow("v = CLngPtr(5)", 1, 1, false, true)]
     [DataRow("v = VarPtr(n)", 1, 1, false, true)]
     [DataRow("v = StrPtr(s)", 1, 1, false, true)]
     [DataRow("v = ObjPtr(o)", 1, 1, false, true)]
@@ -138,6 +140,8 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
     [DataRow("v = o.Kept", 1, 1, true, true)]
     [DataRow("With o|v = .Handle|End With", 1, 1, true, true)]
     [DataRow("With o|v = .Kept|End With", 1, 1, true, true)]
+    [DataRow("With late|With o|v = .Kept|End With|End With", 1, 1, true, true)]
+    [DataRow("v = o.Both", 1, 1, true, true)]
     [DataRow("TakeLong AddressOf Main", 0, 1, false, false)]
     [DataRow("ApiLong AddressOf Main", 0, 1, false, true)]
     [DataRow("ApiLong FunctionOf()", 0, 1, true, true)]
@@ -163,6 +167,9 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
 
     [TestMethod]
     [DataRow("n = p", false)]
+    [DataRow("n = CLngPtr(5)", false)]
+    [DataRow("v = CLngPtr(5)", true)]
+    [DataRow("v = Array(VBA.CLngPtr(5), (CLngPtr(0)))", true)]
     [DataRow("v = p", true)]
     [DataRow("s = TypeName(p)", true)]
     [DataRow("v = param", true)]
