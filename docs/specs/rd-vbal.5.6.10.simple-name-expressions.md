@@ -35,17 +35,6 @@ The name of a class that is not predeclared, used in an expression, is an undefi
 [**RD-VBAL §3.1.1.6** `VB_PredeclaredId`](rd-vbal.3.1.1.attributes.md#3116-vb_predeclaredid) and
 [**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md#candidates).
 
-### An Enum Type and a Namesake
-
-One module can declare an Enum type and a procedure, variable or constant of the same name (observed in Excel):
-
-|The Enum type's namesake|The name, as a value|
-|---|---|
-|A procedure (`Sub`, `Function`, `Property Get`)|The procedure. As a type, the name is the Enum.|
-|A variable or a constant|The Enum type, whatever the order or access of the declarations: [VBC09377](../diagnostics/vbc09377.md) _Expected variable or procedure, not enum type_.|
-
-An Enum type and a namesake in two other modules make the name ambiguous. In a class module, an Enum type beside a `Property Get` of its name is a type only: `PlayerType.ComputerControlled` is an invalid qualifier.
-
 ### The Name Left
 
 **MS-VBAL §5.6.10** makes one exception to the lookup: the name `Left` called with 2 arguments (`Left(s, 2)`, `Left$(s, 2)`) does not bind to a `Left` that

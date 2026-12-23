@@ -112,8 +112,6 @@ When the source value is outside that range, it raises `Overflow`. Otherwise:
 |Integral → floating-point|A plain widening copy. RD-VBA differs from MS-VBAL here (see the note below).|
 |`Single` → `Decimal`|The value to 7 significant digits, ties to even, as **MS-VBA** has it: `CDec(CSng(0.1))` is `0.1`, a `Single` of `16777217` is `16777220` (recorded in Excel). A `Double` keeps 15 digits; a `Currency` is the exact value.|
 
-A `Decimal` with decimal places let-coerced to `LongLong` is converted through a `Double`, so it overflows from 2^62 in magnitude (observed in Excel).
-
 A `Date` source let-coerced to a numeric destination reports `ConversionSemanticFlags.DateSerial`
 ([ConversionSemanticFlags](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.Flags.ConversionSemanticFlags.html)).
 `VBNumericLetCoercionTypeRuntimeSemantics.DateSerialFlagsOf` computes the `DateSerial` flag for a `Date` source.
@@ -170,9 +168,6 @@ in for an operator that is not present in source
 A number is a `Date` when it is strictly between -657435 and 2958466: a time of day from 100-01-01 to 9999-12-31
 (`VBDateType.IsValidSerial`). A number past either end, and a `Date` operation whose result is past it
 (`#12/31/9999# + 1`), is run-time error 6, _Overflow_ (MS-VBA, recorded in Excel).
-
-Only its bytes (written with `LSet`, for instance) can give a `Date` a value outside that range. Reading it as a day, as a coercion to `String` does, is run-time
-error 5. Converted with `CDbl`, it is the `Double` it holds.
 
 > A `Date` source let-coerced to a numeric or `Boolean` destination is handled by the numeric or `Boolean`
 > strategy, which reports its `DateSerial` flag
@@ -460,13 +455,6 @@ Code that does not unwrap a `VBVariantValue` sees the box instead of the value.
 The default member of a class type can be implicitly invoked through let-coercion, yielding the _data value_ of the
 object ([**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md);
 [**RD-VBAL §5.6.2** Expression Evaluation](rd-vbal.5.6.2.expression-evaluation.md)).
-
-An object whose value cannot be read is a run-time error:
-
-|The object|Error|
-|---|---|
-|Has no default member|438 (Object doesn't support this property or method)|
-|Has a default member that takes an argument|450 (Wrong number of arguments or invalid property assignment)|
 
 A value other than an object, let-coerced to a class, is let-coerced as to `Object`: run-time error 424. Given to a `ByVal` parameter declared as a
 class or `Object`, it raises the error before the procedure is entered

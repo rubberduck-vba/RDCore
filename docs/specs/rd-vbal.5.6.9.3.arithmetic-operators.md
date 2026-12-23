@@ -201,8 +201,6 @@ Division by zero:
 |---|---|
 |An integral division or `Mod` by zero.|11 (Division by zero)|
 
-The result of `Mod` takes the sign of the dividend: `-7 Mod 3` is `-1`.
-
 Run-time error 11 is `VBRuntimeErrorId.DivisionByZero`.
 
 ## 5.6.9.3.7 ^ Operator
