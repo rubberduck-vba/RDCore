@@ -272,12 +272,13 @@ exponent (observed in Excel):
 
 |Text|RD-VBA|MS-VBA|
 |---|---|---|
-|`"0E20"`|0|0 to a `Single`, a `Double` or a `Decimal`; Overflow (6) to a `Long`, a `LongLong` or a `Currency`|
+|`"0E20"`|0|0 to a `Single`, a `Double`, a `Decimal` or a `Date`, and so `False` to a `Boolean`; Overflow (6) to a `Byte`, an `Integer`, a `Long`, a `LongLong` or a `Currency`|
 |`"0E29"`|0|0 to a `Single` or a `Double`; Overflow to a `Long`, a `LongLong`, a `Currency` or a `Decimal`|
-|`"0E308"`|0|0 to a `Single`; 1.28822975391943E-231 to a `Double`; Overflow to a `Long`, a `LongLong`, a `Currency` or a `Decimal`|
-|`"0E309"`|0|Overflow to all of them|
+|`"0E308"`|0|0 to a `Single`; 1.28822975391943E-231 to a `Double` or a `Date`, and so `True` to a `Boolean`; Overflow to a `Byte`, an `Integer`, a `Long`, a `LongLong`, a `Currency` or a `Decimal`|
+|`"0E309"`|0|Overflow to every numeric type and to a `Boolean`; Type mismatch (13) to a `Date`|
 
-`IsNumeric` is `True` for each of these texts.
+RD-VBA gives `False` to a `Boolean` and the date 0 to a `Date` for each of these texts.
+Its `IsNumeric` is `True` for each of them, where MS-VBA's is `False` for `"0E309"`.
 
 > [!NOTE]
 > **Not implemented.** A date is read by the rules of `date-or-time` whatever `ShortDatePattern` says: month first, with

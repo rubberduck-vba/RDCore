@@ -5,9 +5,8 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A <c>Currency</c> is a 64-bit integer of ten-thousandths: its limits are 922337203685477.5807 and -922337203685477.5808 exactly, and one ten-thousandth past
 /// either is error 6, whatever it is made of. A <c>Double</c> or a <c>Single</c> is made one from its exact value, rounded to four decimals, a tie to the even
-/// one. Every expected line was recorded in Excel (64-bit VBA7), but for the <c>String</c> rows of the numbers with five decimals and the two rows of
-/// -922337203685477.58086: those follow from the recorded ones. Each target is given 5 first where it raises, so that one left as it was is told from
-/// one assigned.
+/// one. Every expected line was recorded in Excel (64-bit VBA7). Each target is given 5 first where it raises, so that one left as it was is told from one
+/// assigned.
 /// </summary>
 [TestClass]
 public sealed class CurrencyLimitTests
