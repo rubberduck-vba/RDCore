@@ -48,7 +48,7 @@ public sealed class FileReadTargetTests
 
     [TestMethod]
     public async Task InputAndGetReadIntoAVariableNamedThroughItsModule()
-        => await AssertPrintsAsync("5 6 7", [], [("Module1", ModuleWorkspace.StandardModule("Module1", "Public X As Long", "Public Items(3) As Long"))],
+        => await AssertPrintsAsync("5 6 7", [("Module1", ModuleWorkspace.StandardModule("Module1", "Public X As Long", "Public Items(3) As Long"))],
             "Public Sub Main()",
             "    Dim n As Long",
             WriteText("5,6"),
@@ -231,28 +231,28 @@ public sealed class FileReadTargetTests
         => $"    Open P For Output As #1: Print #1, \"{text.Replace("\"", "\"\"")}\": Close #1";
 
     private static Task AssertPrintsAsync(string expected, params string[] program)
-        => AssertPrintsAsync(expected, [], [], program);
+        => AssertPrintsAsync(expected, [], program);
 
     // the program run in both engines, with a file name of its own as the constant P: what each prints, or how it ends, is in the message of a failure.
-    private static async Task AssertPrintsAsync(string expected, (string Name, string Source)[] classes, (string Name, string Source)[] modules,
+    private static async Task AssertPrintsAsync(string expected, (string Name, string Source)[] modules,
         params string[] program)
     {
         var source = Program([$"Private Const P As String = \"read-target-{Guid.NewGuid():N}.dat\"", .. program]);
-        var interpreted = await RunAsync(source, VBExecutionEngine.Interpreter, classes, modules);
+        var interpreted = await RunAsync(source, VBExecutionEngine.Interpreter, modules);
         CompiledExecutionTests.RequirePayloads();
-        var compiled = await RunAsync(source, VBExecutionEngine.Compiled, classes, modules);
+        var compiled = await RunAsync(source, VBExecutionEngine.Compiled, modules);
 
         var message = $"interpreter: {interpreted}; compiled: {compiled}";
         StringAssert.Contains(interpreted, $"Completed | {expected} |", message);
         StringAssert.Contains(compiled, $"Completed | {expected} |", message);
     }
 
-    private static async Task<string> RunAsync(string program, VBExecutionEngine engine, (string Name, string Source)[] classes,
+    private static async Task<string> RunAsync(string program, VBExecutionEngine engine,
         (string Name, string Source)[] modules)
     {
         var observed = string.Empty;
         using var running = CompiledExecution.Running(engine);
-        await ModuleWorkspace.InspectAsync(classes, program, (_, run, _) =>
+        await ModuleWorkspace.InspectAsync([], program, (_, run, _) =>
         {
             observed = Observed(run);
             return Task.CompletedTask;
