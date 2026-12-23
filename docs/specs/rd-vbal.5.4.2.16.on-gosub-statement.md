@@ -63,6 +63,5 @@ had reached the end of the procedure body
 - `RDCore.Runtime.Execution.ProcedureExecutor` dispatches `GoSubTable` instructions, in the code path it shares
   with `JumpTable`.
 - `RDCore.Runtime.Execution.JumpTableEvaluator` evaluates the selector and Let-coerces it to `Integer`
-  (steps 1 and 2), by calling `VBNumericLetCoercionTypeRuntimeSemantics` directly, bypassing the let-coercion
-  provider.
+  (steps 1 and 2), through the let-coercion provider.
 - The push in step 5 goes through `CallStackFrame.TryPushGoSubReturn`.

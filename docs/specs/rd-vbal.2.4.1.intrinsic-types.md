@@ -45,7 +45,7 @@ Every numeric type additionally implements one of three _marker interfaces_:
 |[IFixedPointNumericType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Abstract.IFixedPointNumericType.html)|All fixed-point numeric types|
 |[IFloatingPointNumericType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Abstract.IFloatingPointNumericType.html)|All floating-point numeric types|
 
-The table of _intrinsic numeric data types_ below shows the managed (.NET) minimum and maximum values, for simplicity.
+The table of _intrinsic numeric data types_ below gives the minimum and maximum values.
 
 |Type|Interface|Description|MinValue|MaxValue|
 |---|---|---|---|---|
@@ -55,6 +55,12 @@ The table of _intrinsic numeric data types_ below shows the managed (.NET) minim
 |[VBLongLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongLongType.html)|`IIntegralNumericType`|64-bit `LongLong` signed integer|`Int64.MinValue` (-9,223,372,036,854,775,808)|`Int64.MaxValue` (9,223,372,036,854,775,807)|
 |[VBSingleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBSingleType.html)|`IFloatingPointNumericType`|32-bit single-precision floating-point|`Single.MinValue`|`Single.MaxValue`|
 |[VBDoubleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBDoubleType.html)|`IFloatingPointNumericType`|64-bit double-precision floating-point|`Double.MinValue`|`Double.MaxValue`|
+|[VBCurrencyType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBCurrencyType.html)|`IFixedPointNumericType`|64-bit count of ten-thousandths|-922,337,203,685,477.5808|922,337,203,685,477.5807|
+|[VBDecimalType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBDecimalType.html)|`IFixedPointNumericType`|96-bit integer with a scale of 0 to 28 decimal places|-79,228,162,514,264,337,593,543,950,335|79,228,162,514,264,337,593,543,950,335|
+
+A `LongPtr` has the range of a `Long` or of a `LongLong`, after the pointer width.
+
+A `Date` is not a numeric type. It runs from 1 January 100 to 31 December 9999, and holds the serial number of days from 30 December 1899.
 
 Floating-point types also define a `SignificantIntegerDigits`; see [**RD-VBAL §2.5.2.1.1** Numeric Values](rd-vbal.2.5.2.1.1.numeric-values.md).
 

@@ -44,6 +44,18 @@ Directives include the `Def<Type>` _implicit definition_ statements:
 The semantics of the `Def<Type>` statements are described in
 [**RD-VBAL §5.2.2** Implicit Definition Directives](rd-vbal.5.2.2.implicit-definition-directives.md).
 
+## Conditional Compilation Constants
+
+A module's `#Const` directives (**MS-VBAL §3.4.1**):
+
+- are all processed, those in an excluded block included;
+- bind in the whole module, the lines before them included;
+- can name another constant;
+- can be written with a type character (`#Const Flag% = 1`);
+- can declare a name once: a second `#Const` of it is a duplicate declaration.
+
+A module's `#Const` hides a project-level constant of the same name, `Win64` included.
+
 ## Other Directives
 
 Directives also include the `Implements` and `Attribute` statements:
