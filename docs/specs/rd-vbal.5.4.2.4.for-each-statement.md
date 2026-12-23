@@ -53,8 +53,8 @@ run-time error.
       **MS-VBAL §5.4.2.4**'s "if the array has no elements".
    3. Otherwise, assign the first element to the control variable, store a
       [ForEachState](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Shared.ForEachState.html), and fall through into the body. The
-      assignment is a Set-assignment when the array's item type is `Object`, and a Let-assignment otherwise
-      (**MS-VBAL §5.4.2.4**'s rule).
+      assignment is a Set-assignment when the array's item type is `Object` or a class, or when the element holds an
+      object; it is a Let-assignment otherwise. The same rule applies to each later element.
 4. When the collection is `Nothing`, raise error 424 (Object required), as MS-VBA does.
 5. When the collection is a live object whose class exposes a member with `VB_UserMemId = -4` (commonly `_NewEnum`),
    invoke that member and store a `ForEachState` holding the *enumerator* object it returns (see *Object enumeration*
@@ -71,6 +71,18 @@ run-time error.
    enumerator is exhausted, empty the control variable and fall through past the loop.
 3. Otherwise, assign the next element to the control variable, and branch back to the body's first instruction
    (`Instruction.Target`).
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL §5.4.2.4 Set-assigns only when the declared type of the array is `Object`.
+MS-VBA also Set-assigns an element that is an object whatever the array is declared as, such as in a `Variant` array,
+and so does RD-VBA.
+
+### What the loop holds
+
+- An array is locked while a `For Each` over it runs: a `ReDim` of it is run-time error 10
+  ([**RD-VBAL §5.4.3.3** ReDim Statement](rd-vbal.5.4.3.3.redim-statement.md#runtime-semantics)).
+- What a collection expression other than a variable's name gives, such as a function's result, is held until the procedure
+  returns or the loop starts again, as in MS-VBA (observed in Excel). The objects of an array that a function returned
+  outlive the loop.
 
 ### Object enumeration
 

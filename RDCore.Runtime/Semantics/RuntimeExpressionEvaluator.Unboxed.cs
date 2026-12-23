@@ -889,6 +889,19 @@ public sealed partial class RuntimeExpressionEvaluator
             return true;
         }
 
+        // an extended intermediate evaluated ahead of the call of a procedure bound early (ArgumentCalls.Know) is not evaluated again: its 80 bits are
+        // converted to the type of the parameter.
+        if (TryKnownExtended(session, node, out var known) && known.IsEarlyBound && ExtendedIntermediates.ConvertsDirectly(parameterType))
+        {
+            if (!TryStored(known.Value, parameterType, out var kept))
+            {
+                return false;
+            }
+
+            value = kept.Box();
+            return true;
+        }
+
         if (!TryEvaluatePayloadAs(session, node, parameterType, out var converted))
         {
             return false;

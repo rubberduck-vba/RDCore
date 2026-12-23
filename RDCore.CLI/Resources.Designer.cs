@@ -2395,6 +2395,33 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The Declare cases are run only when kernel32 is called in process: the execution policy does not allow it, so the declare section was not run, and the file keeps the one it has. Trust the library with Environment.ExecutionPolicy.LibraryImports.TrustedLibraries..
+        /// </summary>
+        public static string BenchMsVba_DeclareNotTrusted {
+            get {
+                return ResourceManager.GetString("BenchMsVba_DeclareNotTrusted", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Cases whose rounds are more than {0} times apart (the fastest run of the slowest round, divided by that of the fastest round):.
+        /// </summary>
+        public static string BenchMsVba_Spread {
+            get {
+                return ResourceManager.GetString("BenchMsVba_Spread", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to   {0}: MS-VBA {1:0.00}, RD-VBA {2:0.00}.
+        /// </summary>
+        public static string BenchMsVba_SpreadCase {
+            get {
+                return ResourceManager.GetString("BenchMsVba_SpreadCase", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to rdc {0} ended with exit code {1}..
         /// </summary>
         public static string BenchMsVba_ProcessFailed {

@@ -303,6 +303,20 @@ be issued for a duplicate declaration and for an ambiguous name
 error outcomes, and reports an ambiguous or duplicate name as a coded compile-time error: the simple name expression
 yields an `Error` carrying `AmbiguousName` or `DuplicateDeclaration`.
 
+## Class members are not global names
+
+**RD-VBA differs from MS-VBA:** no class puts its members in the global namespace. This holds for a global class module of a project
+([**RD-VBAL §3.1.1.4** VB_GlobalNameSpace](rd-vbal.3.1.1.attributes.md#3114-vb_globalnamespace)) and for the application object of a referenced
+library. A program calls such a member through an object of the class. With a reference to `DAO`, MS-VBA accepts `Workspaces(0)`; in RD-VBA a program
+creates the object and calls the member on it (`Dim engine As New DAO.DBEngine`, then `engine.Workspaces(0)`). The object's own name is not a global
+name either, so `DBEngine.Workspaces(0)` is refused too: the program creates or gets the object first.
+
+The member's name alone, like the object's, is a name nothing declares, reported as any other is: under `Option Explicit`, `n = Workspaces.Count` is
+[VBC09302](../diagnostics/vbc09302.md) _Variable not defined_.
+
+The Visual Basic 6.0 library is the exception: the members of its `Global` object (`App`, `Screen`, `Forms`) are names of every project that has the
+`VB` library.
+
 ## Reference precedence
 
 When multiple symbols of one tier of the _project_ or _global_ scope match a specified name, and they are of different
