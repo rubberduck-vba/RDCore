@@ -240,6 +240,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .AddRange(constantErrors)
             .AddRange(sizeErrors)
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckSyntax(syntaxTree, blocks, new StaticSemanticsOptions(deadRanges)))
+            .AddRange(DeclarationStaticSemanticsEvaluator.CheckObjectModuleOnly(syntaxTree, module, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckDesigner(syntaxTree, parseResult.Designer))
             .AddRange(ReservedNameStaticSemantics.CheckSyntax(syntaxTree, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.Evaluate(module, members, session.Symbols.Resolver, DeclarationRules.DeclaredTypes));

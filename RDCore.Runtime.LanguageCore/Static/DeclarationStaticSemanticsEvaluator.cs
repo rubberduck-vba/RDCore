@@ -190,6 +190,21 @@ public static class DeclarationStaticSemanticsEvaluator
             }
         }
 
+        // MS-VBAL §5.3.1.5: a ParamArray is written `x() [As Variant]`. A procedure's written with neither () nor a type is refused, over its name (MS-VBA:
+        // "ParamArray must be declared as an array of Variant", observed in Excel). A branch that is not compiled is not part of the module (§3.4).
+        foreach (var parameter in module.Descendants().OfType<MemberDeclarationNode>()
+            .Where(member => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet
+                or MemberKind.PropertySet)
+            .SelectMany(member => member.Children.OfType<ParameterDeclarationNode>())
+            .Where(parameter => parameter is { IsParamArray: true, IsArray: false, TypeHint: null, ParameterKind: ParameterKind.ImplicitByRef }
+                && !parameter.Children.OfType<AsTypeExpressionNode>().Any()
+                && !options.IsDeadAt(parameter.SourceLocation)))
+        {
+            var location = new SourceLocation(parameter.SourceLocation.Uri, parameter.NameRange ?? parameter.SourceLocation.Range);
+            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ParamArrayMustBeAnArrayOfVariant, location,
+                string.Format(Exceptions.VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose, parameter.Name)));
+        }
+
         // MS-VBAL §5.6.13.1: the last positional argument of a list is required (required-positional-argument), so a list does not end with an omitted one: `F(1, )`
         // and `S 1,` are syntax errors, for an Optional parameter too, as MS-VBA has them (observed in Excel). `F()` is a list of
         // no argument, which the parser reads as one omitted argument alone.
@@ -202,6 +217,37 @@ public static class DeclarationStaticSemanticsEvaluator
         {
             errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, arguments[^1].SourceLocation,
                 Exceptions.VBCompileError_TrailingOmittedArgument_Verbose));
+        }
+
+        return errors.ToImmutable();
+    }
+
+    // MS-VBAL §5.2.3.1.2, §5.2.4.2, §5.2.4.3: WithEvents, Implements and Event are written in a class module. In any other module each is refused (MS-VBA:
+    // "Only valid in object module", observed in Excel). A branch that is not compiled is not part of the module (§3.4).
+    public static ImmutableArray<VBCompileErrorInfo> CheckObjectModuleOnly(ModuleNode syntax, Symbol module, StaticSemanticsOptions options = default)
+    {
+        if (module is VBClassModuleSymbol)
+        {
+            return [];
+        }
+
+        var errors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
+        foreach (var child in syntax.Children.Where(child => !options.IsDeadAt(child.SourceLocation)))
+        {
+            var verbose = child switch
+            {
+                VariableDeclarationNode { IsWithEvents: true } variable =>
+                    string.Format(Exceptions.VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose, variable.Name),
+                ImplementsDirectiveNode => Exceptions.VBCompileError_OnlyValidInObjectModule_Implements_Verbose,
+                MemberDeclarationNode { MemberKind: MemberKind.Event } member =>
+                    string.Format(Exceptions.VBCompileError_OnlyValidInObjectModule_Event_Verbose, member.Name),
+                _ => null,
+            };
+
+            if (verbose is not null)
+            {
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.OnlyValidInObjectModule, child.SourceLocation, verbose));
+            }
         }
 
         return errors.ToImmutable();

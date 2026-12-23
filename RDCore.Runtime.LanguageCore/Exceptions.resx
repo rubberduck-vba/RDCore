@@ -621,6 +621,21 @@
   <data name="VBCompileError_OnlyValidInObjectModule_Verbose" xml:space="preserve">
     <value>'{0}' is declared Friend, which only a procedure of a class module can be: declare it Public or Private.</value>
   </data>
+  <data name="VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose" xml:space="preserve">
+    <value>'{0}' is declared WithEvents, which only a variable of a class module can be: declare it in a class module.</value>
+  </data>
+  <data name="VBCompileError_OnlyValidInObjectModule_Implements_Verbose" xml:space="preserve">
+    <value>Implements names an interface of a class, and this module is not a class module: write it in a class module.</value>
+  </data>
+  <data name="VBCompileError_OnlyValidInObjectModule_Event_Verbose" xml:space="preserve">
+    <value>'{0}' is an event, which only a class module can declare: declare it in a class module.</value>
+  </data>
+  <data name="VBCompileError_ParamArrayMustBeAnArrayOfVariant" xml:space="preserve">
+    <value>ParamArray must be declared as an array of Variant</value>
+  </data>
+  <data name="VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose" xml:space="preserve">
+    <value>'{0}' is a ParamArray, which is an array: declare it ParamArray {0}() As Variant.</value>
+  </data>
   <data name="VBCompileError_NotALegalObjectName" xml:space="preserve">
     <value>Not a legal object name</value>
   </data>
