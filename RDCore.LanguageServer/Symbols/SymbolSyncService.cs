@@ -152,7 +152,8 @@ internal sealed class SymbolSyncService(
     ILogger<SymbolSyncService> logger,
     IWorkspaceProjects projects,
     IReferencedProjectService referencedProjects,
-    ModuleLiveBranches? liveBranches = null) : ISymbolSyncService
+    ModuleLiveBranches? liveBranches = null,
+    WorkspaceCompositionCache? compositions = null) : ISymbolSyncService
 {
     // the other projects the host analyzes, by their root, as each was when its analysis session was composed: one that changed is composed again. Of the host
     // they were sent to: a host started again has none.
@@ -247,6 +248,7 @@ internal sealed class SymbolSyncService(
         // module of the same name is the module as it was: this is the one that is synchronized.
         var (_, others) = CollectModules(token);
         var module = new ParsedModule(moduleUri, moduleName, ModuleType.StdModule, parseResult);
+        // no cache here: no request composes the client's module, so keeping this composition would only push out one that is asked for again.
         var workspaceResolver = referencedProjects.Compose(
             workspaceRoot, documents.WorkspaceRoot,
             [
@@ -315,7 +317,8 @@ internal sealed class SymbolSyncService(
                 return;
             }
 
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, token: token).Resolver;
+            // composed through the cache the requests compose through: a request that follows the sync asks for the composition made here.
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token).Resolver;
 
             // a module the workspace no longer has - a block taken out of its file, a module renamed, while the file changed outside the editor - is taken out
             // of the host before the others are bound again.
@@ -518,7 +521,7 @@ internal sealed class SymbolSyncService(
         // the implicit project lists no module: each of the document's is the session's own (DefineSymbolsParams.SessionModule), which the host makes of the
         // kind it is sent as, and then loads and evaluates the code of.
         Defined(modules, root);
-        var resolver = referencedProjects.Compose(root, string.Empty, modules, token: token).Resolver;
+        var resolver = referencedProjects.Compose(root, string.Empty, modules, compositions, token).Resolver;
         foreach (var definition in SessionDefinitions.Of(root, modules, resolver, ImplicitScope, replace: composed))
         {
             await (definition.Phase is SessionDefinitionPhase.Code
@@ -575,7 +578,7 @@ internal sealed class SymbolSyncService(
 
     // what the names of another project's modules are bound against: its own modules, what it references, and its own name.
     private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
-        => referencedProjects.Compose(root, other.Root, modules, token: token).Resolver;
+        => referencedProjects.Compose(root, other.Root, modules, compositions, token).Resolver;
 
     // the projects the primary project references, and those they reference in turn, each with its modules and what their names are bound against, as its
     // own analysis binds them: they are defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
@@ -692,7 +695,7 @@ internal sealed class SymbolSyncService(
 
             // each of the document's modules is defined again with the newest definition winning, in the workspace as it is now (what the other modules
             // declare is what its names are bound against), a block the edit added among them; then the code of each is loaded, checked against the same.
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, token: token).Resolver;
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token).Resolver;
             SessionDefinition Changed(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
             foreach (var module in changed)
