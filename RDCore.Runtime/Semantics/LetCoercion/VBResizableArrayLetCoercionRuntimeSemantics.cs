@@ -52,7 +52,7 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
             // shallow copy of the array."
             // An Enum element type is Long here (MS-VBAL §5.2.3.4; observed in Excel).
             VBArrayValue source when SameElementType(VBEnumType.AsDeclaredType(source.ItemType), VBEnumType.AsDeclaredType(destination.ItemType))
-                =>LetCoercionResult.Success(CopyOf(source, destination.ItemType)),
+                => LetCoercionResult.Success(CopyOf(source, destination.ItemType)),
 
             // MS-VBA copies an array of objects into one of objects of another type as well, Object or any class, and checks no element's class: a Box()
             // is given a Collection (RD-VBAL §5.5.1.2.7; observed in Excel). An array of Variants is still another type.
