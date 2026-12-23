@@ -166,7 +166,7 @@ public sealed class LongPtrOnTheWireTests
     [TestMethod]
     public async Task WhatReturnsALongLong_IsNotALongPtr() => Assert.AreEqual(0, await CountAsync("LongLong", "n = CLngLng(5)"));
 
-    // a declaration nothing reads is told from what it is declared as alone. A field of a record has no declaration fact: it is told where it is read.
+    // a declaration nothing reads is told from what it is declared as alone.
     [TestMethod]
     [DataRow("LongPtr", true, true, DisplayName = "LongPtr, 64-bit")]
     [DataRow("LongPtr", false, true, DisplayName = "LongPtr, 32-bit")]
@@ -176,6 +176,11 @@ public sealed class LongPtrOnTheWireTests
     {
         var program = ModuleWorkspace.StandardModule("Program",
             "Option Explicit",
+            "Private Type Row",
+            $"    Cell As {type}",
+            $"    Cells(1) As {type}",
+            $"    More() As {type}",
+            "End Type",
             $"Private Const ModuleConst As {type} = 5",
             $"Private moduleVar As {type}",
             $"Private moduleFixed(1) As {type}",
@@ -195,6 +200,7 @@ public sealed class LongPtrOnTheWireTests
         foreach (var name in new[]
         {
             "ModuleConst", "moduleVar", "moduleFixed", "moduleGrown", "PropertyOf", "FunctionOf", "param", "OwnConst", "held", "own", "fixedOnes", "grown", "Kept",
+            "Cell", "Cells", "More",
         })
         {
             Assert.AreEqual((bool?)expected, declarations.Single(declaration => declaration.Name == name).IsLongPtr, name);

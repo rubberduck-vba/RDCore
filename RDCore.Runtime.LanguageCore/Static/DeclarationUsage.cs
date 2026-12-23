@@ -547,7 +547,8 @@ public static class DeclarationUsage
             ? new Symbol[] { member }
             : new Symbol[] { member }
                 .Concat(MemberParameters.Of(member))
-                .Concat(MemberLocals.Of(member)));
+                .Concat(MemberLocals.Of(member))
+                .Concat(member is VBUserDefinedTypeMemberSymbol { Members.IsDefault: false } record ? record.Members : []));
 
     // a local, a parameter, and a variable or a constant of the module that is not Public or Friend: nothing outside the module's code can refer to them, and
     // what refers to one by name is an expression. A procedure, a property or an event can be called with no expression that names it.
@@ -668,6 +669,8 @@ public static class DeclarationUsage
         VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol => DeclarationKind.Property,
         VBFunctionMemberSymbol or VBProcedureMemberSymbol => DeclarationKind.Procedure,
         VBEventMemberSymbol => DeclarationKind.Event,
+        // what reads a field is not counted: its count is left unstated, which means unknown.
+        VBUserDefinedTypeFieldSymbol => DeclarationKind.TypeMember,
         _ => null,
     };
 
