@@ -161,6 +161,12 @@ internal sealed class LiveObjects
                 Destroy(entry, instance);
             }
         }
+
+        // a dictionary that is emptied one by one is still enumerated over the most it ever held.
+        if (_entries.Count == 0)
+        {
+            _entries.Clear();
+        }
     }
 
     /// <summary>
