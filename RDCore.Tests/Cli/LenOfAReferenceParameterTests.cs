@@ -4,8 +4,8 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// MS-VBAL §6.1.2.11.1.22: <c>Len</c> and <c>LenB</c> of a <c>Variant</c> parameter passed by reference a variable of another type. The parameter is a
-/// <c>Variant</c>, so a number it refers to is measured as its text.
+/// MS-VBAL §6.1.2.11.1.22: <c>Len</c> and <c>LenB</c> of a <c>Variant</c> parameter, or an element of a <c>ParamArray</c>, passed by reference a variable of
+/// another type. Each is a <c>Variant</c>, so a number it refers to is measured as its text.
 /// </summary>
 /// <remarks>
 /// The lengths are those MS-VBA printed in Excel (64-bit, en-US) for a <c>Variant</c> that holds the value.
@@ -57,13 +57,32 @@ public sealed class LenOfAReferenceParameterTests
     public async Task HoweverTheVariableReachedTheParameter_ItIsMeasuredAsAVariant(string procedures, string body, string expected)
         => await AssertPrintedInEitherEngineAsync(procedures, body, expected);
 
+    // derived from the rule for a Variant: the lengths of a ParamArray element are not yet recorded in Excel.
+    [TestMethod]
+    [DataRow("Long", "12345", "5|10", DisplayName = "a Long")]
+    [DataRow("Integer", "12345", "5|10", DisplayName = "an Integer")]
+    [DataRow("Variant", "12345", "5|10", DisplayName = "a Variant")]
+    public async Task AParamArrayElementGivenAVariable_IsMeasuredAsAVariant(string type, string value, string expected)
+        => await AssertPrintedInEitherEngineAsync(
+            "Private Sub S(ParamArray a() As Variant) ;; Debug.Print Len(a(0)) & \"|\" & LenB(a(0)) ;; End Sub",
+            $"Dim x As {type} ;; x = {value} ;; S x", expected);
+
+    // derived, as above.
+    [TestMethod]
+    [DataRow("Private Sub P(ParamArray a() As Variant) ;; S a(0) ;; End Sub ;; " + Measure,
+        "Dim l As Long ;; l = 12345 ;; P l", "5|10", DisplayName = "handed on to a Variant parameter")]
+    [DataRow("Private Sub S(ParamArray a() As Variant) ;; Debug.Print Len(a(0)) & \"|\" & LenB(a(0)) ;; End Sub",
+        "S 12345", "5|10", DisplayName = "a literal")]
+    public async Task AParamArrayElement_HandedOnOrGivenAValue_IsMeasuredAsAVariant(string procedures, string body, string expected)
+        => await AssertPrintedInEitherEngineAsync(procedures, body, expected);
+
     [TestMethod]
     [DataRow("Private Sub S(ByVal x As Long, ByRef y As Long, z As Variant) ;; Debug.Print Len(x) & \"|\" & Len(y) & \"|\" & Len(z) ;; End Sub",
         "Dim l As Long ;; l = 12345 ;; S l, l, l", "4|4|5", DisplayName = "a Long parameter keeps its size")]
     [DataRow(Measure,
         "Dim v As Variant ;; v = 12345 ;; S v", "5|10", DisplayName = "a Variant variable")]
     [DataRow("Private Sub S(z As Variant) ;; Debug.Print IsMissing(z) ;; End Sub",
-        "Dim e() As Variant ;; S e", "False", DisplayName = "IsMissing of an empty array")]
+        "Dim e() As Variant ;; e = Array() ;; S e", "False", DisplayName = "IsMissing of an empty array")]
     [DataRow("Private Sub P(Optional z As Variant) ;; Debug.Print IsMissing(z) ;; S z ;; End Sub ;; Private Sub S(z As Variant) ;; Debug.Print IsMissing(z) ;; End Sub",
         "P", "True|True", DisplayName = "IsMissing of an omitted argument, handed on")]
     public async Task WhatAParameterOfAnotherKindAnswers_DoesNotChange(string procedures, string body, string expected)
