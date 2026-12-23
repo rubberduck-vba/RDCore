@@ -579,12 +579,24 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         handle.SetValue(session.Symbols.Resolver, created.RuntimeValue);
         ObjectReferences.Rebind(session, handle, before);
 
-        if (session.Lifecycle?.Initialize(objectId) is { IsSuccess: false } failed)
+        return InitializeNew(session, classModule, objectId) ?? RuntimeSemanticsEvaluationResult.Success(created);
+    }
+
+    // runs the Initialize of an object just made: the error it left unhandled, or null. An object whose Class_Initialize failed runs no Class_Terminate when it
+    // is let go of (MS-VBA, observed in Excel for a class; a form's is as it was).
+    private static RuntimeSemanticsEvaluationResult? InitializeNew(IRuntimeSession session, VBClassModuleSymbol classModule, VBRuntimeObjectId objectId)
+    {
+        if (session.Lifecycle?.Initialize(objectId) is not { IsSuccess: false } failed)
         {
-            return failed;
+            return null;
         }
 
-        return RuntimeSemanticsEvaluationResult.Success(created);
+        if (failed.IsError && !FormObject.IsFormClass(classModule))
+        {
+            session.Objects.TryBeginTerminate(objectId);
+        }
+
+        return failed;
     }
 
     // the project or procedural module an expression names, when it names one (MS-VBAL §5.6.12) - decided by the
@@ -1008,7 +1020,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // callee does not keep) is destroyed then.
         reference = new VBRuntimeValue<VBRuntimeObjectId>(objectId);
         ObjectReferences.HoldTemporarily(session, reference);
-        return session.Lifecycle?.Initialize(objectId) is { IsSuccess: false } initialized ? initialized : null;
+        return InitializeNew(session, classModule, objectId);
     }
 
     private RuntimeSemanticsEvaluationResult EvaluateMemberAccess(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, MemberAccessExpressionNode memberAccess)
