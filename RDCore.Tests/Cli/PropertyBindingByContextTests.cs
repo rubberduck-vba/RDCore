@@ -317,11 +317,11 @@ public sealed class PropertyBindingByContextTests
     private static string[] LongValue(params string[] more)
         => ["Option Explicit", "Public Property Get Value() As Long", "    Value = 7", "End Property", .. more];
 
-    private static async Task<int[]> ErrorIdsOfAsync(string[] cell, params string[] body)
+    private static async Task<int[]> ErrorIdsOfAsync(string[] cell, string[] body, string moduleName = "Program")
     {
         var program = ModuleWorkspace.StandardModule("Program",
             ["Option Explicit", "Public Sub Main()", "    Dim c As New Cell, o As Object", "    Set o = New Collection", .. body, "End Sub"]);
-        var model = await ModuleWorkspace.ModelAsync([("Cell", ModuleWorkspace.ClassModule("Cell", cell))], program);
+        var model = await ModuleWorkspace.ModelAsync([("Cell", ModuleWorkspace.ClassModule("Cell", cell))], program, moduleName: moduleName);
         return [.. model.CompileErrors.Select(error => error.ErrorId)];
     }
 
@@ -347,7 +347,7 @@ public sealed class PropertyBindingByContextTests
     public async Task ALetInsideTheClass_OfItsPrivatePropertyLet_IsMemberNotFoundThroughAnObject(string statement, bool isRefused)
     {
         var errors = await ErrorIdsOfAsync(LongValue(
-            "Private Property Let Value(ByVal v As Long)", "End Property", "Public Sub Go(ByVal other As Cell)", $"    {statement}", "End Sub"));
+            "Private Property Let Value(ByVal v As Long)", "End Property", "Public Sub Go(ByVal other As Cell)", $"    {statement}", "End Sub"), [], "Cell");
 
         CollectionAssert.AreEqual(isRefused ? [(int)VBCompileErrorId.MethodOrDataMemberNotFound] : Array.Empty<int>(), errors);
     }
@@ -359,7 +359,7 @@ public sealed class PropertyBindingByContextTests
     [DataRow(new[] { "Private Property Let Other(ByVal v As Long)", "End Property" }, DisplayName = "a Private Let of another property")]
     public async Task ALetBoundEarly_OfAPropertyWithNoPropertyLet_IsReadOnly(string[] more)
     {
-        var errors = await ErrorIdsOfAsync(LongValue(more), "    c.Value = 5");
+        var errors = await ErrorIdsOfAsync(LongValue(more), ["    c.Value = 5"]);
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.CantAssignToReadOnlyProperty }, errors);
     }
