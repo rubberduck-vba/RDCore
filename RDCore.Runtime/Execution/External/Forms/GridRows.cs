@@ -21,11 +21,14 @@ internal static class GridRows
     /// <summary>
     /// The array last assigned to the grid <paramref name="grid"/>, or <see langword="null"/>.
     /// </summary>
+    /// <param name="grid">The server's handle of the grid.</param>
     public static VBArrayValue? Of(object grid) => Assigned.TryGetValue(grid, out var rows) ? rows : null;
 
     /// <summary>
     /// Keeps <paramref name="rows"/> as the array assigned to <paramref name="grid"/>; <see langword="null"/> forgets it.
     /// </summary>
+    /// <param name="grid">The server's handle of the grid.</param>
+    /// <param name="rows">The array, which is kept as it is, without a copy.</param>
     public static void Keep(object grid, VBArrayValue? rows)
     {
         if (rows is null)
@@ -79,7 +82,7 @@ internal static class GridRows
     {
         VBVariantValue variant => TextOf(variant.TypedValue, culture, regional),
         VBNullValue => string.Empty,
-        // a Byte() is let-coerced to a String, but an array in a cell is no text of the grid's.
+        // a Byte() is let-coerced to a String, but an array in a cell is not a text of the grid's.
         null or VBArrayValue => null,
         _ => ValueConversions.ToText(cell, culture, regional) is { IsSuccess: true, Value: VBStringValue text } ? text.Value ?? string.Empty : null,
     };

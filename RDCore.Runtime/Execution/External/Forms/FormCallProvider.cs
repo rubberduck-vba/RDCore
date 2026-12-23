@@ -49,6 +49,10 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// window and lets its default instance go, and leaves an object whose designer's members fail (<see cref="SessionForms"/>).
 /// </para>
 /// <para>
+/// The <c>ItemsSource</c> of an RDForms <c>DataGrid</c> is answered here as well: the program assigns it a two-dimensional array, the session keeps a copy,
+/// and the grid is sent the text of each cell.
+/// </para>
+/// <para>
 /// A Visual Basic 6.0 form follows VB6's lifecycle. The use of its name makes its instance without loading it; any member of its form, <c>Load</c>, <c>Show</c>
 /// and <c>Hide</c> load it, and its <c>Form_Load</c> runs inside the use. <c>Unload</c> keeps its instance, its variables and its name, and the next member of
 /// its form loads it again (measured in VB6). Its <c>Left</c>, <c>Top</c>, <c>Width</c> and <c>Height</c> are members of its own object model, which its
