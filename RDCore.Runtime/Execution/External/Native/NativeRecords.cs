@@ -418,8 +418,8 @@ internal static class NativeRecords
         return true;
     }
 
-    // what the function left in a Boolean, taken as NativeValues.Typed takes it: True, -1, for anything but 0. Compiled code takes back an array of
-    // Booleans so too (CompiledActivation.Declares.cs).
+    // what the function left in a Boolean, taken as NativeValues.Typed takes it: True, -1, for anything but 0. Booleans the function was given where they
+    // are in an array are taken so too (PinnedElement).
     internal static void TrueAsMinusOne(Span<byte> booleans)
     {
         for (var index = 0; index + 1 < booleans.Length; index += 2)

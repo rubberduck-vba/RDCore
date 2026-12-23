@@ -40,7 +40,9 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// <item>a <c>ByVal String</c> is a pointer to a copy of it in the ANSI code page of the environment, which the function may write to, and what it wrote is
 /// the variable's when it returns - that is what makes <c>GetWindowText hwnd, buffer, 255</c> work;</item>
 /// <item>a <c>ByRef String</c> is a pointer to a <c>BSTR</c> of ANSI characters, and a <c>String</c> a function returns is one;</item>
-/// <item>anything else <c>ByRef</c> is a pointer to the value, and what the function left there is the variable's;</item>
+/// <item>anything else <c>ByRef</c> is a pointer to the value, and what the function left there is the variable's; an element of an array is where it is in
+/// the array, among the elements around it: in the array itself when the call is made in the process that runs the program and the array holds its elements
+/// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back;</item>
 /// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
 /// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
 /// copies the characters of an ANSI copy of the <c>String</c>, and <c>CopyMemory L, ByVal p, 4</c> the four bytes at the address <c>p</c>;</item>
@@ -74,6 +76,26 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
+        // the external host has no address in the memory of this process.
+        var libraries = LibrariesOf(request);
+        var pinned = ReferenceEquals(libraries, world.InProcessLibraries) ? new List<PinnedElement>() : null;
+        try
+        {
+            return MakeCall(request, resolver, libraries, pinned);
+        }
+        finally
+        {
+            foreach (var element in pinned ?? [])
+            {
+                element.Release();
+            }
+        }
+    }
+
+    // makes the call in the process libraries is; pinned takes each element of an array given where it is, none given so when it is null.
+    private RuntimeSemanticsEvaluationResult MakeCall(ExternalCallRequest request, IRuntimeSymbolResolver resolver, INativeLibraryHost libraries,
+        List<PinnedElement>? pinned)
+    {
         var member = request.Member;
         // as written: the binder looks the entry point up by its case.
         var entryPoint = ExecutionTarget.EntryPointOf(member) ?? member.Name;
@@ -86,7 +108,8 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         for (var index = 0; index < parameters.Length; index++)
         {
             var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
-            if (!TryDescribe(parameters[index], argument, resolver, pointerWidth, out arguments[index], out takeBacks[index], out places[index]))
+            if (!TryDescribe(parameters[index], argument, resolver, pointerWidth, pinned, out arguments[index], out takeBacks[index],
+                out places[index]))
             {
                 return RuntimeSemanticsEvaluationResult.InternalError();
             }
@@ -110,7 +133,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         NativeCallResult result;
         try
         {
-            result = LibrariesOf(request).Call(new NativeCallParams
+            result = libraries.Call(new NativeCallParams
             {
                 Library = request.Library!,
                 EntryPoint = entryPoint,
@@ -314,9 +337,10 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     }
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a
-    // place in an array's or a record's data, the records and arrays its copy holds.
+    // place in an array's or a record's data, the records and arrays its copy holds. An element given where it is in its array is added to pinned, which is
+    // null for a call made in another process.
     private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, int pointerWidth,
-        out NativeArgument described, out Action<ExternalValue>? takeBack, out List<(object Holder, int Offset)>? places)
+        List<PinnedElement>? pinned, out NativeArgument described, out Action<ExternalValue>? takeBack, out List<(object Holder, int Offset)>? places)
     {
         described = new NativeArgument();
         takeBack = null;
@@ -371,6 +395,16 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         // an element of an array is passed where it is in the array's data: the function is given its address, and what it writes there and after it is the
         // array's elements afterwards (MS-VBA, recorded in Excel: RtlMoveMemory buf(0), src(0), 4 fills all four). A Variant parameter takes the element as a
         // VARIANT of its own, and an array of strings, Variant values or objects passes its element as a variable of its own.
+        // In the process that runs the program the address is in the array itself, and so is that of a field of an element: every place of one array one call is
+        // given is in the array, or every one is in one copy (ShareBlocks).
+        if (pinned is not null && byReference && declared is not VBVariantType
+            && InPlace(element, declared is VBUnknownType ? field : null, block, pointerWidth) is { } inPlace)
+        {
+            pinned.Add(inPlace);
+            described = new NativeArgument { Slot = NativeSlot.Pointer, Value = ExternalValues.ToWire(inPlace.Address, NoHandle) };
+            return true;
+        }
+
         if (element is { } location && byReference && declared is not VBVariantType
             && NativeRecords.TryDescribeElements(location, pointerWidth, (subscripts, value) => WriteElement(resolver, location.Array, subscripts, value),
                 out var data, out var offset, out var takeData, out var elementPlaces))
@@ -464,6 +498,42 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         takeBack = Into(typed.TypeInfo);
         return true;
     }
+
+    // an element of an array, or a field of an element that is a record, pinned where it is in the bytes the array holds its elements as. None when those are
+    // not the elements as MS-VBA lays them out (Strings, Variants, objects, Decimals, records that hold one or an array), nor when the array is a field of a
+    // record a variable holds: MS-VBA has it inside the record, where the function can reach the record's other fields.
+    private static PinnedElement? InPlace(VBArrayElementLocation? element, RecordFieldBinding? field, object? block, int pointerWidth)
+    {
+        if (element is { } location && block is null)
+        {
+            var array = location.Array;
+            var index = array.IndexOf(location.Subscripts);
+            if (array.ElementEncoding is not RecordFieldEncoding.None)
+            {
+                return RecordShape.WidthOf(array.ElementEncoding) == VBUserDefinedTypeLayout.WidthOf(array.ItemType, pointerWidth)
+                    && array.CellAt(index) is BlockBytesCell cell
+                        ? new PinnedElement(cell.Block, cell.Offset, cell.Encoding)
+                        : null;
+            }
+
+            return FirstRecordInPlace(array, pointerWidth) is { } start && array.TryGetRecordAt(index, out var record)
+                && ReferenceEquals(record.Block, start.Block)
+                ? new PinnedElement(record.Block, record.ByteOffset, RecordFieldEncoding.None, start.Shape)
+                : null;
+        }
+
+        return field is { Record: var holder } && block is VBArrayValue records && FirstRecordInPlace(records, pointerWidth) is { } first
+            && ReferenceEquals(holder.Block, first.Block)
+                ? new PinnedElement(holder.Block, holder.ByteOffset + holder.Shape.Fields[field.Index].Offset, RecordFieldEncoding.None, first.Shape)
+                : null;
+    }
+
+    // the first element of an array of records whose block is its elements as MS-VBA lays them out, end to end; none of any other array.
+    private static VBUserDefinedTypeValue? FirstRecordInPlace(VBArrayValue array, int pointerWidth)
+        => array.TryGetRecordAt(0, out var first) && first.ByteOffset == 0 && first.Block.Bytes.Length == array.Length * first.Shape.ByteSize
+            && first.Shape.IsLaidOutAs(VBUserDefinedTypeLayout.Of(first, pointerWidth))
+                ? first
+                : null;
 
     // a place in a block (a record or an array a variable holds, or a resizable array's elements) is passed in the copy of the block, where the place is in it
     // (PlaceInVariableBinding): what the function writes past the place is the block's. A block that cannot be described (one that holds an object, or a
