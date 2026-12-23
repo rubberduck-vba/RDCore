@@ -32,7 +32,7 @@ because a `Variant` may wrap another `Variant`.
 
 ## 5.5.2.2.2 Set-coercion to and from non-object types
 
-This section corresponds to [**MS-VBAL §5.5.2.2.2** Set-coercion to and from non-object types](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a2eb890-a7c8-4f10-b86c-3ec77a564294).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.5.2.2.2** Set-coercion to and from non-object types](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a2eb890-a7c8-4f10-b86c-3ec77a564294).
+
+A value that is not an object reference, Set-coerced to a class or to `Object`, is run-time error 424 (Object required).

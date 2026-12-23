@@ -112,6 +112,8 @@ When the source value is outside that range, it raises `Overflow`. Otherwise:
 |Integral → floating-point|A plain widening copy. RD-VBA differs from MS-VBAL here (see the note below).|
 |`Single` → `Decimal`|The value to 7 significant digits, ties to even, as **MS-VBA** has it: `CDec(CSng(0.1))` is `0.1`, a `Single` of `16777217` is `16777220` (recorded in Excel). A `Double` keeps 15 digits; a `Currency` is the exact value.|
 
+A `Decimal` with decimal places let-coerced to `LongLong` is converted through a `Double`, so it overflows from 2^62 in magnitude (observed in Excel).
+
 A `Date` source let-coerced to a numeric destination reports `ConversionSemanticFlags.DateSerial`
 ([ConversionSemanticFlags](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.Flags.ConversionSemanticFlags.html)).
 `VBNumericLetCoercionTypeRuntimeSemantics.DateSerialFlagsOf` computes the `DateSerial` flag for a `Date` source.
@@ -127,8 +129,8 @@ A `Date` source let-coerced to a numeric destination reports `ConversionSemantic
 
 ### MS-VBAL divergence principle
 
-**RDCore** implements the MS-VBAL type-coercion rules verbatim, except for the resolved specification errors noted in
-this section ([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)).
+**RDCore** resolves specification errors in the MS-VBAL type-coercion rules as follows
+([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)).
 
 - Divergences from MS-VBAL caused by obvious copy/paste and transcription errors in the MS specification are resolved
   in favour of the evident intent.
@@ -168,6 +170,9 @@ in for an operator that is not present in source
 A number is a `Date` when it is strictly between -657435 and 2958466: a time of day from 100-01-01 to 9999-12-31
 (`VBDateType.IsValidSerial`). A number past either end, and a `Date` operation whose result is past it
 (`#12/31/9999# + 1`), is run-time error 6, _Overflow_ (MS-VBA, recorded in Excel).
+
+Only its bytes (written with `LSet`, for instance) can give a `Date` a value outside that range. Reading it as a day, as a coercion to `String` does, is run-time
+error 5. Converted with `CDbl`, it is the `Double` it holds.
 
 > A `Date` source let-coerced to a numeric or `Boolean` destination is handled by the numeric or `Boolean`
 > strategy, which reports its `DateSerial` flag
@@ -280,10 +285,18 @@ whatever the culture of the thread the program runs on
 
 ## 5.5.1.2.5 Let-coercion to String \* length (fixed-length strings)
 
-This section corresponds to [**MS-VBAL §5.5.1.2.5** Let-coercion to String * length (fixed-length strings)](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/442a2cdd-118a-4c0b-99d1-9b494633fabb).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.5.1.2.5** Let-coercion to String * length (fixed-length strings)](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/442a2cdd-118a-4c0b-99d1-9b494633fabb).
+
+`VBFixedStringLetCoercionRuntimeSemantics` gives a string of exactly `length` characters:
+
+|Source|Result|
+|---|---|
+|`String`|Cut to the first `length` characters, or padded on the right with spaces.|
+|A number, `Boolean`, `Date` or `Byte()`|Let-coerced to `String` first, then fitted the same way. An error of that coercion is the result.|
+|`Empty`|`length` spaces. The initial value of a fixed-length string is null characters.|
+
+A source that loses its tail is flagged `Narrowing` and `Lossy`.
 
 
 ## 5.5.1.2.6 Let-coercion to and from resizable Byte()
@@ -329,34 +342,60 @@ difference.
 
 ## 5.5.1.2.8 Let-coercion to and from a UDT
 
-This section corresponds to [**MS-VBAL §5.5.1.2.8** Let-coercion to and from a UDT](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/d5727cbc-068f-45f0-8119-7e7f13db9d54).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.5.1.2.8** Let-coercion to and from a UDT](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/d5727cbc-068f-45f0-8119-7e7f13db9d54).
+
+|Source|Destination|Result|
+|---|---|---|
+|A user-defined type|The same user-defined type|A copy that shares no field with the source.|
+|A user-defined type|Another user-defined type, or a declared type that is not `Variant`|13 (Type mismatch)|
+|A number, `Boolean`, `Date`, `String` or array|A user-defined type|13|
+
+`Null` and `Empty` are also 13: see [§5.5.1.2.10](#551210-let-coercion-from-null) and [§5.5.1.2.11](#551211-let-coercion-from-empty). A record given to a `Variant` is checked at compile time ([**RD-VBAL §5.5.1.1** Static semantics](rd-vbal.5.5.1.1.static-semantics.md)).
 
 
 ## 5.5.1.2.9 Let-coercion to and from Error
 
-This section corresponds to [**MS-VBAL §5.5.1.2.9** Let-coercion to and from Error](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/a7ac9943-2198-46cf-9fb6-a3dd5e029e44).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.5.1.2.9** Let-coercion to and from Error](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/a7ac9943-2198-46cf-9fb6-a3dd5e029e44).
+
+|Source|Destination|Result|
+|---|---|---|
+|`Error`|`Variant`|A copy.|
+|`Error`|Any other declared type that is not a fixed-size array, `String` included|13 (Type mismatch)|
+
+The conversion functions read an `Error`'s code instead: `CStr(CVErr(5))` is `Error 5`, and `CBool` and the numeric `C*` functions convert the code.
+
+`CVErr` makes an `Error` from a number: it is converted to `Long` and must be from 0 to 65535, else run-time error 5 ([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md)).
 
 
 ## 5.5.1.2.10 Let-coercion from Null
 
-This section corresponds to [**MS-VBAL §5.5.1.2.10** Let-coercion from Null](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/deab39e3-8dbf-4bbe-b3f5-5aa12c542fe6).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.5.1.2.10** Let-coercion from Null](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/deab39e3-8dbf-4bbe-b3f5-5aa12c542fe6).
+
+|Destination|Result|
+|---|---|
+|`Variant`|`Null`|
+|A number, `Boolean`, `Date`, `String` or fixed-length `String`|94 (Invalid use of Null)|
+|A resizable array, or a user-defined type|13 (Type mismatch)|
 
 
 ## 5.5.1.2.11 Let-coercion from Empty
 
-This section corresponds to [**MS-VBAL §5.5.1.2.11** Let-coercion from Empty](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/e2637723-3010-449d-bead-9f17533dc105).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.5.1.2.11** Let-coercion from Empty](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/e2637723-3010-449d-bead-9f17533dc105).
+
+|Destination|Result|
+|---|---|
+|`Variant`|`Empty`|
+|A number|0|
+|`Boolean`|`False`|
+|`Date`|1899-12-30 00:00:00, the `Date` of 0|
+|`String`|The zero-length string.|
+|`String * length`|`length` spaces.|
+|A class or `Object`|424 (Object required)|
+|A resizable array, or a user-defined type|13 (Type mismatch)|
 
 
 ## 5.5.1.2.12 Let-coercion to Variant
@@ -421,6 +460,13 @@ Code that does not unwrap a `VBVariantValue` sees the box instead of the value.
 The default member of a class type can be implicitly invoked through let-coercion, yielding the _data value_ of the
 object ([**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md);
 [**RD-VBAL §5.6.2** Expression Evaluation](rd-vbal.5.6.2.expression-evaluation.md)).
+
+An object whose value cannot be read is a run-time error:
+
+|The object|Error|
+|---|---|
+|Has no default member|438 (Object doesn't support this property or method)|
+|Has a default member that takes an argument|450 (Wrong number of arguments or invalid property assignment)|
 
 A value other than an object, let-coerced to a class, is let-coerced as to `Object`: run-time error 424. Given to a `ByVal` parameter declared as a
 class or `Object`, it raises the error before the procedure is entered
