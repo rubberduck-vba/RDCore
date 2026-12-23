@@ -267,6 +267,13 @@ public sealed class JsonInstancesTests
             => AssertReturned("\"7|initialized|x|True|~duck|10|0\"", await Invoke(machine, "Describe",
                 """{"account":{"id":7,"NICK":"duck","Balance":99,"Secret":5,"Shut":1,"Unknown":1,"owner":{"Name":"x"}}}""")));
 
+    // one key given twice has its last value.
+    [TestMethod]
+    public Task AKeyGivenTwice_GivesTheMemberItsLastValue()
+        => WithMachineAsync(async machine
+            => AssertReturned("\"8|initialized|y|True||10|0\"", await Invoke(machine, "Describe",
+                """{"account":{"id":7,"owner":{"Name":"x","Name":"y"},"id":8}}""")));
+
     // two keys that name one member, in different cases, are 457, the error of a key given twice.
     [TestMethod]
     public Task TwoKeysNamingOneMember_AreAKeyGivenTwice()

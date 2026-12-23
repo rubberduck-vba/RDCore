@@ -129,6 +129,55 @@ public sealed class JsonValuesTests
             Read("""{"a":1,"A":"x","n":null}""", 
                 body: "Debug.Print TypeName(V) & \" \" & V.Count & \" \" & V.CompareMode & \" \" & V(\"a\") & \" \" & V(\"A\") & \" \" & IsNull(V(\"n\"))"));
 
+    // reads json as a Variant holds it, and writes it back.
+    private static string? ReadAndWritten(JsonNode? json)
+    {
+        JsonNode? written = null;
+        RuntimeSourceHarness.Run(fileSystem: null, [], output: null, standardLibrary: true, session =>
+        {
+            var values = new JsonValues(session, session.Symbols.Resolver);
+            var error = values.FromJson(json, VBVariantType.TypeInfo, out var value);
+            Assert.IsNull(error, error?.Verbose);
+            Assert.IsNull(values.ToJson(value!, out written));
+        }, "Debug.Print 1");
+        return written?.ToJsonString();
+    }
+
+    // a. a key given twice has the value it is given last, at the place it is given first, at any depth.
+    [TestMethod]
+    [DataRow("""{"a":1,"b":2,"a":3}""", """{"a":3,"b":2}""", DisplayName = "at the top")]
+    [DataRow("""{"o":{"a":1,"a":2}}""", """{"o":{"a":2}}""", DisplayName = "in an object")]
+    [DataRow("""[{"a":1,"a":null}]""", """[{"a":null}]""", DisplayName = "in an array, null last")]
+    [DataRow("""{"a":1,"a":[{"b":1,"b":{"c":1,"c":"x"}}]}""", """{"a":[{"b":{"c":"x"}}]}""", DisplayName = "in what is given last")]
+    public void AKeyGivenTwice_HasItsLastValue(string json, string expected)
+        => Assert.AreEqual(expected, ReadAndWritten(JsonNode.Parse(json)));
+
+    // a. the same for an object whose members the caller tried to read first.
+    [TestMethod]
+    public void AKeyGivenTwice_InAnObjectReadBefore_HasItsLastValue()
+    {
+        var json = JsonNode.Parse("""{"a":1,"a":2}""")!.AsObject();
+        try
+        {
+            _ = json.Count;
+        }
+        catch (ArgumentException)
+        {
+            // what the caller's read does is not the subject.
+        }
+
+        Assert.AreEqual("""{"a":2}""", ReadAndWritten(json));
+    }
+
+    // half of a surrogate pair is not text: no String holds it from JSON, and it is no key.
+    [TestMethod]
+    [DataRow("Variant", """ "\ud800" """, DisplayName = "a string")]
+    [DataRow("Date", """ "\ud800" """, DisplayName = "a string, for a Date")]
+    [DataRow("Variant", """{"\ud800":1}""", DisplayName = "a key")]
+    [DataRow("Variant", """{"a":1,"a":"\ud800"}""", DisplayName = "a string, with a key given twice")]
+    public void JsonThatHoldsHalfASurrogatePair_IsATypeMismatch(string type, string json)
+        => AssertError(VBRuntimeErrorId.TypeMismatch, Value(json, _ => type is "Date" ? VBDateType.TypeInfo : VBVariantType.TypeInfo).Error);
+
     // a. what an Object or a Dictionary is declared to hold, and no other class of a library: a class of the workspace is a New object of it
     // (JsonInstancesTests).
     [TestMethod]
