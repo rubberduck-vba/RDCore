@@ -50,6 +50,21 @@ public sealed class DeclareTests
             "CopyMemory a(0), b(0), 4",
             "Debug.Print CStr(a(0)) & a(1) & a(2) & a(3)"));
 
+    // a ByRef parameter given an element is the element (MS-VBAL §5.3.1.11): the function is given its place in the array, not the parameter's value alone.
+    [TestMethod]
+    public async Task AnElementOfAnArray_PassedOnByRef_IsWhereItIsInTheArraysData()
+        => CollectionAssert.AreEqual(new[] { "5050 1 2 100" }, await Run(
+            string.Join("\r\n",
+                CopyMemory,
+                "Private Sub Fill(ByRef first As Byte, ByRef source As Byte, ByVal n As Long)",
+                "    CopyMemory first, source, n",
+                "End Sub"),
+            "Dim a(0 To 99) As Byte, b(0 To 99) As Byte, i As Long, sum As Long",
+            "For i = 0 To 99: b(i) = i + 1: Next",
+            "Fill a(0), b(0), 100",
+            "For i = 0 To 99: sum = sum + a(i): Next",
+            "Debug.Print sum & \" \" & a(0) & \" \" & a(1) & \" \" & a(99)"));
+
     [TestMethod]
     public async Task AnElementOfAnArray_PassedAsAny_IsWhereItIsInTheArraysData()
         => CollectionAssert.AreEqual(new[] { "0120" }, await Run(CopyMemory,

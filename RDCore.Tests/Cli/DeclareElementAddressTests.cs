@@ -20,9 +20,10 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// An element of an array given by reference to a function of a trusted <c>Declare</c>, called in the process that runs the program, is given where it is in
-/// the array: the function and code of the program it runs see one array, as in MS-VBA. Each program runs in both engines. The library is a stand-in that
-/// reads and writes at the addresses it is given; no native library is loaded.
+/// An element of an array, or a field of a record, given by reference to a function of a trusted <c>Declare</c>, called in the process that runs the program,
+/// is given where it is in the array or the record, given to the call itself or through <c>ByRef</c> parameters of the program: the function and code of the
+/// program it runs see one array, as in MS-VBA. Each program runs in both engines. The library is a stand-in that reads and writes at the addresses it is
+/// given; no native library is loaded.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.2.3.5 External Procedure Declaration")]
@@ -216,6 +217,67 @@ public sealed class DeclareElementAddressTests
             }, compiled: false);
         CollectionAssert.AreEqual(new[] { 20L, 20L }, apart);
     }
+
+    private const string Item = "Private Type Item\r\n    X As Long\r\n    Y As Long\r\nEnd Type";
+
+    // the program run in both engines, the function given two places apart bytes from each other and writing 5 in the first Long and 7 in the one 4 bytes after
+    // it. The interpreter makes the call: a parameter given an element or a field is one it reads.
+    private static async Task AssertWrittenInPlaceAsync(string[] declarations, string[] main, int apart, string expected)
+    {
+        var found = new List<long>();
+        await AssertBothAsync(Program(declarations, main), expected,
+            visit =>
+            {
+                found.Add(visit.Second - visit.First);
+                Marshal.WriteInt32(visit.First, 5);
+                Marshal.WriteInt32(visit.First, sizeof(int), 7);
+            }, compiled: false);
+        CollectionAssert.AreEqual(new long[] { apart, apart }, found);
+    }
+
+    // MS-VBAL §5.3.1.11: a ByRef parameter given an element is the element, through one procedure or two, given to As Any or to a parameter of its type.
+    [TestMethod]
+    [DataRow("Private Sub Hand(ByRef F As Long, ByRef S As Long)\r\n    Visit F, S\r\nEnd Sub", DisplayName = "one procedure")]
+    [DataRow("Private Sub Hand(ByRef F As Long, ByRef S As Long)\r\n    Again F, S\r\nEnd Sub\r\n"
+        + "Private Sub Again(ByRef F As Long, ByRef S As Long)\r\n    Visit F, S\r\nEnd Sub", DisplayName = "two procedures")]
+    [DataRow("Private Declare PtrSafe Sub VisitLongs Lib \"standin\" (ByRef First As Long, ByRef Second As Long)\r\n"
+        + "Private Sub Hand(ByRef F As Long, ByRef S As Long)\r\n    VisitLongs F, S\r\nEnd Sub", DisplayName = "to a Long")]
+    public async Task AnElementHandedOnByRef_IsInTheArray(string hand)
+        => await AssertWrittenInPlaceAsync([hand],
+            ["    Dim A(0 To 3) As Long", "    Hand A(1), A(3)", "    Debug.Print A(0) & \" \" & A(1) & \" \" & A(2) & \" \" & A(3)"],
+            apart: 8, "0 5 7 0");
+
+    [TestMethod]
+    public async Task AnElementHandedOn_AndOneGivenDirectly_AreInOneArray()
+        => await AssertWrittenInPlaceAsync(["Private A(0 To 3) As Long", "Private Sub Hand(ByRef F As Long)", "    Visit F, A(3)", "End Sub"],
+            ["    Hand A(1)", "    Debug.Print A(0) & \" \" & A(1) & \" \" & A(2) & \" \" & A(3)"],
+            apart: 8, "0 5 7 0");
+
+    // the field is where it is in its element, and what is after it is the next element.
+    [TestMethod]
+    public async Task AFieldOfAnElementHandedOn_IsInTheElement()
+        => await AssertWrittenInPlaceAsync([Item, "Private Sub Hand(ByRef F As Long, ByRef S As Long)", "    Visit F, S", "End Sub"],
+            ["    Dim R(0 To 2) As Item", "    Hand R(1).Y, R(2).X", "    Debug.Print R(1).X & \" \" & R(1).Y & \" \" & R(2).X & \" \" & R(2).Y"],
+            apart: 4, "0 5 7 0");
+
+    // a place in a record and the record itself, or another place in it, given to one call are in the variable, whichever way each is given: what the function
+    // writes through one is not undone by the other.
+    [TestMethod]
+    [DataRow("Private Sub Hand(ByRef F As Long, ByRef S As Long)\r\n    Visit F, S\r\nEnd Sub", "Hand R.X, R.Y", 4, DisplayName = "two fields handed on")]
+    [DataRow("Private Sub Hand(ByRef F As Long)\r\n    Visit F, R\r\nEnd Sub", "Hand R.X", 0, DisplayName = "a field handed on, and the record")]
+    [DataRow("Private Sub Hand(ByRef F As Long)\r\n    Visit F, R.Y\r\nEnd Sub", "Hand R.X", 4, DisplayName = "a field handed on, and one given directly")]
+    [DataRow("", "Visit R.X, R", 0, DisplayName = "a field given directly, and the record")]
+    public async Task AFieldOfARecordVariable_IsInTheRecord(string hand, string call, int apart)
+        => await AssertWrittenInPlaceAsync([Item, "Private R As Item", hand], [$"    {call}", "    Debug.Print R.X & \" \" & R.Y"], apart, "5 7");
+
+    // a ByRef parameter that is a record names an element of an array: a field of it is in the array, as the parameter itself is.
+    [TestMethod]
+    [DataRow("    Visit P.Y, P", DisplayName = "named in full")]
+    [DataRow("    With P\r\n        Visit .Y, P\r\n    End With", DisplayName = "through a With block")]
+    public async Task AFieldOfAParameterThatIsAnElement_IsInTheArray(string visit)
+        => await AssertWrittenInPlaceAsync([Item, "Private Sub Hand(ByRef P As Item)", visit, "End Sub"],
+            ["    Dim R(0 To 2) As Item", "    Hand R(1)", "    Debug.Print R(1).X & \" \" & R(1).Y & \" \" & R(2).X & \" \" & R(2).Y"],
+            apart: -4, "0 5 7 0");
 
     // what an array does not hold as the bytes MS-VBA has is passed in a copy: an element of an array inside a record, a String, a record that holds one, and a
     // Variant's value.
