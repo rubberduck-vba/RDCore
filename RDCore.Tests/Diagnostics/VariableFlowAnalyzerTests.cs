@@ -70,6 +70,22 @@ public sealed class VariableFlowAnalyzerTests
     }
 
     [TestMethod]
+    public async Task AReadInACaseClause_ReadsTheInitialValue()
+    {
+        var findings = await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim limit As Long",
+            "    Select Case Len(\"abc\")",
+            "    Case limit",
+            "        Debug.Print 1",
+            "    End Select",
+            "End Sub");
+
+        Assert.AreEqual("5:9", At(findings));
+    }
+
+    [TestMethod]
     public async Task AReadThatAnAssignmentReachesOnSomePath_IsNotReported()
         => Assert.IsEmpty(await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
             "Option Explicit",
@@ -199,6 +215,24 @@ public sealed class VariableFlowAnalyzerTests
             "    Next",
             "    Debug.Print sum",
             "End Sub"));
+
+    // the assignment of spare, which nothing reads, is the only one reported.
+    [TestMethod]
+    [DataRow("Case limit", DisplayName = "a value")]
+    [DataRow("Case Is > limit", DisplayName = "a comparison")]
+    [DataRow("Case limit To 100", DisplayName = "a range")]
+    public async Task AValueReadByACaseClause_IsUsed(string clause)
+        => Assert.AreEqual("5:4", At(await ProgramAsync(new AssignmentNotUsedAnalyzer(),
+            "Option Explicit",
+            "Public Sub Main()",
+            "    Dim limit As Long, spare As Long",
+            "    limit = 5",
+            "    spare = 5",
+            "    Select Case Len(\"abc\")",
+            $"    {clause}",
+            "        Debug.Print 1",
+            "    End Select",
+            "End Sub")));
 
     [TestMethod]
     public async Task SettingAnObjectToNothing_ReleasesIt()

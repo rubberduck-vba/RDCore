@@ -106,6 +106,29 @@ public class InlineCallTests
     }
 
     [TestMethod]
+    public async Task AParameterOnlyACaseClauseReads_IsGivenItsArgument()
+    {
+        var (before, after, module) = await BeforeAndAfterAsync(
+            "Dim a As Long\r\na = n\r\nGrade a",
+            "Private Sub Grade(ByVal x As Long)\r\n    Select Case 3\r\n    Case x\r\n        Debug.Print \"three\"\r\n    End Select\r\nEnd Sub",
+            "Grade a");
+        Assert.AreEqual(before, after, module);
+        StringAssert.Contains(before, "three");
+    }
+
+    [TestMethod]
+    public async Task ALocalACaseClauseReadsBeforeItIsWritten_IsResetAtEachCall()
+    {
+        var (before, after, module) = await BeforeAndAfterAsync(
+            "Dim i As Long\r\nFor i = 1 To n\r\n    Once i\r\nNext",
+            "Private Sub Once(ByVal x As Long)\r\n    Dim seen As Long\r\n    Select Case 0\r\n    Case seen\r\n        Debug.Print x\r\n" +
+                "    End Select\r\n    seen = 1\r\nEnd Sub",
+            "Once i");
+        Assert.AreEqual(before, after, module);
+        StringAssert.Contains(before, "1 | 2 | 3");
+    }
+
+    [TestMethod]
     public async Task AnArgumentTheBodyNeverReads_IsStillEvaluated()
     {
         var (before, after, module) = await BeforeAndAfterAsync(
