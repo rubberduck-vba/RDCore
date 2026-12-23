@@ -77,6 +77,12 @@ internal class PrecompilerDirectiveListener(Uri sourceUri, ErrorListener errors,
         CurrentBuilder.AddChild(node);
     }
     private void OnExpression(SyntaxNode node) => CurrentBuilder.AddChild(node);
+
+    // a walk recurses once for each level of the tree, which a chain of operators deepens without nesting the parse: the check DeclarationsParseTreeListener
+    // makes on the main pass's walk.
+    public override void EnterEveryRule([NotNull] ParserRuleContext context)
+        => System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
+
     public override void EnterCcBlock([NotNull] VBAConditionalCompilationParser.CcBlockContext context)
         => OnEnterParent();
     public override void ExitCcBlock([NotNull] VBAConditionalCompilationParser.CcBlockContext context)
