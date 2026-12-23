@@ -84,8 +84,8 @@ public sealed class InProcessFormTests
     private static ILibrarySource Libraries() => new CompositeLibrarySource(new InMemoryLibrarySource(Outside), VisualBasicFormLifecycleTests.Shipped);
 
     // a server that raises Told while a call of Ask is made, and makes one call at a time: the calls of the handlers of an event are made on the thread that
-    // raised it. A call of Await does what the test says.
-    private sealed class StandInServer(Action? awaited = null) : IAutomationServer
+    // raised it. A call of Await does what the test says, and so does one of Ask, before it raises the event.
+    private sealed class StandInServer(Action? awaited = null, Action? asked = null) : IAutomationServer
     {
         private readonly object _apartment = new();
         private readonly ConcurrentDictionary<object, IAutomationEventSink> _sinks = new(ReferenceEqualityComparer.Instance);
@@ -100,6 +100,7 @@ public sealed class InProcessFormTests
             {
                 if (member == "Ask" && _sinks.TryGetValue(target, out var sink))
                 {
+                    asked?.Invoke();
                     sink.OnEvent(new AutomationEvent("Told", [arguments[0]], isSynchronous: true, _ => { }));
                 }
                 else if (member == "Await")
@@ -234,15 +235,21 @@ public sealed class InProcessFormTests
     private static string Program(string main) => $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{main.Replace(": ", "\r\n")}\r\nEnd Sub\r\n";
 
     private static async Task<(ExecuteResult Result, string[] Printed)> RunAsync(
-        VBExecutionEngine engine, string main, string click, string told, string change, string[] clicks, IAutomationServer? inProcess = null)
+        VBExecutionEngine engine, string main, string click, string told, string change, string[] clicks, IAutomationServer? inProcess = null,
+        Action<RDFormsObject>? whileAsked = null)
     {
         Assert.IsNull(_hung, "a program of an earlier test hung, and has the windows' thread");
 
         // the program's forms are in its process, and its server is across a pipe, unless the test gives one that is in the process too.
-        using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
+        RDFormsObject? shown = null;
+        using var host = ExternalHosts.InThisProcess(new StandInServer(asked: () => whileAsked?.Invoke(shown!)), UnavailableFormHost.Instance);
         var servers = new RemoteAutomationServer(host);
         var (automation, hosted) = RDFormsHosting.Compose(inProcess ?? servers, servers, new FormsOptions { Headless = true });
-        var forms = new Used(hosted, form => Click(form, clicks));
+        var forms = new Used(hosted, form =>
+        {
+            shown = form;
+            Click(form, clicks);
+        });
         var world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance) { Forms = forms, Interaction = RDFormsHosting.DialogsOf(hosted)! };
         ExecuteResult? ran = null;
         try
@@ -267,11 +274,12 @@ public sealed class InProcessFormTests
     }
 
     private static async Task AssertPrintsAsync(
-        string expected, string main, string click, string told, string change, string[] clicks, IAutomationServer? inProcess = null)
+        string expected, string main, string click, string told, string change, string[] clicks, IAutomationServer? inProcess = null,
+        Action<RDFormsObject>? whileAsked = null)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
-            var (result, printed) = await RunAsync(engine, main, click, told, change, clicks, inProcess);
+            var (result, printed) = await RunAsync(engine, main, click, told, change, clicks, inProcess, whileAsked);
 
             Assert.AreEqual(expected, string.Join(" | ", printed), $"{engine}: {result.Outcome} {result.ErrorMessage}");
             Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, $"{engine}: {result.ErrorMessage}");
@@ -294,6 +302,13 @@ public sealed class InProcessFormTests
         await AssertPrintsAsync(expected, "Form1.Show", "Server.Ask \"x\"", told, change, ["Command1", "Command2"]);
         await AssertPrintsAsync($"{expected} | back", "Form1.Show vbModal: Debug.Print \"back\"", "Server.Ask \"x\"", told, change, ["Command1", "Command2"]);
     }
+
+    // the user clicks Command2 while the handler of Command1 waits for the server, whose event is handled meanwhile: the click is not, until that handler is over.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AClickMadeWhileAHandlerWaits_IsHandledAfterIt()
+        => AssertPrintsAsync("click | told x | Text1 | handled x | clicked | close", "Form1.Show", "Server.Ask \"x\"", "Debug.Print Text1.Text", "", ["Command1"],
+            whileAsked: form => Click(form, ["Command2"]));
 
     // the same call from Main: the windows' thread is free, and answers.
     [TestMethod]
