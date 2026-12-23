@@ -46,13 +46,16 @@ public sealed class NothingIsLeftOutSilentlyTests
     [DataRow("d = " + NoDate + " + 1")]
     [DataRow("d = -(" + NoDate + ")")]
     [DataRow("Foo " + NoDate)]
+    [DataRow("Foo 1, " + NoDate)]
     [DataRow("Foo a:=" + NoDate)]
     [DataRow("Call Foo(1, " + NoDate + ")")]
     [DataRow("d = Foo(" + NoDate + ")")]
     [DataRow("RaiseEvent E(" + NoDate + ")")]
+    [DataRow("RaiseEvent E(1, " + NoDate + ")")]
     [DataRow("Const c = " + NoDate)]
     [DataRow("Dim a(" + NoDate + ")")]
     [DataRow("ReDim a(1 To " + NoDate + ")")]
+    [DataRow("ReDim a(2, " + NoDate + ")")]
     [DataRow("If " + NoDate + " Then d = 1")]
     [DataRow("If " + NoDate + " Then\nd = 1\nEnd If")]
     [DataRow("If d Then\nd = 1\nElseIf " + NoDate + " Then\nd = 2\nEnd If")]
@@ -61,6 +64,7 @@ public sealed class NothingIsLeftOutSilentlyTests
     [DataRow("With " + NoDate + "\nEnd With")]
     [DataRow("For i = " + NoDate + " To 3\nNext")]
     [DataRow("For i = 1 To " + NoDate + "\nNext")]
+    [DataRow("For i = 1 To 3 Step " + NoDate + "\nNext")]
     [DataRow("For Each v In " + NoDate + "\nNext")]
     [DataRow("Select Case " + NoDate + "\nCase 1\nEnd Select")]
     [DataRow("Select Case d\nCase 1, " + NoDate + "\nEnd Select")]
@@ -69,6 +73,9 @@ public sealed class NothingIsLeftOutSilentlyTests
     [DataRow("Debug.Print 1; " + NoDate)]
     [DataRow("Write #1, 1; " + NoDate)]
     [DataRow("Put #1, , " + NoDate)]
+    [DataRow("Put #1, 5, " + NoDate)]
+    [DataRow("Lock #1, " + NoDate)]
+    [DataRow("Seek #1, " + NoDate)]
     [DataRow("Open " + NoDate + " For Input As #1")]
     [DataRow("Mid$(s, 1) = " + NoDate)]
     [DataRow("Error " + NoDate)]
@@ -84,6 +91,17 @@ public sealed class NothingIsLeftOutSilentlyTests
     [DataRow("Property Get P() As Date\nP = " + NoDate + "\nEnd Property")]
     public void AValueThatBuildsNothing_InADeclaration_IsOneSyntaxError(string source)
         => AssertOneSyntaxErrorAt(source + "\n", NoDate);
+
+    // a Date begins in the year 100: a literal that writes an earlier one is the same error, in the same words.
+    [TestMethod]
+    [DataRow("#1/2/0099#")]
+    [DataRow("#1/1/0001#", DisplayName = "#1/1/0001#, the day .NET reads a time with no date on")]
+    public void ADateBeforeTheYear100_IsTheSameSyntaxError(string literal)
+    {
+        AssertOneSyntaxErrorAt($"Sub S()\nd = {literal}\nEnd Sub\n", literal);
+
+        Assert.AreEqual(ParseBody($"d = {NoDate}").SyntaxErrors.Single().Verbose, ParseBody($"d = {literal}").SyntaxErrors.Single().Verbose);
+    }
 
     [TestMethod]
     [DataRow("For i To 3\nNext", "i To", DisplayName = "a For that assigns no control variable")]

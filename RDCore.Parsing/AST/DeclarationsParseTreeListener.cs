@@ -16,7 +16,6 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -60,7 +59,8 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         => RuntimeHelpers.EnsureSufficientExecutionStack();
 
     // Every expression the grammar read leaves one node. This runs after the expression's own Exit handler: one that built nothing (a date literal that cannot
-    // be read as a date) is kept as the text it is, and is a syntax error, so that the statement, the argument or the clause it is in is never left out without a word.
+    // be read as a date) is kept as the text it is, and is a syntax error, so that the statement, the argument or the clause it is in is never
+    // left out without a word.
     //
     // An expression a binary operator the parse could not read is written right after, at the end of its statement (ModuleParser.MarkDanglingOperators): the
     // operation, its right operand missing, is kept unbuilt with the expression in it, and not the expression alone, as if it were all the statement said.
@@ -2498,19 +2498,10 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         var location = context.GetSourceLocation(_rootUri);
         if (context.DATELITERAL() is ITerminalNode dateLiteral)
         {
-            // MS-VBAL 3.3.3: date literals are locale-independent (English month names, spec-defined
-            // month/day disambiguation) - the ambient thread culture must not affect parsing. Mirrors
-            // PrecompilerDirectiveListener's ExitLiteralExpr, which already got this fix; this pass
-            // never did, so the same literal disagreed between the two passes depending on the host's
-            // culture (e.g. "#1-Jan-2020#" fails to parse entirely under a non-English locale whose
-            // month abbreviations differ, instead of the invariant English ones MS-VBAL mandates).
-            // MS-VBAL §3.3.3: a literal with no date is a time of 1899/12/30, which is what ToOADate makes of a time on no date (NoCurrentDateDefault).
-            if (DateTime.TryParse(dateLiteral.Symbol.Text.Trim('#'), CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var rawValue))
+            // a text that cannot be read as a date builds nothing here: the expression it is reports it (ExitEveryRule).
+            if (DateLiteral.Read(dateLiteral.Symbol.Text) is { } date)
             {
-                OnExpression(new LiteralExpressionNode(
-                    GetCurrentNodeId(),
-                    location,
-                    new VBDateValue(rawValue.ToOADate())) { Spelling = dateLiteral.Symbol.Text });
+                OnExpression(new LiteralExpressionNode(GetCurrentNodeId(), location, date) { Spelling = dateLiteral.Symbol.Text });
             }
         }
         else if (context.STRINGLITERAL() is ITerminalNode stringLiteral)
