@@ -819,11 +819,13 @@ public sealed partial class RuntimeExpressionEvaluator
     // holding the least Long is the Double 2147483648, of one holding the least Integer the Long 32768, and of one holding the least LongLong the Double
     // 9.22337203685478E+18 (observed in Excel, 64-bit). The library returns the argument with the overflow, and it is not evaluated again (MS-VBAL
     // §5.3.1.11). Whether it was a Variant is the call's to say (BoundCall.IsGivenAVariant): the library is given one either way.
-    private static RuntimeSemanticsEvaluationResult AbsOfTheLeast(BoundCall call, RuntimeSemanticsEvaluationResult returned)
+    private RuntimeSemanticsEvaluationResult AbsOfTheLeast(BoundCall call, RuntimeSemanticsEvaluationResult returned)
     {
         if (returned is not { IsSuccess: false, ErrorInfo.ErrorId: (int)VBRuntimeErrorId.Overflow, Result: VBVariantValue { TypedValue: var given } }
             || call.Procedure is not VBFunctionMemberSymbol { Name: var name } function || !string.Equals(name, "Abs", StringComparison.OrdinalIgnoreCase)
-            || !SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(function))
+            || !SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(function)
+            // an overflow an interceptor answered the call with is the call's.
+            || InterceptedCalls is { AnsweredError: { } answered } && ReferenceEquals(answered, returned.ErrorInfo))
         {
             return returned;
         }

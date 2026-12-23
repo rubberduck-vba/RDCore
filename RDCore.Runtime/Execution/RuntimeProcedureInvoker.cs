@@ -51,6 +51,10 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // the interpreter this invoker runs the procedures with.
     private ProcedureExecutor Executor { get; } = Executor;
 
+    // whether the interpreter runs every procedure, whatever the session's engine: compiled code works out many of the standard library's functions itself,
+    // and makes a call again in the interpreter when it cannot hold what the call returned. An interceptor that may answer a call has to see each, once.
+    internal bool Interprets { get; set; }
+
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(VBTypeMemberSymbol procedure, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments)
         => Activate(procedure, arguments, [], sweep: false);
@@ -312,9 +316,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     }
 
     // the body run compiled when the session runs compiled code and the procedure is compiled, and in the interpreter otherwise: an
-    // analysis, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is not answered yet are the interpreter's, which
-    // breaks before the first instruction, where compiled code would look only at the back edge of a loop. A procedure is not compiled when payloads are not
-    // used, and the compiler says so (CompiledNow).
+    // analysis, a session whose calls an interceptor may answer, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is
+    // not answered yet are the interpreter's, which breaks before the first instruction, where compiled code would look only at the back edge of a loop. A
+    // procedure is not compiled when payloads are not used, and the compiler says so (CompiledNow).
     private RuntimeExecutionOutcome Run(CallStackFrame frame, InstructionList body, RuntimeEvaluationContext context, CompilationResult? compiled)
     {
         if (compiled is null)
@@ -358,7 +362,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // what the compiler made of the procedure's body when the session runs compiled code now (Run); null when the interpreter runs it.
     private CompilationResult? CompiledNow(VBTypeMemberSymbol procedure, InstructionList body)
         => CompiledExecution.EngineFor(Session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled
-            || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Errors.Untrappable is not null || Executor.IsCancellationPending
+            || Interprets || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Errors.Untrappable is not null || Executor.IsCancellationPending
             || Bodies is not ProgramImage image
             ? null
             : image.Compiler.Compile(Session, Executor.Expressions, procedure, body);

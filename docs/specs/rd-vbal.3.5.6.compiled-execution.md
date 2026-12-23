@@ -7,6 +7,10 @@ A procedure can run as IL instead of in the interpreter ([**RD-VBAL §3.5.4** Ex
   interpreter.
 - `Interpreter` runs every procedure in the interpreter.
 
+A program whose external calls are seen by an interceptor other than the execution policy runs in the interpreter, whatever the setting: compiled code works
+out many functions of the standard library without a call, which no interceptor would see
+([**RD-VBAL §5.4.2.1** Call Statement](rd-vbal.5.4.2.1.call-statement.md#external-calls-and-interceptors)).
+
 A program does the same thing in either engine: what it prints, the errors it raises, and where it raises them.
 
 ## When a procedure is compiled
@@ -612,7 +616,7 @@ a parameter passed by reference or a `ParamArray`, with more arguments or with a
 objects, are the interpreter's.
 
 The library can keep something from call to call, such as a report or its own state, so compiled code makes each call once: when it hands a statement
-to the interpreter after the call, it gives the interpreter what the call returned. The call goes through the session's interceptors to the library's
+to the interpreter after the call, it gives the interpreter what the call returned. The call goes through the execution policy to the library's
 provider, as the interpreter's does, and the library is told where the call is written: the call in an expression, the procedure's name in a call
 statement. An error of the call is located there in both engines, and a report the library makes names the module of the procedure that makes the call.
 
