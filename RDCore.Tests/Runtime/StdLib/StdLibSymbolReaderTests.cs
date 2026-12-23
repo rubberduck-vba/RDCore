@@ -489,6 +489,23 @@ public sealed class StdLibSymbolReaderTests
         Assert.AreSame(VBLongType.LongPtr, ReturnTypeOfCLngPtr(is64Bit: false));
     }
 
+    // the VBA type library declares each As LongPtr, which stays the name of what it returns (MS-VBAL §2.2).
+    [TestMethod]
+    [DataRow("VarPtr")]
+    [DataRow("StrPtr")]
+    [DataRow("ObjPtr")]
+    public void APointerFunctionsReturnType_IsTheLongPtrOfTheEnvironment(string name)
+    {
+        foreach (var is64Bit in new[] { true, false })
+        {
+            var function = new StdLibSymbolReader(Root, null, is64Bit).Read([typeof(IStdHiddenModule)])
+                .OfType<VBFunctionMemberSymbol>().Single(member => member.Name == name);
+
+            Assert.IsTrue(function.ResolvedType.IsLongPtr);
+            Assert.AreSame(IntrinsicVBTypes.LongPtrOf(is64Bit), function.ResolvedType);
+        }
+    }
+
     [TestMethod]
     public void AnOptionalParameterWithoutADefault_HasNoDefaultValueClause()
     {
