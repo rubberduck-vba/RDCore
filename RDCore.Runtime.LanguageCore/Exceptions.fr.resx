@@ -418,7 +418,7 @@
     <value>Référence incorrecte à la variable de contrôle Next</value>
   </data>
   <data name="VBCompileError_CantAssignToArray" xml:space="preserve">
-    <value>Impossible d'assigner à un tableau</value>
+    <value>Impossible d'affecter à un tableau</value>
   </data>
   <data name="VBCompileError_ByRefArgumentTypeMismatch" xml:space="preserve">
     <value>Type d'argument ByRef incompatible</value>

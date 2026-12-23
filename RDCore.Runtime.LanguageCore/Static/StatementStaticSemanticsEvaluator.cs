@@ -354,7 +354,18 @@ public static class StatementStaticSemanticsEvaluator
 
             if (!assignsADefaultMember && targetResult.IsSuccess && valueResult.IsSuccess && ResolveCoercionRule(assignment.Kind) is { } coercionRule)
             {
-                CollectError(coercionRule.DetermineDeclaredType(context, assignment.Value, valueResult.Result!, DeclaredTypeOfTarget(context, assignment, targetResult.Result!)), walk);
+                var coercion = coercionRule.DetermineDeclaredType(context, assignment.Value, valueResult.Result!, DeclaredTypeOfTarget(context, assignment, targetResult.Result!));
+                CollectError(coercion, walk);
+
+                // RD-VBAL §5.4.3.8: the array parameter of an object's Property Let is not given an array declared with fixed dimensions, which a variable is
+                // assigned (MS-VBA, recorded in Excel). A Property Let that takes a Variant is given one.
+                if (isLet && coercion.IsSuccess && valueResult.Result is VBFixedSizeArrayType
+                    && assignment.Target is MemberAccessExpressionNode { Owner: var holder } && (holder is null || context.NamespaceOf(holder) is null)
+                    && LetValueParameterTypeOf(context, assignment) is VBArrayType)
+                {
+                    walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToArray, assignment.Value.SourceLocation,
+                        NameClassificationStaticSemantics.NameOf(assignment.Value)));
+                }
             }
             return;
         }

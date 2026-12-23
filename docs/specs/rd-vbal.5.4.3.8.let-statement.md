@@ -53,6 +53,10 @@ and a resizable array - declared (`Dim a() As Long`), or implicitly by a `ReDim`
 [`VBC09360`](../diagnostics/vbc09360.md) _Can't assign to array_, as in MS-VBA (recorded in Excel), before what the value would be Let-coerced to: `a = 5` of a
 `Dim a() As Variant` is refused. A `Variant` that holds no array is error 13 when the statement runs.
 
+The array parameter of an object's `Property Let` isn't given a fixed-size array either (`h.P = f` after `Dim f(1) As Long`), where a resizable array
+variable is (`d = f`): [`VBC09360`](../diagnostics/vbc09360.md), at the value, as in MS-VBA (recorded in Excel). A `Property Let` that takes a `Variant`
+is given one, and so is a `ByRef` array parameter of a `Sub` or a `Function`.
+
 What passes is called when the statement runs, given the arguments written after it, if any (`G() = 6`,
 `Left("ab", 1) = "x"`): what it returns is assigned through its default member (`Err = 5` assigns `Err.Number`), and
 what returns no object is error `424` (`Command = "x"`, `Now = 5`, a `Variant` function of the workspace). A function of
