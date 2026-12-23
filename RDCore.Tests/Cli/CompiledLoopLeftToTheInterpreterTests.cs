@@ -144,8 +144,10 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
         => await AssertLeavesAsync(Working(body, rest), "Work", $"| {expected} |");
 
     // an error in the loop is its handler's, wherever that is, and the program goes on from where the handler sends it: out of the loop, or on in it.
+    // Erl counts the lines of the document by default (RD-VBAL §6.1.2.7.1.14): in the first row it is 21, the line of the call of Following, and T is the
+    // 10 of the compiled loop, error 1003 and 21, added by the handler once.
     [TestMethod]
-    [DataRow("On Error GoTo H|" + Hot + "|Do|10 N = P.Following(N) + 0|Loop Until P.Size(S) > 9", "H:|T = T + Err.Number + Erl|Resume Done", "2||1023|5|3",
+    [DataRow("On Error GoTo H|" + Hot + "|Do|N = P.Following(N) + 0|Loop Until P.Size(S) > 9", "H:|T = T + Err.Number + Erl|Resume Done", "2||1034|5|3",
         DisplayName = "Resume a label past the loop")]
     [DataRow("On Error GoTo H|" + Hot + "|Do|N = P.Following(N) + 0|Loop Until P.Size(S) + N > 7", "H:|N = 5|Resume Next", "8||10|5|6",
         DisplayName = "Resume Next, in the loop")]
