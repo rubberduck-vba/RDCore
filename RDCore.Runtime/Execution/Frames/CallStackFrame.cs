@@ -175,9 +175,9 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// (<see cref="KnownOperands.Hoist"/>), until <see cref="Unhoist"/>.
     /// </summary>
     /// <param name="call">The call expression.</param>
-    /// <param name="value">What it returned.</param>
+    /// <param name="value">What it returned; <see langword="null"/> when only <paramref name="extended"/> is known.</param>
     /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
-    internal void Hoist(SyntaxNode call, VBTypedValue value, WideValue? extended = null)
+    internal void Hoist(SyntaxNode call, VBTypedValue? value, WideValue? extended = null)
     {
         if (Known is null)
         {

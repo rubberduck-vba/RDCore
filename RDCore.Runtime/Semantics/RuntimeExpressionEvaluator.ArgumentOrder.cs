@@ -334,11 +334,13 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
-        // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits too, which a call bound early converts.
+        // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits too, which a call bound early converts - and by
+        // those alone when it was computed with no error and is past what its type holds: what takes it stored raises the error there.
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
             RuntimeEvaluationContext context, bool whole = false)
         {
-            if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _) || known.TryGetObject(node.Expression, out _)))
+            if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _)
+                || known.TryGetObject(node.Expression, out _) || known.TryGetExtended(node.Expression, out _)))
             {
                 return null;
             }
@@ -353,6 +355,14 @@ public sealed partial class RuntimeExpressionEvaluator
             else
             {
                 result = evaluator.EvaluateBoundNode(session, node, context);
+            }
+
+            // the value of 80 bits is the default one when computing it failed, which has no type.
+            if (!result.IsSuccess && extended is { Type: not null } computed && ExtendedIntermediates.ErrorOf(computed.Pending) is null)
+            {
+                caller.Hoist(node.Expression, null, computed);
+                _hoisted.Add(node.Expression);
+                return null;
             }
 
             if (!result.IsSuccess)

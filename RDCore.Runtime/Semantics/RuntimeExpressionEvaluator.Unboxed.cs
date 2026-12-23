@@ -381,7 +381,7 @@ public sealed partial class RuntimeExpressionEvaluator
             // (ExtendedIntermediates); an operand of an operation that is not one is converted to the type the operation coerces it to. One that raises an
             // error declines.
             case BoundBinary or BoundUnary when IsWide(node):
-                return TryEvaluateWide(session, node, out var wide) && TryStored(wide, wide.Type, out payload);
+                return (TryKnownExtended(session, node, out var wide) || TryEvaluateWide(session, node, out wide)) && TryStored(wide, wide.Type, out payload);
             case BoundBinary binary when PlanOf(binary) is { IsDeferred: false } plan && (IsWide(binary.Left) || IsWide(binary.Right)):
                 return TryOperateWithWide(session, binary, plan, out payload);
             case BoundUnary { Plan: not null } unary when PlanOf(unary) is { IsDeferred: false, OperandDestination: { } destination } plan && IsWide(unary.Operand):

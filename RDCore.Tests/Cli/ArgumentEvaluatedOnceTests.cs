@@ -29,10 +29,11 @@ public sealed class ArgumentEvaluatedOnceTests
         "Public Last2 As Double",
         "Public Items As Variant",
         "Private mValue As Double",
+        "Public Wide As Single",
         "Public Sub Take(ByVal x As Double)", "    Last = x", "End Sub",
         "Private Sub Taker_Take(ByVal x As Double)", "    Last = x", "End Sub",
         "Public Sub Take2(ByVal x As Double, ByVal y As Double)", "    Last = x", "    Last2 = y", "End Sub",
-        "Public Sub TakeText(ByVal x As String)", "End Sub",
+        "Public Sub TakeText(ByVal x As String)", "    Last = 1", "End Sub",
         "Public Function F2(ByVal x As Double, ByVal y As Double) As Double", "    F2 = x", "End Function",
         "Public Sub TakeOptional(Optional ByVal x As Double = 1, Optional ByVal y As Double = 1)", "End Sub",
         "Public Function F(ByVal x As Double) As Double", "    F = x", "End Function",
@@ -43,7 +44,8 @@ public sealed class ArgumentEvaluatedOnceTests
         "Public Sub TakeD(ByVal x As Date)", "End Sub",
         "Public Sub TakeC(ByVal x As Currency)", "End Sub",
         "Public Sub TakeL(ByVal x As Long)", "    Last = x", "End Sub",
-        "Public Sub TakeV(ByVal x As Variant)", "End Sub",
+        "Public Sub TakeV(ByVal x As Variant)", "    Last = 1", "End Sub",
+        "Public Sub Widen()", "    Wide = 3E+38", "    Me.Last = Me.Wide * 10", "End Sub",
         "Public Sub Inside()", "    Me.Take G() * 1.5", "End Sub",
         "Public Property Get P(ByVal i As Double) As Double", "    P = mValue", "End Property",
         "Public Property Let P(ByVal i As Double, ByVal v As Double)", "    Last = i", "    mValue = v", "End Property",
@@ -54,6 +56,7 @@ public sealed class ArgumentEvaluatedOnceTests
         "Attribute VB_Name = \"Program\"",
         "Option Explicit",
         "Private Calls As Long",
+        "Private Type Rec", "    S As Single", "End Type",
         "Public Function G() As Double", "    Calls = Calls + 1", "    G = 2", "End Function",
         "Public Function GS() As Single", "    Calls = Calls + 1", "    GS = 2", "End Function",
         "Public Function GD() As Date", "    Calls = Calls + 1", "    GD = 2", "End Function",
@@ -82,6 +85,7 @@ public sealed class ArgumentEvaluatedOnceTests
         "    Dim o As Object",
         "    Dim x As Double",
         "    Dim s As Single",
+        "    Dim r As Rec",
         "    Dim i As Long",
         "    Set h = New Holder",
         "    Set o = h",
@@ -216,14 +220,29 @@ public sealed class ArgumentEvaluatedOnceTests
         DisplayName = "LBS10 CallByName")]
     [DataRow("h.Last = -1: On Error Resume Next: o.Take Huge() * 10: Debug.Print \"[\" & Err.Number & \" \" & h.Last & \"]\";", "[6 -1]<0>",
         DisplayName = "LBS12 late bound, past a Single")]
+    // an argument not bound with its call, and a With block on a class.
+    [DataRow("r.S = 1: DefaultTaker().Take r.S / 3: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "a record's field through an interface")]
+    [DataRow("r.S = 1: DefaultHolder().P(r.S / 3) = 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "a record's field as the index of a Property Let, early bound")]
+    [DataRow("s = 1: Set h.Items = h: With h: .Items.Take s / 3: End With: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333343267441]<0>",
+        DisplayName = "late bound, in the With block of a class")]
     public Task AFloatingPointExpression_IsConvertedFromWhatTheCallTakes(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
+    // LBS11: a product past a Single is an error only where a Single is what is taken of it.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
-    [Ignore("An early-bound argument evaluated ahead of its call raises 6 as its type overflows, where MS-VBA converts its 80 bits (card single-argument-product-overflows-as-single)")]
-    public Task LBS11_AProductPastASingle_GivenEarlyBoundToADouble()
-        => AssertPrintsAsync("h.Take Huge() * 10: Debug.Print \"[\" & h.Last & \"]\";", "[3.00000000549776E+39]<0>");
+    [DataRow("h.Take Huge() * 10: Debug.Print \"[\" & h.Last & \"]\";", "[3.00000000549776E+39]<0>",
+        DisplayName = "LBS11 given early bound to a Double")]
+    [DataRow("h.Last = -1: On Error Resume Next: h.TakeV Huge() * 10: Debug.Print \"[\" & Err.Number & \" \" & h.Last & \"]\";", "[6 -1]<0>",
+        DisplayName = "given to a Variant")]
+    [DataRow("h.Last = -1: On Error Resume Next: h.TakeText Huge() * 10: Debug.Print \"[\" & Err.Number & \" \" & h.Last & \"]\";", "[6 -1]<0>",
+        DisplayName = "given to a String")]
+    [DataRow("h.Widen: Debug.Print \"[\" & h.Last & \"]\";", "[3.00000000549776E+39]<0>",
+        DisplayName = "assigned to a Double through Me")]
+    public Task AProductPastASingle_IsAnErrorWhereASingleIsTaken(string statement, string expected)
+        => AssertPrintsAsync(statement, expected);
 
     private static async Task AssertPrintsAsync(string statement, string expected)
     {
