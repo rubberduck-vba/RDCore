@@ -680,9 +680,9 @@ frame holds too.
 
 The interpreter runs a whole loop when it runs a statement in the loop and compiled code would do nothing at each pass: no assignment, call, condition
 or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a `For Each` is none of these, since the
-interpreter runs it, and neither is the `Next` of a `For` whose start, end or step compiled code does not do. The loop is the innermost one around the statement, so what an outer loop or a loop
-beside it does counts for that loop only. Compiled code writes its variables into the frame before the loop and reads them back after it, once each time
-the program enters the loop, and does the rest of the procedure.
+interpreter runs it, and neither is the `Next` of a `For` whose start, end or step compiled code does not do. The loop is the innermost one around the
+statement, so what an outer loop or a loop beside it does counts for that loop only. Compiled code writes its variables into the frame before the loop
+and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
 
 These keep the whole procedure in the interpreter:
 
