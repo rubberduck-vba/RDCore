@@ -721,15 +721,15 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// settings of the session's environment, its date symbols in the session's calendar ("if the calendar is Hijri, all date format
     /// symbols [...] apply to the Hijri calendar"). Without a Format, or with a zero-length one, the expression is the String a
     /// Let-coercion writes ("similar to the Str function, although it is internationally aware", with no leading space), and Null
-    /// is Null. A named format is read in any case; any other is user-defined, of up to four sections, "truncated to 257 characters"
-    /// (<see cref="FormatExpression"/>). A Null is Null unless the format has a section for it: the fourth of a number format, the second
-    /// of a string format.
+    /// is a zero-length String (MS-VBA). A named format is read in any case; any other is user-defined, of up to four sections,
+    /// "truncated to 257 characters" (<see cref="FormatExpression"/>). Null and Empty give a zero-length String unless the format has a
+    /// section for them: the fourth of a number format, the second of a string format.
     /// </para>
     /// <para>
     /// 👉 Expression is read as itself, "any valid expression": Null, Empty, a Boolean, a number, a <c>Date</c> or a <c>String</c>, and a
     /// <c>Byte()</c> as its <c>String</c>; Nothing is error 91, and anything else error 13, as a <c>String</c> parameter would raise. Format
     /// is read as a <c>String</c> parameter would be, so a Null one is error 94. FirstDayOfWeek and FirstWeekOfYear are values of their
-    /// enumerations, else error 5, checked after a Null Expression has made the result Null. A date outside the range of dates is error
+    /// enumerations, else error 5, checked after a Null Expression no section writes has made the result zero-length. A date outside the range of dates is error
     /// 6, and one before the first day of the Hijri calendar error 5, as they are to the <c>DateTime</c> module.
     /// </para>
     /// </remarks>
@@ -758,7 +758,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
 
         if (value is VBNullValue && !FormatExpression.WritesNull(pattern))
         {
-            return InVariant(VBNullValue.Null);
+            return InVariant(string.Empty);
         }
 
         if (!TryFormatSettings(nameof(Format), firstDayOfWeek, firstWeekOfYear, out var settings, out error))
@@ -774,9 +774,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         var output = new TextBuilder(stackalloc char[FormattedCapacity]);
         try
         {
-            var failure = FormatExpression.Write(ref output, value, pattern, settings, out var isNull);
-            return failure is not null ? Fail<VBVariantValue>(Failure(failure.Error, nameof(Format), failure.Rule))
-                : isNull ? InVariant(VBNullValue.Null)
+            var failure = FormatExpression.Write(ref output, value, pattern, settings);
+            return failure is not null
+                ? Fail<VBVariantValue>(Failure(failure.Error, nameof(Format), failure.Rule))
                 : InVariant(output.ToString());
         }
         catch (OutOfMemoryException)
@@ -862,7 +862,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         var output = new TextBuilder(stackalloc char[FormattedCapacity]);
         try
         {
-            if (FormatExpression.Write(ref output, value, format, settings, out var isNull) is not null || isNull)
+            if (FormatExpression.Write(ref output, value, format, settings) is not null)
             {
                 return false;
             }
@@ -967,7 +967,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// </para>
     /// <para>
     /// 👉 Expression is Let-coerced as a <c>Double</c> parameter would be, except that a number is read as the value it is, so a
-    /// Currency, a Decimal or a LongLong keeps every digit: Empty is 0, a Boolean -1 or 0, a <c>Date</c> its serial number, a numeric
+    /// Currency, a Decimal or a LongLong keeps every digit: Empty is 0 (and a zero-length String to <c>FormatNumber</c>), a Boolean -1 or 0, a <c>Date</c> its serial number, a numeric
     /// <c>String</c> read in the regional settings; Null is error 94, Nothing 91, and anything else error 13. NumDigitsAfterDecimal
     /// left out is the declared -1, the regional settings' places, and one below -1 is error 5. A tristate other than <c>vbTrue</c> (-1),
     /// <c>vbFalse</c> (0) or <c>vbUseDefault</c> (-2) is error 5: the tables' 1 and 2 are read as the enumeration's -1 and -2
@@ -991,7 +991,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     // FormatNumber, FormatCurrency and FormatPercent: Expression's coercion, then the values' checks in the order they are declared.
     private RuntimeSemanticsEvaluationResult<VBStringValue> Styled(string member, NumberStyle style, VBVariantValue expression, VBLongValue? numDigitsAfterDecimal, VBTriState includeLeadingDigit, VBTriState useParensForNegativeNumbers, VBTriState groupDigits)
     {
-        if (!TryReadNumber(expression, member, out var number, out var error))
+        if (!TryReadNumber(expression, member, out var number, out var isEmpty, out var error))
         {
             return Fail<VBStringValue>(error);
         }
@@ -1012,6 +1012,12 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             || !TryTriState(groupDigits, member, "GroupDigits", out var grouped, out error))
         {
             return Fail<VBStringValue>(error);
+        }
+
+        // MS-VBA: FormatNumber of Empty is a zero-length String.
+        if (isEmpty && style is NumberStyle.Number)
+        {
+            return Succeed(new VBStringValue(string.Empty));
         }
 
         TryFormatSettings(member, VBDayOfWeek.VBSunday, VBFirstWeekOfYear.VBFirstJan1, out var settings, out _);
@@ -1066,13 +1072,16 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
 
     // the number FormatNumber's family formats: a number, a Date, a Boolean and Empty as the number they are, and a String as a Double
     // parameter's Let-coercion reads it, in the regional settings; Null is 94, Nothing 91, anything else 13.
-    private bool TryReadNumber(VBVariantValue expression, string member, out NumberValue number, [NotNullWhen(false)] out IVBRaisableError? error)
+    private bool TryReadNumber(VBVariantValue expression, string member, out NumberValue number, out bool isEmpty, [NotNullWhen(false)] out IVBRaisableError? error)
     {
         number = default;
+        isEmpty = false;
         if (!TryReadValue(expression, member, "Expression", out var value, out error))
         {
             return false;
         }
+
+        isEmpty = value is VBEmptyValue;
 
         if (value is VBNumericTypedValue or VBDateValue or VBBooleanValue or VBEmptyValue)
         {

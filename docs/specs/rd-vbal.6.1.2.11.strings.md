@@ -337,7 +337,7 @@ format expressions as the Office VBA reference documents them, in the environmen
 digit groups, its currency symbol and patterns, its date and time separators, patterns, and day and month names.
 
 Without a `Format`, or with a zero-length one, `Expression` is the `String` a Let-coercion writes, so `Format(1.5)` is
-`CStr(1.5)` and `Format(Null)` is `Null`. `Format` is read as a `String`, so a `Null` one is error `94`; it is cut to its
+`CStr(1.5)`; `Format(Null)` is a zero-length `String`. `Format` is read as a `String`, so a `Null` one is error `94`; it is cut to its
 first 257 characters, as MS-VBA documents. `Expression` is read as itself: `Null`, `Empty`, a `Boolean`, a number, a `Date`
 or a `String`, and a `Byte()` as its `String`; anything else is the error a `String` parameter would raise.
 
@@ -374,15 +374,20 @@ format whose letters are literals, as in MS-VBA (recorded in Excel).
   the placeholders have no room for are written all the same (`Format("ABCDE", "@@")` is `ABCDE`), and a section with no
   placeholder writes its literals and then the whole `String`.
 
-When the first section is a string section, any value is written as its `String`, by the second section if that is
-zero-length or `Null` and the format has one. Otherwise a `String` that reads as a number is that number, one that reads
+`Null` and `Empty` are no number and no date here, and the result for them is a `String`, never `Null` (recorded in
+Excel). A number format writes them by its fourth section, its letters being literals there: `Format(Null, "0;-0;z;n")`
+is `n`. A string format writes them, as it writes a zero-length `String`, by its second section: `Format(Empty, "@@;t")`
+is `t`. Without that section, and by a named or a date format, the result is zero-length.
+
+When the first section is a string section, any value is written as its `String`, and a zero-length one by the second
+section, or as nothing when there is none. Otherwise a `String` that reads as a number is that number, one that reads
 as a date is that date, and any other is written as it is. The section is chosen by the sign before rounding: the second
 for a negative number and the third for zero when they are there and not empty, and otherwise the first, with a minus
 sign before everything it writes for a negative number, so `Format(-0.001, "0.00")` is `-0.00`. A date and a `Boolean`
-are the numbers they are. A `Null` is written by the fourth section, and is `Null` when there is none.
+are the numbers they are.
 
 `FirstDayOfWeek` and `FirstWeekOfYear` are values of their enumerations, else error `5`, checked after a `Null`
-`Expression` has made the result `Null`.
+`Expression` that no section writes has made the result zero-length.
 
 Under the Hijri calendar ([**RD-VBAL §6.1.2.4**](rd-vbal.6.1.2.4.datetime-module.md)) the date symbols count in it,
 `mmm` is the full month name, and the names and the patterns of `c`, `ddddd`, `dddddd` and `ttttt` are the culture's own
@@ -414,7 +419,8 @@ What the specification leaves to the implementation is decided so:
 the positive pattern has it; `vbFalse` with one that has them puts a minus sign before the amount and its symbol.
 
 `Expression` is read as a `Double`, except that a number is read as the value it is, so a `Currency`, a `Decimal` or a
-`LongLong` keeps every digit; `Empty` is `0` and a `Date` its serial number. `Null` is error `94`, and a `String` that is
+`LongLong` keeps every digit; a `Date` is its serial number. `Empty` is `0` to `FormatCurrency` and `FormatPercent`, and
+`FormatNumber` of it is a zero-length `String` (recorded in Excel). `Null` is error `94`, and a `String` that is
 no number error `13`. A `NumDigitsAfterDecimal` below `-1`, and a tristate other than `vbTrue` (`-1`), `vbFalse` (`0`) or
 `vbUseDefault` (`-2`), are error `5`: the pages' tables give `1` and `2`, read as errata of **MS-VBAL §6.1.1.15**'s `-1`
 and `-2`.
