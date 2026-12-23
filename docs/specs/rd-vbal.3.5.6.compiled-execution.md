@@ -595,7 +595,7 @@ A call statement, or a `Function` whose whole result is assigned to a scalar var
 
 - a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter;
 - a variable of the procedure passed by reference, which the function can write, or a value passed by reference in a copy of its own;
-- an element of an array of numbers passed by reference, where the function is given a copy of the array's elements and the array is given them back;
+- an element of an array of numbers passed by reference, where the function is given the element's address in the array;
 - a `String` variable of variable length passed by value, as an ANSI copy of its text that the variable is given back.
 
 `Err.LastDllError` holds the system error code the function leaves, as it does after the interpreter's call. The interpreter makes any other call of a `Declare`d procedure, errors included: a call inside an expression, an argument of another kind (a `Variant`, a record, an object, an argument left out), a library the policy does not trust, and a session whose trusted libraries run in the external host.
