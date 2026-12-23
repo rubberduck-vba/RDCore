@@ -54,6 +54,7 @@ public sealed class ObjectByRefArgumentTests
         "Public Kept As Collection",
         "Private KeptObject As Object",
         "Private Items() As Collection",
+        "Private Things() As Thing",
         "Private Calls As Long",
         "Public Sub Make(ByRef o As Object)", "    Set o = New Collection", "End Sub",
         "Public Sub MakeCollection(ByRef c As Collection)", "    Set c = New Collection", "End Sub",
@@ -71,6 +72,8 @@ public sealed class ObjectByRefArgumentTests
         "Private Function Nxt() As Long", "    Calls = Calls + 1", "    Nxt = 1", "End Function",
         "Private Sub Forget(ByRef o As Object)", "    Set Kept = Nothing", "    Set KeptObject = Nothing", "End Sub",
         "Private Sub Grow(ByRef o As Object)", "    ReDim Preserve Items(1 To 3)", "    Set o = New Collection", "End Sub",
+        "Private Sub Widen(ByRef o As Object, ByVal n As String)", "    On Error Resume Next", "    ReDim Preserve Things(1 To 3)", "    Debug.Print Err.Number",
+            "    If n <> \"\" Then Set o = Named(n)", "End Sub",
         "Private Sub PassOn(ByRef c As Collection)", "    Make c", "End Sub",
         "Private Sub PassOnValue(ByVal c As Collection)", "    Make c", "    Debug.Print TypeName(c)", "End Sub",
         "Private Function Named(ByVal n As String) As Thing", "    Set Named = New Thing", "    Named.Name = n", "End Function",
@@ -130,6 +133,14 @@ public sealed class ObjectByRefArgumentTests
     [DataRow("Dim a(1 To 1) As Thing ;; Set a(1) = Named(\"a\") ;; Renew a(1), \"b\" ;; Debug.Print \"after \" & a(1).Name ;; Set a(1) = Nothing ;; Debug.Print \"last\"",
         "set | end a | after b | end b | last", DisplayName = "an element lets go of the object it held, once")]
     public Task AnElementAFieldAndAParameter_HoldWhatTheProcedureSet_WhenItReturns(string main, string expected) => AssertPrintsAsync(expected, main);
+
+    // MS-VBA, observed in Excel: the parameter is no element of the array, which is not locked. ReDimArrayLockTests has the parameter that is one.
+    [TestMethod]
+    [DataRow("", "0 | 3 a | end a | after", DisplayName = "the parameter not Set")]
+    [DataRow("b", "0 | end a | 3 b | end b | after", DisplayName = "the parameter Set")]
+    public Task TheArrayOfAnElement_IsResizedByTheProcedure_AndItsElementHoldsWhatTheParameterDoes(string name, string expected)
+        => AssertPrintsAsync(expected, $"ReDim Things(1 To 2) ;; Set Things(1) = Named(\"a\") ;; Widen Things(1), \"{name}\""
+            + " ;; Debug.Print UBound(Things) & \" \" & Things(1).Name ;; Erase Things ;; Debug.Print \"after\"");
 
     // MS-VBA, observed in Excel (B6).
     [TestMethod]
