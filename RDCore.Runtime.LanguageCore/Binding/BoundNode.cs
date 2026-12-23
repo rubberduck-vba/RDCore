@@ -42,6 +42,11 @@ public sealed record class BoundCall(IndexExpressionNode Call, Symbol Procedure,
     // MS-VBAL §5.6.16.1
     // MS-VBA evaluates it as it compiles: Abs of the least Long in one is that Long, where Abs of a variable holding it overflows.
     public bool IsAConstantExpression { get; init; }
+
+    // MS-VBAL §6.1.2.10.1.1
+    // the only argument of Abs, Int or Fix is a number, not a Variant: declared a number, an enumeration or a LongPtr, or a constant expression not declared
+    // As Variant (an untyped Const has no declared type here). The procedure is given a Variant either way.
+    public bool IsGivenATypedNumber { get; init; }
 }
 
 // MS-VBAL §5.6.12

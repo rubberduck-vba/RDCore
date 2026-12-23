@@ -808,7 +808,7 @@ public sealed partial class RuntimeExpressionEvaluator
         => IsWide(call) ? EvaluateStored(session, call, context)
             : EvaluateWideConversion(session, call, context) is { } converted ? converted
             : call.Procedure is VBTypeMemberSymbol procedure && !ReturnsToBeIndexed(procedure, call.Call.Arguments)
-                ? OfResultType(call, AbsOfTheLeast(session, call, context,
+                ? OfResultType(call, AbsOfTheLeast(call,
                     InvokeProcedure(session, context, procedure, call.Call.Arguments, boundArguments: call.BoundArguments, call: call.Call)))
                 : EvaluateLate(session, call.Expression, context);
 
@@ -817,29 +817,28 @@ public sealed partial class RuntimeExpressionEvaluator
     // expression when it compiles the code, and Abs of the least Long in one is that Long, as its negation is (BoundUnary.NegatesAConstantExpression).
     // A Variant's absolute value that its type does not hold is of the next wider one, as the Variant's arithmetic is (MS-VBAL §5.6.9.3): Abs of a Variant
     // holding the least Long is the Double 2147483648, of one holding the least Integer the Long 32768, and of one holding the least LongLong the Double
-    // 9.22337203685478E+18 (observed in Excel, 64-bit). Each is evaluated again, on the overflow.
-    private RuntimeSemanticsEvaluationResult AbsOfTheLeast(IRuntimeSession session, BoundCall call, RuntimeEvaluationContext context,
-        RuntimeSemanticsEvaluationResult returned)
+    // 9.22337203685478E+18 (observed in Excel, 64-bit). The library returns the argument with the overflow, and it is not evaluated again (MS-VBAL
+    // §5.3.1.11). Whether it was a Variant is the call's to say (BoundCall.IsGivenATypedNumber): the library is given one either way.
+    private static RuntimeSemanticsEvaluationResult AbsOfTheLeast(BoundCall call, RuntimeSemanticsEvaluationResult returned)
     {
-        if (returned is not { IsSuccess: false, ErrorInfo.ErrorId: (int)VBRuntimeErrorId.Overflow }
+        if (returned is not { IsSuccess: false, ErrorInfo.ErrorId: (int)VBRuntimeErrorId.Overflow, Result: VBVariantValue { TypedValue: var given } }
             || call.Procedure is not VBFunctionMemberSymbol { Name: var name } function || !string.Equals(name, "Abs", StringComparison.OrdinalIgnoreCase)
-            || !SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(function)
-            || call.Call.Arguments is not [var argument]
-            || Evaluate(session, argument, context) is not { IsSuccess: true, Result: { } given })
+            || !SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(function))
         {
             return returned;
         }
 
+        var isVariant = !call.IsGivenATypedNumber;
         return given switch
         {
-            VBLongValue { Value: int.MinValue } least when call.IsAConstantExpression => RuntimeSemanticsEvaluationResult.Success(least),
-            VBVariantValue { TypedValue: VBLongValue { Value: int.MinValue } }
+            VBLongValue { Value: int.MinValue } least when !isVariant && call.IsAConstantExpression => RuntimeSemanticsEvaluationResult.Success(least),
+            VBLongValue { Value: int.MinValue } when isVariant
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(2147483648d))),
-            VBVariantValue { TypedValue: VBIntegerValue { Value: short.MinValue } }
+            VBIntegerValue { Value: short.MinValue } when isVariant
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBLongValue(32768))),
-            VBVariantValue { TypedValue: VBLongLongValue { Value: long.MinValue } }
+            VBLongLongValue { Value: long.MinValue } when isVariant
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(9223372036854775808d))),
-            _ => returned,
+            _ => Unvalued(returned),
         };
     }
 
