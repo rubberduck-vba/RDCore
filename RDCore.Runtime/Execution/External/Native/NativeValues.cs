@@ -1,5 +1,6 @@
 ﻿using RDCore.External.Protocol;
 using RDCore.Runtime.Execution.External.Automation;
+using RDCore.Runtime.Execution.Memory;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -65,6 +66,59 @@ internal static class NativeValues
             _ => null,
         },
     };
+
+    // the HRESULT of an argument that was left out, DISP_E_PARAMNOTFOUND: what a VARIANT holds then, as an error.
+    private const int ParameterNotFound = unchecked((int)0x80020004);
+
+    /// <summary>
+    /// The bytes of the <c>VARIANT</c> that holds a value, as <see cref="NativeSlot.VariantImage"/> takes them: an error is the HRESULT a server is given for
+    /// it, a <c>String</c> its characters beside the bytes, and <c>Nothing</c> a null pointer.
+    /// </summary>
+    /// <returns><see langword="null"/> for what cannot be passed: an array, an object, and a record.</returns>
+    public static ExternalValue? VariantImageOf(VBTypedValue held, int pointerWidth)
+    {
+        while (held is VBVariantValue { TypedValue: var inner })
+        {
+            held = inner;
+        }
+
+        var image = new byte[VariantImage.UsedSize];
+        switch (held)
+        {
+            case VBArrayValue or VBUserDefinedTypeValue:
+                return null;
+            case VBObjectValue reference when !reference.IsNothing():
+                return null;
+            case VBErrorValue error:
+                BitConverter.TryWriteBytes(image, (short)VBVarType.VBError);
+                BitConverter.TryWriteBytes(image.AsSpan(VariantImage.DataOffset),
+                    error is VBMissingValue ? ParameterNotFound : AutomationErrors.HResultOfError(error.Value));
+                return new ExternalValue { Bytes = image };
+            default:
+                VariantImage.Encode(held, pointerWidth, image);
+                return new ExternalValue { Bytes = image, Text = held is VBStringValue { IsNullString: false } text ? text.Value : null };
+        }
+    }
+
+    /// <summary>
+    /// The value a <c>VARIANT</c> that a function left holds, from its bytes.
+    /// </summary>
+    /// <returns><see langword="null"/> for a type the language has no value of, and for an array or an object, which only its memory holds.</returns>
+    public static VBTypedValue? VariantOf(ExternalValue written, int pointerWidth)
+    {
+        var image = written.Bytes!;
+        var data = image.AsSpan(VariantImage.DataOffset);
+        var type = (VBVarType)BitConverter.ToInt16(image);
+        return type switch
+        {
+            VBVarType.VBString => written.Text is { } text ? new VBStringValue(text) : VBStringValue.VBNullString,
+            VBVarType.VBError => BitConverter.ToInt32(data) is var code && code == ParameterNotFound
+                ? VBMissingValue.Missing
+                : new VBErrorValue(AutomationErrors.ErrorOfHResult(code)),
+            VBVarType.VBObject => (pointerWidth == sizeof(long) ? BitConverter.ToInt64(data) : BitConverter.ToInt32(data)) == 0 ? VBObjectValue.Nothing : null,
+            _ => VariantImage.Decode(type, image, pointerWidth),
+        };
+    }
 
     /// <summary>
     /// The value of a declared type from what a function returned or left, as the native type it was passed as.

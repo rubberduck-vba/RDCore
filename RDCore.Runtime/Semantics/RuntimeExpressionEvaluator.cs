@@ -3460,6 +3460,24 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             if (session.Symbols.Resolver.TryGetAddress(anySymbol, out var anyAddress))
             {
                 var declaredAs = DeclaredTypeOf(session, anySymbol, anyTyped.ResolvedType);
+
+                // the same Variant given to a Declare is a VARIANT that holds the variable's value: a binding over the variable, at an address of its own for
+                // as long as the call runs (borrowed).
+                if (external && anyTyped.ResolvedType is VBVariantType
+                    && declaredAs is not (VBVariantType or VBArrayType or VBUserDefinedType or VBFixedStringType))
+                {
+                    if (!session.Symbols.Resolver.TryRead(new VBRuntimeReference(anyAddress, declaredAs), declaredAs, out var referred)
+                        || !session.Storage.TryAllocate(VBVariantType.TypeInfo.DefaultValue.Size, new VariantReferenceBindingHandle(referred, declaredAs),
+                            out var bound))
+                    {
+                        return false;
+                    }
+
+                    borrowed.Add(bound);
+                    reference = new VBRuntimeReference(bound, VBVariantType.TypeInfo);
+                    return true;
+                }
+
                 HoldsPointer(session, anyAddress, declaredAs);
                 reference = new VBRuntimeReference(anyAddress, declaredAs);
                 return true;

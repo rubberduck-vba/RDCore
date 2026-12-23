@@ -426,6 +426,9 @@
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>Un objet ne peut pas encore être passé à une fonction d'une bibliothèque native, ni en être reçu.</value>
   </data>
+  <data name="VBDeclare_VariantNotHeld_Verbose" xml:space="preserve">
+    <value>'{0}' a été appelée et a laissé dans le Variant donné au paramètre '{1}' une valeur dont RD-VBA n'a pas de Variant : un objet, un tableau ou un type que le langage n'a pas. La variable garde la valeur qu'elle avait.</value>
+  </data>
   <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
     <value>RDCore ne peut pas passer un tableau à une procédure native : le paramètre '{1}' de '{0}' prend un tableau (un SAFEARRAY). La bibliothèque n'est pas en cause; rien n'a été appelé.</value>
   </data>

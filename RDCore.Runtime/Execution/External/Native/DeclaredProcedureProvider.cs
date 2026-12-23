@@ -45,6 +45,8 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. So is a record, and a field where it is
 /// in the record; and a <c>ByRef</c> parameter of the program's own is the element or the field it was given;</item>
 /// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
+/// <item>a <c>Variant</c> given to an <c>As Any</c> parameter without <c>ByVal</c> is the address of a <c>VARIANT</c>: its type, and its data 8 bytes in. The
+/// variable is what the function left there when that is not what it was given, and is not assigned otherwise;</item>
 /// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
 /// copies the characters of an ANSI copy of the <c>String</c>, and <c>CopyMemory L, ByVal p, 4</c> the four bytes at the address <c>p</c>;</item>
 /// <item>a <c>Variant</c> is a <c>VARIANT</c>.</item>
@@ -181,12 +183,36 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         session.Errors.RecordDllError(result.LastDllError);
 
         // what the function left in an argument that names a variable is the variable's, as the type the variable is declared.
+        string? notHeld = null;
         for (var index = 0; index < arguments.Length && index < result.Written.Length; index++)
         {
-            if (arguments[index].WritesBack && takeBacks[index] is { } takeBack)
+            if (!arguments[index].WritesBack || takeBacks[index] is not { } takeBack)
             {
-                takeBack(result.Written[index]);
+                continue;
             }
+
+            // a VARIANT the function did not write to has no bytes (NativeSlot.VariantImage). One it left as no value of the language leaves its variable
+            // as it was: the call was made, so the other arguments are taken back before that is an error.
+            if (arguments[index].Slot is NativeSlot.VariantImage)
+            {
+                if (result.Written[index].Bytes is null)
+                {
+                    continue;
+                }
+
+                if (NativeValues.VariantOf(result.Written[index], pointerWidth) is null)
+                {
+                    notHeld ??= parameters[index].Name;
+                    continue;
+                }
+            }
+
+            takeBack(result.Written[index]);
+        }
+
+        if (notHeld is not null)
+        {
+            return Failed(VBRuntimeErrorId.InvalidProcedureCallOrArgument, Exceptions.VBDeclare_VariantNotHeld_Verbose, request.Describe(), notHeld);
         }
 
         return RuntimeSemanticsEvaluationResult.Success(
@@ -455,8 +481,10 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
         // As Any: the argument is passed the way a parameter of its own type would take it - the declared type of the variable it names, or what a value is.
         // A Variant given a variable of another type is a Variant that holds the variable's value, of its type (MS-VBAL §5.3.1.11).
+        var given = byReference && declared is VBUnknownType ? argument as VBRuntimeVariantValue : null;
         var typed = declared switch
         {
+            VBUnknownType when given is not null => given.WrappedValue,
             VBUnknownType => (referenced is null ? null : DeclaredValues.Of(referenced, argument)) ?? NativeValues.TypedOf(argument),
             VBVariantType when referenced is not null => new VBVariantValue(DeclaredValues.Of(referenced, argument)),
             _ => DeclaredValues.Of(declared, argument),
@@ -517,6 +545,26 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = fields, Offset = fieldOffset, WritesBack = true };
             takeBack = takeFields;
             places = fieldPlaces;
+            return true;
+        }
+
+        // a Variant given to As Any is the address of its VARIANT, as VarPtr gives it (MS-VBA, observed in Excel), whatever holds it: a variable, an element
+        // of an array, the result variable of a function. One that refers to a variable of another type is a copy, which is not written back to it.
+        if (given is not null)
+        {
+            if (NativeValues.VariantImageOf(typed, pointerWidth) is not { } image)
+            {
+                return false;
+            }
+
+            described = new NativeArgument
+            {
+                Slot = NativeSlot.VariantImage, ByReference = true, Value = image,
+                WritesBack = variable is not null and not VariantReferenceBindingHandle { DeclaredType: not VBVariantType },
+            };
+            takeBack = variable is null
+                ? null
+                : written => variable.SetValue(resolver, new VBVariantValue(NativeValues.VariantOf(written, pointerWidth)!).RuntimeValue);
             return true;
         }
 

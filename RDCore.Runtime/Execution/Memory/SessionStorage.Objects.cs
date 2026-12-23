@@ -214,52 +214,17 @@ internal sealed partial class SessionStorage
 
         var image = new byte[VariantSize];
         var held = variant.WrappedValue;
-        BitConverter.TryWriteBytes(image.AsSpan(0, sizeof(short)), unchecked((short)VariantTypeOf(held)));
+        VariantImage.Encode(held, pointerSize, image);
         var data = held switch
         {
-            VBEmptyValue or VBNullValue => null,
             VBArrayValue => StringHolders.PointerBytes(ArrayPointerAt(holder), pointerSize),
             VBStringValue => StringHolders.PointerBytes(PointerAt(holder), pointerSize),
             VBObjectValue => StringHolders.PointerBytes(ObjectPointerAt(holder), pointerSize),
-            VBDecimalValue @decimal => DecimalData(image, @decimal.Value),
-            _ => VBUserDefinedTypeImage.Encode(held.TypeInfo, held, Math.Max(1, VBUserDefinedTypeLayout.WidthOf(held.TypeInfo, pointerSize)), pointerSize),
+            _ => null,
         };
 
-        data?.AsSpan(0, Math.Min(data.Length, image.Length - VariantDataOffset)).CopyTo(image.AsSpan(VariantDataOffset));
+        data?.CopyTo(image, VariantImage.DataOffset);
         return image;
-    }
-
-    // where a VARIANT's data begins.
-    private const int VariantDataOffset = 8;
-
-    // the type a VARIANT says it holds, as VarType says it (StdInformation): an array's, its elements' and vbArray; an object's, vbObject; a LongPtr's, the
-    // integer a pointer is.
-    private VBVarType VariantTypeOf(VBTypedValue held) => held switch
-    {
-        VBArrayValue array => VBVarType.VBArray | ElementTypeOf(array.ItemType),
-        VBObjectValue => VBVarType.VBObject,
-        VBLongPtrValue => PointerVarType,
-        _ => held.TypeInfo.VarType(),
-    };
-
-    private VBVarType ElementTypeOf(VBType type) => type is VBLongPtrType_x64 or VBLongPtrType_x86 ? PointerVarType : type.VarType();
-
-    private VBVarType PointerVarType => pointerSize == sizeof(long) ? VBVarType.VBLongLong : VBVarType.VBLong;
-
-    // a Decimal is a DECIMAL over the whole of the VARIANT but its type: its scale at 2, its sign at 3, its high 32 bits at 4 - and the data, its low 64 bits, at 8.
-    private static byte[] DecimalData(byte[] image, decimal value)
-    {
-        var bits = decimal.GetBits(value);
-        image[2] = (byte)((bits[3] >> 16) & 0xFF);
-        image[3] = (byte)(bits[3] < 0 ? 0x80 : 0);
-        BitConverter.TryWriteBytes(image.AsSpan(4, sizeof(int)), bits[2]);
-        return BitConverter.GetBytes(((long)bits[1] << 32) | (uint)bits[0]);
-    }
-
-    private static decimal DecimalOf(byte[] image)
-    {
-        var low = BitConverter.ToInt64(image, VariantDataOffset);
-        return new decimal(unchecked((int)low), unchecked((int)(low >> 32)), BitConverter.ToInt32(image, 4), (image[3] & 0x80) != 0, image[2]);
     }
 
     // a POKE into a VARIANT: what its type and its data say now. The data of a String or an object is the pointer it is, as a String's or an object
@@ -274,13 +239,13 @@ internal sealed partial class SessionStorage
 
         image[within] = value;
         var type = (VBVarType)BitConverter.ToInt16(image, 0);
-        var was = VariantTypeOf(variant.WrappedValue);
+        var was = VariantImage.TypeOf(variant.WrappedValue, pointerSize);
         var points = was is VBVarType.VBString or VBVarType.VBObject || was.HasFlag(VBVarType.VBArray);
-        if (points && type == was && within >= VariantDataOffset && within < VariantDataOffset + pointerSize)
+        if (points && type == was && within >= VariantImage.DataOffset && within < VariantImage.DataOffset + pointerSize)
         {
-            return was is VBVarType.VBString ? TryPokePointer(holder, within - VariantDataOffset, value)
-                : was is VBVarType.VBObject ? TryPokeObjectPointer(holder, within - VariantDataOffset, value)
-                : TryPokeArrayPointer(holder, within - VariantDataOffset, value);
+            return was is VBVarType.VBString ? TryPokePointer(holder, within - VariantImage.DataOffset, value)
+                : was is VBVarType.VBObject ? TryPokeObjectPointer(holder, within - VariantImage.DataOffset, value)
+                : TryPokeArrayPointer(holder, within - VariantImage.DataOffset, value);
         }
 
         if (points && type == was)
@@ -289,47 +254,12 @@ internal sealed partial class SessionStorage
             return true;
         }
 
-        if (points || Decoded(type, image) is not { } decoded)
+        if (points || VariantImage.Decode(type, image, pointerSize) is not { } decoded)
         {
             return false;
         }
 
         return TryWriteRawAt(holder, new VBRuntimeVariantValue(type, decoded));
-    }
-
-    // the value a VARIANT of a type holds that is no pointer, from its bytes.
-    private VBTypedValue? Decoded(VBVarType type, byte[] image)
-    {
-        var held = type switch
-        {
-            VBVarType.VBEmpty => (VBTypedValue)VBEmptyValue.Empty,
-            VBVarType.VBNull => VBNullValue.Null,
-            VBVarType.VBDecimal => new VBDecimalValue(DecimalOf(image)),
-            _ => null,
-        };
-
-        if (held is not null)
-        {
-            return held;
-        }
-
-        VBType? scalar = type switch
-        {
-            VBVarType.VBInteger => VBIntegerType.TypeInfo,
-            VBVarType.VBLong => VBLongType.TypeInfo,
-            VBVarType.VBSingle => VBSingleType.TypeInfo,
-            VBVarType.VBDouble => VBDoubleType.TypeInfo,
-            VBVarType.VBCurrency => VBCurrencyType.TypeInfo,
-            VBVarType.VBDate => VBDateType.TypeInfo,
-            VBVarType.VBBoolean => VBBooleanType.TypeInfo,
-            VBVarType.VBByte => VBByteType.TypeInfo,
-            VBVarType.VBLongLong => VBLongLongType.TypeInfo,
-            _ => null,
-        };
-
-        return scalar is null
-            ? null
-            : VBUserDefinedTypeImage.Decode(scalar, image.AsSpan(VariantDataOffset, Math.Max(1, VBUserDefinedTypeLayout.WidthOf(scalar, pointerSize))), pointerSize);
     }
 
     // what is held at an address, as a variable's cell holds it: a variable, an element of an array, a field of a record.

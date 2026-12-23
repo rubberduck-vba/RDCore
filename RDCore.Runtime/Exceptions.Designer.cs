@@ -992,6 +992,15 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to '{0}' was called, and left in the Variant given to parameter '{1}' a value RD-VBA has no Variant of: an object, an array, or a type the language does not have. The variable keeps the value it had..
+        /// </summary>
+        internal static string VBDeclare_VariantNotHeld_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_VariantNotHeld_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to RDCore cannot pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called..
         /// </summary>
         internal static string VBDeclare_ArrayNotPassed_Verbose {
