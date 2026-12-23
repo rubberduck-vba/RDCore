@@ -4,6 +4,8 @@ using RDCore.CLI.App.Bench;
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
+using RDCore.SDK.Runtime;
+using RDCore.SDK.Server.Configuration;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 
@@ -201,7 +203,7 @@ public sealed class BenchMsVbaCommandTests
             ReferenceData.Method(ReferenceData.Excel, 3, 5));
         Assert.AreEqual(
             "alternated rounds on one machine: 2 rounds (MS-VBA first in odd rounds, RD-VBA first in even rounds); 7 runs a case, fastest run; each case makes "
-            + "one untimed call first, which checks its result",
+            + "one untimed call first, which checks its result; kernel32 trusted, called in process",
             ReferenceData.Method(ReferenceData.Declare, 2, 7));
     }
 
@@ -243,6 +245,8 @@ public sealed class BenchMsVbaCommandTests
         Assert.AreEqual("the corpus method", reference.GetProperty("method").GetString());
         Assert.AreEqual(0.582, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("msvba").GetDouble());
         Assert.AreEqual(4.5, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("rdvba").GetDouble());
+        Assert.AreEqual(1.25, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("msvbaSpread").GetDouble());
+        Assert.AreEqual(1.02, root.GetProperty("cases").GetProperty("Arrays.BenchFill").GetProperty("rdvbaSpread").GetDouble());
 
         // the sections measured locally only: each a stamp of its own and its cases.
         foreach (var (section, name, rdvba) in new[] { ("excel", "Excel.Block1000x10.Read", 33.531), ("declare", "Declare.NoArguments", 2.5) })
@@ -528,6 +532,70 @@ public sealed class BenchMsVbaCommandTests
 
     [TestMethod]
     [TestCategory("CLI")]
+    [DataRow(null, null, ExecutionPolicyMode.Allow, DisplayName = "kernel32 not trusted")]
+    [DataRow("kernel32", "kernel32!rtlmovememory", ExecutionPolicyMode.Allow, DisplayName = "the trust of one of its functions withdrawn")]
+    [DataRow("kernel32", null, ExecutionPolicyMode.Block, DisplayName = "trusted, and refused by the policy")]
+    public async Task WhereTheDeclaresWouldNotRunInProcess_SkipsTheirSection_AndKeepsTheFilesDeclareSection(
+        string? trusted, string? withdrawn, ExecutionPolicyMode mode)
+    {
+        var fileSystem = new MockFileSystem();
+        var (command, _, writer, host, rdc) = Command(fileSystem, environment: Profile(trusted, withdrawn, mode));
+        var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "untrusted.json");
+        fileSystem.AddFile(output, new MockFileData(ReferenceData.ToJson(null, AllSections())));
+
+        var exitCode = await command.ExecuteAsync(["--rounds", "1", "--excel-rounds", "1", "--out", output], CancellationToken.None);
+
+        Assert.AreEqual(0, exitCode, string.Join(Environment.NewLine, writer.Written.Select(Body)));
+        var warning = writer.Written.Single();
+        Assert.AreEqual(MessageKind.Warning, warning.Kind);
+        Assert.AreEqual(CLI.Resources.BenchMsVba_DeclareNotTrusted, Body(warning));
+        Assert.IsFalse(host.Log.Contains("MS-VBA TimeDeclare"));
+        Assert.IsFalse(rdc.Calls.Any(call => call[0] == "run" && call[1].Contains("bench-declare", StringComparison.Ordinal)));
+        using var document = JsonDocument.Parse(fileSystem.File.ReadAllText(output));
+        Assert.AreEqual("the declare method", document.RootElement.GetProperty("declare").GetProperty("reference").GetProperty("method").GetString());
+        Assert.AreEqual("2026-11-17", document.RootElement.GetProperty("declare").GetProperty("reference").GetProperty("date").GetString());
+    }
+
+    // the runs of each round, ';' between runs and '/' between rounds, in microseconds; MS-VBA's and RD-VBA's.
+    [TestMethod]
+    [TestCategory("CLI")]
+    [DataRow("10000;30000;/12000;13000;/11000;", "2000;/2000;/2000;", 10.0, 1.2, 1.0, true, DisplayName = "MS-VBA's rounds are apart")]
+    [DataRow("10000;/10000;/10000;", "2000;9000;/2320;/2100;", 10.0, 1.0, 1.16, true, DisplayName = "RD-VBA's rounds are apart")]
+    [DataRow("10000;/11500;30000;/11000;", "2000;/2300;/2100;", 10.0, 1.15, 1.15, false, DisplayName = "1.15 apart is not over it")]
+    public async Task WritesHowFarApartTheRoundsOfEachSideWere_AndSaysTheCasesThatAreOver(
+        string msvbaRounds, string rdvbaRounds, double msvba, double msvbaSpread, double rdvbaSpread, bool said)
+    {
+        var fileSystem = new MockFileSystem();
+        var (command, printed, writer, host, rdc) = Command(fileSystem);
+        host.DeclareRounds = msvbaRounds.Split('/');
+        rdc.DeclareRounds = rdvbaRounds.Split('/');
+        var output = Path.Combine(Path.GetTempPath(), "rdcore-bench-msvba", "spread.json");
+        fileSystem.AddFile(output, new MockFileData(ReferenceData.ToJson(null, AllSections())));
+
+        var exitCode = await command.ExecuteAsync(["--only", "declare", "--rounds", "3", "--out", output], CancellationToken.None);
+
+        Assert.AreEqual(0, exitCode, string.Join(Environment.NewLine, writer.Written.Select(Body)));
+        using var document = JsonDocument.Parse(fileSystem.File.ReadAllText(output));
+        var figure = document.RootElement.GetProperty("declare").GetProperty("cases").GetProperty("Declare.NoArguments");
+        Assert.AreEqual(msvba, figure.GetProperty("msvba").GetDouble(), 1e-9);
+        Assert.AreEqual(2.0, figure.GetProperty("rdvba").GetDouble(), 1e-9);
+        Assert.AreEqual(msvbaSpread, figure.GetProperty("msvbaSpread").GetDouble());
+        Assert.AreEqual(rdvbaSpread, figure.GetProperty("rdvbaSpread").GetDouble());
+        var line = string.Format(CLI.Resources.BenchMsVba_SpreadCase, "Declare.NoArguments", msvbaSpread, rdvbaSpread);
+        Assert.AreEqual(said, printed.ToString().Contains(line, StringComparison.Ordinal), printed.ToString());
+        Assert.AreEqual(said, printed.ToString().Contains(string.Format(CLI.Resources.BenchMsVba_Spread, 1.15), StringComparison.Ordinal), printed.ToString());
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
+    public void TheRdcItStartsIsGivenThePlatformRootOfThisOne()
+    {
+        CollectionAssert.AreEqual(new[] { "run", "--platform-root=C:/Platform", "Folder", "--", "7" },
+            RdcProcess.Arguments(["run", "Folder", "--", "7"], "C:/Platform").ToArray());
+    }
+
+    [TestMethod]
+    [TestCategory("CLI")]
     public async Task SaysWhatStoppedExcel()
     {
         var (command, _, writer, host, _) = Command(new MockFileSystem());
@@ -542,7 +610,7 @@ public sealed class BenchMsVbaCommandTests
     private static string Body(ConsoleMessageBuilder message) => message.Parts.OfType<ConsoleMessageBodyPart>().Single().Body;
 
     private static (BenchMsVbaCommand Command, StringWriter Output, CapturingWriter Writer, StandInExcel Host, StandInRdc Rdc) Command(
-        MockFileSystem fileSystem, bool isWindows = true)
+        MockFileSystem fileSystem, bool isWindows = true, RuntimeEnvironmentProfile? environment = null)
     {
         var output = new StringWriter();
         var writer = new CapturingWriter();
@@ -552,8 +620,24 @@ public sealed class BenchMsVbaCommandTests
         var clock = Substitute.For<TimeProvider>();
         clock.GetUtcNow().Returns(new DateTimeOffset(2026, 11, 17, 12, 0, 0, TimeSpan.Zero));
         clock.LocalTimeZone.Returns(TimeZoneInfo.Utc);
-        return (new BenchMsVbaCommand(writer, fileSystem, output, host, rdc, () => isWindows, clock), output, writer, host, rdc);
+        return (new BenchMsVbaCommand(writer, fileSystem, environment ?? Profile("kernel32"), output, host, rdc, () => isWindows, clock),
+            output, writer, host, rdc);
     }
+
+    // the profile rdc run would compose from settings that grant and refuse these.
+    private static RuntimeEnvironmentProfile Profile(string? trusted, string? withdrawn = null, ExecutionPolicyMode mode = ExecutionPolicyMode.Allow) =>
+        RuntimeEnvironmentProfile.Default with
+        {
+            Policy = new SdkExecutionPolicyOptions
+            {
+                LibraryImports = new()
+                {
+                    Mode = mode,
+                    TrustedLibraries = trusted is null ? [] : [trusted],
+                    UntrustedFunctions = withdrawn is null ? [] : [withdrawn],
+                },
+            }.ToPolicy(),
+        };
 
     private sealed class CapturingWriter : IConsoleMessageWriter
     {
@@ -578,9 +662,9 @@ public sealed class BenchMsVbaCommandTests
         ReferenceStamp Stamp(string section) => new("94aa5a36e", "2026-11-17", "16.0 build 20527 (64-bit)", "Windows 11 x64", 12, $"the {section} method");
         return
         [
-            new(ReferenceData.Corpus, Stamp(ReferenceData.Corpus), [KeyValuePair.Create("Arrays.BenchFill", new ReferenceFigure(0.58249, 4.5))]),
-            new(ReferenceData.Excel, Stamp(ReferenceData.Excel), [KeyValuePair.Create("Excel.Block1000x10.Read", new ReferenceFigure(5.097, 33.531))]),
-            new(ReferenceData.Declare, Stamp(ReferenceData.Declare), [KeyValuePair.Create("Declare.NoArguments", new ReferenceFigure(1.2, 2.5))]),
+            new(ReferenceData.Corpus, Stamp(ReferenceData.Corpus), [KeyValuePair.Create("Arrays.BenchFill", new ReferenceFigure(0.58249, 4.5, 1.25, 1.02))]),
+            new(ReferenceData.Excel, Stamp(ReferenceData.Excel), [KeyValuePair.Create("Excel.Block1000x10.Read", new ReferenceFigure(5.097, 33.531, 1, 1))]),
+            new(ReferenceData.Declare, Stamp(ReferenceData.Declare), [KeyValuePair.Create("Declare.NoArguments", new ReferenceFigure(1.2, 2.5, 1, 1))]),
         ];
     }
 
@@ -593,6 +677,7 @@ public sealed class BenchMsVbaCommandTests
         public string? Raises { get; set; }
         public string? Stops { get; set; }
         public int Bitness { get; set; } = 64;
+        public string[]? DeclareRounds { get; set; }
 
         public MsVbaRound Run(string folder, IReadOnlyList<string> modules, string function, int runs, CancellationToken token)
         {
@@ -612,7 +697,7 @@ public sealed class BenchMsVbaCommandTests
                     : $"{name}|{(4 - round) * 100 + index * 100};{(4 - round) * 100 + 50 + index * 100};")),
                 "TimeExcel" => "Excel.Block1000x10|read|5000;",
                 _ when Raises is { } raises && raises.StartsWith("Declare.", StringComparison.Ordinal) => $"{raises}|error 5 lstrlenA did not read the String",
-                _ => "Declare.NoArguments|1500;1000;",
+                _ => $"Declare.NoArguments|{DeclareRounds?[round - 1] ?? "1500;1000;"}",
             };
             return new MsVbaRound($"16.0 build 20527 ({Bitness}-bit)", Bitness, output + "\n");
         }
@@ -626,6 +711,7 @@ public sealed class BenchMsVbaCommandTests
     {
         public List<IReadOnlyList<string>> Calls { get; } = [];
         public string? Leaves { get; set; }
+        public string[]? DeclareRounds { get; set; }
 
         public Task<(int? ExitCode, string Output)> RunAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken token)
         {
@@ -640,7 +726,8 @@ public sealed class BenchMsVbaCommandTests
             {
                 var declare = arguments[1].Contains("bench-declare", StringComparison.Ordinal);
                 log.Add(declare ? "run declare" : "run excel");
-                return Task.FromResult<(int?, string)>((0, declare ? "Declare.NoArguments|2500;\n" : "Excel.Block1000x10|read|30000;\n"));
+                var runs = declare ? DeclareRounds?[log.Count(entry => entry == "run declare") - 1] ?? "2500;" : "";
+                return Task.FromResult<(int?, string)>((0, declare ? $"Declare.NoArguments|{runs}\n" : "Excel.Block1000x10|read|30000;\n"));
             }
 
             log.Add(arguments[0]);
