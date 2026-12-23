@@ -111,19 +111,18 @@ public sealed class CompiledFoundMemberLetTests
         // under the random walk-back any activation may be handed to the interpreter, which is what that run is for.
         if (!CompiledExecution.HandsOverAtRandom)
         {
-            Assert.AreEqual("stepped 0, recoveries 0, walk-backs 0, support calls 3",
-                $"stepped {result.Stepped.Count}, recoveries {result.Body!.Recoveries}, walk-backs {result.Body.WalkBacks}, support calls {result.Body.SupportCallsMade}");
+            Assert.AreEqual("stepped 0, recoveries 0, walk-backs 0",
+                $"stepped {result.Stepped.Count}, recoveries {result.Body!.Recoveries}, walk-backs {result.Body.WalkBacks}");
         }
     }
 
-    // one support call for each time the statement runs.
     [TestMethod]
     [DataRow("B.Child.Value = K", "let1 ; let2 ; let3 ; t6/0 ; end0/3/False")]
     [DataRow("B.Kid(K).Value = K", "let1 ; let2 ; let3 ; t6/0 ; end0/3/False")]
     [DataRow("B(K).Value = K", "let1 ; let2 ; let3 ; t6/0 ; end0/3/False")]
     [DataRow("O.Value = K", "let1 ; let2 ; let3 ; t6/0 ; end3/0/False")]
     [DataRow("B.Pattern.Global = True", "t6/0 ; end0/0/True")]
-    public async Task AMemberOfAnObjectFoundByTheStatement_IsAssignedByOneSupportCall(string statement, string expected)
+    public async Task AMemberOfAnObjectFoundByTheStatement_IsAssignedByCompiledCode(string statement, string expected)
         => await AssertAssignedAsync(statement, $"Completed | {expected} |");
 
     [TestMethod]
@@ -142,21 +141,18 @@ public sealed class CompiledFoundMemberLetTests
     [TestMethod]
     [DataRow("B.Kid(Told(\"i\", 1)).Value = 5")]
     [DataRow("B.Kid(Bump(N)).Value = 5")]
-    public async Task AConstant_GivenToAMemberOfAnObjectWhoseArgumentsCall_IsAssignedByOneSupportCall(string statement)
+    public async Task AConstant_GivenToAMemberOfAnObjectWhoseArgumentsCall_IsAssignedByCompiledCode(string statement)
         => await AssertAssignedAsync(statement, expected: null);
 
-    // a value the calls among the object's arguments could change, or that calls, is evaluated by the interpreter, in its order.
+    // the calls among the object's arguments can change the value, or the value calls too: it is evaluated after them. A product a little less than 3.5 in the
+    // extended format, and 3.5 as a Double, is given to a Long as the interpreter gives it.
     [TestMethod]
     [DataRow("B.Kid(Bump(N)).Value = N", null)]
     [DataRow("B.Kid(Told(\"i\", 1)).Value = Told(\"v\", 5)", "i ; v ; let5")]
     [DataRow("B.Kid(Told(\"i\", 1)).Kid(Told(\"j\", 2)).Value = 5", null)]
-    [DataRow("B.Child.Value = D * K", null)]
-    public async Task AValueEvaluatedAfterTheObjectsArguments_IsTheInterpreters(string statement, string? expected)
-    {
-        var result = await AssertWorkAsync(statement, times: 1, expected);
-
-        Assert.HasCount(1, result.Stepped, string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
-    }
+    [DataRow("Dim E As Double\nD = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\nB.Child.Value = D * E", null)]
+    public async Task AValue_IsEvaluatedAfterTheObjectsArguments(string statement, string? expected)
+        => await AssertWorkAsync(statement, times: 1, expected);
 
     // an owner that is Nothing, a value the property's type does not hold, and an error the property raises once it is assigned: the handler is given the
     // error, and the property holds what it held, or what it was given before the error.
