@@ -216,7 +216,7 @@ internal sealed class AssignedByValParameterAnalyzer : IModuleAnalyzer
     // "local" and the name, or with 2, 3... after it when that names something the module declares or the procedure refers to.
     private static string LocalName(string parameter, SyntaxNode[] body, ModuleSemanticsDto semantics)
     {
-        // the name of a record's field takes no name of the module.
+        // the name of a record's field stays free for the module to declare.
         var taken = semantics.Declarations.Where(declaration => declaration.Kind is not DeclarationKind.TypeMember).Select(declaration => declaration.Name)
             .Concat(body.OfType<SimpleNameExpressionNode>().Select(name => name.IdentifierName))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

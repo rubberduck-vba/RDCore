@@ -116,7 +116,7 @@ internal sealed class WriteOnlyPropertyAnalyzer : IModuleAnalyzer
     // "m" and the name of the property, or with 2, 3... after it when that names something the module declares or refers to.
     private static string FieldName(string property, ModuleNode module, ModuleSemanticsDto semantics)
     {
-        // the name of a record's field takes no name of the module.
+        // the name of a record's field stays free for the module to declare.
         var taken = semantics.Declarations.Where(declaration => declaration.Kind is not DeclarationKind.TypeMember).Select(declaration => declaration.Name)
             .Concat(module.Descendants().OfType<SimpleNameExpressionNode>().Select(name => name.IdentifierName))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

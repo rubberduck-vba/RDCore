@@ -669,7 +669,7 @@ public static class DeclarationUsage
         VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol => DeclarationKind.Property,
         VBFunctionMemberSymbol or VBProcedureMemberSymbol => DeclarationKind.Procedure,
         VBEventMemberSymbol => DeclarationKind.Event,
-        // what reads a field is not counted: no count of it is stated, which says it is not known and not that there is none.
+        // what reads a field is not counted: its count is left unstated, which means unknown.
         VBUserDefinedTypeFieldSymbol => DeclarationKind.TypeMember,
         _ => null,
     };
