@@ -821,7 +821,7 @@
     <value>The library runs '{0}' as a command, and this argument is not a constant expression: a value joined into the text can change what it runs. Write the text as a Const, and give each value as a parameter.</value>
   </data>
   <data name="ByValVariantGivenToAsAny_Message" xml:space="preserve">
-    <value>MS-VBA gives the library the type number of the Variant '{0}' here (3 for a Long, 8 for a String), not its value. RD-VBA gives the value. CLng({0}), or the conversion that fits, gives the value in both.</value>
+    <value>MS-VBA gives the library the type number of the Variant '{0}' here (3 for a Long, 8 for a String), not its value. RD-VBA gives the value. CLng({0}), CLngPtr or CStr, whichever fits, gives the value in both.</value>
   </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch).</value>

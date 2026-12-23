@@ -183,7 +183,7 @@ namespace RDCore.Diagnostics.Model {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to MS-VBA gives the library the type number of the Variant &apos;{0}&apos; here (3 for a Long, 8 for a String), not its value. RD-VBA gives the value. CLng({0}), or the conversion that fits, gives the value in both..
+        ///   Looks up a localized string similar to MS-VBA gives the library the type number of the Variant &apos;{0}&apos; here (3 for a Long, 8 for a String), not its value. RD-VBA gives the value. CLng({0}), CLngPtr or CStr, whichever fits, gives the value in both..
         /// </summary>
         public static string ByValVariantGivenToAsAny_Message {
             get {
