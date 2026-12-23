@@ -120,6 +120,7 @@ public sealed class CreatedFileHostReloadTests
                     WorkspaceRoot = root,
                     ModuleUri = module.Uri,
                     ModuleName = module.Name,
+                    ModuleType = module.Type,
                     Symbols = SymbolDescriptorProjector.Project(symbols, module.Uri),
                     Directives = module.Parse.SyntaxTree.GetModuleDirectives(),
                 }, CancellationToken.None);

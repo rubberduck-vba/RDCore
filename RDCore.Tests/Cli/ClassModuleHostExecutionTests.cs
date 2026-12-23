@@ -102,6 +102,7 @@ public sealed class ClassModuleHostExecutionTests
                 WorkspaceRoot = workspaceRoot,
                 ModuleUri = module.Uri,
                 ModuleName = module.Name,
+                ModuleType = module.Type,
                 Symbols = SymbolDescriptorProjector.Project(symbols, module.Uri),
                 Directives = module.Parse.SyntaxTree.GetModuleDirectives(),
                 ImplementedInterfaceNames = module.Parse.SyntaxTree?.GetImplementedInterfaceNames() ?? [],
