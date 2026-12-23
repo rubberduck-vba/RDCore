@@ -252,6 +252,75 @@ public sealed class SessionTurnTests
             CollectionAssert.AreEqual(new[] { "raised by the handler's call", "done", "the program goes on" }, said);
         }).WaitAsync(Hang);
 
+    // the program's own call returned while a handler was in the middle of one: DoEvents still waits for the handler.
+    [TestMethod]
+    public async Task AProgramThatPumps_WaitsForAHandlerThatIsInTheMiddleOfACall()
+        => await Task.Run(async () =>
+        {
+            var turn = new SessionTurn();
+            var said = new List<string>();
+            using var inCall = new ManualResetEventSlim();
+            using var returns = new ManualResetEventSlim();
+
+            // a program runs on another thread than the one that starts it.
+            Started(turn.Enter).Join();
+            Task raised;
+            using (turn.Yield())
+            {
+                raised = Raise(turn, () =>
+                {
+                    using (turn.Yield())
+                    {
+                        inCall.Set();
+                        returns.Wait();
+                    }
+
+                    said.Add("done");
+                });
+                inCall.Wait();
+            }
+
+            // the program has the turn: the handler's call returns, and the handler waits for the turn to go on.
+            returns.Set();
+            turn.Pump();
+            said.Add("the program goes on");
+            turn.Exit();
+            await raised;
+
+            CollectionAssert.AreEqual(new[] { "done", "the program goes on" }, said);
+        }).WaitAsync(Hang);
+
+    // a click handler shows a modal form, and a statement typed meanwhile calls DoEvents: the handler is not the statement's to wait for.
+    [TestMethod]
+    public async Task AProgramThatPumps_DoesNotWaitForAHandlerOfBeforeItStarted()
+        => await Task.Run(async () =>
+        {
+            var turn = new SessionTurn();
+            var said = new List<string>();
+            using var inCall = new ManualResetEventSlim();
+            using var returns = new ManualResetEventSlim();
+            var raised = Raise(turn, () =>
+            {
+                using (turn.Yield())
+                {
+                    inCall.Set();
+                    returns.Wait();
+                }
+
+                said.Add("done");
+            });
+            inCall.Wait();
+
+            turn.Enter();
+            turn.Pump();
+            said.Add("the program goes on");
+            turn.Exit();
+            returns.Set();
+            await raised;
+
+            CollectionAssert.AreEqual(new[] { "the program goes on", "done" }, said);
+        }).WaitAsync(Hang);
+
     [TestMethod]
     public void AProgramThatIsNotInItsTurn_HasNothingToYield_AndNothingToPump()
     {

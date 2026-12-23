@@ -47,6 +47,9 @@ internal sealed class SessionTurn : ISessionTurn
 
     // the events that can't be done before the code that has the turn goes on: those being handled, and those that wait on a thread that handles another.
     private int _beneath;
+
+    // what _beneath was as the first program started: the events of before it, which it doesn't wait for.
+    private int _beneathTheProgram;
     private int _stopped;
     private long _heldArrived;
     private long _heldHandled;
@@ -103,6 +106,8 @@ internal sealed class SessionTurn : ISessionTurn
         {
             return;
         }
+
+        _beneathTheProgram = Volatile.Read(ref _beneath);
 
         // what is told fails - a host of windows that stopped - and the program does not start: the turn is given back, or nothing ever takes it again.
         try
@@ -184,8 +189,13 @@ internal sealed class SessionTurn : ISessionTurn
     /// <inheritdoc/>
     public void Pump()
     {
-        // only what holds the turn can open it, and there is nothing to open it for when nothing waits but what is being handled.
-        var beneath = Volatile.Read(ref _beneath);
+        // a handler doesn't wait for the events being handled, its own among them. The program does wait for a handler that is in the middle of a call of its own, but
+        // not for one that was as the program started.
+        var beneath = _role.Value is Role.ProgramEvent or Role.SessionEvent or Role.Alongside or Role.AlongsideEvent
+            ? Volatile.Read(ref _beneath)
+            : _beneathTheProgram;
+
+        // only what holds the turn can open it, and there is nothing to open it for when no other event waits.
         if (!_held || Volatile.Read(ref _waiting) <= beneath)
         {
             return;
@@ -197,7 +207,7 @@ internal sealed class SessionTurn : ISessionTurn
         {
             Release();
 
-            // the events that waited take their turns, and each says it is done by no longer waiting; those being handled as the pump begins are not waited for.
+            // the events that waited take their turns, and each says it is done by no longer waiting.
             SpinWait.SpinUntil(() => Volatile.Read(ref _waiting) <= beneath);
         }
         finally
