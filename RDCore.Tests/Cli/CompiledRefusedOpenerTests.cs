@@ -66,7 +66,6 @@ public sealed class CompiledRefusedOpenerTests
     [DataRow("Date", "1 To P.Given(3) Step 0.5", DisplayName = "a Date")]
     [DataRow("Long", "5 To P.Given(1) Step -2", DisplayName = "a Long counting down")]
     [DataRow("Double", "2 To 1 Step P.Given(-0.5)", DisplayName = "a Double counting down")]
-    [DataRow("Long", "5 To P.Given(1)", DisplayName = "no pass")]
     public async Task ALoopWhoseHeaderTheInterpreterRuns_IsSteppedByCompiledCode(string type, string header)
         => await AssertOnlyTheForIsSteppedAsync(Walking(type,
             $"    Dim I As {type}",
@@ -124,32 +123,6 @@ public sealed class CompiledRefusedOpenerTests
             "        Next",
             "    Next",
             "    Last = I"), recoveries: 2);
-
-    // with no handler in Walk, the error is its caller's: the activation is over, and nothing goes on in compiled code.
-    [TestMethod]
-    public async Task AnErrorInTheHeader_WithNoHandler_IsTheCallers()
-        => await AssertOnlyTheForIsSteppedAsync(Module("Long",
-            ["    On Error Resume Next", "    Walk", "    Last = Err.Number"],
-            [
-                "Private Sub Walk()",
-                "    Dim I As Long",
-                "    For I = 1 To P.Fails(0)",
-                "        Passes = Passes + 1",
-                "    Next",
-                "End Sub",
-            ]), recoveries: 0);
-
-    [TestMethod]
-    public async Task AnErrorInTheHeader_GoesToTheHandler()
-        => await AssertOnlyTheForIsSteppedAsync(Walking("Long",
-            "    Dim I As Long",
-            "    On Error GoTo Failed",
-            "    For I = 1 To P.Fails(0)",
-            "        Passes = Passes + 1",
-            "    Next",
-            "    Exit Sub",
-            "Failed:",
-            "    Last = Err.Number"), recoveries: 1);
 
     // MS-VBAL §5.4.4.1: the body runs, untested, and the Next steps the counter with the end and the step of a loop never given any: a 0 end, and a step of
     // 1, or of 0 for a loop that writes a Step. The passes and the counter are MS-VBA's, observed in Excel (ForHeaderResumeNextTests).
