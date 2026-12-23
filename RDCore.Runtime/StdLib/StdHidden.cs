@@ -67,7 +67,8 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
             return Failed<VBStringValue>(VBRuntimeErrorId.BadFileMode, $"Input is not valid on #{fileNumber}, opened For {channel.Mode} Access {channel.Access}");
         }
 
-        var characters = new System.Text.StringBuilder(number);
+        // made longer as it is read, and not of the length asked for, which can be more than there is memory for.
+        var characters = new System.Text.StringBuilder();
         for (var read = 0; read < number; read++)
         {
             var character = channel.Input.Read();
@@ -114,7 +115,7 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
             return Failed<VBStringValue>(VBRuntimeErrorId.BadFileMode, $"InputB is not valid on #{fileNumber}, opened For {channel.Mode} Access {channel.Access}");
         }
 
-        var bytes = new byte[number];
+        var bytes = new List<byte>();
         for (var read = 0; read < number; read++)
         {
             var next = channel.Input.ReadByte();
@@ -123,10 +124,10 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
                 return Failed<VBStringValue>(VBRuntimeErrorId.InputPastEndOfFile, $"InputB({number}, #{fileNumber}) read {read}");
             }
 
-            bytes[read] = (byte)next;
+            bytes.Add((byte)next);
         }
 
-        return RuntimeSemanticsEvaluationResult<VBStringValue>.Success(VBStringValue.FromBytes(bytes));
+        return RuntimeSemanticsEvaluationResult<VBStringValue>.Success(VBStringValue.FromBytes([.. bytes]));
     }
 
     /// <inheritdoc/>

@@ -238,8 +238,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
                 // "If the data value of Number is Null, Null is returned."
                 return Succeed(new VBVariantValue(VBNullValue.Null));
 
-            // "If the value type of Number is Integer, Long or LongLong, the data value of Number is returned."
-            case VBIntegerValue or VBLongValue or VBLongLongValue:
+            // "If the value type of Number is Integer, Long or LongLong, the data value of Number is returned." A LongPtr is one of the last two (§2.2).
+            case VBIntegerValue or VBLongValue or VBLongLongValue or VBLongPtrValue:
                 return Succeed(new VBVariantValue(source));
 
             case VBDecimalValue @decimal:

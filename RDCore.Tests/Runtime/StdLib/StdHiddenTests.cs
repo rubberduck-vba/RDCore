@@ -146,6 +146,21 @@ public sealed class StdHiddenTests
         Assert.AreEqual((int)VBRuntimeErrorId.InputPastEndOfFile, outcome.ErrorInfo!.ErrorId);
     }
 
+    // more than there is memory for: the file ends before any of it is needed.
+    [TestMethod]
+    [DataRow("Input")]
+    [DataRow("Input$")]
+    [DataRow("InputB")]
+    [DataRow("InputB$")]
+    public void Input_OfAsManyAsALongCanAskFor_IsError62(string function)
+    {
+        var (_, outcome, _) = Run(WithFile("abc"), ModuleDirectives.None,
+            $"Open \"{Root}/data.txt\" For Input As #1", $"Debug.Print {function}(2147483647, #1)");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
+        Assert.AreEqual((int)VBRuntimeErrorId.InputPastEndOfFile, outcome.ErrorInfo!.ErrorId);
+    }
+
     [TestMethod]
     public void Input_OnAFileNumberThatIsNotOpen_IsError52()
     {
