@@ -168,33 +168,29 @@ public sealed class ArgumentEvaluatedOnceTests
     public Task WhatAnArgumentEvaluatedOnceGives_IsWhatTheCallIsGiven(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
-    // Excel, row LBSC: the function that reaches the target sets x from 2 to 10. An expression is read before the target runs, by a call bound early or
+    // Excel: the function that reaches the target sets x from 2 to 10. An expression is read before the target runs, by a call bound early or
     // late; a variable given by value as it is, before it by a call bound early and after it by one bound late.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
-    // LBS13
     [DataRow("x = 2: DefaultAfterSetting(x).Take x * 1.5: Debug.Print \"[\" & Holder.Last & \"]\";", "[3]<0>",
         DisplayName = "LBS13 an expression, early bound")]
-    // LBS14
     [DataRow("x = 2: DefaultAfterSettingObject(x).Take x * 1.5: Debug.Print \"[\" & Holder.Last & \"]\";", "[3]<0>",
         DisplayName = "LBS14 an expression, late bound")]
-    // LBS15
     [DataRow("x = 2: DefaultAfterSetting(x).Take x: Debug.Print \"[\" & Holder.Last & \"]\";", "[2]<0>",
         DisplayName = "LBS15 a bare variable, early bound")]
     [DataRow("x = 2: DefaultAfterSettingObject(x).Take x: Debug.Print \"[\" & Holder.Last & \"]\";", "[10]<0>",
         DisplayName = "LBS15 a bare variable, late bound")]
-    // LBSC, the two-argument forms
+    // the two-argument forms
     [DataRow("x = 2: DefaultAfterSetting(x).Take2 x * 1.5, x: Debug.Print \"[\" & Holder.Last & \"][\" & Holder.Last2 & \"]\";", "[3][2]<0>",
         DisplayName = "LBSC an expression and a bare variable, early bound")]
     [DataRow("x = 2: DefaultAfterSettingObject(x).Take2 x * 1.5, x: Debug.Print \"[\" & Holder.Last & \"][\" & Holder.Last2 & \"]\";", "[3][10]<0>",
         DisplayName = "LBSC an expression and a bare variable, late bound")]
-    // LBS16
     [DataRow("x = 2: Holder.Take2 ValueAfterSetting(x), x * 1.5: Debug.Print \"[\" & Holder.Last2 & \"]\";", "[15]<0>",
         DisplayName = "LBS16 an argument after a call that changes its variable")]
     public Task AnArgumentOfAVariableACallChanges_IsReadWhenExcelReadsIt(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
-    // Excel, rows LBSA and LBSB: a call bound early converts an argument to its parameter's type from the 80 bits; a call bound late stores it in the type of its
+    // Excel: a call bound early converts an argument to its parameter's type from the 80 bits; a call bound late stores it in the type of its
     // expression first, and the member is not entered when that overflows.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
@@ -230,7 +226,7 @@ public sealed class ArgumentEvaluatedOnceTests
     public Task AFloatingPointExpression_IsConvertedFromWhatTheCallTakes(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
-    // LBS11: a product past a Single is an error only where a Single is what is taken of it.
+    // a product past a Single is an error only where a Single is what is taken of it.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
     [DataRow("h.Take Huge() * 10: Debug.Print \"[\" & h.Last & \"]\";", "[3.00000000549776E+39]<0>",
