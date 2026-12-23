@@ -61,6 +61,7 @@ internal static class NumberFormatting
         int Thousands,
         int Percents,
         bool Scientific,
+        bool HasExponentDigits,
         int MinimumExponentDigits);
 
     /// <summary>
@@ -111,7 +112,9 @@ internal static class NumberFormatting
         var index = 0;
         while (index < section.Length)
         {
-            switch (Next(section, ref index, out var literal, endsFormat))
+            // after an exponent that has no placeholder, the rest is text: an "e" that ends the format stays.
+            var afterBareExponent = part is Part.Exponent && !layout.HasExponentDigits;
+            switch (Next(section, ref index, out var literal, endsFormat && !afterBareExponent))
             {
                 case Token.Literal:
                     output.Append(literal);
@@ -140,6 +143,9 @@ internal static class NumberFormatting
                     }
 
                     fractionPlaceholder++;
+                    break;
+                case Token.Zero or Token.Hash when !layout.HasExponentDigits:
+                    output.Append(literal);
                     break;
                 case Token.Zero or Token.Hash:
                     if (!exponentWritten)
@@ -179,6 +185,11 @@ internal static class NumberFormatting
                     else if (literal[1] == '+')
                     {
                         output.Append('+');
+                    }
+
+                    if (!layout.HasExponentDigits)
+                    {
+                        output.AppendNumber(Math.Abs(exponent), 1);
                     }
 
                     part = Part.Exponent;
@@ -292,7 +303,7 @@ internal static class NumberFormatting
     {
         int integerPlaceholders = 0, firstZero = -1, fractionPlaceholders = 0, minimumFraction = 0;
         int exponentPlaceholders = 0, minimumExponent = 0, percents = 0, thousands = 0, pendingCommas = 0;
-        bool grouped = false, exponent = false;
+        bool grouped = false, exponent = false, exponentDigits = false;
         var part = Part.Integer;
         var index = 0;
         while (index < section.Length)
@@ -340,6 +351,7 @@ internal static class NumberFormatting
                     break;
                 case Token.Exponent when !exponent:
                     exponent = true;
+                    exponentDigits = index < section.Length && section[index] is '0' or '#';
                     thousands = part is Part.Integer ? pendingCommas : thousands;
                     pendingCommas = 0;
                     part = Part.Exponent;
@@ -353,8 +365,9 @@ internal static class NumberFormatting
             thousands = pendingCommas;
         }
 
-        // "if the format expression contains at least one digit placeholder (0 or #) to the right of E-, E+, e-, or e+".
-        var scientific = exponent && exponentPlaceholders > 0;
+        // MS-VBA needs no digit placeholder after E-, E+, e- or e+: the exponent comes right after the sign, and a placeholder further on is
+        // text ("0 e+x0"). With no placeholder on either side ("x e+") there is no number to write an exponent of.
+        var scientific = exponent && (exponentPlaceholders > 0 || integerPlaceholders + fractionPlaceholders > 0);
         return new Layout(
             integerPlaceholders,
             firstZero < 0 ? 0 : integerPlaceholders - firstZero,
@@ -364,6 +377,7 @@ internal static class NumberFormatting
             thousands,
             percents,
             scientific,
+            exponentDigits,
             minimumExponent);
     }
 

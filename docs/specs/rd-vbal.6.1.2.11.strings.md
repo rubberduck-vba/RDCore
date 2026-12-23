@@ -363,6 +363,8 @@ format whose letters are literals, as in MS-VBA (recorded in Excel).
   divides by 1000 (`##0,,` writes millions). A `.` is always written: `Format(5, "#.##")` is `5.`. `/` and `:` are the
   culture's date and time separators. An `e` or `E` outside a literal that is the last character of the whole format is not
   written: `Format(50, "0 e")` is `50` and a space, and `Format(50, "0 ee")` is `50 e`.
+  `E+`, `E-`, `e+` or `e-` writes the number with an exponent, `+` giving its sign to a positive one too. No digit
+  placeholder is needed after it: `Format(50, "0 e+")` is `5 e+1`, and a `0` further on is then text.
 - A **date section** writes `Expression` Let-coerced to a `Date`, to the nearest second, in the session's calendar.
   Every symbol is read in either case. `m` and `mm` are minutes when the date or time symbol before them is `h` or `hh`,
   whatever separators are between, and months otherwise (`mm:ss` is the month). `w` and `ww` count by `FirstDayOfWeek`

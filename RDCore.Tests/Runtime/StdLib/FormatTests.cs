@@ -101,6 +101,40 @@ public sealed class FormatTests
     public void ALoneE_ThatEndsTheFormat_IsNotWritten(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    [DataRow(50d, "0 e+", "5 e+1")]
+    [DataRow(50d, "0 E+", "5 E+1")]
+    [DataRow(50d, "0e+", "5e+1")]
+    [DataRow(50d, "0 e+ x", "5 e+1 x")]
+    [DataRow(50d, "0 e- x", "5 e1 x")]
+    [DataRow(50d, "0 e+\"x\"", "5 e+1x")]
+    [DataRow(50d, "0 e+.", "5 e+1.")]
+    [DataRow(50d, "0 e+e", "5 e+1e")]
+    [DataRow(50d, "0 e+e+", "5 e+1e+")]
+    [DataRow(50d, "0 e+;0 e-", "5 e+1")]
+    [DataRow(50d, "0.00e+", "5.00e+1")]
+    [DataRow(50d, "00e+", "50e+0")]
+    [DataRow(50d, "#,##0e+", "5,000e-2")]
+    [DataRow(50d, "0%e+", "5%e+3")]
+    [DataRow(50d, "e+", "e+")]
+    [DataRow(50d, "x e+", "x e+")]
+    [DataRow(50d, "0 e+x0", "5 e+1x0")]
+    [DataRow(12345d, "0 e+", "1 e+4")]
+    [DataRow(0.05, "0 e+", "5 e-2")]
+    [DataRow(0d, "0 e+", "0 e+0")]
+    [DataRow(-50d, "0 e+", "-5 e+1")]
+    [DataRow(99.96, "0 e+", "1 e+2")]
+    [DataRow(12345d, "0 e-", "1 e4")]
+    [DataRow(0.05, "0 e-", "5 e-2")]
+    [DataRow(0d, "0 e-", "0 e0")]
+    [DataRow(-50d, "0 e-", "-5 e1")]
+    [DataRow(99.96, "0 e-", "1 e2")]
+    [DataRow(-50d, "0 e+;0 e-", "5 e1")]
+    [DataRow(-50d, "0 e+;0 e+ x", "5 e+1 x")]
+    public void AnExponent_NeedsNoDigitPlaceholderAfterItsSign(double number, string format, string expected)
+        => Assert.AreEqual(expected, Formatted(V(number), format));
+
     // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
     [TestMethod]
     public void ADateLetterBeforeADigitPlaceholder_IsADateFormat()
