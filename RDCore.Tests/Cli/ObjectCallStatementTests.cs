@@ -42,6 +42,7 @@ public sealed class ObjectCallStatementTests
             "Public Property Get Item(ByVal i As Long) As Long", "Attribute Item.VB_UserMemId = 0", "Reads = Reads + 1", "Item = i", "End Property")),
         ("Bump", ModuleWorkspace.ClassModule("Bump",
             "Public Sub Take(ByRef a As Long)", "Attribute Take.VB_UserMemId = 0", "a = a + 1", "End Sub")),
+        ("Owner", ModuleWorkspace.ClassModule("Owner", "Public Child As Keeper")),
     ];
 
     private static readonly (string, string)[] Modules =
@@ -141,6 +142,7 @@ public sealed class ObjectCallStatementTests
     [TestMethod]
     [DataRow("h (1)", DisplayName = "in parentheses")]
     [DataRow("h 1", DisplayName = "without parentheses")]
+    [DataRow("Call h(1)", DisplayName = "with Call")]
     public async Task ADefaultPropertyNamedAsAStatement_IsAnInvalidUseOfProperty(string statement)
     {
         // the default method, and the property read in an expression, are valid: the one error is the statement's.
@@ -148,6 +150,16 @@ public sealed class ObjectCallStatementTests
             Program($"Dim b As New Bag ;; b (1) ;; Dim h As New Keeper ;; Dim x As Long ;; x = h(1) ;; {statement}"));
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
+    }
+
+    [TestMethod]
+    public async Task AFieldWithADefaultPropertyNamedAsAStatement_IsNoProcedure()
+    {
+        // the field's default property read in an expression is valid: the one error is the statement's.
+        var model = await ModuleWorkspace.ModelAsync(Classes,
+            Program("Dim o As New Owner ;; Set o.Child = New Keeper ;; Dim x As Long ;; x = o.Child(1) ;; o.Child 1"));
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.ExpectedProcedureNotVariable }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
     }
 
     [TestMethod]
