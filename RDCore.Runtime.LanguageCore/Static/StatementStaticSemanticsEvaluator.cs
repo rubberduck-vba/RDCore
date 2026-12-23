@@ -344,6 +344,16 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
+            // MS-VBAL §5.3.1.11: a Property Let's array parameter takes an array as a ByRef one of a procedure does (ArgumentListStaticSemantics), not as a
+            // Let does: an array of an Enum is no array of Long there (observed in Excel).
+            if (isLet && valueResult.IsSuccess && valueResult.Result is VBArrayType { ItemType: var given }
+                && LetValueParameterTypeOf(context, assignment) is VBArrayType { ItemType: var taken } && !VBArrayType.SameElementType(taken, given))
+            {
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, assignment.Target.SourceLocation,
+                    assignment.Value is SimpleNameExpressionNode { IdentifierName: var valueName } ? valueName : string.Empty));
+                return;
+            }
+
             // MS-VBAL §5.4.3.8: a Let of an object is a Let of its default member, which is given the value Let-coerced to what it takes, as the
             // run-time pass coerces it. An Object's default member is found only when it runs; a class that has none raises 438 and takes no value.
             if (letsADefaultMember && valueResult.IsSuccess && (targetResult.Result is VBObjectType

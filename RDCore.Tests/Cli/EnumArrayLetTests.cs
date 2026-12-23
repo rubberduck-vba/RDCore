@@ -5,7 +5,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// <strong>MS-VBAL §5.5.1.2.7</strong> An array of an <c>Enum</c> and a <c>Long()</c> are let-assigned to each other, and so are the arrays of two <c>Enum</c>s,
-/// as MS-VBA assigns them (recorded in Excel).
+/// as MS-VBA assigns them; an array parameter given one follows <strong>§5.3.1.11</strong>, a <c>Property Let</c>'s too (recorded in Excel).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.5.1.2.7 Let-coercion to and from non-Byte arrays")]
@@ -35,6 +35,29 @@ public sealed class EnumArrayLetTests
             Assert.AreEqual(expected, string.Join(" ", printed), engine.ToString());
         }
     }
+
+    [TestMethod]
+    public async Task AnEnumArray_GivenLateBoundToAByRefLongArray_IsTheArrayItself()
+    {
+        var filler = ClassModule("Filler", "Public Sub Fill(ByRef v() As Long)", "    v(0) = 9", "End Sub");
+        var program = Program("Dim a() As E, o As Object ;; ReDim a(1) ;; a(0) = 7 ;; Set o = New Filler ;; o.Fill a ;; Debug.Print a(0)");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([("Filler", filler)], program, engine);
+
+            Assert.AreEqual("9", string.Join(" ", printed), engine.ToString());
+        }
+    }
+
+    [TestMethod]
+    public async Task AnEnumArray_GivenToAPropertyLetOfALongArray_IsACompileError()
+        => StringAssert.Contains(
+            string.Join(" | ", await LoadErrorsAsync([], StandardModule("Program",
+                "Public Enum E", "    eA = 1", "End Enum",
+                "Private Property Let Take(ByRef v() As Long)", "End Property",
+                "Public Sub Main()", "    Dim a() As E", "    Take = a", "End Sub"))),
+            "Type mismatch: array or user-defined type expected");
 
     [TestMethod]
     public async Task AnArrayOfAnEnum_LetToAnIntegerArray_IsATypeMismatch()

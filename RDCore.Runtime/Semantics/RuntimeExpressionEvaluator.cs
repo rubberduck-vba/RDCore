@@ -4118,11 +4118,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // whether a variable of this declared type is one a ByRef parameter can be bound to without a copy: one of the parameter's own declared type, an
     // enumeration being the declared type Long (MS-VBAL §5.2.3.4), so a variable of one and a Long parameter, or two enumerations, are the same type. An
     // array's declared type is an array of its element type, whether it has fixed bounds or none (§5.2.3.1.3): a fixed-size array is passed to an
-    // `A() As Long` parameter by reference, as a resizable one is. The element types match as they are, but for two Enums: an array of an Enum is no array
-    // of Long, and is an array of another Enum (observed in Excel).
+    // `A() As Long` parameter by reference, as a resizable one is. The element types match as they are, but that an Enum array is lent to a Long() parameter
+    // and to another Enum's (observed in Excel, the Long() late bound: bound early, the module refuses it before this is asked).
     private static bool IsOfDeclaredType(VBParameterSymbol parameter, VBType variableType)
         => (parameter.ResolvedType, variableType) is (VBArrayType parameterArray, VBArrayType variableArray)
-            ? IsSameDeclaredType(parameterArray.ItemType, variableArray.ItemType) || parameterArray.ItemType is VBEnumType && variableArray.ItemType is VBEnumType
+            ? IsSameDeclaredType(parameterArray.ItemType, variableArray.ItemType)
+                || parameterArray.ItemType is VBLongType or VBEnumType && variableArray.ItemType is VBEnumType
             : IsSameDeclaredType(VBEnumType.AsDeclaredType(parameter.ResolvedType), VBEnumType.AsDeclaredType(variableType));
 
     // a class is the declared type of a declaration bound to any symbol of it: its module is defined in phases, each giving it a new symbol of the same

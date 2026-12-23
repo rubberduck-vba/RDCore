@@ -255,8 +255,9 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 > user-defined type of such a module stops the run.
 >
 > An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
-> `Enum`: the call is refused when the module loads. A late-bound call gives the parameter a copy, so what the
-> procedure writes there does not reach the argument.
+> `Enum`: the call is refused when the module loads, and so is such an assignment to a `Property Let`. A late-bound
+> call lends an array of an `Enum` to a `Long` array parameter, as MS-VBA does; an array of `Long` given to a
+> parameter that is an array of an `Enum` raises error 13, Type mismatch.
 
 
 ## 5.2.3.5 External Procedure Declaration
