@@ -453,6 +453,75 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "meanwhile", "nested", "outer", "later" }, said);
     }
 
+    // two handlers: one waits at a stop with its turn given up, and the other, which has the turn, raises an event inside itself.
+    [TestMethod]
+    public async Task AnEventRaisedInsideAHandler_WhileAnotherHandlerWaitsAtAStop_IsHandledAtOnce()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            using var stopped = new ManualResetEventSlim();
+            using var resumed = new ManualResetEventSlim();
+            Thread? stopping = null;
+            turn.RunEvent(() =>
+            {
+                using (turn.Yield())
+                {
+                    stopping = Started(() => turn.RunEvent(() =>
+                    {
+                        var stop = turn.Stopped();
+                        using (turn.Yield())
+                        {
+                            stopped.Set();
+                            resumed.Wait();
+                            stop.Dispose();
+                        }
+
+                        said.Add("resumed");
+                    }));
+                    stopped.Wait();
+                }
+
+                turn.RunEvent(() => said.Add("nested"));
+                said.Add("outer");
+            });
+            resumed.Set();
+            stopping!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "nested", "outer", "resumed" }, said);
+    }
+
+    // a debugger reads an object while a handler waits at a stop with the turn kept: the handler's thread has the turn again once the stop is over.
+    [TestMethod]
+    public async Task AHandlerThatStopped_StillHasItsTurn_AfterCodeBesideTheStopGaveItUp()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() => turn.RunEvent(() =>
+        {
+            using (turn.Stopped())
+            {
+                Started(() =>
+                {
+                    using (turn.Alongside())
+                    using (turn.Yield())
+                    {
+                        said.Add("beside the stop");
+                    }
+                }).Join();
+            }
+
+            turn.RunEvent(() => said.Add("nested"));
+            said.Add("outer");
+        })).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "beside the stop", "nested", "outer" }, said);
+    }
+
     // a program is started by the thread of a request and runs on another: the thread that started it has no turn to run an event in.
     [TestMethod]
     public async Task AnEventRaisedByTheThreadThatStartedTheProgram_Waits()

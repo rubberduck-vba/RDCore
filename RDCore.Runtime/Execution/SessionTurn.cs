@@ -165,10 +165,11 @@ internal sealed class SessionTurn : ISessionTurn
         }
 
         _ = Interlocked.Increment(ref _yielded);
+        var holder = _holder;
         Release();
         return new Scope(() =>
         {
-            Take();
+            TakeBack(role, holder);
             _ = Interlocked.Decrement(ref _yielded);
             yielding.Dispose();
             if (waitsAtTheStop)
@@ -201,7 +202,8 @@ internal sealed class SessionTurn : ISessionTurn
             return;
         }
 
-        using var yielding = Yielding(_role.Value);
+        var (role, holder) = (_role.Value, _holder);
+        using var yielding = Yielding(role);
         _ = Interlocked.Increment(ref _pumping);
         try
         {
@@ -212,7 +214,7 @@ internal sealed class SessionTurn : ISessionTurn
         }
         finally
         {
-            Take();
+            TakeBack(role, holder);
             _ = Interlocked.Decrement(ref _pumping);
         }
     }
@@ -242,11 +244,11 @@ internal sealed class SessionTurn : ISessionTurn
         var yielder = nested ? _role.Value : (Role)_yielder;
 
         // an event that a call of code beside a stop raised is that code's; one with no program running is the session's; any other is the program's. None of the
-        // program's or the session's runs while a handler waits at a stop.
+        // program's or the session's runs while a handler waits at a stop, except inside code that has the turn, which waits for it.
         var role = yielder is Role.Alongside or Role.AlongsideEvent ? Role.AlongsideEvent
             : Volatile.Read(ref _programs) == 0 ? Role.SessionEvent
             : Role.ProgramEvent;
-        var held = role is Role.ProgramEvent or Role.SessionEvent
+        var held = !nested && role is Role.ProgramEvent or Role.SessionEvent
             && (Volatile.Read(ref _stopped) > 0 || _resuming is { } resuming && resuming != Thread.CurrentThread);
         if (held)
         {
@@ -352,6 +354,16 @@ internal sealed class SessionTurn : ISessionTurn
         _baton.Wait();
         _held = true;
         _holder = Thread.CurrentThread;
+    }
+
+    // code beside a stop gives up the turn of the thread that waits there, which has it again afterwards.
+    private void TakeBack(Role role, Thread? holder)
+    {
+        Take();
+        if (role is Role.Alongside)
+        {
+            _holder = holder;
+        }
     }
 
     private void Release()
