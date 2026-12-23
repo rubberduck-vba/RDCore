@@ -1,5 +1,4 @@
 using System.IO.Abstractions.TestingHelpers;
-using System.Text.RegularExpressions;
 using RDCore.Parsing;
 using RDCore.SDK.Client;
 using RDCore.SDK.Platform.Protocol;
@@ -134,20 +133,6 @@ public sealed class FormPortCodeTests
 
     private static string[] Procedure(string statements)
         => ["Public Sub Run(ByVal ctl As Object, ByRef n As Long, ByVal s As String)", .. statements.Split(" | "), "End Sub"];
-
-    // what the refusal says is written at each place, in order; empty when the form is ported.
-    private static string RefusedFor(string form, params (string File, string Source)[] files)
-    {
-        var port = Port(form, files);
-        if (port.Refusal is null)
-        {
-            return string.Empty;
-        }
-
-        Assert.AreEqual("portForm.codeNotPorted", port.Refusal.Code, port.Refusal.Message);
-        Assert.IsTrue(port.Edit.DocumentChanges is null || !port.Edit.DocumentChanges.Any(), "a refusal edits nothing");
-        return string.Join(", ", Regex.Matches(port.Refusal.Message, @"\d+ \(([^)]*)\)").Select(match => match.Groups[1].Value));
-    }
 
     private static FormPort Port(string form, params (string File, string Source)[] files)
     {
@@ -411,13 +396,23 @@ public sealed class FormPortCodeTests
     [TestMethod]
     [DataRow("Private Sub cmdOK_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single)", "")]
     [DataRow("Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single)", "")]
-    [DataRow("Private Sub Text1_DblClick()", "Text1_DblClick")]
+    [DataRow("Private Sub Text1_DblClick()", "Fails HandlerParameters: Private Sub Text1_DblClick()")]
+    [DataRow("Private Sub Form_DblClick()", "")]
+    [DataRow("Private Sub Check1_DblClick()", "")]
     [DataRow("Private Sub cmdOK_Click()", "")]
     [DataRow("Private Sub Form_Load()", "")]
     [DataRow("Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)", "")]
     [DataRow("Private Sub Nobody_MouseMove()", "")]
-    public void AHandlerOfAnEventThatPortsToAnother_RefusesTheForm_AndAnyOtherDoesNot(string header, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(header, "End Sub"))));
+    public async Task AHandlerOfAnEventWithOtherParameters_StaysAsItIs_WithAWarning_AndAnyOtherHasNone(string header, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(header, "End Sub"))));
+
+    // the header to write, the index of a control array's element first.
+    [TestMethod]
+    [DataRow("Private Sub Text1_DblClick()", "Private Sub Text1_DblClick(Cancel As Boolean)")]
+    [DataRow("Private Sub Cell_DblClick(Index As Integer)", "Private Sub Cell_DblClick(Index As Integer, Cancel As Boolean)")]
+    public void AWarningOfAHandlersParameters_HasTheHeaderToWrite(string header, string written)
+        => StringAssert.Contains(
+            Port("Board", ("Board.frm", Board(header, "End Sub"))).Findings.Single(finding => EffectOf(finding) is not null).Message, $" {written}.");
 
     [TestMethod]
     [DataRow("s = Left(s, 2) & Left$(s, 1)")]
@@ -494,9 +489,28 @@ public sealed class FormPortCodeTests
     public async Task CodeOfAnotherForm_StaysAsItIs_WithAWarning_WhereItMayHoldAControlOfTheForm(string statements, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board()), ("Other.frm", Other(Procedure(statements)))));
 
+    // an RDForms form's handlers are Form_'s: the warning has the header to write, or says that RDForms has no such event. A procedure that is no handler in a
+    // UserForm has none.
     [TestMethod]
-    public void AUserFormsOwnHandler_RefusesTheForm()
-        => Assert.AreEqual("UserForm_Initialize", RefusedFor("Dialog", ("Dialog.frm", UserForm("Private Sub UserForm_Initialize()", "End Sub"))));
+    [DataRow("UserForm_Initialize()", "HandlerOfTheForm", "Private Sub Form_Initialize().")]
+    [DataRow("UserForm_Activate()", "HandlerOfTheForm", "Private Sub Form_Activate().")]
+    [DataRow("UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)", "HandlerOfTheForm",
+        "Private Sub Form_QueryUnload(Cancel As Integer, CloseMode As Integer).")]
+    [DataRow("UserForm_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)", "HandlerOfTheForm", "Private Sub Form_KeyPress(KeyAscii As Integer).")]
+    [DataRow("UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)", "HandlerOfTheForm", "Private Sub Form_DblClick().")]
+    [DataRow("UserForm_Layout()", "HandlerNoEvent", "UserForm_Layout.")]
+    [DataRow("UserForm_Refill()", null, "")]
+    [DataRow("Anyone_KeyPress()", null, "")]
+    public async Task AUserFormsOwnHandler_NeverRuns(string header, string? reason, string said)
+    {
+        (string, string)[] files = [("Dialog.frm", UserForm($"Private Sub {header}", "End Sub"))];
+
+        Assert.AreEqual(reason is null ? string.Empty : $"NeverRuns {reason}: Private Sub {header}", await WarnedFor("Dialog", files));
+        if (reason is not null)
+        {
+            StringAssert.EndsWith(Port("Dialog", files).Findings.Single(finding => EffectOf(finding) is not null).Message, said);
+        }
+    }
 
     // a UserForm's lengths are in points, and its classes, ProgIDs and members are MSForms'. What names no control of the form stands.
     [TestMethod]
@@ -581,16 +595,6 @@ public sealed class FormPortCodeTests
     private static (string File, string Source, ReadOnlyMemory<byte> Companion) ExampleView(string code)
         => ("ExampleView.frm", UnattendedRunTests.ExampleView(string.Join("\r\n", code.Split(" | ")) + "\r\n").Source, UnattendedRunTests.Fixture("ExampleView.frx"));
 
-    private static string ExampleViewRefusedFor(string code)
-    {
-        var form = ExampleView(code);
-        var (composition, modules) = Compose([form]);
-        var port = FormPorter.Port(new FormPortRequest(ModuleOf("ExampleView"), new Uri(Path.Combine(Path.GetTempPath(), "rdcore-form-porter", form.File)),
-            form.Source, false, _ => false, form.Companion.ToArray()), composition, modules);
-        Assert.AreEqual("portForm.codeNotPorted", port.Refusal?.Code, port.Refusal?.Message);
-        return string.Join(", ", Regex.Matches(port.Refusal!.Message, @"\d+ \(([^)]*)\)").Select(match => match.Groups[1].Value));
-    }
-
     // a VB6 handler whose event RDForms raises under another name: one that every raise stands for is renamed; one that a condition tells apart is kept,
     // under a name no RDForms event reaches, and a handler of the RDForms event calls it where the condition holds, on the control the handler is of, or the
     // element of the array that raised it.
@@ -634,33 +638,52 @@ public sealed class FormPortCodeTests
             ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)])),
             ("Widget.cls", Widget + "Public Sub Check1_Click()\r\nEnd Sub\r\n")));
 
-    // where the port cannot tell what calls a handler it would rename, or the name of the RDForms event's handler is taken, it refuses the form at the handler.
+    // where the name of the RDForms event's handler, or the one the port keeps a handler under, is taken, the whole module stays as it is written.
     [TestMethod]
-    [DataRow("Private Sub Text1_Change() | End Sub | Private Sub Text1_Changed() | End Sub", "Text1_Change", DisplayName = "a procedure has the new name")]
-    [DataRow("Private Text1_Changed As Long | Private Sub Text1_Change() | End Sub", "Text1_Change", DisplayName = "a variable has the new name")]
-    [DataRow("Private Sub Option1_Click() | End Sub | Public Sub Run() | Option1_Changed 1 | End Sub", "Option1_Click",
-        DisplayName = "the new name is written for something else")]
-    [DataRow("Private Sub Check1_Click() | End Sub | Public Sub Run() | CallByName Me, \"Check1_Click\", VbMethod | End Sub", "\"Check1_Click\"",
-        DisplayName = "a renamed handler named by a string")]
-    [DataRow("Private Sub Option1_Click() | End Sub | Private Sub Option1_Click_Legacy() | End Sub", "Option1_Click", DisplayName = "a procedure has the kept name")]
-    [DataRow("Private Sub Option1_Click() | End Sub | Public Sub Run() | CallByName Me, \"Option1_Click\", VbMethod | End Sub", "\"Option1_Click\"",
-        DisplayName = "a kept handler named by a string")]
-    public void AHandlerThePortCannotMove_RefusesTheForm(string code, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(code.Split(" | ")))));
+    [DataRow("Private Sub Text1_Change() | End Sub | Private Sub Text1_Changed() | End Sub",
+        "NeverRuns HandlerNameTaken: Private Sub Text1_Change()", DisplayName = "a procedure has the new name")]
+    [DataRow("Private Text1_Changed As Long | Private Sub Text1_Change() | End Sub",
+        "NeverRuns HandlerNameTaken: Private Sub Text1_Change()", DisplayName = "a variable has the new name")]
+    [DataRow("Private Sub Option1_Click() | End Sub | Public Sub Run() | Option1_Changed 1 | End Sub",
+        "NeverRuns HandlerNameTaken: Private Sub Option1_Click()", DisplayName = "the new name is written for something else")]
+    [DataRow("Private Sub Option1_Click() | End Sub | Private Sub Option1_Click_Legacy() | End Sub",
+        "NeverRuns HandlerNotMoved: Private Sub Option1_Click()", DisplayName = "a procedure has the kept name")]
+    public async Task AHandlerThePortCannotMove_StaysAsItIs_WithAWarning(string code, string warned)
+    {
+        Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(code.Split(" | ")))));
+        Assert.AreEqual(code, await BoardAfterPort(code));
+    }
+
+    // the handler moves whatever names it: what the port cannot tell the target of stays, with the new name in its warning.
+    [TestMethod]
+    [DataRow("Check1_Click", "Check1_Changed")]
+    [DataRow("Option1_Click", "Option1_Click_Legacy")]
+    public async Task ARenamedHandler_NamedByAString_IsRenamed_AndTheStringHasAWarning(string handler, string renamed)
+    {
+        var call = $"CallByName Me, \"{handler}\", VbMethod";
+        var code = $"Private Sub {handler}() | End Sub | Public Sub Run() | {call} | End Sub";
+
+        Assert.AreEqual($"Fails HandlerRenamed: {call}", await WarnedFor("Board", ("Board.frm", Board(code.Split(" | ")))));
+        StringAssert.StartsWith(await BoardAfterPort(code), $"Private Sub {renamed}() | End Sub | ");
+        var warning = Port("Board", ("Board.frm", Board(code.Split(" | ")))).Findings.Single(finding => EffectOf(finding) is not null);
+        StringAssert.EndsWith(warning.Message, $" {renamed}.");
+    }
 
     [TestMethod]
-    public void ARenamedHandler_CalledLateBoundFromAnotherModule_RefusesTheForm()
-        => Assert.AreEqual("Check1_Click", RefusedFor("Board", ("Board.frm", Board("Public Sub Check1_Click()", "End Sub")),
-            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure("Dim f As Object | Set f = Board | f.Check1_Click")]))));
+    [DataRow("Dim f As Object | Set f = Board | f.Check1_Click", "Fails HandlerRenamed: f.Check1_Click")]
+    [DataRow("Dim w As Widget | w.Check1_Click", "")]
+    public async Task ARenamedHandler_CalledLateBoundFromAnotherModule_HasAWarning(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board("Public Sub Check1_Click()", "End Sub")), ("Widget.cls", Widget),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
 
     // the RDForms event's handler takes Index first, and the guard reads the array by its name: an array named Index would be the parameter there.
     [TestMethod]
-    public void AControlArrayNamedLikeAParameterOfTheNewHandler_RefusesTheForm()
+    public async Task AControlArrayNamedLikeAParameterOfTheNewHandler_KeepsItsHandlerAsItIs()
     {
         var form = Lines("VERSION 5.00", "Begin VB.Form Pad ", "   Begin VB.OptionButton Index ", "      Index           =   0", "   End", "End",
             "Attribute VB_Name = \"Pad\"", "Option Explicit", "Private Sub Index_Click(Index As Integer)", "End Sub");
 
-        Assert.AreEqual("Index_Click", RefusedFor("Pad", ("Pad.frm", form)));
+        Assert.AreEqual("NeverRuns HandlerNotMoved: Private Sub Index_Click(Index As Integer)", await WarnedFor("Pad", ("Pad.frm", form)));
     }
 
     // a UserForm's handlers of Change, Click, BeforeUpdate, AfterUpdate, Exit and Enter: a ReturnBoolean Cancel is a Boolean, ByRef; BeforeUpdate is called
@@ -672,6 +695,11 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub OptionButton1_AfterUpdate() | End Sub", "Private Sub OptionButton1_Changed() | End Sub", DisplayName = "an OptionButton's AfterUpdate")]
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Cancel = True | End Sub",
         "Private Sub TextBox1_Validate(Cancel As Boolean) | Cancel = True | End Sub", DisplayName = "Exit")]
+    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Cancel.Value = Not Cancel.Value | End Sub",
+        "Private Sub TextBox1_Validate(Cancel As Boolean) | Cancel = Not Cancel | End Sub", DisplayName = "Cancel's Value")]
+    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Check Cancel.Value | End Sub | Private Sub Check(c As Variant) | End Sub",
+        "Private Sub TextBox1_Validate(Cancel As Boolean) | Check (Cancel) | End Sub | Private Sub Check(c As Variant) | End Sub",
+        DisplayName = "Cancel's Value given to a procedure, which does not get the variable")]
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | End Sub | Private Sub TextBox1_BeforeUpdate(ByVal Cancel As MSForms.ReturnBoolean) | Cancel = True | End Sub",
         "Private Sub TextBox1_Exit_Legacy(Cancel As Boolean) | End Sub | Private Sub TextBox1_BeforeUpdate_Legacy(Cancel As Boolean) | Cancel = True | End Sub"
         + " | Private Sub TextBox1_Validate(Cancel As Boolean) |     If TextBox1.Modified Then TextBox1_BeforeUpdate_Legacy Cancel |     If Not Cancel Then TextBox1_Exit_Legacy Cancel | End Sub",
@@ -686,11 +714,22 @@ public sealed class FormPortCodeTests
         => Assert.AreEqual(ported, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
 
     [TestMethod]
-    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Cancel.Value = True | End Sub", "Cancel", DisplayName = "a member of Cancel")]
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | Check Cancel | End Sub | Private Sub Check(ByVal c As Variant) | End Sub",
-        "Cancel", DisplayName = "Cancel given to a procedure")]
-    [DataRow("Private Sub TextBox1_Change() | End Sub | Private Sub TextBox1_Changed() | End Sub", "TextBox1_Change", DisplayName = "the new name is taken")]
-    public void AUserFormsHandlerThePortCannotMove_RefusesTheForm(string code, string written) => Assert.AreEqual(written, ExampleViewRefusedFor(code));
+        "NeverRuns HandlerNotMoved: Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel given to a procedure")]
+    [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | With Cancel | .Value = True | End With | End Sub",
+        "NeverRuns HandlerNotMoved: Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel in a With block")]
+    [DataRow("Private Sub TextBox1_Change() | End Sub | Private Sub TextBox1_Changed() | End Sub",
+        "NeverRuns HandlerNameTaken: Private Sub TextBox1_Change()", DisplayName = "the new name is taken")]
+    [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | End Sub",
+        "Fails HandlerParameters: Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)", DisplayName = "a key")]
+    [DataRow("Private Sub TextBox1_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single) | End Sub",
+        "AnotherResult HandlerCoordinates: Private Sub TextBox1_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
+        DisplayName = "the mouse")]
+    public async Task AUserFormsHandlerThePortCannotMove_StaysAsItIs_WithAWarning(string code, string warned)
+    {
+        Assert.AreEqual(warned, await WarnedFor("ExampleView", [ExampleView(code)]));
+        Assert.AreEqual(code, await CodeAfterPort("ExampleView", "ExampleView.rdform", [ExampleView(code)]));
+    }
 
     // Excel raises no Click for a ListBox whose MultiSelect is not 0: its handler never ran, and the port keeps it under a name RDForms' Click does not reach,
     // called by nothing.
@@ -698,17 +737,30 @@ public sealed class FormPortCodeTests
     [DataRow(true, "List1_Click_Legacy", DisplayName = "multi-select: kept, called by nothing")]
     [DataRow(false, "List1_Click_Legacy, Private Sub List1_SelectionChanged()", DisplayName = "single-select: kept, called on SelectionChanged")]
     public void AUserFormListBoxsClick_IsKeptUnderANameRDFormsClickDoesNotReach(bool multiSelect, string moved)
+        => Assert.AreEqual(moved, string.Join(", ", UsesOfAList1sClick(multiSelect).SelectMany(use => use.Edits)
+            .Select(edit => edit.Instead ?? edit.After.Trim().Split('\n')[0].Trim())));
+
+    // where that name is taken the handler stays, and RDForms' ListBox raises a Click: it runs, at other times than before.
+    [TestMethod]
+    [DataRow(true, "HandlerNeverRan")]
+    [DataRow(false, "HandlerNotMoved")]
+    public void AUserFormListBoxsClick_RunsAtOtherTimes_WhereItCannotMove(bool multiSelect, string reason)
+    {
+        var use = Assert.ContainsSingle(UsesOfAList1sClick(multiSelect, "Private Sub List1_Click_Legacy()", "End Sub"));
+
+        Assert.IsEmpty(use.Edits);
+        Assert.AreEqual((FormCodeEffect.AnotherResult, reason), (use.Warning!.Effect, use.Warning.Reason));
+    }
+
+    private static IReadOnlyList<FormCodeUse> UsesOfAList1sClick(bool multiSelect, params string[] more)
     {
         var designer = new FormDescriptor("Dialog", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
             [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
-        var source = UserForm("Private Sub List1_Click()", "End Sub");
+        var source = UserForm(["Private Sub List1_Click()", "End Sub", .. more]);
         var (composition, modules) = Compose([("Dialog.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
 
-        var uses = FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, FormScale.Twips, modules, composition,
+        return FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, FormScale.Twips, modules, composition,
             SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
-
-        Assert.IsTrue(uses.All(use => use.Edits is not null), "a moved handler is ported, not refused");
-        Assert.AreEqual(moved, string.Join(", ", uses.SelectMany(use => use.Edits!).Select(edit => edit.Instead ?? edit.After.Trim().Split('\n')[0].Trim())));
     }
 
     [TestMethod]

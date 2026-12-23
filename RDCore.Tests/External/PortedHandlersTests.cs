@@ -33,6 +33,7 @@ public sealed class PortedHandlersTests
         "   ClientWidth     =   4680",
         "   Begin VB.TextBox Text1 ",
         "      Height          =   285",
+        "      Left            =   480",
         "      TabIndex        =   0",
         "   End",
         "   Begin VB.CheckBox Check1 ",
@@ -106,7 +107,13 @@ public sealed class PortedHandlersTests
         "End Sub",
         "Public Sub Poke()",
         "    Check1_Click",
+        "End Sub",
+        "Public Sub Place(ByVal x As Object)",
+        "    x.Left = Text1.Left + 120",
         "End Sub");
+
+    // a class of the project with a member of the name of a control's.
+    private static readonly string Marker = Lines("Attribute VB_Name = \"Marker\"", "Option Explicit", "Public Left As Long");
 
     private static string Program(string main)
         => Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Load Form1", $"    {main}", "    Unload Form1", "End Sub");
@@ -140,11 +147,13 @@ public sealed class PortedHandlersTests
     [DataRow("Form1.Combo1.ListIndex = 1: Form1.Combo1.Text = \"typed\"", new[] { "C1 Click  1", "C1 Change typed-1" }, DisplayName = "a pick, then text set")]
     [DataRow("Form1.List1.ListIndex = 0: Form1.List1.ListIndex = -1", new[] { "L1 Click  0", "L1 Click -1" }, DisplayName = "a ListBox's item selected, then none")]
     [DataRow("Form1.Poke", new[] { "K1 Click" }, DisplayName = "a handler called by name")]
+    [DataRow("Dim m As New Marker: Form1.Place m: Debug.Print m.Left", new[] { " 600" }, DisplayName = "a length given to an object that is not the form's")]
     public async Task TheProgram_PrintsTheSame_BeforeAndAfterTheFormIsPorted(string main, string[] expected)
     {
-        var before = await ModuleWorkspace.RunAsync([], Program(main), Libraries, [("Form1", Form1, FormDesigner.Read(Form1)!)], SupportedLanguages.VB6);
+        var before = await ModuleWorkspace.RunAsync(
+            [("Marker", Marker)], Program(main), Libraries, [("Form1", Form1, FormDesigner.Read(Form1)!)], SupportedLanguages.VB6);
         var (code, designer) = await PortedAsync();
-        var after = await ModuleWorkspace.RunAsync([], Program(main), Libraries, [("Form1", code, designer)], SupportedLanguages.VB6);
+        var after = await ModuleWorkspace.RunAsync([("Marker", Marker)], Program(main), Libraries, [("Form1", code, designer)], SupportedLanguages.VB6);
 
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), before, "the .frm: " + string.Join(" | ", before));
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), after, "the port: " + string.Join(" | ", after));
@@ -174,10 +183,9 @@ public sealed class PortedHandlersTests
         var (composition, modules) = FormPortCodeTests.Compose([("UserForm1.frm", UserForm1, ReadOnlyMemory<byte>.Empty)], _ => designer);
         var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, UserForm1, FormScale.Twips, modules, composition,
             FormPortCodeTests.SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
-        Assert.IsTrue(uses.All(use => use.Edits is not null), "the port refuses the form");
 
         var lines = UserForm1.Split("\r\n").ToList();
-        var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits!)).Values.SelectMany(each => each)
+        var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits)).Values.SelectMany(each => each)
             .OrderByDescending(edit => edit.Range.Start.Line).ThenByDescending(edit => edit.Range.Start.Character);
         foreach (var edit in edits)
         {

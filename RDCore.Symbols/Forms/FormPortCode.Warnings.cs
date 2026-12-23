@@ -75,8 +75,11 @@ internal sealed partial class FormPortCode
 
     // RDForms' class of the name has no such member, whatever its library declares: the map's row is of a member it does not have yet.
     private bool IsMissing(MemberPort port, string of)
-        => _map.TypeOf(of) is { } type && ComponentClasses.ByTypeName(type.RDFormsName) is { } model
-            && model.Property(port.RDFormsName) is null && model.Method(port.RDFormsName) is null;
+        => ModelOf(of) is { } model && model.Property(port.RDFormsName) is null && model.Method(port.RDFormsName) is null;
+
+    // RDForms' class of a control or of a form of the legacy library; none for one the model has no class of, as the extender.
+    private ComponentClass? ModelOf(string legacyClass)
+        => _map.TypeOf(legacyClass) is { } type ? ComponentClasses.ByTypeName(type.RDFormsName) : null;
 
     // 0 = False, 1 = True, 2 = Null.
     private static string ValuesOf(ValuePort port)
@@ -104,6 +107,8 @@ internal sealed partial class FormPortCode
         var written = Qualified(name, library);
         return _map.TypeOf(name) switch
         {
+            // a parameter of a control's handler, where the .frx that names the controls is missing.
+            { Kind: TypePortKind.Parameter } when _designer is { IsMissingState: true } => null,
             { Kind: TypePortKind.Parameter } value => new(FormCodeEffect.Fails, "Renamed", written, value.RDFormsName),
             { Kind: TypePortKind.Class } type when !IsRightAsItIs(type, library)
                 => new(effect, type.RDFormsName == ComponentClasses.Form.TypeName ? "ClassOfTheForm" : "ClassOfAControl", written, type.RDFormsName),

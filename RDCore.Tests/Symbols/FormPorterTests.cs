@@ -224,16 +224,18 @@ public sealed class FormPorterTests
         Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
     }
 
-    // without the .frx the names of the controls are not known, and neither is whose event a procedure handles.
+    // without the .frx the names of the controls are not known, and neither is whose event a procedure handles: what is said of the file stands for them. The
+    // form's own handler is known.
     [TestMethod]
-    public void AUserFormWhoseFrxIsMissing_IsRefused_WhenAProcedureMayHandleAnEventThatPorts()
+    public void AUserFormWhoseFrxIsMissing_WarnsOfNoHandlerOfAControl()
     {
-        var files = Files(("ExampleView.frm", Windows1252.GetBytes(UnattendedRunTests.ExampleView("Private Sub AmountBox_Exit()\r\nEnd Sub\r\n").Source)));
+        var files = Files(("ExampleView.frm", Windows1252.GetBytes(UnattendedRunTests.ExampleView(
+            "Private Sub AmountBox_Exit(ByVal Cancel As MSForms.ReturnBoolean)\r\nEnd Sub\r\nPrivate Sub UserForm_Initialize()\r\nEnd Sub\r\n").Source)));
 
         var port = Port(files, "ExampleView");
 
-        Assert.AreEqual("portForm.codeNotPorted", port.Refusal?.Code);
-        StringAssert.Contains(port.Refusal!.Message, "AmountBox_Exit");
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        CollectionAssert.AreEqual(new[] { "portForm.missingCompanion", "portForm.handlerOfTheForm" }, port.Findings.Select(finding => finding.Code).ToArray());
     }
 
     [TestMethod]

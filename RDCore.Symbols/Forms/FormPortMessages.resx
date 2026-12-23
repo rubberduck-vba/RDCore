@@ -30,9 +30,6 @@
   <data name="NotChecked" xml:space="preserve">
     <value>{0} is not ported: the module {1} has a syntax error, so the code that uses the form cannot be checked.</value>
   </data>
-  <data name="CodeNotPorted" xml:space="preserve">
-    <value>{0} is not ported: the port cannot rewrite this code, which has another meaning with RDForms, or may have: {1}</value>
-  </data>
   <data name="EffectDoesNotCompile" xml:space="preserve">
     <value>Does not compile: {0}</value>
   </data>
@@ -89,6 +86,30 @@
   </data>
   <data name="ComputedName" xml:space="preserve">
     <value>{0} is given a name the port cannot read. If the name can be one of these, see what RDForms has: {1}.</value>
+  </data>
+  <data name="HandlerRenamed" xml:space="preserve">
+    <value>The port renamed the handler {0} to {1}. Write {1}.</value>
+  </data>
+  <data name="HandlerParameters" xml:space="preserve">
+    <value>RDForms gives this handler other parameters. Write {0}.</value>
+  </data>
+  <data name="HandlerCoordinates" xml:space="preserve">
+    <value>X and Y are in twips in RDForms, and this handler expects points. Use X / 20 and Y / 20.</value>
+  </data>
+  <data name="HandlerOfTheForm" xml:space="preserve">
+    <value>The handlers of an RDForms form start with Form_. Write {0}.</value>
+  </data>
+  <data name="HandlerNameTaken" xml:space="preserve">
+    <value>RDForms calls {0} for this event, and the module already uses that name. Free the name, then rename this handler {0}.</value>
+  </data>
+  <data name="HandlerNotMoved" xml:space="preserve">
+    <value>RDForms calls {0} for this event. Write that handler, and call this one from it.</value>
+  </data>
+  <data name="HandlerNoEvent" xml:space="preserve">
+    <value>RDForms raises no event for {0}.</value>
+  </data>
+  <data name="HandlerNeverRan" xml:space="preserve">
+    <value>{0} never ran before the port, and RDForms raises its event. Rename the handler, or remove it.</value>
   </data>
   <data name="WindowClass" xml:space="preserve">
     <value>The window of an RDForms form is not of the class {0}, so FindWindow does not find it. To change the form's icon, set its Icon.</value>

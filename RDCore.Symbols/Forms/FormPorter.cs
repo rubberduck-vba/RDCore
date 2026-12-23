@@ -96,8 +96,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <summary>
 /// Ports a Visual Basic 6.0 form or a UserForm to RDForms: the designer half. The <c>.frm</c> becomes a <c>.rdform</c>, which keeps what
 /// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when everything in it was read.
-/// The code that has another meaning with RDForms is rewritten, in the form's module and in the others; a form with code that cannot be is refused, with
-/// the lines.
+/// The code that has another meaning with RDForms is rewritten where its object is known to be the form's, in the form's module and in the others. Any other
+/// line that RDForms does differently stays as it is written, with a finding that says what to write.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -107,11 +107,9 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <para>
 /// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
-/// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when the code of its module, or of another that may use it, has what
-/// <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite, such as a position of an object that is not shown
-/// to be of the form, and
-/// when a module of the project has a syntax error, which leaves code unchecked. A companion that cannot be read in full is kept, with a notice. The port
-/// runs no git.
+/// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when a module of the project has a syntax error, which leaves code unchecked. No code of a
+/// project that parses refuses it: what <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A
+/// companion that cannot be read in full is kept, with a notice. The port runs no git.
 /// </para>
 /// </remarks>
 public static class FormPorter
@@ -187,12 +185,7 @@ public static class FormPorter
         var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
         var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, ScaleOf(form), modules, composition,
             SuppressionsOf(form));
-        if (uses.Where(use => use.Edits is null).ToList() is { Count: > 0 } unported)
-        {
-            return Refused("CodeNotPorted", name, Where(unported));
-        }
-
-        var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits!));
+        var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits));
         var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
 
         var changes = new List<WorkspaceEditDocumentChange>
@@ -210,7 +203,7 @@ public static class FormPorter
 
         var notices = findings.ToList();
         var notes = new List<RefactorNotice>();
-        if (uses.Where(use => use.Edits!.Count > 0).ToList() is { Count: > 0 } rewritten)
+        if (uses.Where(use => use.Edits.Count > 0).ToList() is { Count: > 0 } rewritten)
         {
             notes.Add(Note("CodePorted", Where(rewritten)));
         }

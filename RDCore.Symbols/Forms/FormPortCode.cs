@@ -17,9 +17,9 @@ using System.Collections.Immutable;
 
 namespace RDCore.Symbols;
 
-// where the code of a project has to change for a form to work once it is ported: the place, the name as it is written there, and the edits that change it;
-// none when the port does not rewrite it, and an empty list when what is written stands, with a warning where RDForms does it differently.
-internal sealed record class FormCodeUse(Uri Document, SourceRange Range, string Written, IReadOnlyList<FormCodeEdit>? Edits, FormCodeWarning? Warning = null);
+// where the code of a project names what RDForms may do differently once a form is ported: the place, the name as it is written there, and the edits that
+// change it; none when what is written stands, with a warning where RDForms does it differently.
+internal sealed record class FormCodeUse(Uri Document, SourceRange Range, string Written, IReadOnlyList<FormCodeEdit> Edits, FormCodeWarning? Warning = null);
 
 // what a line the port leaves does with RDForms.
 internal enum FormCodeEffect
@@ -144,18 +144,10 @@ internal sealed partial class FormPortCode
             switch (node)
             {
                 case MemberDeclarationNode procedure when _isForm && moves.Procedures.TryGetValue(procedure, out var moved):
-                    foreach (var use in moved)
-                    {
-                        yield return use;
-                    }
-
+                    yield return moved;
                     break;
 
-                case MemberDeclarationNode procedure when _isForm && procedure.MemberKind.IsProcedure() && IsPortedHandler(procedure.Name):
-                    yield return Use(procedure.NameRange ?? procedure.SourceLocation.Range, node, procedure.Name);
-                    break;
-
-                // the declaration of a handler's parameter that the port writes again, as the handler's own use does.
+                // the declaration of a handler's parameter, which the handler's own use writes again or warns about.
                 case AsTypeExpressionNode type when _parents[type] is ParameterDeclarationNode declared && moves.Parameters.Contains(declared):
                     break;
 
@@ -212,7 +204,7 @@ internal sealed partial class FormPortCode
 
                 // a handler the port renames, named by a string (CallByName Me, "Check1_Click"): what the string names is not known.
                 case LiteralExpressionNode { StaticValue: VBStringValue { Value: var named } } when moves.OldNames.ContainsKey(named):
-                    yield return Use(node, $"\"{named}\"");
+                    yield return Use(node, $"\"{named}\"", [], Renamed(named, moves));
                     break;
 
                 case IndexExpressionNode call when NamedUse(call, call.Callee, call.Arguments) is { } named:
@@ -226,10 +218,9 @@ internal sealed partial class FormPortCode
                 case UnbuiltExpressionTriviaNode unbuilt:
                     foreach (var name in unbuilt.Names.Where(name => _members.Contains(name.Name) || moves.OldNames.ContainsKey(name.Name)))
                     {
-                        yield return moves.OldNames.ContainsKey(name.Name)
-                            ? Use(name.Range, node, name.Name)
-                            : new(node.SourceLocation.Uri, name.Range, name.Name, [],
-                                WarningOf(name.Name, of: null, isKnown: false, FormPorter.Format("AValue")));
+                        yield return new(node.SourceLocation.Uri, name.Range, name.Name, [], moves.OldNames.ContainsKey(name.Name)
+                            ? Renamed(name.Name, moves)
+                            : WarningOf(name.Name, of: null, isKnown: false, FormPorter.Format("AValue")));
                     }
 
                     break;
@@ -237,25 +228,10 @@ internal sealed partial class FormPortCode
         }
     }
 
-    private static FormCodeUse Use(SyntaxNode node, string written, IReadOnlyList<FormCodeEdit>? edits = null, FormCodeWarning? warning = null)
+    private static FormCodeUse Use(SyntaxNode node, string written, IReadOnlyList<FormCodeEdit> edits, FormCodeWarning? warning = null)
         => new(node.SourceLocation.Uri, node.SourceLocation.Range, written, edits, warning);
 
-    private static FormCodeUse Use(SourceRange range, SyntaxNode node, string written) => new(node.SourceLocation.Uri, range, written, null);
-
     private static string Qualified(string name, string? library) => library is null ? name : $"{library}.{name}";
-
-    // the procedure handles an event of the form, or of one of its controls, by its name (MS-VBAL §5.3.1.8); of any object, when the controls are not known:
-    // no designer, or a UserForm without its .frx, whose designer has no controls.
-    private bool IsPortedHandler(string procedure)
-        => _designer is null or { IsMissingState: true }
-            ? procedure.LastIndexOf('_') is > 0 and var at && _map.Events.Any(raised
-                => ChangesItsHandler(raised) && procedure.AsSpan(at + 1).Equals(raised.LegacyName, StringComparison.OrdinalIgnoreCase))
-            : SourcesOf(procedure).Any(source => _map.HandlerObjectOf(source.Name) is not null
-                || (_map.EventOf(source.Class, procedure[(source.Name.Length + 1)..]) is { } handled && ChangesItsHandler(handled)));
-
-    // RDForms raises a mouse event's X and Y in twips, and a form's in its scale, as a VB6 form's code expects them.
-    private bool ChangesItsHandler(EventPort handled)
-        => _map.LegacyUnit != LegacyUnit.Twips || handled.IsRenamed || handled.Parameters.Any(parameter => parameter.IsAdded);
 
     private static (string Name, string? Library)? TypeNameOf(ExpressionNode type) => type switch
     {

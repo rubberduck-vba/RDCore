@@ -30,9 +30,6 @@
   <data name="NotChecked" xml:space="preserve">
     <value>{0} n'est pas porté : le module {1} a une erreur de syntaxe, et le code qui utilise le formulaire ne peut pas être vérifié.</value>
   </data>
-  <data name="CodeNotPorted" xml:space="preserve">
-    <value>{0} n'est pas porté : le portage ne peut pas réécrire ce code, qui a un autre sens avec RDForms, ou peut en avoir un : {1}</value>
-  </data>
   <data name="EffectDoesNotCompile" xml:space="preserve">
     <value>Ne compile pas : {0}</value>
   </data>
@@ -89,6 +86,30 @@
   </data>
   <data name="ComputedName" xml:space="preserve">
     <value>{0} reçoit un nom que le portage ne peut pas lire. Si ce nom peut être l'un de ceux-ci, voyez ce que RDForms a : {1}.</value>
+  </data>
+  <data name="HandlerRenamed" xml:space="preserve">
+    <value>Le portage a renommé le gestionnaire {0} en {1}. Écrivez {1}.</value>
+  </data>
+  <data name="HandlerParameters" xml:space="preserve">
+    <value>RDForms donne d'autres paramètres à ce gestionnaire. Écrivez {0}.</value>
+  </data>
+  <data name="HandlerCoordinates" xml:space="preserve">
+    <value>X et Y sont en twips dans RDForms, et ce gestionnaire attend des points. Utilisez X / 20 et Y / 20.</value>
+  </data>
+  <data name="HandlerOfTheForm" xml:space="preserve">
+    <value>Les gestionnaires d'un formulaire RDForms commencent par Form_. Écrivez {0}.</value>
+  </data>
+  <data name="HandlerNameTaken" xml:space="preserve">
+    <value>RDForms appelle {0} pour cet événement, et le module utilise déjà ce nom. Libérez le nom, puis renommez ce gestionnaire {0}.</value>
+  </data>
+  <data name="HandlerNotMoved" xml:space="preserve">
+    <value>RDForms appelle {0} pour cet événement. Écrivez ce gestionnaire, et appelez celui-ci à partir de lui.</value>
+  </data>
+  <data name="HandlerNoEvent" xml:space="preserve">
+    <value>RDForms ne déclenche aucun événement pour {0}.</value>
+  </data>
+  <data name="HandlerNeverRan" xml:space="preserve">
+    <value>{0} ne s'exécutait jamais avant le portage, et RDForms déclenche son événement. Renommez le gestionnaire, ou retirez-le.</value>
   </data>
   <data name="WindowClass" xml:space="preserve">
     <value>La fenêtre d'un formulaire RDForms n'est pas de la classe {0}, donc FindWindow ne la trouve pas. Pour changer l'icône du formulaire, affectez son Icon.</value>
