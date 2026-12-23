@@ -23,3 +23,13 @@ definitions for one data type:
 |`DefStr`|[VBStringType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBStringType.html)|None|
 |`DefObj`|[VBObjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBObjectType.html)|None|
 |`DefVar`|[VBVariantType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBVariantType.html)|None|
+
+## Letter Specifications
+
+A directive lists single letters and letter ranges, such as `DefInt A-C, X, M-P`.
+
+- A range can be written in either direction: `DefInt N-I` covers the same names as `DefInt I-N`.
+- Letters are matched without regard to case.
+
+Which declarations take the type is described in
+[**RD-VBAL §5.2.3.1.5** Implicit Type Determination](rd-vbal.5.2.3.module-declarations.md#52315-implicit-type-determination).

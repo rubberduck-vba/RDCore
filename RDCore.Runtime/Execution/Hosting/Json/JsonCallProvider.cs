@@ -152,7 +152,7 @@ internal sealed class JsonCallProvider(IRuntimeSession session) : IExternalCallP
     }
 
     // Deserialize(Json, [Into], [Options]): the value the text is, as a Variant holds it; with Into, that object filled from the text's JSON object, and
-    // returned. Text that is not JSON is 5.
+    // returned. Text that is not JSON is 5, and so is text, or a string or a key in it, that is not Unicode text.
     private RuntimeSemanticsEvaluationResult Deserialize(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
         var arguments = Arguments(request, resolver);
@@ -171,9 +171,14 @@ internal sealed class JsonCallProvider(IRuntimeSession session) : IExternalCallP
             return Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, request,
                 Verbose(Exceptions.JsonValues_NotJsonText_Verbose, (failure.LineNumber ?? 0) + 1, (failure.BytePositionInLine ?? 0) + 1));
         }
+        catch (ArgumentException)
+        {
+            // the String holds half of a surrogate pair, and has no UTF-8 to parse.
+            return Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, request, Exceptions.JsonValues_NotUnicodeText_Verbose);
+        }
 
         var rules = arguments.Length > 2 ? RulesOf(session, arguments[2]) : default;
-        var values = new JsonValues(session, resolver, rules, request.CallSite);
+        var values = new JsonValues(session, resolver, rules, request.CallSite, unreadable: VBRuntimeErrorId.InvalidProcedureCallOrArgument);
         if (arguments.Length > 1 && Unwrapped(arguments[1]) is VBObjectValue into && !into.IsNothing())
         {
             var filled = values.FromJson(json, into, out var instance);

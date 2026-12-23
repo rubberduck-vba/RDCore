@@ -4,7 +4,10 @@ This section corresponds to [**MS-VBAL §5.5.1.1** Static semantics](https://lea
 
 The pairs of declared types MS-VBAL §5.5.1.1 makes invalid to Let-coerce are checked by
 `LetCoercionStaticSemantics`, and reported as
-[`VBC09310`](../diagnostics/vbc09310.md) (Type mismatch).
+[`VBC09310`](../diagnostics/vbc09310.md) (Type mismatch), except for a record given to a `Variant`:
+
+- A user-defined type of the project, or an array of one, Let-coerced to `Variant` is [`VBC09382`](../diagnostics/vbc09382.md) (Only user-defined types defined in public object modules can be coerced to or from a variant or passed to late-bound functions), as MS-VBA reports it (observed in Excel).
+- A user-defined type from an external reference may be Let-coerced to `Variant`.
 
 ## An object where a value is expected
 

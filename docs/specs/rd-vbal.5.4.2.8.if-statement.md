@@ -36,8 +36,7 @@ A condition is not coerced through an operator node, because a condition has no 
 ## Implementation
 
 - `ProcedureExecutor` dispatches `ConditionalBranch`.
-- `RDCore.Runtime.Execution.ConditionEvaluator` forces the condition to `Boolean`. It calls
-  `VBBooleanLetCoercionRuntimeSemantics` directly, rather than through an operator node
+- `RDCore.Runtime.Execution.ConditionEvaluator` forces the condition to `Boolean` through the let-coercion provider
   ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).
 - After every branch's body, lowering emits a synthesized, unconditional `Jump` to the `End If` closer,
   even for the last branch ([**RD-VBAL §3.5.3** Lowering Block Statements](rd-vbal.3.5.3.lowering-block-statements.md)).

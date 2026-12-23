@@ -1,5 +1,6 @@
 ﻿using RDCore.External.Automation;
 using RDCore.External.Client;
+using RDCore.External.Protocol;
 using System.Diagnostics;
 using System.Globalization;
 
@@ -15,6 +16,7 @@ namespace RDCore.Tests.External;
 public sealed class ExternalHostTests
 {
     private const int ServerUnavailable = unchecked((int)0x800706BA);
+    private const int ServerCannotStart = unchecked((int)0x80080005);
 
     private static readonly TimeSpan LostSafetyCap = TimeSpan.FromMinutes(5);
 
@@ -96,6 +98,25 @@ public sealed class ExternalHostTests
 
         Assert.AreEqual(2, starts, "the sessions that got the host ready while it was being started started it again");
         Assert.IsFalse(startedOnThePool, "the host was started on a thread of the pool, which the programs of the sessions go on with");
+    }
+
+    // a program that still runs while its process shuts the external host down: its calls fail as they do when the host cannot be started.
+    [TestMethod]
+    public void ACallAfterTheExternalHostIsDisposed_IsOneOfAHostThatCannotBeStarted()
+    {
+        var starts = 0;
+        var host = ExternalHosts.New(canStart: () =>
+        {
+            starts++;
+            return false;
+        });
+        host.Dispose();
+
+        var failure = Assert.ThrowsExactly<AutomationException>(() => new RemoteAutomationServer(host).CreateObject("Scripting.Dictionary"));
+        Assert.AreEqual(ServerCannotStart, failure.HResult);
+        Assert.IsFalse(host.TryConnect(out _));
+        Assert.AreEqual(NativeLookup.NoLibrary, new RemoteNativeLibraryHost(host).Call(new NativeCallParams { Library = "kernel32", EntryPoint = "GetTickCount" }).Lookup);
+        Assert.AreEqual(0, starts, "a host that was shut down is not started again");
     }
 
     [TestMethod]

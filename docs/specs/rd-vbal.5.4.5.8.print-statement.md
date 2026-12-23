@@ -40,15 +40,17 @@ writes its output with: the shell's `?` shorthand expands to it.
 Instruction-list lowering is told the language the body is written in (`InstructionLoweringOptions.Language`, from the environment's
 `RuntimeEnvironmentProfile.Language`) and reports the undefined form; a body lowered for no language is lowered as written.
 
-> [!NOTE]
-> **Not implemented.** `StatementStaticSemanticsEvaluator` does not report it, having no language to ask: the language server has no live caller of it yet.
->
-> The `?` shorthand has no lexer or grammar token: the shell expands it before the line is parsed.
+The `?` shorthand has no lexer or grammar token: the shell expands it before the line is parsed.
 
 ## Static Semantics
 
-> [!NOTE]
-> Reserved. This section has no content yet.
+Each expression of an output list is evaluated statically, as any expression is.
+
+|Condition|Compile error|
+|---|---|
+|The file number of a `Print #`, or a `Spc` or `Tab` number, is declared as an array or a user-defined type ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md#static-semantics)).|[VBC09310](../diagnostics/vbc09310.md): Type mismatch|
+|An item of a `Debug.Print` is an array, written `f` or `f()` (observed in Excel).|`VBC09310`|
+|A bare `Print` in a language that has no such statement (see [The bare `Print`](#the-bare-print)).|[VBC09331](../diagnostics/vbc09331.md): Sub or Function not defined|
 
 ## Runtime Semantics
 
