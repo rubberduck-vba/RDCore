@@ -2268,10 +2268,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// <param name="context">The scope the callee and its arguments resolve from.</param>
     /// <param name="callee">The call target.</param>
     /// <param name="argumentNodes">The call's arguments.</param>
-    /// <returns>
-    /// What the callee returned, or an internal error when <paramref name="callee"/> does not name a
-    /// procedure this evaluator can call.
-    /// </returns>
+    /// <returns>What the callee returned, or the error the call raised.</returns>
     /// <remarks>
     /// For the bare call statement, whose argument list belongs to the statement rather than to any
     /// expression under it — <c>Foo 1, 2</c>, which MS-VBAL grants no parenthesized <c>lExpression</c>
@@ -2293,11 +2290,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return InvokeProcedure(session, context, procedure, argumentNodes, call: callee);
         }
 
-        // a call on an object - Err.Raise 5 - is the same call with the same arguments, written without parentheses: the same expression every time the
-        // statement runs, so that what is known of it once (its binding) is known the next time.
-        return callee is MemberAccessExpressionNode
-            ? Evaluate(session, StatementCall(callee, argumentNodes), context)
-            : RuntimeSemanticsEvaluationResult.InternalError();
+        // a call on an object (`c 1`, its default member) or on a member of one (`Err.Raise 5`) is the same call written without parentheses: the same
+        // expression every time the statement runs, so that what is known of it once (its binding) is known the next time.
+        return Evaluate(session, StatementCall(callee, argumentNodes), context);
     }
 
     /// <summary>

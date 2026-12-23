@@ -47,6 +47,10 @@ The unparenthesized argument form of a bare-call statement (`Foo 1, 2`, `p.Grow 
 same way: a member of an object, of a module (`Strings.LenB`) or of a project (`VBA.LenB`) is a callee like any other
 ([**RD-VBAL §5.6.12**](rd-vbal.5.6.12.member-access-expressions.md)).
 
+A statement with arguments on a variable of an object (`c (1)`, `c 1`) calls the object's default member with them, and discards what it returns. On
+`Nothing` it is run-time error [`VBR00091`](../diagnostics/vbr00091.md), and on an object with no default member
+[`VBR00438`](../diagnostics/vbr00438.md).
+
 A property named on an object bound late (`Dim o As Object` … `o.Value`, `Call o.Value`, `o.Item 1`) is run-time error
 [`VBR00450`](../diagnostics/vbr00450.md) _Wrong number of arguments or invalid property assignment_, and its `Property Get` is not called, as in **MS-VBA**.
 
