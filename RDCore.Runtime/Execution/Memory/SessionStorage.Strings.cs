@@ -180,7 +180,7 @@ internal sealed partial class SessionStorage
         }
         else if (free && block.Holders.Count == 0 && _stringBlocks.Remove(block.Start))
         {
-            allocator.TryDeallocate(block.Start, out _);
+            TryFree(block.Start);
         }
 
         Generation++;
@@ -311,6 +311,10 @@ internal sealed partial class SessionStorage
             else if (handle.Value is VBRuntimeVariantValue)
             {
                 (slot, type) = (offset < VariantSize ? 0 : -1, VBVariantType.TypeInfo);
+            }
+            else if (IsArrayPointer(handle))
+            {
+                (slot, type) = (offset < pointerSize ? 0 : -1, VBArrayType.TypeInfo);
             }
         }
 

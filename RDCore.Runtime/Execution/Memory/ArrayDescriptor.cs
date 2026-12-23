@@ -46,7 +46,11 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     /// <param name="elements">The address of its elements.</param>
     /// <param name="locks">How many times it is locked.</param>
     /// <param name="pointerWidth">The session's pointer width.</param>
-    public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth)
+    /// <param name="forNativeCode">
+    /// Whether native code reads the descriptor. An array of objects then doesn't say that it has an interface identifier (<c>FADF_HAVEIID</c>): the flag
+    /// means the 16 bytes before the descriptor are one, and nothing is written there.
+    /// </param>
+    public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth, bool forNativeCode)
     {
         // room for the header and the bounds of Rank dimensions.
         var image = new byte[SafeArrayLayout.SizeFor(Rank, pointerWidth)];
@@ -54,10 +58,16 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
         // a 4-byte pointer holds the low 32 bits of the elements' address.
         var data = pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
 
+        var features = Features(array.ItemType);
+        if (forNativeCode)
+        {
+            features &= ~SafeArrayLayout.FadfHaveIid;
+        }
+
         // the last dimension first (A02).
         var bounds = array.Dimensions.Reverse().Select(bound => (Count: bound.Length, bound.LowerBound)).ToImmutableArray();
         SafeArrayLayout.Write(image, pointerWidth, new SafeArrayHeader(
-            (short)array.Rank, Features(array.ItemType), ElementWidth(array, pointerWidth), locks, new MemoryAddress(data), bounds));
+            (short)array.Rank, features, ElementWidth(array, pointerWidth), locks, new MemoryAddress(data), bounds));
         return image;
     }
 

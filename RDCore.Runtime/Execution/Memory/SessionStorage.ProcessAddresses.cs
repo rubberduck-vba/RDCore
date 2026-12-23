@@ -59,7 +59,7 @@ internal sealed partial class SessionStorage
             return false;
         }
 
-        _images.TryAdd(found.Address, []);
+        KeepImageOf(found.Address);
         pointer = address.Value;
         return true;
     }
