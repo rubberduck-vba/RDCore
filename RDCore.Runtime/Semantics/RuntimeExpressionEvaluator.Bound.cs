@@ -830,7 +830,8 @@ public sealed partial class RuntimeExpressionEvaluator
 
         return given switch
         {
-            VBLongValue { Value: int.MinValue } least when !call.IsGivenAVariant && call.IsAConstantExpression => RuntimeSemanticsEvaluationResult.Success(least),
+            VBLongValue { Value: int.MinValue } least when !call.IsGivenAVariant && call.IsAConstantExpression
+                => RuntimeSemanticsEvaluationResult.Success(least),
             VBLongValue { Value: int.MinValue } when call.IsGivenAVariant
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(2147483648d))),
             VBIntegerValue { Value: short.MinValue } when call.IsGivenAVariant
