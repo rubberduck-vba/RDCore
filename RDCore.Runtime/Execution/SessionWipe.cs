@@ -1,3 +1,4 @@
+using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
@@ -60,6 +61,9 @@ public static class SessionWipe
         _ = session.Files.CloseAll();
         session.Errors.Clear();
         session.Objects.Clear();
+
+        // the objects go without being destroyed one by one, so what the library remembers of one is forgotten here.
+        SessionLibraryObjects.Existing(session)?.Collections.ForgetLastRead();
 
         // every form's window closes with the external objects, raising nothing, and the session's forms are forgotten with their objects.
         session.ExternalObjects.ReleaseAll();

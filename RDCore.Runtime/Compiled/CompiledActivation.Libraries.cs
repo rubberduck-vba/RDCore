@@ -441,10 +441,65 @@ public sealed partial class CompiledActivation
 
     private StdCollection? _collections;
 
+    private StdCollection Collections => _collections ??= SessionLibraryObjects.Of(_session).Collections;
+
+    /// <summary>
+    /// Makes the call numbered <paramref name="library"/> among the body's libraries, the <c>Item</c> of a <c>Collection</c> given a key
+    /// (MS-VBAL §6.1.3.1.1.2), on <paramref name="receiver"/>, as <see cref="CallLibraryMember"/> makes it given a <c>Variant</c> that holds the key. When
+    /// nothing needs to see the call and the collection has had members, it is asked for the text itself, and no <c>Variant</c> is made of the key unless the
+    /// call is the interpreter's.
+    /// </summary>
+    /// <param name="pc">The offset of the instruction that makes the call.</param>
+    /// <param name="library">The number of the call among the body's libraries.</param>
+    /// <param name="receiver">The object the member is called on (<see cref="LibraryReceiverIn"/>, <see cref="LibraryReceiverOfWith"/>).</param>
+    /// <param name="key">The key; <see langword="null"/> for a null String.</param>
+    /// <param name="value">What the <c>Variant</c> the member returned holds, when it holds a value of a scalar type.</param>
+    /// <returns>Whether the <c>Variant</c> holds a value of a scalar type, as <see cref="CallLibraryMember"/> returns it.</returns>
+    public bool CallLibraryMemberByKey(int pc, int library, IObjectInstance? receiver, string? key, out VariantPayload value)
+    {
+        if (receiver is not null && IsGivenToTheLibrary(_body.Libraries[library], receiver))
+        {
+            var item = Collections.ItemByKey(receiver, key, out var handled);
+            if (handled)
+            {
+                return MadeOfItem(pc, library, item, out value) is CollectionCall.Made;
+            }
+        }
+
+        return CallLibraryMember(pc, library, receiver, count: 1, default, default, default, TextArgument(key), null, null, out value);
+    }
+
+    // whether the pipeline would give the library the call itself (CanCallLibraryMemberDirectly): no interceptor is to see it, nor is the object another's.
+    private bool IsGivenToTheLibrary(CompiledLibraryCall called, IObjectInstance receiver)
+        => _executor.Expressions.Bindings is RuntimeCallableBindingFactory { External: ExternalCallPipeline pipeline }
+            && pipeline.CanCallLibraryMemberDirectly(called.Function, receiver.ObjectId);
+
+    // the bookkeeping of a call made of a member of a Collection, as MadeLibraryCall's.
+    private void SetCollectionCall(int pc, int library)
+    {
+        SetLibraryCall(pc, library);
+        (_failed, _suspensionsBeforeCall) = (null, Suspensions);
+        _body.CountLibraryCall();
+    }
+
+    // the call of an Item that found item, or nothing: what it returned.
+    private CollectionCall MadeOfItem(int pc, int library, VBTypedValue? item, out VariantPayload value)
+    {
+        value = default;
+        SetCollectionCall(pc, library);
+        if (item is null || ScalarKinds.Of(item.TypeInfo) is null || !ScalarPayload.TryOf(item.TypeInfo, item.RuntimeValue, out var payload))
+        {
+            return CollectionCall.Declined;
+        }
+
+        value = new VariantPayload(payload);
+        return CollectionCall.Made;
+    }
+
     // Count and Item of a Collection, given what compiled code evaluated, without the arguments array, the Variant of the result and the dispatcher: the
-    // call as the dispatcher makes it (StdCollection.CountOf, ItemAt, ItemOf), when the pipeline would give the library the call itself (CanCallLibraryMemberDirectly) and the
-    // receiver's class has the member (MemberOn); the same bookkeeping as MadeLibraryCall's. A key or position the collection has no member for, and a member
-    // that is not a value of a scalar type, are the interpreter's: it makes the call again and raises what Locate raises (5, 9 or 13), or assigns the value.
+    // call as the dispatcher makes it (StdCollection.CountOf, ItemAt, ItemOf), when the pipeline would give the library the call itself (IsGivenToTheLibrary)
+    // and the receiver's class has the member (MemberOn). A key or position the collection has no member for, and a member that is not a value of a scalar
+    // type, are the interpreter's: it makes the call again and raises what Locate raises (5, 9 or 13), or assigns the value.
     private CollectionCall CollectionMemberDirectly(
         int pc, int library, IObjectInstance? receiver, int count, VariantPayload first, IRuntimeValue? firstValue, out VariantPayload value)
     {
@@ -454,38 +509,20 @@ public sealed partial class CompiledActivation
             || called.Function.GetProperty(SymbolProperties.ExternalTarget) is not { } key
             || !(count == 0 && key == StdCollection.CountKey || count == 1 && key == StdCollection.ItemKey)
             || MemberOn(called, receiver) is null
-            || _executor.Expressions.Bindings is not RuntimeCallableBindingFactory { External: ExternalCallPipeline pipeline }
-            || !pipeline.CanCallLibraryMemberDirectly(called.Function, receiver.ObjectId))
+            || !IsGivenToTheLibrary(called, receiver))
         {
             return CollectionCall.NotMade;
         }
 
-        var collections = _collections ??= SessionLibraryObjects.Of(_session).Collections;
         if (count == 0)
         {
-            SetLibraryCall(pc, library);
-            (_failed, _suspensionsBeforeCall) = (null, Suspensions);
-            _body.CountLibraryCall();
-            value = VariantPayload.Of(ScalarKind.Long, collections.CountOf(receiver), 0);
+            SetCollectionCall(pc, library);
+            value = VariantPayload.Of(ScalarKind.Long, Collections.CountOf(receiver), 0);
             return CollectionCall.Made;
         }
 
-        var item = firstValue is null ? collections.ItemAt(receiver, first.Value, out var handled) : collections.ItemOf(receiver, firstValue, out handled);
-        if (!handled)
-        {
-            return CollectionCall.NotMade;
-        }
-
-        SetLibraryCall(pc, library);
-        (_failed, _suspensionsBeforeCall) = (null, Suspensions);
-        _body.CountLibraryCall();
-        if (item is null || ScalarKinds.Of(item.TypeInfo) is null || !ScalarPayload.TryOf(item.TypeInfo, item.RuntimeValue, out var payload))
-        {
-            return CollectionCall.Declined;
-        }
-
-        value = new VariantPayload(payload);
-        return CollectionCall.Made;
+        var item = firstValue is null ? Collections.ItemAt(receiver, first.Value, out var handled) : Collections.ItemOf(receiver, firstValue, out handled);
+        return handled ? MadeOfItem(pc, library, item, out value) : CollectionCall.NotMade;
     }
 
     /// <summary>

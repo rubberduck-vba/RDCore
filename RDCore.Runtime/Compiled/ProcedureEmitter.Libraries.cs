@@ -1,3 +1,5 @@
+using RDCore.Runtime.StdLib;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Reflection.Emit;
@@ -72,6 +74,7 @@ internal sealed partial class ProcedureEmitter
     // not call the member on gives the interpreter the call, as an error does.
     // For the Let of a Variant the call is the whole value of (assigned), the call is CompiledActivation.CallLibraryMemberForLet: what is no value of a
     // scalar type it assigns itself, and compiled code goes on at assigned.
+    // Elsewhere, the Item of a Collection given an expression of Strings is given the text, not a Variant holding it (CallLibraryMemberByKey).
     private void EmitLibraryMemberCall(LibraryMemberNode node, LocalBuilder result, Label failure, Label? assigned = null)
     {
         var offset = _knowingAt;
@@ -81,6 +84,21 @@ internal sealed partial class ProcedureEmitter
         var ofWith = EmitReceiver(node.WithAt, held, node.Receiver);
         _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);
         _il.Emit(OpCodes.Stloc, receiver);
+        if (assigned is null && node.Arguments is [VariantTextNode { Text: var key }]
+            && _analysis.Libraries[node.Library].Function.GetProperty(SymbolProperties.ExternalTarget) == StdCollection.ItemKey)
+        {
+            var text = EmitTextInto(key, failure);
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldc_I4, offset);
+            _il.Emit(OpCodes.Ldc_I4, node.Library);
+            _il.Emit(OpCodes.Ldloc, receiver);
+            _il.Emit(OpCodes.Ldloc, text);
+            _il.Emit(OpCodes.Ldloca, result);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryMemberByKey))!);
+            _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+            return;
+        }
+
         var (payloads, values) = EmitLibraryArguments(node.Library, node.Arguments, failure);
         LoadLibraryArguments(offset, node.Library, payloads, values, receiver);
         _il.Emit(OpCodes.Ldloca, result);

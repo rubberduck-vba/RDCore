@@ -1,8 +1,10 @@
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
+using static RDCore.Tests.Cli.CompiledVariantParameterOfAnotherTypeTests;
 
 namespace RDCore.Tests.Cli;
 
@@ -145,6 +147,153 @@ public sealed class CompiledCollectionDirectTests
             "Private Function Read(ByVal C As Collection) As String",
             "    Read = C(1.5) & C(2.5) & C(\"kEY\") & C(CByte(3)) & C.Count",
             "End Function"), Classes, expected: "bbac3");
+    }
+
+    // one read, C(Key), made of one collection after another and of one key after another: each finds what the collection holds then, whatever the read
+    // before it found - a collection with the same keys in another order, a member removed and added again, moved by one added before it, a collection made
+    // anew - by the key's text, whatever its case or width, and never as a position; or raises the error of a key that is not there (5), of an item that is
+    // no number (13) and of no object (91).
+    [TestMethod]
+    public async Task ACollectionReadByKey_IsWhatItHoldsThen_WhateverTheReadBeforeFound()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim A As Collection, B As Collection, I As Long",
+            "    Set A = New Collection",
+            "    A.Add 1, \"Apple\"",
+            "    A.Add 2, \"Pear\"",
+            "    Set B = New Collection",
+            "    B.Add 20, \"Pear\"",
+            "    B.Add 10, \"Apple\"",
+            "    For I = 1 To 2",
+            "        Look A, \"Apple\"",
+            "        Look A, \"APPLE\"",
+            "        Look B, \"Apple\"",
+            "        Look B, \"Pear\"",
+            "        Look A, \"Pear\"",
+            "    Next",
+            "    Look A, \"Missing\"",
+            "    Look A, \"Apple\"",
+            "    A.Remove \"Apple\"",
+            "    Look A, \"Apple\"",
+            "    A.Add 3, \"apple\"",
+            "    Look A, \"Apple\"",
+            "    A.Add 4, \"Fig\", 1",
+            "    Look A, \"Pear\"",
+            "    Look A, \"Fig\"",
+            "    Look A, vbNullString",
+            "    A.Add 5, \"\"",
+            "    Look A, \"\"",
+            "    Look A, vbNullString",
+            "    Look B, ChrW(&HFF30) & \"ear\"",
+            "    B.Add 8, \"1\"",
+            "    Look B, \"1\"",
+            "    B.Add \"7\", \"Text\"",
+            "    Look B, \"Text\"",
+            "    B.Add New Holder, \"Obj\"",
+            "    Look B, \"Obj\"",
+            "    B.Add Array(1), \"List\"",
+            "    Look B, \"List\"",
+            "    Set A = New Collection",
+            "    Look A, \"Pear\"",
+            "    A.Add 6, \"Pear\"",
+            "    Look A, \"Pear\"",
+            "    Set A = Nothing",
+            "    Look A, \"Pear\"",
+            "    Debug.Print",
+            "End Sub",
+            "Private Sub Look(ByVal C As Collection, ByVal Key As String)",
+            "    On Error Resume Next",
+            "    Dim P As Double",
+            "    P = Priced(C, Key)",
+            "    Debug.Print P & \"/\" & Err.Number & \" \";",
+            "End Sub",
+            "Private Function Priced(ByVal C As Collection, ByVal Key As String) As Double",
+            "    Priced = 0 + C(Key)",
+            "End Function"), Classes, expected: string.Join(' ',
+                "1/0 1/0 10/0 20/0 2/0", "1/0 1/0 10/0 20/0 2/0", // the two rounds
+                "0/5 1/0 0/5 3/0 2/0 4/0", // missing, removed, added again, moved
+                "0/5 5/0 5/0 20/0 8/0", // the empty key, a full-width letter, a key that is digits
+                "7/0 42/0 0/13", // a String, an object, an array
+                "0/5 6/0 0/91")); // a collection made anew, Nothing
+        AssertNoneStepped(compiled, "Priced");
+    }
+
+    // a read of a number by a key, inside an expression, makes no object for the key: a thousand of them allocate what a thousand reads by position do, give or
+    // take less than one object each. The bytes are those of the thread that runs the program, which calls the probe on it. The first call of Reads makes what
+    // is made once.
+    [TestMethod]
+    public async Task ACollectionReadByKey_AllocatesNothingForTheKey()
+    {
+        const int Turns = 1000;
+        CompiledExecutionTests.RequirePayloads();
+        var marks = new List<long>(6);
+        var probe = new ProbeLibrary { CalledBack = () => marks.Add(GC.GetAllocatedBytesForCurrentThread()) };
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync([], Program(
+            "Public Sub Main()",
+            "    Dim C As Collection",
+            "    Set C = New Collection",
+            "    C.Add 1.5, \"Apple\"",
+            "    C.Add 2.5, \"Pear\"",
+            "    Debug.Print Reads(C, \"Pear\") + Reads(C, \"Pear\")",
+            "End Sub",
+            "Private Function Reads(ByVal C As Collection, ByVal Key As String) As Double",
+            "    Dim I As Long",
+            "    Probe.CallBack",
+            $"    For I = 1 To {Turns}",
+            "        Reads = Reads + C(2)",
+            "    Next",
+            "    Probe.CallBack",
+            $"    For I = 1 To {Turns}",
+            "        Reads = Reads + C(Key)",
+            "    Next",
+            "    Probe.CallBack",
+            "End Function"), (provider, _, _) =>
+        {
+            AssertNoneStepped(CompiledExecutionTests.ByName(provider), "Reads");
+            return Task.CompletedTask;
+        }, libraries: probe.Libraries, engine: VBExecutionEngine.Compiled);
+
+        Assert.HasCount(6, marks, "three marks in each of two calls");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            var (byPosition, byKey) = (marks[4] - marks[3], marks[5] - marks[4]);
+            Assert.IsLessThan(byPosition + 12L * Turns, byKey, $"{Turns} reads by key allocated {byKey:N0} bytes, and by position {byPosition:N0}");
+        }
+    }
+
+    // a session wiped between two runs keeps nothing of the first: the collection read last, which a module variable still holds when the program is over,
+    // is remembered until then, and not after.
+    [TestMethod]
+    public async Task TheCollectionReadLast_IsForgotten_WhenTheSessionIsWiped()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync([], Program(
+            "Option Explicit",
+            "Private A As Collection",
+            "Public Sub Main()",
+            "    Set A = New Collection",
+            "    A.Add 1.5, \"k\"",
+            "    Debug.Print Priced(A)",
+            "End Sub",
+            "Private Function Priced(ByVal C As Collection) As Double",
+            "    Priced = 0 + C(\"k\")",
+            "End Function"), (provider, _, _) =>
+        {
+            if (!CompiledExecution.HandsOverAtRandom)
+            {
+                var collections = SessionLibraryObjects.Of(provider.Session).Collections;
+                Assert.IsNotNull(collections.LastRead, "compiled code read no collection");
+
+                SessionWipe.End(provider.Session);
+
+                Assert.IsNull(collections.LastRead, "the wiped session remembers a collection of the program that ended");
+            }
+
+            return Task.CompletedTask;
+        }, engine: VBExecutionEngine.Compiled);
     }
 
     // a read of a collection by compiled code leaves the implementation's Receiver, which only a dispatched member sets, as the last dispatched member set
