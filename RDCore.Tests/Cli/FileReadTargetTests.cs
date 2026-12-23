@@ -1,6 +1,7 @@
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.IO.Abstractions.TestingHelpers;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
 namespace RDCore.Tests.Cli;
@@ -167,7 +168,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print b.V(1) & \" \" & b.V(2) & \" | \" & LBound(r.V) & \" \" & UBound(r.V) & \" \" & r.V(1) & \" \" & r.V(2) & \" \" & r.V(3)",
             "End Sub");
 
-    // Nxt is called once for each statement: assumed, not recorded.
+    // Nxt is called once for each statement: MS-VBA recorded it for a Get into a Long and into a String.
     [TestMethod]
     public async Task ASubscriptOfATargetIsEvaluatedOnce()
         => await AssertPrintsAsync("1 1 1 1 | 5 5 2 5",
@@ -275,11 +276,11 @@ public sealed class FileReadTargetTests
     private static Task AssertPrintsAsync(string expected, params string[] program)
         => AssertPrintsAsync(expected, [], program);
 
-    // the program run in both engines, with a file name of its own as the constant P: what each prints, or how it ends, is in the message of a failure.
+    // the program run in both engines, the name of the file it reads being the constant P: what each prints, or how it ends, is in the message of a failure.
     private static async Task AssertPrintsAsync(string expected, (string Name, string Source)[] modules,
         params string[] program)
     {
-        var source = Program([$"Private Const P As String = \"read-target-{Guid.NewGuid():N}.dat\"", .. program]);
+        var source = Program(["Private Const P As String = \"read-target.dat\"", .. program]);
         var interpreted = await RunAsync(source, VBExecutionEngine.Interpreter, modules);
         CompiledExecutionTests.RequirePayloads();
         var compiled = await RunAsync(source, VBExecutionEngine.Compiled, modules);
@@ -294,11 +295,13 @@ public sealed class FileReadTargetTests
     {
         var observed = string.Empty;
         using var running = CompiledExecution.Running(engine);
+        // the programs' files are in memory, in a directory of its own that is the session's current one.
+        var disk = new MockFileSystem(new Dictionary<string, MockFileData>(), OperatingSystem.IsWindows() ? @"C:\" : "/");
         await ModuleWorkspace.InspectAsync([], program, (_, run, _) =>
         {
             observed = Observed(run);
             return Task.CompletedTask;
-        }, engine: engine, modules: modules);
+        }, engine: engine, modules: modules, sessionFileSystem: disk);
         return observed;
     }
 }

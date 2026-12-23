@@ -80,9 +80,7 @@ public sealed class LetAssignmentEvaluator(
     // the declared type of a variable expression, which a statement that reads into one needs before it has a value for it: it says how much of a file
     // to read (MS-VBAL §5.4.5.10, §5.4.5.12). Nothing is evaluated.
     internal VBType DeclaredTypeOfTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
-        => (TryResolveTarget(session, context, target, out var symbol)
-            ? (symbol as ITypedSymbol)?.ResolvedType
-            : expressions.DeclaredTypeOf(session, target, context)) ?? VBVariantType.TypeInfo;
+        => expressions.DeclaredTypeOf(session, target, context) ?? VBVariantType.TypeInfo;
 
     // Input # resolves every target before it reads the first item (MS-VBA, observed in Excel: `Input #1, i, a(i)` stores into the element that the `i`
     // of before the statement selects). What is kept of a target is what its subscripts evaluated to: the path to it is navigated from its variable when

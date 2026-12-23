@@ -14,6 +14,7 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using RDCore.Runtime.LanguageCore.Static;
@@ -518,6 +519,7 @@ internal static class ModuleWorkspace
     /// <param name="unattended">Whether the program runs unattended, with nobody to answer a dialog; attended when omitted.</param>
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>); none when omitted.</param>
     /// <param name="blocks">Whether a module file may hold blocks, whose parts of one name are one module (RD-VBAL §5.1); it may not when omitted.</param>
+    /// <param name="sessionFileSystem">The file system the program's file statements act on; the real disk when omitted.</param>
     public static Task InspectAsync(
         IReadOnlyList<(string Name, string Source)> classes, string program,
         Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect, Func<EnvironmentSessionProvider, Task>? cancelWhen = null,
@@ -526,10 +528,11 @@ internal static class ModuleWorkspace
         VBExecutionEngine? engine = null, bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source)>? modules = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IHostInteractionChannel? interaction = null,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, bool unattended = false,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false)
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false, IFileSystem? sessionFileSystem = null)
         => RunCoreAsync(classes, program, errorsOnly: false, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
             configuration: configuration, engine: engine, releaseDropsDebugStatements: releaseDropsDebugStatements, modules: modules, environment: environment,
-            interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks);
+            interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks,
+            sessionFileSystem: sessionFileSystem);
 
     /// <summary>
     /// A task that completes once the program runs, as the session's execution says when its state changes: for <c>cancelWhen</c>, a break of a program that runs.
@@ -604,7 +607,8 @@ internal static class ModuleWorkspace
         bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool unattended = false,
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
-        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null)
+        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null,
+        IFileSystem? sessionFileSystem = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -656,8 +660,9 @@ internal static class ModuleWorkspace
         // let go of once the test has the run's result: the files its program left open close with the session.
         using var sessionProvider = new EnvironmentSessionProvider(
             hostProfile, moduleFiles, NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
-            // the real disk: the programs these tests run do their file I/O on real temporary files, which the modules' file system does not hold.
-            sessionFileSystem: new System.IO.Abstractions.FileSystem());
+            // the real disk, unless the test brings a file system: a program that does file I/O otherwise does it on real temporary files, which the modules'
+            // file system does not hold.
+            sessionFileSystem: sessionFileSystem ?? new System.IO.Abstractions.FileSystem());
         sessionProvider.InProcessLibraries = libraries?.InProcessLibraries;
         var workspaceRoot = Wire.FileUri(Root);
         sessionProvider.Compose(project.ProjectInfo, workspaceRoot);
