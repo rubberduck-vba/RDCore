@@ -2,6 +2,7 @@ using RDCore.External;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
 using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.Tests.Runtime.Libraries;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
