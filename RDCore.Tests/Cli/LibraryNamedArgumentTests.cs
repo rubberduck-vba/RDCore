@@ -37,7 +37,8 @@ public sealed class LibraryNamedArgumentTests
     [DataRow("On Error Resume Next\r\nGetObject Class:=\"Scripting.Dictionary\"\r\nDebug.Print Err.Number", "429")]
     public async Task TheTypeLibrarysName_BindsTheParameter(string call, string expected)
     {
-        var program = Program(Missing, "Dim a(1) As Double", "a(0) = -100", "a(1) = 110", call);
+        // the helper names an argument itself: declared for the row that calls it alone, so that no other row depends on it.
+        var program = Program(call.Contains("Given", StringComparison.Ordinal) ? Missing : "", "Dim a(1) As Double", "a(0) = -100", "a(1) = 110", call);
 
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
