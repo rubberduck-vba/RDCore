@@ -1,4 +1,5 @@
-﻿using RDCore.SDK.Runtime.Abstract.Execution;
+﻿using RDCore.External.Client;
+using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Runtime.Execution;
 
@@ -48,8 +49,11 @@ internal sealed class SessionTurn : ISessionTurn
     // the events that can't be done before the code that has the turn goes on: those being handled, and those that wait on a thread that handles another.
     private int _beneath;
 
-    // what _beneath was as the first program started: the events of before it, which it doesn't wait for.
+    // the events of before the first program started that are not done yet, which it doesn't wait for: what _beneath was then, less those done since.
     private int _beneathTheProgram;
+
+    // how many times a first program started: an event that began under another count is of before the program. Read and written with the turn only.
+    private long _started;
     private int _stopped;
     private long _heldArrived;
     private long _heldHandled;
@@ -107,7 +111,8 @@ internal sealed class SessionTurn : ISessionTurn
             return;
         }
 
-        _beneathTheProgram = Volatile.Read(ref _beneath);
+        _started++;
+        Volatile.Write(ref _beneathTheProgram, Volatile.Read(ref _beneath));
 
         // what is told fails - a host of windows that stopped - and the program does not start: the turn is given back, or nothing ever takes it again.
         try
@@ -191,13 +196,12 @@ internal sealed class SessionTurn : ISessionTurn
     public void Pump()
     {
         // a handler doesn't wait for the events being handled, its own among them. The program does wait for a handler that is in the middle of a call of its own, but
-        // not for one that was as the program started.
-        var beneath = _role.Value is Role.ProgramEvent or Role.SessionEvent or Role.Alongside or Role.AlongsideEvent
-            ? Volatile.Read(ref _beneath)
-            : _beneathTheProgram;
+        // not for one that was as the program started, and is not done yet.
+        int? handled = _role.Value is Role.ProgramEvent or Role.SessionEvent or Role.Alongside or Role.AlongsideEvent ? Volatile.Read(ref _beneath) : null;
+        bool IsDone() => Volatile.Read(ref _waiting) <= (handled ?? Volatile.Read(ref _beneathTheProgram));
 
         // only what holds the turn can open it, and there is nothing to open it for when no other event waits.
-        if (!_held || Volatile.Read(ref _waiting) <= beneath)
+        if (!_held || IsDone())
         {
             return;
         }
@@ -209,8 +213,13 @@ internal sealed class SessionTurn : ISessionTurn
         {
             Release();
 
-            // the events that waited take their turns, and each says it is done by no longer waiting.
-            SpinWait.SpinUntil(() => Volatile.Read(ref _waiting) <= beneath);
+            // the events that waited take their turns, and each says it is done by no longer waiting. A handler can need a call of this thread to be done.
+            var served = ServedThread.Current;
+            SpinWait.SpinUntil(() =>
+            {
+                served?.Serve();
+                return IsDone();
+            });
         }
         finally
         {
@@ -266,6 +275,7 @@ internal sealed class SessionTurn : ISessionTurn
 
             var mine = _mine.Value;
             var begun = mine.Waiting - mine.Counted;
+            var started = _started;
             _mine.Value = (mine.Waiting, mine.Waiting);
             _ = Interlocked.Add(ref _beneath, begun);
             var (previousRole, previousServe) = (_role.Value, _serve.Value);
@@ -278,6 +288,11 @@ internal sealed class SessionTurn : ISessionTurn
             {
                 (_role.Value, _serve.Value) = (previousRole, previousServe);
                 _ = Interlocked.Add(ref _beneath, -begun);
+                if (_started != started)
+                {
+                    _ = Interlocked.Add(ref _beneathTheProgram, -begun);
+                }
+
                 _mine.Value = mine;
                 if (!nested)
                 {
@@ -349,9 +364,22 @@ internal sealed class SessionTurn : ISessionTurn
         return new Scope(() => _role.Value = previous);
     }
 
+    // a thread others ask for calls makes them while it waits: who has the turn may be waiting for one. The turn is never queued for there, so a call made
+    // meanwhile can take it, and it is tried first each time the thread wakes: a thread that gives the turn up, and only then asks for a call, is after it.
     private void Take()
     {
-        _baton.Wait();
+        if (ServedThread.Current is { } served)
+        {
+            while (!_baton.Wait(0))
+            {
+                served.WaitFor(_baton.AvailableWaitHandle);
+            }
+        }
+        else
+        {
+            _baton.Wait();
+        }
+
         _held = true;
         _holder = Thread.CurrentThread;
     }

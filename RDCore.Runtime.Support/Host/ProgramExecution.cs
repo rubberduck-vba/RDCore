@@ -1605,7 +1605,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
     // What the invoker answered, as the caller sees it. An internal error means the interpreter met
     // something it has no implementation for - unless the run was cancelled, in which case that is
-    // exactly what an interrupted run looks like from here.
+    // exactly what an interrupted run looks like from here, and so is one that ends with an error.
     private ExecuteResult Report(
         RuntimeSemanticsEvaluationResult invocation, IRuntimeSession session, RuntimeOutputBuffer output, CancellationToken token)
     {
@@ -1650,9 +1650,25 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             };
         }
 
+        var error = invocation.ErrorInfo!;
+
+        // a run that was cancelled and ends with an error ended with what the call it was in answered once cancelled (a library's query, cancelled): it is
+        // interrupted there, and the error is the cancellation's and not the program's, so Err keeps none of it.
+        if (token.IsCancellationRequested)
+        {
+            _ = session.Errors.Clear();
+            return new ExecuteResult
+            {
+                Outcome = ExecutionOutcome.Interrupted,
+                Output = output.Lines,
+                ErrorMessage = Resources.Host_TheProgramWasInterrupted,
+                ErrorLine = error.Location.Range.Start.Line,
+                ErrorCharacter = error.Location.Range.Start.Character,
+            };
+        }
+
         // the error itself says what and where; the session's own error state says the rest, because that is
         // where Err lives - its Source, and the stack trace captured when the error was raised.
-        var error = invocation.ErrorInfo!;
         return new ExecuteResult
         {
             Outcome = ExecutionOutcome.RuntimeError,

@@ -21,10 +21,27 @@ public sealed class RunCallsTests
     private static object? Invoke(HeldExternalHost external, object target, string member)
         => ServersOf(external).Invoke(target, member, AutomationInvocation.Method, [], [], CultureInfo.InvariantCulture);
 
+    // a thread that others ask for calls, as the windows' thread is: says that it was served while it waited.
+    private sealed class AskedThread : ServedThread
+    {
+        public bool Waited { get; private set; }
+
+        public override void Serve()
+        {
+        }
+
+        public override void WaitFor(WaitHandle done)
+        {
+            Waited = true;
+            _ = done.WaitOne();
+        }
+    }
+
     // a call of a run, on a thread of its own as a program's is: completes with what it failed with, or with nothing once it returned.
-    private static Task<AutomationException?> CallAsync(RunCalls run, HeldExternalHost external, object target, string member)
+    private static Task<AutomationException?> CallAsync(RunCalls run, HeldExternalHost external, object target, string member, ServedThread? served = null)
         => Task.Factory.StartNew(() =>
         {
+            ServedThread.Current = served;
             using var making = RunCalls.OnThisThread(run);
             try
             {
@@ -37,9 +54,13 @@ public sealed class RunCallsTests
             }
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 
+    // on a thread of the program's, and on one that makes the calls others ask of it while it waits.
     [TestMethod]
-    public async Task ARunThatWaitsBehindAnothersCall_StopsWaitingAlone_AndTheHostStays()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ARunThatWaitsBehindAnothersCall_StopsWaitingAlone_AndTheHostStays(bool isServed)
     {
+        var served = isServed ? new AskedThread() : null;
         using var external = new HeldExternalHost();
         var target = ServersOf(external).CreateObject("Lab.Thing");
         var host = external.Host.Running;
@@ -49,13 +70,14 @@ public sealed class RunCallsTests
         using var stop = new CancellationTokenSource();
         var stopped = new RunCalls(external.Host);
         using var ends = stopped.EndsWith(stop.Token);
-        var waiting = CallAsync(stopped, external, target, "Ping");
+        var waiting = CallAsync(stopped, external, target, "Ping", served);
         await external.PingArrived.Task.WaitAsync(AnswerGuard);
 
         await stop.CancelAsync();
         external.Clock.PassTheGrace();
 
         Assert.AreEqual(CallFailed, (await waiting.WaitAsync(AnswerGuard))?.HResult);
+        Assert.AreEqual(isServed, served?.Waited ?? false, "the thread makes the calls asked of it while it waits");
         Assert.IsTrue(stopped.IsCut, "the run lost the call to its stop");
         Assert.AreSame(host, external.Host.Running, "the other run's call keeps the host");
         Assert.IsFalse(other.IsCompleted, "the other run's call goes on");

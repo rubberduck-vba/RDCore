@@ -2,6 +2,7 @@ using RDCore.External.Automation;
 using RDCore.External.Windows.Automation;
 using System.Collections.Concurrent;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace RDCore.Tests.External;
@@ -59,6 +60,53 @@ public sealed class DispatchCallTests
             new[] { "GetIDsOfNames Value", "Invoke Value", "Invoke Value", "GetIDsOfNames Row", "Invoke Row" },
             calls.Where(call => !call.StartsWith("QueryInterface", StringComparison.Ordinal)).ToArray(),
             string.Join(" | ", calls));
+    }
+
+    // what a server leaves in a Variant it was given by reference: Nothing is not Empty, which is what the variable held before.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void NothingLeftInAnArgumentPassedByReference_IsNothing_AndEmptyIsEmpty()
+    {
+        var location = NativeVariant.Allocate(1);
+        try
+        {
+            NativeVariant.Write(null, location);
+            Assert.IsNull(NativeVariant.ReadBack(location));
+
+            NativeVariant.Write(new DispatchWrapper(null), location);
+            Assert.IsNull(Assert.IsInstanceOfType<DispatchWrapper>(NativeVariant.ReadBack(location)).WrappedObject);
+        }
+        finally
+        {
+            NativeVariant.Clear(location);
+            Marshal.FreeCoTaskMem(location);
+        }
+    }
+
+    // what a call with named arguments keeps of the names it asked for answers no call of a member whose name is written like one.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ANameWrittenLikeACallWithNamedArguments_IsNoMember_AfterThatCall()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+
+        var dictionary = server.CreateObject("Scripting.Dictionary");
+        var named = server.Invoke(dictionary, "Exists", AutomationInvocation.Method, ["k"], [false], ["Key"], CultureInfo.InvariantCulture);
+        AutomationException? failure = null;
+        try
+        {
+            _ = server.Invoke(dictionary, "Exists(Key)", AutomationInvocation.Method, ["k"], [false], CultureInfo.InvariantCulture);
+        }
+        catch (AutomationException exception)
+        {
+            failure = exception;
+        }
+
+        server.Release(dictionary);
+
+        Assert.AreEqual(false, named);
+        Assert.IsNotNull(failure);
     }
 
     // the members of the names given, whose identifiers are 1 and up in the order they are given: each answers its name.

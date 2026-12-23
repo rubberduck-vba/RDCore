@@ -2655,6 +2655,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // the elements of arrays passed by reference are given back with the temporaries, once every handler has run; most events have none of either, and
         // the list is the one the last raise left.
         var temporaries = Interlocked.Exchange(ref _spareBorrowed, null) ?? [];
+        List<(MemoryAddress Address, Execution.ObjectReferences.Held Given)>? locations = null;
         var raisedAll = false;
         try
         {
@@ -2671,9 +2672,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 var parameter = raised.Parameters[i];
                 if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter is not ParamArrayParameterSymbol
                     && arguments[i] is not VBRuntimeReference
-                    && session.Storage.TryAllocate(parameter.ResolvedType.DefaultValue.Size, new ValueBindingHandle(arguments[i]), out var temporary))
+                    && new ValueBindingHandle(arguments[i]) is var location
+                    && session.Storage.TryAllocate(parameter.ResolvedType.DefaultValue.Size, location, out var temporary))
                 {
-                    temporaries.Add(temporary);
+                    // one that can hold an object lets go of what the handlers left in it once they ran; any other is only an address to free.
+                    if (Execution.ObjectReferences.CanHoldAnObject(parameter.ResolvedType))
+                    {
+                        (locations ??= []).Add((temporary, Execution.ObjectReferences.HeldIn(session, location)));
+                    }
+                    else
+                    {
+                        temporaries.Add(temporary);
+                    }
+
                     arguments[i] = new VBRuntimeReference(temporary);
                 }
             }
@@ -2711,6 +2722,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             GiveBack(session, temporaries, returned: raisedAll);
             temporaries.Clear();
             Volatile.Write(ref _spareBorrowed, temporaries);
+            foreach (var (address, given) in locations ?? [])
+            {
+                Execution.ObjectReferences.FreeLocation(session, address, given);
+            }
         }
     }
 

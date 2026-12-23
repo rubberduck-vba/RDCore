@@ -259,6 +259,20 @@ A member of a server called late-bound takes its arguments as a `ParamArray` ([*
 An element that is a variable is given to the server by reference (`VT_BYREF`), as the type the variable is declared, and
 what the server writes into it is the variable's, as MS-VBA passes it.
 
+A variable given to a by-reference parameter of a class a library declares is passed the same way. In both cases:
+
+|Given to the server|Passed|After the call|
+|---|---|---|
+|A `Variant` that is `Empty`|By reference|The variable holds what the server wrote: a value, an object, `Nothing`, `Null` or an array.|
+|The same, to an `Optional` parameter|By reference: the argument is given, not left out|The same.|
+|A variable that holds an array or `Nothing`|By value|The variable is unchanged.|
+|A literal, an expression, `(v)`, a property's result, a public variable of an object (`o.V`)|By value|There is no variable to write.|
+
+An argument that is left out, or a variable that holds a missing argument, is still left out for the server.
+
+> [!NOTE]
+> **Not implemented.** What a server writes into an array variable, or into a variable that holds `Nothing`, does not reach the variable.
+
 ### ByVal and ByRef Binding
 
 `ByRef` parameter binding follows **MS-VBAL §5.3.1.11**. A parameter is bound `ByVal` unless both of these hold:

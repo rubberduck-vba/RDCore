@@ -138,7 +138,9 @@ public sealed class ExternalHost : IDisposable
                         return new ExternalDoneResult();
                     });
 
-                var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(ExternalProtocol.AutomationStatus, new AutomationStatusParams());
+                // the answer depends on no call of this process, and nothing else is run meanwhile: a call that needed the external host would start another.
+                var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(
+                    ExternalProtocol.AutomationStatus, new AutomationStatusParams(), served: null);
                 incarnation.IsAutomationAvailable = status.IsAvailable;
                 incarnation.IsFormHostAvailable = status.IsFormHostAvailable;
                 incarnation.HostsVisualBasic6Forms = status.HostsVisualBasic6Forms;
@@ -391,7 +393,14 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
     /// The process stopped before it answered, or the run that makes the call was stopped (<see cref="RunCalls.IsCut"/>).
     /// </exception>
     /// <exception cref="CallChannelException">The process failed to answer.</exception>
-    public TResult Send<TParams, TResult>(string method, TParams request)
+    /// <remarks>
+    /// The one place a thread waits for the external host. A thread others ask for calls (<see cref="ServedThread"/>) makes them meanwhile: the answer can
+    /// depend on one, when the process raises an event first whose handler reads a control.
+    /// </remarks>
+    public TResult Send<TParams, TResult>(string method, TParams request) => Send<TParams, TResult>(method, request, ServedThread.Current);
+
+    // served: how the calling thread is served while it waits; null when it waits and does nothing else.
+    internal TResult Send<TParams, TResult>(string method, TParams request, ServedThread? served)
     {
         if (IsLost || Calls is not { } calls)
         {
@@ -403,9 +412,23 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
         var left = false;
         try
         {
-            return canLeave
-                ? SendBehindAnother<TParams, TResult>(calls, method, request, run!, number, out left)
-                : calls.Call<TParams, TResult>(method, request);
+            if (canLeave)
+            {
+                return SendBehindAnother<TParams, TResult>(calls, method, request, run!, number, served, out left);
+            }
+
+            if (served is null)
+            {
+                return calls.Call<TParams, TResult>(method, request);
+            }
+
+            var answer = calls.CallAsync<TParams, TResult>(method, request);
+            served.WaitFor(((IAsyncResult)answer).AsyncWaitHandle);
+
+            // the answer came: its result is read, and not waited for.
+#pragma warning disable VSTHRD002
+            return answer.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         }
         catch (CallChannelException) when (calls.Closed.IsCompleted || IsLost)
         {
@@ -428,13 +451,22 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
     }
 
     // a call that waits for another run's to be over, whose run can stop waiting for both (left): the process still has the call then, and makes it in its turn.
-    private TResult SendBehindAnother<TParams, TResult>(CallChannel calls, string method, TParams request, RunCalls run, long number, out bool left)
+    private TResult SendBehindAnother<TParams, TResult>(
+        CallChannel calls, string method, TParams request, RunCalls run, long number, ServedThread? served, out bool left)
     {
         left = false;
         var answer = calls.CallAsync<TParams, TResult>(method, request);
 #pragma warning disable VSTHRD002
         try
         {
+            if (served is not null)
+            {
+                // over with the answer, or once the run stops waiting: the thread makes the calls asked of it until then.
+                var over = answer.WaitAsync(run.Left);
+                served.WaitFor(((IAsyncResult)over).AsyncWaitHandle);
+                return over.GetAwaiter().GetResult();
+            }
+
             _ = Task.WaitAny([answer], run.Left);
         }
         catch (OperationCanceledException)

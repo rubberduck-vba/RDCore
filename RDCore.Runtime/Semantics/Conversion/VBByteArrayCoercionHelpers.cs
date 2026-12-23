@@ -1,7 +1,5 @@
-﻿using RDCore.SDK.Model.Types;
-using RDCore.SDK.Model.Values.Abstract;
+﻿using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
-using RDCore.SDK.Model.Values.Runtime;
 using System.Collections.Immutable;
 
 namespace RDCore.Runtime.Semantics.Conversion;
@@ -48,27 +46,18 @@ internal static class VBByteArrayCoercionHelpers
     public static byte[] Flatten(VBArrayValue byteArraySource)
     {
         var bytes = new byte[byteArraySource.Length];
-        var i = 0;
-        foreach (var subscripts in EnumerateSubscripts(byteArraySource.Dimensions))
-        {
-            bytes[i++] = ((VBByteValue)byteArraySource[subscripts]!).Value;
-        }
+        _ = byteArraySource.TryCopyElementBytesTo(bytes);
         return bytes;
     }
 
     /// <summary>
-    /// A <c>Byte()</c> from 0 that holds <paramref name="bytes"/>, in the cells a declared <c>Byte</c> array has.
+    /// A <c>Byte()</c> from 0 that holds a copy of <paramref name="bytes"/>.
     /// </summary>
     /// <param name="bytes">The elements, in order.</param>
     public static VBResizableByteArrayValue FromBytes(byte[] bytes)
     {
-        var cells = ElementCells.Of(VBByteType.TypeInfo);
-        var result = new VBResizableByteArrayValue([(0, bytes.Length - 1)], cells);
-        for (var i = 0; i < bytes.Length; i++)
-        {
-            ElementCells.Store(result, cells, new VBRuntimeValue<byte>(bytes[i]), isKnown: true, i);
-        }
-
+        var result = new VBResizableByteArrayValue([(0, bytes.Length - 1)]);
+        _ = result.TryLetElementBytesFrom(bytes);
         return result;
     }
 }
