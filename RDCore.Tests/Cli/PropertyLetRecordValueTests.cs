@@ -4,8 +4,8 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// An assignment to a <c>Property Let</c> whose value parameter is a record of a user-defined type gives the procedure the record assigned, whatever
-/// gives it.
+/// An assignment to a <c>Property Let</c> whose value parameter is a record of a user-defined type gives the procedure a copy of the record, whatever
+/// gives it: what it does to the parameter does not reach the caller's record. Observed in Excel.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
@@ -70,7 +70,7 @@ public sealed class PropertyLetRecordValueTests
     public async Task APropertyLet_OfAClass_IsGivenTheRecord()
         => await AssertPrintsAsync(Program("Dim h As Holder", "Set h = New Holder", "Dim x As TRec", "x.N = 5", "h.P = x", "Debug.Print h.Kept()"), "6");
 
-    // RDCore gives the procedure a copy, as an assignment of a record does everywhere else. Whether MS-VBA does is not yet observed.
+    // RDCore gives the procedure a copy, as an assignment of a record does everywhere else. Observed in Excel.
     [TestMethod]
     [DataRow("Dim x As TRec: x.N = 5", "R = x", "x.N", DisplayName = "a variable, to a standard module")]
     [DataRow("Dim x As TRec, h As New Holder: x.N = 5", "h.P = x", "x.N", DisplayName = "a variable, to a class")]
@@ -79,7 +79,7 @@ public sealed class PropertyLetRecordValueTests
     public async Task APropertyLet_ThatWritesItsRecord_LeavesTheCallersRecord(string declaration, string assignment, string read)
         => await AssertPrintsAsync(Program(declaration, assignment, $"Debug.Print {read}"), "5");
 
-    // MS-VBA passes no such record late bound.
+    // a record of a type the project declares is given to no late-bound member (VBC09382).
     [TestMethod]
     public async Task APropertyLet_ReachedLateBound_IsRefusedTheRecord_WhenCompiling()
     {
