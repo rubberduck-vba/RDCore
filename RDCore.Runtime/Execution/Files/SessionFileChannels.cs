@@ -353,7 +353,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 {
                     // CrLf is one termination sequence and not two, so the LineFeed goes with it. A lone Cr
                     // and a lone Lf each terminate a line too: the sequence is "implementation dependent"
-                    // (MS-VBAL 5.4.5) and a file this reads was as likely written somewhere else as here.
+                    // (MS-VBAL 5.4.5). For the lone Lf, RD-VBA differs from MS-VBA on purpose: MS-VBA ends no line there,
+                    // and RDCore runs on Linux, where text files end their lines that way.
                     if (Peek() == LineFeed)
                     {
                         Read();

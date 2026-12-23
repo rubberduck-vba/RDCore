@@ -41,7 +41,11 @@ what follows with the item:
 - otherwise the spaces after the item and, if one follows, the line end (CR LF or CR). `EOF` is then `True` after the
   last item of an Input file.
 
-A line feed alone ends an item written without `"` or `#`, and is not read with the item.
+A line feed alone ends an item written without `"` or `#`. It is not read with the item, so `EOF` is `False` after the
+last item of a file that ends with one.
+
+**RD-VBA differs from MS-VBA:** in MS-VBA (recorded in Excel) a line feed alone ends no line: `ab`, a line feed and `cd`
+are one item. RD-VBA ends the item there, on purpose: it runs on Linux, where text files end their lines that way.
 
 For a `String` target, an empty line is an empty item: the target is assigned `""`.
 

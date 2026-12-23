@@ -19,6 +19,12 @@ See [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md).
 `Line Input #` resolves its target with the same target resolution the Let assignment statement uses
 ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)).
 
+A line ends at CR LF, at a CR alone or at a line feed alone.
+
+**RD-VBA differs from MS-VBA:** in MS-VBA (recorded in Excel) a line feed alone ends no line, and a file whose lines end
+with it is read as one line. RD-VBA ends the line there, on purpose: it runs on Linux, where text files end their lines
+that way.
+
 ## Implementation
 
 |Name|Role|
