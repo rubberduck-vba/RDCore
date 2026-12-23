@@ -40,6 +40,7 @@ public sealed class LongPtrDeclaredTypeTests
             $"interpreter: {await Printed(VBExecutionEngine.Interpreter)}; compiled: {await Printed(VBExecutionEngine.Compiled)}");
     }
 
+    // every row is what Excel (64-bit) answers, the same for both names.
     #region What a 64-bit LongPtr is refused, and Abs, Int and Fix of one
 
     [TestMethod]
@@ -52,7 +53,7 @@ public sealed class LongPtrDeclaredTypeTests
     [DataRow("Set p = Nothing", "Object required", DisplayName = "Set")]
     [DataRow("n = p.x", "Invalid qualifier", DisplayName = "a member of it")]
     [DataRow("Dim r As New {0}", "Syntax error", DisplayName = "As New")]
-    [DataRow("b = p", "Type mismatch", DisplayName = "assigned to a Byte()")]
+    [DataRow("b = p", "Can't assign to array", DisplayName = "assigned to a Byte()")]
     [DataRow("n = Abs(p)", "Type mismatch", DisplayName = "Abs of it, assigned to a Long")]
     [DataRow("n = Int(p)", "Type mismatch", DisplayName = "Int of it, assigned to a Long")]
     [DataRow("n = Fix(p)", "Type mismatch", DisplayName = "Fix of it, assigned to a Long")]
@@ -87,6 +88,20 @@ public sealed class LongPtrDeclaredTypeTests
             "    On Error Resume Next",
             "    v = Abs(p) + 1",
             "    Debug.Print Err.Number",
+            "End Sub"));
+
+    [TestMethod]
+    [DataRow("LongLong")]
+    [DataRow("LongPtr")]
+    public async Task TypeNameAndVarType_SayWhatItIsAnAliasOf(string type)
+        => await AssertPrintsAsync("LongLong 20 | LongLong() 8212 | LongLong 20 | 8 8", is64Bit: true, Program(
+            "Public Sub Main()",
+            $"    Dim p As {type}, a() As {type}, v As Variant",
+            "    ReDim a(0 To 0): p = 5: v = p",
+            "    Debug.Print TypeName(p) & \" \" & VarType(p)",
+            "    Debug.Print TypeName(a) & \" \" & VarType(a)",
+            "    Debug.Print TypeName(v) & \" \" & VarType(v)",
+            "    Debug.Print Len(p) & \" \" & LenB(p)",
             "End Sub"));
 
     #endregion
