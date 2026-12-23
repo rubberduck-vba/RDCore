@@ -3,7 +3,6 @@ using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
@@ -86,19 +85,14 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         // order rather than needing a rule of its own.
         foreach (var variable in variables)
         {
-            if (!Assignments.TryResolveTarget(session, context, variable, out var symbol))
-            {
-                return RuntimeExecutionOutcome.InternalError;
-            }
-
-            var declaredType = symbol is ITypedSymbol { ResolvedType: var resolved } ? resolved : VBVariantType.TypeInfo;
+            var declaredType = Assignments.DeclaredTypeOfTarget(session, context, variable);
 
             // "If one of the operations described in this section causes more characters to be read from the
             // file but file-pointer-position is already pointing at the last character in the file, then an
             // 'Input past end of file' error is raised."
             if (!TryReadField(input, declaredType, out var field))
             {
-                return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
+                return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into a {declaredType.Name} variable");
             }
 
             if (!TryValueOf(field, declaredType, out var value))
@@ -109,7 +103,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                     $"{field.Text} is not a {declaredType.Name} field");
             }
 
-            var outcome = Assignments.Assign(session, context, statement, symbol!, variable, variable, value!);
+            var outcome = Assignments.Assign(session, context, statement, variable, variable, value!);
             if (outcome.Kind is not RuntimeExecutionOutcomeKind.Next)
             {
                 return outcome;

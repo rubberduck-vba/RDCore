@@ -17,11 +17,11 @@ See [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md).
 `#TRUE#`, `#NULL#`, `#ERROR n#` and `#yyyy-mm-dd hh:mm:ss#`. See
 [**RD-VBAL §5.4.5.9** Write Statement](rd-vbal.5.4.5.9.write-statement.md) for the format.
 
-The number of characters `Input #` reads depends on the declared type of the variable it reads into, so `Input #`
-resolves the target before it reads the target's field. For its target, `Input #`:
+A target is any variable expression a Let assignment takes: a variable, an array element, a field of a record or a
+member ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)). The number of characters `Input #`
+reads depends on the declared type of the target. For each target in turn, `Input #`:
 
-1. Resolves the target variable, with the same target resolution the Let assignment statement uses
-   ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)).
+1. Takes the target's declared type, without evaluating the target.
 2. Reads the target's field from the file, through the channel's character input surface.
 3. Let-assigns what it read to the target, as **MS-VBAL §5.4.5.10** specifies.
 
@@ -30,4 +30,4 @@ resolves the target before it reads the target's field. For its target, `Input #
 |Name|Role|
 |---|---|
 |[IFileChannelInput](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IFileChannelInput.html)|The character input surface of a channel, shared with `Line Input #` ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).|
-|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the target: the same target resolution `Line Input #`, `Get` and the Let assignment statement use.|
+|`LetAssignmentEvaluator.Assign`|Let-assigns each field to its target.|

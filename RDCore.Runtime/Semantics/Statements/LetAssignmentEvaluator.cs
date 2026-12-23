@@ -55,20 +55,18 @@ public sealed class LetAssignmentEvaluator(
 {
 
     /// <summary>
-    /// Resolves the symbol <paramref name="target"/> names.
+    /// Resolves the symbol <paramref name="target"/> names, when it is a name.
     /// </summary>
     /// <remarks>
-    /// Separate from <see cref="Assign(IRuntimeSession, RuntimeEvaluationContext, StatementNode, Symbol, ExpressionNode, ExpressionNode, VBTypedValue)"/>
-    /// because <c>Input #</c> (<strong>MS-VBAL §5.4.5.10</strong>) reads a <em>different number of characters</em>
-    /// depending on the declared type of the variable it is about to assign — so it has to know the target
-    /// before it has a value for it.
+    /// Separate from <see cref="Assign(IRuntimeSession, RuntimeEvaluationContext, StatementNode, Symbol, ExpressionNode, ExpressionNode, VBTypedValue)"/>,
+    /// which assigns the variable a symbol is. Any other target (an element, a field, a member) has no symbol of its own.
     /// </remarks>
     /// <param name="session">The session whose symbols the target is resolved against.</param>
     /// <param name="context">The evaluation context, whose scope the target is resolved in.</param>
     /// <param name="target">The variable expression.</param>
     /// <param name="symbol">The symbol it names.</param>
     /// <returns><c>false</c> when the expression is not a shape this can resolve, or names nothing.</returns>
-    public bool TryResolveTarget(
+    internal bool TryResolveTarget(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, out Symbol? symbol)
     {
         symbol = target is SimpleNameExpressionNode simpleName
@@ -76,6 +74,29 @@ public sealed class LetAssignmentEvaluator(
             : null;
 
         return symbol is not null;
+    }
+
+    // the declared type of a variable expression, which a statement that reads into one needs before it has a value for it: it says how much of a file
+    // to read (MS-VBAL §5.4.5.10, §5.4.5.12). Nothing is evaluated.
+    internal VBType DeclaredTypeOfTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+        => (TryResolveTarget(session, context, target, out var symbol)
+            ? (symbol as ITypedSymbol)?.ResolvedType
+            : expressions.DeclaredTypeOf(session, target, context)) ?? VBVariantType.TypeInfo;
+
+    // runs step, which evaluates target `uses` times, with the subscripts of a target that is an element of an array evaluated once for it; failed makes
+    // step's result of the error a subscript raised.
+    internal T AtPlace<T>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, int uses, Func<T> step,
+        Func<RuntimeExecutionOutcome, T> failed)
+    {
+        var lists = IndexListsOf(session, context, target, out _);
+        if (lists.IsEmpty)
+        {
+            return step();
+        }
+
+        return EvaluateIndexLists(session, context, lists, uses, out var evaluated) is { } failure
+            ? failed(failure)
+            : expressions.WithEvaluatedSubscripts(evaluated, step);
     }
 
     /// <summary>
