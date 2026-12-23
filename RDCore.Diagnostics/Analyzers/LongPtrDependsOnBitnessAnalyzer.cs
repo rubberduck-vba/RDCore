@@ -23,7 +23,8 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <remarks>
 /// The value is the result of a Function, a Property Get, a Declare or a pointer function, the address <c>AddressOf</c> gives, the value of a default
 /// member that the code does not name, or a public field read through an object. A variable, a parameter, a constant, an element and a record's field
-/// declare their type in the text and are not reported, nor is the library's <c>CLngPtr</c>, whose name says it. Everything is read off the facts: nothing is reported when the host does not say the bitness.
+/// declare their type in the text and are not reported, nor is the library's <c>CLngPtr</c>, whose name says it. Everything is read off the facts:
+/// nothing is reported when the host does not say the bitness.
 /// </remarks>
 internal sealed class LongPtrDependsOnBitnessAnalyzer : IModuleAnalyzer
 {
