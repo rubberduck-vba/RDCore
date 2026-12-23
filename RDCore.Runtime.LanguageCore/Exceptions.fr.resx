@@ -655,7 +655,7 @@
     <value>'{1}' dit autre chose qu&apos;une autre partie du module '{0}' : énoncez-le dans une seule partie, ou de la même façon dans chacune.</value>
   </data>
   <data name="VBCompileError_ForEachControlVariableMustBeVariantOrObject" xml:space="preserve">
-    <value>La variable de contrôle de For Each doit être de type Variant ou Object</value>
+    <value>La variable de contrôle For Each doit être de type Variant ou Object</value>
   </data>
   <data name="VBCompileError_ForEachControl_Verbose" xml:space="preserve">
     <value>For Each donne chaque élément d'une collection à un Variant ou à une variable objet; '{0}' est de type {1}.</value>
