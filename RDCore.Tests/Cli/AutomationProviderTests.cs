@@ -4,6 +4,7 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -61,6 +62,8 @@ public sealed class AutomationProviderTests
                     new MemberDescription { Name = "When", Kind = MemberKind.PropertyGet, Type = "Date" },
                     new MemberDescription { Name = "Price", Kind = MemberKind.PropertyGet, Type = "Currency" },
                     new MemberDescription { Name = "Cost", Kind = MemberKind.PropertyGet, Type = "Currency" },
+                    new MemberDescription { Name = "Deposit", Kind = MemberKind.PropertyGet, Type = "Currency" },
+                    new MemberDescription { Name = "DepositText", Kind = MemberKind.PropertyGet, Type = "String" },
                     new MemberDescription { Name = "Tag", Kind = MemberKind.PropertyGet, Type = "Variant" },
                     new MemberDescription { Name = "Tag", Kind = MemberKind.PropertyLet, Parameters = [new ParameterDescription { Name = "Value", Type = "Variant", IsByVal = true }] },
                     new MemberDescription { Name = "_NewEnum", Kind = MemberKind.PropertyGet, Type = "Object", DispId = -4, IsHidden = true },
@@ -87,6 +90,14 @@ public sealed class AutomationProviderTests
 
         // a Double where the member is declared to return a Currency.
         public double Cost => 123456789012.3456;
+
+        // CS0618: a Currency is a CurrencyWrapper, as a server gives one.
+#pragma warning disable CS0618
+        public object Deposit => new CurrencyWrapper(12.5m);
+#pragma warning restore CS0618
+
+        // a Currency where the member is declared to return a String.
+        public object DepositText => Deposit;
 
         public Beaker Self => this;
 
@@ -361,6 +372,35 @@ public sealed class AutomationProviderTests
     [TestMethod]
     public async Task ADoubleTheServerReturnsForACurrency_KeepsItsFourDecimals()
         => CollectionAssert.AreEqual(new[] { "123456789012.3456" }, await Run("Dim b As New Lab.Beaker", "Debug.Print b.Cost"));
+
+    [TestMethod]
+    public async Task ACurrencyTheServerReturns_IsTheNumberItHolds_InTheTypeTheMemberDeclares()
+        => CollectionAssert.AreEqual(new[] { "Currency 12.5", "String 12.5" }, await Run(
+            "Dim b As New Lab.Beaker",
+            "Debug.Print TypeName(b.Deposit) & \" \" & b.Deposit",
+            "Debug.Print TypeName(b.DepositText) & \" \" & b.DepositText"));
+
+    // the type is the server's to say, whatever the number: a Decimal of a few decimals, or one too large for a Currency, is a Decimal (observed in Excel).
+    [TestMethod]
+    [DataRow("CDec(\"12.5\")", "Decimal 12.5", DisplayName = "a Decimal a Currency could hold")]
+    [DataRow("CDec(\"100000000000000000000\")", "Decimal 100000000000000000000", DisplayName = "a whole Decimal too large for a Currency")]
+    [DataRow("CCur(12.5)", "Currency 12.5", DisplayName = "a Currency")]
+    public async Task ADecimalOrACurrencyAServerReturnsInAVariant_IsTheTypeTheServerGaveIt(string value, string expected)
+        => CollectionAssert.AreEqual(new[] { expected }, await Run(
+            "Dim b As New Lab.Beaker",
+            "Dim v As Variant",
+            $"b.Tag = {value}",
+            "v = b.Tag",
+            "Debug.Print TypeName(v) & \" \" & v"));
+
+    [TestMethod]
+    public async Task ADecimalAndACurrencyInAnArrayAServerReturns_AreEachTheirOwnType()
+        => CollectionAssert.AreEqual(new[] { "Decimal Currency" }, await Run(
+            "Dim b As New Lab.Beaker",
+            "Dim v As Variant",
+            "b.Tag = Array(CDec(\"12.5\"), CCur(12.5))",
+            "v = b.Tag",
+            "Debug.Print TypeName(v(0)) & \" \" & TypeName(v(1))"));
 
     [TestMethod]
     public async Task AValueOfAnyTypeIsGivenToAVariantMember_AndReadBackAsTheTypeItWas()

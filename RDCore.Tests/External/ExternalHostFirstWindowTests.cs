@@ -1,11 +1,8 @@
-using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using RDCore.External.Automation;
 using RDCore.External.Client;
 using RDCore.External.Forms;
-using RDCore.External.Hosting;
 using RDCore.External.Interaction;
-using RDCore.SDK.Platform.Channels;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 
 namespace RDCore.Tests.External;
@@ -18,35 +15,8 @@ namespace RDCore.Tests.External;
 [TestCategory("External host")]
 public sealed class ExternalHostFirstWindowTests
 {
-    // an external host in the test's own process: the external host's service, on a pipe of its own, with the forms and dialogs the test gives it.
-    private sealed class InProcessExternalHost(IFormHost forms, IUserInteraction dialogs) : IExternalHostProcess
-    {
-        private CallChannel? _served;
-
-        public int ProcessId => Environment.ProcessId;
-
-        public CallChannel Start(Action onExited)
-        {
-            var name = $"RDCore.Tests.{Guid.NewGuid():N}";
-            // the listening end's pipes are there once it is asked to listen, so the calling end connects before the listening end takes the connection.
-            var accepting = CallChannel.ListenAsync(name);
-            var calling = CallChannel.Connect(name, TimeSpan.FromSeconds(30));
-            // the listening end completes on a thread of its own once both pipes are connected, and never needs this one.
-#pragma warning disable VSTHRD002
-            _served = accepting.GetAwaiter().GetResult();
-#pragma warning restore VSTHRD002
-            new ExternalAutomationService(UnavailableAutomationServer.Instance, forms, dialogs).ServeOn(_served);
-            _served.Start();
-            return calling;
-        }
-
-        public void Stop(TimeSpan timeout) => _served?.Dispose();
-
-        public void Dispose() => _served?.Dispose();
-    }
-
     private static ExternalHost HostOf(IFormHost forms, IUserInteraction dialogs)
-        => new(() => new InProcessExternalHost(forms, dialogs), NullLogger<ExternalHost>.Instance);
+        => ExternalHosts.InThisProcess(UnavailableAutomationServer.Instance, forms, dialogs);
 
     private static FormDefinition Form() => new("Form1", ReadOnlyMemory<byte>.Empty);
 
