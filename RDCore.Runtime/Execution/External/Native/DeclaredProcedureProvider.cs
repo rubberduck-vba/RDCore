@@ -107,9 +107,10 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         var places = new List<(object Holder, int Offset)>?[parameters.Length];
         var pointerWidth = session.Environment.Is64Bit ? 8 : 4;
         var storage = session.Storage as Memory.SessionStorage;
-        if (!TryDescribeAll())
+        var elsewhere = !ReferenceEquals(libraries, world.InProcessLibraries);
+        if (DescribeAll() is { } notDescribed)
         {
-            return RuntimeSemanticsEvaluationResult.InternalError();
+            return notDescribed;
         }
 
         // an array pinned for one argument can be in the copy of a record another one is given: a record's array field named through a With block (.A(0))
@@ -123,9 +124,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
             pinned.Clear();
             pinned = null;
-            if (!TryDescribeAll())
+            if (DescribeAll() is { } notCopied)
             {
-                return RuntimeSemanticsEvaluationResult.InternalError();
+                return notCopied;
             }
         }
 
@@ -194,20 +195,27 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         RuntimeSemanticsEvaluationResult Failed(VBRuntimeErrorId error, string verbose, params object[] parts)
             => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, string.Format(CultureInfo.CurrentCulture, verbose, parts)));
 
-        // describes each argument, in the array or the record it is a place in when pinned is not null.
-        bool TryDescribeAll()
+        // describes each argument, in the array or the record it is a place in when pinned is not null; when one cannot be passed, what the call is instead.
+        RuntimeSemanticsEvaluationResult? DescribeAll()
         {
             for (var index = 0; index < parameters.Length; index++)
             {
                 var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
                 if (!TryDescribe(parameters[index], argument, resolver, storage, pointerWidth, pinned, out arguments[index], out takeBacks[index],
-                    out places[index]))
+                    out places[index], out var byValueNumber))
                 {
-                    return false;
+                    return RuntimeSemanticsEvaluationResult.InternalError();
+                }
+
+                // the program's own addresses mean nothing to a library in another process: it would read its own memory there.
+                if (elsewhere && byValueNumber is { } number && SessionTrustedLibraries.Of(session).WasGiven(number))
+                {
+                    return Failed(VBRuntimeErrorId.ArgumentNotForExternalHost, Exceptions.VBDeclare_AddressInExternalHost_Verbose,
+                        request.Describe(), request.Library!, parameters[index].Name);
                 }
             }
 
-            return true;
+            return null;
         }
     }
 
@@ -387,15 +395,17 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     }
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a
-    // place in an array's or a record's data, the records and arrays its copy holds. A place given where it is in its array or record is added to pinned,
-    // which is null for a call made in another process.
+    // place in an array's or a record's data, the records and arrays its copy holds; and, for a number as wide as a pointer passed by value, which an
+    // address may be, the number (a LongPtr; a LongLong where pointers are 64-bit, a Long where they are 32-bit). A place given where it is in its array or
+    // record is added to pinned, which is null for a call made in another process.
     private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, Memory.SessionStorage? storage,
         int pointerWidth, List<PinnedElement>? pinned, out NativeArgument described, out Action<ExternalValue>? takeBack,
-        out List<(object Holder, int Offset)>? places)
+        out List<(object Holder, int Offset)>? places, out long? byValueNumber)
     {
         described = new NativeArgument();
         takeBack = null;
         places = null;
+        byValueNumber = null;
 
         // a ByRef parameter is given the address of what its argument names: a variable, or the temporary a value written without ByVal is passed in
         // (RuntimeExpressionEvaluator.PassToDeclare). A value that names nothing was written ByVal, and is passed by value, as a ByVal parameter of its type
@@ -570,6 +580,11 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         if (NativeValues.Scalar(typed) is not var (slot, value))
         {
             return false;
+        }
+
+        if (!byReference && (typed is VBLongPtrValue || (pointerWidth == 8 ? typed is VBLongLongValue : typed is VBLongValue)))
+        {
+            byValueNumber = Convert.ToInt64(value, CultureInfo.InvariantCulture);
         }
 
         described = new NativeArgument
