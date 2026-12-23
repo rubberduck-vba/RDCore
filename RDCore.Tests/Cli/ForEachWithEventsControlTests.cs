@@ -3,7 +3,7 @@ using RDCore.Runtime.LanguageCore.Errors;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A <c>Private</c> <c>WithEvents</c> variable, written by its name alone, is not the control variable of a <c>For Each</c> statement: MS-VBA refuses it with
+/// A <c>WithEvents</c> variable, <c>Private</c> or <c>Public</c>, written by its name alone, is not the control variable of a <c>For Each</c> statement: MS-VBA refuses it with
 /// "Variable required - can't assign to this expression", at the name (recorded in Excel).
 /// </summary>
 [TestClass]
@@ -24,7 +24,8 @@ public sealed class ForEachWithEventsControlTests
     [TestMethod]
     [DataRow("Private WithEvents src As Source", DisplayName = "declared Private")]
     [DataRow("Dim WithEvents src As Source", DisplayName = "declared Dim")]
-    public async Task APrivateWithEventsVariable_AsTheControlOfForEach_IsVariableRequired_AtTheName(string field)
+    [DataRow("Public WithEvents src As Source", DisplayName = "declared Public")]
+    public async Task AWithEventsVariable_AsTheControlOfForEach_IsVariableRequired_AtTheName(string field)
     {
         const string header = "For Each src In c";
         var listener = Listener(field, header, "Next");
@@ -41,6 +42,7 @@ public sealed class ForEachWithEventsControlTests
 
     [TestMethod]
     [DataRow("Private src As Source", "", "For Each src In c", "Next", DisplayName = "a variable of the class without WithEvents")]
+    [DataRow("Public src As Source", "", "For Each src In c", "Next", DisplayName = "a Public variable of the class without WithEvents")]
     [DataRow("Private WithEvents other As Source", "Dim s As Source", "For Each s In c", "Next", DisplayName = "a local variable")]
     [DataRow("Private WithEvents src As Source", "Dim src As Source", "For Each src In c", "Next", DisplayName = "a local of the WithEvents variable's name")]
     [DataRow("Private WithEvents src As Source", "Dim item As Variant", "For Each item In c", "Set src = item\r\nNext",

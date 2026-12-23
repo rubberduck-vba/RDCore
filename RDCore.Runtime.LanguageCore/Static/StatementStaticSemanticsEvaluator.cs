@@ -1109,12 +1109,12 @@ public static class StatementStaticSemanticsEvaluator
         return checks.Errors.IsEmpty;
     }
 
-    // MS-VBA refuses a Private WithEvents variable, by its name alone, as the control of a For Each (observed in Excel): "Variable required".
+    // MS-VBA refuses a WithEvents variable, Private or Public, by its name alone, as the control of a For Each (observed in Excel): "Variable required".
     private static void RequireNoEventsOfControl(StaticEvaluationContext context, ExpressionNode control, Walk walk)
     {
         if (control is SimpleNameExpressionNode name
             && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol
-                is VBModuleFieldVariableMemberSymbol { AccessModifier: AccessModifier.Private or AccessModifier.Implicit } variable
+                is VBModuleFieldVariableMemberSymbol variable
             && variable.GetProperty(SymbolProperties.WithEvents))
         {
             walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, control.SourceLocation,
