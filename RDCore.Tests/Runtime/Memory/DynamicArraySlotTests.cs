@@ -259,6 +259,27 @@ public sealed class DynamicArraySlotTests
         Assert.AreEqual(unknown, ReadPointer(one.Slot), "and the pointer is kept");
     }
 
+    [TestMethod]
+    [DataRow(false, DisplayName = "a variable")]
+    [DataRow(true, DisplayName = "a field")]
+    public void TwoSlotsSwapped_EachHoldsTheOthersArray(bool isField)
+    {
+        var storage = Storage();
+        var (first, second) = (Longs(true, (0, 2)), Longs(true, (0, 5)));
+        var (one, other) = (new Holder(storage, isField, first), new Holder(storage, isField, second));
+
+        storage.SyncBeforeNative();
+        var (a, b) = (ReadPointer(one.Slot), ReadPointer(other.Slot));
+        Write(one.Slot, BitConverter.GetBytes(b));
+        Write(other.Slot, BitConverter.GetBytes(a));
+        storage.SyncAfterNative();
+
+        Assert.AreSame(second, one.Array);
+        Assert.AreSame(first, other.Array);
+        storage.SyncBeforeNative();
+        Assert.AreEqual((b, a), (ReadPointer(one.Slot), ReadPointer(other.Slot)));
+    }
+
     // 300 is 0x012C and 255 0x00FF: a count read a byte at a time would be 511, which is refused, then 44.
     [TestMethod]
     public void ACountNativeCodeChanged_IsReadWhole()

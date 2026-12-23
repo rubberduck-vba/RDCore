@@ -22,10 +22,15 @@ public sealed class AddressModeDynamicArrayTests
     ];
 
     // DataOf follows a slot as native code does: the descriptor's address, then the address of the elements at 16 in it; 0 for an array of no dimensions.
+    // NotNull raises an error rather than let native code be given the address 0, which would end the test host instead of failing the test.
     private static readonly string[] Follow =
     [
         "Private Function DataOf(ByVal slot As LongPtr) As LongPtr",
         "    Dim d As LongPtr, q As LongPtr", "    Peek d, slot, 8", "    If d <> 0 Then Peek q, d + 16, 8", "    DataOf = q",
+        "End Function",
+        "Private Function NotNull(ByVal address As LongPtr) As LongPtr",
+        "    If address = 0 Then Err.Raise 91",
+        "    NotNull = address",
         "End Function",
     ];
 
@@ -38,20 +43,20 @@ public sealed class AddressModeDynamicArrayTests
             "Public Function Reads() As String",
             "    Dim r As TDyn, q As LongPtr, y As Long",
             "    ReDim r.A(2 To 5)", "    r.A(5) = 44",
-            "    q = DataOf(VarPtr(r))", "    Peek y, q + 12, 4",
+            "    q = DataOf(VarPtr(r))", "    Peek y, NotNull(q) + 12, 4",
             "    Reads = CStr(q = VarPtr(r.A(LBound(r.A)))) & \"|\" & CStr(y)",
             "End Function",
             "Public Function Writes() As String",
             "    Dim r As TDyn, q As LongPtr, y As Long, i As Long, total As Long",
             "    ReDim r.A(2 To 5)",
             "    q = DataOf(VarPtr(r))",
-            "    For i = 1 To 3", "        y = i * 10", "        Poke q + 4, y, 4", "        total = total + r.A(3)", "    Next",
+            "    For i = 1 To 3", "        y = i * 10", "        Poke NotNull(q) + 4, y, 4", "        total = total + r.A(3)", "    Next",
             "    Writes = CStr(total)",
             "End Function",
             "Public Function Names() As String",
             "    Dim r As TNames, q As LongPtr, b As LongPtr, c As Integer",
             "    ReDim r.A(0 To 1)", "    r.A(1) = \"bravo\"",
-            "    q = DataOf(VarPtr(r))", "    Peek b, q + 8, 8", "    c = 88", "    Poke b, c, 2",
+            "    q = DataOf(VarPtr(r))", "    Peek b, NotNull(q) + 8, 8", "    c = 88", "    Poke NotNull(b), c, 2",
             "    Names = CStr(b = StrPtr(r.A(1))) & \"|\" & r.A(1)",
             "End Function"),
             [("Reads", "True|44"), ("Writes", "60"), ("Names", "True|Xravo")], ["DataOf"]);
@@ -63,7 +68,7 @@ public sealed class AddressModeDynamicArrayTests
             "    Dim r As TDyn, p As LongPtr, y As Long, i As Long, total As Long",
             "    p = VarPtr(r)",
             "    For i = 1 To 3", "        ReDim r.A(0 To i)", "        r.A(i) = i * 10",
-            "        Peek y, DataOf(p) + 4 * i, 4", "        total = total + y", "    Next",
+            "        Peek y, NotNull(DataOf(p)) + 4 * i, 4", "        total = total + y", "    Next",
             "    Resized = CStr(total)",
             "End Function",
             "Public Function Erased() As String",
@@ -92,7 +97,7 @@ public sealed class AddressModeDynamicArrayTests
             "    ReDim r.A(0 To 3)",
             "    For i = 1 To 3",
             "        r.A(2) = i", "        Leaves False", "        caughtErrors = caughtErrors + Caught()",
-            "        Peek y, DataOf(VarPtr(r)) + 8, 4", "        total = total * 10 + y",
+            "        Peek y, NotNull(DataOf(VarPtr(r))) + 8, 4", "        total = total * 10 + y",
             "    Next",
             "    Run = CStr(total) & \"|\" & CStr(caughtErrors)",
             "End Function"), engine, ran =>
