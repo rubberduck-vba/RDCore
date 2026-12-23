@@ -540,6 +540,9 @@
   <data name="NativeCallReachableOnEveryPlatform_Fix" xml:space="preserve">
     <value>Écrire l&apos;instruction Declare dans #If {0} Then</value>
   </data>
+  <data name="LongPtrDependsOnBitness_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; donne un LongPtr, qui est {1} ici, et {2} dans un environnement {3} bits.</value>
+  </data>
   <data name="Win64IsABitnessTest_Message" xml:space="preserve">
     <value>&apos;{0}&apos; vaut 1 sur un Mac 64 bits aussi, comme dans Excel pour Mac. Testez Is64BitEnv pour un environnement 64 bits, ou Win32 And Is64BitEnv pour Windows 64 bits.</value>
   </data>

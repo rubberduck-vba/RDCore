@@ -630,6 +630,8 @@
   href: rdc01026.md
 - name: "RDC01027: Trusted library called in the external host"
   href: rdc01027.md
+- name: "RDC01029: LongPtr depends on the bitness"
+  href: rdc01029.md
 - name: "RDC11005: Bitwise operator"
   href: rdc11005.md
 - name: "RDC11006: Ambiguous concatenation"
