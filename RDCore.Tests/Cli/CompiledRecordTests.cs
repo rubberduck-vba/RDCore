@@ -1510,8 +1510,8 @@ public sealed class CompiledRecordTests
             $"    With {record}.A.D2.D1",
             "        .Y = .Y + 1",
             "    End With",
-            $"    Debug.Print Before; {record}.A.D2.D1.Y; {record}.B.D2.D1.Y; {record}.Tail;",
-            $"    Debug.Print {record}.Items(2).D2.D1.Y; {record}.Rows(1).D2.D1.Y; {record}.A.D2.D1.S",
+            $"    Debug.Print Before; {record}.A.D2.D1.Y; {record}.B.D2.D1.Y; {record}.Tail; "
+                + $"{record}.Items(2).D2.D1.Y; {record}.Rows(1).D2.D1.Y; {record}.A.D2.D1.S",
             "    Debug.Print Copy.A.D2.D1.Y; Copy.B.D2.D1.Y; Copy.Tail; Copy.Items(2).D2.D1.Y; Copy.Rows(1).D2.D1.Y; Copy.A.D2.D1.S",
             "End Sub"]), expected: "| 0  5  20  2  8  9 a ; 3  20  2  8  9 a |");
     }
