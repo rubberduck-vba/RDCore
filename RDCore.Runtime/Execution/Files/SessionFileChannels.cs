@@ -220,8 +220,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         }
 
         // a Put or a Get of a Random channel leaves the file-pointer-position at the next record, however much of its own record it wrote or read: the
-        // next Put or Get without a record number is of the next record, except after a Get past the end (StayInTheFile), and Loc is the record it was of
-        // (MS-VBA, recorded in Excel).
+        // next Put or Get without a record number is of the next record, and Loc is the record it was of (MS-VBA, recorded in Excel). Neither holds after a
+        // Get past the end (StayInTheFile).
         private void NextRecord(long start)
         {
             if (Mode is VBFileMode.Random)
