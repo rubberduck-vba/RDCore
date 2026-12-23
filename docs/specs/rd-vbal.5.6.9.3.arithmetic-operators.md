@@ -28,7 +28,7 @@ IEEE-754's, with no error: infinity plus one is infinity, and an infinity compar
 |A floating-point number other than zero is divided by zero.|11 (Division by zero)|
 
 The error carries the value IEEE-754 arithmetic gave the operation, and a `Let` assignment of it to a `Single` or
-`Double` variable assigns it before raising the error: after `s = s * 10`, `s` is infinite
+`Double` variable (not to a member of an object) assigns it before raising the error: after `s = s * 10`, `s` is infinite
 ([**RD-VBAL §5.4.3.8**](rd-vbal.5.4.3.8.let-statement.md#a-floating-point-value-that-overflowed)). MS-VBAL
 §5.6.9.3.5 says this of a division of operands declared `Double`; MS-VBA does it for every floating-point
 operation, and RD-VBA follows MS-VBA.

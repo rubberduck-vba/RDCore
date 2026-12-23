@@ -3,11 +3,16 @@ using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Operators;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Meta;
@@ -221,17 +226,43 @@ public sealed partial class RuntimeExpressionEvaluator
 
     /// <summary>
     /// Evaluates <paramref name="expression"/>, the value of a Let-assignment to <paramref name="target"/>: an extended intermediate is converted to the
-    /// declared type of the target, from its 80 bits (<see cref="ExtendedIntermediates"/>) - and what raises an error in a <c>Single</c> or <c>Double</c>
-    /// carries the value it rounds to, which the variable is assigned before the error is raised.
+    /// declared type of the target, or of the value parameter of a <c>Property Let</c> declared alone, once, from its 80 bits
+    /// (<see cref="ExtendedIntermediates"/>) - and what raises an error in a <c>Single</c> or <c>Double</c> carries the value it rounds to.
     /// </summary>
     internal RuntimeSemanticsEvaluationResult EvaluateAssigned(IRuntimeSession session, ExpressionNode target, ExpressionNode expression, RuntimeEvaluationContext context)
     {
-        // a value evaluated ahead of the target (WithAccessorArgumentsFirst) is what it evaluated to, and not evaluated again.
+        // a value evaluated ahead of the target (WithAccessorArgumentsFirst) is not evaluated again: the 80 bits kept of it are converted
+        // (KnownExtended), and one known with none is what it was stored as.
         var node = BoundTreeOf(session, expression, context);
-        return IsWide(node) && !(KnownOperands.AnyHeld && TryKnown(session, node, out _)) && DeclaredTypeOf(session, target, context) is { } declared
-            ? EvaluateConverted(session, node, declared, context)
-            : EvaluateBoundNode(session, node, context);
+        return IsWide(node) && (TryKnownExtended(session, node, out _) || !(KnownOperands.AnyHeld && TryKnown(session, node, out _)))
+            && LetTypeOf(session, target, context) is { } declared
+                ? EvaluateConverted(session, node, declared, context)
+                : EvaluateBoundNode(session, node, context);
     }
+
+    // what a Let to the target converts its value to (MS-VBAL §5.4.3.8): the target's declared type - of a property with only a Property Let, which is
+    // declared none, the type of the Let's value parameter.
+    private VBType? LetTypeOf(IRuntimeSession session, ExpressionNode target, RuntimeEvaluationContext context)
+        => DeclaredTypeOf(session, target, context) is { } declared and not VBVoidType ? declared : LetValueTypeOf(session, target, context);
+
+    // the type of the value parameter of the Property Let a target names, by its name, its module or its object; null for a target that names none.
+    private VBType? LetValueTypeOf(IRuntimeSession session, ExpressionNode target, RuntimeEvaluationContext context)
+    {
+        var named = target switch
+        {
+            SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
+            MemberAccessExpressionNode access => ResolveNamespaceQualified(session, context, access) ?? PropertyLetOfTheObject(session, context, access),
+            _ => null,
+        };
+
+        return named is VBPropertyLetMemberSymbol { Parameters: [.., var value] } ? value.ResolvedType : null;
+    }
+
+    private Symbol? PropertyLetOfTheObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access)
+        => DeclaredTypeOfOwner(session, context, access.Owner ?? context.EnclosingWithTargetExpression) is VBClassType { Symbol: var snapshot }
+            ? PropertyBinding.Bind((VBProjectSymbol.ResolveClass(session.Symbols.Resolver, snapshot) ?? snapshot).DefaultInterfaceMembers
+                .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget)
+            : null;
 
     /// <summary>
     /// Evaluates <paramref name="expression"/>, let-coerced to <paramref name="destination"/> where it is taken - an argument of a parameter of that type,

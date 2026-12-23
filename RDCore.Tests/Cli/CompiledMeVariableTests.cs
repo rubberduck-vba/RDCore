@@ -248,12 +248,20 @@ public sealed class CompiledMeVariableTests
         => $"Dim Z As Double\nOn Error Resume Next\nMe.D = 1E+308\n{let}\nDebug.Print Err.Number & \"/\" & D & \"/\" & N";
 
     // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: a Long let the one is 3, and let the other 4 (MS-VBAL §5.5.1.2.1.1).
+    // Excel: MEOVF, audit-2026-12-23.
     [TestMethod]
     [DataRow("Me.N = Me.D * E")]
     [DataRow("Me.N = D * E")]
-    [DataRow("N = Me.D * E")]
-    public async Task AProductRoundedToALong_IsRoundedAsTheInterpreterRoundsIt(string let)
-        => await AssertWorkAsync($"Dim E As Double\nMe.D = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\n{let}\nDebug.Print \"v\" & N", expected: null);
+    [DataRow("N = D * E")]
+    public async Task AProductUnderThreeAndAHalf_IsThreeAsALong(string let)
+        => await AssertWorkAsync(Rounding(let), "Completed | v3 ; gone");
+
+    // no row of Excel's: the two engines agree.
+    [TestMethod]
+    public async Task AProductOfAMemberOfMe_LetToAVariable_IsTheSameInCompiledCode()
+        => await AssertWorkAsync(Rounding("N = Me.D * E"), expected: null);
+
+    private static string Rounding(string let) => $"Dim E As Double\nMe.D = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\n{let}\nDebug.Print \"v\" & N";
 
     // MS-VBAL §5.6.9: a variable read beside a call that changes it is read when the interpreter reads it, and the call is made once.
     [TestMethod]

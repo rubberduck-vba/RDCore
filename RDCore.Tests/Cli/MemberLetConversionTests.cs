@@ -17,6 +17,28 @@ public sealed class MemberLetConversionTests
             "Public D As Double",
             "Public F As Single",
             "Public V As Variant",
+            "Public N As Long",
+            "Private mQ As Long",
+            "Private mAlone As Long",
+            "Private mC As Currency",
+            "Public Property Get Q() As Long",
+            "    Q = mQ",
+            "End Property",
+            "Public Property Let Q(ByVal x As Long)",
+            "    mQ = x",
+            "End Property",
+            "Public Property Let Alone(ByVal x As Long)",
+            "    mAlone = x",
+            "End Property",
+            "Public Function LastAlone() As Long",
+            "    LastAlone = mAlone",
+            "End Function",
+            "Public Property Get C() As Currency",
+            "    C = mC",
+            "End Property",
+            "Public Property Let C(ByVal x As Currency)",
+            "    mC = x",
+            "End Property",
             "Private mP As Double",
             "Private mCalls As Long",
             "Public Property Get P() As Double",
@@ -34,13 +56,13 @@ public sealed class MemberLetConversionTests
             "    Debug.Print Result & \"/\" & Err.Number",
             "End Function",
             "Public Sub Go()",
-            "    Dim a(1 To 2) As Double, w As Variant, z As Double",
+            "    Dim a(1 To 2) As Double, w As Variant, e As Double, z As Double",
             "    On Error Resume Next",
             "    " + inside,
             "End Sub")),
     ];
 
-    private static string Main(string outside) => string.Join("\r\n",
+    private static string ProgramOf(string outside) => string.Join("\r\n",
         "Option Explicit",
         "Private Type Pair",
         "    D As Double",
@@ -52,7 +74,7 @@ public sealed class MemberLetConversionTests
         "    First = 1",
         "End Function",
         "Public Sub Main()",
-        "    Dim h As Host, o As Object, r As Pair, s(1 To 2) As Single, d As Double, z As Double",
+        "    Dim h As Host, o As Object, r As Pair, s(1 To 2) As Single, d As Double, e As Double, x As Double, y As Double, z As Double",
         "    Set h = New Host",
         "    Set o = h",
         "    On Error Resume Next",
@@ -61,7 +83,7 @@ public sealed class MemberLetConversionTests
         "");
 
     private static Task AssertPrintsAsync(string inside, string outside, string expected)
-        => AssertAlikeAsync(Main(outside), Host(inside), $"Completed | {expected} |");
+        => AssertAlikeAsync(ProgramOf(outside), Host(inside), $"Completed | {expected} |");
 
     [TestMethod]
     // MEOVF
@@ -101,6 +123,23 @@ public sealed class MemberLetConversionTests
     [DataRow("d = 1E+308: Program.Total = d * 10: Debug.Print Total & \"/\" & Err.Number", "inf/6")]
     public Task WhereAValueThatOverflowsIsStored_IsLeftInfinite(string outside, string expected)
         => AssertPrintsAsync(string.Empty, outside, expected);
+
+    // 3.5 - 3.5 * 2 ^ -27 times 1 + 2 ^ -27 is a little less than 3.5 in the extended format, and 3.5 as a Double: a Long let the one is 3, the other 4.
+    [TestMethod]
+    // MEOVF2
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Q = Me.D * e: Debug.Print Q & \"/\" & Err.Number", "h.Go", "3/0")]
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Q = D * e: Debug.Print Q & \"/\" & Err.Number", "h.Go", "3/0")]
+    // MEOVF
+    [DataRow("", "h.D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = h.D * e: Debug.Print h.N & \"/\" & Err.Number", "3/0")]
+    [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = d * e: Debug.Print h.N & \"/\" & Err.Number", "3/0")]
+    // no row of Excel's for these: a property with only a Property Let, and a Currency property, are given what a parameter of their type is given.
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
+    [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.Alone = d * e: Debug.Print h.LastAlone() & \"/\" & Err.Number", "3/0")]
+    [DataRow("", "x = 0.03125: y = 2 ^ -60: h.C = x + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0")]
+    [DataRow("", "h.D = 0.03125: y = 2 ^ -60: h.C = h.D + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0")]
+    public Task AValueLetToAMember_IsRoundedOnce(string inside, string outside, string expected)
+        => AssertPrintsAsync(inside, outside, expected);
 
     [TestMethod]
     [Ignore("an assignment that overflows a Single element evaluates the subscripts of its target twice")]
