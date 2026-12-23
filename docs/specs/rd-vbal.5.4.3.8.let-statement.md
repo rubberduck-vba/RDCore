@@ -128,9 +128,9 @@ property after the target would. This holds for a variable, `Me`, a public varia
 | An object whose class has no default property | Error 438. |
 | An object whose default member is a function that can be called with no argument | Error 438 when the target is declared as a class; error 450 when it is reached late-bound. |
 
-A public variable of a class or `Object` (`h.VO = v`, `o.VO = v`, `CallByName h, "VO", VbLet, v`) may hold an object that cannot take the value: its class
-has no default property (error 438), or its default member is a `Property Get` that returns no object, with no `Property Let` (error 451). The value
-is then looked at first (observed in Excel, `callbyname-class-check` V001-V252):
+A public variable of a class or `Object` (`h.VO = v`, `o.VO = v`, `CallByName h, "VO", VbLet, v`) may hold an object of a class module that cannot take
+the value: its class has no default property (error 438), or its default member is a `Property Get` that returns no object, with no `Property Let` (error 451).
+The value is then looked at first (observed in Excel):
 
 | Value | Error |
 |---|---|
@@ -138,7 +138,8 @@ is then looked at first (observed in Excel, `callbyname-class-check` V001-V252):
 | An object whose class has no default member | 438 |
 | Anything else | 438 or 451, as the held object's class has it |
 
-A plain variable does not look at the value: a `Property Get` alone is error 451, whatever is assigned.
+Letting an object with no default member to a plain variable, one that holds an object with such a `Property Get`, is error 451 (observed in Excel), where a
+public variable is error 438.
 
 A target declared as a class that has no default property, or a `Property Get` or a function declared as one, raises error 438 whenever the statement
 runs (MS-VBA: 91 when it holds `Nothing`). MS-VBA compiles it, and [RDC11050](../diagnostics/rdc11050.md) reports the statement.
@@ -180,8 +181,8 @@ raises error 91. The member is the `Property Let` declared for it (an indexed on
 public variable of the class, found through the declared interface when `obj` is declared as one its object's class implements
 ([**RD-VBAL §5.3.1.9**](rd-vbal.5.3.1.9.implemented-name-declarations.md)). A public variable is assigned by Let-coercing the value to
 its declared type, or through its object's default property when that type is a class (see [Targets of a class](#targets-of-a-class)); with no
-such member, error 438 is raised. A property with only a `Property Set` is error 450, whatever is assigned, and neither accessor runs (observed in Excel,
-`callbyname-class-check` L533-L560). A `With` block assigns the same way. A member of an object of a standard-library class
+such member, error 438 is raised. Late-bound, a property with only a `Property Set` is error 450, whatever is assigned, and the `Property Set` does not run
+(observed in Excel). A `With` block assigns the same way. A member of an object of a standard-library class
 reached late-bound that has no `Property Let` is assigned as MS-VBA's `IDispatch` assigns it: 450 for a read-only property, 438 for a method, and a
 member written with arguments invoked, to assign the default member of what it returns
 ([**RD-VBAL §6.0** Late-Bound Calls](rd-vbal.6.0.standard-library.md#late-bound-calls)).
