@@ -140,7 +140,7 @@ internal sealed class ScalarCell : ICopyableBinding, IAddressedCell
 /// <see cref="Integral"/> - a <c>Boolean</c> as its -1 or 0, a <c>Currency</c> as its ten-thousandths - and a floating-point one in <see cref="Floating"/>,
 /// a <c>Date</c> as its serial.
 /// </summary>
-/// <param name="Type">The type of the value: <c>Byte</c>, <c>Integer</c>, <c>Long</c>, <c>LongLong</c>, <c>LongPtr</c>, <c>Single</c>, <c>Double</c>,
+/// <param name="Type">The type of the value: <c>Byte</c>, <c>Integer</c>, <c>Long</c>, <c>LongLong</c>, <c>Single</c>, <c>Double</c>,
 /// <c>Boolean</c>, <c>Currency</c> or <c>Date</c>.</param>
 /// <param name="Integral">The value of an integer type, of a <c>Boolean</c>, or of a <c>Currency</c> scaled by 10,000.</param>
 /// <param name="Floating">The value of a floating-point type, or the serial of a <c>Date</c>.</param>

@@ -39,14 +39,14 @@ public sealed class StdLibMemberAttribute(string? name = null) : Attribute
     /// enumeration or <c>LongPtr</c> rather than the type of the value the signature states.
     /// </summary>
     /// <remarks>
-    /// An interface carrying <see cref="StdLibClassAttribute"/> - the class whose instance is
-    /// returned - an enumeration carrying <see cref="StdLibEnumAttribute"/>, or
+    /// An interface carrying <see cref="StdLibClassAttribute"/> (the class whose instance is
+    /// returned), an enumeration carrying <see cref="StdLibEnumAttribute"/>, or
     /// <see cref="StdLibLongPtr"/>. The signature's own
     /// <see cref="Shared.RuntimeSemanticsEvaluationResult{TValue}"/> still states the value an
     /// implementation produces: a <see cref="Model.Values.Intrinsic.VBObjectValue"/> for a class, a
     /// <see cref="Model.Values.Intrinsic.VBLongValue"/> for an enumeration, and either integer a
     /// <c>LongPtr</c> is, a <see cref="Model.Values.Abstract.VBNumericTypedValue"/>; this states what
-    /// the declared type is called. <c>null</c> - the default - takes the declared type from the
+    /// the declared type is called. <c>null</c>, the default, takes the declared type from the
     /// signature.
     /// </remarks>
     public Type? ReturnType { get; init; }

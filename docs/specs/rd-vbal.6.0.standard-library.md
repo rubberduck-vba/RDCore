@@ -158,7 +158,7 @@ which the platform does not model.
 ### Pointer Width
 
 `CLngPtr` needs the one thing a standard-library declaration cannot state: its `LongPtr` return type depends on the
-pointer width. `LongPtr` is an alias of `LongLong` or of `Long`
+pointer width. `LongPtr` is an alias of `LongLong` in a 64-bit environment and of `Long` in a 32-bit one
 ([**RD-VBAL §2.4.1** Intrinsic Types](rd-vbal.2.4.1.intrinsic-types.md);
 [**RD-VBAL §6.1.2.3.1.10** CLngPtr](rd-vbal.6.1.2.3.conversion-module.md#6123110-clngptr)).
 

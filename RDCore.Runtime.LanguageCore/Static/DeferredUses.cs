@@ -159,7 +159,7 @@ internal static class DeferredUses
         return new DeferredUseFact(role.Kind, location)
         {
             ArgumentTypes = role.ArgumentTypes,
-            // a Variant is a declared type too, though it is no candidate.
+            // a Variant is a declared type too, though not a candidate.
             ArgumentDeclaredTypes = [.. role.Arguments.Select(argument => DeclaredTypeFact.Of(facts.GetValueOrDefault(argument.Identity)?.DeclaredType))],
         };
     }

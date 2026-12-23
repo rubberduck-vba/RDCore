@@ -322,7 +322,7 @@ public sealed class LongPtrFactsTests
             new DeclaredTypeFact[] { new("LongPtr", false, true) }, procedure.DeferredMembers!.Value.Single().CandidateTypes!.Value.ToArray());
     }
 
-    // an Enum is no intrinsic type: a name passed to a parameter of one is given no candidate.
+    // an Enum is not an intrinsic type: a name passed to a parameter of one is given no candidate.
     [TestMethod]
     [DataRow(true, DisplayName = "64-bit")]
     [DataRow(false, DisplayName = "32-bit")]

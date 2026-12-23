@@ -73,8 +73,8 @@ public sealed class StdLibSymbolReader
     /// </param>
     /// <param name="is64Bit">
     /// The pointer width of the environment the symbols are for, which is the one thing a declaration
-    /// cannot state: <c>LongPtr</c> is a different type in each (<strong>MS-VBAL §3.3.2</strong>), so
-    /// <c>Conversion.CLngPtr</c>'s return type is not knowable from its signature alone. Defaults to
+    /// cannot state: <c>LongPtr</c> is an alias of <c>LongLong</c> in a 64-bit environment and of <c>Long</c> in a 32-bit one
+    /// (<strong>MS-VBAL §2.2</strong>), so <c>Conversion.CLngPtr</c>'s return type is not knowable from its signature alone. Defaults to
     /// <c>true</c>, matching <c>SdkEnvironmentOptions.Is64Bit</c>'s own default: the one configured
     /// value both the language server and the environment host derive their profile from, so this is
     /// that setting rather than a second opinion about it.

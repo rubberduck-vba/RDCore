@@ -35,7 +35,7 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// they are for any procedure, and what is left to this is to say how each is handed to the function, the way MS-VBA hands it, which is the implementation-defined part:
 /// </para>
 /// <list type="bullet">
-/// <item>a number is passed as the number it is - an <c>Integer</c> as 16 bits, a <c>Long</c> as 32, a <c>LongLong</c> as 64, a <c>Boolean</c> as a
+/// <item>a number is passed as the number it is: an <c>Integer</c> as 16 bits, a <c>Long</c> as 32, a <c>LongLong</c> as 64, a <c>Boolean</c> as a
 /// <c>VARIANT_BOOL</c>, a <c>Currency</c> as its scaled 64 bits, a <c>Date</c> as its serial number;</item>
 /// <item>a <c>ByVal String</c> is a pointer to a copy of it in the ANSI code page of the environment, which the function may write to, and what it wrote is
 /// the variable's when it returns - that is what makes <c>GetWindowText hwnd, buffer, 255</c> work;</item>

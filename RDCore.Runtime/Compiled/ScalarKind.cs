@@ -55,9 +55,8 @@ internal static class ScalarKinds
     /// declaration was resolved for the session's environment; a variable declared as one holds it in a cell of that type (<see cref="SharedOf"/>).
     /// </summary>
     /// <remarks>
-    /// The shared instance of each type is tested first, by reference (<see cref="OfShared"/>): it is the type of nearly every payload. Then the sealed
-    /// types, each by its exact type, and the two <c>LongPtr</c> types last: neither is sealed, and a test of one looks through the whole chain of base
-    /// types of a type that is not it.
+    /// The shared instance of each type is tested first, by reference (<see cref="OfShared"/>): it is the type of nearly every payload. Any other instance
+    /// is then told by its class.
     /// </remarks>
     /// <param name="type">The type, or <see langword="null"/>, which is of no kind.</param>
     public static ScalarKind? Of(VBType? type) => OfShared(type) ?? OfAny(type);
