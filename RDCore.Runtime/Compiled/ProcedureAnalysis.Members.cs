@@ -26,7 +26,8 @@ namespace RDCore.Runtime.Compiled;
 /// <c>With</c> block, is called by compiled code, as a member is (<see cref="AccessorCallOf"/>), and so is one of the class whose code runs, named alone
 /// (<see cref="OwnAccessorCallOf"/>). A member of the object of a <c>With</c> block
 /// is called as a member of an object variable is, the object the one the interpreter holds for the block: the <c>With</c> statement is the
-/// interpreter's, which evaluates and holds it.
+/// interpreter's, which evaluates and holds it. A member of any other object (what a call or a property returns, an <c>Object</c>, a control of a form) is
+/// assigned by the interpreter too, given a value that calls nothing (<see cref="FoundMemberLetOf"/>).
 /// </remarks>
 internal sealed partial class ProcedureAnalysis
 {
@@ -91,6 +92,53 @@ internal sealed partial class ProcedureAnalysis
 
         return Dynamic(assigned) is { } value ? new MemberLetStep(offset, value) : null;
     }
+
+    // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a member of an object compiled code does not reach (IsMemberOfAnObject says not): of
+    // what a call, a property or a default member returns, or of an Object. LetMember finds the object once the value is evaluated, and the interpreter's own
+    // statement does so too, but for two things it does first. It makes the calls among the arguments of the owner ahead of the value
+    // (ArgumentOrder.TargetCallsIn): an owner given one is assigned here only a constant, which no call changes, and only when a single list of arguments
+    // calls, since several are not evaluated in the order the owner alone is. And it converts an extended value to the type of the member from its 80 bits,
+    // which a payload does not keep. A value that calls is the interpreter's. The reasons this found are not the statement's.
+    private MemberLetStep? FoundMemberLetOf(int offset, AssignmentStatementNode assignment)
+    {
+        if (Bind(assignment.Target) is not BoundMember { Arguments: null, Owner: { } owner } target
+            || target.DeclaredClass is null
+                && _evaluator.DeclaredTypeOf(_session, owner.Expression, new RuntimeEvaluationContext(_procedure.Uri)) is not (VBClassType or VBObjectType))
+        {
+            return null;
+        }
+
+        var assigned = Bind(assignment.Value);
+        if (ArgumentOrder.ContainsCall(assigned) || IsExtended(assigned) || ArgumentListsThatCall(owner) is not { } calling || calling > 1)
+        {
+            return null;
+        }
+
+        var mark = _reasons.Count;
+        if (Dynamic(assigned) is { } value && (calling == 0 || value is VariantOfNode { Value: ConstantNode }))
+        {
+            return new MemberLetStep(offset, value);
+        }
+
+        ForgetReasonsSince(mark);
+        return null;
+    }
+
+    // how many lists of arguments of the owner of a member make a call, from what the owner starts with to the member it ends with; none known for an owner
+    // of another form.
+    private int? ArgumentListsThatCall(BoundNode? owner) => owner switch
+    {
+        null or BoundVariable or BoundInstance or BoundName or BoundQualifiedName => 0,
+        BoundMember { Arguments: { } written, BoundArguments: null } late
+            => ArgumentListsThatCall(late.Owner) + (written.Arguments.Any(argument => ArgumentOrder.ContainsCall(Bind(argument))) ? 1 : 0),
+        BoundMember member => ArgumentListsThatCall(member.Owner) + (member.BoundArguments?.Any(MakesACall) ?? false ? 1 : 0),
+        BoundIndex index => ArgumentListsThatCall(index.Callee) + (index.Arguments.Any(ArgumentOrder.ContainsCall) ? 1 : 0),
+        BoundCall { BoundArguments: { } arguments } => arguments.Any(MakesACall) ? 1 : 0,
+        _ => null,
+    };
+
+    private static bool MakesACall(BoundArgument argument)
+        => argument.Value is { } value && ArgumentOrder.ContainsCall(value) || argument.Elements.Any(ArgumentOrder.ContainsCall);
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a scalar public variable of an object declared as a class, of an object variable of
     // the activation, of the default instance of a class, of an object field of one of its records, or of the object of the enclosing With block: the value

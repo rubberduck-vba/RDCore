@@ -1,0 +1,162 @@
+using RDCore.Runtime.Compiled;
+using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// A <c>Let</c> of a member of an object no variable of the procedure's holds as its class (MS-VBAL §5.4.3.8): what a property, a function or a default member
+/// returns, or an <c>Object</c>. Compiled code evaluates a value that calls nothing, and the interpreter assigns it as one support call. A program prints what
+/// the interpreter prints, in the same order.
+/// </summary>
+[TestClass]
+public sealed class CompiledFoundMemberLetTests
+{
+    // a Box has one child, made with it, which its indexed property and default member Kid returns whatever the index is.
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Box", ModuleWorkspace.ClassModule("Box",
+            "Option Explicit",
+            "Private mValue As Long",
+            "Private mChild As Box",
+            "Private mPattern As RegExp",
+            "Public Sub Fill()",
+            "    Set mChild = New Box",
+            "    Set mPattern = New RegExp",
+            "End Sub",
+            "Public Property Get Child() As Box",
+            "    Set Child = mChild",
+            "End Property",
+            "Public Property Get Pattern() As RegExp",
+            "    Set Pattern = mPattern",
+            "End Property",
+            "Public Property Get Nobody() As Box",
+            "End Property",
+            "Public Property Get Kid(ByVal Index As Long) As Box",
+            "Attribute Kid.VB_UserMemId = 0",
+            "    Set Kid = mChild",
+            "End Property",
+            "Public Property Get Value() As Long",
+            "    Value = mValue",
+            "End Property",
+            "Public Property Let Value(ByVal NewValue As Long)",
+            "    Debug.Print \"let\" & NewValue",
+            "    mValue = NewValue",
+            "End Property",
+            "Public Property Get Sealed() As Long",
+            "    Sealed = 1",
+            "End Property")),
+    ];
+
+    // Work is given a Box that has a child and a grandchild, twice: declared as its class and as Object; it runs the statement of the row Times times.
+    private static string Program(string statement, int times)
+    {
+        string[] lines =
+        [
+            "Private Root As Box",
+            "Public Sub Main()",
+            "    Set Root = New Box",
+            "    Root.Fill",
+            "    Root.Child.Fill",
+            $"    Work Root, Root, {times}",
+            "    Debug.Print \"end\" & Root.Value & \"/\" & Root.Child.Value & \"/\" & Root.Pattern.Global",
+            "End Sub",
+            "Private Function BoxOf(ByVal Tag As String) As Box",
+            "    Debug.Print Tag",
+            "    Set BoxOf = Root",
+            "End Function",
+            "Private Function Told(ByVal Tag As String, ByVal Value As Long) As Long",
+            "    Debug.Print Tag",
+            "    Told = Value",
+            "End Function",
+            "Private Function Bump(ByRef N As Long) As Long",
+            "    N = N + 1",
+            "    Bump = N",
+            "End Function",
+            "Private Sub Work(ByVal B As Box, ByVal O As Object, ByVal Times As Long)",
+            "    Dim K As Long, N As Long, T As Long, D As Double",
+            "    D = 1.1",
+            "    For K = 1 To Times",
+            "        T = T + K",
+            .. statement.Split('\n').Select(static line => "        " + line),
+            "    Next",
+            "    Debug.Print \"t\" & T & \"/\" & N",
+            "End Sub",
+        ];
+        return string.Join("\r\n", lines) + "\r\n";
+    }
+
+    private static async Task<CompilationResult> AssertWorkAsync(string statement, int times, string? expected)
+    {
+        var compiled = await AssertAlikeAsync(Program(statement, times), Classes, expected);
+        Assert.IsTrue(compiled.TryGetValue("Work", out var result), "Work was not called");
+        Assert.IsNotNull(result.Body, string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        return result;
+    }
+
+    private static async Task AssertAssignedAsync(string statement, string? expected)
+    {
+        var result = await AssertWorkAsync(statement, times: 3, expected);
+
+        // under the random walk-back any activation may be handed to the interpreter, which is what that run is for.
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual("stepped 0, recoveries 0, walk-backs 0, support calls 3",
+                $"stepped {result.Stepped.Count}, recoveries {result.Body!.Recoveries}, walk-backs {result.Body.WalkBacks}, support calls {result.Body.SupportCallsMade}");
+        }
+    }
+
+    // one support call for each time the statement runs.
+    [TestMethod]
+    [DataRow("B.Child.Value = K", "let1 ; let2 ; let3 ; t6/0 ; end0/3/False")]
+    [DataRow("B.Kid(K).Value = K", "let1 ; let2 ; let3 ; t6/0 ; end0/3/False")]
+    [DataRow("B(K).Value = K", "let1 ; let2 ; let3 ; t6/0 ; end0/3/False")]
+    [DataRow("O.Value = K", "let1 ; let2 ; let3 ; t6/0 ; end3/0/False")]
+    [DataRow("B.Pattern.Global = True", "t6/0 ; end0/0/True")]
+    public async Task AMemberOfAnObjectFoundByTheStatement_IsAssignedByOneSupportCall(string statement, string expected)
+        => await AssertAssignedAsync(statement, $"Completed | {expected} |");
+
+    [TestMethod]
+    public async Task AMemberOfAMember_InAWithBlock_IsAssigned()
+        => await AssertWorkAsync("With B\n.Child.Value = K\nEnd With", times: 3, "Completed | let1 ; let2 ; let3 ; t6/0 ; end0/3/False |");
+
+    // MS-VBA calls the function that returns the object once the value is evaluated, then the property (observed in Excel).
+    [TestMethod]
+    [DataRow("BoxOf(\"t\").Value = K", "t ; let1 ; t1/0 ; end1/0/False")]
+    [DataRow("BoxOf(\"t\").Value = Told(\"v\", 5)", "v ; t ; let5 ; t1/0 ; end5/0/False")]
+    public async Task TheObjectAFunctionReturns_IsFoundAfterTheValue(string statement, string expected)
+        => await AssertWorkAsync(statement, times: 1, $"Completed | {expected} |");
+
+    // MS-VBA makes the calls among the arguments of the object before it evaluates the value (observed in Excel): compiled code gives a constant, which they
+    // do not change.
+    [TestMethod]
+    [DataRow("B.Kid(Told(\"i\", 1)).Value = 5")]
+    [DataRow("B.Kid(Bump(N)).Value = 5")]
+    public async Task AConstant_GivenToAMemberOfAnObjectWhoseArgumentsCall_IsAssignedByOneSupportCall(string statement)
+        => await AssertAssignedAsync(statement, expected: null);
+
+    // a value the calls among the object's arguments could change, or that calls, is evaluated by the interpreter, in its order.
+    [TestMethod]
+    [DataRow("B.Kid(Bump(N)).Value = N", null)]
+    [DataRow("B.Kid(Told(\"i\", 1)).Value = Told(\"v\", 5)", "i ; v ; let5")]
+    [DataRow("B.Kid(Told(\"i\", 1)).Kid(Told(\"j\", 2)).Value = 5", null)]
+    [DataRow("B.Child.Value = D * K", null)]
+    public async Task AValueEvaluatedAfterTheObjectsArguments_IsTheInterpreters(string statement, string? expected)
+    {
+        var result = await AssertWorkAsync(statement, times: 1, expected);
+
+        Assert.HasCount(1, result.Stepped, string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
+
+    // an object that is Nothing, and a property that cannot be assigned: the statement raises its error once, and the loop goes on.
+    [TestMethod]
+    [DataRow("B.Nobody.Value = K", "e91")]
+    [DataRow("O.Sealed = K", null)]
+    [DataRow("O.Missing = K", null)]
+    public async Task AnErrorOfTheAssignment_IsTheInterpreters(string statement, string? expected)
+        => await AssertWorkAsync($"On Error Resume Next\n{statement}\nDebug.Print \"e\" & Err.Number\nErr.Clear", times: 2, expected);
+
+    // the error names the same line, and the same procedures on the stack, in both runs.
+    [TestMethod]
+    public async Task AnErrorNothingHandles_IsRaisedAtItsStatement()
+        => await AssertWorkAsync("B.Nobody.Value = K", times: 1, " | 91 ");
+}

@@ -762,7 +762,9 @@ internal sealed partial class ProcedureAnalysis
 
         if (assignment.Target is MemberAccessExpressionNode)
         {
-            return IsMemberOfAnObject(Bind(assignment.Target)) ? MemberLetOf(offset, assignment) : AnalyzeFieldLet(offset, assignment);
+            return IsMemberOfAnObject(Bind(assignment.Target))
+                ? MemberLetOf(offset, assignment)
+                : FoundMemberLetOf(offset, assignment) ?? AnalyzeFieldLet(offset, assignment);
         }
 
         if (assignment.Target is IndexExpressionNode)
