@@ -316,9 +316,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     }
 
     // the body run compiled when the session runs compiled code and the procedure is compiled, and in the interpreter otherwise: an
-    // analysis, a session whose calls an interceptor may answer, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is not answered yet are the interpreter's, which
-    // breaks before the first instruction, where compiled code would look only at the back edge of a loop. A procedure is not compiled when payloads are not
-    // used, and the compiler says so (CompiledNow).
+    // analysis, a session whose calls an interceptor may answer, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is
+    // not answered yet are the interpreter's, which breaks before the first instruction, where compiled code would look only at the back edge of a loop. A
+    // procedure is not compiled when payloads are not used, and the compiler says so (CompiledNow).
     private RuntimeExecutionOutcome Run(CallStackFrame frame, InstructionList body, RuntimeEvaluationContext context, CompilationResult? compiled)
     {
         if (compiled is null)

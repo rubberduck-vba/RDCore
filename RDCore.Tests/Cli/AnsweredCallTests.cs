@@ -1,10 +1,15 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using RDCore.CLI.Host.Handlers;
 using RDCore.External;
 using RDCore.External.Automation;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
+using RDCore.Parsing;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.Semantics;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -12,6 +17,8 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
@@ -53,6 +60,10 @@ public sealed class AnsweredCallTests
                         Parameters = [new ParameterDescription { Name = "Amount", Type = "Double", IsByVal = true }, new ParameterDescription { Name = "Spill", Type = "Long" }],
                     },
                     new MemberDescription { Name = "Level", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Amount", Type = "Variant" }] },
+                    new MemberDescription
+                    {
+                        Name = "Keep", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Item", Type = "Object", IsByVal = true }],
+                    },
                 ],
             },
         ],
@@ -127,28 +138,38 @@ public sealed class AnsweredCallTests
         "    A As Long",
         "    B As Long",
         "End Type",
+        "Public Ended As String",
         "Private Declare PtrSafe Function Measure Lib \"lab\" (ByRef A As Long, ByRef B As Long, ByVal S As String) As Integer",
         "Public Sub Main()",
         "End Sub",
         "Public Function Probe() As String",
         "");
 
-    // what Probe returned, run with engine by a pipeline that has the interceptor.
+    // an object of the program's own, which says in Ended that it was destroyed.
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Widget", ClassModule("Widget", "Public Tag As String", "Private Sub Class_Terminate()", "    Ended = Ended & Tag & \";\"", "End Sub")),
+    ];
+
+    // the libraries of a session whose outside world has the interceptor.
+    private static WorkspaceLibraries Intercepted(WorkspaceLibraries libraries, IExternalCallInterceptor interceptor)
+        => libraries with { Outside = libraries.Outside! with { Interceptors = [interceptor] } };
+
+    // what Probe returned, run with engine in a session that has the interceptor.
     private static async Task<string?> ProbeAsync(VBExecutionEngine engine, WorkspaceLibraries libraries, IExternalCallInterceptor interceptor, string[] body)
     {
         string? probed = null;
-        await InspectAsync([], $"{Header}{string.Join("\r\n", body)}\r\nEnd Function\r\n", (provider, _, _) =>
+        await InspectAsync(Classes, $"{Header}{string.Join("\r\n", body)}\r\nEnd Function\r\n", (provider, _, _) =>
         {
             var session = provider.Session;
             Assert.IsTrue(session.Symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
             Assert.IsTrue(session.Symbols.TryResolveValue("Probe", module!, out var entry));
-            var pipeline = RuntimeExecutionPipeline.Create(
-                session, provider.Image, Substitute.For<IErrorDetailsRecorder>(), outside: provider.Outside, interceptors: [interceptor]);
+            var pipeline = RuntimeExecutionPipeline.Create(session, provider.Image, Substitute.For<IErrorDetailsRecorder>(), outside: provider.Outside);
             var outcome = pipeline.RunProgram((VBTypeMemberSymbol)entry!, session.Symbols.Resolver, []);
             Assert.IsTrue(outcome.IsSuccess, $"{engine}: {outcome.ErrorInfo?.ErrorId} {outcome.ErrorInfo?.Description} {outcome.ErrorInfo?.Verbose}");
             probed = ((VBStringValue)outcome.Result!).Value;
             return Task.CompletedTask;
-        }, libraries: libraries, engine: engine, environment: profile => profile with
+        }, libraries: Intercepted(libraries, interceptor), engine: engine, environment: profile => profile with
         {
             // the policy trusts the native library, whose calls compiled code makes itself where nothing but the policy sees them.
             Policy = new SdkExecutionPolicyOptions { LibraryImports = new() { TrustedLibraries = ["lab"] } }.ToPolicy(),
@@ -239,6 +260,16 @@ public sealed class AnsweredCallTests
             $"N = {call} + 1",
             "Probe = N");
 
+    // the argument's own error comes before the call, which is not made and so not answered.
+    [TestMethod]
+    public Task AnArgumentThatDividesByZero_RaisesItsOwnError_AndTheCallIsNotAnswered()
+        => AssertAnsweredAsync("11", times: 0, created: [], request => request.Member.Name == "Abs" ? Returning(42) : null,
+            "Dim X As Double, Y As Double, N As Double",
+            "X = 1",
+            "On Error Resume Next",
+            "N = Abs(X / Y)",
+            "Probe = Err.Number");
+
     // the interpreter replaces the overflow the library's own Abs raises of the least Integer in a Variant, which is no answer's.
     [TestMethod]
     public Task AnOverflowThatAbsIsAnsweredWith_IsRaised()
@@ -269,6 +300,37 @@ public sealed class AnsweredCallTests
             "B.Level M",
             "Probe = B.Volume & \" \" & N & \" \" & CallByName(B, \"Volume\", VbGet) & \" \" & L & \" \" & M & \" \" & TypeName(M)");
 
+    // the variable lets go of the object it held, which nothing else holds, and holds the one it is given, which nothing else holds once N is Nothing.
+    [TestMethod]
+    public Task AnObjectWrittenToAnArgument_IsHeldByTheVariable_WhichLetsGoOfTheOneItHeld()
+    {
+        VBObjectValue? kept = null;
+        return AssertAnsweredAsync("old;new", times: 2, created: ["Lab.Beaker"],
+            request =>
+            {
+                switch (request.Member.Name)
+                {
+                    case "Keep":
+                        kept = new VBObjectValue(((VBRuntimeValue<VBRuntimeObjectId>)request.Arguments[1]).StoredValue);
+                        return ExternalCallAnswer.Returning(null);
+                    case "Level":
+                        return Writing(ExternalCallAnswer.Returning(null), (1, kept!));
+                    default:
+                        return null;
+                }
+            },
+            "Dim B As Lab.Beaker, W As Object, N As Object",
+            "Set B = New Lab.Beaker",
+            "Set W = New Widget",
+            "W.Tag = \"old\"",
+            "Set N = New Widget",
+            "N.Tag = \"new\"",
+            "B.Keep N",
+            "B.Level W",
+            "Set N = Nothing",
+            "Probe = Ended & W.Tag");
+    }
+
     [TestMethod]
     public Task ACreationThatIsAnswered_MakesAnObjectWhoseMembersTheInterceptorAnswers()
         => AssertAnsweredAsync("False 42", times: 2, created: [],
@@ -276,6 +338,47 @@ public sealed class AnsweredCallTests
             "Dim B As Lab.Beaker",
             "Set B = New Lab.Beaker",
             "Probe = (B Is Nothing) & \" \" & B.Volume");
+
+    // a statement of the Immediate window runs in a pipeline of its own, composed on the session of the program that waits: its call is answered, and so are
+    // the ones the program makes when it goes on.
+    [TestMethod]
+    public async Task AStatementRunWhileTheProgramWaits_IsAnswered_AndSoIsWhatTheProgramCallsNext()
+    {
+        var server = new FakeServer();
+        var interceptor = new Faking(
+            request => request.IsCreation ? ExternalCallAnswer.Returning(null) : Reads(request, "Volume") ? Returning(42) : null);
+        var world = new ExternalWorld(server, Substitute.For<INativeLibraryHost>());
+        var libraries = new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), Outside: world);
+
+        await InspectAsync([], StandardModule("Program",
+            "Public Sub Main()",
+            "    Dim B As Lab.Beaker, C As Lab.Beaker",
+            "    Set B = New Lab.Beaker",
+            "    Stop",
+            "    Set C = New Lab.Beaker",
+            "    Debug.Print \"after \" & C.Volume",
+            "End Sub"), async (provider, _, _) =>
+        {
+            var printed = await new HostDebugExecuteHandler(provider, Substitute.For<IErrorDetailsRecorder>())
+                .Handle(new HostDebugExecuteParams { FrameId = 0, Json = PlatformJson.Serialize(Statement("Debug.Print B.Volume")) }, CancellationToken.None);
+            var resumed = await new HostDebugResumeHandler(provider, NullLogger<HostDebugResumeHandler>.Instance)
+                .Handle(new HostDebugResumeParams(), CancellationToken.None);
+
+            Assert.IsTrue(printed.Success, printed.Error);
+            CollectionAssert.AreEqual(new[] { "42" }, printed.Output.Select(line => line.Trim()).ToArray());
+            Assert.AreEqual(ExecutionOutcome.Completed, resumed.Outcome, resumed.ErrorMessage);
+            CollectionAssert.Contains(resumed.Output.Select(line => line.Trim()).ToArray(), "after 42");
+        }, debug: true, libraries: Intercepted(libraries, interceptor));
+
+        Assert.AreEqual(4, interceptor.Answered, "two creations, and a read by each of the statement and the program");
+        Assert.IsEmpty(server.Created, "the objects the server created");
+        Assert.IsEmpty(server.Calls, "a member the server ran");
+    }
+
+    // the statement the language server makes of a line of the Immediate window: the one statement of a procedure written for the purpose.
+    private static SyntaxNode Statement(string text)
+        => new ModuleParser().Parse(new Uri("file:///c:/ws/Execute.bas"), $"Public Sub E()\r\n{text}\r\nEnd Sub\r\n")
+            .SyntaxTree!.Children.SelectMany(member => member.Children).OfType<StatementNode>().Single();
 
     // the object CreateObject is answered with is the one the program made with New, held in a Variant.
     [TestMethod]

@@ -64,7 +64,8 @@ Every call of a member that is not the workspace's passes the session's intercep
 ([IExternalCallInterceptor](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IExternalCallInterceptor.html)) before it
 is made: a member of the standard library or of a referenced library, a `Declare`, the creation of a library's object, and an object obtained by name with
 `CreateObject` or `GetObject`. The execution policy is the first of them. Each one lets the call through, refuses it or answers it, and the first to refuse
-or answer it decides: the ones after it don't see the call.
+or answer it decides: the ones after it don't see the call. The host gives the others with the session's outside world
+(`ExternalWorld.Interceptors`), so the code a debugger evaluates while the program waits passes them too.
 
 An answered call is not made. In its place:
 
