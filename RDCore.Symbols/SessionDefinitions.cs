@@ -74,10 +74,12 @@ public sealed record class SessionDefinition(
     SessionDefinitionPhase Phase, Uri SessionRoot, ParsedModule Module, ISymbolResolver Resolver, ImplicitDeclarationScope Scope, bool Replace,
     ReferencedProjectModules? Referenced = null)
 {
-    // the request; null for a module that declares no type, which has nothing to declare in the first phase. A module of a referenced project that is not a
-    // standard module is a type itself, which the first phase declares: the session's own project's are composed before any module is defined, and a
-    // referenced project's are not. Declared in the first phase, it is a type before any declaration that names it is bound, whatever the order of the
-    // modules. The code goes as the JSON of its parse (json; PlatformJson.Serialize when it is not given).
+    // the request; null for a module defined for the first time that declares no type, which has nothing to declare in the first phase. A module of a
+    // referenced project that is not a standard module is a type itself, which the first phase declares: the session's own project's are composed before any
+    // module is defined, and a referenced project's are not. Declared in the first phase, it is a type before any declaration that names it is bound,
+    // whatever the order of the modules. A module defined again (Replace) is always sent in the first phase, for its kind: an edit may have made it a class,
+    // or a class no more, and that too is so before any declaration is bound. The code goes as the JSON of its parse (json; PlatformJson.Serialize when it is
+    // not given).
     public DefineSymbolsParams? ToRequest(Func<ModuleParseResult, string>? json = null)
     {
         var tree = Module.Parse.SyntaxTree;
@@ -103,7 +105,7 @@ public sealed record class SessionDefinition(
         var declareTypesOnly = Phase is SessionDefinitionPhase.DeclareTypes;
         var isAType = Referenced is not null && Module.Kind is not ModuleType.StdModule;
         var declaresAType = descriptors.Any(descriptor => descriptor.Kind is SymbolDescriptorKind.UserDefinedType or SymbolDescriptorKind.Enum);
-        if (declareTypesOnly && !isAType && !declaresAType)
+        if (declareTypesOnly && !Replace && !isAType && !declaresAType)
         {
             return null;
         }
