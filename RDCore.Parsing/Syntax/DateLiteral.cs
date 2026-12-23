@@ -16,6 +16,12 @@ internal static class DateLiteral
     /// A date with no year is in the current one, told by <paramref name="clock"/>. Nothing else of the value depends on the day or the machine: the last
     /// two-digit year is always <see cref="DateGrammar.DefaultTwoDigitYearMax"/>, whatever the regional settings.
     /// </remarks>
+    /// <param name="token">
+    /// The text of the date literal token.
+    /// </param>
+    /// <param name="clock">
+    /// Tells the current year.
+    /// </param>
     public static VBDateValue? Read(string token, TimeProvider clock)
         => DateGrammar.TryRead(token.Trim('#'), clock.GetLocalNow().Year, out var value) ? new VBDateValue(value.ToOADate()) : null;
 }

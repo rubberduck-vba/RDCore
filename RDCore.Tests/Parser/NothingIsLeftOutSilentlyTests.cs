@@ -115,7 +115,7 @@ public sealed class NothingIsLeftOutSilentlyTests
     public void AStatementTheTreeCannotHold_IsOneSyntaxError(string statement, string where)
         => AssertOneSyntaxErrorAt($"Sub S()\n{statement}\nEnd Sub\n", where);
 
-    // the lexer reads `#1, 5#` as a date, so the statement has no file number: MS-VBA refuses Seek and Write (recorded in Excel), and Put and Get by the same rule.
+    // the lexer reads `#1, 5#` as a date, so the statement has no file number: MS-VBA refuses Seek, Write and Put (recorded in Excel), and Get is refused by the same rule.
     [TestMethod]
     [DataRow("Seek #1, 5#")]
     [DataRow("Seek #1, 5# + 1")]

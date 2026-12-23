@@ -134,4 +134,4 @@ follow the session's regional settings ([**RD-VBAL §5.5.1.2** Let-coercion](rd-
 
 **MS-VBAL §3.3.3** puts the two-digit years from 30 to 99 in the 1900s. RD-VBA does what MS-VBA does.
 
-`#1, 2#` is one date literal too, so `Print #1, 2#` is a compile error, as in MS-VBA. Write `Print #1, 2`.
+`#1, 2#` is one date literal too. So `Print #1, 2#` is a bare `Print` of that date ([**RD-VBAL §5.4.5.8**](rd-vbal.5.4.5.8.print-statement.md#the-bare-print)), and in a procedure it is a compile error, as in MS-VBA. Write `Print #1, 2`.

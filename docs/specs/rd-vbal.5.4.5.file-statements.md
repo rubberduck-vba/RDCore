@@ -27,8 +27,8 @@ The AST node of each file statement is catalogued in
 [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md). Every file statement lowers to a `Simple`
 instruction ([**RD-VBAL §3.5.2** Instruction](rd-vbal.3.5.2.instruction.md)).
 
-After a file statement's keyword, `#1, 2#` is a date literal, as in MS-VBA: write the value as `2` or `2.0`.
-`Seek`, `Write`, `Put` and `Get` written with one are a syntax error ([VBC00001](../diagnostics/vbc00001.md)).
+The lexer reads `#1, 2#` as one date literal ([**RD-VBAL §3.2.0.3**](rd-vbal.3.2.0.literals.md#3203-date-literals)), and not as a file number and a value.
+A `Seek`, `Write`, `Put` or `Get` statement written so is a syntax error ([VBC00001](../diagnostics/vbc00001.md)): write the last number without its `#`, as `2` or `2.0`.
 
 ## The File-Channel Shim
 
