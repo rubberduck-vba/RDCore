@@ -8,19 +8,29 @@ defaults they share, the extensions the platform loads among them
 
 ## A platform settings file that can't be used
 
-A `platform-settings.json` that is there and can't be used is refused as a whole: it can't be opened, it is not JSON, it sets a value twice, a value is not of
-the setting's type, or it says something the execution policy does not have
-([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)). None of its values apply, and no code
-runs: no program, no procedure a test runner or the assistant asks for, and no statement typed in the shell
+A `platform-settings.json` that is there is refused as a whole in two cases:
+
+- it can't be read: it can't be opened, or it is not JSON. A program that is saving the file may hold it for a moment, so it is tried five times over 0.4 seconds;
+- it says something of the execution policy, or of its `AllowDllImports` and `AllowAutomation` switches, that can't be used and may be a restriction: a name or a
+  value they do not have, a section at the wrong level, a value set twice, or a rule that would be ignored
+  ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
+
+None of the values of a refused file apply, and no code runs: no program, no procedure a test runner or the assistant asks for, and no statement typed in the shell
 ([`ExecutionPolicy.RefusedSettings`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.ExecutionPolicy.html)). No other settings file,
 environment variable or argument changes that.
 
 - The editor still opens, with its diagnostics and its navigation, and shows the error once, with the name of the file. The servers write it to their logs.
-- `rdc run`, `rdc build`, `rdc compose` and the benchmarks write it to the standard error, and end with exit code 2.
+- `rdc run`, `rdc build`, `rdc compose` and the benchmarks write it to the standard error, and end with exit code 2. So does a command `rdc` does not have: it
+  may be one of an extension the file allows, which did not load.
 - A built program does the same for the file of its own folder.
 
-A component reads the file when it starts. Once the file is corrected, code runs when the platform is started again. A platform with no such file has the
-settings' defaults.
+Anything else that can't be used restricts nothing, and code runs. A setting whose value is of the wrong type, such as `"Lcid": "0x0409"`, or is set twice
+keeps its default, and so does a `TrustedLibraries` that is not a list of names. A name of the execution policy with nothing written in it, such as
+`"kernel32": {}`, sets nothing. Each is reported with the name of the file and of the setting: as a warning in the platform's log, and on the error output of
+a built program.
+
+A component reads the file when it starts, and keeps what it read until it ends, whatever becomes of the file. Once a refused file is corrected, code runs when
+the platform is started again. A platform with no such file has the settings' defaults.
 
 ## Settings
 

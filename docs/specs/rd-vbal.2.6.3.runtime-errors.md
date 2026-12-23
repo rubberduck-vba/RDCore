@@ -78,7 +78,8 @@ A rule sets `Mode`, `Audit` or both; a field it leaves out is that of the rule i
 A rule is at least as strict as the rule it is under. A rule that would be ignored where it asks for more than the rule it is under refuses the whole file, and no code runs ([**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md#a-platform-settings-file-that-cant-be-used)):
 
 - a field a rule does not have, such as `"kernel32": { "Mod": "Block" }`;
-- a rule that sets neither `Mode` nor `Audit`, or that holds rules of its own;
+- a `Mode` or an `Audit` that is not one of its values;
+- a rule that holds rules of its own;
 - a stricter `Mode` under a key that names no library, or under a category other than `LibraryImports` and `Automation`;
 - a stricter `Mode` with an `Audit` that records less than the rule it is under;
 - a key of `UntrustedFunctions` that names no library.
@@ -89,6 +90,7 @@ Anything else that is wrong with a rule leaves the policy no less strict than th
 |---|---|
 |Less strict than the rule it is under|The rule it is under.|
 |Under a key that names no library, or a category other than `LibraryImports` and `Automation`, and no stricter than the category|Nothing: the rule is left out.|
+|With neither `Mode` nor `Audit`, such as `"kernel32": {}`|Nothing: the rule is left out.|
 |Two keys that name one library (`kernel32`, `kernel32.dll`)|One rule, the stricter of the two.|
 
 A key cannot hold a drive-letter path, because the settings read each `:` as a level: name a library by its file. The file is refused otherwise.
