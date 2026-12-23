@@ -591,6 +591,7 @@ public sealed class ReferencedClassMemberTests
     [DataRow("Variant", "c.Rank = 1", "438", DisplayName = "a Friend Property Let, through a Variant")]
     [DataRow("Object", "Debug.Print CallByName(c, \"Badge\", VbMethod)", "438", DisplayName = "a Friend Function, by CallByName")]
     [DataRow("Object", "Debug.Print CallByName(c, \"Rank\", VbGet)", "438", DisplayName = "a Friend Property Get, by CallByName")]
+    [DataRow("Object", "CallByName c, \"Grade\", VbLet, 1", "438", DisplayName = "a Friend Property Let with a Public Get, by CallByName")]
     [DataRow("Object", "Debug.Print c.Grade", "0;0", DisplayName = "a Public Property Get whose Let is Friend, through an Object")]
     [DataRow("Object", "Debug.Print c.Serial()", "s0;0", DisplayName = "a Public Function, through an Object")]
     [DataRow("Variant", "Debug.Print c.Serial()", "s0;0", DisplayName = "a Public Function, through a Variant")]

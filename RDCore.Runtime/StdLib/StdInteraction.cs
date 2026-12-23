@@ -50,6 +50,9 @@ public sealed class StdInteraction(
     private readonly ExternalWorld _outside = outside ?? ExternalWorld.None;
     private readonly ProcessEnvironment _environment = environment ?? ProcessEnvironment.Current;
 
+    // what a late-bound read asks for: a method and a property to get at once.
+    private const VBCallType LateRead = VBCallType.VBMethod | VBCallType.VBGet;
+
     // the error a member RD-VBA has no code for returns, rather than a plausible value it could not stand behind.
     private static VBRuntimeErrorInfo NotImplementedError(string member, string because)
         => VBRuntimeErrorInfo.For(VBRuntimeErrorId.ApplicationDefinedOrObjectDefinedError, default, $"'{member}' is not implemented: {because}.");
@@ -189,8 +192,11 @@ public sealed class StdInteraction(
     /// <remarks>
     /// The member is looked up by name on the default interface of the object's class - late-bound, as <c>IDispatch</c> would look it up - whether the class is the
     /// workspace's or a library's, and invoked the way a call written in source invokes it. <see cref="VBCallType.VBMethod"/> finds a <c>Sub</c> or a
-    /// <c>Function</c> (or, failing those, a <c>Property Get</c>); <see cref="VBCallType.VBGet"/> a <c>Property Get</c>, a <c>Function</c> or a public variable;
+    /// <c>Function</c> (on a library's class, failing those, a <c>Property Get</c>); <see cref="VBCallType.VBGet"/> a <c>Property Get</c> or a public variable;
     /// <see cref="VBCallType.VBLet"/> and <see cref="VBCallType.VBSet"/> a <c>Property Let</c> and a <c>Property Set</c>, the value assigned being the last argument.
+    /// <see cref="VBCallType.VBMethod"/> combined with <see cref="VBCallType.VBGet"/> finds whichever of those the object has.
+    /// A <see cref="VBCallType.VBLet"/> of a property that has a <c>Property Get</c> and no <c>Property Let</c> runs the Get, and assigns the default member of
+    /// the object it returns.
     /// <para>
     /// A variable given to a <c>ByRef</c> parameter of a member of the workspace's classes is passed by reference, as MS-VBA passes it: the member writes it. A
     /// <c>Variant</c> parameter is given a variable of any type, which keeps its type; a variable of another type than a typed parameter's is a type mismatch.
@@ -201,6 +207,11 @@ public sealed class StdInteraction(
     /// </para>
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(VBObjectValue objectValue, VBStringValue procName, VBCallType callType, params VBVariantValue[] args)
+        => CallNamed(objectValue, procName, callType, args, defaultMembersFollowed: 0);
+
+    // defaultMembersFollowed counts the objects a Let through a Property Get has gone on to (LetThroughGet).
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> CallNamed(
+        VBObjectValue objectValue, VBStringValue procName, VBCallType callType, VBVariantValue[] args, int defaultMembersFollowed)
     {
         // MS-VBA: Nothing is an invalid argument (5), where a call written in source on Nothing is 91 (observed in Excel).
         if (objectValue.IsNothing())
@@ -247,7 +258,14 @@ public sealed class StdInteraction(
             .Where(member => string.Equals(member.Name, procName.Value, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        if (callType is VBCallType.VBGet && candidates.FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable) is { } field)
+        // MS-VBA tells what kind of member a name lacks (450, or a Let through its Get). A library's class, and a class of a project the caller's references,
+        // keep their own answers.
+        var tellsTheKind = caller is null
+            ? !SymbolProperties.IsOfALibraryProject(instance.ClassModule)
+            : SymbolProperties.IsDefinedInProject(instance.ClassModule, caller);
+
+        if ((callType is VBCallType.VBGet || tellsTheKind && callType is LateRead)
+            && candidates.FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable) is { } field)
         {
             return args.Length == 0
                 ? Succeed(InVariant(field.ResolvedType.CreateValue(instance.GetValue(field).ForReading())))
@@ -260,8 +278,25 @@ public sealed class StdInteraction(
             return AssignVariable(objectValue, instance, assigned, callType is VBCallType.VBSet, args);
         }
 
-        if (MemberOf(candidates, callType) is not { } target)
+        if (MemberOf(candidates, callType, tellsTheKind) is not { } target)
         {
+            if (tellsTheKind)
+            {
+                if (callType is VBCallType.VBLet && PropertyBinding.Bind(candidates, PropertyUse.LetTarget) is VBPropertyGetMemberSymbol get)
+                {
+                    return LetThroughGet(objectValue, procName, get, args, defaultMembersFollowed);
+                }
+
+                // a property without the accessor asked for, or a Sub or a Function asked for as a property, is 450 (observed in Excel). A call type that
+                // names no one kind, and a name with no such member, are 438.
+                return callType is VBCallType.VBMethod or VBCallType.VBGet or VBCallType.VBLet or VBCallType.VBSet or LateRead
+                    && candidates.Any(member => IsAccessor(member) || callType is not VBCallType.VBMethod && IsMethod(member))
+                        ? Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                            $"'{procName.Value}' cannot be called as {callType}.")
+                        : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+                            $"The object has no member '{procName.Value}' that can be called as {callType}.");
+            }
+
             // a Sub or a Function asked for as a property, to get, to let or to set, is the member, called the wrong way, and so is a property let or set that
             // has only the other assignment's accessor, whatever the value (MS-VBA: 450, observed in Excel). A name that is no member at all is 438.
             if (callType is VBCallType.VBLet or VBCallType.VBSet
@@ -379,6 +414,48 @@ public sealed class StdInteraction(
             ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(keepsOnlyTheNumber ? Execution.External.Automation.AutomationErrors.NumberOnly(error) : error)
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.InternalError();
 
+    // VbLet of a property with a Property Get and no Property Let: the Get is given the arguments before the value, and the value goes to the default member of
+    // the object it returns. A result that isn't an object is 451, and Nothing, or an object with no default member, 438 (observed in Excel); no value is 446.
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> LetThroughGet(
+        VBObjectValue owner, VBStringValue procName, VBPropertyGetMemberSymbol get, VBVariantValue[] args, int defaultMembersFollowed)
+    {
+        if (args.Length == 0)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportNamedArguments, $"'{get.Name}' was not given the value it is assigned.");
+        }
+
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(get)).ToArray();
+        if (args.Length - 1 > parameters.Length && parameters.LastOrDefault() is not ParamArrayParameterSymbol)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
+                $"'{get.Name}' takes {parameters.Length} argument(s) before the value it is assigned.");
+        }
+
+        var read = CallNamed(owner, procName, VBCallType.VBGet, args[..^1], defaultMembersFollowed);
+        if (!read.IsSuccess)
+        {
+            return read;
+        }
+
+        if (Unwrapped(read.Result!) is not VBObjectValue returned)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, $"'{get.Name}' returned no object to assign.");
+        }
+
+        if (!session.Symbols.TryGetInstance(returned.Value, out var instance)
+            || !ObjectDefaultMember.TryFind(instance!.ClassModule, out var defaultMember))
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+                $"What '{get.Name}' returned has no default member to assign.");
+        }
+
+        // a default Property Get that returns its own object would be followed for ever.
+        return defaultMembersFollowed == ObjectDefaultMember.DeepestDefaultMember
+            ? Fail<VBVariantValue>(VBRuntimeErrorId.OutOfStackSpace,
+                $"The default member of what '{get.Name}' returned leads on to another object without end.")
+            : CallNamed(returned, new VBStringValue(defaultMember.Name), VBCallType.VBLet, [args[^1]], defaultMembersFollowed + 1);
+    }
+
     // VbLet and VbSet of a public variable of the object assign it, as `obj.Name = value` and `Set obj.Name = value` do: the value is the one argument (MS-VBA,
     // observed in Excel). None is error 446 and more than one 451, as MS-VBA has it; a Let of an object
     // is a Let of its default member's value; a Let into a variable of an object assigns the object's default member, of which Nothing has none (91) and which
@@ -487,11 +564,14 @@ public sealed class StdInteraction(
         => classModule.Uri.AbsoluteUri == target.Uri.AbsoluteUri
             || visited.Add(classModule.Uri.AbsoluteUri) && classModule.ImplementedInterfaces.Any(implemented => IsOrImplements(implemented, target, visited));
 
-    private static VBTypeMemberSymbol? MemberOf(IReadOnlyList<VBTypeMemberSymbol> candidates, VBCallType callType)
+    private static VBTypeMemberSymbol? MemberOf(IReadOnlyList<VBTypeMemberSymbol> candidates, VBCallType callType, bool tellsTheKind)
     {
         return callType switch
         {
+            // a property isn't a method to call, one with a Property Get included: VbMethod of it is 450 (observed in Excel).
+            VBCallType.VBMethod when tellsTheKind => candidates.FirstOrDefault(IsMethod),
             VBCallType.VBMethod => candidates.FirstOrDefault(IsMethod) ?? PropertyBinding.Bind(candidates, PropertyUse.Read) as VBPropertyGetMemberSymbol,
+            LateRead when tellsTheKind => PropertyBinding.Invoked(candidates),
             // a Function is no property to get: VbGet of one is 450, as MS-VBA has it (observed in Excel).
             VBCallType.VBGet => PropertyBinding.Bind(candidates, PropertyUse.Read) as VBPropertyGetMemberSymbol,
             VBCallType.VBLet => PropertyBinding.Bind(candidates, PropertyUse.LetTarget) as VBPropertyLetMemberSymbol,
@@ -499,6 +579,8 @@ public sealed class StdInteraction(
             _ => null,
         };
     }
+
+    private static bool IsAccessor(VBTypeMemberSymbol member) => member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol;
 
     private static bool IsOfObjects(VBType type) => type is VBObjectType or VBClassType;
 

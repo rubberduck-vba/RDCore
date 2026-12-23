@@ -222,7 +222,18 @@ public sealed class CallByNameTests
             "Public VO As Object",
             "Public VW As Widget",
             "Public Property Set S(ByVal v As Widget)", "    Trail = Trail & \"set \"", "End Property",
-            "Public Property Let L(ByVal v As Widget)", "    Trail = Trail & \"let \"", "End Property")),
+            "Public Property Let L(ByVal v As Widget)", "    Trail = Trail & \"let \"", "End Property",
+            "Public Property Get GL() As Long", "    Trail = Trail & \"get \"", "End Property",
+            "Public Property Get GV() As Variant", "    Trail = Trail & \"get \"", "    GV = 5", "End Property",
+            "Public Property Get GA() As Long", "    Trail = Trail & \"get \"", "End Property",
+            "Public Property Let GA(ByVal v As Long)", "    Trail = Trail & \"let \"", "End Property",
+            "Public Property Get GO() As Object", "    Trail = Trail & \"get \"", "    Set GO = New Widget", "End Property",
+            "Public Property Get GN() As Object", "    Trail = Trail & \"get \"", "End Property",
+            "Public Property Get GS() As Object", "    Set GS = New Selfish", "End Property",
+            "Public Function F() As Long", "    Trail = Trail & \"fun \"", "End Function",
+            "Public Sub P()", "    Trail = Trail & \"sub \"", "End Sub")),
+        ("Selfish", ClassModule("Selfish", "Option Explicit",
+            "Public Property Get Value() As Object", "Attribute Value.VB_UserMemId = 0", "    Set Value = Me", "End Property")),
     ];
 
     // runs the statement with h a Holder whose VO holds an object of the class `holds` and whose VW holds a Widget, then prints the error and what ran.
@@ -274,6 +285,34 @@ public sealed class CallByNameTests
     [DataRow("Valued", "CallByName h, \"VO\", VbLet, New Valued", DisplayName = "holds a read-only default, an object with a default member")]
     public Task ALetByNameOfAPublicVariable_ThatHoldsAReadOnlyDefault_IsError451(string holds, string statement)
         => AssertInBothEngines(holds, statement, "451", numberOnly: true);
+
+    // observed in Excel: a missing kind is 450, a Let of a property with a Get and no Let goes through what the Get returns, and call types 3 and 0.
+    [TestMethod]
+    [DataRow("CallByName h, \"GL\", VbSet, New Widget", "450|", DisplayName = "VbSet of a Get-only property")]
+    [DataRow("CallByName h, \"GA\", VbSet, New Widget", "450|", DisplayName = "VbSet of a property with a Get and a Let")]
+    [DataRow("CallByName h, \"L\", VbGet", "450|", DisplayName = "VbGet of a Let-only property")]
+    [DataRow("CallByName h, \"L\", VbMethod", "450|", DisplayName = "VbMethod of a Let-only property")]
+    [DataRow("CallByName h, \"GL\", VbMethod", "450|", DisplayName = "VbMethod of a Get-only property")]
+    [DataRow("CallByName h, \"GL\", VbLet, 5", "451|get ", DisplayName = "VbLet of a Get-only property As Long")]
+    [DataRow("CallByName h, \"GV\", VbLet, 5", "451|get ", DisplayName = "VbLet of a Get-only Variant holding a number")]
+    [DataRow("CallByName h, \"F\", VbMethod Or VbGet", "0|fun ", DisplayName = "a Function, as a method or a get")]
+    [DataRow("CallByName h, \"GL\", VbMethod Or VbGet", "0|get ", DisplayName = "a Property Get, as a method or a get")]
+    [DataRow("CallByName h, \"F\", 0", "438|", DisplayName = "no call type, of a Function")]
+    [DataRow("CallByName h, \"P\", VbMethod", "0|sub ", DisplayName = "control: a Sub as a method")]
+    [DataRow("Dim c As New Collection: Trail = CallByName(c, \"Count\", VbMethod)", "0|0", DisplayName = "control: a library's Count as a method")]
+    public Task ACallByNameOfAKindTheMemberLacks_IsTheErrorMSVBARaises(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    // how often the Get runs is not pinned: MS-VBA runs it twice for an object with no default member. A default member that returns its own object is a
+    // Let without end, which MS-VBA was not asked about: it ends as RD-VBA ends a default member that never gives a value.
+    [TestMethod]
+    [DataRow("CallByName h, \"GO\", VbLet, 5", "438", DisplayName = "VbLet through a Get that returns an object with no default member")]
+    [DataRow("CallByName h, \"GN\", VbLet, 5", "438", DisplayName = "VbLet through a Get that returns Nothing")]
+    [DataRow("CallByName h, \"GL\", VbLet", "446", DisplayName = "VbLet of a Get-only property, no value")]
+    [DataRow("CallByName h, \"GL\", VbLet, 1, 2", "451", DisplayName = "VbLet of a Get-only property, two values")]
+    [DataRow("CallByName h, \"GS\", VbLet, 5", "28", DisplayName = "VbLet through a default member that returns itself")]
+    public Task ALetByNameThroughAPropertyGet_IsTheErrorOfWhatItReturns(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected, numberOnly: true);
 
     #endregion
 
