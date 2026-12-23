@@ -10,6 +10,7 @@ using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
 using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Diagnostics;
@@ -204,6 +205,41 @@ public sealed class LongPtrOnTheWireTests
         {
             Assert.AreEqual((bool?)expected, declarations.Single(declaration => declaration.Name == name).IsLongPtr, name);
         }
+    }
+
+    // one declaration stands for a property, its first accessor as written: it says what the Property Get returns, whichever that is.
+    [TestMethod]
+    [DataRow("LongPtr", true, true, DisplayName = "LongPtr, 64-bit")]
+    [DataRow("LongPtr", false, true, DisplayName = "LongPtr, 32-bit")]
+    [DataRow("LongLong", true, false, DisplayName = "LongLong, 64-bit")]
+    [DataRow("LongLong", false, false, DisplayName = "LongLong, 32-bit")]
+    public async Task APropertysDeclaration_SaysWhatItsGetReturns(string type, bool is64Bit, bool expected)
+    {
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit",
+            $"Public Property Let LetFirst(ByVal value As {type})",
+            "End Property",
+            $"Public Property Get LetFirst() As {type}",
+            "End Property",
+            "Public Property Set SetFirst(ByVal value As Holder)",
+            "End Property",
+            "Public Property Get SetFirst() As Holder",
+            "End Property",
+            $"Public Property Get GetFirst() As {type}",
+            "End Property",
+            $"Public Property Let GetFirst(ByVal value As {type})",
+            "End Property",
+            "Public Sub Main()",
+            "End Sub");
+        var payload = await ModuleWorkspace.SemanticsAsync([("Holder", Holder(type))], program, environment: profile => profile with { Is64Bit = is64Bit });
+        var declarations = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Program").Declarations;
+
+        (string?, DeclaredTypeKind?, bool?) Of(string name) => declarations.Where(declaration => declaration.Name == name)
+            .Select(declaration => (declaration.DeclaredType, declaration.TypeKind, declaration.IsLongPtr)).Single();
+
+        Assert.AreEqual((type, DeclaredTypeKind.Intrinsic, expected), Of("LetFirst"));
+        Assert.AreEqual((type, DeclaredTypeKind.Intrinsic, expected), Of("GetFirst"));
+        Assert.AreEqual(("Holder", DeclaredTypeKind.Class, false), Of("SetFirst"));
     }
 
     [TestMethod]
