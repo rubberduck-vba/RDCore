@@ -289,6 +289,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             {
                 outcome = RuntimeExecutionOutcome.Error(untrappable);
             }
+
+            // one that ended or stopped the program ends the call so, whatever the call's own outcome was.
+            outcome = ProcedureExecutor.StoppedOutcome(Session) ?? outcome;
         }
 
         // A program that was stopped by a Stop, or by a break, is suspended and not over (MS-VBAL 5.4.2.11): "all variables maintain their state if execution resumes". Its
@@ -788,7 +791,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
     /// <summary>
     /// The end of an activation <see cref="PushCompiledActivation"/> made, as <see cref="InvokeScalars"/> ends one: what an error a <c>Class_Terminate</c> left
-    /// unhandled makes of its outcome, and the frame off the stack - unless the program was stopped in it, which leaves it there. Its parameters and variables
+    /// unhandled, or an <c>End</c> or a <c>Stop</c> in one, makes of its outcome, and the frame off the stack - unless the program was stopped in it, which leaves it there. Its parameters and variables
     /// are scalars, which hold no object to let go of. An activation that is on the stack without a frame (<paramref name="light"/>) is taken off it as it is.
     /// </summary>
     /// <returns>The activation's outcome, as its caller is to see it.</returns>
@@ -800,6 +803,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             outcome = RuntimeExecutionOutcome.Error(untrappable);
         }
 
+        outcome = ProcedureExecutor.StoppedOutcome(Session) ?? outcome;
         if (light)
         {
             ((RuntimeCallStack)Session.CallStack).PopLight();

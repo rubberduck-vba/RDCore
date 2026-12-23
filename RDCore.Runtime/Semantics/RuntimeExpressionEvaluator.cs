@@ -4065,7 +4065,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             ObjectReferences.Rebind(session, cell, before);
         }
 
-        return session.Errors.Untrappable is { } untrappable ? RuntimeSemanticsEvaluationResult.Error(untrappable) : null;
+        // a call whose assignment ended the program has no answer to give, as one the program was stopped in has none (ISessionHalt.Pending).
+        return session.Halt.Pending is not null ? RuntimeSemanticsEvaluationResult.InternalError()
+            : session.Errors.Untrappable is { } untrappable ? RuntimeSemanticsEvaluationResult.Error(untrappable) : null;
     }
 
     // what the arguments of a call were given to be passed as: the call is over, and returned or not. The object a parameter's own variable holds is let go

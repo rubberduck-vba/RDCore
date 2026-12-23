@@ -32,6 +32,8 @@ An error the handler leaves unhandled is the error of the creating operation.
 
 An error the handler leaves unhandled ends the program, as **MS-VBA** has it: it is an unhandled run-time error whatever `On Error` is in effect where the object was let go of (`On Error Resume Next`, or a handler of the code that let go of it), and whatever let go of it: a `Set`, a reassignment, a local at the end of its procedure, an `Erase`. The program stops as soon as what released the reference is over (recorded in Excel). An error the handler handles itself is no error to anything, and `Err` is clear when it returns.
 
+An `End` in the handler ends the program there ([**RD-VBAL §5.4.2.22**](rd-vbal.5.4.2.22.end-statement.md)).
+
 A reference is held by the variable that stores it. It is released when the variable is assigned another object or `Nothing`, and when the procedure that declared the variable returns. A `Static` variable, a module-level variable, a field of an object, an array element and a `Variant` do not release the object they hold when their own lifetime ends, and an object that is held only by one of them is not terminated before the session ends. An object that no variable ever held is not terminated either.
 
 ## Automatic instantiation

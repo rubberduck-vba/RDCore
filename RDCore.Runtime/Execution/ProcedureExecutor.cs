@@ -505,6 +505,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                 return RuntimeExecutionOutcome.Error(untrappable);
             }
 
+            // so does an End, or a Stop, in a Class_Terminate: a release has no result to carry it in.
+            if (StoppedOutcome(session) is { } stopped)
+            {
+                return stopped;
+            }
+
             var instruction = list.Items[activation.Pc];
             var instructionContext = ResolveContext(context, activation, list, instruction);
 
@@ -1920,6 +1926,13 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         return Run(session, frame, list, context, once: false, held);
     }
+
+    /// <summary>
+    /// How an activation ends when the program was ended or stopped (<see cref="ISessionHalt.Pending"/>); <see langword="null"/> when it was not.
+    /// </summary>
+    internal static RuntimeExecutionOutcome? StoppedOutcome(IRuntimeSession session)
+        => session.Halt.Pending is not { } halt ? null
+            : halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break;
 
     // Central error-handling interception point (MS-VBAL §5.4.4): every instruction dispatch above that
     // could produce an Error outcome routes through here before the executor loop decides whether to
