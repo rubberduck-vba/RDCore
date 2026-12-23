@@ -2,6 +2,7 @@ using NSubstitute;
 using RDCore.External;
 using RDCore.External.Interaction;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Tests.Cli;
@@ -56,6 +57,71 @@ public sealed class ModuleSweepTests
         var conversion = Assignment(facts);
         Assert.IsTrue(conversion.Flags.HasFlag(ConversionSemanticFlags.Widening));
         Assert.IsFalse(conversion.Flags.HasFlag(ConversionSemanticFlags.Narrowing));
+    }
+
+    // the conversions of the statement, with p and the elements of ones declared as the type.
+    private static async Task<ConversionFact[]> ConversionsWithAsync(string type, string statement)
+    {
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit",
+            "Private Sub Wants(ByVal given As Double)",
+            "End Sub",
+            "Public Sub Main()",
+            $"    Dim p As {type}, ones(1) As {type}, q As LongLong, d As Double, i As Integer, v As Variant",
+            statement,
+            "End Sub");
+        var model = await ModuleWorkspace.ModelAsync([], program);
+
+        Assert.IsTrue(model.IsValid, string.Join("; ", model.CompileErrors.Select(error => error.Verbose)));
+        return [.. model.Procedures.Last().Runtime!.Conversions];
+    }
+
+    // MS-VBAL §2.2: the value of a LongPtr is a LongLong in a 64-bit environment, and the conversion of it says what the code declares all the same.
+    [TestMethod]
+    [DataRow("d = p", DisplayName = "the value of an assignment")]
+    [DataRow("d = (p)", DisplayName = "a parenthesized value")]
+    [DataRow("d = ones(1)", DisplayName = "an element of an array")]
+    [DataRow("d = p + d", DisplayName = "the left operand of an operator")]
+    [DataRow("d = d + p", DisplayName = "the right operand of an operator")]
+    [DataRow("Wants p", DisplayName = "an argument")]
+    [DataRow("If p Then d = 0", DisplayName = "a condition")]
+    [DataRow("For i = p To 3\r\nNext", DisplayName = "the start of a loop")]
+    [DataRow("For Each v In ones\r\nNext", DisplayName = "the elements a loop goes through")]
+    [DataRow("Select Case i\r\nCase p\r\nEnd Select", DisplayName = "the value of a clause")]
+    public async Task TheSourceOfAConversion_IsTheTypeItIsDeclaredAs_LongPtrIncluded(string statement)
+    {
+        foreach (var type in new[] { "LongPtr", "LongLong" })
+        {
+            var sources = (await ConversionsWithAsync(type, statement)).Select(conversion => conversion.Source).Where(each => VBLongLongType.TypeInfo.Equals(each)).ToArray();
+
+            Assert.IsNotEmpty(sources, $"{type}: the statement converts it");
+            Assert.IsTrue(sources.All(source => source.IsLongPtr == (type == "LongPtr")), $"declared As {type}");
+        }
+    }
+
+    [TestMethod]
+    [DataRow("p = d", DisplayName = "the target of an assignment")]
+    [DataRow("Select Case p\r\nCase d\r\nEnd Select", DisplayName = "the selector a clause is converted to the type of")]
+    public async Task TheDestinationOfAConversion_IsTheTypeItIsDeclaredAs_LongPtrIncluded(string statement)
+    {
+        foreach (var type in new[] { "LongPtr", "LongLong" })
+        {
+            var destinations = (await ConversionsWithAsync(type, statement))
+                .Select(conversion => conversion.Destination).Where(each => VBLongLongType.TypeInfo.Equals(each)).ToArray();
+
+            Assert.IsNotEmpty(destinations, $"{type}: the statement converts to it");
+            Assert.IsTrue(destinations.All(destination => destination.IsLongPtr == (type == "LongPtr")), $"declared As {type}");
+        }
+    }
+
+    [TestMethod]
+    public async Task ASelectorThatIsAVariant_IsNotTakenForTheValueOfTheClause()
+    {
+        var selector = (await ConversionsWithAsync("LongPtr", "v = q\r\nSelect Case v\r\nCase p\r\nEnd Select"))
+            .Where(conversion => conversion is { Site: ConversionSite.CaseTest, Operand: InputIndex.First }).ToArray();
+
+        Assert.IsNotEmpty(selector, "a Variant is converted to be compared");
+        Assert.IsFalse(selector.Any(conversion => conversion.Source.IsLongPtr), "v holds a LongLong: p is what is declared As LongPtr");
     }
 
     [TestMethod]

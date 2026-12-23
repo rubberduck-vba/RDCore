@@ -278,7 +278,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // facts are added to it when they are ready. The evaluation is given what it needs of the session as it is at this moment, because it is not done here.
         var sweep = sweepable.Count == 0
             ? null
-            : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri, readSubtypes.ToImmutable());
+            : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri,
+                readSubtypes.ToImmutable(), moduleModel.Procedures);
         // and each member with the declarations its annotations are above, which an extension may call it from outside the project by
         // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
