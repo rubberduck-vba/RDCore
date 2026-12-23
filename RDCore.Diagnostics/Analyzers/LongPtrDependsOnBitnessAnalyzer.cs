@@ -23,7 +23,7 @@ namespace RDCore.Diagnostics.Analyzers;
 /// <remarks>
 /// The value is the result of a Function, a Property Get, a Declare or a pointer function, the address <c>AddressOf</c> gives, the value of a default
 /// member that the code does not name, or a public field read through an object. A variable, a parameter, a constant, an element and a record's field
-/// declare their type in the text and are not reported. Everything is read off the facts: nothing is reported when the host does not say the bitness.
+/// declare their type in the text and are not reported, nor is the library's <c>CLngPtr</c>, whose name says it. Everything is read off the facts: nothing is reported when the host does not say the bitness.
 /// </remarks>
 internal sealed class LongPtrDependsOnBitnessAnalyzer : IModuleAnalyzer
 {
@@ -36,6 +36,9 @@ internal sealed class LongPtrDependsOnBitnessAnalyzer : IModuleAnalyzer
     };
 
     private const string CollectionItem = "Collection.Add.item";
+
+    // the conversion's name says the type of what it returns.
+    private const string LongPtrConversion = "Conversion.CLngPtr";
 
     public IReadOnlyList<RDCoreDiagnosticCode> Codes => [RDCoreDiagnosticId.LongPtrDependsOnBitness.ToCode()];
 
@@ -241,7 +244,10 @@ internal sealed class LongPtrDependsOnBitnessAnalyzer : IModuleAnalyzer
             if (fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall))
             {
                 // a function's own name read in its own body is its variable, declared in the text. Uri equality would ignore the fragment.
-                return value is SimpleNameExpressionNode && binding.AbsoluteUri == procedure.AbsoluteUri ? null : SymbolUri.NameOf(binding);
+                return value is SimpleNameExpressionNode && binding.AbsoluteUri == procedure.AbsoluteUri
+                    || string.Equals(StdLibSymbolReader.QualifiedNameOf(binding), LongPtrConversion, StringComparison.OrdinalIgnoreCase)
+                        ? null
+                        : SymbolUri.NameOf(binding);
             }
 
             // a public field read through an object reads as a property does. Me's is a variable of the module.
