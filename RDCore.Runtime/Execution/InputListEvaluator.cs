@@ -5,6 +5,7 @@ using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -22,7 +23,8 @@ namespace RDCore.Runtime.Execution;
 /// Every spelling <c>Write #</c> produces is read back here, which is the point of the pair: a record written
 /// by one is the record read by the other. What makes the statement unusual is that <em>how much it reads
 /// depends on what it is reading into</em> — a <c>String</c> variable takes everything up to the next
-/// separator, a <c>Date</c> variable insists on a <c>#</c>-delimited field, and a quoted field read into
+/// separator, a numeric variable the number the field starts with (<see cref="InputNumber"/>), a <c>Date</c>
+/// variable insists on a <c>#</c>-delimited field, and a quoted field read into
 /// something that is neither <c>String</c> nor <c>Variant</c> yields that type's default value rather than an
 /// error. So the declared type of each variable is resolved before its field is read, not after.
 /// </remarks>
@@ -48,7 +50,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     /// </summary>
     private static readonly DateTime DateOrigin = new(1899, 12, 30);
 
-    // the characters "which are valid in a VBA number", per the specification's own list.
+    // the characters "which are valid in a VBA number", per the specification's own list: a Boolean refuses an item made of them.
     private const string NumericPunctuation = ".eE+-";
 
     /// <summary>
@@ -56,8 +58,11 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     /// </summary>
     private enum FieldKind
     {
-        /// <summary>Up to the next separator: a number, or text that was written unquoted.</summary>
+        /// <summary>Up to the next separator: text that was written unquoted.</summary>
         Bare,
+
+        /// <summary>Written unquoted and read as a number: the field's value, <see langword="null"/> when the variable's type does not hold it.</summary>
+        Number,
 
         /// <summary>Between two <c>"</c>: a string, whatever it contains.</summary>
         Quoted,
@@ -66,7 +71,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         Delimited,
     }
 
-    private readonly record struct Field(FieldKind Kind, string Text);
+    private readonly record struct Field(FieldKind Kind, string Text, VBTypedValue? Value = null);
 
     /// <summary>
     /// Reads one field per variable in <paramref name="variables"/> and Let-assigns each.
@@ -108,8 +113,9 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
 
             if (!TryValueOf(field, declaredType, out var value))
             {
-                // the two places the specification names error 6 rather than a coercion failure: a numeric
-                // field read into a Boolean, and a Date variable whose field is not #-delimited.
+                // the two places the specification names error 6 rather than a coercion failure - a numeric field
+                // read into a Boolean, and a Date variable whose field is not #-delimited - and a number that the
+                // variable's type does not hold.
                 return Failed(VBRuntimeErrorId.Overflow, statement,
                     $"{field.Text} is not a {declaredType.Name} field");
             }
@@ -146,7 +152,9 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // a String variable takes "all characters read from the file until a ',' is encountered", so a
             // field it reads is never #-delimited - `Input #1, s` on `#TRUE#` assigns the text "#TRUE#".
             Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadUntil(input, Delimiter)),
-            _ => new(FieldKind.Bare, ReadBare(input)),
+            _ when NumericTypeOf(declaredType) is var numeric && (numeric is not null || declaredType.Equals(VBVariantType.TypeInfo))
+                => ReadNumberOrText(input, declaredType, numeric),
+            _ => new(FieldKind.Bare, ReadBare(input).Trim()),
         };
 
         EndItem(input);
@@ -169,16 +177,41 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     // "the sequence of characters is a concatenation of all characters read from the file until a ',' is
     // encountered" - and until the end of the record too, because that is where Write # put the end of the
     // last field of one, and a record has to read back as the fields it was written from.
-    private static string ReadBare(IFileChannelInput input)
+    private static string ReadBare(IFileChannelInput input, bool toABlank = false)
     {
         var text = new StringBuilder();
-        while (input.Peek() is var peeked && peeked >= 0 && peeked != Separator && peeked is not ('\r' or '\n'))
+        while (input.Peek() is var peeked && peeked >= 0 && peeked != Separator && peeked is not ('\r' or '\n')
+            && !(toABlank && peeked is ' ' or '\t'))
         {
             text.Append((char)input.Read());
         }
 
-        return text.ToString().Trim();
+        return text.ToString();
     }
+
+    // a bare item read into a numeric variable or a Variant, as MS-VBA reads it (recorded in Excel): the number it starts with. A space right after the
+    // number ends the item, and the next item starts after it; anything else up to the comma or the line end is dropped. An item that starts with no
+    // number is the default value of a numeric type, and all of its text to a Variant.
+    private static Field ReadNumberOrText(IFileChannelInput input, VBType declaredType, VBNumericType? numeric)
+    {
+        var start = ReadBare(input, toABlank: true);
+        var number = InputNumber.Read(start, numeric);
+        if (number.Kind is InputNumberKind.Unrecorded || (number.Kind is InputNumberKind.None && numeric is null))
+        {
+            return new(FieldKind.Bare, (start + ReadBare(input)).Trim());
+        }
+
+        if (number.Length < start.Length || input.Peek() != ' ')
+        {
+            ReadBare(input);
+        }
+
+        return new(FieldKind.Number, start, number.Kind is InputNumberKind.None ? declaredType.DefaultValue : number.Value);
+    }
+
+    // the numeric type a variable holds: an enumeration's is Long, and a LongPtr's the type it is an alias of. Null for a type that is not numeric.
+    private static VBNumericType? NumericTypeOf(VBType declaredType)
+        => IntrinsicVBTypes.AliasedTypeOf(VBEnumType.AsDeclaredType(declaredType)) as VBNumericType;
 
     // what belongs to the item just read rather than to the next: the spaces and tabs, then either a comma, and nothing after it, or the line
     // end: CR LF, CR or LF.
@@ -211,6 +244,12 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // a String variable is assigned the characters, whatever they look like.
             value = new VBStringValue(field.Text);
             return true;
+        }
+
+        if (field.Kind is FieldKind.Number)
+        {
+            value = field.Value;
+            return value is not null;
         }
 
         // an empty item gives every other type its default value, a Date included.
@@ -255,9 +294,8 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             FieldKind.Quoted when !declaredType.Equals(VBVariantType.TypeInfo) => declaredType.DefaultValue,
             FieldKind.Quoted => new VBStringValue(field.Text),
             FieldKind.Delimited => DelimitedValue(field.Text),
-            // "If the sequence of characters are all numbers or characters which are valid in a VBA number
-            // then the characters are concatenated together into a string and Let-coerced into the declared
-            // type" - which is what assigning the String below does, for a numeric field and for any other.
+            // text, to a Variant; to a numeric type, a number whose reading wasn't recorded (InputNumberKind.Unrecorded), which the assignment converts as
+            // it does any String.
             _ => new VBStringValue(field.Text),
         };
 
