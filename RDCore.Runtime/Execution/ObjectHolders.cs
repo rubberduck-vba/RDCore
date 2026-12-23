@@ -4,12 +4,13 @@ using RDCore.SDK.Model.Values.Runtime;
 namespace RDCore.Runtime.Execution;
 
 /// <summary>
-/// The list of the cells that hold a reference to one object: a cell is in it once for each time it took the object and has not let go of it, and the
-/// object's reference count is the list's length. A cell is found by its identity: a cell is a record, and two cells holding the same object compare
-/// equal by value while being two cells.
+/// What the session keeps of one object (<see cref="LiveObjects"/>): its instance, and the list of the cells that hold a reference to it. A cell is in the
+/// list once for each time it took the object and has not let go of it, and the object's reference count is the list's length. A cell is found by its
+/// identity: a cell is a record, and two cells holding the same object compare equal by value while being two cells.
 /// </summary>
 /// <remarks>
-/// A list of few cells is searched from its last: the cell that lets go of an object is most often the last that took it. A list of more cells is given
+/// The first two cells are fields, and an array is made for the third: most objects are held by one variable, and by a statement's temporary for a while. A
+/// list of few cells is searched from its last: the cell that lets go of an object is most often the last that took it. A list of more cells is given
 /// an index beside it, which finds each cell's places in the list, so that adding, finding and removing a cell take the same time however many hold the
 /// object: an array of a hundred thousand elements set to one object, or the children of an object model that each hold their parent. A cell removed from
 /// an indexed list leaves its place to the last cell of the list. A list keeps its index once it has one, however few cells it holds after.
@@ -19,12 +20,32 @@ internal sealed class ObjectHolders
     // past this many cells the list is indexed.
     internal const int Listed = 16;
 
+    // the list, in the order the cells were added, while no array was made for it.
+    private IBindingHandle? _first;
+    private IBindingHandle? _second;
+
+    // the whole list once it held a third cell, and from then on; empty until then.
     private IBindingHandle?[] _cells = [];
 
     /// <summary>
     /// The object whose cells the list holds.
     /// </summary>
     public VBRuntimeObjectId Object { get; set; }
+
+    /// <summary>
+    /// The object's instance: <see langword="null"/> until it is given one, and once that is destroyed.
+    /// </summary>
+    public ObjectInstance? Instance { get; set; }
+
+    /// <summary>
+    /// Whether the session counts the references to the object: from when it is created until it is removed, or the session's objects are cleared.
+    /// </summary>
+    public bool IsCounted { get; set; }
+
+    /// <summary>
+    /// Whether a <c>WithEvents</c> variable of the object ever held a source of events: an object that has none subscribes to nothing.
+    /// </summary>
+    public bool Subscribes { get; set; }
 
     private Index? _index;
 
@@ -44,9 +65,28 @@ internal sealed class ObjectHolders
     /// <param name="cell">The cell that took a reference to the object.</param>
     public void Add(IBindingHandle cell)
     {
-        if (Count == _cells.Length)
+        if (_cells.Length == 0)
         {
-            Array.Resize(ref _cells, Math.Max(4, 2 * _cells.Length));
+            if (Count == 0)
+            {
+                _first = cell;
+                Count = 1;
+                return;
+            }
+
+            if (Count == 1)
+            {
+                _second = cell;
+                Count = 2;
+                return;
+            }
+
+            _cells = [_first, _second, null, null];
+            (_first, _second) = (null, null);
+        }
+        else if (Count == _cells.Length)
+        {
+            Array.Resize(ref _cells, 2 * _cells.Length);
             _index?.Resize(_cells.Length);
         }
 
@@ -69,6 +109,22 @@ internal sealed class ObjectHolders
     /// <param name="cell">The cell that lets go of its reference to the object.</param>
     public void Remove(IBindingHandle cell)
     {
+        if (_cells.Length == 0)
+        {
+            if (ReferenceEquals(_second, cell))
+            {
+                _second = null;
+                Count--;
+            }
+            else if (ReferenceEquals(_first, cell))
+            {
+                (_first, _second) = (_second, null);
+                Count--;
+            }
+
+            return;
+        }
+
         var last = Count - 1;
         if (_index is { } index)
         {
@@ -102,7 +158,10 @@ internal sealed class ObjectHolders
     /// Whether <paramref name="cell"/> is in the list: whether it holds the object.
     /// </summary>
     /// <param name="cell">The cell.</param>
-    public bool Contains(IBindingHandle cell) => _index?.Contains(cell) ?? IndexOf(cell) >= 0;
+    public bool Contains(IBindingHandle cell)
+        => _cells.Length == 0
+            ? ReferenceEquals(_first, cell) || ReferenceEquals(_second, cell)
+            : _index?.Contains(cell) ?? IndexOf(cell) >= 0;
 
     // searched without a predicate, which would be made for each reference counted.
     private int IndexOf(IBindingHandle cell)

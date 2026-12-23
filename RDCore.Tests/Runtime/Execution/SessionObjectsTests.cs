@@ -1,5 +1,11 @@
 using NSubstitute;
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Runtime;
 
@@ -13,7 +19,12 @@ namespace RDCore.Tests.Runtime.Execution;
 [TestCategory("RDCore.Runtime.Execution.SessionObjects")]
 public sealed class SessionObjectsTests
 {
+    private static readonly Uri Root = new("file://rdcore-test");
+
     private static IBindingHandle Handle() => Substitute.For<IBindingHandle>();
+
+    private static VBInstanceFieldVariableMemberSymbol Variable(string name)
+        => new(Root, Root, name, SourceRange.Empty, SourceRange.Empty, VBLongType.TypeInfo, AccessModifier.Implicit);
 
     [TestMethod]
     public void CreateObject_ReturnsADistinctIdEachTime()
@@ -149,10 +160,100 @@ public sealed class SessionObjectsTests
         Assert.AreEqual(left, sut.RefCount(id));
     }
 
+    // a few cells let go from each one in turn, forwards and backwards, which is every order there is for up to three: the others still hold the object.
+    [TestMethod]
+    [DataRow(1)]
+    [DataRow(2)]
+    [DataRow(3)]
+    [DataRow(ObjectHolders.Listed + 1)]
+    public void Holders_LettingGoInEachOrder_LeaveTheOthersHoldingTheObject(int holders)
+    {
+        var sut = new SessionObjects();
+        for (var order = 0; order < 2 * holders; order++)
+        {
+            var id = sut.CreateObject();
+            var cells = Enumerable.Range(0, holders).Select(_ => Handle()).ToArray();
+            foreach (var cell in cells)
+            {
+                sut.AddRef(id, cell);
+            }
+
+            var left = cells.ToList();
+            for (var step = 0; step < holders; step++)
+            {
+                var next = cells[order < holders ? (order + step) % holders : (order - step) % holders];
+                left.Remove(next);
+
+                Assert.AreEqual(left.Count, sut.RemoveRef(id, next), $"order {order}, step {step}");
+                foreach (var cell in cells)
+                {
+                    Assert.AreEqual(left.Contains(cell), sut.IsHeldBy(id, cell), $"order {order}, step {step}");
+                }
+            }
+
+            Assert.IsTrue(sut.TryRemoveObject(id), $"order {order}");
+        }
+    }
+
+    // most objects are held by one variable, and by the temporary of a statement for a while: counting them makes nothing.
+    [TestMethod]
+    public void AddRef_OfTheFirstTwoHolders_AllocatesNothing()
+    {
+        var sut = new SessionObjects();
+        var (first, second) = (Handle(), Handle());
+
+        // a first object runs the code once; it is not removed, so the second object's holders are its own.
+        _ = AllocatedByTwoHolders(sut, sut.CreateObject(), first, second);
+        var id = sut.CreateObject();
+        var allocated = AllocatedByTwoHolders(sut, id, first, second);
+
+        Assert.AreEqual(2, sut.RefCount(id));
+        Assert.AreEqual(0L, allocated);
+    }
+
+    private static long AllocatedByTwoHolders(SessionObjects sut, VBRuntimeObjectId id, IBindingHandle first, IBindingHandle second)
+    {
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        sut.AddRef(id, first);
+        sut.AddRef(id, second);
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    // a subscriber that goes away handles no source's events any more, and one that subscribed to nothing takes no other's handlers with it.
+    [TestMethod]
+    public void DetachSubscriber_DetachesItFromEverySource_AndNoOtherSubscriber()
+    {
+        var sut = new SessionObjects();
+        var sources = Enumerable.Range(0, 3).Select(_ => sut.CreateObject()).ToArray();
+        var (leaving, staying, neither) = (sut.CreateObject(), sut.CreateObject(), sut.CreateObject());
+        var variable = Variable("Source");
+        foreach (var source in sources)
+        {
+            sut.AttachEventHandlers(source, leaving, variable);
+            sut.AttachEventHandlers(source, staying, variable);
+        }
+
+        VBRuntimeObjectId[] SubscribersOf(VBRuntimeObjectId source) => [.. sut.EventSubscribers(source).Select(subscription => subscription.Subscriber)];
+
+        sut.DetachSubscriber(neither);
+        foreach (var source in sources)
+        {
+            CollectionAssert.AreEqual(new[] { leaving, staying }, SubscribersOf(source));
+        }
+
+        sut.DetachSubscriber(leaving);
+        foreach (var source in sources)
+        {
+            CollectionAssert.AreEqual(new[] { staying }, SubscribersOf(source));
+        }
+    }
+
     // a cell that takes the object twice, as a Set of a variable to the object it holds does before it lets go of the old reference, holds it until it lets
     // go twice: with few holders and with many.
     [TestMethod]
     [DataRow(0)]
+    [DataRow(1)]
+    [DataRow(2)]
     [DataRow(ObjectHolders.Listed)]
     public void ACellThatHoldsTheObjectTwice_HoldsIt_UntilItLetsGoTwice(int others)
     {
