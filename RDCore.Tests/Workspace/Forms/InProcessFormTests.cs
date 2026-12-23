@@ -332,4 +332,55 @@ public sealed class InProcessFormTests
             Assert.AreEqual((ExecutionOutcome.RuntimeError, 5, "click"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
         }
     }
+
+    // a handler that waits makes the calls other threads ask it for, each for the event its own thread handles, and handles none of the windows' messages: a click
+    // made meanwhile is handled once the handler is over.
+    [TestMethod]
+    public async Task AHandlerThatWaits_MakesTheCallsItIsAskedFor_AndHandlesNoMessage()
+    {
+        Assert.IsNull(_hung, "a program of an earlier test hung, and has the windows' thread");
+        RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
+
+        var said = new ConcurrentQueue<string>();
+        var dispatched = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var answered = new ManualResetEventSlim();
+        var handler = RDFormsUI.Dispatcher.InvokeAsync(() =>
+        {
+            var outer = RemoteAutomationServer.HandlingEvent;
+            RemoteAutomationServer.HandlingEvent = 7;
+            try
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    said.Enqueue("message");
+                    dispatched.SetResult();
+                }, DispatcherPriority.Background);
+                ServedThread.Current!.WaitFor(answered.WaitHandle);
+                said.Enqueue($"handler of {RemoteAutomationServer.HandlingEvent}");
+            }
+            finally
+            {
+                RemoteAutomationServer.HandlingEvent = outer;
+            }
+        }, DispatcherPriority.Send).GetTask();
+
+        var asked = Task.Run(() =>
+        {
+            var outer = RemoteAutomationServer.HandlingEvent;
+            RemoteAutomationServer.HandlingEvent = 8;
+            try
+            {
+                RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () => said.Enqueue($"call for {RemoteAutomationServer.HandlingEvent}"));
+            }
+            finally
+            {
+                RemoteAutomationServer.HandlingEvent = outer;
+                answered.Set();
+            }
+        });
+
+        await Task.WhenAll(asked, handler, dispatched.Task).WaitAsync(Bound);
+
+        Assert.AreEqual("call for 8 | handler of 7 | message", string.Join(" | ", said));
+    }
 }
