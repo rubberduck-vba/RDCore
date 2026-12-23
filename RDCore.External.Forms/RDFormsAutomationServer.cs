@@ -32,6 +32,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     private const string IndexMember = "Index";
     private const string ContainerMember = "Container";
     private const string ControlClass = "Control";
+    private const string CheckBoxClass = "CheckBox";
     private const string FontProperty = "Font";
     private const string StdFontClass = "stdole.StdFont";
 
@@ -155,11 +156,19 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         {
             // a copy: the caller writes the array it gave back into the variables passed by reference.
             arguments = [.. arguments];
-            arguments[^1] = ModelValueOf(values, arguments[^1], culture);
+            arguments[^1] = port.LegacyClass == CheckBoxClass ? CheckStateOf(values, arguments[^1], culture) : ModelValueOf(values, arguments[^1], culture);
         }
 
         var result = InvokeMember(handle, port.RDFormsName, invocation, arguments, byReference, culture);
         return assigns ? result : LegacyResultOf(values, result);
+    }
+
+    // a CheckBox's Value as VB6 takes it: an Integer first, converted as for any other Integer member, then 0, 1 or 2; any other number, True (-1) among them,
+    // is error 380.
+    private static object? CheckStateOf(ValuePort values, object? given, CultureInfo culture)
+    {
+        var converted = values.Convert(RDFormsValues.LetCoerced(given, typeof(int), culture));
+        return converted.IsConvertible ? converted.Value : throw FormFailure(FormError.InvalidPropertyValue);
     }
 
     // what the model takes for what a program assigns: the row converts the program's value as VB types it, a Boolean or an Integer. A value the row does not

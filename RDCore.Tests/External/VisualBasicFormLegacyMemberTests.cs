@@ -16,6 +16,8 @@ public sealed class VisualBasicFormLegacyMemberTests
 {
     private const int VisualBasicError = unchecked((int)0x800A0000);
     private const int UnknownName = unchecked((int)0x80020006);
+    private const int TypeMismatch = unchecked((int)0x80020005);
+    private const int Overflow = unchecked((int)0x8002000A);
 
     private const string Designer =
         "VERSION 5.00\r\n" +
@@ -127,32 +129,96 @@ public sealed class VisualBasicFormLegacyMemberTests
         Let(host, form, "Check1", (short)2);
         Assert.AreEqual((short)2, Get(host, Get(host, form, "Check1")!, "Value"), "Form1.Check1 = 2");
 
+        Assert.AreEqual(VisualBasicError | 380, ErrorOf(() => Let(host, form, "Check1", true)), "Form1.Check1 = True");
+
         var element = Get(host, form, "Checks", (short)0)!;
         Let(host, element, "Value", 2);
         Assert.AreEqual((short)2, Get(host, element, "Value"), "Checks(0)");
     });
 
-    // assigned as VB's Integer; one that is then none of 0, 1 and 2 goes on as the program gave it, so that nothing new is refused. What VB6 does when a program
-    // assigns True, -1 or 3 is not measured: those rows pin today's behaviour, kept.
+    // VB6's answers to Check1.Value = x, with the box at 0 (oracle/vb6-form-lists/results-2026-12-23.md, "Check1.Value"): True, -1, 1, 2, 3, "1", Null and False
+    // are measured there. Empty (null here), "True", 1.5 and 1E20 are not: they convert as for any other Integer member.
     [TestMethod]
-    [DataRow(true, (short)1, DisplayName = "True: today's behaviour, kept")]
-    [DataRow((short)-1, (short)1, DisplayName = "-1: today's behaviour, kept")]
-    [DataRow(3, (short)1, DisplayName = "3: today's behaviour, kept")]
-    [DataRow("True", (short)1)]
-    [DataRow("2", (short)2)]
-    [DataRow(1.5, (short)2)]
-    [DataRow(1e20, (short)1)]
-    [DataRow(null, (short)0)]
-    public void AValueAssignedToACheckBox_IsReadAsVBsInteger(object? assigned, short read) => OnForm((host, form) =>
+    [DataRow((short)1, (short)1, 0)]
+    [DataRow((short)2, (short)2, 0)]
+    [DataRow("1", (short)1, 0)]
+    [DataRow(false, (short)0, 0)]
+    [DataRow(true, (short)0, VisualBasicError | 380)]
+    [DataRow((short)-1, (short)0, VisualBasicError | 380)]
+    [DataRow((short)3, (short)0, VisualBasicError | 380)]
+    [DataRow(null, (short)0, 0)]
+    [DataRow(1.5, (short)2, 0)]
+    [DataRow("True", (short)0, TypeMismatch)]
+    [DataRow(1e20, (short)0, Overflow)]
+    public void AValueAssignedToACheckBox_IsTakenAsVB6TakesIt(object? assigned, short read, int error) => OnForm((host, form) =>
     {
         var check = Get(host, form, "Check1")!;
         var arguments = new[] { assigned };
 
-        Let(host, check, "Value", arguments);
+        if (error == 0)
+        {
+            Let(host, check, "Value", arguments);
+        }
+        else
+        {
+            Assert.AreEqual(error, ErrorOf(() => Let(host, check, "Value", arguments)));
+        }
 
         Assert.AreEqual(read, Get(host, check, "Value"));
         Assert.AreEqual(assigned, arguments[0], "what was passed by reference is written back from these");
     });
+
+    [TestMethod]
+    public void ANullAssignedToACheckBox_IsError94_AndLeavesIt() => OnForm((host, form) =>
+    {
+        var check = Get(host, form, "Check1")!;
+        Let(host, check, "Value", (short)1);
+
+        Assert.AreEqual(VisualBasicError | 94, ErrorOf(() => Let(host, check, "Value", DBNull.Value)));
+        Assert.AreEqual((short)1, Get(host, check, "Value"));
+    });
+
+    // VB6 raises a Click once for a value that changes, a change to 0 included, and none for one that does not or for an assignment that fails.
+    [TestMethod]
+    [DoNotParallelize]
+    public void ACheckBoxsValue_RaisesClick_OnlyWhereItChanges() => OnForm((host, form) =>
+    {
+        var check = Get(host, form, "Check1")!;
+        var clicks = new Clicks();
+        host.Server.Advise(check, clicks);
+        host.Show(form, modal: false);
+        host.DoEvents();
+
+        int Heard(short value)
+        {
+            var before = clicks.Count;
+            Let(host, check, "Value", value);
+            host.DoEvents();
+            return clicks.Count - before;
+        }
+
+        Assert.AreEqual(1, Heard(2), "0 to 2");
+        Assert.AreEqual(0, Heard(2), "2 again");
+        Assert.AreEqual(1, Heard(0), "2 to 0");
+        Assert.AreEqual(VisualBasicError | 380, ErrorOf(() => Let(host, check, "Value", true)));
+        host.DoEvents();
+        Assert.AreEqual(2, clicks.Count, "none for the refused assignment");
+    });
+
+    private sealed class Clicks : IAutomationEventSink
+    {
+        private int _count;
+
+        public int Count => Volatile.Read(ref _count);
+
+        public void OnEvent(AutomationEvent raised)
+        {
+            if (raised.Name == "Click")
+            {
+                Interlocked.Increment(ref _count);
+            }
+        }
+    }
 
     [TestMethod]
     public void AListBoxsStyle_Is0Or1_AndAProgramCannotSetIt() => OnForm((host, form) =>
