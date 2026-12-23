@@ -49,11 +49,21 @@ internal static class MemberFacts
     // the default member of a class: what it is, the accessors of a property, the arguments a call of it must be given, and the members a library's hidden
     // one stands for, which the library states (Excel's Range._Default is Item given arguments, Value given none).
     public static DefaultMemberFact DefaultMemberOf(ISymbolResolver resolver, VBClassType classType, VBTypeMemberSymbol member)
-        => new(member.Name, ClassificationOf(member),
-            member is IVBPropertyMemberSymbol ? Of(MembersOf(resolver, classType.Symbol, member.Name)) : PropertyAccessors.None, RequiredParametersOf(member))
+    {
+        var accessors = member is IVBPropertyMemberSymbol ? MembersOf(resolver, classType.Symbol, member.Name) : [];
+
+        // what a value is read as through it: a property's Property Get's, whichever of its accessors stands for the property.
+        var type = accessors.OfType<VBPropertyGetMemberSymbol>().FirstOrDefault()?.ResolvedType ?? member.ResolvedType;
+        var (kind, isArray) = DeclaredTypeKinds.Of(type);
+        return new(member.Name, ClassificationOf(member), Of(accessors), RequiredParametersOf(member))
         {
             WrittenAs = member.GetProperty(SymbolProperties.WrittenAs),
+            DeclaredType = kind is null ? null : DeclaredTypeKinds.NameOf(type),
+            TypeKind = kind,
+            IsArray = kind is null ? null : isArray,
+            IsLongPtr = DeclaredTypeKinds.IsLongPtr(type),
         };
+    }
 
     // a member of an object is its class's, by its name; a name is what its module declares of it.
     private static Symbol[] AccessorsOf(StaticEvaluationContext context, IExpressionFactSink facts, ExpressionNode expression, VBTypeMemberSymbol property)

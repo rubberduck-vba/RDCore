@@ -121,6 +121,5 @@ public static class VariantSubtypeAnalysis
             [.. reads.DistinctBy(read => read.Location.Range).OrderBy(read => read.Location.Range.Start)], readSubtypes.ToImmutable(), assigned);
     }
 
-    private static VariantSubtypes Subtypes(IReadOnlyList<VBType?> subtypes)
-        => VariantSubtypes.Of(subtypes.OfType<VBType>().Select(subtype => subtype.Name), isComplete: subtypes.All(subtype => subtype is not null));
+    private static VariantSubtypes Subtypes(IReadOnlyList<VBType?> subtypes) => VariantSubtypes.OfTypes(subtypes);
 }

@@ -68,6 +68,7 @@ public static class DeclarationUsage
 
             // a procedure that several Declare statements declare is declared on every platform one of them is compiled on.
             var statements = symbol is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol ? statementsCompiledOn?.Invoke(symbol) : null;
+            var type = (symbol as ITypedSymbol)?.ResolvedType;
             facts.Add(new DeclarationFact(
                 symbol.SemanticId, symbol.Name, kind!.Value, AccessOf(symbol), IsImplicit(symbol), LocationOf(symbol), counted?.Count)
             {
@@ -80,9 +81,12 @@ public static class DeclarationUsage
                 AutoInstantiates = ClassFacts.AutoInstantiatedClassOf(symbol)?.SemanticId,
                 CompiledOn = statements?.Aggregate(CompiledPlatforms.None, (all, statement) => all | statement),
                 StatementsCompiledOn = statements ?? default,
-                TypeKind = DeclaredTypeKinds.Of((symbol as ITypedSymbol)?.ResolvedType).Kind,
-                IsArray = symbol is ITypedSymbol { ResolvedType: VBArrayType },
-                IsFixedSize = DeclaredTypeKinds.IsFixedSize((symbol as ITypedSymbol)?.ResolvedType),
+                TypeKind = DeclaredTypeKinds.Of(type).Kind,
+                IsArray = type is VBArrayType,
+                IsFixedSize = DeclaredTypeKinds.IsFixedSize(type),
+                // no name for what has no type a value has: a Sub, a type that did not resolve.
+                DeclaredType = DeclaredTypeKinds.Of(type).Kind is null ? null : DeclaredTypeKinds.NameOf(type),
+                IsLongPtr = DeclaredTypeKinds.IsLongPtr(type),
                 DeclaredClasses = classModuleOf is not null && ReadOrGivenAs(symbol, candidates) is { } declaredType
                     ? DeclaredClassFact.Of(declaredType, classModuleOf)
                     : default,
