@@ -2511,7 +2511,8 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// </summary>
     public IReadOnlyList<CompiledNativeCall> Natives { get; init; } = [];
 
-    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call.
+    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call, and none
+    // while the function of one runs, or the site of a call made meanwhile.
     internal NativeSite?[] NativeSites => _nativeSites ??= new NativeSite?[Natives.Count];
 
     private NativeSite?[]? _nativeSites;
