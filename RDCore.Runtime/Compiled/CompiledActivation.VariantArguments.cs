@@ -130,6 +130,27 @@ public sealed partial class CompiledActivation
     }
 
     /// <summary>
+    /// Gives the argument at <paramref name="index"/> of the call of a member of an object compiled code is about to make, of a parameter passed by
+    /// reference given a variable of a scalar type of the activation (MS-VBAL §5.3.1.11): its cell, to a member the workspace's invoker runs, which is what
+    /// reads a cell reference; its address, to a member of a library or of a server, as the interpreter gives it (<see cref="SetVariantReference"/>).
+    /// </summary>
+    /// <param name="index">The argument's position in the callee's parameter list, after its <c>Me</c>.</param>
+    /// <param name="cell">The cell of the variable.</param>
+    /// <param name="callee">The number of the call among the body's callees.</param>
+    /// <param name="slot">The slot of the variable given.</param>
+    /// <returns><see langword="false"/> when the variable cannot be given an address: the interpreter then makes the call.</returns>
+    public bool SetScalarReference(int index, object cell, int callee, int slot)
+    {
+        if (_executor.Expressions.ScalarInvokerOf(_member!) is null)
+        {
+            return SetVariantReference(index, callee, slot);
+        }
+
+        SetReference(index, cell);
+        return true;
+    }
+
+    /// <summary>
     /// Takes what the call just made returned, of a function or a <c>Property Get</c> that returns a <c>String</c> or a <c>Variant</c>
     /// (<see cref="CallUse.Value"/>), the argument at <paramref name="index"/> of the function or the member of the standard library numbered
     /// <paramref name="library"/> of the body: given to its <c>Variant</c> parameter, which takes it by value, as the interpreter gives a parameter what its

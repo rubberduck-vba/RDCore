@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
@@ -205,6 +206,19 @@ public sealed class AutomationProviderTests
 
     private static async Task<string[]> Run(params string[] lines) => (await Run(true, lines)).Output;
 
+    private static async Task<(string[] Output, FakeServer Server)> Run(VBExecutionEngine engine, params string[] lines)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        var server = new FakeServer();
+        var output = await RunAsync([], $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{string.Join("\r\n", lines)}\r\nEnd Sub\r\n",
+            new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), server), engine);
+        return (output, server);
+    }
+
     [TestMethod]
     public async Task AnObjectOfALibrary_IsCreated_AndItsPropertiesAreAssignedAndRead()
         => CollectionAssert.AreEqual(new[] { "0", "5" }, await Run(
@@ -230,6 +244,30 @@ public sealed class AutomationProviderTests
             "Dim spill As Long",
             "b.Fill 2.5, spill",
             "Debug.Print spill"));
+
+    // a variable that holds an object already, which compiled code calls a member of itself: one declared As New is the interpreter's to make.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ANumberPassedByReference_IsTheVariableTheServerWritesTo_InEitherEngine(VBExecutionEngine engine)
+    {
+        var (output, _) = await Run(engine,
+            "Dim b As Lab.Beaker, spill As Long, n As Long, d As Double, i As Long",
+            "Set b = New Lab.Beaker",
+            "For i = 1 To 2",
+            "b.Fill i + 0.5, spill",
+            "Debug.Print spill",
+            "Next",
+            "n = 3",
+            "b.Level n",
+            "Debug.Print n",
+            "d = 3",
+            "b.Level d",
+            "Debug.Print d");
+
+        // Level writes "(Double)" back for a Double, which a Double can't hold: the variable is left as it was.
+        CollectionAssert.AreEqual(new[] { "2", "3", "8", "3" }, output);
+    }
 
     // MS-VBAL §5.3.1.11: a variable passed to a Variant parameter is the variable, of its declared type - the server is given a Long, and what it writes is a Long.
     [TestMethod]
