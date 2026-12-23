@@ -59,7 +59,8 @@ string: the number of characters replaced, `x`, is the least of the `length` ask
 `start` on, and the number of characters in the value.
 
 1. The target's value and the value to assign are each Let-coerced to `String` ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)).
-   A `Variant` is what it holds. The target is evaluated once: `Mid(Recs(NextRow()).Txt, 1, 1) = "x"` calls `NextRow` once.
+   A `Variant` is what it holds. The target is evaluated once: `Mid(Recs(NextRow()).Txt, 1, 1) = "x"` calls `NextRow` once
+   ([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)).
 2. `start` and `length` are Let-coerced to `Long`.
 3. If `start` is less than or equal to 0, or greater than the length of the target, or if `length` is less than 0, runtime error 5
    (Invalid procedure call or argument) is raised. A target with no characters has no `start` that is in it.

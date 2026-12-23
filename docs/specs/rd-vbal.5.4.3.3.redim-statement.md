@@ -184,7 +184,8 @@ is untouched. A `ReDim Preserve` that is out of memory keeps what the variable h
 
 A target that is a member access - the field of a record (`r.Buffer`, `.Buffer` in a `With r` block), a variable of a module named through it
 (`Module1.Buffer`) - is an expression: the array is read from it, and the new array is written back through it, as an assignment to it is. The target is
-evaluated once, before the bounds: `ReDim Recs(NextRow()).Vals(1 To 4)` calls `NextRow` once. The element type of an array that has no dimensions yet is
+evaluated once, before the bounds: `ReDim Recs(NextRow()).Vals(1 To 4)` calls `NextRow` once
+([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)). The element type of an array that has no dimensions yet is
 the one the member is declared with.
 
 A member of an object is not re-dimensioned, as MS-VBA has it (recorded in Excel), whatever the member is: of an object whose class is declared, it is the
