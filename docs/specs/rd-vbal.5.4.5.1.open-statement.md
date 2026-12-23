@@ -42,9 +42,17 @@ Its declared type must be scalar
 
 ### Runtime Semantics
 
-The value is Let-coerced to `Integer`. [Run-time error 52](../diagnostics/vbr00052.md), _Bad file name or number_,
-is raised when:
+The value is Let-coerced to `Integer`. In every statement that takes a file number, an error raised by the expression or by the coercion is raised as it is:
 
-- the value cannot be coerced,
-- the number is outside 1 to 511,
+|Value|Run-time error|
+|---|---|
+|A number outside -32768 to 32767|[6](../diagnostics/vbr00006.md), _Overflow_|
+|A `String` that is not a number|[13](../diagnostics/vbr00013.md), _Type mismatch_|
+|`Null`|[94](../diagnostics/vbr00094.md), _Invalid use of Null_|
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL gives error 52 for a value that cannot be coerced. RD-VBA does as MS-VBA does.
+
+[Run-time error 52](../diagnostics/vbr00052.md), _Bad file name or number_, is raised when:
+
+- the number is outside 1 to 511 (`Close` [ignores 0 and 512](rd-vbal.5.4.5.2.close-and-reset-statements.md#runtime-semantics)),
 - the statement is neither `Open` nor `Close` and no file is open under the number.
