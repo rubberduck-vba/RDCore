@@ -107,18 +107,20 @@ public sealed partial class RuntimeExpressionEvaluator
             var evaluation = step.CallsOnly ? Evaluation.CallsOnly : order.IsCall(step.Index) ? Evaluation.Whole : Evaluation.Rest;
             if (given.IsDefault)
             {
-                error = values[step.Index] is { } value ? Evaluated(value, evaluation, byValue: false) : null;
+                error = values[step.Index] is { } value ? Evaluated(value, evaluation, byValue: false, keeps: !lateBound) : null;
             }
             else if (given[step.Index] is { Value: { } bound } argument)
             {
-                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value);
+                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value,
+                    keeps: !lateBound && ExtendedIntermediates.ConvertsDirectly(argument.Parameter.ResolvedType));
             }
             else
             {
                 // the arguments a ParamArray collects are evaluated in place, left to right.
                 foreach (var element in given[step.Index].Elements)
                 {
-                    if ((error = Evaluated(element, ArgumentOrder.IsCall(element) ? Evaluation.Whole : Evaluation.Rest, byValue: true)) is not null)
+                    var alone = ArgumentOrder.IsCall(element) ? Evaluation.Whole : Evaluation.Rest;
+                    if ((error = Evaluated(element, alone, byValue: true, keeps: false)) is not null)
                     {
                         break;
                     }
@@ -144,14 +146,14 @@ public sealed partial class RuntimeExpressionEvaluator
         // a call, evaluated; the calls an argument that is none makes, ahead of the rest of it; or the rest of it, after the calls: evaluated where that
         // can be seen, which a reference passed as it is cannot be, but for the calls and the objects made with New in it - and before a target that makes
         // a call, a value read by an argument passed by value.
-        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue)
+        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue, bool keeps)
         {
             if (evaluation is Evaluation.Whole
                 || evaluation is Evaluation.Rest && !ArgumentOrder.IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.ContainsNew(node))
                 || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral
                     && (!ArgumentOrder.IsReference(node) || byValue && IsScalarVariable(node)))
             {
-                return calls.Know(this, session, node, context, whole: true);
+                return calls.Know(this, session, node, context, whole: true, keeps);
             }
 
             if (calls.KnowCallsIn(this, session, context, node) is { } callFailed)
@@ -335,9 +337,10 @@ public sealed partial class RuntimeExpressionEvaluator
 
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
         // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits too, which a call bound early converts - and by
-        // those alone when it was computed with no error and is past what its type holds: what takes it stored raises the error there.
+        // those alone when it was computed with no error, is past what its type holds, and keeps says what takes it may convert them: the call is bound
+        // early, and its parameter converts directly from them or is not known here. Everywhere else its error is raised at once.
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
-            RuntimeEvaluationContext context, bool whole = false)
+            RuntimeEvaluationContext context, bool whole = false, bool keeps = false)
         {
             if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _)
                 || known.TryGetObject(node.Expression, out _) || known.TryGetExtended(node.Expression, out _)))
@@ -358,7 +361,7 @@ public sealed partial class RuntimeExpressionEvaluator
             }
 
             // the value of 80 bits is the default one when computing it failed, which has no type.
-            if (!result.IsSuccess && extended is { Type: not null } computed && ExtendedIntermediates.ErrorOf(computed.Pending) is null)
+            if (!result.IsSuccess && keeps && extended is { Type: not null } computed && ExtendedIntermediates.ErrorOf(computed.Pending) is null)
             {
                 caller.Hoist(node.Expression, null, computed);
                 _hoisted.Add(node.Expression);
