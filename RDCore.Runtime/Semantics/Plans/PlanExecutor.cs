@@ -123,7 +123,7 @@ internal static class PlanExecutor
     /// </summary>
     /// <param name="destination">The declared type.</param>
     public static bool IsPlannedDestination(VBType destination)
-        => destination is VBNumericType or VBBooleanType or VBDateType or VBEnumType or VBLongPtrType_x64 or VBLongPtrType_x86 or VBVariantType
+        => destination is VBNumericType or VBBooleanType or VBDateType or VBEnumType or VBVariantType
             || destination is VBStringType and not VBFixedStringType;
 
     private static bool TryConvertPlainValue(VBTypedValue value, VBType destination, [NotNullWhen(true)] out VBTypedValue? converted)

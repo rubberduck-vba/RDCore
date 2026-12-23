@@ -19,7 +19,7 @@ namespace RDCore.Runtime.Execution.External.Native;
 internal static class NativeValues
 {
     /// <summary>
-    /// A number as the native type it is passed as: an <c>Integer</c> as 16 bits, a <c>Long</c> as 32, a <c>LongPtr</c> as a pointer, a <c>Boolean</c> as a
+    /// A number as the native type it is passed as: an <c>Integer</c> as 16 bits, a <c>Long</c> as 32, a <c>LongLong</c> as 64, a <c>Boolean</c> as a
     /// <c>VARIANT_BOOL</c>, a <c>Currency</c> as its scaled 64 bits, a <c>Date</c> as its serial number; <c>Nothing</c> as a null pointer.
     /// </summary>
     public static (NativeSlot Slot, object Value)? Scalar(VBTypedValue typed) => typed switch
@@ -28,7 +28,6 @@ internal static class NativeValues
         VBIntegerValue value => (NativeSlot.Int16, value.Value),
         VBLongValue value => (NativeSlot.Int32, value.Value),
         VBLongLongValue value => (NativeSlot.Int64, value.Value),
-        VBLongPtrValue value => (NativeSlot.Pointer, (long)value.Value),
         VBBooleanValue value => (NativeSlot.Int16, (short)((bool)value.Value ? -1 : 0)),
         VBSingleValue value => (NativeSlot.Single, value.Value),
         VBDoubleValue value => (NativeSlot.Double, value.Value),
@@ -79,9 +78,6 @@ internal static class NativeValues
             VBBooleanType => new VBBooleanValue(Convert.ToInt16(value, invariant) != 0),
             VBLongType or VBEnumType => new VBLongValue(Convert.ToInt32(value, invariant)),
             VBLongLongType => new VBLongLongValue(Convert.ToInt64(value, invariant)),
-            VBLongPtrType_x64 => new VBLongPtrValue(Convert.ToInt64(value, invariant)),
-            // a LongPtr of a 32-bit environment is a Long (MS-VBAL §2.2): the low 32 bits of the pointer slot, as ObjPtr makes one of an address.
-            VBLongPtrType_x86 => new VBLongPtrValue(unchecked((int)Convert.ToInt64(value, invariant))),
             VBSingleType => new VBSingleValue(Convert.ToSingle(value, invariant)),
             VBDoubleType => new VBDoubleValue(Convert.ToDouble(value, invariant)),
             VBDateType => new VBDateValue(Convert.ToDouble(value, invariant)),

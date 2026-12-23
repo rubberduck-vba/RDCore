@@ -279,10 +279,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // Variant, holding the variable's value as the type the variable is declared to be.
         if (referenced is not null)
         {
-            return Assumed(RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(DeclaredValues.Of(referenced, handle.ForReading()))));
+            return Assumed(RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(referenced.CreateValue(handle.ForReading()))));
         }
 
-        var value = DeclaredValues.Of(variable.ResolvedType, handle.ForReading());
+        var value = variable.ResolvedType.CreateValue(handle.ForReading());
         if (boundsOnly && AssumesVariables && value is VBFixedSizeArrayValue)
         {
             return RuntimeSemanticsEvaluationResult.Success(value.AsIndeterminate());
@@ -986,7 +986,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
-        return DeclaredValues.Of(instance.ResolvedType, handle.ForReading()) is VBObjectValue held && !held.IsNothing()
+        return instance.ResolvedType.CreateValue(handle.ForReading()) is VBObjectValue held && !held.IsNothing()
             ? RuntimeSemanticsEvaluationResult.Success(held)
             : AutoInstantiate(session, handle, classModule, isDefaultInstance: true);
     }
@@ -3549,7 +3549,6 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         VBNullValue => (long)VBVarType.VBNull,
         VBVariantValue { TypedValue: var held } => (long)held.TypeInfo.VarType(),
         VBBooleanValue boolean => boolean.Value.StoredValue != 0 ? -1 : 0,
-        VBLongPtrValue pointer => Convert.ToInt64(pointer.RuntimeValue.BoxedValue),
         VBDoubleValue @double => BitConverter.DoubleToInt64Bits(@double.Value),
         VBDateValue date => BitConverter.DoubleToInt64Bits(((VBRuntimeValue<double>)date.RuntimeValue).StoredValue),
         VBCurrencyValue currency => decimal.ToInt64(currency.Value.Value * 10000m),

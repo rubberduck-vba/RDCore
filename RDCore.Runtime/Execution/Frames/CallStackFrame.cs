@@ -690,7 +690,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             // a result variable at an address is what is bound there, which a POKE writes.
             if (_resultAddress is { } at && _resultType is { } declared && Storage.TryRead(at, out var bound))
             {
-                return DeclaredValues.Of(declared, bound);
+                return declared.CreateValue(bound);
             }
 
             return _returnValue;
@@ -1154,7 +1154,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return Hold(symbol, new ValueBindingHandle(value), type.DefaultValue.Size, slot);
         }
 
-        Push(symbol, DeclaredValues.Of(type, value), slot);
+        Push(symbol, type.CreateValue(new ValueBindingHandle(value)), slot);
         return null;
     }
 
@@ -1224,7 +1224,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <param name="cell">Its cell.</param>
     /// <param name="slot">The number of its slot.</param>
     internal void PushText(Symbol symbol, TextCell cell, int slot)
-        => Hold(symbol, cell, DeclaredValues.Of(((ITypedSymbol)symbol).ResolvedType!, cell.Value).Size, slot);
+        => Hold(symbol, cell, ((ITypedSymbol)symbol).ResolvedType!.CreateValue(new ValueBindingHandle(cell.Value)).Size, slot);
 
     /// <summary>
     /// Declares <paramref name="symbol"/>, a parameter of an object, held in <paramref name="cell"/>: the cell of its reference, as <see cref="HoldArgument"/>

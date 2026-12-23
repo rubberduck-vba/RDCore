@@ -388,11 +388,6 @@ public static class RecordOperations
             return false;
         }
 
-        if (before.TypeInfo is VBLongPtrType_x64 or VBLongPtrType_x86)
-        {
-            return held.TryLetFieldAt(place, (payload with { Type = before.TypeInfo }).Typed());
-        }
-
         // a field of the payload's own type is written in its cell, as TryLetFieldAt writes a value of the field's type: the value stored there, with no value
         // of the type made around it.
         if (before.Handle is IKnowledgeBinding cell && before.GetType() == ValueClassOf(payload.Type) && Equals(before.TypeInfo, payload.Type))

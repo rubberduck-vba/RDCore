@@ -89,13 +89,10 @@ internal static class ConstantBindings
             VBByteType when integral is >= byte.MinValue and <= byte.MaxValue => new VBByteValue((byte)integral),
             VBIntegerType when integral is >= short.MinValue and <= short.MaxValue => new VBIntegerValue((short)integral),
             VBLongType when integral is >= int.MinValue and <= int.MaxValue => new VBLongValue((int)integral),
-            VBLongLongType or VBLongPtrType_x64 when integral is >= long.MinValue and < 9.2233720368547758E18 => Wide(type, (long)integral),
-            VBLongPtrType_x86 when integral is >= int.MinValue and <= int.MaxValue => new VBLongPtrValue((int)integral),
+            VBLongLongType when integral is >= long.MinValue and < 9.2233720368547758E18 => new VBLongLongValue((long)integral),
             VBSingleType when Math.Abs(number) <= float.MaxValue => new VBSingleValue((float)number),
             VBDoubleType => new VBDoubleValue(number),
             _ => null,
         };
     }
-
-    private static VBTypedValue Wide(VBType type, long value) => type is VBLongPtrType_x64 ? new VBLongPtrValue(value) : new VBLongLongValue(value);
 }

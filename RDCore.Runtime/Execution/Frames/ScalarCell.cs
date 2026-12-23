@@ -163,8 +163,7 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
     /// the session's environment decides when the declaration is resolved.
     /// </summary>
     public static bool IsScalar(VBType type)
-        => type is VBByteType or VBIntegerType or VBLongType or VBLongLongType or VBSingleType or VBDoubleType or VBBooleanType or VBCurrencyType or VBDateType
-            or VBLongPtrType_x64 or VBLongPtrType_x86;
+        => type is VBByteType or VBIntegerType or VBLongType or VBLongLongType or VBSingleType or VBDoubleType or VBBooleanType or VBCurrencyType or VBDateType;
 
     /// <summary>
     /// The payload as a <c>Variant</c> holds it: of the type <see cref="IntrinsicVBTypes.AliasedTypeOf"/> gives of its type,
@@ -243,8 +242,6 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
             (VBBooleanType, VBRuntimeBooleanValue b) => new(type, b.StoredValue, 0),
             (VBCurrencyType, VBRuntimeValue<VBRuntimeCurrencyValue> c) => new(type, c.Value.StoredValue, 0),
             (VBDateType, VBRuntimeValue<double> d) => new(type, 0, d.Value),
-            (VBLongPtrType_x64, VBRuntimeValue<long> p) => new(type, p.Value, 0),
-            (VBLongPtrType_x86, VBRuntimeValue<int> p) => new(type, p.Value, 0),
             _ => default,
         };
 
@@ -261,8 +258,8 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
         {
             VBByteType => value is >= byte.MinValue and <= byte.MaxValue,
             VBIntegerType => value is >= short.MinValue and <= short.MaxValue,
-            VBLongType or VBLongPtrType_x86 => value is >= int.MinValue and <= int.MaxValue,
-            VBLongLongType or VBLongPtrType_x64 => true,
+            VBLongType => value is >= int.MinValue and <= int.MaxValue,
+            VBLongLongType => true,
             VBBooleanType => value is 0 or -1,
             _ => false,
         };
@@ -279,8 +276,8 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
     {
         VBByteType => new VBRuntimeValue<byte>((byte)Integral),
         VBIntegerType => new VBRuntimeValue<short>((short)Integral),
-        VBLongType or VBLongPtrType_x86 => new VBRuntimeValue<int>((int)Integral),
-        VBLongLongType or VBLongPtrType_x64 => new VBRuntimeValue<long>(Integral),
+        VBLongType => new VBRuntimeValue<int>((int)Integral),
+        VBLongLongType => new VBRuntimeValue<long>(Integral),
         VBSingleType => new VBRuntimeValue<float>((float)Floating),
         VBBooleanType => new VBRuntimeBooleanValue((short)Integral),
         VBCurrencyType => new VBRuntimeValue<VBRuntimeCurrencyValue>(new VBRuntimeCurrencyValue(Integral)),
@@ -289,13 +286,7 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
     };
 
     /// <summary>
-    /// The value of <see cref="Type"/> the payload is: a <c>LongPtr</c> of the environment's width, made from the integer it is, as
-    /// <see cref="DeclaredValues"/> makes one.
+    /// The value of <see cref="Type"/> the payload is.
     /// </summary>
-    public VBTypedValue Typed() => Type switch
-    {
-        VBLongPtrType_x86 => new VBLongPtrValue((int)Integral),
-        VBLongPtrType_x64 => new VBLongPtrValue(Integral),
-        _ => Type.CreateValue(new ValueBindingHandle(Box())),
-    };
+    public VBTypedValue Typed() => Type.CreateValue(new ValueBindingHandle(Box()));
 }

@@ -478,8 +478,7 @@ public static class VBUserDefinedTypeImage
         VBIntegerType => BitConverter.GetBytes(Convert.ToInt16(Boxed(value) ?? (short)0)),
         // an Enum field holds a Long (MS-VBAL §5.2.3.4), and its four bytes are the Long's.
         VBLongType or VBErrorType or VBEnumType => BitConverter.GetBytes(Convert.ToInt32(Boxed(value) ?? 0)),
-        VBLongLongType or VBLongPtrType_x64 => BitConverter.GetBytes(Convert.ToInt64(Boxed(value) ?? 0L)),
-        VBLongPtrType_x86 => BitConverter.GetBytes(Convert.ToInt32(Boxed(value) ?? 0)),
+        VBLongLongType => BitConverter.GetBytes(Convert.ToInt64(Boxed(value) ?? 0L)),
         VBSingleType => BitConverter.GetBytes(Convert.ToSingle(Boxed(value) ?? 0f)),
         // a Currency is a 64-bit integer of ten-thousandths, which is what makes its arithmetic exact.
         VBCurrencyType => BitConverter.GetBytes(decimal.ToInt64(Convert.ToDecimal(Boxed(value) ?? 0m) * CurrencyScale)),
@@ -498,9 +497,6 @@ public static class VBUserDefinedTypeImage
         VBIntegerType => new VBIntegerValue(BitConverter.ToInt16(bytes)),
         VBLongType or VBEnumType => new VBLongValue(BitConverter.ToInt32(bytes)),
         VBLongLongType => new VBLongLongValue(BitConverter.ToInt64(bytes)),
-        // a LongPtr is the integer a pointer of the host is: eight bytes in a 64-bit host, four in a 32-bit one.
-        VBLongPtrType_x64 => new VBLongPtrValue(BitConverter.ToInt64(bytes)),
-        VBLongPtrType_x86 => new VBLongPtrValue(BitConverter.ToInt32(bytes)),
         VBSingleType => new VBSingleValue(BitConverter.ToSingle(bytes)),
         VBCurrencyType => new VBCurrencyValue(BitConverter.ToInt64(bytes) / CurrencyScale),
         VBDateType => new VBDateValue(BitConverter.ToDouble(bytes)),

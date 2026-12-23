@@ -109,8 +109,6 @@ internal static class ScalarKinds
         VBSingleType => ScalarKind.Single,
         VBDateType => ScalarKind.Date,
         VBEnumType => ScalarKind.Long,
-        VBLongPtrType_x64 => ScalarKind.LongLong,
-        VBLongPtrType_x86 => ScalarKind.Long,
         _ => null,
     };
 

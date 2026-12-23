@@ -221,28 +221,18 @@ public sealed class StdInformation(IRuntimeSession session) : IStdInformationMod
     private VBVarType VarTypeOf(VBTypedValue value) => value switch
     {
         // an array's own type says only that it is one: what it is an array of is the value's.
-        VBArrayValue array => VBVarType.VBArray | ElementVarType(array.ItemType),
+        VBArrayValue array => VBVarType.VBArray | array.ItemType.VarType(),
         VBObjectValue reference => !reference.IsNothing() && session.Symbols.TryGetInstance(reference.Value, out var instance)
             ? instance.ClassModule.VarType()
             : VBVarType.VBObject,
-        VBLongPtrValue => LongPtrVarType,
         _ => value.TypeInfo.VarType(),
     };
 
-    private VBVarType ElementVarType(VBType elementType) => elementType switch
-    {
-        VBLongPtrType_x64 or VBLongPtrType_x86 => LongPtrVarType,
-        _ => elementType.VarType(),
-    };
-
-    // a LongPtr is the integer a pointer is on the platform the session runs as.
-    private VBVarType LongPtrVarType => session.Environment.Is64Bit ? VBVarType.VBLongLong : VBVarType.VBLong;
-
     // MS-VBA names an array of objects "Object()" whatever class its elements are declared as.
-    private string ElementTypeName(VBType elementType) => elementType switch
+    private static string ElementTypeName(VBType elementType) => elementType switch
     {
         VBUserDefinedType record => record.Name,
-        _ => NameOf(ElementVarType(elementType)),
+        _ => NameOf(elementType.VarType()),
     };
 
     // "The name of the object type" is its class's, which a reference does not carry: the instance it refers to does.
