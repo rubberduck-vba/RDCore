@@ -95,6 +95,19 @@ public abstract record class BinaryLogicalOperatorRuntimeSemantics(
     protected static VBTypedValue CreateNullOperandTableResult(VBType effectiveType, long value) =>
         effectiveType is VBBooleanType ? new VBBooleanValue(value != 0) : ValueConversions.FromWhole(value, (VBNumericType)effectiveType).Value!;
 
+    /// <summary>
+    /// What MS-VBA gives for an <c>Or</c> or an <c>Imp</c> beside a <c>Null</c>: <paramref name="result"/>, computed with 0 in place of the <c>Null</c>,
+    /// or <c>Null</c> when no bit of it is set.
+    /// </summary>
+    /// <remarks>
+    /// MS-VBAL 5.6.9.8.3 and 5.6.9.8.6 keep the zero result. An <paramref name="operand"/> that is not known assumes a value, so no bit set says
+    /// nothing of it: the result stays.
+    /// </remarks>
+    /// <param name="result">The result computed with 0 in place of the <c>Null</c>, in the operation's effective type.</param>
+    /// <param name="operand">The operand that is not <c>Null</c>.</param>
+    protected static VBTypedValue NullWhenNoBitIsSet(VBTypedValue result, VBTypedValue operand)
+        => AsNullOperandTableValue(result) == 0 && !operand.IsIndeterminate ? VBNullValue.Null : result;
+
     protected override OperatorFact? CreateFact(
         string token, ExpressionNode expression, VBType? effectiveType, LogicalOperatorSemanticFlags flags,
         StringComparisonRules comparison, bool isValueKnown, VBErrorInfo? error)
