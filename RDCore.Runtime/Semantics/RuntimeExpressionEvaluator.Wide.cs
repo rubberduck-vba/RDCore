@@ -232,7 +232,7 @@ public sealed partial class RuntimeExpressionEvaluator
     internal RuntimeSemanticsEvaluationResult EvaluateAssigned(IRuntimeSession session, ExpressionNode target, ExpressionNode expression, RuntimeEvaluationContext context)
     {
         // a value evaluated ahead of the target (WithAccessorArgumentsFirst) is not evaluated again: the 80 bits kept of it are converted
-        // (KnownExtended), and one known with none is what it was stored as.
+        // (TryKnownExtended), and one known with none is what it was stored as.
         var node = BoundTreeOf(session, expression, context);
         return IsWide(node) && (TryKnownExtended(session, node, out _) || !(KnownOperands.AnyHeld && TryKnown(session, node, out _)))
             && LetTypeOf(session, target, context) is { } declared
