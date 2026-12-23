@@ -98,7 +98,6 @@ internal sealed class SessionExecuteHandler(
                 ModuleName = request.ModuleName,
                 EntryPoint = request.EntryPoint,
                 Debug = request.Debug,
-                Immediate = request.Immediate,
 
                 // nobody answers the dialogs of a client that runs unattended: a dialog fails the run.
                 Unattended = clientCapabilities.Expects(capabilities => capabilities.Unattended),
