@@ -639,6 +639,12 @@ public sealed record class FileStatementRuntimeSemantics(
 
         foreach (var fileNumber in fileNumbers)
         {
+            // `Close` alone ignores 0 and 512, where MS-VBAL 5.4.5.1.1 says 52 (MS-VBA, observed in Excel).
+            if (fileNumber is 0 or MaxFileNumber + 1)
+            {
+                continue;
+            }
+
             if (!TryCheckFileNumber(fileNumber, statement, out var failure))
             {
                 return failure;

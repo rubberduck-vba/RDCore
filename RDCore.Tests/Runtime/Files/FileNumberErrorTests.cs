@@ -7,8 +7,8 @@ using System.IO.Abstractions.TestingHelpers;
 namespace RDCore.Tests.Runtime.Files;
 
 /// <summary>
-/// <strong>MS-VBAL §5.4.5.1.1</strong> the errors of a file number that cannot be an <c>Integer</c>. The expected values are those of Excel
-/// 16.0.20625, where they differ from MS-VBAL.
+/// <strong>MS-VBAL §5.4.5.1.1</strong> the errors of a file number that cannot be an <c>Integer</c>. The expected values are those observed in
+/// Excel, where they differ from MS-VBAL.
 /// </summary>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
@@ -71,12 +71,30 @@ public sealed class FileNumberErrorTests
 
     [TestMethod]
     [DataRow("-1")]
+    [DataRow("600")]
     [DataRow("32767")]
     public void AnIntegerOutsideTheFileNumbers_IsStillBadFileNameOrNumber(string value)
     {
         var (_, outcome) = Run($"Close {value}");
 
         AssertError(VBRuntimeErrorId.BadFileNameOrNumber, outcome);
+    }
+
+    [TestMethod]
+    [DataRow("0")]
+    [DataRow("Empty")]
+    [DataRow("512")]
+    [DataRow("2")]
+    public void Close_OfANumberWithNoFile_IsNoError(string value)
+    {
+        var (session, outcome) = Run(
+            "Dim f As Variant",
+            $"Open \"{Root}/a.txt\" For Output As #1",
+            $"f = {value}",
+            "Close #f");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.HasCount(1, session.Files.Open);
     }
 
     [TestMethod]

@@ -42,7 +42,7 @@ Its declared type must be scalar
 
 ### Runtime Semantics
 
-The value is Let-coerced to `Integer`. An error raised by the expression or by the coercion is raised as it is:
+The value is Let-coerced to `Integer`. In every statement that takes a file number, an error raised by the expression or by the coercion is raised as it is:
 
 |Value|Run-time error|
 |---|---|
@@ -54,5 +54,5 @@ The value is Let-coerced to `Integer`. An error raised by the expression or by t
 
 [Run-time error 52](../diagnostics/vbr00052.md), _Bad file name or number_, is raised when:
 
-- the number is outside 1 to 511,
+- the number is outside 1 to 511 (`Close` [ignores 0 and 512](rd-vbal.5.4.5.2.close-and-reset-statements.md#runtime-semantics)),
 - the statement is neither `Open` nor `Close` and no file is open under the number.

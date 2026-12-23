@@ -27,7 +27,8 @@ Each file number is evaluated as [**RD-VBAL §5.4.5.1.1** File Numbers](rd-vbal.
 says.
 
 - Every number is evaluated and Let-coerced before the first channel is closed: an error there closes nothing.
-- A number outside 1 to 511 stops the statement: the channels named before it are closed.
+- 0 and 512 are ignored. MS-VBAL gives run-time error 52 for them.
+- Any other number outside 1 to 511 stops the statement: the channels named before it are closed.
 
 ## Implementation
 
