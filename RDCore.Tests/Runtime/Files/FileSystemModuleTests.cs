@@ -102,7 +102,8 @@ public sealed class FileSystemModuleTests
     [DataRow("", "Err.Clear ;; P LOF(9) ;; P Err.Number ;; Err.Clear ;; P Loc(9) ;; P Err.Number ;; Err.Clear ;; P Seek(9) ;; P Err.Number", "52|52|52|", DisplayName = "not open")]
     public void LocAndSeek_AreThePosition(string files, string body, string expected) => AssertPrinted(expected, files, body);
 
-    // where Input # leaves the file after an item, and what the next Line Input # reads. The rows with a line feed alone are RDCore's own rule: MS-VBA ends no line there.
+    // where Input # leaves the file after an item, and what the next Line Input # reads.
+    // The rows with a line feed alone are RDCore's own rule: MS-VBA ends no line there.
     [TestMethod]
     [DataRow("a.txt=ab\r\ncd", "s", "ab|5|[cd]|", DisplayName = "CR LF")]
     [DataRow("a.txt=\"ab\"\r\ncd", "s", "ab|7|[cd]|", DisplayName = "quoted")]
