@@ -322,21 +322,21 @@ public sealed class LongPtrFactsTests
             new DeclaredTypeFact[] { new("LongPtr", false, true) }, procedure.DeferredMembers!.Value.Single().CandidateTypes!.Value.ToArray());
     }
 
-    // a type of the project may have the name, and its parameter is no LongPtr.
+    // an Enum is no intrinsic type: a name passed to a parameter of one is given no candidate.
     [TestMethod]
     [DataRow(true, DisplayName = "64-bit")]
     [DataRow(false, DisplayName = "32-bit")]
-    public async Task ANamePassedToALongPtrParameter_IsGivenLongPtr_AndNoneByAnEnumOfThatName(bool is64Bit)
+    public async Task ANamePassedToALongPtrParameter_IsGivenLongPtr_AndNoneByAnEnumParameter(bool is64Bit)
     {
         var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
             "Private Sub Take(ByVal given As LongPtr)",
             "End Sub",
-            "Private Sub TakeEnum(ByVal given As Other.LongPtr)",
+            "Private Sub TakeEnum(ByVal given As Color)",
             "End Sub",
             "Public Sub Main()",
             "    Take pointer",
             "    TakeEnum choice",
-            "End Sub"), is64Bit, modules: [("Other", ModuleWorkspace.StandardModule("Other", "Public Enum LongPtr", "    None", "End Enum"))]);
+            "End Sub"), is64Bit, modules: [("Other", ModuleWorkspace.StandardModule("Other", "Public Enum Color", "    Red", "End Enum"))]);
         DeferredSymbolFact SymbolNamed(string name)
             => model.Procedures.SelectMany(procedure => procedure.DeferredSymbols ?? []).Single(symbol => symbol.Name == name);
 

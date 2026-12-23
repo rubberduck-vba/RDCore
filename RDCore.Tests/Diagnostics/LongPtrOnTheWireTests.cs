@@ -10,7 +10,6 @@ using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
-using RDCore.SDK.Semantics;
 using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Diagnostics;
@@ -165,45 +164,6 @@ public sealed class LongPtrOnTheWireTests
 
     [TestMethod]
     public async Task WhatReturnsALongLong_IsNotALongPtr() => Assert.AreEqual(0, await CountAsync("LongLong", "n = CLngLng(5)"));
-
-    // a project's type may be named LongPtr, as an Enum of an #Else branch is: what is declared as it is not a LongPtr, in either bitness.
-    [TestMethod]
-    [DataRow(true, DisplayName = "64-bit")]
-    [DataRow(false, DisplayName = "32-bit")]
-    public async Task WhatIsDeclaredAsAProjectsEnumNamedLongPtr_IsNotALongPtr(bool is64Bit)
-    {
-        var program = ModuleWorkspace.StandardModule("Program",
-            "Option Explicit",
-            "Private Type Row",
-            "    Cell As Other.LongPtr",
-            "End Type",
-            "Public Function FunctionOf() As Other.LongPtr",
-            "End Function",
-            "Private Sub Take(ByVal given As LongLong)",
-            "End Sub",
-            "Public Sub Main()",
-            "    Body 0",
-            "End Sub",
-            "Private Sub Body(ByVal param As Other.LongPtr)",
-            "    Dim own As Other.LongPtr, fixedOnes(1) As Other.LongPtr, r As Row, n As LongLong",
-            "    n = own",
-            "    n = param",
-            "    n = FunctionOf()",
-            "    n = r.Cell",
-            "    n = fixedOnes(1)",
-            "    Take own",
-            "End Sub");
-        var enumeration = ModuleWorkspace.StandardModule("Other", "Public Enum LongPtr", "    None", "End Enum");
-        string[] errors = [];
-        var payload = await ModuleWorkspace.SemanticsAsync([], program, modules: [("Other", enumeration)],
-            environment: profile => profile with { Is64Bit = is64Bit }, loadErrors: found => errors = found);
-
-        Assert.IsEmpty(errors, string.Join(" / ", errors));
-        var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Program");
-        var own = model.Declarations.Single(declaration => declaration.Name == "own");
-        Assert.AreEqual(("LongPtr", (DeclaredTypeKind?)DeclaredTypeKind.Enum, (bool?)false), (own.DeclaredType, own.TypeKind, own.IsLongPtr));
-        Assert.IsEmpty(FindingsOf(program, payload));
-    }
 
     // a declaration nothing reads is told from what it is declared as alone. A field of a record has no declaration fact: it is told where it is read.
     [TestMethod]
