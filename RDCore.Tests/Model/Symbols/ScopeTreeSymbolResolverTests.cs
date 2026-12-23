@@ -407,6 +407,25 @@ public sealed class ScopeTreeSymbolResolverTests
         Assert.AreEqual(VBCompileErrorId.InconsistentPropertyAccessors, result.ErrorId);
     }
 
+    // MS-VBAL §2.2: the accessors of one property may name its type either way, where the two are one type.
+    [TestMethod]
+    [DataRow(true, true, DisplayName = "a 64-bit LongPtr is a LongLong")]
+    [DataRow(false, false, DisplayName = "a 32-bit one is not")]
+    public void Resolve_AGetAsLongPtrAndALetAsLongLong_AreConsistentWhereTheyAreOneType(bool is64Bit, bool consistent)
+    {
+        var module = Module("Mod1");
+        var get = PropertyGet(module.Uri, "Value") with { ResolvedType = IntrinsicVBTypes.LongPtrOf(is64Bit) };
+        var let = PropertyLet(module.Uri, "Value") with { Parameters = [new VBParameterSymbol(Root, module.Uri, "value", R, R, ParameterKind.ImplicitByVal, VBLongLongType.TypeInfo)] };
+
+        var result = Resolver(module, get, let).ResolveValue("Value", ScopeKind.Unallocated, module.Uri);
+
+        Assert.AreEqual(consistent, result.IsResolved);
+        if (!consistent)
+        {
+            Assert.AreEqual(VBCompileErrorId.InconsistentPropertyAccessors, result.ErrorId);
+        }
+    }
+
     [TestMethod]
     public void Resolve_GetAndLetTypedAsTheSameClass_IsConsistent()
     {
