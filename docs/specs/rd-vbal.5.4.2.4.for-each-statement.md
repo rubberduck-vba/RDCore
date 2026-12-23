@@ -25,6 +25,10 @@ refuses, RD-VBA refuses the same way (recorded in Excel):
 |A value of an intrinsic type, or a record|`For Each v In n`, of a `Long`; `For Each v In LongFn()`; `For Each v In q`, of a `Type`|[VBC09379](../diagnostics/vbc09379.md) _For Each may only iterate over a collection object or an array_|
 |A project, a module or an Enum type|`For Each v In Strings`, `For Each v In Color`|`VBC09379`|
 
+**MS-VBA** also refuses a `WithEvents` variable, written by its name alone, as the control variable
+(`For Each Source In c`): [VBC09333](../diagnostics/vbc09333.md) _Variable required_, at the name. Loop with another
+variable, and `Set` the `WithEvents` variable from it.
+
 A `Variant` is iterated as what it holds when the loop runs: one that holds no array and no object is run-time error
 13, and a `Next` reached after it is run-time error 92 (see [Errors](#errors)).
 

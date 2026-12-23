@@ -300,6 +300,9 @@
   <data name="VBCompileError_VariableRequired" xml:space="preserve">
     <value>Variable required - can't assign to this expression</value>
   </data>
+  <data name="VBCompileError_VariableRequired_WithEventsControl_Verbose" xml:space="preserve">
+    <value>'{0}' is a WithEvents variable, which cannot be the control variable of a For Each statement. Loop with another variable, and Set '{0}' from it.</value>
+  </data>
   <data name="VBCompileError_FileAccessNotValidForMode" xml:space="preserve">
     <value>Access not valid for the file mode</value>
   </data>

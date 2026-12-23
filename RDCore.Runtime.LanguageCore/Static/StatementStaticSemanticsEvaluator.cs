@@ -440,7 +440,11 @@ public static class StatementStaticSemanticsEvaluator
                     RequireNextOfControl(forStatement.ControlExpression, forStatement.NextExpression, walk);
                     break;
                 case ForEachStatementNode forEachStatement:
-                    RequireVariable(context, forEachStatement.ControlExpression, "The control variable of a For Each statement", "5.6.16.6", walk);
+                    if (RequireVariable(context, forEachStatement.ControlExpression, "The control variable of a For Each statement", "5.6.16.6", walk))
+                    {
+                        RequireNoEventsOfControl(context, forEachStatement.ControlExpression, walk);
+                    }
+
                     MarkWritten(context, forEachStatement.ControlExpression);
                     RequireNextOfControl(forEachStatement.ControlExpression, forEachStatement.NextExpression, walk);
                     break;
@@ -1154,6 +1158,19 @@ public static class StatementStaticSemanticsEvaluator
         checks.RequireVariable(operand, role, section);
         walk.Errors.AddRange(checks.Errors);
         return checks.Errors.IsEmpty;
+    }
+
+    // MS-VBA refuses a WithEvents variable, Private or Public, by its name alone, as the control of a For Each (observed in Excel): "Variable required".
+    private static void RequireNoEventsOfControl(StaticEvaluationContext context, ExpressionNode control, Walk walk)
+    {
+        if (control is SimpleNameExpressionNode name
+            && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol
+                is VBModuleFieldVariableMemberSymbol variable
+            && variable.GetProperty(SymbolProperties.WithEvents))
+        {
+            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, control.SourceLocation,
+                string.Format(Exceptions.VBCompileError_VariableRequired_WithEventsControl_Verbose, variable.Name)));
+        }
     }
 
     // the same, for the target of an assignment: a Let statement's may also be a library's function whose declared type is a class, Object or Variant

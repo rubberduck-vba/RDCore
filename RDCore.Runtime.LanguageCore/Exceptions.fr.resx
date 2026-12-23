@@ -300,6 +300,9 @@
   <data name="VBCompileError_VariableRequired" xml:space="preserve">
     <value>Variable requise - impossible d'assigner à cette expression</value>
   </data>
+  <data name="VBCompileError_VariableRequired_WithEventsControl_Verbose" xml:space="preserve">
+    <value>'{0}' est une variable WithEvents, qui ne peut pas être la variable de contrôle d'une instruction For Each. Utilisez une autre variable dans la boucle, puis affectez-la à '{0}' avec Set.</value>
+  </data>
   <data name="VBCompileError_FileAccessNotValidForMode" xml:space="preserve">
     <value>Accès non valide pour le mode du fichier</value>
   </data>
