@@ -277,7 +277,7 @@ internal sealed partial class SessionStorage
         }
 
         return TryWriteRawAt(holder, inVariant
-            ? new VBRuntimeVariantValue(VariantTypeOf(array), array)
+            ? new VBRuntimeVariantValue(VariantImage.TypeOf(array, pointerSize), array)
             : new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array)));
     }
 

@@ -205,7 +205,7 @@ The order in which names are looked up in these heaps is specified in
 ## Memory addressing
 
 `ISessionMemoryAllocator` reserves address space, never values: blocks carved from segments of 4 KiB (2 KiB in a 32-bit
-environment) that begin at `0x10000`, each block on its boundary ([alignment](#alignment)), a block that is freed being
+environment) that begin at `0x0A353A40`, each block on its boundary ([alignment](#alignment)), a block that is freed being
 reused for a later one that fits. The width of a pointer is the environment's (`RuntimeEnvironmentProfile.Is64Bit`): 8 bytes, or 4.
 
 The _memory map_ (`MemoryAddress` → `IBindingHandle`) is held by the session storage (`SessionStorage`, below):
@@ -342,7 +342,7 @@ go of is freed the next time it is asked for, or when what holds it is freed - w
 
 What **MS-VBA** leaves to the memory it runs in, and RD-VBA decides:
 
-- **The addresses are the session's.** The address space begins at `0x10000`, so that no address is `0` or a small number; where in it a block is depends on
+- **The addresses are the session's.** The address space begins at `0x0A353A40`, so that no address is `0`, and none is as small as the lengths, window handles and colours a program passes to a `Declare`; where in it a block is depends on
   what was made and freed before it, as it does in **MS-VBA**, and a program that compares two addresses for anything but equality learns nothing it can rely on.
 - **Native code does not share it.** An address given to a `Declare` is a number, not a pointer into memory the native code can read or write
   (🚧 *Ptr plan phase B: a mirror of the session's memory around a native call, and callbacks for `AddressOf`).
