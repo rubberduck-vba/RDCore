@@ -281,6 +281,7 @@ public sealed class InProcessFormTests
     // a button's handler calls an outside server, which raises an event before it answers: the event's handler needs the windows' thread, which waits for the
     // server.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print Text1.Text", "", "click | told x | Text1 | handled x | clicked | close", DisplayName = "reads a text box")]
     [DataRow("Text1.Text = \"new\": Debug.Print Text1.Text", "Debug.Print \"change\"", "click | told x | change | new | handled x | clicked | close",
         DisplayName = "writes a text box, whose Change runs")]
@@ -311,6 +312,7 @@ public sealed class InProcessFormTests
         => AssertPrintsAsync(expected, "Form1.Show", click, "", "", ["Command1", "Command2"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMsgBoxInAHandler_IsAnswered_WhileTheHandlerWaits()
     {
         var prompt = $"Sure? {Guid.NewGuid():N}";
@@ -338,6 +340,7 @@ public sealed class InProcessFormTests
 
     // an error no handler traps ends a program that waits for its forms.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AHandlersError_EndsTheProgramThatWaitsForItsForms()
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
@@ -391,6 +394,7 @@ public sealed class InProcessFormTests
     // a library in the process that waits for work of its own, as an extension's can: the work is not continued on the thread that waits. What RDForms awaits in
     // a call the handler makes is.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AHandlersCall_ThatWaitsForWorkThatContinuesInItsContext_Ends()
         => AssertAHandlersWaitEndsAsync(() =>
         {
@@ -457,6 +461,7 @@ public sealed class InProcessFormTests
 
     // the first call that needs the external host starts it, and waits for the connection to its process.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public Task AHandlerThatIsTheFirstToStartTheExternalHost_IsAnswered_WhenItsProcessCannotStart()
         => AssertAHandlersWaitEndsAsync(() =>
         {
@@ -667,6 +672,7 @@ public sealed class InProcessFormTests
     // a window that throws of its own, on the windows' thread, ends the run with a message wherever the program waits: the run is the one a command or a built
     // program makes. What the window throws after that is let go.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Form1.Show", "back", false, DisplayName = "waiting for its forms")]
     [DataRow("Form1.Show vbModal", "", false, DisplayName = "in a modal Show")]
     [DataRow("Form1.Show vbModal", "", true, DisplayName = "in a modal Show, by a window that throws again as it is hidden")]
@@ -734,13 +740,16 @@ public sealed class InProcessFormTests
             }
 
             Assert.IsTrue(thrownAgain.Wait(WaitBound), $"{engine}: the window did not throw again");
-            // the windows' thread takes a job only if the exception before it did not end it.
+            // nothing listens any more: the run is over, and its process goes on.
+            Dispatcher.UIThread.Post(() => throw new InvalidOperationException("and after the run"), DispatcherPriority.Background);
+            // the windows' thread takes a job only if the exceptions before it did not end it.
             await RDFormsUI.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).GetTask().WaitAsync(WaitBound);
 
             Assert.AreEqual((ProgramRunner.Failed, printed), (exit, output.ToString().Trim()), $"{engine}: {error}");
             var said = error.ToString().Trim();
             StringAssert.Contains(said, nameof(InvalidOperationException), engine.ToString());
             StringAssert.EndsWith(said, "the window broke", engine.ToString());
+            Assert.HasCount(1, said.Split('\n'), $"{engine}: it says more than why it ended. {said}");
         }
     }
 }
