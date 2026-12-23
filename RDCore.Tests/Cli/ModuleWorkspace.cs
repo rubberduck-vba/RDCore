@@ -111,7 +111,9 @@ internal static class ModuleWorkspace
     public static Task<string[]> RunProgramFirstAsync(IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program)
         => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true);
 
-    /// <summary><see cref="RunProgramFirstAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/> with <paramref name="engine"/>.</summary>
+    /// <summary>
+    /// <see cref="RunProgramFirstAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/> with <paramref name="engine"/>.
+    /// </summary>
     public static Task<string[]> RunProgramFirstAsync(IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program,
         VBExecutionEngine engine)
         => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true, engine: engine);
