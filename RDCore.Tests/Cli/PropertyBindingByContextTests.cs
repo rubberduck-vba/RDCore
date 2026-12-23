@@ -339,7 +339,7 @@ public sealed class PropertyBindingByContextTests
     public static string OtherAccessorNameOf(MethodInfo method, object[] row) => $"a {row[0]} only, {row[1]}";
 
     // MS-VBAL §5.4.3.8, §5.4.3.9: a Let calls the Property Let and a Set the Property Set, and neither calls the other: the access is an error 450, and
-    // the accessor the property has does not run (MS-VBA, observed in Excel: callbyname-class-check L533-L560, L593-L616).
+    // the accessor the property has does not run (MS-VBA, observed in Excel).
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
@@ -367,7 +367,7 @@ public sealed class PropertyBindingByContextTests
     }
 
     // MS-VBAL §5.4.3.9: through an Object, a Set of a property that has only a Property Let is error 424 for a value that is not an object, and 450 for an
-    // object (MS-VBA, observed in Excel: callbyname-class-check L589-L616).
+    // object (MS-VBA, observed in Excel).
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
     [DataRow("Set c.Value = 5", "424|", DisplayName = "a number")]
@@ -383,8 +383,7 @@ public sealed class PropertyBindingByContextTests
         }
     }
 
-    // MS-VBAL §5.4.3.8: through an Object, a Let of a property that has only a Property Set is error 450 whatever is let (MS-VBA, observed in Excel:
-    // callbyname-class-check L533-L560).
+    // MS-VBAL §5.4.3.8: through an Object, a Let of a property that has only a Property Set is error 450 whatever is let (MS-VBA, observed in Excel).
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [DataRow("c.Value = Nothing", DisplayName = "Nothing")]
