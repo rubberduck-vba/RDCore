@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.IO.Abstractions.TestingHelpers;
 
@@ -8,7 +9,7 @@ namespace RDCore.Tests.Runtime.Files;
 /// <strong>MS-VBAL §5.4.5.8/.9</strong> the column <c>Spc</c> and <c>Tab</c> leave the line at, in <c>Print #</c> and <c>Write #</c>.
 /// </summary>
 /// <remarks>
-/// Every expected text is what Excel wrote (16.0 build 20625).
+/// Every expected text of a data row is what Excel wrote (16.0 build 20625).
 /// </remarks>
 [TestClass]
 public sealed class OutputClauseColumnTests
@@ -45,6 +46,24 @@ public sealed class OutputClauseColumnTests
     [DataRow("Write #1, 1; Spc(2); 2", "1,  2\r\n", DisplayName = "Spc between numbers")]
     [DataRow("Write #1, \"a\", Spc(3), \"b\"", "\"a\",   ,\"b\"\r\n", DisplayName = "Spc between commas")]
     public void Write_TakesSpcAndTab(string statements, string expected) => AssertWrites(statements, expected);
+
+    // not recorded in Excel: the ';' that follows a value written right after a clause still writes its comma.
+    [TestMethod]
+    public void Write_ASemicolonAfterAValueThatFollowsAClause_WritesAComma()
+        => AssertWrites("Write #1, Spc(3) \"b\"; \"c\"", "   \"b\",\"c\"\r\n");
+
+    // not recorded in Excel.
+    [TestMethod]
+    public void Write_ASpcCountThatIsNotANumber_IsTypeMismatch()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [OutputPath] = new(string.Empty) });
+
+        var (_, outcome) = RuntimeSourceHarness.Run(
+            fileSystem, [], $"Open \"{OutputPath}\" For Output As #1", "Write #1, \"a\"; Spc(\"x\"); \"b\"");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
+        Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, outcome.ErrorInfo!.ErrorId);
+    }
 
     private static void AssertWrites(string statements, string expected)
     {
