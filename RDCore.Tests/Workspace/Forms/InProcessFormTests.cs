@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -13,6 +14,8 @@ using RDCore.External.Native;
 using RDCore.Forms.Avalonia.Controls;
 using RDCore.Forms.Avalonia.Dialogs;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Build;
 using RDCore.SDK.Client;
 using RDCore.SDK.Client.Connection;
 using RDCore.SDK.Platform.Protocol;
@@ -578,5 +581,85 @@ public sealed class InProcessFormTests
             });
 
         Assert.AreEqual("click | program | message", order);
+    }
+
+    // a window that throws of its own, on the windows' thread, ends the run with a message wherever the program waits: the run is the one a command or a built
+    // program makes. What the window throws after that is let go.
+    [TestMethod]
+    [DataRow("Form1.Show", "back", false, DisplayName = "waiting for its forms")]
+    [DataRow("Form1.Show vbModal", "", false, DisplayName = "in a modal Show")]
+    [DataRow("Form1.Show vbModal", "", true, DisplayName = "in a modal Show, by a window that throws again as it is hidden")]
+    public async Task AnExceptionOnTheWindowsThread_EndsTheRun_WithAMessage(string show, string printed, bool throwsAsItIsHidden)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
+            var servers = new RemoteAutomationServer(host);
+            var (automation, hosted) = RDFormsHosting.Compose(servers, servers, new FormsOptions { Headless = true });
+            using var thrownAgain = new ManualResetEventSlim();
+            RDFormsObject? shown = null;
+            var forms = new Used(hosted, form =>
+            {
+                shown = form;
+                if (throwsAsItIsHidden)
+                {
+                    form.Form.Window.PropertyChanged += (_, changed) =>
+                    {
+                        if (changed.Property == Visual.IsVisibleProperty && changed.NewValue is false)
+                        {
+                            throw new InvalidOperationException("the window broke as it was hidden");
+                        }
+                    };
+                }
+
+                Dispatcher.UIThread.Post(() => throw new InvalidOperationException("the window broke"), DispatcherPriority.Background);
+                // it comes while the run ends, or once it stopped listening: it ends nothing, this process included.
+                Dispatcher.UIThread.Post(() =>
+                {
+                    thrownAgain.Set();
+                    throw new InvalidOperationException("and once more");
+                }, DispatcherPriority.Background);
+            });
+            var world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance)
+            {
+                Forms = forms,
+                Interaction = RDFormsHosting.DialogsOf(hosted)!,
+                InProcessFormsFailure = failed => RDFormsHosting.OnFailure(hosted, failed),
+            };
+            using var ending = new CancellationTokenSource();
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var exit = -1;
+
+            // the first run only loads the program: the run under test is the one after it.
+            var run = ModuleWorkspace.InspectAsync([], Program($"If Command$ <> \"go\" Then Exit Sub: {show}: Debug.Print \"back\""), async (provider, _, _) =>
+            {
+                var (_, main) = ProgramRunner.EntryPointOf(provider.Session, ["Program"], null, out _)!.Value;
+                var errorDetails = Substitute.For<IErrorDetailsRecorder>();
+                exit = await ProgramRunner.RunAsync(provider, main, ["go"], errorDetails, output, error, unattended: false, ending.Token);
+            }, libraries: new ModuleWorkspace.WorkspaceLibraries(["VB", "VBRUN", "Outside"], Libraries(), Outside: world), language: SupportedLanguages.VB6,
+                engine: engine, forms: Forms("", "", ""));
+            try
+            {
+                await run.WaitAsync(WaitBound);
+            }
+            catch (TimeoutException)
+            {
+                // the program and the windows' thread are let go of, so that the rows after this one have them.
+                ending.Cancel();
+                Dispatcher.UIThread.Post(() => shown?.Form.Hide(), DispatcherPriority.Send);
+                await run.WaitAsync(WaitBound);
+                Assert.Fail($"{engine}: the window's exception did not end the run. {error}");
+            }
+
+            Assert.IsTrue(thrownAgain.Wait(WaitBound), $"{engine}: the window did not throw again");
+            // the windows' thread takes a job only if the exception before it did not end it.
+            await RDFormsUI.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).GetTask().WaitAsync(WaitBound);
+
+            Assert.AreEqual((ProgramRunner.Failed, printed), (exit, output.ToString().Trim()), $"{engine}: {error}");
+            var said = error.ToString().Trim();
+            StringAssert.Contains(said, nameof(InvalidOperationException), engine.ToString());
+            StringAssert.EndsWith(said, "the window broke", engine.ToString());
+        }
     }
 }

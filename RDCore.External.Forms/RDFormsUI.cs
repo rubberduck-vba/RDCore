@@ -62,6 +62,10 @@ internal static class RDFormsUI
     // how many events of the windows the UI thread raised that are not handled yet, one inside another. Touched on the UI thread only.
     private static int _handlers;
 
+    // what is told of an exception of the windows themselves, while a program runs that they end; and whether any was ever told of one. Touched under Gate.
+    private static readonly List<Action<Exception>> Failures = [];
+    private static bool _aFailureWasTold;
+
     // whether the UI thread is in its hold, and whether a hold asked for during a call or an event waits for it to be over. Touched on the UI thread only.
     private static bool _inHold;
     private static bool _holdAfterwards;
@@ -122,6 +126,7 @@ internal static class RDFormsUI
                     }
 
                     ServedThread.Current = new Served();
+                    own.UnhandledException += (_, unhandled) => unhandled.Handled = Fail(unhandled.Exception);
                     return own;
                 }, (own, token) => own.MainLoop(token));
             }
@@ -274,6 +279,52 @@ internal static class RDFormsUI
         {
             _holdAfterwards = false;
             Dispatcher.Post(HoldMessages, DispatcherPriority.Send);
+        }
+    }
+
+    // tells `failed` of an exception of the windows themselves (one no call of the program's made, as a window draws or takes input in) until it is disposed.
+    public static IDisposable OnFailure(Action<Exception> failed)
+    {
+        lock (Gate)
+        {
+            Failures.Add(failed);
+        }
+
+        return new Listening(failed);
+    }
+
+    // whether an exception of the windows is handled: one nobody was told of ends the process. Once a run was told of one, it is ending, and the process's
+    // windows with it: what they still throw, after the run stopped listening too, is let go, so that the run ends with its message.
+    private static bool Fail(Exception failure)
+    {
+        Action<Exception>[] told;
+        lock (Gate)
+        {
+            told = [.. Failures];
+            if (told.Length == 0)
+            {
+                return _aFailureWasTold;
+            }
+
+            _aFailureWasTold = true;
+        }
+
+        foreach (var failed in told)
+        {
+            failed(failure);
+        }
+
+        return true;
+    }
+
+    private sealed class Listening(Action<Exception> failed) : IDisposable
+    {
+        public void Dispose()
+        {
+            lock (Gate)
+            {
+                _ = Failures.Remove(failed);
+            }
         }
     }
 

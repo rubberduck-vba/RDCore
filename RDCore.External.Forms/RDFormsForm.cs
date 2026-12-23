@@ -154,8 +154,15 @@ internal sealed class RDFormsForm : IComponentEventSink
 
     public void Hide()
     {
-        Window.Hide();
-        EndModal();
+        // a modal Show returns even when the window fails as it is hidden.
+        try
+        {
+            Window.Hide();
+        }
+        finally
+        {
+            EndModal();
+        }
     }
 
     public void Destroy()
