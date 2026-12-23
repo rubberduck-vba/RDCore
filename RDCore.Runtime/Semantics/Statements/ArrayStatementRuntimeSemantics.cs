@@ -65,6 +65,15 @@ public sealed record class ArrayStatementRuntimeSemantics(
     public RuntimeExecutionOutcome ExecuteRedim(
         IRuntimeSession session, RuntimeEvaluationContext context, RedimDeclarationNode redim)
     {
+        // MS-VBA evaluates every bound before it looks at the target, a simple name too (observed in Excel): a call in a bound runs before the target's
+        // subscripts and before error 10 of a locked array, and what it does to the array is what the ReDim then acts on. Inverted bounds are acted on
+        // below, as what they do depends on the target.
+        var hasBounds = TryEvaluateBounds(session, context, redim, out var bounds, out var boundsKnown, out var inverted, out var oneBelow, out var failure);
+        if (!hasBounds && !inverted)
+        {
+            return failure;
+        }
+
         // a simple name is the symbol it resolves to; anything else - a member access - is an expression.
         if (!TryResolveTarget(session, context, redim.IsSimpleName ? null : redim.Target, redim.Name, out var target, out var targetFailure))
         {
@@ -94,7 +103,7 @@ public sealed record class ArrayStatementRuntimeSemantics(
             return Failed(redim, VBRuntimeErrorId.ThisArrayIsFixedOrTemporarilyLocked, $"{redim.Name} is fixed");
         }
 
-        if (!TryEvaluateBounds(session, context, redim, out var bounds, out var boundsKnown, out var inverted, out var oneBelow, out var failure))
+        if (!hasBounds)
         {
             // bounds whose upper is below their lower (MS-VBA, observed in Excel):
             // - a ReDim Preserve raises 9 and keeps the array, or 13 first for a Variant that holds no array;
