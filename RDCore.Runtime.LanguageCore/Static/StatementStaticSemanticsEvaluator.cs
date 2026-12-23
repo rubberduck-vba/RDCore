@@ -735,6 +735,11 @@ public static class StatementStaticSemanticsEvaluator
     // take indexes the object it returns, on its default member (MS-VBAL §5.6.13), which is what the statement calls.
     private static VBCompileErrorInfo? PropertyCalledError(StaticEvaluationContext context, CallStatementNode call)
     {
+        if (DefaultPropertyCalledError(context, call) is { } defaultPropertyError)
+        {
+            return defaultPropertyError;
+        }
+
         var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
         var callee = indexed?.Callee ?? call.Callee;
         if (PropertyNamedBy(context, callee) is not { } property
@@ -745,6 +750,52 @@ public static class StatementStaticSemanticsEvaluator
         }
 
         return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, callee.SourceLocation, property.Name);
+    }
+
+    // MS-VBAL §5.4.2.1: a statement with arguments for a variable, or for a field of an object, goes to the default member of its class, and a property is
+    // refused there (recorded in Excel): on a variable it is an invalid use of the property, with Call or without, and on a field, without Call, the field
+    // is no procedure. A library's class is left to run.
+    private static VBCompileErrorInfo? DefaultPropertyCalledError(StaticEvaluationContext context, CallStatementNode call)
+    {
+        var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
+        var callee = indexed?.Callee ?? call.Callee;
+        var arguments = indexed?.Arguments ?? call.Arguments;
+        if (arguments.IsEmpty || IndexExpressionNode.IsEmptyArgumentList(arguments))
+        {
+            return null;
+        }
+
+        var isField = false;
+        Symbol? symbol = null;
+        switch (callee)
+        {
+            case SimpleNameExpressionNode name:
+                symbol = context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol;
+                break;
+            case MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier:
+                symbol = context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol;
+                break;
+            case MemberAccessExpressionNode { Owner: { } owner } access
+                when !call.IsExplicitCall
+                && ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBClassType ownerClass }:
+                symbol = Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, ownerClass, access.Member.IdentifierName)
+                    .FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable);
+                isField = true;
+                break;
+        }
+
+        if (symbol is not ITypedSymbol { ResolvedType: VBClassType type }
+            || symbol is VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol
+                or VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
+            || SymbolProperties.IsOfALibraryProject(type.Symbol)
+            || CurrentTypes.Of(context.Resolver, type) is not { DefaultMember: VBPropertyGetMemberSymbol property })
+        {
+            return null;
+        }
+
+        return isField
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ExpectedProcedureNotVariable, callee.SourceLocation, symbol.Name)
+            : VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, callee.SourceLocation, property.Name);
     }
 
     private static VBTypeMemberSymbol? PropertyNamedBy(StaticEvaluationContext context, ExpressionNode callee)

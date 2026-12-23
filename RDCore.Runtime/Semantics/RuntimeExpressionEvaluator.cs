@@ -1064,6 +1064,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation, "The object has no default member to index.")));
         }
 
+        // MS-VBAL §5.4.2.1: a call statement calls no property, the default member of an object included: bound late it is error 450, and the Property Get
+        // is not called (recorded in Excel). A statement's own call expression is the one StatementCall made for it.
+        if (defaultMember.Member is VBPropertyGetMemberSymbol
+            && _statementCalls.TryGetValue(indexExpression.Callee, out var statement) && ReferenceEquals(statement, indexExpression)
+            && session.Symbols.TryGetInstance(indexed.Value, out var instance)
+            && !Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule)
+            && !SymbolProperties.IsOfALibraryProject(instance.ClassModule))
+        {
+            return ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, expression.SourceLocation,
+                $"'{defaultMember.Member.Name}' is a property, which a call statement does not call.")));
+        }
+
         // MS-VBAL §5.6.13: a default member that takes no parameters is called with none, and the arguments apply to what it returns, as if it were the
         // index expression's callee: the default member of the object it returns, again, or an element of the array (recorded in Excel). Called late, on
         // an Object or a Variant, only an object takes them: IDispatch is asked for the default member given the arguments, which a value that is not an
@@ -2266,17 +2279,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     /// <summary>
-    /// Invokes the procedure <paramref name="callee"/> names, with <paramref name="argumentNodes"/> as
-    /// its arguments (<strong>MS-VBAL §5.4.2.1</strong>).
+    /// Invokes what <paramref name="callee"/> names (a procedure, or the default member of an object), with
+    /// <paramref name="argumentNodes"/> as its arguments (<strong>MS-VBAL §5.4.2.1</strong>).
     /// </summary>
     /// <param name="session">The session the call runs in.</param>
     /// <param name="context">The scope the callee and its arguments resolve from.</param>
     /// <param name="callee">The call target.</param>
     /// <param name="argumentNodes">The call's arguments.</param>
-    /// <returns>
-    /// What the callee returned, or an internal error when <paramref name="callee"/> does not name a
-    /// procedure this evaluator can call.
-    /// </returns>
+    /// <returns>What the callee returned, or the error the call raised.</returns>
     /// <remarks>
     /// For the bare call statement, whose argument list belongs to the statement rather than to any
     /// expression under it — <c>Foo 1, 2</c>, which MS-VBAL grants no parenthesized <c>lExpression</c>
@@ -2298,11 +2308,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return InvokeProcedure(session, context, procedure, argumentNodes, call: callee);
         }
 
-        // a call on an object - Err.Raise 5 - is the same call with the same arguments, written without parentheses: the same expression every time the
-        // statement runs, so that what is known of it once (its binding) is known the next time.
-        return callee is MemberAccessExpressionNode
-            ? Evaluate(session, StatementCall(callee, argumentNodes), context)
-            : RuntimeSemanticsEvaluationResult.InternalError();
+        // a call on an object (`c 1`, its default member) or on a member of one (`Err.Raise 5`) is the same call written without parentheses: the same
+        // expression every time the statement runs, so that what is known of it once (its binding) is known the next time.
+        return Evaluate(session, StatementCall(callee, argumentNodes), context);
     }
 
     /// <summary>
