@@ -100,6 +100,8 @@ public sealed class VisualBasicFormLegacyMemberTests
 
         Let(host, image, "Stretch", (short)5);
         Assert.AreEqual(true, Get(host, image, "Stretch"), "a number that is not 0 is True");
+
+        Assert.AreEqual(unchecked((int)0x8002000E), ErrorOf(() => Let(host, image, "Stretch")), "an assignment of nothing: DISP_E_BADPARAMCOUNT");
     });
 
     [TestMethod]
@@ -160,7 +162,6 @@ public sealed class VisualBasicFormLegacyMemberTests
         Assert.AreEqual((short)0, Get(host, Get(host, form, "List1")!, "Style"));
         Assert.AreEqual((short)1, Get(host, checking, "Style"));
         Assert.AreEqual(VisualBasicError | 382, ErrorOf(() => Let(host, checking, "Style", (short)0)));
-        Assert.AreEqual(unchecked((int)0x8002000E), ErrorOf(() => Let(host, checking, "Style")), "an assignment of nothing: DISP_E_BADPARAMCOUNT");
     });
 
     [TestMethod]
