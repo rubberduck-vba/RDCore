@@ -680,9 +680,10 @@ frame holds too.
 
 The interpreter runs a whole loop when it runs a statement in the loop and compiled code would do nothing at each pass: no assignment, call, condition
 or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a `For Each` is none of these, since the
-interpreter runs it, and neither is the `Next` of a `For` whose start, end or step compiled code does not do. The loop is the innermost one around the
-statement, so what an outer loop or a loop beside it does counts for that loop only. Compiled code writes its variables into the frame before the loop
-and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
+interpreter runs it, and neither is the `Next` of a `For` loop that holds a statement the interpreter runs. What is in a loop inside counts for the
+loop around it too, so of loops inside one another the outermost in which compiled code would do nothing is run whole. A loop beside it counts for
+itself only. A `For` loop with nothing in it stays compiled. Compiled code writes its variables into the frame before the loop and reads them back after
+it, once each time the program enters the loop, and does the rest of the procedure.
 
 These keep the whole procedure in the interpreter:
 
@@ -760,7 +761,7 @@ is to stop runs in the interpreter, which breaks before its first statement.
 
 ## Error handling
 
-A procedure with an `On Error` statement is handed to the interpreter for one instruction at a time:
+A procedure with an `On Error` statement is handed to the interpreter for one instruction, or one loop it runs whole, at a time:
 
 - **An instruction that fails.** Compiled code writes its variables into the frame as above. The interpreter runs that instruction alone and gives its error to
   the activation's handler, as it gives any error, so `Err`, `Erl` and the error break of a debugger are the interpreter's. If the handler goes on with the
@@ -792,7 +793,7 @@ The rest of the activation runs in the interpreter instead when any of these hol
 |`ProcedureAnalysis`|Decides whether a procedure is compiled, and translates its instructions into the payload operations they are made of.|
 |`ProcedureEmitter`|Writes one static method per procedure, `Run(CompiledActivation)`, with an IL label for each instruction.|
 |`ProcedureCompiler`|Compiles each procedure on its first call, into one collectible assembly for each program image, and keeps the result for as long as the session's scopes are the same.|
-|`CompiledActivation`|What compiled code is given: its parameters, the cells of its `ByRef` variables, its calls, the poll, the hand-over to the interpreter with what compiled code evaluated of the instruction, and `Recover`, which has the interpreter run one instruction.|
+|`CompiledActivation`|What compiled code is given: its parameters, the cells of its `ByRef` variables, its calls, the poll, the hand-over to the interpreter with what compiled code evaluated of the instruction, and `Recover`, which has the interpreter run one instruction, or a loop it runs whole.|
 |`PayloadOperations`|The operations compiled code and the interpreter share.|
 |`VariantOperations`|What compiled code does with a `Variant`: reads and writes it in the frame, and runs its operations through the interpreter's own code.|
 |`ObjectOperations`|What compiled code does with an object variable: reads the reference it holds, and compares references with `Is`.|
