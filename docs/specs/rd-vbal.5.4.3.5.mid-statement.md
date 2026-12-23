@@ -58,8 +58,8 @@ is deferred, not rejected.
 string: the number of characters replaced, `x`, is the least of the `length` asked for, the number of characters left in the target from
 `start` on, and the number of characters in the value.
 
-1. The target, `start`, `length` (when given) and the value to assign are evaluated in that order.
-2. Each is Let-coerced as it is evaluated: the target and the value to `String`
+1. `start`, `length` (when given) and the value to assign are evaluated in that order.
+2. The target's value and the value to assign are each Let-coerced to `String`
    ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)), `start` and `length` to `Long`. A `Variant` is what it holds.
 3. If `start` is less than or equal to 0, or greater than the length of the target, or if `length` is less than 0, runtime error 5
    (Invalid procedure call or argument) is raised. A target with no characters has no `start` that is in it.
