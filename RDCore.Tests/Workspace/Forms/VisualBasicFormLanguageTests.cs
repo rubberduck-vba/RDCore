@@ -487,6 +487,37 @@ public sealed class VisualBasicFormLanguageTests
         CollectionAssert.AreEqual(new[] { "429" }, printed);
     }
 
+    // VB6's form has no ScrollTop: RDForms adds it to VB.Form, with others. The project's own name is what the form's code meant in VB6.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [Ignore("vb-form-additions-hide-project-names: the form's added member is found before the project's name")]
+    public async Task AProjectsVariable_NamedLikeAMemberRDFormsAddsToTheVBForm_IsWhatTheFormsCodeReadsAndSets()
+    {
+        var form = Form("Public Sub Work()", "Debug.Print ScrollTop", "ScrollTop = 8", "End Sub");
+        var printed = await ModuleWorkspace.RunAsync(
+            [], "Attribute VB_Name = \"Program\"\r\nPublic ScrollTop As Long\r\nPublic Sub Main()\r\n" +
+                "ScrollTop = 7\r\nForm1.Work\r\nDebug.Print ScrollTop\r\nUnload Form1\r\nEnd Sub\r\n",
+            Libraries() with { Outside = RDFormsWorld() }, [FormModule(form)], SupportedLanguages.VB6);
+
+        CollectionAssert.AreEqual(new[] { "7", "8" }, printed);
+    }
+
+    [TestMethod]
+    [Ignore("vb-form-additions-hide-project-names: the form's added member is found before the project's name")]
+    public async Task EveryMemberRDFormsAddsToTheVBForm_YieldsToAConstantOfTheProject()
+    {
+        Assert.IsTrue(RDCore.Forms.Libraries.RDFormsLibraries.Instance.TryGet("VB", out var vb));
+        var added = vb.Classes.Single(declared => declared.Name == "Form").Members.Where(member => member.IsAddition).Select(member => member.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        CollectionAssert.Contains(added, "ScrollTop", "the premise");
+
+        // a constant takes a constant only: a name that is still the form's member is a compile error on its line.
+        var form = Form([.. added.Select((name, i) => $"Private Const C{i} = {name}")]);
+        var program = string.Join("\r\n", added.Select(name => $"Public Const {name} As Long = 7"));
+
+        Assert.IsEmpty(await ErrorsAsync(form, program));
+    }
+
     // a value assigned to a control's property is let-coerced to the property's declared type, early-bound or late-bound, as DispInvoke coerces it.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
