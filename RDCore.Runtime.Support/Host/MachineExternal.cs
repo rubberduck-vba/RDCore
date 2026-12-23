@@ -96,6 +96,7 @@ internal static class MachineExternal
         var servers = new RemoteAutomationServer(host);
         return new ExternalWorld(servers, new RemoteNativeLibraryHost(host))
         {
+            Host = host,
             Forms = servers,
             Interaction = MachinePlatform.Interaction,
             Desktop = MachinePlatform.Desktop,

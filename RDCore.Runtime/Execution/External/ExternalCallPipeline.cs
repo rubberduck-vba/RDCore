@@ -1,3 +1,4 @@
+using RDCore.External.Client;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Runtime;
@@ -61,6 +62,9 @@ public sealed record class ExternalCallPipeline(
     // the program whose calls this makes, which gives each the run's cancellation (ProcedureExecutor.CallCancellation); none for a pipeline that runs
     // no program.
     internal ProcedureExecutor? Run { get; init; }
+
+    // the calls the program makes to the external host, which end with its run; none when its outside world has no external host.
+    internal RunCalls? Calls { get; init; }
 
     // the provider that runs a call: the first that accepts it, in order.
     private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
@@ -136,8 +140,10 @@ public sealed record class ExternalCallPipeline(
 
         // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
         // an object a library made for it (CreateObject's, an enumerator) lives until whatever it is assigned to holds it.
+        // the thread of an event's handler makes calls of the run too, and is not the one the run started on.
         RuntimeSemanticsEvaluationResult result;
         using (platform.Answering(request))
+        using (RunCalls.OnThisThread(Calls))
         {
             result = provider.Dispatch(request, resolver);
         }
@@ -146,6 +152,13 @@ public sealed record class ExternalCallPipeline(
         // no answer to go on with: the call ends with the program, as the session says (the End of MS-VBAL §5.4.2.20 runs nothing more of it).
         if (Session.Halt.Pending is RuntimeHaltKind.End)
         {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        // the run was stopped, and the call it waited for ended with it: what it failed with is not the program's error, which no handler of the program sees.
+        if (Calls is { IsCut: true })
+        {
+            Session.Halt.Request(RuntimeHaltKind.Break, request.CallSite);
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 

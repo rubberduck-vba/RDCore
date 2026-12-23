@@ -68,7 +68,7 @@ internal static class ExternalHosts
     public static ExternalWorld WorldOf(ExternalHost host)
     {
         var servers = new RemoteAutomationServer(host);
-        return new(servers, new RemoteNativeLibraryHost(host)) { Forms = servers };
+        return new(servers, new RemoteNativeLibraryHost(host)) { Forms = servers, Host = host };
     }
 
     /// <summary>

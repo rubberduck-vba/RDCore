@@ -20,6 +20,11 @@ namespace RDCore.External.Protocol;
 /// </remarks>
 public static class ExternalProtocol
 {
+    /// <summary>
+    /// What the name of every method about the objects of automation servers starts with.
+    /// </summary>
+    internal const string AutomationArea = "rdcore/external/automation/";
+
     /// <summary><c>rdcore/external/automation/status</c>: whether the external host has automation servers to reach at all.</summary>
     public const string AutomationStatus = "rdcore/external/automation/status";
 
