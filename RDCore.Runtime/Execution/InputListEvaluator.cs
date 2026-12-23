@@ -58,10 +58,14 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     /// </summary>
     private enum FieldKind
     {
-        /// <summary>Up to the next separator: text that was written unquoted.</summary>
+        /// <summary>
+        /// Up to the next separator: text that was written unquoted.
+        /// </summary>
         Bare,
 
-        /// <summary>Written unquoted and read as a number: the field's value, <see langword="null"/> when the variable's type does not hold it.</summary>
+        /// <summary>
+        /// Written unquoted and read as a number: the field's value, <see langword="null"/> when the variable's type does not hold it.
+        /// </summary>
         Number,
 
         /// <summary>Between two <c>"</c>: a string, whatever it contains.</summary>

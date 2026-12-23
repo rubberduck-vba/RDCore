@@ -14,16 +14,24 @@ namespace RDCore.Runtime.Execution;
 /// </summary>
 internal enum InputNumberKind
 {
-    /// <summary>It starts with no number.</summary>
+    /// <summary>
+    /// It starts with no number.
+    /// </summary>
     None,
 
-    /// <summary>It starts with a number: <see cref="InputNumber.Value"/>.</summary>
+    /// <summary>
+    /// It starts with a number: <see cref="InputNumber.Value"/>.
+    /// </summary>
     Number,
 
-    /// <summary>It starts with a number that the numeric type it is read into does not hold.</summary>
+    /// <summary>
+    /// It starts with a number that the numeric type it is read into does not hold.
+    /// </summary>
     TooLarge,
 
-    /// <summary>It is written as a number, and what MS-VBA reads it as was not recorded: it stays the text it is.</summary>
+    /// <summary>
+    /// It is written as a number, and what MS-VBA reads it as was not recorded: it stays the text it is.
+    /// </summary>
     Unrecorded,
 }
 
