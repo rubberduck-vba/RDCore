@@ -86,6 +86,18 @@ public static class PropertyBinding
             && (bound is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol || bound.Kind == SymbolKindExt.Field) ? bound : null;
 
     /// <summary>
+    /// Whether an assignment of <paramref name="use"/> has no accessor to call, on a property that cannot be read either: a Let of a property that has only
+    /// a Property Set, or a Set of one that has only a Property Let (MS-VBAL §5.4.3.8, §5.4.3.9).
+    /// </summary>
+    /// <typeparam name="T">The type of the members.</typeparam>
+    /// <param name="named">The members one name stands for in one module or class.</param>
+    /// <param name="use">What the access is used for: a <see cref="PropertyUse.LetTarget"/> or a <see cref="PropertyUse.SetTarget"/>.</param>
+    public static bool HasOnlyTheOtherAccessor<T>(IEnumerable<T> named, PropertyUse use) where T : Symbol
+        => use is PropertyUse.LetTarget or PropertyUse.SetTarget
+            && Bind(named, use) is null
+            && Bind(named, PropertyUse.Read) is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol;
+
+    /// <summary>
     /// The procedure a call or a read of the name invokes: a Sub, a Function or a Property Get, which <see cref="Bind{T}"/> gives for a
     /// <see cref="PropertyUse.Read"/>. <see langword="null"/> where the name declares none: nothing but the accessors that assign, which a read does not
     /// call, or a variable, which it does not invoke.

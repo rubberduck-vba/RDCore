@@ -1,5 +1,6 @@
 using NSubstitute;
 using RDCore.Parsing;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Declarations;
@@ -237,15 +238,47 @@ public sealed class PropertyBindingByContextTests
         Assert.AreEqual("438|", string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine)));
     }
 
-    // MS-VBAL §5.4.3.9: a Set of a property that has no Property Set is refused, whatever other accessor the property has.
-    [TestMethod]
-    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
-    public async Task ASetOfATypedPropertyWithOnlyAPropertyLet_IsACompileError()
-    {
-        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(LetOnly, Let));
-        var program = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim c As New Cell, o As Object",
-            "    Set o = New Collection", "    Set c.Value = o", "End Sub");
+    /// <summary>
+    /// The grid of an early-bound assignment to a property that has only the other assignment's accessor: the accessor it has, what is assigned, and where
+    /// the statement is written.
+    /// </summary>
+    public static IEnumerable<object[]> OtherAccessorBoundEarlyGrid()
+        => from only in new[] { Let, Set }
+           from value in new[] { "5", "o", "Nothing" }
+           from container in new[] { ClassModule, WithBlock, InsideClass }
+           select new object[] { only, value, container };
 
-        Assert.IsNotEmpty((await ModuleWorkspace.ModelAsync([("Cell", cell)], program)).CompileErrors);
+    public static string OtherAccessorBoundEarlyNameOf(MethodInfo method, object[] row) => $"a {row[0]} only, of {row[1]}, {row[2]}";
+
+    // MS-VBAL §5.4.3.8, §5.4.3.9: a Let of a property that has only a Property Set, and a Set of one that has only a Property Let, are compile errors where
+    // the object's class is known, whatever is assigned (MS-VBA, observed in Excel: "Invalid use of property").
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DynamicData(nameof(OtherAccessorBoundEarlyGrid), DynamicDataDisplayName = nameof(OtherAccessorBoundEarlyNameOf))]
+    public async Task AnAssignmentToAPropertyWithOnlyTheOtherAccessor_BoundEarly_IsAnInvalidUseOfProperty(string only, string value, string container)
+    {
+        var owner = container switch
+        {
+            InsideClass => "Me.",
+            WithBlock => ".",
+            _ => "c.",
+        };
+        var assignment = only == Let ? $"    Set {owner}Value = {value}" : $"    {owner}Value = {value}";
+        string[] locals = ["    Dim o As Object", "    Set o = New Collection"];
+        string[] inside = container == InsideClass ? ["Public Sub Run()", .. locals, assignment, "End Sub"] : [];
+        string[] main = container switch
+        {
+            InsideClass => ["    c.Run"],
+            WithBlock => [.. locals, "    With c", assignment, "    End With"],
+            _ => [.. locals, assignment],
+        };
+        var cell = ModuleWorkspace.ClassModule("Cell", [.. OnlyAccessor(only == Let ? LetOnly : SetOnly, only), .. inside]);
+        var program = ModuleWorkspace.StandardModule("Program",
+            ["Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As New Cell", .. main, "End Sub"]);
+
+        var model = await ModuleWorkspace.ModelAsync([("Cell", cell)], program, moduleName: container == InsideClass ? "Cell" : "Program");
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
     }
 }
