@@ -84,7 +84,7 @@ This specification follows the technical prose style of its inspirational Open S
   - 5.3 [Module Code Section Structure](rd-vbal.5.3.module-code-section-structure.md)
     - 5.3.1 [Procedure Declarations](rd-vbal.5.3.1.procedure-declarations.md)
   - 5.4 [Procedure Bodies and Statements](rd-vbal.5.4.procedure-bodies-and-statements.md)
-    - 5.4.1 [Statement Blocks](rd-vbal.5.4.1.statement-blocks.md) (*reserved*)
+    - 5.4.1 [Statement Blocks](rd-vbal.5.4.1.statement-blocks.md)
     - 5.4.2 [Control Statements](rd-vbal.5.4.2.control-statements.md)
     - 5.4.3 [Data Manipulation Statements](rd-vbal.5.4.3.data-manipulation-statements.md)
     - 5.4.4 [Error Handling Statements](rd-vbal.5.4.4.error-handling-statements.md)
