@@ -1,4 +1,5 @@
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -259,6 +260,39 @@ public sealed class CompiledCollectionDirectTests
             var (byPosition, byKey) = (marks[4] - marks[3], marks[5] - marks[4]);
             Assert.IsLessThan(byPosition + 12L * Turns, byKey, $"{Turns} reads by key allocated {byKey:N0} bytes, and by position {byPosition:N0}");
         }
+    }
+
+    // a session wiped between two runs keeps nothing of the first: the collection read last, which a module variable still holds when the program is over,
+    // is remembered until then, and not after.
+    [TestMethod]
+    public async Task TheCollectionReadLast_IsForgotten_WhenTheSessionIsWiped()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync([], Program(
+            "Option Explicit",
+            "Private A As Collection",
+            "Public Sub Main()",
+            "    Set A = New Collection",
+            "    A.Add 1.5, \"k\"",
+            "    Debug.Print Priced(A)",
+            "End Sub",
+            "Private Function Priced(ByVal C As Collection) As Double",
+            "    Priced = 0 + C(\"k\")",
+            "End Function"), (provider, _, _) =>
+        {
+            if (!CompiledExecution.HandsOverAtRandom)
+            {
+                var collections = SessionLibraryObjects.Of(provider.Session).Collections;
+                Assert.IsNotNull(collections.LastRead, "compiled code read no collection");
+
+                SessionWipe.End(provider.Session);
+
+                Assert.IsNull(collections.LastRead, "the wiped session remembers a collection of the program that ended");
+            }
+
+            return Task.CompletedTask;
+        }, engine: VBExecutionEngine.Compiled);
     }
 
     // a read of a collection by compiled code leaves the implementation's Receiver, which only a dispatched member sets, as the last dispatched member set

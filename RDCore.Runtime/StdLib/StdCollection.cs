@@ -46,9 +46,12 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     private readonly StdEnumVariant enumerators;
     private readonly ConditionalWeakTable<IObjectInstance, Members> _members = [];
 
-    // the collection compiled code last read, and its members, which are the same ones for as long as it is an object: a loop reads one collection.
-    private IObjectInstance? _read;
+    // the collection compiled code last read, and its members, which are the same ones for as long as it is an object: a loop reads one collection. Forgotten
+    // when the collection is destroyed, and when the session is wiped (SessionWipe.End), which destroys no object one by one.
+    internal IObjectInstance? LastRead { get; private set; }
     private Members? _readMembers;
+
+    internal void ForgetLastRead() => (LastRead, _readMembers) = (null, null);
 
     /// <param name="session">The session the collections are objects of.</param>
     /// <param name="enumerators">Makes the object a <c>For Each</c> over a collection is driven by.</param>
@@ -62,9 +65,9 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // MS-VBAL §5.3.1.10: a collection that is destroyed lets go of what its members hold, which can be what destroys those in turn.
     private void ReleaseMembersOf(VBRuntimeObjectId destroyed)
     {
-        if (_read?.ObjectId == destroyed)
+        if (LastRead?.ObjectId == destroyed)
         {
-            (_read, _readMembers) = (null, null);
+            ForgetLastRead();
         }
 
         if (!session.Symbols.TryGetInstance(destroyed, out var instance) || !_members.TryGetValue(instance, out var members))
@@ -116,7 +119,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // the members of a collection; none for one that was given nothing yet, and for any other object.
     private Members? MembersOf(IObjectInstance collection)
     {
-        if (ReferenceEquals(collection, _read))
+        if (ReferenceEquals(collection, LastRead))
         {
             return _readMembers;
         }
@@ -126,7 +129,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
             return null;
         }
 
-        (_read, _readMembers) = (collection, members);
+        (LastRead, _readMembers) = (collection, members);
         return members;
     }
 
