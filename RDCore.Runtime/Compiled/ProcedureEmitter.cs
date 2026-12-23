@@ -607,7 +607,7 @@ internal sealed partial class ProcedureEmitter
             }
 
             case CaseStep caseStep:
-                EmitCase(caseStep);
+                EmitCase(caseStep, _instructions[caseStep.Else]);
                 break;
 
             // what the Variant holds decides what its Let is: one the evaluation on payloads declines - of a String, over an object - the interpreter runs
@@ -855,8 +855,8 @@ internal sealed partial class ProcedureEmitter
     }
 
     // CaseMatchEvaluator.TryMatchUnboxed: the first clause that matches falls through into the Case's block - the two comparisons of a To range both made -
-    // and none goes to the next Case. A comparison that fails fails the whole Case, which the interpreter matches from its first clause.
-    private void EmitCase(CaseStep caseStep)
+    // and none goes to unmatched, the next Case. A comparison that fails fails the whole Case, which the interpreter matches from its first clause.
+    private void EmitCase(CaseStep caseStep, Label unmatched)
     {
         var failure = FailureAt(caseStep.Offset);
         var matched = _il.DefineLabel();
@@ -876,7 +876,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Brtrue, matched);
         }
 
-        _il.Emit(OpCodes.Br, _instructions[caseStep.Else]);
+        _il.Emit(OpCodes.Br, unmatched);
         _il.MarkLabel(matched);
     }
 
@@ -1618,13 +1618,17 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4_0);
         _il.Emit(OpCodes.Stloc, loop.Spilled);
 
-        // the opener is over once the counter is given the start: what its calls returned is let go of before its first test (EmitObjectStatement).
-        if (_inObjectStatement)
+        if (!_inObjectStatement)
         {
-            EmitEndStatement();
+            EmitPastTheEnd(loop, start, open.Kind, _instructions[open.Past]);
+            return;
         }
 
-        EmitPastTheEnd(loop, start, open.Kind, _instructions[open.Past]);
+        // what its calls returned is let go of once the first test says where the program goes on (EmitObjectStatement): the test reads nothing a
+        // Class_Terminate can change.
+        var past = _il.DefineLabel();
+        EmitPastTheEnd(loop, start, open.Kind, past);
+        EmitEndStatement(open.Offset + 1, past, open.Past);
     }
 
     // TryStepForUnboxed: the counter given its value plus the step - computed in the extended format for a floating-point counter - and the body run again

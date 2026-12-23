@@ -315,9 +315,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     }
 
     // the body run compiled when the session runs compiled code and the procedure is compiled, and in the interpreter otherwise: an
-    // analysis, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is not answered yet are the interpreter's, which
-    // breaks before the first instruction, where compiled code would look only at the back edge of a loop. A procedure is not compiled when payloads are not
-    // used, and the compiler says so (CompiledNow).
+    // analysis, a debugger attached, an error a Class_Terminate left unhandled, a program that ended or was stopped and a break asked for that is not
+    // answered yet are the interpreter's, which stops before the first instruction, where compiled code would look only at the back edge of a loop. A
+    // procedure is not compiled when payloads are not used, and the compiler says so (CompiledNow).
     private RuntimeExecutionOutcome Run(CallStackFrame frame, InstructionList body, RuntimeEvaluationContext context, CompilationResult? compiled)
     {
         if (compiled is null)
@@ -361,8 +361,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // what the compiler made of the procedure's body when the session runs compiled code now (Run); null when the interpreter runs it.
     private CompilationResult? CompiledNow(VBTypeMemberSymbol procedure, InstructionList body)
         => CompiledExecution.EngineFor(Session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled
-            || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Errors.Untrappable is not null || Executor.IsCancellationPending
-            || Bodies is not ProgramImage image
+            || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Halt.Pending is not null || Session.Errors.Untrappable is not null
+            || Executor.IsCancellationPending || Bodies is not ProgramImage image
             ? null
             : image.Compiler.Compile(Session, Executor.Expressions, procedure, body);
 
@@ -791,7 +791,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
     /// <summary>
     /// The end of an activation <see cref="PushCompiledActivation"/> made, as <see cref="InvokeScalars"/> ends one: what an error a <c>Class_Terminate</c> left
-    /// unhandled, or an <c>End</c> or a <c>Stop</c> in one, makes of its outcome, and the frame off the stack - unless the program was stopped in it, which leaves it there. Its parameters and variables
+    /// unhandled, or an <c>End</c> or a <c>Stop</c> in one, makes of its outcome, and the frame off the stack, unless the program was stopped in it, which
+    /// leaves it there. Its parameters and variables
     /// are scalars, which hold no object to let go of. An activation that is on the stack without a frame (<paramref name="light"/>) is taken off it as it is.
     /// </summary>
     /// <returns>The activation's outcome, as its caller is to see it.</returns>

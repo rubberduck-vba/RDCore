@@ -87,8 +87,9 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Ldc_I4, offset);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.TryResumeNext))!);
-        _il.Emit(OpCodes.Brtrue, _instructions[offset + 1]);
-        _il.Emit(OpCodes.Br, Fail(failure));
+        _il.Emit(OpCodes.Brfalse, Fail(failure));
+        EmitAskBefore(offset + 1);
+        _il.Emit(OpCodes.Br, _instructions[offset + 1]);
         _il.MarkLabel(succeeded);
     }
 }

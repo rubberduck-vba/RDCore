@@ -11,7 +11,7 @@ internal sealed partial class ProcedureEmitter
     private bool _inObjectStatement;
 
     // the step, begun and ended around what it does when it calls for an object: ended where it is over (after its assignment, before the jump its
-    // condition decides, before a For's first test), and not where it is handed to the interpreter, which ends it.
+    // condition, its Case or its For's first test decides), and not where it is handed to the interpreter, which ends it.
     private void EmitObjectStatement(CompiledStep step)
     {
         if (!ProcedureAnalysis.CallsForAnObject(step))
@@ -31,13 +31,15 @@ internal sealed partial class ProcedureEmitter
                 {
                     var otherwise = _il.DefineLabel();
                     EmitBranch(branch.Condition, branch.Negate, whenFalse: otherwise, FailureOf(branch.Condition, branch.Offset));
-                    var then = _il.DefineLabel();
-                    EmitEndStatement();
-                    _il.Emit(OpCodes.Br, then);
-                    _il.MarkLabel(otherwise);
-                    EmitEndStatement();
-                    _il.Emit(OpCodes.Br, _instructions[branch.Else]);
-                    _il.MarkLabel(then);
+                    EmitEndStatement(branch.Offset + 1, otherwise, branch.Else);
+                    break;
+                }
+
+                case CaseStep caseStep:
+                {
+                    var unmatched = _il.DefineLabel();
+                    EmitCase(caseStep, unmatched);
+                    EmitEndStatement(caseStep.Offset + 1, unmatched, caseStep.Else);
                     break;
                 }
 
@@ -46,21 +48,21 @@ internal sealed partial class ProcedureEmitter
                     EmitPoll(loopBack.Offset);
                     var past = _il.DefineLabel();
                     EmitBranch(loopBack.Condition, loopBack.Negate, whenFalse: past, FailureOf(loopBack.Condition, loopBack.Offset));
-                    EmitEndStatement();
+                    EmitEndStatement(loopBack.Target);
                     _il.Emit(OpCodes.Br, _instructions[loopBack.Target]);
                     _il.MarkLabel(past);
-                    EmitEndStatement();
+                    EmitEndStatement(loopBack.Offset + 1);
                     break;
                 }
 
-                // a For opener ends before its first test (EmitForOpen).
+                // a For opener ends once its first test is made (EmitForOpen).
                 case ForOpenStep:
                     EmitStep(step);
                     break;
 
                 default:
                     EmitStep(step);
-                    EmitEndStatement();
+                    EmitEndStatement(step.Offset + 1);
                     break;
             }
         }
@@ -70,10 +72,33 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    private void EmitEndStatement()
+    // the statement over, the program going on at the instruction at next: what its calls returned is let go of, which may run a Class_Terminate.
+    private void EmitEndStatement(int next)
     {
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.EndStatement))!);
+        EmitAskBefore(next);
+    }
+
+    // the end of a statement that goes on at then, where the IL is, or at otherwise, where the label unmet is gone to.
+    private void EmitEndStatement(int then, Label unmet, int otherwise)
+    {
+        var met = _il.DefineLabel();
+        EmitEndStatement(then);
+        _il.Emit(OpCodes.Br, met);
+        _il.MarkLabel(unmet);
+        EmitEndStatement(otherwise);
+        _il.Emit(OpCodes.Br, _instructions[otherwise]);
+        _il.MarkLabel(met);
+    }
+
+    // after a statement let go of what it held, asked as after a call: a Class_Terminate that ran then may have ended the program, or left an error
+    // unhandled, and the activation is the interpreter's before the instruction at next, which stops there (CompiledActivation.WantsInterpreterAfterCall).
+    private void EmitAskBefore(int next)
+    {
+        _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.WantsInterpreterAfterCall))!.GetMethod!);
+        _il.Emit(OpCodes.Brtrue, WalkBackAt(next));
     }
 
     // how many calls for an object the body has emitted: each takes what it returns into a cell of its own (CompiledActivation.TakeReturnedObject).

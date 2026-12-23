@@ -13,7 +13,7 @@ public sealed class EndInTerminateTests
 {
     private static readonly (string Name, string Source)[] Classes =
     [
-        ("Ender", ClassModule("Ender", "Option Explicit", "Public Held As Noisy",
+        ("Ender", ClassModule("Ender", "Option Explicit", "Public Held As Noisy", "Public Value As Long",
             "Private Sub Class_Terminate()", "    Debug.Print \"terminating\"", "    End", "    Debug.Print \"after End\"", "End Sub")),
         ("Caller", ClassModule("Caller", "Option Explicit",
             "Private Sub Class_Terminate()", "    Debug.Print \"terminating\"", "    EndIt", "    Debug.Print \"after End\"", "End Sub")),
@@ -48,7 +48,7 @@ public sealed class EndInTerminateTests
     public async Task ObjectSetToNothing_EndsTheProgram(VBExecutionEngine engine)
         => AssertEnded(await RunMainAsync(engine, ["    Dim e As Ender", "    Set e = New Ender", "    Set e = Nothing"]), "before0", "terminating");
 
-    // the caller's On Error Resume Next is no reason to go on.
+    // the program ends even when the caller has an On Error Resume Next.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -85,6 +85,45 @@ public sealed class EndInTerminateTests
         => AssertEnded(await RunMainAsync(engine,
             ["    Dim e As Ender, k As Noisy", "    Set k = New Noisy", "    Set e = New Ender", "    Set e.Held = New Noisy", "    Set e = Nothing"]),
             "before0", "terminating");
+
+    // the program ended as the first local was let go of: the second is not.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnotherLocalAtTheEndOfTheProcedure_DoesNotTerminate(VBExecutionEngine engine)
+        => AssertEnded(await RunMainAsync(engine, ["    Inner"],
+            "Private Sub Inner()", "    Dim e As Ender, k As Noisy", "    Set e = New Ender", "    Set k = New Noisy", "End Sub"), "before0", "terminating");
+
+    // each way a statement goes on after it lets go of an object that nothing else holds: to the next line, into a block or past it, round a loop or out of
+    // it, and past an error it raised.
+    private static readonly (string Statements, string Printed)[] StatementsHoldingTheObject =
+    [
+        ("Take New Ender", "taken;terminating"),
+        ("n = Make().Value", "terminating"),
+        ("n = Make().Value|Show", "terminating"),
+        ("If Make().Value = 0 Then|Debug.Print \"then\"|End If", "terminating"),
+        ("If Make().Value = 1 Then|n = 1|Else|Debug.Print \"else\"|End If", "terminating"),
+        ("Do|n = n + 1|Debug.Print n|Loop While Make().Value = 0 And n < 2", "1;terminating"),
+        ("Do|n = n + 1|Loop Until Make().Value = 0", "terminating"),
+        ("For n = Make().Value To 1|Debug.Print n|Next", "terminating"),
+        ("For n = Make().Value To -1|Next", "terminating"),
+        ("Select Case n|Case Make().Value|Debug.Print \"matched\"|End Select", "terminating"),
+        ("Select Case n|Case Make().Value + 1|n = 1|Case Else|Debug.Print \"else\"|End Select", "terminating"),
+        ("On Error Resume Next|n = 1 \\ Make().Value", "terminating"),
+    ];
+
+    public static IEnumerable<object[]> StatementsHoldingTheObjectInEachEngine
+        => from row in StatementsHoldingTheObject
+           from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
+           select new object[] { engine, row.Statements, row.Printed };
+
+    [TestMethod]
+    [DynamicData(nameof(StatementsHoldingTheObjectInEachEngine))]
+    public async Task ObjectOnlyTheStatementHolds_EndsTheProgram(VBExecutionEngine engine, string statements, string printed)
+        => AssertEnded(await RunMainAsync(engine, ["    Dim n As Long", .. statements.Split('|')],
+            "Private Function Make() As Ender", "    Set Make = New Ender", "End Function",
+            "Private Sub Take(ByVal o As Ender)", "    Debug.Print \"taken\"", "End Sub",
+            "Private Sub Show()", "    Debug.Print \"shown\"", "End Sub"), ["before0", .. printed.Split(';')]);
 
     // the object goes when the call Sets the variable to what the parameter holds (MS-VBAL §5.3.1.11).
     [TestMethod]
