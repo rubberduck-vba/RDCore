@@ -34,6 +34,11 @@ every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of be
 **RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
 [`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
 
+**RD-VBA follows MS-VBA:** an item of an object that a `Variant` holds (`d("k")`, `c(1)`) is read by the object's default
+member, and what `Input #` reads for it is dropped. The item keeps its value, and a key a `Dictionary` doesn't have is
+made. **MS-VBAL §5.4.5.10** makes such a target invalid. For a variable declared `Object` or as a class, it is
+[`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
+
 An item ends with its closing `"` or `#`, or, written without either, before a comma or a line end. `Input #` reads
 what follows with the item:
 
