@@ -19497,8 +19497,7 @@
               "name": "PrimaryShape",
               "type": "Shape",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             }
           ]
         },
@@ -32755,8 +32754,7 @@
               "name": "NextSibling",
               "type": "CustomXMLNode",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             }
           ]
         },
@@ -32772,8 +32770,7 @@
               "name": "NextSibling",
               "type": "CustomXMLNode",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             }
           ]
         },
@@ -33139,8 +33136,7 @@
               "name": "NextSibling",
               "type": "CustomXMLNode",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             },
             {
               "name": "NodeType",
@@ -48110,8 +48106,7 @@
               "name": "ExistingResults",
               "type": "PickerResults",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             }
           ]
         },
