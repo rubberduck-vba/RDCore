@@ -44,7 +44,7 @@ public sealed record class ExternalWorld(IAutomationServer Automation, INativeLi
 
     /// <summary>
     /// Tells a run of an exception of the windows of its forms, until what it returns is disposed: <see langword="null"/> when no form is hosted in the process
-    /// that runs the program, where such an exception would otherwise end the process.
+    /// that runs the program. In a process that hosts them, such an exception ends the process unless a run is told of it.
     /// </summary>
     /// <remarks>
     /// A host that hosts the forms in its own process sets it with <see cref="Forms"/>. An exception of a call the program makes is a run-time error of that

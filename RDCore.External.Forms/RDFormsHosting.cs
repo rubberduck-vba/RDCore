@@ -78,8 +78,8 @@ public static class RDFormsHosting
 
     /// <summary>
     /// Tells a run of an exception of the windows themselves, one that no call of its program made, such as one in a window that draws itself: the run is
-    /// told, its forms are then hidden, so that nothing of it waits for one of them, and the windows go on. An exception that no run was ever told of ends the
-    /// process.
+    /// told, its forms are then hidden, so that nothing of it waits for one of them, and the windows go on. An exception that comes while no run is listening
+    /// ends the process, unless a run of this process was told of an earlier one: it is then let go.
     /// </summary>
     /// <param name="forms">The form host <see cref="Compose"/> made, whose forms are the run's.</param>
     /// <param name="failed">What is told, on the windows' thread.</param>
