@@ -1,0 +1,225 @@
+using System.Globalization;
+using RDCore.Parsing;
+using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Source;
+
+namespace RDCore.Tests.Parser;
+
+/// <summary>
+/// The lines MS-VBA words by what the line is (recorded in Excel): a malformed <c>For</c>, <c>Select</c> or <c>Next</c> line, an <c>ElseIf</c> with no
+/// <c>If</c>, a line of a <c>Type</c> or an <c>Enum</c>, a lone <c>Option</c>, and a <c>Sub</c> closed by <c>End Function</c>.
+/// </summary>
+[TestClass]
+[TestCategory("RD-VBAL 2.6.1 Syntax Errors")]
+public sealed class BlockLineWordingTests
+{
+    private const string SyntaxError = "Syntax error";
+
+    private static VBSyntaxErrorInfo[] ErrorsOf(string source)
+        => [.. new ModuleParser().Parse(TestUri.TestModuleUri(), source).SyntaxErrors.OrderBy(error => error.Location.Range.Start)];
+
+    private static string InASub(string body) => $"Public Sub S()\r\n{body}\r\nEnd Sub\r\n";
+
+    private static string Said(VBSyntaxErrorInfo[] errors)
+        => string.Join(" | ", errors.Select(error => $"{error.VBCompileErrorId} {error.Location.Range}: {error.Verbose}"));
+
+    private static SourceRange Range(int startLine, int start, int endLine, int end)
+        => new(new SourcePosition(startLine, start), new SourcePosition(endLine, end));
+
+    private static void AssertTheOneError(string source, VBCompileErrorId id, string said, SourceRange range)
+    {
+        var errors = ErrorsOf(source);
+
+        Assert.HasCount(1, errors, Said(errors));
+        Assert.AreEqual(id, errors[0].VBCompileErrorId, Said(errors));
+        Assert.AreEqual(said, id == VBCompileErrorId.SyntaxError ? errors[0].Verbose : errors[0].Description);
+        Assert.AreEqual(range, errors[0].Location.Range);
+    }
+
+    [TestMethod]
+    [DataRow("For i = 1", DisplayName = "E08")]
+    [DataRow("For = 1 To 2", DisplayName = "E09")]
+    [DataRow("For i = 1 To", DisplayName = "E10")]
+    [DataRow("For i 1 To 2", DisplayName = "E11")]
+    [DataRow("For Each x", DisplayName = "E12")]
+    [DataRow("For Each x In", DisplayName = "E13")]
+    [DataRow("Select x", DisplayName = "E43")]
+    [DataRow("Next 1", DisplayName = "E81")]
+    public void AMalformedBlockLine_IsASyntaxError_OverTheLine(string line)
+        => AssertTheOneError(InASub(line), VBCompileErrorId.SyntaxError, SyntaxError, Range(1, 0, 1, line.Length));
+
+    [TestMethod]
+    public void AnElseIfWithNoIf_IsElseWithoutIf_OverTheLine()
+        => AssertTheOneError(InASub("ElseIf x Then"), VBCompileErrorId.ElseWithoutIf, "Else without If", Range(1, 0, 1, 13));
+
+    [TestMethod]
+    [DataRow("ElseIf Then")]
+    [DataRow("ElseIf x")]
+    public void AMalformedElseIfWithNoIf_IsASyntaxError(string line)
+        => Assert.AreEqual(VBCompileErrorId.SyntaxError, ErrorsOf(InASub(line))[0].VBCompileErrorId);
+
+    [TestMethod]
+    public void ADimWithNoName_IsAStatementInvalidOutsideATypeBlock()
+        => AssertTheOneError(InASub("Dim As Long"), VBCompileErrorId.StatementInvalidOutsideTypeBlock, "Statement invalid outside Type block",
+            Range(1, 0, 2, 0));
+
+    [TestMethod]
+    public void ADimWithNoName_OnTheLastLineOfTheText_EndsWithTheLine()
+    {
+        var error = ErrorsOf("Public Sub S()\r\nDim As Long")[0];
+
+        Assert.AreEqual(VBCompileErrorId.StatementInvalidOutsideTypeBlock, error.VBCompileErrorId);
+        Assert.AreEqual(Range(1, 0, 1, 11), error.Location.Range);
+    }
+
+    [TestMethod]
+    public void ANameAloneInAType_IsAStatementInvalidInsideATypeBlock()
+        => AssertTheOneError("Private Type T\r\nx\r\nEnd Type\r\n", VBCompileErrorId.StatementInvalidInsideTypeBlock,
+            "Statement invalid inside Type block", Range(1, 0, 1, 1));
+
+    [TestMethod]
+    public void ANumberAloneInAnEnum_IsInvalidInsideAnEnum()
+        => AssertTheOneError("Private Enum E\r\n1\r\nEnd Enum\r\n", VBCompileErrorId.InvalidInsideEnum, "Invalid inside Enum", Range(1, 0, 1, 1));
+
+    [TestMethod]
+    public void OptionAlone_SaysWhatWasExpected()
+        => AssertTheOneError("Option\r\n", VBCompileErrorId.SyntaxError, "Expected: Base or Compare or Explicit or Private", Range(0, 6, 0, 6));
+
+    [TestMethod]
+    public void OptionAlone_AfterAProcedure_IsOnlyCommentsMayAppear()
+        => Assert.AreEqual(VBCompileErrorId.OnlyCommentsAfterEndProcedure, ErrorsOf("Public Sub S()\r\nEnd Sub\r\nOption\r\n")[0].VBCompileErrorId);
+
+    [TestMethod]
+    public void ASubClosedByEndFunction_IsExpectedEndSub()
+        => AssertTheOneError("Public Sub S()\r\nEnd Function\r\n", VBCompileErrorId.ExpectedEndSub, "Expected End Sub", Range(1, 0, 1, 12));
+
+    [TestMethod]
+    public void ASubClosedByEndFunction_WithAForNotClosed_IsForWithoutNextAlone()
+    {
+        var errors = ErrorsOf("Public Sub S()\r\nFor i = 1 To 2\r\nEnd Function\r\n");
+
+        Assert.HasCount(1, errors, Said(errors));
+        Assert.AreEqual(VBCompileErrorId.ForWithoutNext, errors[0].VBCompileErrorId);
+    }
+
+    // the recorded lines of MS-VBA that are "Syntax error" next to the ones above.
+    [TestMethod]
+    [DataRow("x = ", 1, DisplayName = "E01")]
+    [DataRow("If x", 1, DisplayName = "E06")]
+    [DataRow("Select Case x\r\nCase\r\nEnd Select", 2, DisplayName = "E44")]
+    [DataRow("Do x\r\nLoop", 1, DisplayName = "E45")]
+    [DataRow("Do Until\r\nLoop", 1, DisplayName = "E46")]
+    [DataRow("Do\r\nLoop While", 2, DisplayName = "E47")]
+    [DataRow("With\r\nEnd With", 1, DisplayName = "E48")]
+    [DataRow("If x Then\r\nElseIf\r\nEnd If", 2, DisplayName = "E79")]
+    [DataRow("If x - Then\r\nEnd If", 1, DisplayName = "E80")]
+    public void ANeighbourKeepsItsText(string body, int line)
+    {
+        var error = ErrorsOf(InASub(body))[0];
+
+        Assert.AreEqual(SyntaxError, error.Verbose);
+        Assert.AreEqual(line, error.Location.Range.Start.Line);
+    }
+
+    [TestMethod]
+    [DataRow("For i = 1 To 2", VBCompileErrorId.ForWithoutNext)]
+    [DataRow("For Each x In y", VBCompileErrorId.ForWithoutNext)]
+    [DataRow("For i = 1 _\r\nTo 2", VBCompileErrorId.ForWithoutNext, DisplayName = "a For header over two lines")]
+    [DataRow("For i = 1 To 2 ' a comment", VBCompileErrorId.ForWithoutNext)]
+    [DataRow("L1: For i = 1 To 2", VBCompileErrorId.ForWithoutNext)]
+    [DataRow("For i = 1 To 2: x = 1", VBCompileErrorId.ForWithoutNext)]
+    [DataRow("Select Case x", VBCompileErrorId.SelectCaseWithoutEndSelect)]
+    [DataRow("Select Case a\r\nb = 1", VBCompileErrorId.SelectCaseWithoutEndSelect)]
+    [DataRow("Select Case a: b = 1", VBCompileErrorId.SelectCaseWithoutEndSelect)]
+    // not recorded in Excel: a header that has its Case keeps the block's message.
+    [DataRow("Select Case a b", VBCompileErrorId.SelectCaseWithoutEndSelect, DisplayName = "not recorded: Select Case a b")]
+    [DataRow("Do", VBCompileErrorId.DoWithoutLoop)]
+    [DataRow("With x", VBCompileErrorId.ExpectedEndWith)]
+    [DataRow("If x Then", VBCompileErrorId.BlockIfWithoutEndIf)]
+    [DataRow("Next", VBCompileErrorId.NextWithoutFor)]
+    [DataRow("Next i", VBCompileErrorId.NextWithoutFor)]
+    [DataRow("Next j, i", VBCompileErrorId.NextWithoutFor)]
+    [DataRow("Else", VBCompileErrorId.ElseWithoutIf)]
+    public void AWellFormedBlockLine_KeepsItsBlockError(string body, VBCompileErrorId expected)
+    {
+        var errors = ErrorsOf(InASub(body));
+
+        Assert.HasCount(1, errors, Said(errors));
+        Assert.AreEqual(expected, errors[0].VBCompileErrorId, Said(errors));
+    }
+
+    [TestMethod]
+    public void AForNotClosedOnOneLineWithItsProcedure_IsForWithoutNext()
+        => Assert.AreEqual(VBCompileErrorId.ForWithoutNext, ErrorsOf("Sub S(): For i = 1 To 2: End Sub\r\n")[0].VBCompileErrorId);
+
+    [TestMethod]
+    [DataRow("For i = 1\r\nIf x Then\r\nEnd If", DisplayName = "a whole If block after it")]
+    [DataRow("For i = 1\r\nx = 1", DisplayName = "a statement after it")]
+    public void AMalformedForLine_IsTheOnlyError(string body)
+        => AssertTheOneError(InASub(body), VBCompileErrorId.SyntaxError, SyntaxError, Range(1, 0, 1, 9));
+
+    [TestMethod]
+    public void AMalformedForLine_WithItsNext_IsTheFirstError()
+    {
+        var error = ErrorsOf(InASub("For i = 1\r\nNext"))[0];
+
+        Assert.AreEqual(SyntaxError, error.Verbose);
+        Assert.AreEqual(Range(1, 0, 1, 9), error.Location.Range);
+    }
+
+    [TestMethod]
+    public void AMalformedForLine_LeavesTheNextProcedureRead()
+    {
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), "Public Sub S()\r\nFor i = 1\r\nEnd Sub\r\nPublic Sub T()\r\nEnd Sub\r\n");
+
+        Assert.HasCount(1, parse.SyntaxErrors);
+        Assert.IsTrue(parse.SyntaxTree!.Children.OfType<SDK.Model.AST.Declarations.MemberDeclarationNode>().Any(member => member.Name == "T"));
+    }
+
+    [TestMethod]
+    [DataRow("Private Type T\r\nOption As Long\r\nEvent As Long\r\nEnd Type", DisplayName = "members named Option and Event")]
+    [DataRow("Private Enum E\r\nA\r\nB = 1\r\nEnd Enum", DisplayName = "an Enum's members")]
+    [DataRow("Option Explicit\r\nOption Base 1\r\nOption Compare Text\r\nOption Private Module", DisplayName = "the Option lines")]
+    [DataRow("Public Sub S()\r\nFor i = 1 To 2\r\n10 Next\r\nFor i = 1 To 2\r\nL1: Next\r\nEnd Sub", DisplayName = "a numbered and a labelled Next")]
+    [DataRow("Public Sub S()\r\nIf x Then\r\nL1: ElseIf y Then\r\nEnd If\r\nEnd Sub", DisplayName = "a labelled ElseIf in its If")]
+    public void ValidCode_HasNoError(string source)
+    {
+        var errors = ErrorsOf(source + "\r\n");
+
+        Assert.IsEmpty(errors, Said(errors));
+    }
+
+    // a module with a #If is not read for its blocks: the grammar's error and its wording are the same there.
+    [TestMethod]
+    [DataRow("Public Sub S()\r\nFor i = 1\r\nEnd Sub", VBCompileErrorId.SyntaxError, DisplayName = "E08")]
+    [DataRow("Public Sub S()\r\nDim As Long\r\nEnd Sub", VBCompileErrorId.StatementInvalidOutsideTypeBlock, DisplayName = "E33")]
+    [DataRow("Private Type T\r\nx\r\nEnd Type", VBCompileErrorId.StatementInvalidInsideTypeBlock, DisplayName = "M11")]
+    [DataRow("Private Enum E\r\n1\r\nEnd Enum", VBCompileErrorId.InvalidInsideEnum, DisplayName = "M13")]
+    public void InALiveBranch_TheLineIsSaidTheSame(string source, VBCompileErrorId id)
+        => Assert.AreEqual(id, ErrorsOf($"#If True Then\r\n{source}\r\n#End If\r\n")[0].VBCompileErrorId);
+
+    [TestMethod]
+    [DataRow("en-US", "Statement invalid outside Type block", "Statement invalid inside Type block", "Invalid inside Enum", "Expected End Sub",
+        "Expected: Base or Compare or Explicit or Private")]
+    [DataRow("fr-CA", "Instruction incorrecte à l'extérieur d'un bloc de type", "Instruction incorrecte à l'intérieur d'un bloc de type",
+        "Enum interne invalide", "End Sub attendu", "Attendu : Base ou Compare ou Explicit ou Private")]
+    public void TheNewMessages_AreInTheLanguageOfTheUserInterface(string culture, string outsideType, string insideType, string insideEnum,
+        string expectedEndSub, string option)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(culture);
+        try
+        {
+            Assert.AreEqual(outsideType, ErrorsOf(InASub("Dim As Long"))[0].Description);
+            Assert.AreEqual(insideType, ErrorsOf("Private Type T\r\nx\r\nEnd Type\r\n")[0].Description);
+            Assert.AreEqual(insideEnum, ErrorsOf("Private Enum E\r\n1\r\nEnd Enum\r\n")[0].Description);
+            Assert.AreEqual(expectedEndSub, ErrorsOf("Public Sub S()\r\nEnd Function\r\n")[0].Description);
+            Assert.AreEqual(option, ErrorsOf("Option\r\n")[0].Verbose);
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
+}

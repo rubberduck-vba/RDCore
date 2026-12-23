@@ -50,6 +50,14 @@
   href: vbc00063.md
 - name: "VBC00064: End Select without Select Case"
   href: vbc00064.md
+- name: "VBC00065: Statement invalid outside Type block"
+  href: vbc00065.md
+- name: "VBC00066: Statement invalid inside Type block"
+  href: vbc00066.md
+- name: "VBC00067: Invalid inside Enum"
+  href: vbc00067.md
+- name: "VBC00068: Expected End Sub"
+  href: vbc00068.md
 - name: "VBC08001: Blocked by the execution policy"
   href: vbc08001.md
 - name: "VBC09301: Ambiguous name detected"

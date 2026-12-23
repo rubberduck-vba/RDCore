@@ -64,6 +64,18 @@ public enum VBCompileErrorId
     WendWithoutWhile = 63,
     // MS-VBAL §5.4.2.10 Select Case Statement.
     EndSelectWithoutSelectCase = 64,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // Dim As Long: MS-VBA's message for a member of a Type written where a statement is.
+    StatementInvalidOutsideTypeBlock = 65,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // MS-VBAL §5.2.3.3 User Defined Type Declarations: a name alone is no member.
+    StatementInvalidInsideTypeBlock = 66,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // MS-VBAL §5.2.3.4 Enum Declarations: a number alone is no member.
+    InvalidInsideEnum = 67,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // MS-VBAL §5.3.1 Procedure Declarations: a Sub ends with End Sub.
+    ExpectedEndSub = 68,
 
     #endregion
 
