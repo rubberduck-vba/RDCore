@@ -125,7 +125,7 @@ public static class TextModeCharacters
     /// <summary>
     /// What the comparison group reads a character as before it folds it, where the search group does not: a full-width form as its ordinary
     /// character (<c>Ａ</c> is <c>A</c>), a half-width katakana as its full-width one (<c>ｶ</c> is <c>カ</c>), a hiragana as its katakana (<c>か</c>
-    /// is <c>カ</c>), a ligature as its letters (<c>ﬁ</c> is <c>fi</c>) and <c>ẞ</c> as <c>ß</c>.
+    /// is <c>カ</c>), a ligature as its letters (<c>ﬁ</c> is <c>fi</c>), a digraph as its two letters (<c>ĳ</c> is <c>ij</c>) and <c>ẞ</c> as <c>ß</c>.
     /// </summary>
     /// <remarks>
     /// Observed in Excel: every ligature <c>ﬀ</c> to <c>ﬆ</c> is its letters, so <c>ﬅ</c> is
@@ -137,7 +137,8 @@ public static class TextModeCharacters
     {
         'ẞ' => "ß",
         'ﬅ' => "ſt",
-        (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') or (>= 'ﬀ' and <= 'ﬆ') => c.ToString().Normalize(NormalizationForm.FormKC),
+        (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') or (>= 'ﬀ' and <= 'ﬆ')
+            or (>= 'Ĳ' and <= 'ĳ') or (>= 'Ǆ' and <= 'ǌ') or (>= 'Ǳ' and <= 'ǳ') => c.ToString().Normalize(NormalizationForm.FormKC),
         (>= 'ぁ' and <= 'ゖ') or 'ゝ' or 'ゞ' => ((char)(c + 0x60)).ToString(),
         _ => null,
     };

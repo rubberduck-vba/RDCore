@@ -245,12 +245,13 @@ does (recorded in Excel), and the operators, `StrComp` and a `Collection`'s keys
 |A full-width form|Its ordinary character|`ChrW(&HFF21) = "A"`|
 |A half-width katakana, a hiragana|The full-width katakana|`ChrW(&H304B) = ChrW(&H30AB)`|
 |A ligature `ﬀ` to `ﬆ`|Its letters; `ﬅ` is a long s and a `t`, which is not `st`|`ChrW(&HFB01) = "fi"`|
+|A digraph `ĳ`, `ǆ`, `ǉ`, `ǌ`, `ǳ` (and their capitals)|Its two letters|`ChrW(&H133) = "ij"`|
 |A soft hyphen, `vbNullChar`|Nothing|`"a" & vbNullChar & "b" = "ab"`|
 |An accented letter, `ı`, `İ`, `ø`, `ð`|Itself|`"é" = "e"` is `False`|
 
 Where the regional settings' alphabet has `æ` and `þ` as letters of their own, they are not expanded
 ([**RD-VBAL §6.1.2.11**](rd-vbal.6.1.2.11.strings.md)). A text-mode search (`InStr`, `InStrRev`, `Replace`, `Split`, `Filter`) and `Like` read
-case and the four expanded letters only: a width, a kana type, a ligature, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
+case and the four expanded letters only: a width, a kana type, a ligature, a digraph, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
 
 `Like` matches characters against a pattern of characters, and a trailing byte is not one
 ([**RD-VBAL §5.6.9.6** Like Operator](rd-vbal.5.6.9.6.like-operator.md)).
