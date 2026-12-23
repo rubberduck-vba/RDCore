@@ -508,17 +508,19 @@ one that reads the variable in an argument:
 Compiled code makes the calls inside any argument but the last with the calls among the arguments, left to right, and evaluates the rest of that
 argument in its turn, right to left, as MS-VBA does: in `X = Sum2(A + F(), G())`, it calls `F`, then `G`, then reads `A` and adds. So the sum has the
 value a debugger gives `A` while the program waits in `F` or `G`, and an error the operation raises comes after both calls. A late-bound call
-evaluates its arguments left to right as written.
+evaluates its arguments left to right as written, except that a variable, an element or a field given as an argument is passed as itself: a call among
+the arguments after it changes what the member reads.
 
-The interpreter runs the statement on its own when an argument that holds a call, without being one itself, is left of another argument that calls, and
-either of these is true:
+The interpreter runs the statement on its own when an argument of an early-bound call holds a call, without being one itself, and is left of another
+argument that calls, and either of these is true:
 
-- that argument reads or makes a `String`, reads a member of an object of the standard library, or gives what a call returns to a function of the
-  standard library;
+- that argument reads or makes a `String`, reads a member of an object of the standard library, or calls a procedure of the workspace that returns a
+  `String` or a `Variant`;
 - the call holds an object that a call returned or `New` made, in an argument or as its target.
 
-The interpreter has one fault here. In `B.Sum2(Big() + Big(), 1 \ z)` under `On Error`, where `Big` returns the `Integer` 20000 and `z` is `0`,
-compiled code raises error 11 (Division by zero), as RD-VBAL §5.3.1.11 gives, and the interpreter raises error 6 (Overflow).
+The interpreter has one fault here. In `B.Sum2(Big() + Big(), 1 \ z)` under `On Error`, where `B` is declared as its class, `Big` returns the
+`Integer` 20000 and `z` is `0`, compiled code raises error 11 (Division by zero), as RD-VBAL §5.3.1.11 gives, and the interpreter raises error 6
+(Overflow).
 
 In a `Let` of a `String` and in a `Debug.Print`, compiled code also runs a statement that reads such a variable after every call in it, in the order
 the text is evaluated: the left of a `&` before its right, an item before the next. In `Debug.Print "a" & G.Size & "(" & Shots & ")"`, `Shots` is read
