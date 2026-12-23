@@ -118,7 +118,7 @@ The parts state the module's directives. Each part that states one states it the
 |Directive|A module file states it with|A block states it with|When no part states it|
 |---|---|---|---|
 |Exposed (`Class`)|`VB_Exposed`|`Public`, or `Private` for not exposed|Not exposed.|
-|Creatable (`Class`)|`VB_Creatable`|`Creatable`|Creatable when a module file is a part, as a file that states nothing is; a class of blocks alone is not creatable.|
+|Creatable (`Class`)|`VB_Creatable`|`Creatable`|Not creatable.|
 |Private (`Module`)|`Option Private Module`|`Private`, or `Public` for not private|Public.|
 |Default instance|`VB_PredeclaredId`|`'@PredeclaredId`|None.|
 |Extensible|`VB_Extensible`|No block form.|Not extensible.|

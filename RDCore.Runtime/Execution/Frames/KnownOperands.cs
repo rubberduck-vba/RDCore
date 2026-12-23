@@ -1,9 +1,20 @@
 using System.Diagnostics.CodeAnalysis;
+using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 
 namespace RDCore.Runtime.Execution.Frames;
+
+/// <summary>
+/// An argument that is an extended intermediate, evaluated ahead of the call it is given to (<see cref="KnownOperands.Hoist"/>).
+/// </summary>
+/// <param name="Value">Its value, of 80 bits.</param>
+/// <param name="IsEarlyBound">
+/// Whether the call is of a procedure bound at compile time: the 80 bits are converted to its parameter's type. A call bound late is given what it would be
+/// given if only the stored value were known.
+/// </param>
+internal readonly record struct KnownExtended(WideValue Value, bool IsEarlyBound);
 
 /// <summary>
 /// What compiled code had evaluated of an instruction when it handed the activation to the interpreter in the middle of it: the value of each expression it
@@ -26,6 +37,9 @@ internal sealed class KnownOperands
     // Strings calls returned inside a text are known here too, as they are.
     private Dictionary<SyntaxNode, VBTypedValue>? _objects;
 
+    // the 80 bits of the arguments that are extended intermediates (ExtendedIntermediates), each known in _values as what it is stored as.
+    private Dictionary<SyntaxNode, KnownExtended>? _extended;
+
     private KnownOperands(Dictionary<SyntaxNode, ScalarPayload> values, Dictionary<SyntaxNode, VBTypedValue>? objects)
         => (_values, _objects) = (values, objects);
 
@@ -41,8 +55,14 @@ internal sealed class KnownOperands
     /// </summary>
     /// <param name="call">The call expression.</param>
     /// <param name="value">What it returned, which the statement's temporaries hold when it holds an object: a copy, which shares no cell with it.</param>
-    public void Hoist(SyntaxNode call, VBTypedValue value)
+    /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
+    public void Hoist(SyntaxNode call, VBTypedValue value, KnownExtended? extended = null)
     {
+        if (extended is { } wide)
+        {
+            (_extended ??= new(ReferenceEqualityComparer.Instance))[call] = wide;
+        }
+
         // a number is known as its payload, which evaluating on payloads finds too.
         if (value is not VBVariantValue && ScalarPayload.IsScalar(value.TypeInfo)
             && ScalarPayload.TryOf(value.TypeInfo, value.RuntimeValue, out var payload))
@@ -63,7 +83,20 @@ internal sealed class KnownOperands
     {
         _values.Remove(call);
         _objects?.Remove(call);
+        _extended?.Remove(call);
         return _values.Count == 0 && _objects is null or { Count: 0 };
+    }
+
+    /// <summary>
+    /// The 80 bits of <paramref name="argument"/>, an extended intermediate evaluated ahead of the call it is given to (<see cref="Hoist"/>).
+    /// </summary>
+    /// <param name="argument">The argument's expression.</param>
+    /// <param name="extended">Its value of 80 bits, and whether the call is bound early.</param>
+    /// <returns>Whether the 80 bits of the argument are known.</returns>
+    public bool TryGetExtended(SyntaxNode argument, out KnownExtended extended)
+    {
+        extended = default;
+        return _extended is { } known && known.TryGetValue(argument, out extended);
     }
 
     /// <summary>

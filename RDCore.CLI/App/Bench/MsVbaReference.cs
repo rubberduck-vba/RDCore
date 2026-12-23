@@ -290,11 +290,13 @@ internal static partial class BenchFigures
 internal sealed record class ReferenceStamp(string Commit, string Date, string Excel, string Os, int Cores, string Method);
 
 /// <summary>
-/// The fastest run of a case on each side, in milliseconds.
+/// The fastest run of a case on each side, in milliseconds, and how far apart the rounds of each side were.
 /// </summary>
 /// <param name="MsVba">MS-VBA's.</param>
 /// <param name="RdVba">RD-VBA's.</param>
-internal readonly record struct ReferenceFigure(double MsVba, double RdVba);
+/// <param name="MsVbaSpread">The fastest run of MS-VBA's slowest round, divided by that of its fastest round.</param>
+/// <param name="RdVbaSpread">The same, for RD-VBA.</param>
+internal readonly record struct ReferenceFigure(double MsVba, double RdVba, double MsVbaSpread, double RdVbaSpread);
 
 /// <summary>
 /// The reference data the CI bench job reads (<c>RDCore.CLI/Bench/Reference/msvba.json</c>): each case's fastest run on each side, by section, each section
@@ -348,7 +350,7 @@ internal static class ReferenceData
                 $"; corpus cases warmed up first: RD-VBA by {warmUp.Describe()}, MS-VBA by {MsVbaHarness.WarmUpRuns} untimed runs"),
             Excel => "; MS-VBA runs the Excel automation cases from a second Excel instance, as RD-VBA runs them out of process, "
                 + "so both cross a process boundary",
-            Declare => "; each case makes one untimed call first, which checks its result",
+            Declare => "; each case makes one untimed call first, which checks its result; kernel32 trusted, called in process",
             _ => string.Empty,
         });
         return text.ToString();
@@ -380,7 +382,13 @@ internal static class ReferenceData
             var figures = new JsonObject();
             foreach (var (name, figure) in section.Figures)
             {
-                figures[name] = new JsonObject { ["msvba"] = Math.Round(figure.MsVba, 3), ["rdvba"] = Math.Round(figure.RdVba, 3) };
+                figures[name] = new JsonObject
+                {
+                    ["msvba"] = Math.Round(figure.MsVba, 3),
+                    ["rdvba"] = Math.Round(figure.RdVba, 3),
+                    ["msvbaSpread"] = figure.MsVbaSpread,
+                    ["rdvbaSpread"] = figure.RdVbaSpread,
+                };
             }
 
             if (section.Name == Corpus)
