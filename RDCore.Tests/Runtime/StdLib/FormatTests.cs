@@ -135,6 +135,28 @@ public sealed class FormatTests
     public void AnExponent_NeedsNoDigitPlaceholderAfterItsSign(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    [DataRow(0d, "0;-0;\"z\"", "z")]
+    [DataRow(0d, "0;-0;none", "non")]
+    [DataRow(0d, "0;-0;zero", "zero")]
+    [DataRow(0d, "0;-0;nil", "nil")]
+    [DataRow(0d, "0;-0;Nothing", "Nothing")]
+    [DataRow(5d, "0;-0;none", "5")]
+    [DataRow(-5d, "0;-0;none", "-5")]
+    [DataRow(-5d, "0;minus", "minus")]
+    [DataRow(5d, "0 days", "5 days")]
+    [DataRow(5d, "0 items", "5 items")]
+    [DataRow(5d, "0.0 hours", "5.0 hours")]
+    [DataRow(5d, "0 m", "5 m")]
+    [DataRow(5d, "0 pcs", "5 pcs")]
+    public void DateLetters_InANumberFormat_AreLettersInEverySection(double number, string format, string expected)
+        => Assert.AreEqual(expected, Formatted(V(number), format));
+
+    [TestMethod]
+    public void AfterAFirstSectionOfLiterals_TheFourthSectionsLettersAreStillLetters()
+        => Assert.AreEqual("n", Formatted(VNull, "\\a;;;n"));
+
     // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
     [TestMethod]
     public void ADateLetterBeforeADigitPlaceholder_IsADateFormat()

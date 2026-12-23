@@ -77,7 +77,7 @@ internal static class FormatSections
 
             if (format[index] == ';')
             {
-                sections[count++] = Section(format, start, index);
+                Add(format, start, index, sections, ref count);
                 if (count == Most)
                 {
                     return count;
@@ -89,12 +89,31 @@ internal static class FormatSections
             index++;
         }
 
-        sections[count++] = Section(format, start, Math.Min(index, format.Length));
+        Add(format, start, Math.Min(index, format.Length), sections, ref count);
         return count;
     }
 
-    private static FormatSection Section(ReadOnlySpan<char> format, int start, int end)
-        => new(start, end - start, KindOf(format[start..end]));
+    // the first section says what the format is, so a later section is read after it.
+    private static void Add(ReadOnlySpan<char> format, int start, int end, Span<FormatSection> sections, ref int count)
+    {
+        var kind = KindOf(format[start..end]);
+        if (count > 0)
+        {
+            if (sections[0].Kind is FormatSectionKind.Number && kind is not FormatSectionKind.Text)
+            {
+                // a number format's later sections have no date symbols: "none" is its letters (MS-VBA, observed in Excel).
+                // 👉 one of literals only is a number section too, so a lone "e" that ends the format is not written.
+                kind = FormatSectionKind.Number;
+            }
+            else if (sections[0].Kind is FormatSectionKind.Literal && count == Most - 1 && kind is FormatSectionKind.Date)
+            {
+                // after a first section of literals too, the fourth writes Null and Empty, its letters being literals.
+                kind = FormatSectionKind.Literal;
+            }
+        }
+
+        sections[count++] = new(start, end - start, kind);
+    }
 
     /// <summary>
     /// What a section formats. A character placeholder, a case or a fill order makes it a string format; otherwise a date or time

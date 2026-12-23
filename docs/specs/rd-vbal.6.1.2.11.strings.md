@@ -355,6 +355,11 @@ the character after a `\`). What a section formats is read from the characters i
 placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number
 format whose letters are literals, as in MS-VBA (recorded in Excel).
 
+When the first section is a number format, no later section is a date format: the date and time symbols there are plain
+letters, so `Format(0, "0;-0;zero")` is `zero` and `Format(-5, "0;minus")` is `minus`. A later section that is not a string
+section is a number section, even one of letters only, so an `e` that ends the format is not written there either:
+`Format(0, "0;-0;none")` is `non`, as in MS-VBA (recorded in Excel).
+
 - A **number section** writes `Expression`'s magnitude rounded half away from zero on its decimal digits: a whole number,
   a `Currency` and a `Decimal` exactly, a `Single` to 7 significant digits and a `Double` to 15, as a Let-coercion to
   `String` has them ([**RD-VBAL §5.5.1.2.4**](rd-vbal.5.5.1.2.runtime-semantics.md)), so `Format(1.005, "0.00")` is
@@ -375,7 +380,7 @@ format whose letters are literals, as in MS-VBA (recorded in Excel).
   placeholder writes its literals and then the whole `String`.
 
 `Null` and `Empty` are no number and no date here, and the result for them is a `String`, never `Null` (recorded in
-Excel). A number format writes them by its fourth section, its letters being literals there: `Format(Null, "0;-0;z;n")`
+Excel). A number format writes them by its fourth section, its date and time symbols being plain letters there: `Format(Null, "0;-0;z;n")`
 is `n`. A string format writes them, as it writes a zero-length `String`, by its second section: `Format(Empty, "@@;t")`
 is `t`. Without that section, and by a named or a date format, the result is zero-length.
 

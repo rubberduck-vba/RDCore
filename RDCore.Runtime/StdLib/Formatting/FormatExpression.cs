@@ -94,9 +94,7 @@ internal static class FormatExpression
                 return null;
             }
 
-            // a number format's fourth section, whatever letters it has: the "n" of "0;-0;z;n" is that letter, not the minutes.
-            var section = sections[3].Kind is FormatSectionKind.Date ? sections[3] with { Kind = FormatSectionKind.Literal } : sections[3];
-            return WriteSection(ref output, section, format, value, NumberValue.Zero, signed: false, settings);
+            return WriteSection(ref output, sections[3], format, value, NumberValue.Zero, signed: false, settings);
         }
 
         if (!TryReadNumber(value, settings, out var number))
