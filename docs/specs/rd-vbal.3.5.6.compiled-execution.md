@@ -676,14 +676,17 @@ frame holds too.
   them back after it only when the program waited.
 - An error either raises goes to the procedure's error handler, as an error of a call does, and the statement is not run again.
 
+The interpreter runs a whole loop when it runs a statement in the loop and compiled code would do nothing at each pass: no assignment, call, condition
+or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a `For Each` is none of these, since the
+interpreter runs it. The loop is the innermost one around the statement, so what an outer loop or a loop beside it does counts for that loop only.
+Compiled code writes its variables into the frame before the loop and reads them back after it, once each time the program enters the loop, and does the
+rest of the procedure.
+
 These keep the whole procedure in the interpreter:
 
 - a procedure in which compiled code would do nothing itself, because the interpreter runs every statement that does something;
-- a procedure with a loop the interpreter would run whole: the interpreter runs a statement in the loop, and compiled code does nothing at each pass of
-  it, no assignment, call, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a
-  `For Each` is none of these, since the interpreter runs it. The loop is the innermost one around the statement: what an outer loop or a loop beside
-  it does is no gain for this one. Around each such statement compiled code would only write its variables into the frame and read them back, which costs
-  more than it saves.
+- a procedure with a loop the interpreter runs whole, when compiled code would do nothing in any other loop of the procedure, or when that loop is made
+  with a `GoTo` that goes from inside a `For` loop to before its `For` statement.
 
 A procedure whose frame holds something compiled code does not hold, such as the object of a `With` block, is always called with its frame, through
 the interpreter's call, never through the compiled code of its caller. `rdc compilation` lists, for each procedure of a workspace, whether it is

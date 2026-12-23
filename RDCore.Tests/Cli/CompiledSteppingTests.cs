@@ -439,13 +439,13 @@ public sealed class CompiledSteppingTests
             string.Join("; ", cheap.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
 
-    // what each loop gains is its own: a loop whose statements are all the interpreter's keeps the body interpreted, whatever a loop beside it or around it
-    // does compiled; one that does something compiled at each pass, beside it or inside it, does not.
+    // what each loop gains is its own: a loop whose statements are all the interpreter's is left to it whole, and the body is compiled for a loop beside it
+    // or around it that does something compiled at each pass; when no loop of the body does, the body is the interpreter's.
     [TestMethod]
-    [DataRow("For I = 1 To 3|    T = T + I|Next|Do|    S = S & P.Text|Loop Until P.Size(S) >= 10", false, DisplayName = "a compiled loop beside one that is all stepped")]
+    [DataRow("For I = 1 To 3|    T = T + I|Next|Do|    S = S & P.Text|Loop Until P.Size(S) >= 10", true, DisplayName = "a compiled loop beside one that is all stepped")]
     [DataRow("For I = 1 To 3|    T = T + I|Next|Do|    S = S & P.Text|    T = T + 1|Loop Until P.Size(S) >= 10", true,
         DisplayName = "two loops that each do something compiled")]
-    [DataRow("For I = 1 To 3|    T = T + I|    S = \"\"|    Do|        S = S & P.Text|    Loop Until P.Size(S) >= 10|Next", false,
+    [DataRow("For I = 1 To 3|    T = T + I|    S = \"\"|    Do|        S = S & P.Text|    Loop Until P.Size(S) >= 10|Next", true,
         DisplayName = "a compiled loop around one that is all stepped")]
     [DataRow("For I = 1 To 3|    S = \"\"|    Do|        S = S & P.Text|        T = T + 1|    Loop Until P.Size(S) >= 10|Next", true,
         DisplayName = "a loop around one that does something compiled")]
