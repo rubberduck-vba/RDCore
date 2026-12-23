@@ -136,6 +136,11 @@ public sealed class GetArrayHeaderTests
     public void MoreElementsThanAnArrayHolds_IsOutOfMemory(int first, int second)
         => StringAssert.StartsWith(GetRecord(Header(2, second, 0, first, 0)).Answer, "7 ");
 
+    // a count from a lower bound of 2 takes the upper bound past the end of a Long: the count, not the bounds, says how many elements there are.
+    [TestMethod]
+    public void ACountOfMoreThanTwoThousandMillion_IsOutOfMemory()
+        => StringAssert.StartsWith(GetRecord(Header(1, int.MaxValue, 2)).Answer, "7 ");
+
     // vbArray + vbInteger, then the header.
     private static byte[] VariantArray(int count) => [0x02, 0x20, .. Header(1, count, 0)];
 
@@ -207,6 +212,17 @@ public sealed class GetArrayHeaderTests
         Assert.AreEqual(2, Convert.ToInt32(array.ElementAt(1)!.Handle.Value.BoxedValue));
         Assert.AreEqual(0, Convert.ToInt32(array.ElementAt(2)!.Handle.Value.BoxedValue));
         Assert.AreEqual(2010, stream.Position);
+    }
+
+    // a String * n is as many bytes as its length, not the two of a String's length prefix.
+    [TestMethod]
+    public void FixedLengthStringsPastTheEndOfTheFile_MoveThePositionPastThem()
+    {
+        using var stream = new CountingStream(Header(1, 10, 0));
+
+        ReadArray(stream, new VBFixedStringType(3));
+
+        Assert.AreEqual(40, stream.Position);
     }
 
     // an array that was there before the Get has values of its own: what the file does not have makes them zeros.
