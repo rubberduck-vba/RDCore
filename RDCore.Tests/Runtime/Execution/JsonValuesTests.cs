@@ -182,7 +182,7 @@ public sealed class JsonValuesTests
     public void AKeyGivenTwice_InDifferentCases_InAnObjectThatIgnoresCase_HasItsLastValue()
         => Assert.AreEqual("""{"a":2}""", ReadAndWritten(JsonNode.Parse("""{"a":1,"A":2}""", new JsonNodeOptions { PropertyNameCaseInsensitive = true })));
 
-    // half of a surrogate pair is not text: no String holds it from JSON, and it is no key.
+    // half of a surrogate pair is not text: no String holds it from JSON, and it is not a key.
     [TestMethod]
     [DataRow("Variant", """ "\ud800" """, DisplayName = "a string")]
     [DataRow("Date", """ "\ud800" """, DisplayName = "a string, for a Date")]
