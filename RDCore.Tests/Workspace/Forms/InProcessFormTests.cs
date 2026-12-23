@@ -727,7 +727,7 @@ public sealed class InProcessFormTests
             catch (TimeoutException)
             {
                 // the program and the windows' thread are let go of, so that the rows after this one have them.
-                ending.Cancel();
+                await ending.CancelAsync();
                 Dispatcher.UIThread.Post(() => shown?.Form.Hide(), DispatcherPriority.Send);
                 await run.WaitAsync(WaitBound);
                 Assert.Fail($"{engine}: the window's exception did not end the run. {error}");
