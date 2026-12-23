@@ -276,10 +276,11 @@ public sealed class DeclareInProcessTests
     // a ByRef parameter given a place in a record that is passed in a copy is that place in the copy, and a plain variable is itself: a record with an array
     // holds the array elsewhere, and a fixed-length String is half as long in the copy as in memory.
     [TestMethod]
-    [DataRow("    Hand R.A(1), R.A(0), 8", "112 00abc 0", DisplayName = "two elements of an array field")]
-    [DataRow("    With R\r\n        Hand .A(2), R.A(0), 4\r\n    End With", "121 00abc 0", DisplayName = "two elements of an array field, one through With")]
-    [DataRow("    Hand S(0).N, S(1).N, 4", "120 50abc 0", DisplayName = "a field after a fixed-length String")]
-    [DataRow("    Hand N, M, 4", "120 00abc 4", DisplayName = "a variable")]
+    [DataRow("    Hand R.A(1), R.A(0), 8", "112 00abc 0 00", DisplayName = "two elements of an array field")]
+    [DataRow("    Hand B(0).A(2), R.A(0), 8", "120 00abc 0 12", DisplayName = "an element of an array field of an element")]
+    [DataRow("    With R\r\n        Hand .A(2), R.A(0), 4\r\n    End With", "121 00abc 0 00", DisplayName = "two elements of an array field, one through With")]
+    [DataRow("    Hand S(0).N, S(1).N, 4", "120 50abc 0 00", DisplayName = "a field after a fixed-length String")]
+    [DataRow("    Hand N, M, 4", "120 00abc 4 00", DisplayName = "a variable")]
     public async Task APlaceHandedOnByRef_IsWrittenByATrustedFunction(string call, string expected)
     {
         var output = await Run(new() { TrustedLibraries = [CLibrary] }, program: string.Join("\r\n",
@@ -292,7 +293,7 @@ public sealed class DeclareInProcessTests
             "    Move target, source, size",
             "End Sub",
             "Public Sub Main()",
-            "    Dim R As Box, S(0 To 1) As Named, N As Long, M As Long",
+            "    Dim R As Box, B(0 To 1) As Box, S(0 To 1) As Named, N As Long, M As Long",
             "    R.A(0) = 1",
             "    R.A(1) = 2",
             "    S(0).T = \"abc\"",
@@ -300,7 +301,7 @@ public sealed class DeclareInProcessTests
             "    S(1).M = 9",
             "    M = 4",
             call,
-            "    Debug.Print R.A(0) & R.A(1) & R.A(2) & \" \" & S(0).N & S(0).M & S(0).T & \" \" & N",
+            "    Debug.Print R.A(0) & R.A(1) & R.A(2) & \" \" & S(0).N & S(0).M & S(0).T & \" \" & N & \" \" & B(0).A(2) & B(1).A(0)",
             "End Sub",
         ]) + "\r\n");
 
