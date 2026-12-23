@@ -3,6 +3,7 @@ using RDCore.External.Native;
 using RDCore.External.Protocol;
 using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
