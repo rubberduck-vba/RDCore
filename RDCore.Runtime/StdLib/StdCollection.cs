@@ -116,7 +116,7 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     internal int CountOf(IObjectInstance collection)
         => MembersOf(collection)?.Items.Count ?? 0;
 
-    // the members of a collection; none for one that was given nothing yet, and for any other object.
+    // the members of a collection; none for one that has had none yet, and for any other object.
     private Members? MembersOf(IObjectInstance collection)
     {
         if (ReferenceEquals(collection, LastRead))

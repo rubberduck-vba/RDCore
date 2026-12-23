@@ -444,9 +444,10 @@ public sealed partial class CompiledActivation
     private StdCollection Collections => _collections ??= SessionLibraryObjects.Of(_session).Collections;
 
     /// <summary>
-    /// Calls the <c>Item</c> of a <c>Collection</c> numbered <paramref name="library"/> of the body on <paramref name="receiver"/>, given a key
-    /// (MS-VBAL §6.1.3.1.1.2), as <see cref="CallLibraryMember"/> calls it given a <c>Variant</c> that holds the key: the collection is asked for the text
-    /// itself when nothing needs to see the call, and no <c>Variant</c> is made of it.
+    /// Makes the call numbered <paramref name="library"/> among the body's libraries, the <c>Item</c> of a <c>Collection</c> given a key
+    /// (MS-VBAL §6.1.3.1.1.2), on <paramref name="receiver"/>, as <see cref="CallLibraryMember"/> makes it given a <c>Variant</c> that holds the key. When
+    /// nothing needs to see the call and the collection has had members, it is asked for the text itself, and no <c>Variant</c> is made of the key unless the
+    /// call is the interpreter's.
     /// </summary>
     /// <param name="pc">The offset of the instruction that makes the call.</param>
     /// <param name="library">The number of the call among the body's libraries.</param>
