@@ -36,7 +36,7 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // whether the step being emitted keeps the arrays it finds (KeepsArrays).
+    // whether the step being emitted keeps the arrays and the records it finds (KeepsArrays).
     private bool _keepsArrays = true;
 
     // each operation of ArrayOperations that finds an array in its holder, and its twin that finds the array compiled code keeps.
@@ -75,9 +75,10 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String, an element or a field of a record of one of
-    // these types, a condition, a jump that leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it,
-    // and the ones it finds. What fails in one, the interpreter runs, after which every variable is read back (EmitReload), and no array is kept.
+    // whether nothing a step does can give an array slot or a Variant another array, or the holder of a record another record: a Let of a scalar, a String,
+    // an element or a field of a record of one of these types, a condition, a jump that leaves no For Each, a For and its Next, none of which calls anything.
+    // Such a step keeps the arrays and records kept before it, and the ones it finds. What fails in one, the interpreter runs, after which every variable is
+    // read back (EmitReload), and none is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
         LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or FieldLetStep

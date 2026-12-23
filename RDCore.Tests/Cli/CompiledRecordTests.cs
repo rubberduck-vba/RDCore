@@ -89,6 +89,93 @@ public sealed class CompiledRecordTests
             "    Next",
             "End Sub"), "Bump", recoveries: 0);
 
+    // the record a field was found in is the variable's at each statement: after a call assigned the variable whole, through another name for it, in another
+    // activation of the procedure, after a statement that failed, and in a With block entered again on another element (MS-VBAL §5.4.2.21), left by a jump
+    // before its End With.
+    [TestMethod]
+    [DataRow("15,6", "Dim R As TPoint, S As Long ;; R.X = 1: S = R.X ;; Assign R, 5 ;; S = S * 10 + R.X: R.X = R.X + 1 ;; Debug.Print S & \",\" & R.X",
+        DisplayName = "after a call that assigned it whole")]
+    [DataRow("130,30", "Dim R As TPoint ;; R.X = 1: R.Y = 2 ;; R.X = Replaced(R) + R.Y ;; Debug.Print R.X & \",\" & R.Y",
+        DisplayName = "after a call inside the statement")]
+    [DataRow("15,5", "Dim R As TPoint, Z As Long ;; On Error Resume Next ;; R.X = 14 ;; R.X = 1 \\ Z ;; R.X = R.X + 1: Z = 5 ;; Debug.Print R.X & \",\" & Z",
+        DisplayName = "after a statement that failed")]
+    [DataRow("15", "Dim S As Long ;; M.X = 1: S = M.X ;; Assign M, 5 ;; S = S * 10 + M.X ;; Debug.Print S",
+        DisplayName = "a record of the module")]
+    [DataRow("123,11,12,13", "Dim A(1 To 3) As TPoint, I As Long, S As Long ;; A(1).X = 1: A(2).X = 2: A(3).X = 3: I = 1 ;; Again: ;; With A(I) ;; S = S * 10 + .X"
+        + " ;; .X = .X + 10: I = I + 1 ;; If I <= 3 Then GoTo Again ;; End With ;; Debug.Print S & \",\" & A(1).X & \",\" & A(2).X & \",\" & A(3).X",
+        DisplayName = "a With block entered again on another element")]
+    [DataRow("159", "Dim R As TPoint ;; TwoNames R, R", DisplayName = "two names for one record")]
+    [DataRow("18", "Dim R As TPoint ;; R.X = 1 ;; Down R, 2 ;; Debug.Print R.X", DisplayName = "a parameter of a recursive procedure")]
+    public async Task AFieldIsReadAndWritten_InTheRecordItsVariableHoldsThen(string expected, string body)
+    {
+        var results = await AssertAlikeAsync(Module([
+            "Private M As TPoint",
+            "Public Sub Main()",
+            "    Walk",
+            "End Sub",
+            "Private Sub Walk()",
+            .. body.Split(" ;; "),
+            "End Sub",
+            "Private Sub Assign(ByRef P As TPoint, ByVal N As Long)",
+            "    Dim Q As TPoint",
+            "    Q.X = N",
+            "    P = Q",
+            "End Sub",
+            "Private Function Replaced(ByRef P As TPoint) As Long",
+            "    Dim Q As TPoint",
+            "    Q.X = 7: Q.Y = 30",
+            "    P = Q",
+            "    Replaced = 100",
+            "End Function",
+            "Private Sub TwoNames(ByRef P As TPoint, ByRef Q As TPoint)",
+            "    Dim S As Long",
+            "    P.X = 1: S = P.X",
+            "    Assign Q, 5",
+            "    S = S * 10 + P.X",
+            "    Q.X = 9",
+            "    Debug.Print S * 10 + P.X",
+            "End Sub",
+            "Private Sub Down(ByRef P As TPoint, ByVal N As Long)",
+            "    Dim Q As TPoint",
+            "    P.X = P.X + N",
+            "    If N > 0 Then",
+            "        Q = P",
+            "        Down Q, N - 1",
+            "        P.X = P.X * 2 + Q.X",
+            "    End If",
+            "End Sub"]), expected: $"| {expected} |");
+        Assert.IsNotNull(results["Walk"].Body, string.Join("; ", results["Walk"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
+
+    // a record of an object is read and written where the object holds it, before and after something asked for its cell: here, a call it is given to by
+    // reference.
+    [TestMethod]
+    public async Task AFieldOfARecordOfAnObject_IsReadAndWritten_AfterTheRecordWasGivenByReference()
+    {
+        (string Name, string Source)[] classes = [("Holder", ModuleWorkspace.ClassModule("Holder",
+            "Private Type TState", "    X As Long", "End Type",
+            "Private this As TState",
+            "Public Function Walk() As Long",
+            "    Dim S As Long",
+            "    this.X = 1: S = this.X",
+            "    Assign this, 5",
+            "    S = S * 10 + this.X",
+            "    this.X = this.X + 1",
+            "    Walk = S * 10 + this.X",
+            "End Function",
+            "Private Sub Assign(ByRef P As TState, ByVal N As Long)",
+            "    Dim Q As TState",
+            "    Q.X = N",
+            "    P = Q",
+            "End Sub"))];
+        var results = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim H As New Holder",
+            "    Debug.Print H.Walk()",
+            "End Sub"), classes, expected: "| 156 |");
+        Assert.IsNotNull(results["Walk"].Body, string.Join("; ", results["Walk"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
+
     // a Variant field holds what it is assigned of its own subtype (MS-VBAL §5.5.1.2.12): Empty, then an Integer, widened to a Long when the sum overflows,
     // as a Variant variable is. Empty holds no payload: the first sum of each call is the interpreter's, and so are the sum that overflows the Integer and
     // each String statement.

@@ -287,11 +287,12 @@ internal sealed partial class ProcedureEmitter
 
             BeginKnowing(step.Offset);
 
-            // a step that may give a holder another array keeps none, from its start: whatever way it is left, no array it found is kept.
+            // a step that may give a holder another array or another record keeps none, from its start: whatever way it is left, none it found is kept.
             _keepsArrays = KeepsArrays(step);
             if (!_keepsArrays)
             {
                 EmitForgetArrays();
+                EmitForgetRecords();
             }
 
             EmitObjectStatement(step);
