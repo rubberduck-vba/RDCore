@@ -90,7 +90,7 @@ public sealed class CompiledRecordTests
             "End Sub"), "Bump", recoveries: 0);
 
     // the record a field is found in is the one its variable, or its With block, holds at that statement: a With gives the block another element at each pass
-    // (MS-VBAL §5.4.2.21), and a call may assign the variable whole.
+    // (MS-VBAL §5.4.2.21), and a call that assigns the variable whole writes in the record it holds (MS-VBAL §5.4.3.8).
     [TestMethod]
     [DataRow("123,11,12,13", "Dim A(1 To 3) As TPoint, I As Long, S As Long ;; A(1).X = 1: A(2).X = 2: A(3).X = 3 ;; For I = 1 To 3 ;; With A(I)"
         + " ;; S = S * 10 + .X ;; .X = .X + 10 ;; End With ;; Next ;; Debug.Print S & \",\" & A(1).X & \",\" & A(2).X & \",\" & A(3).X",

@@ -7,9 +7,9 @@ namespace RDCore.Runtime.Compiled;
 /// <remarks>
 /// A record parameter or variable is a local holding its holder, the cell its frame holds it in, found as the activation begins and again
 /// wherever the activation goes on after the interpreter ran an instruction, as an object's cell is. An access of a field finds the record the holder holds,
-/// and the field in it (<see cref="RecordOperations"/>). The record a field of a scalar type was found in is kept for the next access, while nothing can give
-/// the holder another one (<see cref="EmitForgetRecords"/>): the record itself, so nothing is written into the frame or read back of it. A record that is a
-/// field of Me or of a module is held by the field's own cell, which is found and found again as any field's is, and is not kept.
+/// and the field in it (<see cref="RecordOperations"/>). The record a field of a scalar type was found in is kept for the next access, the record itself, so
+/// nothing is written into the frame or read back of it. A record that is a field of Me or of a module is held by the field's own cell, which is found and
+/// found again as any field's is, and is not kept. The holder of a <c>With</c> block of an element is the element's record itself.
 /// </remarks>
 internal sealed partial class ProcedureEmitter
 {
@@ -18,9 +18,10 @@ internal sealed partial class ProcedureEmitter
     // the record slots, each by the local its holder is held in.
     private readonly Dictionary<int, LocalBuilder> _records = [];
 
-    // the record each holder of a variable, a parameter or a block holds, as compiled code keeps it: null until a scalar field is found in it, and null again
-    // before each step that may give the holder another record. A record field's is not kept: its holder may be bytes, whose cell is made when something asks
-    // for it (RecordBytes).
+    // the record each variable or parameter holds, null until a scalar field is found in it. It is never found again: a variable holds one record for as long
+    // as an activation that names it runs, and whatever assigns the variable writes in that record (SymbolAddressTable.TryLetRecordInPlace). What stored
+    // another record in its cell instead would not be seen here. A record field's is not kept: its holder may be bytes, whose cell is made when something
+    // asks for it (RecordBytes).
     private readonly Dictionary<int, LocalBuilder> _keptRecords = [];
 
     // a record field's holder is its cell, which the field's own (EmitFieldCell) finds and finds again.
@@ -33,25 +34,12 @@ internal sealed partial class ProcedureEmitter
 
         foreach (var holder in _analysis.BlockHolders)
         {
-            _records[holder] = _il.DeclareLocal(typeof(object));
+            _records[holder] = _il.DeclareLocal(typeof(VBUserDefinedTypeValue));
         }
 
-        foreach (var holder in _records.Keys.Where(holder => !_analysis.FieldSlots.Contains(holder)))
+        foreach (var slot in _analysis.RecordSlots.Where(slot => !_analysis.FieldSlots.Contains(slot)))
         {
-            _keptRecords[holder] = _il.DeclareLocal(typeof(VBUserDefinedTypeValue));
-        }
-    }
-
-    // every record compiled code keeps, let go of before each step that may give a holder another record, which are the steps that may give a variable another
-    // array (KeepsArrays): each is found in its holder again. A With of an element gives the block's holder another element's record; a Let of a whole record
-    // writes the record the holder has (SymbolAddressTable.TryLetRecordInPlace), and one that can't stores another. A step that keeps records, run by the
-    // interpreter, leaves each holder the record it has.
-    private void EmitForgetRecords()
-    {
-        foreach (var kept in _keptRecords.Values)
-        {
-            _il.Emit(OpCodes.Ldnull);
-            _il.Emit(OpCodes.Stloc, kept);
+            _keptRecords[slot] = _il.DeclareLocal(typeof(VBUserDefinedTypeValue));
         }
     }
 
@@ -59,7 +47,7 @@ internal sealed partial class ProcedureEmitter
     private void EmitRecordHolders(Label? unread)
     {
         EmitSlotCells(_records.Where(record => record.Key >= 0 && !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
-        EmitSlotCells(_records.Where(record => record.Key < 0), nameof(CompiledActivation.RecordOfBlock), unread);
+        EmitSlotCells(_records.Where(record => record.Key < 0), nameof(CompiledActivation.RecordOfBlock), unread, typeof(VBUserDefinedTypeValue));
     }
 
     // the cell of the record or array variable a call gives by reference, onto the stack: its holder, null when the frame holds it in no cell compiled code
@@ -88,38 +76,36 @@ internal sealed partial class ProcedureEmitter
     }
 
     // the record its holder holds, onto the stack, then the place of the field the path names in it, folded as the procedure is compiled: a field of a
-    // scalar type, of a record in a record too, is read and written in the holder's record, with no view made of the records between. The record is the one
-    // compiled code keeps, found in the holder when it keeps none; a step that may give a holder another record finds it there each time. The type the record
-    // is loaded as is returned, which each operation of a field has an overload for (FieldOperation).
+    // scalar type, of a record in a record too, is read and written in the holder's record, with no view made of the records between. A block's holder is
+    // the record; a variable's is the one compiled code keeps, found in the holder when it keeps none. The type the record is loaded as is returned, which
+    // each operation of a field has an overload for (FieldOperation).
     private Type LoadPlaceOf(FieldPath field, LocalBuilder holder)
     {
-        if (!_keptRecords.TryGetValue(field.Holder, out var kept))
+        var record = typeof(VBUserDefinedTypeValue);
+        if (_keptRecords.TryGetValue(field.Holder, out var kept))
         {
-            _il.Emit(OpCodes.Ldloc, holder);
-            _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.PlacesIn))!);
-            _il.Emit(OpCodes.Ldc_I4, field.Place);
-            return typeof(object);
-        }
-
-        var found = _il.DefineLabel();
-        if (_keepsArrays)
-        {
+            var found = _il.DefineLabel();
             _il.Emit(OpCodes.Ldloc, kept);
             _il.Emit(OpCodes.Brtrue, found);
-        }
-
-        _il.Emit(OpCodes.Ldloc, holder);
-        _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
-        _il.Emit(OpCodes.Isinst, typeof(VBUserDefinedTypeValue));
-        if (_keepsArrays)
-        {
+            _il.Emit(OpCodes.Ldloc, holder);
+            _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+            _il.Emit(OpCodes.Isinst, record);
             _il.Emit(OpCodes.Stloc, kept);
             _il.MarkLabel(found);
             _il.Emit(OpCodes.Ldloc, kept);
         }
+        else
+        {
+            _il.Emit(OpCodes.Ldloc, holder);
+            if (holder.LocalType != record)
+            {
+                _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.PlacesIn))!);
+                record = typeof(object);
+            }
+        }
 
         _il.Emit(OpCodes.Ldc_I4, field.Place);
-        return typeof(VBUserDefinedTypeValue);
+        return record;
     }
 
     // the operation of RecordOperations of a scalar field of a record loaded as the type given (LoadPlaceOf), and of a payload of the type given.
