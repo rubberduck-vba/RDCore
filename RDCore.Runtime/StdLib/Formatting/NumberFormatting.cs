@@ -65,9 +65,10 @@ internal static class NumberFormatting
 
     /// <summary>
     /// Writes <paramref name="number"/> by a number section: the digits of its magnitude, with a minus sign before everything when
-    /// <paramref name="signed"/> (a negative number written by the first section).
+    /// <paramref name="signed"/> (a negative number written by the first section). When the section
+    /// <paramref name="endsFormat"/>, an <c>e</c> or <c>E</c> that ends it is not written.
     /// </summary>
-    public static void WriteSection(ref TextBuilder output, ReadOnlySpan<char> section, in NumberValue number, bool signed, in FormatSettings settings)
+    public static void WriteSection(ref TextBuilder output, ReadOnlySpan<char> section, in NumberValue number, bool signed, in FormatSettings settings, bool endsFormat = false)
     {
         var layout = LayoutOf(section);
         Span<byte> buffer = stackalloc byte[DigitCapacity];
@@ -110,7 +111,7 @@ internal static class NumberFormatting
         var index = 0;
         while (index < section.Length)
         {
-            switch (Next(section, ref index, out var literal))
+            switch (Next(section, ref index, out var literal, endsFormat))
             {
                 case Token.Literal:
                     output.Append(literal);
@@ -366,7 +367,7 @@ internal static class NumberFormatting
             minimumExponent);
     }
 
-    private static Token Next(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal)
+    private static Token Next(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal, bool endsFormat = false)
     {
         if (FormatSections.TryReadLiteral(section, ref index, out literal))
         {
@@ -379,6 +380,14 @@ internal static class NumberFormatting
             literal = section.Slice(index, 2);
             index += 2;
             return Token.Exponent;
+        }
+
+        // a lone "e" that is the last character of the whole format writes nothing (MS-VBA); escaped or quoted, it was read above.
+        if (endsFormat && character is 'E' or 'e' && index == section.Length - 1)
+        {
+            index++;
+            literal = [];
+            return Token.Literal;
         }
 
         literal = section.Slice(index++, 1);
