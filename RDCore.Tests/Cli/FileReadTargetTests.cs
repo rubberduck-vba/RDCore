@@ -373,6 +373,134 @@ public sealed class FileReadTargetTests
     public async Task AnElement_AFieldAndAVariableByItsModulesName_AreTargets(string statements)
         => Assert.IsEmpty((await ModuleWorkspace.ModelAsync(Classes, Module("Dim a(1 To 2) As Long, r As TRec", statements))).CompileErrors);
 
+    // Excel 16.0.20625: an item of an object a Variant holds is read, which makes a Dictionary's missing key, and what is read from the file is dropped.
+    [TestMethod]
+    public async Task InputIntoAnItemOfADictionaryInAVariant_ReadsTheItemAndDropsTheField()
+        => await AssertPrintsAsync("0 1 Empty; 0 1 old two; 0 2 two",
+            "Public Sub Main()",
+            "    Dim d As Variant, s As String, r As String",
+            "    On Error Resume Next",
+            "    Set d = CreateObject(\"Scripting.Dictionary\")",
+            WriteText("one,two"),
+            "    Open P For Input As #1",
+            "    Input #1, d(\"k\")",
+            "    r = Err.Number & \" \" & d.Count & \" \" & TypeName(d(\"k\"))",
+            "    Close #1",
+            "    d(\"k\") = \"old\"",
+            "    Open P For Input As #1",
+            "    Input #1, d(\"k\"), s",
+            "    r = r & \"; \" & Err.Number & \" \" & d.Count & \" \" & d(\"k\") & \" \" & s",
+            "    Close #1",
+            "    Open P For Input As #1",
+            "    s = \"-\": Input #1, d(\"new\"), s",
+            "    r = r & \"; \" & Err.Number & \" \" & d.Count & \" \" & s",
+            "    Close #1",
+            "    Debug.Print r",
+            "End Sub");
+
+    // Excel 16.0.20625
+    [TestMethod]
+    public async Task InputIntoAnItemOfACollectionInAVariant_KeepsTheItemAndReadsTheNextTarget()
+        => await AssertPrintsAsync("0 first two",
+            "Public Sub Main()",
+            "    Dim c As Variant, s As String",
+            "    On Error Resume Next",
+            "    Set c = New Collection: c.Add \"first\"",
+            WriteText("one,two"),
+            "    Open P For Input As #1",
+            "    Input #1, c(1), s",
+            "    Debug.Print Err.Number & \" \" & c(1) & \" \" & s",
+            "    Close #1",
+            "End Sub");
+
+    // the Variant is a variable of a module, or a field of a record, in a With block too.
+    [TestMethod]
+    public async Task InputIntoAnItemOfADictionary_ThroughAModuleAndARecordsField()
+        => await AssertPrintsAsync("0 1 1 1 Empty", [("Module1", ModuleWorkspace.StandardModule("Module1", "Public D As Variant"))],
+            "Private Type TR",
+            "    V As Variant",
+            "End Type",
+            "Public Sub Main()",
+            "    Dim r As TR, w As TR",
+            "    On Error Resume Next",
+            "    Set Module1.D = CreateObject(\"Scripting.Dictionary\")",
+            "    Set r.V = CreateObject(\"Scripting.Dictionary\")",
+            "    Set w.V = CreateObject(\"Scripting.Dictionary\")",
+            WriteText("1,2,3"),
+            "    Open P For Input As #1",
+            "    Input #1, Module1.D(\"k\"), r.V(\"k\")",
+            "    With w",
+            "        Input #1, .V(\"k\")",
+            "    End With",
+            "    Debug.Print Err.Number & \" \" & Module1.D.Count & \" \" & r.V.Count & \" \" & w.V.Count & \" \" & TypeName(w.V(\"k\"))",
+            "    Close #1",
+            "End Sub");
+
+    // Excel 16.0.20625
+    [TestMethod]
+    public async Task LineInputIntoAnItemOfADictionary_ReadsTheLineAndStoresNothing()
+        => await AssertPrintsAsync("0 1 Empty True",
+            "Public Sub Main()",
+            "    Dim d As Variant",
+            "    On Error Resume Next",
+            "    Set d = CreateObject(\"Scripting.Dictionary\")",
+            WriteText("one,two"),
+            "    Open P For Input As #1",
+            "    Line Input #1, d(\"k\")",
+            "    Debug.Print Err.Number & \" \" & d.Count & \" \" & TypeName(d(\"k\")) & \" \" & EOF(1)",
+            "    Close #1",
+            "End Sub");
+
+    // Excel 16.0.20625: the two bytes read for a Variant's record describe no type.
+    [TestMethod]
+    public async Task GetIntoAnItemOfADictionary_OfBytesThatDescribeNoType_IsError458()
+        => await AssertPrintsAsync("458 1 Empty",
+            "Public Sub Main()",
+            "    Dim d As Variant",
+            "    On Error Resume Next",
+            "    Set d = CreateObject(\"Scripting.Dictionary\")",
+            WriteText("abcdefgh"),
+            "    Open P For Binary As #1",
+            "    Get #1, 1, d(\"k\")",
+            "    Debug.Print Err.Number & \" \" & d.Count & \" \" & TypeName(d(\"k\"))",
+            "    Close #1",
+            "End Sub");
+
+    [TestMethod]
+    public async Task AnElementOfAVariantsArrayIsReadInto_AndALetStoresAnItem()
+        => await AssertPrintsAsync("7 5",
+            "Public Sub Main()",
+            "    Dim v As Variant, d As Variant",
+            "    Set d = CreateObject(\"Scripting.Dictionary\")",
+            "    v = Array(0, 0)",
+            WriteText("7"),
+            "    Open P For Input As #1",
+            "    Input #1, v(1)",
+            "    Close #1",
+            "    d(\"k\") = 5",
+            "    Debug.Print v(1) & \" \" & d(\"k\")",
+            "End Sub");
+
+    // Excel 16.0.20625: MS-VBA refuses, at the variable's name, an item of a variable declared Object or as a class.
+    [TestMethod]
+    [DataRow("Dim d As Object", "Input #1, d(\"k\")", DisplayName = "an Object")]
+    [DataRow("Dim d As New Collection", "Input #1, d(1)", DisplayName = "a Collection")]
+    public async Task AnItemOfAnObjectVariableAsAnInputTarget_IsVariableRequired(string declaration, string statement)
+    {
+        var model = await ModuleWorkspace.ModelAsync(Classes, Module(declaration, statement));
+
+        var error = model.CompileErrors.Single();
+        Assert.AreEqual((int)VBCompileErrorId.VariableRequired, error.ErrorId);
+        Assert.AreEqual("Input #1, ".Length, error.Location.Range.Start.Character);
+        Assert.AreEqual("Input #1, d".Length, error.Location.Range.End.Character);
+    }
+
+    [TestMethod]
+    [DataRow("Input #1, v(\"k\")", DisplayName = "an item of what a Variant holds")]
+    [DataRow("Input #1, a(1)", DisplayName = "an element of an array")]
+    public async Task AnItemOfAVariantAndAnElement_AreInputTargets(string statement)
+        => Assert.IsEmpty((await ModuleWorkspace.ModelAsync(Classes, Module("Dim v As Variant, a(1) As Long", statement))).CompileErrors);
+
     private static readonly (string, string)[] Classes =
     [
         ("Class1", ModuleWorkspace.ClassModule("Class1",

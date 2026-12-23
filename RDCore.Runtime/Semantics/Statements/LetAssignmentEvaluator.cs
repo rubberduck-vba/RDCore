@@ -105,6 +105,59 @@ public sealed class LetAssignmentEvaluator(
         return read.IsSuccess ? null : Failed(read);
     }
 
+    // `d("k")`, where the Variant variable d holds an object, is no variable a file statement can read into (MS-VBAL §5.4.5.6, .10, .12). MS-VBA reads
+    // the item by the object's default member, reads the file into the temporary that gives, and drops it (observed in Excel): a Dictionary's missing
+    // key is made, and nothing is stored. True when the target is such an item, which has then been read; failure is the error of that read.
+    internal bool TryReadAnItemOfAnObject(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
+        out RuntimeExecutionOutcome? failure)
+    {
+        failure = null;
+        if (!IsAnItemOfAnObject(session, context, target))
+        {
+            return false;
+        }
+
+        var read = expressions.Evaluate(session, target, context);
+        if (!read.IsSuccess)
+        {
+            failure = Failed(read);
+        }
+
+        return true;
+    }
+
+    // what is indexed is a Variant variable - by its name or through its module, or a field of a record, reached through no index - that holds an object.
+    // Reading such a variable runs no code.
+    private bool IsAnItemOfAnObject(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+    {
+        if (target is not IndexExpressionNode index || IndexExpressionNode.IsEmptyArgumentList(index.Arguments))
+        {
+            return false;
+        }
+
+        for (var node = index.Callee; node is not null; node = (node as MemberAccessExpressionNode)?.Owner)
+        {
+            if (node is IndexExpressionNode)
+            {
+                return false;
+            }
+        }
+
+        var isAVariable = index.Callee switch
+        {
+            SimpleNameExpressionNode or MemberAccessExpressionNode { Owner: null } => expressions.DenotesAVariable(session, context, index.Callee),
+            MemberAccessExpressionNode access => expressions.ResolveNamespaceQualified(session, context, access) is { } qualified
+                ? RuntimeExpressionEvaluator.IsAVariable(qualified)
+                : RuntimeExpressionEvaluator.DeclaredTypeOfOwner(session, context, access.Owner) is VBUserDefinedType,
+            _ => false,
+        };
+
+        return isAVariable
+            && expressions.DeclaredTypeOf(session, index.Callee, context) is VBVariantType
+            && expressions.EvaluateIndexed(session, index.Callee, context) is { IsSuccess: true } held
+            && Held(held.Result) is VBObjectValue;
+    }
+
     // Let-assigns value to a target ResolveTarget resolved, at the subscripts it evaluated.
     internal RuntimeExecutionOutcome AssignResolved(IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target,
         List<RuntimeExpressionEvaluator.EvaluatedSubscripts> subscripts, VBTypedValue value)

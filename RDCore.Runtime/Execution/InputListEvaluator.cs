@@ -82,8 +82,21 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     {
         // every target is resolved, left to right, before the first item is read (LetAssignmentEvaluator.ResolveTarget).
         var resolved = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>[variables.Count];
+        // an item of an object is read here, as the other targets are resolved, and what is read from the file for it is dropped.
+        var dropped = new bool[variables.Count];
         for (var i = 0; i < variables.Count; i++)
         {
+            if (Assignments.TryReadAnItemOfAnObject(session, context, variables[i], out var unread))
+            {
+                if (unread is { } failed)
+                {
+                    return failed;
+                }
+
+                dropped[i] = true;
+                continue;
+            }
+
             if (Assignments.ResolveTarget(session, context, variables[i], out resolved[i]) is { } unresolved)
             {
                 return unresolved;
@@ -96,7 +109,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         for (var i = 0; i < variables.Count; i++)
         {
             var variable = variables[i];
-            var declaredType = Assignments.DeclaredTypeOfTarget(session, context, variable);
+            var declaredType = dropped[i] ? VBVariantType.TypeInfo : Assignments.DeclaredTypeOfTarget(session, context, variable);
 
             // "If one of the operations described in this section causes more characters to be read from the
             // file but file-pointer-position is already pointing at the last character in the file, then an
@@ -112,6 +125,11 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                 // field read into a Boolean, and a Date variable whose field is not #-delimited.
                 return Failed(VBRuntimeErrorId.Overflow, statement,
                     $"{field.Text} is not a {declaredType.Name} field");
+            }
+
+            if (dropped[i])
+            {
+                continue;
             }
 
             var outcome = Assignments.AssignResolved(session, context, statement, variable, resolved[i], value!);

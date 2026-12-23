@@ -184,6 +184,11 @@ public sealed record class FileStatementRuntimeSemantics(
                 $"#{channel.FileNumber} has no characters left to read");
         }
 
+        if (Assignments.TryReadAnItemOfAnObject(session, context, variable, out var unread))
+        {
+            return unread ?? RuntimeExecutionOutcome.Next;
+        }
+
         // "The String data value is Let-assigned into <variable-name>". The variable is also where a coercion
         // error is reported, there being no source expression in this statement to report one at.
         return Assignments.Assign(session, context, statement, variable, variable, new VBStringValue(line));
@@ -481,6 +486,16 @@ public sealed record class FileStatementRuntimeSemantics(
         }
 
         var target = record.Data;
+
+        // the record read for an item of an object is a Variant's, and is dropped. Two bytes that describe no type are error 458 (MS-VBA, recorded in
+        // Excel).
+        if (Assignments.TryReadAnItemOfAnObject(session, context, target, out var unread))
+        {
+            return unread ?? (record.Channel.TryReadRecord(VBVariantType.TypeInfo, 0, out _)
+                ? RuntimeExecutionOutcome.Next
+                : Failed(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, statement, "the record describes no type a Variant can hold"));
+        }
+
         var declaredType = Assignments.DeclaredTypeOfTarget(session, context, target);
 
         // a record, and an array of as many elements as its bounds give (a fixed-size array, and a resizable one of a Binary channel), are read into in
