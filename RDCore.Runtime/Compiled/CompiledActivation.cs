@@ -1732,7 +1732,8 @@ public sealed partial class CompiledActivation : ILightActivation
     /// or the session's symbols were defined again while the callee ran - an edit made while the program waited - and what compiled code calls, and how,
     /// may not be what it was compiled for. The interpreter goes on with them as they are now, from the instruction after the call. So it does after a call, or
     /// an instruction it ran alone, that let go of an object whose <c>Terminate</c> left an error unhandled (<see cref="ISessionErrorState.Untrappable"/>),
-    /// or ended or stopped the program (<see cref="ISessionHalt.Pending"/>): the program stops with it there, before the next instruction, as the interpreter stops it (<c>ProcedureExecutor.RunInstructions</c>). And so it does
+    /// or ended or stopped the program (<see cref="ISessionHalt.Pending"/>): the program stops with it there, before the next instruction, as the
+    /// interpreter stops it (<c>ProcedureExecutor.RunInstructions</c>). And so it does
     /// after one during which a break was asked for, which is not answered: the interpreter breaks there, before the next instruction, where compiled code
     /// would look only at the back edge of a loop.
     /// </summary>

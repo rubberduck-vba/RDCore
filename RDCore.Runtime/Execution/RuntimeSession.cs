@@ -302,7 +302,8 @@ internal sealed class SessionHalt : ISessionHalt
 
     /// <summary>
     /// A number that is the same for as long as the interpreter is wanted for the same things (<see cref="WantsInterpreter"/>): no gate given or taken, no
-    /// step asked for or taken, no breakpoint set or cleared, and the program not asked to stop. Compiled code that found it need not hand a call to the interpreter compares this number at
+    /// step asked for or taken, no breakpoint set or cleared, and the program not asked to stop. Compiled code that found it need not hand a call to the
+    /// interpreter compares this number at
     /// each call instead of asking again.
     /// </summary>
     internal int Epoch => Volatile.Read(ref _changes) + _breakpoints.Version;

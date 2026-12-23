@@ -268,7 +268,7 @@ what the server writes into it is the variable's, as MS-VBA passes it.
    writable variable whose declared type exactly matches the parameter's declared type, or the parameter's
    declared type is `Variant`.
 
-An object variable given to a `ByRef` parameter of another class or of `Object` is neither: see
+An object variable of another type than a `ByRef` class or `Object` parameter is the exception to condition 2: see
 [An object variable of another type](#an-object-variable-of-another-type).
 
 An `Enum` is the declared type `Long`
@@ -289,9 +289,9 @@ its bounds kept.
 |`ByVal`|Any|A fresh, Let-coerced [ValueBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.ValueBindingHandle.html), which never aliases the caller's storage.|
 |`ByRef`|An addressable, writable variable whose declared type exactly matches the parameter's: a name (`x`), that name through its module (`Module1.x`), or an element of an array a variable holds (`arr(1)`, `v(1)`)|A reference binding.|
 |`ByRef`|A public variable of an object, named as its member (`obj.Count`, `Me.Count`, `.Count`), or an element of one (`obj.V(0)`)|A copy, as **MS-VBA** passes it; see [A public variable of an object](#a-public-variable-of-an-object).|
-|`ByRef`, of any type|A variable declared `WithEvents`|A copy, as **MS-VBA** passes it; see [A `WithEvents` variable](#a-withevents-variable).|
+|`ByRef`, of any type, of a procedure that is not a `Declare`|A variable declared `WithEvents`|A copy, as **MS-VBA** passes it; see [A `WithEvents` variable](#a-withevents-variable).|
 |`ByRef`, declared `Variant`|An addressable, writable variable, of either of those|A reference binding.|
-|`ByRef`, declared as a class or `Object`|A variable declared as another class or as `Object`, without `WithEvents`|A variable of the parameter's own, which the argument is Set to when the call returns; see [An object variable of another type](#an-object-variable-of-another-type).|
+|`ByRef`, declared as a class or `Object`|A variable of a different declared type, a class or `Object`, without `WithEvents`|A variable of the parameter's own, which the argument is Set to when the call returns; see [An object variable of another type](#an-object-variable-of-another-type).|
 |`ByRef`|Not recognized as aliasable: an expression, a literal, a variable of mismatched declared type, a read-only target|The same `ByVal`-style Let-coerced copy: **MS-VBAL §5.3.1.11**'s "otherwise" case. Never an error.|
 |`Optional`|None (unmapped)|The default value; see [Optional Parameters](#optional-parameters).|
 |`ParamArray`|The remaining positional arguments|A fresh, 0-based `Variant` array whose elements given variables are those variables; see [ParamArray](#paramarray).|
@@ -332,16 +332,16 @@ frame, a library member and a `Declare`d procedure alike.
 
 #### An object variable of another type
 
-A `ByRef` parameter declared as a class or `Object`, given a variable declared as another class or as `Object`, is a variable of its own for as long
-as the call runs (**MS-VBAL §5.3.1.11**):
+A `ByRef` parameter declared as a class or `Object`, given an object variable of a different declared type (a class or `Object`), is a variable of its
+own for as long as the call runs (**MS-VBAL §5.3.1.11**):
 
 1. The parameter is Set-assigned what the variable holds. An object it can't hold is runtime error 13, and the procedure is not entered.
-2. The procedure runs. The variable keeps the object it holds, whatever the parameter is Set to.
+2. The procedure runs. Setting the parameter does not change the variable.
 3. When the procedure returns, the variable is Set-assigned what the parameter holds, `Nothing` included. An object the variable can't hold is runtime
    error 13, and the variable keeps its object. For a `RaiseEvent`, this happens after the last handler.
 
 The variable can be a local, a module variable, a parameter, a field of a record, an element of an array, or the result variable of the
-function that makes the call. A procedure that ends with an error leaves it as it was.
+function that makes the call. A procedure that ends with an error does not set the variable back.
 
 #### A `WithEvents` variable
 
