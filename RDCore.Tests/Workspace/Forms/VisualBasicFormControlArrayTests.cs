@@ -1,4 +1,5 @@
 using RDCore.External.Automation;
+using RDCore.External.Forms;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
