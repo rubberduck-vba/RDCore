@@ -626,9 +626,20 @@ public sealed record class FileStatementRuntimeSemantics(
             return RuntimeExecutionOutcome.Next;
         }
 
-        foreach (var input in statement.Inputs.OfType<ExpressionNode>())
+        // every number is read before the first file is closed: `Close 1, 40000` closes nothing (MS-VBA, observed in Excel).
+        var inputs = statement.Inputs.OfType<ExpressionNode>().ToArray();
+        var fileNumbers = new int[inputs.Length];
+        for (var index = 0; index < inputs.Length; index++)
         {
-            if (!TryEvaluateFileNumber(session, context, input, statement, out var fileNumber, out var failure))
+            if (!TryEvaluateInteger(session, context, inputs[index], out fileNumbers[index], out var failure))
+            {
+                return failure;
+            }
+        }
+
+        foreach (var fileNumber in fileNumbers)
+        {
+            if (!TryCheckFileNumber(fileNumber, statement, out var failure))
             {
                 return failure;
             }
@@ -699,20 +710,17 @@ public sealed record class FileStatementRuntimeSemantics(
         return true;
     }
 
-    // MS-VBAL 5.4.5.1.1: a file number is the result of Let-coercing the expression to Integer, and "if the
-    // file number value is not in the inclusive range 1 to 511 error number 52 is raised" - as is an expression
-    // that will not coerce at all. Every file statement's file number goes through this, not just Open's: the
-    // specification states the rule once, about file numbers, rather than per statement.
+    // MS-VBAL 5.4.5.1.1: a file number is the result of Let-coercing the expression to Integer. An error of the expression or of that coercion is raised
+    // as it is (6, 13, 94): MS-VBA's answer in every file statement, observed in Excel, where MS-VBAL says 52.
     private bool TryEvaluateFileNumber(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, StatementNode node,
         out int fileNumber, out RuntimeExecutionOutcome failure)
-    {
-        if (!TryEvaluateInteger(session, context, expression, out fileNumber, out _))
-        {
-            failure = Failed(VBRuntimeErrorId.BadFileNameOrNumber, node, "the file number is not a number");
-            return false;
-        }
+        => TryEvaluateInteger(session, context, expression, out fileNumber, out failure)
+            && TryCheckFileNumber(fileNumber, node, out failure);
 
+    // "if the file number value is not in the inclusive range 1 to 511 error number 52 is raised" (MS-VBAL 5.4.5.1.1)
+    private static bool TryCheckFileNumber(int fileNumber, StatementNode node, out RuntimeExecutionOutcome failure)
+    {
         if (fileNumber is < MinFileNumber or > MaxFileNumber)
         {
             failure = Failed(VBRuntimeErrorId.BadFileNameOrNumber, node,

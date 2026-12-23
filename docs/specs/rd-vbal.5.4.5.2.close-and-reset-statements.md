@@ -24,7 +24,10 @@ Each file number of a `Close` must have a scalar declared type
 |`Close` with file numbers|Closes the channel of each number, in the order written. A number under which no file is open is not an error.|
 
 Each file number is evaluated as [**RD-VBAL §5.4.5.1.1** File Numbers](rd-vbal.5.4.5.1.open-statement.md#54511-file-numbers)
-says. A number that raises an error stops the statement: the channels named before it are closed.
+says.
+
+- Every number is evaluated and Let-coerced before the first channel is closed: an error there closes nothing.
+- A number outside 1 to 511 stops the statement: the channels named before it are closed.
 
 ## Implementation
 
