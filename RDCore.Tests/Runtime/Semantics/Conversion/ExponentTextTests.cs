@@ -12,8 +12,9 @@ using static RDCore.Tests.Cli.CompiledDirectCallTests;
 namespace RDCore.Tests.Runtime.Semantics.Conversion;
 
 /// <summary>
-/// <strong>MS-VBAL §5.5.1.2.4</strong> a <c>String</c> written with an exponent, Let-coerced to a number: the nearest <c>Double</c> to the number it writes, and
-/// every digit of it to a <c>Decimal</c>, a <c>Currency</c> or a <c>LongLong</c>. The expected values are those recorded in Excel (64-bit).
+/// <strong>MS-VBAL §5.5.1.2.4</strong> a <c>String</c> written with an exponent, Let-coerced to a number: the nearest <c>Double</c> to the number it writes,
+/// and every digit of it to a <c>Decimal</c>, a <c>Currency</c> or a <c>LongLong</c>. The values of a Double and of a Decimal are those recorded in Excel
+/// (64-bit); a zero with an exponent differs from Excel.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.5.1.2.4 Let-coercion to and from String")]
@@ -51,16 +52,16 @@ public sealed class ExponentTextTests
         Assert.IsFalse(ValueConversions.IsNumber(text, RegionalSettings.Default));
     }
 
-    // a zero is zero in every type, whatever its exponent. MS-VBA is not consistent (recorded in Excel, 64-bit), and RD-VBA differs from it: the row's name says
-    // what Excel gives where it is not 0.
+    // a zero is zero in every type, whatever its exponent. MS-VBA is not consistent (recorded in Excel, 64-bit), and RD-VBA differs from it: the row's name
+    // says what Excel gives where it is not 0.
     [TestMethod]
     [DataRow("0E-40")]
     [DataRow("0E20", DisplayName = "0E20: Excel raises 6 to a Long, a LongLong and a Currency")]
     [DataRow("0.0E29", DisplayName = "0.0E29: Excel raises 6 to a Long, a LongLong and a Currency")]
     [DataRow("0E29", DisplayName = "0E29: Excel raises 6 to a Decimal too")]
     [DataRow("0E308", DisplayName = "0E308: Excel gives the Double 1.28822975391943E-231, and raises 6 to a Decimal")]
-    [DataRow("0E309", DisplayName = "0E309: Excel raises 6 to every type")]
-    [DataRow("0E400", DisplayName = "0E400: Excel raises 6 to every type")]
+    [DataRow("0E309", DisplayName = "0E309: Excel raises 6 to each type recorded")]
+    [DataRow("0E400", DisplayName = "0E400: Excel raises 6 to each type recorded")]
     [DataRow("0E99999999999", DisplayName = "0E99999999999: an exponent no Long holds, not recorded in Excel")]
     [DataRow("($0,0.00 e +400)", DisplayName = "($0,0.00 e +400): with what may be around it, not recorded in Excel")]
     public void AZeroWithAnExponent_IsZeroInEveryType(string text)

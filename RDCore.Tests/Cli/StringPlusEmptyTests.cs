@@ -14,7 +14,8 @@ public sealed class StringPlusEmptyTests
     private static async Task<string> RunAsync(string body, VBExecutionEngine engine)
         => string.Join("/", await ModuleWorkspace.RunAsync([], ModuleWorkspace.StandardModule("Program",
             ["Option Explicit", "Public Sub Main()", "    Debug.Print Shown()", "End Sub",
-                "Private Function Shown() As String", "    Dim R As Variant", .. body.Split(" ;; "), "    Shown = TypeName(R) & \" \" & R", "End Function"]), engine));
+                "Private Function Shown() As String", "    Dim R As Variant", .. body.Split(" ;; "),
+                "    Shown = TypeName(R) & \" \" & R", "End Function"]), engine));
 
     [TestMethod]
     [DataRow("R = Empty + \"abc\"", "String abc", DisplayName = "Empty first")]
