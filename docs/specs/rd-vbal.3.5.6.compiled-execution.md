@@ -492,9 +492,10 @@ variable of an object, which any call may change. Compiled code runs such a stat
 `Integer`, `Long`, `LongLong` or `Currency`, and the variable is an operand outside the arguments of a call. It reads the variable where it is
 written, as MS-VBA does ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)).
 
-A read of the variable in an argument that makes no call does not leave the statement to the interpreter either, whatever the types are:
-`E = Add(Add(E, A), K(I))`, `X = Sum2(A, Bump(A))`. Compiled code evaluates the argument after the calls among the arguments beside it, so it reads
-what they left in the variable ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)).
+A read of the variable in an argument that calls no procedure of the workspace does not leave the statement to the interpreter either, whatever the
+types are (`E = Add(Add(E, A), K(I))`, `X = Sum2(A, Bump(A))`), except in the last two cases below. Compiled code evaluates the argument after the
+calls among the arguments beside it, so it reads what they left in the variable
+([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)).
 
 The interpreter runs any other such statement on its own: one that reads the variable as an operand and computes a `Single`, a `Double` or a `Date`, and
 one that reads the variable in an argument:
@@ -504,9 +505,20 @@ one that reads the variable in an argument:
 - of a call on what a call returns (`X = Made(A).Sum(A)`);
 - written after an argument that makes an object with `New`, whose `Class_Initialize` may change the variable.
 
-Compiled code makes the calls inside an argument with the calls among the arguments, left to right, and evaluates the rest of the argument in its turn,
-right to left, as MS-VBA does: in `X = Sum2(A + F(), G())`, it calls `F`, then `G`, then reads `A` and adds. So the sum has the value a debugger gives
-`A` while the program waits in `F` or `G`, and an error the operation raises comes after both calls.
+Compiled code makes the calls inside any argument but the last with the calls among the arguments, left to right, and evaluates the rest of that
+argument in its turn, right to left, as MS-VBA does: in `X = Sum2(A + F(), G())`, it calls `F`, then `G`, then reads `A` and adds. So the sum has the
+value a debugger gives `A` while the program waits in `F` or `G`, and an error the operation raises comes after both calls. A late-bound call
+evaluates its arguments left to right as written.
+
+The interpreter runs the statement on its own when an argument that holds a call, without being one itself, is left of another argument that calls, and
+either of these is true:
+
+- that argument reads or makes a `String`, reads a member of an object of the standard library, or gives what a call returns to a function of the
+  standard library;
+- the call holds an object that a call returned or `New` made, in an argument or as its target.
+
+The interpreter has one fault here. In `B.Sum2(Big() + Big(), 1 \ z)` under `On Error`, where `Big` returns the `Integer` 20000 and `z` is `0`,
+compiled code raises error 11 (Division by zero), as RD-VBAL §5.3.1.11 gives, and the interpreter raises error 6 (Overflow).
 
 In a `Let` of a `String` and in a `Debug.Print`, compiled code also runs a statement that reads such a variable after every call in it, in the order
 the text is evaluated: the left of a `&` before its right, an item before the next. In `Debug.Print "a" & G.Size & "(" & Shots & ")"`, `Shots` is read
