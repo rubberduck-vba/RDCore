@@ -11,8 +11,8 @@ namespace RDCore.Runtime.Execution.Frames;
 /// </summary>
 /// <param name="Value">Its value, of 80 bits.</param>
 /// <param name="IsEarlyBound">
-/// Whether the call is of a procedure bound at compile time: the 80 bits are converted to its parameter's type. A call bound late is given what it would be
-/// given if only the stored value were known.
+/// Whether the call is of a procedure bound at compile time: the 80 bits are converted to its parameter's type. Any other call is given the 80 bits of an
+/// intermediate computed on payloads, and the stored value of any other.
 /// </param>
 internal readonly record struct KnownExtended(WideValue Value, bool IsEarlyBound);
 

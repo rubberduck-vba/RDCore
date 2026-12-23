@@ -26,11 +26,12 @@ public sealed class ArgumentEvaluatedOnceTests
         "Implements Taker",
         "Public Event Changed(ByVal x As Double)",
         "Public Last As Double",
+        "Public Last2 As Double",
         "Public Items As Variant",
         "Private mValue As Double",
         "Public Sub Take(ByVal x As Double)", "    Last = x", "End Sub",
         "Private Sub Taker_Take(ByVal x As Double)", "    Last = x", "End Sub",
-        "Public Sub Take2(ByVal x As Double, ByVal y As Double)", "    Last = x", "End Sub",
+        "Public Sub Take2(ByVal x As Double, ByVal y As Double)", "    Last = x", "    Last2 = y", "End Sub",
         "Public Sub TakeText(ByVal x As String)", "End Sub",
         "Public Function F2(ByVal x As Double, ByVal y As Double) As Double", "    F2 = x", "End Function",
         "Public Sub TakeOptional(Optional ByVal x As Double = 1, Optional ByVal y As Double = 1)", "End Sub",
@@ -68,6 +69,9 @@ public sealed class ArgumentEvaluatedOnceTests
         "Public Function DefaultTaker() As Taker", "    Set DefaultTaker = Holder", "End Function",
         "Public Function MakeHolder() As Holder", "    Calls = Calls + 1", "    Set MakeHolder = New Holder", "End Function",
         "Public Function DefaultAfterSetting(ByRef x As Double) As Holder", "    x = 10", "    Set DefaultAfterSetting = Holder", "End Function",
+        "Public Function DefaultAfterSettingObject(ByRef x As Double) As Object", "    x = 10", "    Set DefaultAfterSettingObject = Holder",
+        "End Function",
+        "Public Function ValueAfterSetting(ByRef x As Double) As Double", "    x = 10", "    ValueAfterSetting = 1", "End Function",
         "Private Sub Take(ByVal x As Double)", "End Sub",
         "Public Sub Main()",
         "    Dim h As Holder",
@@ -143,16 +147,13 @@ public sealed class ArgumentEvaluatedOnceTests
         => AssertPrintsAsync(statement, $"<{calls}>");
 
     // what the member is given, or the error of the call, in brackets, then the calls made. A floating-point argument of a member bound early is converted
-    // to the type of its parameter once, from its 80 bits (RD-VBAL §5.6.9.3; Excel: ExtendedIntermediateTests' rows for a parameter). It is evaluated
-    // before a target that makes a call (Excel: ObjectArgumentOrderTests).
+    // to the type of its parameter once, from its 80 bits (RD-VBAL §5.6.9.3; Excel: ExtendedIntermediateTests' rows for a parameter).
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
     [DataRow("x = 1 / 2 ^ 60: h.TakeL G() + 0.5 + x: Debug.Print \"[\" & h.Last & \"]\";", "[3]<1>",
         DisplayName = "a sum just over 2.5, given to a Long, is 3")]
     [DataRow("On Error Resume Next: h.TakeL G() * 10000000000#: Debug.Print \"[\" & Err.Number & \"]\";", "[6]<1>",
         DisplayName = "a product past the range of a Long overflows")]
-    [DataRow("x = 2: DefaultAfterSetting(x).Take x * 1.5: Debug.Print \"[\" & Holder.Last & \"]\";", "[3]<0>",
-        DisplayName = "a product read before a target that changes its variable")]
     [DataRow("s = 1: DefaultTaker().Take s / 3: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
         DisplayName = "a Single quotient, given to a Double through an interface a call returns")]
     [DataRow("s = 16777216: DefaultTaker().Take s + 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[16777217]<0>",
@@ -166,6 +167,32 @@ public sealed class ArgumentEvaluatedOnceTests
     [DataRow("h.Take Nested(2) * 1.5: Debug.Print \"[\" & h.Last & \"]\";", "[6.75]<3>",
         DisplayName = "a statement that runs again inside its own argument")]
     public Task WhatAnArgumentEvaluatedOnceGives_IsWhatTheCallIsGiven(string statement, string expected)
+        => AssertPrintsAsync(statement, expected);
+
+    // Excel, row LBSC: the function that reaches the target sets x from 2 to 10. An expression is read before the target runs, by a call bound early or
+    // late; a variable given by value as it is, before it by a call bound early and after it by one bound late.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
+    // LBS13
+    [DataRow("x = 2: DefaultAfterSetting(x).Take x * 1.5: Debug.Print \"[\" & Holder.Last & \"]\";", "[3]<0>",
+        DisplayName = "LBS13 an expression, early bound")]
+    // LBS14
+    [DataRow("x = 2: DefaultAfterSettingObject(x).Take x * 1.5: Debug.Print \"[\" & Holder.Last & \"]\";", "[3]<0>",
+        DisplayName = "LBS14 an expression, late bound")]
+    // LBS15
+    [DataRow("x = 2: DefaultAfterSetting(x).Take x: Debug.Print \"[\" & Holder.Last & \"]\";", "[2]<0>",
+        DisplayName = "LBS15 a bare variable, early bound")]
+    [DataRow("x = 2: DefaultAfterSettingObject(x).Take x: Debug.Print \"[\" & Holder.Last & \"]\";", "[10]<0>",
+        DisplayName = "LBS15 a bare variable, late bound")]
+    // LBSC, the two-argument forms
+    [DataRow("x = 2: DefaultAfterSetting(x).Take2 x * 1.5, x: Debug.Print \"[\" & Holder.Last & \"][\" & Holder.Last2 & \"]\";", "[3][2]<0>",
+        DisplayName = "LBSC an expression and a bare variable, early bound")]
+    [DataRow("x = 2: DefaultAfterSettingObject(x).Take2 x * 1.5, x: Debug.Print \"[\" & Holder.Last & \"][\" & Holder.Last2 & \"]\";", "[3][10]<0>",
+        DisplayName = "LBSC an expression and a bare variable, late bound")]
+    // LBS16
+    [DataRow("x = 2: Holder.Take2 ValueAfterSetting(x), x * 1.5: Debug.Print \"[\" & Holder.Last2 & \"]\";", "[15]<0>",
+        DisplayName = "LBS16 an argument after a call that changes its variable")]
+    public Task AnArgumentOfAVariableACallChanges_IsReadWhenExcelReadsIt(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
     // what the interpreter gives a late-bound call. Whether Excel gives the same is not known: nothing was observed in Excel of a Single expression given
