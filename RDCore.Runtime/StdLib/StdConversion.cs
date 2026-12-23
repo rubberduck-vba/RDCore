@@ -247,8 +247,10 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
 
             case VBCurrencyValue currency:
                 // Int of a Currency below -922337203685477 rounds down past the smallest Currency: error 6 (observed in Excel, 64-bit).
-                var whole = new VBDecimalValue(Round(System.Convert.ToDecimal(currency.RuntimeValue.BoxedValue), floor));
-                return InVariant(ToNumeric<VBCurrencyValue>(new VBVariantValue(whole), VBCurrencyType.TypeInfo, errorAsCode: false));
+                var whole = Round(System.Convert.ToDecimal(currency.RuntimeValue.BoxedValue), floor);
+                return ValueConversions.ToNumeric(new VBDecimalValue(whole), VBCurrencyType.TypeInfo) is { IsSuccess: true, Value: { } inRange }
+                    ? Succeed(new VBVariantValue(inRange))
+                    : Fail<VBVariantValue>(VBRuntimeErrorId.Overflow, $"{whole} is past the smallest Currency.");
 
             // "the returned value is a data value whose value type is the same as the value type of Number".
             case VBNumericTypedValue numeric:
