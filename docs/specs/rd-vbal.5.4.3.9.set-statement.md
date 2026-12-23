@@ -32,6 +32,10 @@ member that can be Set. As in MS-VBA (recorded in Excel), this holds wherever th
 own module, in another module by its bare name (`Set Fixed = Nothing`), or through its module (`Set Store.Fixed = Nothing`).
 Only a property of a library is called instead, as `Set Now = Nothing` is.
 
+A `Set` never calls a `Property Let`. Early-bound, a `Set` of a property of an object that has a `Property Let` and neither a `Property Set` nor a
+`Property Get` is [`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_, whatever is assigned (`Set c.Value = x`), as in MS-VBA (recorded
+in Excel). Through an `Object` or a `Variant`, it compiles.
+
 The default instance variable of a predeclared class is a valid target of a `Set` assignment, whatever is assigned to it,
 as it is in **MS-VBA**.
 [**MS-VBAL §5.2.4.1.2** Default Instance Variables Static Semantics](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/189fb41b-cc3a-4999-a6d2-ba89f72d2870)
