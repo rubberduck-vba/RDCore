@@ -3,8 +3,8 @@ using RDCore.Runtime.LanguageCore.Errors;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A <c>WithEvents</c> variable, <c>Private</c> or <c>Public</c>, written by its name alone, is not the control variable of a <c>For Each</c> statement: MS-VBA refuses it with
-/// "Variable required - can't assign to this expression", at the name (recorded in Excel).
+/// A <c>WithEvents</c> variable, <c>Private</c> or <c>Public</c>, written by its name alone, is not the control variable of a
+/// <c>For Each</c> statement: MS-VBA refuses it with "Variable required - can't assign to this expression", at the name (recorded in Excel).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.2.4 For Each Statement")]
