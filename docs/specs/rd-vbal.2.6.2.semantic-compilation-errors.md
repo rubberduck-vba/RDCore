@@ -36,7 +36,7 @@ Semantic compilation errors are emitted by the resolver and the static semantic 
 |[`VBC09313`](../diagnostics/vbc09313.md)|Exit For not within For...Next|an `Exit For` statement is not lexically inside a `For` or `For Each` loop|
 |[`VBC09314`](../diagnostics/vbc09314.md)|Exit Function not allowed in Sub or Property|an `Exit Function` statement is in a `Sub`, or in a `Property Let` or `Property Set` (it is accepted in a `Property Get`, as MS-VBA does)|
 |[`VBC09315`](../diagnostics/vbc09315.md)|Exit Property not allowed in Sub or Function|an `Exit Property` statement is in a `Sub` or a `Function`|
-|[`VBC09316`](../diagnostics/vbc09316.md)|Method or data member not found|a member is accessed on a type known not to have it, or a `Let` of the class's own project names a property whose `Property Let` is `Private` ([**RD-VBAL §5.3.1.1**](rd-vbal.5.3.1.1.procedure-scope.md))|
+|[`VBC09316`](../diagnostics/vbc09316.md)|Method or data member not found|a member is accessed on a type known not to have it, or a `Let` through an object, in the class's own project, names a property whose `Property Let` is `Private` and whose `Property Get` returns neither a `Variant` nor an object ([**RD-VBAL §5.3.1.1**](rd-vbal.5.3.1.1.procedure-scope.md))|
 |[`VBC09317`](../diagnostics/vbc09317.md)|Invalid use of Me|Me is written where there is no object it could be|
 |[`VBC09318`](../diagnostics/vbc09318.md)|With expression outside With block|a leading-dot member has no enclosing With block|
 |[`VBC09319`](../diagnostics/vbc09319.md)|Duplicate label definition|a procedure defines the same line label or line number more than once|
@@ -61,7 +61,7 @@ Semantic compilation errors are emitted by the resolver and the static semantic 
 |[`VBC09338`](../diagnostics/vbc09338.md)|Cannot define a Public user-defined type within an object module|a class module declares a `Public Type`, or a `Type` with no modifier|
 |[`VBC09339`](../diagnostics/vbc09339.md)|Argument not optional|a function or a `Property Get` with a parameter that is neither `Optional` nor a `ParamArray` is named without an argument list where its value is taken, outside its own body (MS-VBAL §5.6.2.1); or an object whose default member takes an argument (a `Collection`) is where a value is expected: assigned to a variable of a value type, an operand, an argument of a parameter of a value type or of a library function that reads a value; see [**RD-VBAL §5.5.1.1**](rd-vbal.5.5.1.1.static-semantics.md)|
 |[`VBC09340`](../diagnostics/vbc09340.md)|Expected Function or variable|a `Sub` where a value is expected|
-|[`VBC09341`](../diagnostics/vbc09341.md)|Can't assign to read-only property|a `Let` of a property that has a `Property Get` and no `Property Let` (with a `Private` one, in the class's own project, it is `VBC09316`)|
+|[`VBC09341`](../diagnostics/vbc09341.md)|Can't assign to read-only property|a `Let` of a property that has a `Property Get` and no `Property Let` (with a `Private` one, through an object in the class's own project, it is `VBC09316`)|
 |[`VBC09342`](../diagnostics/vbc09342.md)|Wrong number of arguments or invalid property assignment|an argument no parameter takes|
 |[`VBC09343`](../diagnostics/vbc09343.md)|LSet allowed only on strings and user-defined types|the target of an `LSet` statement|
 |[`VBC09344`](../diagnostics/vbc09344.md)|RSet allowed only on strings|the target of an `RSet` statement|

@@ -17,9 +17,10 @@ A property whose `Property Get` is `Public` and whose `Property Let` or `Propert
 [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md) and [**RD-VBAL §5.4.3.9** Set Statement](rd-vbal.5.4.3.9.set-statement.md)
 refuse an assignment of a read-only property.
 
-In the class's own project, an early-bound `Let` of a property whose `Property Get` returns neither a `Variant` nor an object, and whose
-`Property Let` is `Private`, is [`VBC09316`](../diagnostics/vbc09316.md) _Method or data member not found_, as in MS-VBA (recorded in Excel). A
-property that has no `Property Let` is read-only there ([`VBC09341`](../diagnostics/vbc09341.md)).
+In the class's own project, an early-bound `Let` through an object of a property whose `Property Get` returns neither a `Variant` nor an object, and
+whose `Property Let` is `Private`, is [`VBC09316`](../diagnostics/vbc09316.md) _Method or data member not found_, as in MS-VBA (recorded in Excel).
+This includes `Me` and another object of the class, inside the class. The bare name inside the class calls the `Property Let`. A property that has no
+`Property Let` is read-only ([`VBC09341`](../diagnostics/vbc09341.md)).
 
 ## Runtime Semantics
 
