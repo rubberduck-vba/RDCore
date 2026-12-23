@@ -1372,8 +1372,8 @@ public static class StatementStaticSemanticsEvaluator
             && !members.Any(member => member.Kind == SymbolKindExt.Field);
 
     // whether the property an object's member access names has a Property Let that is Private to its class, which the code of the project can't reach: MS-VBA
-    // says that the member is not found, where a property with no Property Let at all is read-only (observed in Excel). Of another project's class, neither a
-    // Private nor a Friend one is told apart from none.
+    // says that the member is not found, where a property with no Property Let at all is read-only (observed in Excel). Only the
+    // project's own classes are looked at: a Private or Friend one of another project's class, which MS-VBA says is not found too, is still reported as read-only.
     private static bool HasAPrivatePropertyLet(StaticEvaluationContext context, ExpressionNode target)
         => target is MemberAccessExpressionNode access && (access.Owner is null || context.NamespaceOf(access.Owner) is null)
             && ClassOfOwner(context, access) is { Members.IsDefault: false } declared
