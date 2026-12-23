@@ -288,6 +288,129 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "opened", "handled", "closed", "handled while a program runs" }, scopes, "a program prints where it prints");
     }
 
+    // what runs on a thread of its own, which a test that hangs leaves behind.
+    private static Thread Started(Action run)
+    {
+        var thread = new Thread(() => run()) { IsBackground = true };
+        thread.Start();
+        return thread;
+    }
+
+    // an event raised on another thread either waits for the turn, which blocks the thread, or was handled, and the thread is over.
+    private static void UntilItWaitsOrIsOver(Thread raising)
+        => SpinWait.SpinUntil(() => !raising.IsAlive || (raising.ThreadState & ThreadState.WaitSleepJoin) != 0);
+
+    // a handler calls a native function that dispatches its thread's messages, and one of them raises an event: the turn is the thread's own.
+    [TestMethod]
+    [DataRow(true, false, "program", DisplayName = "while a program runs, a synchronous event")]
+    [DataRow(true, true, "program", DisplayName = "while a program runs, an event no call raised")]
+    [DataRow(false, false, "session", DisplayName = "with no program running, a synchronous event")]
+    [DataRow(false, true, "session", DisplayName = "with no program running, an event no call raised")]
+    public async Task AnEventRaisedByTheThreadThatHandlesAnother_IsHandledInsideIt(bool programRuns, bool asynchronous, string whose)
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+        string Whose() => turn.RunsAnEventOfTheProgram ? "program" : turn.RunsAnEventOfTheSession ? "session" : "nobody";
+        void Nested()
+        {
+            if (!asynchronous)
+            {
+                turn.RunEvent(() => said.Add($"second: {Whose()}"));
+                return;
+            }
+
+            using (turn.Waiting())
+            {
+                SpinWait.SpinUntil(() => turn.IsOpenForEvents);
+                turn.RunEvent(() => said.Add($"second: {Whose()}"));
+            }
+        }
+
+        void Handle() => turn.RunEvent(() =>
+        {
+            said.Add($"first: {Whose()}");
+            Nested();
+            said.Add($"back: {Whose()}");
+        });
+
+        await Task.Run(() =>
+        {
+            if (!programRuns)
+            {
+                Handle();
+                return;
+            }
+
+            turn.Enter();
+            using (turn.Yield())
+            {
+                Handle();
+            }
+
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { $"first: {whose}", $"second: {whose}", $"back: {whose}" }, said);
+    }
+
+    [TestMethod]
+    public async Task ANestedHandlerThatGivesUpTheTurn_LeavesItToTheHandlerItIsIn()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            Thread? later = null;
+            turn.RunEvent(() =>
+            {
+                turn.RunEvent(() =>
+                {
+                    using (turn.Yield())
+                    {
+                        Started(() => turn.RunEvent(() => said.Add("meanwhile"))).Join();
+                    }
+
+                    said.Add("nested");
+                });
+
+                later = Started(() => turn.RunEvent(() => said.Add("later")));
+                UntilItWaitsOrIsOver(later);
+                said.Add("outer");
+            });
+            later!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "meanwhile", "nested", "outer", "later" }, said);
+    }
+
+    // a program is started by the thread of a request and runs on another: the thread that started it has no turn to run an event in.
+    [TestMethod]
+    public async Task AnEventRaisedByTheThreadThatStartedTheProgram_Waits()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            using var entered = new ManualResetEventSlim();
+            var starting = Started(() =>
+            {
+                turn.Enter();
+                entered.Set();
+                turn.RunEvent(() => said.Add("event"));
+            });
+
+            entered.Wait();
+            UntilItWaitsOrIsOver(starting);
+            said.Add("program");
+            turn.Exit();
+            starting.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "program", "event" }, said);
+    }
+
     private sealed class Closing(Action close) : IDisposable
     {
         public void Dispose() => close();

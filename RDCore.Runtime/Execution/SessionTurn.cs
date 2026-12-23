@@ -13,6 +13,9 @@ namespace RDCore.Runtime.Execution;
 /// stop. An event is the program's when the thread that gave the turn up for it was the program's or an event of the program's, and the code's beside the stop when that
 /// code gave it up. One that takes the turn while no program runs is the session's, and so is one its handlers' calls raise.
 /// </para>
+/// <para>
+/// An event raised on the thread that has the turn is raised by what that thread runs - a native function that dispatches the thread's messages - and is handled inside it.
+/// </para>
 /// </remarks>
 internal sealed class SessionTurn : ISessionTurn
 {
@@ -51,6 +54,10 @@ internal sealed class SessionTurn : ISessionTurn
 
     // who the thread that last gave the turn up runs code for: what the events that take it meanwhile are.
     private volatile int _yielder;
+
+    // the thread that has the turn, when it took it to handle an event or took it back after a call; null when nobody has it, and while a program that made no call
+    // yet does: the thread that starts a program (Enter) is not the one that runs it.
+    private volatile Thread? _holder;
 
     // the thread that waits at the stop, and whether it gave the turn up to wait; and the one that takes the turn back first once the stop is over, before an
     // event that waited for it.
@@ -220,9 +227,13 @@ internal sealed class SessionTurn : ISessionTurn
 
     private void Run(Action handle, Action<TimeSpan>? serve)
     {
+        // the thread that has the turn gave it up for nobody: what it raises is for whom it runs code itself.
+        var nested = _holder == Thread.CurrentThread;
+        var yielder = nested ? _role.Value : (Role)_yielder;
+
         // an event that a call of code beside a stop raised is that code's; one with no program running is the session's; any other is the program's. None of the
         // program's or the session's runs while a handler waits at a stop.
-        var role = (Role)_yielder is Role.Alongside or Role.AlongsideEvent ? Role.AlongsideEvent
+        var role = yielder is Role.Alongside or Role.AlongsideEvent ? Role.AlongsideEvent
             : Volatile.Read(ref _programs) == 0 ? Role.SessionEvent
             : Role.ProgramEvent;
         var held = role is Role.ProgramEvent or Role.SessionEvent
@@ -236,7 +247,11 @@ internal sealed class SessionTurn : ISessionTurn
         {
             // a program that runs prints where it prints; an event that nothing runs for prints where the host says.
             var scope = Volatile.Read(ref _programs) == 0 ? EventScope?.Invoke() : null;
-            Take();
+            if (!nested)
+            {
+                Take();
+            }
+
             var mine = _mine.Value;
             var begun = mine.Waiting - mine.Counted;
             _mine.Value = (mine.Waiting, mine.Waiting);
@@ -252,7 +267,11 @@ internal sealed class SessionTurn : ISessionTurn
                 (_role.Value, _serve.Value) = (previousRole, previousServe);
                 _ = Interlocked.Add(ref _beneath, -begun);
                 _mine.Value = mine;
-                Release();
+                if (!nested)
+                {
+                    Release();
+                }
+
                 scope?.Dispose();
                 if (role is Role.SessionEvent && previousRole is not Role.SessionEvent)
                 {
@@ -322,10 +341,12 @@ internal sealed class SessionTurn : ISessionTurn
     {
         _baton.Wait();
         _held = true;
+        _holder = Thread.CurrentThread;
     }
 
     private void Release()
     {
+        _holder = null;
         _held = false;
         _ = _baton.Release();
     }
