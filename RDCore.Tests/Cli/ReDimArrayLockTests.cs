@@ -9,8 +9,8 @@ namespace RDCore.Tests.Cli;
 /// erased or assigned another.
 /// </summary>
 /// <remarks>
-/// The whole array passed by reference is not locked: the parameter is another name for the variable, and sees what a <c>ReDim</c> of either gives it. Each
-/// expectation is what MS-VBA prints for the same code, recorded in Excel.
+/// The whole array passed by reference is not locked: the parameter is another name for the variable, and sees what a <c>ReDim</c> of either gives it. The
+/// expectations are what MS-VBA prints for the same code, recorded in Excel, except where a test's comment says otherwise.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.3 ReDim Statement")]
@@ -87,7 +87,8 @@ public sealed class ReDimArrayLockTests
                 "ReDim arr(1 To 3)", "Hold arr(1)"));
 
     // an object element given to a parameter of its own type is the element, as a number is. One given to a parameter of another type isn't, and locks nothing:
-    // ObjectByRefArgumentTests.
+    // ObjectByRefArgumentTests. Excel recorded ReDim Preserve for a class, and Erase for elements of Object. The ReDim row follows the rule measured for a
+    // Long, and "end a" and "after" follow from reference counting.
     [TestMethod]
     [DataRow("ReDim Preserve Items(0 To 5)", DisplayName = "ReDim Preserve")]
     [DataRow("ReDim Items(0 To 5)", DisplayName = "ReDim")]

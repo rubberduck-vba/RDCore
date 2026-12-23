@@ -134,7 +134,8 @@ public sealed class ObjectByRefArgumentTests
         "set | end a | after b | end b | last", DisplayName = "an element lets go of the object it held, once")]
     public Task AnElementAFieldAndAParameter_HoldWhatTheProcedureSet_WhenItReturns(string main, string expected) => AssertPrintsAsync(expected, main);
 
-    // MS-VBA, observed in Excel: the parameter is no element of the array, which is not locked. ReDimArrayLockTests has the parameter that is one.
+    // MS-VBA, observed in Excel: the parameter is not an element of the array, which is not locked. ReDimArrayLockTests has the parameter that is one. The
+    // "end" and "after" lines follow from reference counting.
     [TestMethod]
     [DataRow("", "0 | 3 a | end a | after", DisplayName = "the parameter not Set")]
     [DataRow("b", "0 | end a | 3 b | end b | after", DisplayName = "the parameter Set")]
