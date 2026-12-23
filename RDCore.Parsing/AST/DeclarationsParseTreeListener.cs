@@ -59,8 +59,8 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     public override void EnterEveryRule([NotNull] ParserRuleContext context)
         => RuntimeHelpers.EnsureSufficientExecutionStack();
 
-    // Every expression the grammar read leaves one node. This runs after the expression's own Exit handler: one that built nothing (a date literal that is no
-    // date) is kept as the text it is, and is a syntax error, so that the statement, the argument or the clause it is in is never left out without a word.
+    // Every expression the grammar read leaves one node. This runs after the expression's own Exit handler: one that built nothing (a date literal that cannot
+    // be read as a date) is kept as the text it is, and is a syntax error, so that the statement, the argument or the clause it is in is never left out without a word.
     //
     // An expression a binary operator the parse could not read is written right after, at the end of its statement (ModuleParser.MarkDanglingOperators): the
     // operation, its right operand missing, is kept unbuilt with the expression in it, and not the expression alone, as if it were all the statement said.
@@ -96,7 +96,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         => node is IErrorNode or ParserRuleContext { exception: not null }
             || Enumerable.Range(0, node.ChildCount).Any(index => WasRefused(node.GetChild(index)));
 
-    // an annotation is a comment, and the designer's part of a form module is no code: neither has a syntax error of the module.
+    // an annotation is a comment, and the designer's part of a form module is not code: neither has a syntax error of the module.
     private static bool IsInTrivia(RuleContext? context)
     {
         for (; context is not null; context = context.Parent)
@@ -575,7 +575,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         {
             if (argument.positionalArgument()?.argumentExpression() is not { } expression)
             {
-                // a named argument, or one left out among others, is no dimension. `ReDim a()` writes none, and leaves none out.
+                // a named argument, or one left out among others, is not a dimension. `ReDim a()` writes none, and leaves none out.
                 if (argument.missingArgument() is null || arguments.Length > 1)
                 {
                     ReportLeftOut(argument);
@@ -596,7 +596,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             }
             else
             {
-                // `ReDim a(AddressOf F)`: no dimension either.
+                // `ReDim a(AddressOf F)`: not a dimension either.
                 ReportLeftOut(argument);
             }
         }

@@ -541,8 +541,11 @@ internal class DeclarationNodeBuilder(Uri rootUri, SyntaxNodeId nodeId) : NodeBu
     /// </summary>
     /// <remarks>
     /// The first <c>=</c> is the assignment, and all that is written after it is the value: an operator that binds no tighter than <c>=</c> does has read the
-    /// assignment as its left operand (<c>i = a Or b</c> as <c>(i = a) Or b</c>), and has the value there instead.
+    /// assignment as its left operand (<c>i = a Or b</c> is read as <c>(i = a) Or b</c>), and the value is put back together as <c>a Or b</c>.
     /// </remarks>
+    /// <param name="assignment">
+    /// The expression written before the <c>To</c>.
+    /// </param>
     internal static (ExpressionNode Control, ExpressionNode Start)? ControlAndStart(ExpressionNode? assignment)
     {
         var operations = new List<VBBinaryOperatorExpressionNode>();
