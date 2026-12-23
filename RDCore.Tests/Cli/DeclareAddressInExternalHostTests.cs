@@ -1,8 +1,13 @@
 using RDCore.External;
+using RDCore.External.Automation;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
 using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.Runtime.StdLib;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -70,11 +75,11 @@ public sealed class DeclareAddressInExternalHostTests
         var host = new Recording();
         var libraries = new WorkspaceLibraries([], new InMemoryLibrarySource(),
             Outside: ExternalWorld.None with { Libraries = host });
-        using var running = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
         string[] output = [];
         await InspectAsync(classes ?? [], program, (_, run, _) =>
         {
-            output = [.. run.Output];
+            // Debug.Print writes a number between spaces.
+            output = [.. run.Output.Select(line => line.Trim())];
             return Task.CompletedTask;
         }, libraries: libraries, engine: engine, environment: profile => profile with { Is64Bit = is64Bit });
         return (output, host.Called);
@@ -102,6 +107,7 @@ public sealed class DeclareAddressInExternalHostTests
 
         var (output, called) = await RunAsync(Program(calls), engine);
 
+        Assert.HasCount(calls.Length, output);
         CollectionAssert.AreEqual(calls.Select(call => $"{call} 50004").ToArray(), calls.Zip(output, (call, error) => $"{call} {error}").ToArray());
         Assert.IsEmpty(called);
     }
@@ -121,7 +127,7 @@ public sealed class DeclareAddressInExternalHostTests
             "Text vbNullString",
             "Text s",
             "Narrow CLng(p)",
-            "Var p",
+            "Var CLngLng(p)",
             "AsAny x",
             "AsAny p",
             "Ptr p + 1",
@@ -129,6 +135,7 @@ public sealed class DeclareAddressInExternalHostTests
 
         var (output, called) = await RunAsync(Program(calls), engine);
 
+        Assert.HasCount(calls.Length, output);
         CollectionAssert.AreEqual(calls.Select(call => $"{call} 0").ToArray(), calls.Zip(output, (call, error) => $"{call} {error}").ToArray());
         Assert.HasCount(calls.Length, called);
     }
@@ -138,9 +145,9 @@ public sealed class DeclareAddressInExternalHostTests
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task ObjPtrOfMe_ReachesTheFunction_WhereTheProgramAlsoTookAnAddress(VBExecutionEngine engine)
     {
-        var thing = "Attribute VB_Name = \"Thing\"\r\n" + Declares("Private")
-            + "\r\nPublic Sub Hand()\r\nDim x As Long, p As LongPtr\r\np = VarPtr(x)\r\nPtr ObjPtr(Me)\r\nEnd Sub\r\n";
-        var program = "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\nDim t As New Thing\r\nt.Hand\r\nDebug.Print Err.Number\r\nEnd Sub\r\n";
+        var thing = ClassModule("Thing", Declares("Private"),
+            "Public Sub Hand()", "Dim x As Long, p As LongPtr", "p = VarPtr(x)", "Ptr ObjPtr(Me)", "End Sub");
+        var program = StandardModule("Program", "Public Sub Main()", "Dim t As New Thing", "t.Hand", "Debug.Print Err.Number", "End Sub");
 
         var (output, called) = await RunAsync(program, engine, classes: [("Thing", thing)]);
 
@@ -169,30 +176,38 @@ public sealed class DeclareAddressInExternalHostTests
     }
 
     // a library called in the process that runs the program can read the address: nothing is refused there. No program gets there today (one that takes an
-    // address keeps the external host), so the session is decided before its code is looked at.
+    // address keeps the external host, and none is run once its libraries were decided to run in process), so the call is dispatched by itself.
     [TestMethod]
-    public async Task ALibraryInTheProcessThatRunsTheProgram_IsGivenTheAddress()
+    public async Task ALibraryInTheProcessThatRunsTheProgram_IsGivenTheAddress_WhichTheExternalHostIsNot()
     {
         var inProcess = new Recording();
         var external = new Recording();
-        var libraries = new WorkspaceLibraries([], new InMemoryLibrarySource(),
-            Outside: ExternalWorld.None with { Libraries = external }, InProcessLibraries: inProcess);
-        var program = "Attribute VB_Name = \"Program\"\r\n" + Declares("Private")
-            + "\r\nPrivate Ran As Boolean\r\nPublic Sub Main()\r\nDim x As Long\r\nIf Not Ran Then\r\nRan = True\r\nExit Sub\r\nEnd If\r\n"
-            + "Ptr VarPtr(x)\r\nDebug.Print Err.Number\r\nEnd Sub\r\n";
-        string[] output = [];
+        var program = StandardModule("Program", Declares("Public"), "Public Sub Main()", "End Sub");
 
-        await InspectAsync([], program, async (provider, _, rerun) =>
+        await InspectAsync([], program, (provider, _, _) =>
         {
-            Assert.IsNull(SessionTrustedLibraries.Of(provider.Session).Decide(provider.Session, new Dictionary<SemanticId, InstructionList>()));
-            output = [.. (await rerun()).Output];
-        }, libraries: libraries, environment: profile => profile with
+            var session = provider.Session;
+            var none = new Dictionary<SemanticId, InstructionList>();
+            Assert.IsNull(SessionTrustedLibraries.Of(session).Decide(session, none));
+            var address = new StdHidden(session).VarPtr(new VBLongLongValue(0x12345)).Result!;
+            Assert.IsTrue(session.Symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
+            Assert.IsTrue(session.Symbols.TryResolveValue("Ptr", module!, out var declared));
+            var call = new ExternalCallRequest((VBTypeMemberSymbol)declared!, [address.RuntimeValue]);
+            var trusted = new ExternalWorld(UnavailableAutomationServer.Instance, external) { InProcessLibraries = inProcess };
+            var untrusted = new ExternalWorld(UnavailableAutomationServer.Instance, external);
+
+            var given = new DeclaredProcedureProvider(session, trusted, none).Dispatch(call, session.Symbols.Resolver);
+            var refused = new DeclaredProcedureProvider(session, untrusted, none).Dispatch(call, session.Symbols.Resolver);
+
+            Assert.IsTrue(given.IsSuccess, given.ErrorInfo?.Verbose);
+            Assert.AreEqual(50004, refused.ErrorInfo?.ErrorId);
+            return Task.CompletedTask;
+        }, environment: profile => profile with
         {
             Is64Bit = Environment.Is64BitProcess,
             Policy = new SdkExecutionPolicyOptions { LibraryImports = new() { TrustedLibraries = ["quack"] } }.ToPolicy(),
         });
 
-        CollectionAssert.AreEqual(new[] { "0" }, output);
         CollectionAssert.AreEqual(new[] { "Ptr" }, inProcess.Called);
         Assert.IsEmpty(external.Called);
     }
