@@ -163,7 +163,9 @@ internal sealed class VariableNotAssignedAnalyzer : IModuleAnalyzer
 
         if (declaration.Children.OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType)
         {
+            // a qualified name is a type of what qualifies it, whatever it is called; VBA.Long is Long.
             return asType.FixedLength is null
+                && (asType.QualifierName is not { Length: > 0 } qualifier || string.Equals(qualifier, "VBA", StringComparison.OrdinalIgnoreCase))
                 && !string.Equals(asType.TypeName, VBTypeNames.VBObject, StringComparison.OrdinalIgnoreCase)
                 && IntrinsicVBTypes.TryResolve(asType.TypeName, is64Bit, out var declared)
                     ? IntrinsicVBTypes.DefaultLiteralOf(declared)
