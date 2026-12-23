@@ -174,8 +174,11 @@ internal sealed partial class BenchMsVbaCommand(IConsoleMessageWriter writer, IF
             var exitCode = Write(path, written);
             if (unsteady.Count > 0)
             {
-                Output.WriteLine(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Spread, SteadySpread));
-                unsteady.ForEach(Output.WriteLine);
+                await Output.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Spread, SteadySpread));
+                foreach (var line in unsteady)
+                {
+                    await Output.WriteLineAsync(line);
+                }
             }
 
             return exitCode;
