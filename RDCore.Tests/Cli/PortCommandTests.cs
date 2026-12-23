@@ -60,21 +60,35 @@ public sealed class PortCommandTests
 
     private static async Task<(int ExitCode, string[] Errors)> PortAsync(MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null)
     {
-        var errors = new List<string>();
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, path, projectWriter);
+        return (exitCode, Of(written, MessageKind.Error));
+    }
+
+    private static string[] Of(IEnumerable<(MessageKind Kind, string Text)> written, MessageKind kind)
+        => [.. written.Where(message => message.Kind == kind).Select(message => message.Text)];
+
+    private static async Task<(int ExitCode, (MessageKind Kind, string Text)[] Written)> WrittenByPortAsync(
+        MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null)
+    {
+        var written = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
         writer.When(each => each.WriteMessage(Arg.Any<ConsoleMessageBuilder>())).Do(call =>
         {
             var message = call.Arg<ConsoleMessageBuilder>();
-            if (message.Kind == MessageKind.Error)
-            {
-                errors.Add(string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body)));
-            }
+            written.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
         });
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
             ShippedLibrariesTests.Platform);
         var sut = new PortCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), projectWriter ?? new ProjectFileWriter(fileSystem), runner);
-        return (await sut.ExecuteAsync([Path.Combine(Root, path)], CancellationToken.None), [.. errors]);
+        return (await sut.ExecuteAsync([Path.Combine(Root, path)], CancellationToken.None), [.. written]);
     }
+
+    // how the command says where a warning is: the file, and the line of it that has the text.
+    private static string At(MockFileSystem fileSystem, string file, string text)
+        => string.Format(CLI.Resources.Port_AtLine, Path.GetFileName(file),
+            Array.FindIndex(fileSystem.File.ReadAllLines(Path.Combine(Root, file)), line => line.Contains(text, StringComparison.Ordinal)) + 1, string.Empty);
+
+    private static string Done(int ported, int forms, int warnings) => string.Format(CLI.Resources.Port_Done, ported, forms, warnings);
 
     private static string[] FilesOf(MockFileSystem fileSystem)
         => [.. fileSystem.AllFiles.Select(file => Path.GetRelativePath(Root, file).Replace('\\', '/')).Order(StringComparer.Ordinal)];
@@ -105,18 +119,40 @@ public sealed class PortCommandTests
     public async Task AFoldersForms_ArePorted_ExceptTheOneThatIsRefused_AndThoseOutsideIt()
     {
         var fileSystem = Files((".rdproj", Project("\"Forms/Board.frm\", \"Forms/Moved.frm\", \"Forms/Options.frm\", \"Outside.frm\"")),
-            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved", "cmdOK.Left = 5").Replace("   Caption         =   \"Moved\"", "   ScaleMode       =   3")), ("Forms/Options.frm", Form("Options")),
+            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved")), ("Forms/Moved.xaml", "theirs"), ("Forms/Options.frm", Form("Options")),
             ("Outside.frm", Form("Outside")));
 
-        var (exitCode, errors) = await PortAsync(fileSystem, "Forms");
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Forms");
 
         Assert.AreEqual(1, exitCode);
+        var errors = Of(written, MessageKind.Error);
         Assert.HasCount(1, errors, string.Join(" || ", errors));
-        StringAssert.Contains(errors[0], "Moved.frm 11 (Left)");
+        StringAssert.Contains(errors[0], "Moved.xaml");
+        Assert.AreEqual(Done(ported: 2, forms: 3, warnings: 0), written[^1].Text);
         CollectionAssert.AreEqual(new[] { "Forms/Board.rdform", "Forms/Moved.frm", "Forms/Options.rdform", "Outside.frm" }, await ModulesAsync(fileSystem));
         CollectionAssert.AreEqual(
-            new[] { ".rdproj", "Forms/Board.rdform", "Forms/Board.xaml", "Forms/Moved.frm", "Forms/Options.rdform", "Forms/Options.xaml", "Outside.frm" },
+            new[] { ".rdproj", "Forms/Board.rdform", "Forms/Board.xaml", "Forms/Moved.frm", "Forms/Moved.xaml", "Forms/Options.rdform", "Forms/Options.xaml",
+                "Outside.frm" },
             FilesOf(fileSystem));
+    }
+
+    private const string Placing = "Public Sub Place(ByVal ctl As Object)\r\n    ctl.Left = 5\r\nEnd Sub\r\n";
+
+    // the port of each form reads the code of the others, and of the modules: a line that both leave has one warning, on its line once both are ported.
+    [TestMethod]
+    public async Task TheWarningsOfARun_AreWrittenOnce_WithTheLinesOfThePortedFiles_AndCounted()
+    {
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\", \"Options.frm\", \"Main.bas\"")), ("Board.frm", Form("Board")),
+            ("Options.frm", Form("Options") + Placing), ("Main.bas", "Attribute VB_Name = \"Main\"\r\n" + Placing));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var warnings = Of(written, MessageKind.Warning);
+        Assert.HasCount(2, warnings, string.Join(" || ", warnings));
+        Assert.ContainsSingle(warning => warning.StartsWith(At(fileSystem, "Options.rdform", "ctl.Left = 5"), StringComparison.Ordinal), warnings);
+        Assert.ContainsSingle(warning => warning.StartsWith(At(fileSystem, "Main.bas", "ctl.Left = 5"), StringComparison.Ordinal), warnings);
+        Assert.AreEqual((MessageKind.Information, Done(ported: 2, forms: 2, warnings: 2)), written[^1]);
     }
 
     [TestMethod]

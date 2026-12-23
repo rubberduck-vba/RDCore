@@ -33,6 +33,33 @@
   <data name="CodeNotPorted" xml:space="preserve">
     <value>{0} is not ported: the port cannot rewrite this code, which has another meaning with RDForms, or may have: {1}</value>
   </data>
+  <data name="EffectDoesNotCompile" xml:space="preserve">
+    <value>Does not compile: {0}</value>
+  </data>
+  <data name="EffectFails" xml:space="preserve">
+    <value>Fails when it runs: {0}</value>
+  </data>
+  <data name="EffectAnotherResult" xml:space="preserve">
+    <value>Runs, but gives another result: {0}</value>
+  </data>
+  <data name="EffectNeverRuns" xml:space="preserve">
+    <value>Never runs: {0}</value>
+  </data>
+  <data name="AValue" xml:space="preserve">
+    <value>(value)</value>
+  </data>
+  <data name="LengthGiven" xml:space="preserve">
+    <value>{0} is in pixels in RDForms, and this value is in {1}. If the object is the ported form or one of its controls, write {2}.</value>
+  </data>
+  <data name="LengthRead" xml:space="preserve">
+    <value>{0} is in pixels in RDForms, and this code expects {1}. If the object is the ported form or one of its controls, write {2}.</value>
+  </data>
+  <data name="LengthInAScale" xml:space="preserve">
+    <value>{0} is in pixels in RDForms. If the object is the ported form, write {1}. If it is one of its controls, convert this value from the scale of the form.</value>
+  </data>
+  <data name="Scale" xml:space="preserve">
+    <value>{0} is in pixels in RDForms, whatever the ScaleMode. Convert this value from the scale of the form.</value>
+  </data>
   <data name="CodePorted" xml:space="preserve">
     <value>The port rewrote code for RDForms, whose classes are its own and whose lengths are in pixels: {0}</value>
   </data>

@@ -60,32 +60,59 @@ internal sealed partial class FormPortCode
         }
 
         var placed = PlacedOf(receiver);
-        return Use(name, name.IdentifierName, placed == Placed.Unknown ? null : LengthEdits(node, name.IdentifierName)) with
+        if (placed == Placed.Unknown || LengthEdits(node, name.IdentifierName, placed) is not { } edits)
         {
-            IsInAScale = placed == Placed.Control,
-        };
+            return Use(name, name.IdentifierName, [], LengthWarning(name.IdentifierName, ReadOf(node, name.IdentifierName)));
+        }
+
+        // the form's own lengths are twips in every scale, and one that is copied from another in the same scale stands. A control's in pixels are RDForms'.
+        return placed == Placed.Form || edits.Count == 0 || _scale.Value == FormScale.Twips
+            ? Use(name, name.IdentifierName, edits)
+            : Use(name, name.IdentifierName, [],
+                _scale.Value == FormScale.Pixels ? null : new FormCodeWarning(FormCodeEffect.AnotherResult, "Scale", name.IdentifierName));
     }
 
-    private IReadOnlyList<FormCodeEdit>? LengthEdits(ExpressionNode node, string member)
+    // what a length that stays says where the object is not shown to be the form's. read is how the code reads it, null where it gives it a value.
+    private FormCodeWarning LengthWarning(string name, string? read)
+    {
+        var (unit, converted) = FormLengths.Converted(_map.LegacyUnit, read);
+        return _map.LegacyUnit == LegacyUnit.Twips && _scale.Value != FormScale.Twips
+            ? new FormCodeWarning(FormCodeEffect.AnotherResult, "LengthInAScale", name, converted)
+            : new FormCodeWarning(FormCodeEffect.AnotherResult, read is null ? "LengthGiven" : "LengthRead", name, unit, converted);
+    }
+
+    // how the code reads a length, as far as a name says it; null where the code gives the length a value, as each call of Move does.
+    private string? ReadOf(ExpressionNode node, string name)
+        => string.Equals(name, MoveMethod, StringComparison.OrdinalIgnoreCase)
+            || (_parents[node] is AssignmentStatementNode assignment && ReferenceEquals(assignment.Target, node)) ? null : node switch
+            {
+                SimpleNameExpressionNode => name,
+                MemberAccessExpressionNode { Owner: null } => $".{name}",
+                MemberAccessExpressionNode { Owner: SimpleNameExpressionNode owner } => $"{owner.IdentifierName}.{name}",
+                _ => FormPorter.Format("AValue"),
+            };
+
+    // none for what is no Let of a length, no call of Move and no read.
+    private IReadOnlyList<FormCodeEdit>? LengthEdits(ExpressionNode node, string member, Placed of)
     {
         if (string.Equals(member, MoveMethod, StringComparison.OrdinalIgnoreCase))
         {
             return ArgumentsOf(node) is { } arguments
                 ? [.. arguments.Take(4).Where(argument => argument is not MissingArgumentNode)
-                    .SelectMany(argument => Given(argument is NamedArgumentNode named ? named.Value : argument))]
+                    .SelectMany(argument => Given(argument is NamedArgumentNode named ? named.Value : argument, of))]
                 : null;
         }
 
         return _parents[node] switch
         {
-            AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } let when ReferenceEquals(let.Target, node) => Given(let.Value),
+            AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } let when ReferenceEquals(let.Target, node) => Given(let.Value, of),
             AssignmentStatementNode assignment when ReferenceEquals(assignment.Target, node) => null,
             _ => _copied.Contains(node) ? [] : [FormLengths.Read(node.SourceLocation)],
         };
     }
 
-    // a value given to a length; one that is a length of the form too stands, and is not read in twips.
-    private IReadOnlyList<FormCodeEdit> Given(ExpressionNode value)
+    // a value given to a length; one that is a length of the form too, in the same scale, stands, and is not read in twips.
+    private IReadOnlyList<FormCodeEdit> Given(ExpressionNode value, Placed target)
     {
         var (name, receiver) = value switch
         {
@@ -94,7 +121,8 @@ internal sealed partial class FormPortCode
             _ => default,
         };
         if (name is not null && !string.Equals(name.IdentifierName, MoveMethod, StringComparison.OrdinalIgnoreCase) && Extents.Contains(name.IdentifierName)
-            && IsPortedMember(value, name.IdentifierName, receiver) && PlacedOf(receiver) != Placed.Unknown)
+            && IsPortedMember(value, name.IdentifierName, receiver) && PlacedOf(receiver) is var source and not Placed.Unknown
+            && (source == target || _scale.Value == FormScale.Twips))
         {
             _copied.Add(value);
             return [];
@@ -289,35 +317,27 @@ internal sealed partial class FormPortCode
     }
 
     // what gives the form, or what may be a container of it, another scale: it changes the unit of the lengths of the controls there.
-    private IEnumerable<FormCodeUse> ScaleChanges()
+    private bool ChangesTheScale()
+        => _module.Syntax.WrittenDescendants().Any(node => node switch
+        {
+            GraphicsMethodStatementNode drawn
+                => string.Equals(drawn.Token, ScaleMethod, StringComparison.OrdinalIgnoreCase) && (_isForm || !IsOfAnotherForm(drawn.Target)),
+            MemberAccessExpressionNode access => ChangesTheScale(access, access.Member.IdentifierName, ReceiverOf(access)),
+            SimpleNameExpressionNode name when !IsMemberName(name) => ChangesTheScale(name, name.IdentifierName, receiver: null),
+            _ => false,
+        });
+
+    private bool ChangesTheScale(ExpressionNode node, string name, ExpressionNode? receiver)
     {
-        foreach (var node in _module.Syntax.WrittenDescendants().OfType<ExpressionNode>())
+        if (!(Scales.Contains(name) && _parents[node] is AssignmentStatementNode let && ReferenceEquals(let.Target, node))
+            && !string.Equals(name, ScaleMethod, StringComparison.OrdinalIgnoreCase))
         {
-            var (name, receiver) = node switch
-            {
-                MemberAccessExpressionNode access => (access.Member, ReceiverOf(access)),
-                SimpleNameExpressionNode simple when !IsMemberName(simple) => (simple, null),
-                _ => default,
-            };
-            if (name is null || !(Scales.Contains(name.IdentifierName) && _parents[node] is AssignmentStatementNode let && ReferenceEquals(let.Target, node))
-                && !(string.Equals(name.IdentifierName, ScaleMethod, StringComparison.OrdinalIgnoreCase)))
-            {
-                continue;
-            }
-
-            if (SymbolOf(node) is { } own && IsAFormsMember(own)
-                ? IsOfTheForm(own)
-                : (SymbolOf(node) is not { } member || IsOfLibrary(member)) && (_isForm || !IsOfAnotherForm(receiver)))
-            {
-                yield return Use(name, name.IdentifierName);
-            }
+            return false;
         }
 
-        foreach (var drawn in _module.Syntax.WrittenDescendants().OfType<GraphicsMethodStatementNode>()
-            .Where(drawn => string.Equals(drawn.Token, ScaleMethod, StringComparison.OrdinalIgnoreCase) && (_isForm || !IsOfAnotherForm(drawn.Target))))
-        {
-            yield return Use(drawn, drawn.Token);
-        }
+        return SymbolOf(node) is { } own && IsAFormsMember(own)
+            ? IsOfTheForm(own)
+            : (SymbolOf(node) is not { } member || IsOfLibrary(member)) && (_isForm || !IsOfAnotherForm(receiver));
     }
 
     // the literal is the ProgID of a control that the form's Controls.Add makes.
@@ -362,6 +382,11 @@ internal sealed partial class FormPortCode
 internal static class FormLengths
 {
     private const int TwipsPerPixel = 15;
+
+    // the form's unit, and the code that converts a length the code reads as read, or, where it is null, a value the code gives one. 72 points are 96 pixels.
+    public static (string Unit, string Converted) Converted(LegacyUnit unit, string? read) => unit == LegacyUnit.Twips
+        ? ("twips", read is null ? $"{FormPorter.Format("AValue")} / {TwipsPerPixel}" : $"{read} * {TwipsPerPixel}")
+        : ("points", read is null ? $"{FormPorter.Format("AValue")} * 4 / 3" : $"{read} * 3 / 4");
 
     // a Single, as VB6's is, of the product: a whole number of twips reads as it was given.
     public static FormCodeEdit Read(SourceLocation length) => new(length.Uri, length.Range, "CSng(", $" * {TwipsPerPixel})");

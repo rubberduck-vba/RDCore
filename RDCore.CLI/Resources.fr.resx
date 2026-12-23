@@ -283,6 +283,9 @@
   <data name="Port_AtLine" xml:space="preserve">
     <value>{0}, ligne {1} : {2}</value>
   </data>
+  <data name="Port_Done" xml:space="preserve">
+    <value>Formulaires portés : {0} sur {1}. Avertissements : {2}.</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>PRÊT.</value>
   </data>

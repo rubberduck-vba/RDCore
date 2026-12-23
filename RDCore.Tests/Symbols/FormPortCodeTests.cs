@@ -11,13 +11,14 @@ using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
+using Companioned = (string File, string Source, System.ReadOnlyMemory<byte> Companion);
 
 namespace RDCore.Tests.Symbols;
 
 /// <summary>
 /// The code that has another meaning once a form is ported to RDForms (<see cref="FormPorter"/>): a member, a type, a ProgID or an event handler that the port
 /// map has another name, value or unit for, however the code reaches it, in the form's module or in another that may use the form. It is rewritten where what it
-/// is of is shown to be the form's, and refuses the form elsewhere. The same names stand when they are bound to something else.
+/// is of is shown to be the form's, and stays with a warning, or refuses the form, elsewhere. The same names stand when they are bound to something else.
 /// </summary>
 [TestClass]
 public sealed class FormPortCodeTests
@@ -156,16 +157,56 @@ public sealed class FormPortCodeTests
             new FormPortRequest(ModuleOf(form), file, files.Single(each => each.File == $"{form}.frm").Source, false, _ => false, null), composition, modules);
     }
 
+    private static readonly string Folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
+
+    private static IReadOnlyList<Companioned> WithoutCompanions(IEnumerable<(string File, string Source)> files)
+        => [.. files.Select(file => (file.File, file.Source, ReadOnlyMemory<byte>.Empty))];
+
+    // the port of a form that is not refused, and the files it leaves.
+    private static async Task<(FormPort Port, MockFileSystem Files)> Ported(string form, IReadOnlyList<Companioned> files)
+    {
+        var (composition, modules) = Compose(files);
+        var frm = files.Single(each => each.File == $"{form}.frm");
+        var port = FormPorter.Port(new FormPortRequest(ModuleOf(form), new Uri(Path.Combine(Folder, frm.File)), frm.Source, false, _ => false,
+            frm.Companion.IsEmpty ? null : frm.Companion.ToArray()), composition, modules);
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        var fileSystem = new MockFileSystem(files.ToDictionary(file => Path.Combine(Folder, file.File), file => new MockFileData(file.Source)));
+        foreach (var companion in files.Where(file => !file.Companion.IsEmpty))
+        {
+            fileSystem.AddFile(Path.Combine(Folder, Path.ChangeExtension(companion.File, ".frx")), new MockFileData(companion.Companion.ToArray()));
+        }
+
+        var applied = await new WorkspaceEditFiles(fileSystem, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
+        Assert.IsTrue(applied.Applied, applied.FailureReason);
+        return (port, fileSystem);
+    }
+
+    // the effect a warning about the code starts with; none for any other finding.
+    private static FormCodeEffect? EffectOf(RefactorNotice finding)
+        => Enum.GetValues<FormCodeEffect>()
+            .Where(effect => finding.Message.StartsWith(FormPorter.Format($"Effect{effect}", string.Empty), StringComparison.Ordinal))
+            .Select(effect => (FormCodeEffect?)effect).SingleOrDefault();
+
+    // each warning about the code, in order: what the line does, the reason, and the line the warning is at, as the port leaves it.
+    private static async Task<string> WarnedFor(string form, IReadOnlyList<Companioned> files)
+    {
+        var (port, ported) = await Ported(form, files);
+        return string.Join(", ", port.Findings.Where(finding => EffectOf(finding) is not null).Select(warning =>
+        {
+            var at = warning.Location!.Value;
+            var reason = warning.Code["portForm.".Length..];
+            var line = ported.File.ReadAllLines(at.Uri.LocalPath)[at.Range.Start.Line].Trim();
+            return $"{EffectOf(warning)} {char.ToUpperInvariant(reason[0])}{reason[1..]}: {line}";
+        }));
+    }
+
+    private static Task<string> WarnedFor(string form, params (string File, string Source)[] files) => WarnedFor(form, WithoutCompanions(files));
+
     // the statements between the header of Run and its end, in the files the port leaves.
     private static async Task<string> Rewritten(string form, string module, params (string File, string Source)[] files)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
-        var port = Port(form, files);
-        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
-        var fileSystem = new MockFileSystem(files.ToDictionary(file => Path.Combine(folder, file.File), file => new MockFileData(file.Source)));
-        var applied = await new WorkspaceEditFiles(fileSystem, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
-        Assert.IsTrue(applied.Applied, applied.FailureReason);
-        var lines = fileSystem.File.ReadAllText(Path.Combine(folder, module)).Split("\r\n").ToList();
+        var (_, fileSystem) = await Ported(form, WithoutCompanions(files));
+        var lines = fileSystem.File.ReadAllText(Path.Combine(Folder, module)).Split("\r\n").ToList();
         var start = lines.FindIndex(line => line.StartsWith("Public Sub Run(", StringComparison.Ordinal)) + 1;
         return string.Join(" | ", lines.Skip(start).TakeWhile(line => line != "End Sub"));
     }
@@ -221,16 +262,17 @@ public sealed class FormPortCodeTests
     [TestMethod]
     [DataRow("Place cmdOK, 5", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "")]
     [DataRow("Through cmdOK, 5", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "")]
-    [DataRow("Place ctl, 5", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "Left")]
-    [DataRow("Place cmdOK, 5", "Public Sub Place(ByVal target As Object, ByVal edge As Long)", "Left")]
-    [DataRow("Place cmdOK, 5", "Private Sub Place(ByRef target As Object, ByVal edge As Long)", "Left")]
-    [DataRow("Debug.Print 1", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "Left", DisplayName = "never called")]
-    public void AParameterOfAPrivateProcedure_IsTheForms_WhenEachCallGivesItOne(string call, string header, string refused)
+    [DataRow("Place ctl, 5", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "AnotherResult LengthGiven: target.Left = edge")]
+    [DataRow("Place cmdOK, 5", "Public Sub Place(ByVal target As Object, ByVal edge As Long)", "AnotherResult LengthGiven: target.Left = edge")]
+    [DataRow("Place cmdOK, 5", "Private Sub Place(ByRef target As Object, ByVal edge As Long)", "AnotherResult LengthGiven: target.Left = edge")]
+    [DataRow("Debug.Print 1", "Private Sub Place(ByVal target As Object, ByVal edge As Long)", "AnotherResult LengthGiven: target.Left = edge",
+        DisplayName = "never called")]
+    public async Task AParameterOfAPrivateProcedure_IsTheForms_WhenEachCallGivesItOne(string call, string header, string warned)
     {
         string[] code = [.. Procedure(call), header, "    target.Left = edge", "End Sub", .. call.StartsWith("Through", StringComparison.Ordinal)
             ? new[] { "Private Sub Through(ByVal target As Object, ByVal edge As Long)", "    Place target, edge", "End Sub" } : []];
 
-        Assert.AreEqual(refused, RefusedFor("Board", ("Board.frm", Board(code))));
+        Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(code))));
     }
 
     // a call's arguments are matched to the parameters the procedure writes: a class module's implicit Me is not one of them.
@@ -240,29 +282,51 @@ public sealed class FormPortCodeTests
     [DataRow("A 5, cmdOK", "Private Sub A(ByVal e As Long, ByVal t As Object) | B e, t | End Sub | Private Sub B(ByVal e As Long, ByVal t As Object) | t.Left = e | End Sub",
         "", DisplayName = "the object in second place")]
     [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | t.Left = 5 | B 5, t | End Sub | Private Sub B(ByVal e As Long, ByRef t As Object) | Debug.Print e | End Sub",
-        "Left", DisplayName = "a ByRef parameter after a ByVal one")]
+        "AnotherResult LengthGiven: t.Left = 5", DisplayName = "a ByRef parameter after a ByVal one")]
     [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | t.Left = 5 | B t, 5 | End Sub | Private Sub B(ByRef t As Object, ByVal e As Long) | Debug.Print e | End Sub",
-        "Left", DisplayName = "a ByRef parameter before a ByVal one")]
+        "AnotherResult LengthGiven: t.Left = 5", DisplayName = "a ByRef parameter before a ByVal one")]
     [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | t.Left = 5 | B t:=t | End Sub | Private Sub B(ByVal t As Object) | Debug.Print 1 | End Sub",
-        "Left", DisplayName = "an object given by name")]
+        "AnotherResult LengthGiven: t.Left = 5", DisplayName = "an object given by name")]
     [DataRow("A cmdOK", "Private Sub A(ByVal t As Object) | Dim result As VB.Label | Set result = Cell(0) | B result, 5 | End Sub"
         + " | Private Sub B(ByVal t As Object, ByVal e As Long) | t.Left = e | End Sub", "", DisplayName = "a local of a class of the library")]
-    public void AnObjectPassedOn_IsTheForms_WhenEachProcedureTakesItByValue(string call, string procedures, string refused)
-        => Assert.AreEqual(refused, RefusedFor("Board", ("Board.frm", Board([.. Procedure(call), .. procedures.Split(" | ")]))));
+    public async Task AnObjectPassedOn_IsTheForms_WhenEachProcedureTakesItByValue(string call, string procedures, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board([.. Procedure(call), .. procedures.Split(" | ")]))));
 
     // a procedure of a standard module has no implicit Me: its first parameter is the first argument.
     [TestMethod]
     [DataRow("ByVal", "")]
-    [DataRow("ByRef", "Left")]
-    public void AnObjectPassedToAStandardModule_IsTheForms_OnlyWhenItIsGivenByValue(string passing, string refused)
-        => Assert.AreEqual(refused, RefusedFor("Board", ("Board.frm", Board(Procedure("A cmdOK").Concat(
+    [DataRow("ByRef", "AnotherResult LengthGiven: t.Left = 5")]
+    public async Task AnObjectPassedToAStandardModule_IsTheForms_OnlyWhenItIsGivenByValue(string passing, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(Procedure("A cmdOK").Concat(
                 ["Private Sub A(ByVal t As Object)", "    t.Left = 5", "    Helpers.Keep t", "End Sub"]).ToArray())),
             ("Helpers.bas", Lines("Attribute VB_Name = \"Helpers\"", "Option Explicit", $"Public Sub Keep({passing} t As Object)", "    Debug.Print 1", "End Sub"))));
 
     [TestMethod]
-    [DataRow("ctl.Left = 5", "Left")]
-    [DataRow("With ctl | .Left = 5 | End With", "Left")]
-    [DataRow("Dim c As Object | Set c = cmdOK | Set c = ctl | c.Left = 5", "Left")]
+    [DataRow("ctl.Left = 5", "AnotherResult LengthGiven: ctl.Left = 5")]
+    [DataRow("n = ctl.Left", "AnotherResult LengthRead: n = ctl.Left")]
+    [DataRow("ctl.Move 5, 6", "AnotherResult LengthGiven: ctl.Move 5, 6")]
+    [DataRow("With ctl | .Left = 5 | End With", "AnotherResult LengthGiven: .Left = 5")]
+    [DataRow("Dim c As Object | Set c = cmdOK | Set c = ctl | c.Left = 5", "AnotherResult LengthGiven: c.Left = 5")]
+    public async Task APositionOfWhatMayNotBeTheForms_StaysAsItIs_WithAWarning(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+
+    // each access is converted alone: every number of the code stays in twips, so a wrong one passes only through the access that has the warning, whose text
+    // is the code that puts it right.
+    [TestMethod]
+    [DataRow("ctl.Left = cmdOK.Left + 120", "ctl.Left = CSng(cmdOK.Left * 15) + 120", "(value) / 15")]
+    [DataRow("cmdOK.Left = ctl.Left", "cmdOK.Left = ctl.Left / 15", "ctl.Left * 15")]
+    [DataRow("With ctl | cmdOK.Left = .Left | End With", "With ctl | cmdOK.Left = .Left / 15 | End With", " .Left * 15")]
+    [DataRow("n = cmdOK.Left | ctl.Width = n", "n = CSng(cmdOK.Left * 15) | ctl.Width = n", "(value) / 15")]
+    public async Task ALengthOfAnUnknownObject_StaysAlone(string statements, string written, string advice)
+    {
+        (string, string) form = ("Board.frm", Board(Procedure(statements)));
+
+        Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", form));
+        var warning = Port("Board", form).Findings.Single(finding => EffectOf(finding) is not null);
+        StringAssert.Contains(warning.Message, advice.Replace("(value)", FormPorter.Format("AValue")));
+    }
+
+    [TestMethod]
     [DataRow("CallByName cmdOK, \"Left\", VbLet, 5", "CallByName")]
     [DataRow("CallByName cmdOK, s, VbLet, 5", "CallByName")]
     public void APositionOfWhatMayNotBeTheForms_RefusesTheForm(string statements, string written)
@@ -270,18 +334,33 @@ public sealed class FormPortCodeTests
 
     // a control's length is in its container's scale: where the code gives one another, the factor is not known. The form's own are in twips in every scale.
     [TestMethod]
-    [DataRow("ScaleMode = vbPixels | cmdOK.Left = 5", "ScaleMode, Left")]
-    [DataRow("Scale (0, 0)-(10, 10) | cmdOK.Left = 5", "Scale, Left")]
+    [DataRow("ScaleMode = vbPixels | cmdOK.Left = 5", "AnotherResult Scale: cmdOK.Left = 5")]
+    [DataRow("Scale (0, 0)-(10, 10) | cmdOK.Left = 5", "AnotherResult Scale: cmdOK.Left = 5")]
+    [DataRow("ScaleMode = vbPixels | cmdOK.Left = Cell(0).Left", "")]
+    [DataRow("ScaleMode = vbPixels | ctl.Left = 5", "AnotherResult LengthInAScale: ctl.Left = 5")]
     [DataRow("ScaleMode = vbPixels | Me.Left = 5", "")]
     [DataRow("ScaleMode = vbPixels", "")]
-    public void AChangeOfScale_RefusesTheForm_WhenItsControlsArePlaced(string statements, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)))));
+    public async Task AChangeOfScale_LeavesTheLengthsOfTheControls_WithAWarning(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(Procedure(statements)))));
 
+    // RDForms' lengths are in pixels: a control's stand where the form's scale is. A Frame has no scale of its own, and holds its controls in twips.
     [TestMethod]
-    [DataRow("cmdOK.Left = 5", "Left")]
-    [DataRow("Me.Left = 5", "")]
-    public void AFormDesignedInAnotherScale_IsRefused_WhenItsControlsArePlaced(string statements, string written)
-        => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board(Procedure(statements)).Replace("   Caption         =   \"Board\"", "   ScaleMode       =   3"))));
+    [DataRow("3", false, "cmdOK.Left = 5", "cmdOK.Left = 5", "")]
+    [DataRow("3", false, "Me.Left = 30", "Me.Left = 2", "")]
+    [DataRow("3", false, "cmdOK.Width = Me.Width", "cmdOK.Width = CSng(Me.Width * 15)", "")]
+    [DataRow("3", false, "Me.Width = cmdOK.Width", "Me.Width = cmdOK.Width / 15", "")]
+    [DataRow("3", true, "cmdOK.Left = 5", "cmdOK.Left = 5", "AnotherResult Scale: cmdOK.Left = 5")]
+    [DataRow("4", false, "cmdOK.Left = 5", "cmdOK.Left = 5", "AnotherResult Scale: cmdOK.Left = 5")]
+    [DataRow("4", false, "Me.Left = 30", "Me.Left = 2", "")]
+    public async Task AFormDesignedInAnotherScale_KeepsTheLengthsOfItsControls(string scaleMode, bool framed, string statements, string written, string warned)
+    {
+        const string Before = "   Begin VB.TextBox Text1 ";
+        var form = Board(Procedure(statements)).Replace("   Caption         =   \"Board\"", $"   ScaleMode       =   {scaleMode}");
+        form = framed ? form.Replace(Before, Lines("   Begin VB.Frame Frame1 ", "      Begin VB.Label Inside ", "      End", "   End") + Before) : form;
+
+        Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", ("Board.frm", form)));
+        Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", form)));
+    }
 
     // a value RDForms writes otherwise: a CheckBox's is True, False or Null, and is the control's own when the code names the control for it.
     [TestMethod]
@@ -350,7 +429,13 @@ public sealed class FormPortCodeTests
             ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
 
     [TestMethod]
-    [DataRow("ctl.Left = 5", "Left")]
+    [DataRow("ctl.Left = 5", "AnotherResult LengthGiven: ctl.Left = 5")]
+    [DataRow("Other.Left = ctl.Left", "AnotherResult LengthRead: Other.Left = ctl.Left")]
+    public async Task ALengthInAnotherModule_StaysAsItIs_WithAWarning_WhereItMayBeOfTheForm(string statements, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board()), ("Other.frm", Other()),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
+
+    [TestMethod]
     [DataRow("Board.Check1 = 1", "Check1")]
     [DataRow("Other.Left = 5", "")]
     [DataRow("Other.Text2.Left = 5", "")]
@@ -375,9 +460,8 @@ public sealed class FormPortCodeTests
             .. statements.Contains("Place ", StringComparison.Ordinal) ? new[] { "Private Sub Place(ByVal target As Object)", "    target.Left = 5", "End Sub" } : []]))));
 
     [TestMethod]
-    [DataRow("Dim t As VB.TextBox | Set t = ctl | t.Left = 5", "VB.TextBox, Left")]
-    [DataRow("Dim t As VB.CommandButton | Set t = Board.cmdOK | t.Left = 5", "VB.CommandButton, Left")]
-    [DataRow("ctl.Left = 5", "Left")]
+    [DataRow("Dim t As VB.TextBox | Set t = ctl | t.Left = 5", "VB.TextBox")]
+    [DataRow("Dim t As VB.CommandButton | Set t = Board.cmdOK | t.Left = 5", "VB.CommandButton")]
     public void CodeOfAnotherForm_RefusesTheForm_WhereItMayHoldAControlOfIt(string statements, string written)
         => Assert.AreEqual(written, RefusedFor("Board", ("Board.frm", Board()), ("Other.frm", Other(Procedure(statements)))));
 
@@ -414,23 +498,10 @@ public sealed class FormPortCodeTests
     }
 
     // the code after Option Explicit in the module the port leaves, its lines joined with " | ".
-    private static async Task<string> CodeAfterPort(string form, string module, IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files)
+    private static async Task<string> CodeAfterPort(string form, string module, IReadOnlyList<Companioned> files)
     {
-        var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
-        var (composition, modules) = Compose(files);
-        var frm = files.Single(each => each.File == $"{form}.frm");
-        var port = FormPorter.Port(new FormPortRequest(ModuleOf(form), new Uri(Path.Combine(folder, frm.File)), frm.Source, false, _ => false,
-            frm.Companion.IsEmpty ? null : frm.Companion.ToArray()), composition, modules);
-        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
-        var fileSystem = new MockFileSystem(files.ToDictionary(file => Path.Combine(folder, file.File), file => new MockFileData(file.Source)));
-        foreach (var companion in files.Where(file => !file.Companion.IsEmpty))
-        {
-            fileSystem.AddFile(Path.Combine(folder, Path.ChangeExtension(companion.File, ".frx")), new MockFileData(companion.Companion.ToArray()));
-        }
-
-        var applied = await new WorkspaceEditFiles(fileSystem, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
-        Assert.IsTrue(applied.Applied, applied.FailureReason);
-        var lines = fileSystem.File.ReadAllText(Path.Combine(folder, module)).Split("\r\n").ToList();
+        var (_, fileSystem) = await Ported(form, files);
+        var lines = fileSystem.File.ReadAllText(Path.Combine(Folder, module)).Split("\r\n").ToList();
         return string.Join(" | ", lines.Skip(lines.IndexOf("Option Explicit") + 1).TakeWhile(line => line.Length > 0));
     }
 
@@ -564,7 +635,7 @@ public sealed class FormPortCodeTests
         var source = UserForm("Private Sub List1_Click()", "End Sub");
         var (composition, modules) = Compose([("Dialog.frm", source, ReadOnlyMemory<byte>.Empty)], _ => designer);
 
-        var uses = FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, true, modules, composition,
+        var uses = FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, FormScale.Twips, modules, composition,
             SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
 
         Assert.IsTrue(uses.All(use => use.Edits is not null), "a moved handler is ported, not refused");

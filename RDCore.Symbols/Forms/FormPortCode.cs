@@ -17,11 +17,31 @@ using System.Collections.Immutable;
 namespace RDCore.Symbols;
 
 // where the code of a project has to change for a form to work once it is ported: the place, the name as it is written there, and the edits that change it;
-// none when the port does not rewrite it, and an empty list when what is written stands.
-internal sealed record class FormCodeUse(Uri Document, SourceRange Range, string Written, IReadOnlyList<FormCodeEdit>? Edits)
+// none when the port does not rewrite it, and an empty list when what is written stands, with a warning where RDForms does it differently.
+internal sealed record class FormCodeUse(Uri Document, SourceRange Range, string Written, IReadOnlyList<FormCodeEdit>? Edits, FormCodeWarning? Warning = null);
+
+// what a line the port leaves does with RDForms.
+internal enum FormCodeEffect
 {
-    // a control's position or size, which is in its container's scale.
-    public bool IsInAScale { get; init; }
+    DoesNotCompile,
+    Fails,
+    AnotherResult,
+    NeverRuns,
+}
+
+// what the reader is told about a line the port leaves: Reason is a key of FormPortMessages, and Arguments are what its text names.
+internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reason, params string[] Arguments)
+{
+    // the reasons that hold only if an object, which the port of the form does not know, is the form's.
+    public static readonly string[] OfAnUnknownObject = ["LengthGiven", "LengthRead", "LengthInAScale"];
+}
+
+// the scale the positions and sizes of a form's controls are written in: twips, pixels as RDForms has them, or one the port does not convert.
+internal enum FormScale
+{
+    Twips,
+    Pixels,
+    Other,
 }
 
 // text written before and after a range of a document, or in place of it.
@@ -52,6 +72,7 @@ internal sealed partial class FormPortCode
     private readonly IReadOnlyDictionary<SyntaxNode, SyntaxNode> _parents;
     private readonly Lazy<Func<ExpressionNode, SemanticId?>> _bindings;
     private readonly string[] _lines;
+    private readonly Lazy<FormScale> _scale;
 
     // the line ending of the form's file, which a procedure the port writes there ends its lines with.
     private readonly string _newLine;
@@ -64,9 +85,9 @@ internal sealed partial class FormPortCode
     private readonly FormPortCode? _own;
 
     private FormPortCode(FormsPortMap map, ILookup<SemanticId, (VBClassModuleSymbol Class, Symbol Member)> described, RenameContext context,
-        RenameModule module, Uri form, FormDescriptor? designer, string text, Func<string, EventSuppression, bool> suppresses)
+        RenameModule module, Uri form, FormDescriptor? designer, string text, Lazy<FormScale> scale, Func<string, EventSuppression, bool> suppresses)
     {
-        (_map, _described, _context, _module, _form, _designer, _suppresses) = (map, described, context, module, form, designer, suppresses);
+        (_map, _described, _context, _module, _form, _designer, _scale, _suppresses) = (map, described, context, module, form, designer, scale, suppresses);
         _isForm = module.Module.AbsoluteUri == form.AbsoluteUri;
         _lines = _isForm && text.Length > 0 ? [.. text.Split('\n').Select(line => line.TrimEnd('\r'))] : [];
         _newLine = text.Contains('\n') && !text.Contains("\r\n", StringComparison.Ordinal) ? "\n" : "\r\n";
@@ -76,15 +97,14 @@ internal sealed partial class FormPortCode
         // a module that writes none of the names is not analyzed.
         _bindings = new(() => NameOccurrences.BindingsOf(context, module));
         _own = !_isForm && module.Designer is { } its
-            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, (_, _) => false)
+            ? new FormPortCode(map, described, context, module, module.Module, its, string.Empty, scale, (_, _) => false)
             : null;
     }
 
-    // the uses in the order of the modules, and of the text of each. text is the form's file; inTwips, whether every scale its designer gives is twips. What
-    // sets another scale makes the factor of a control's lengths unknown: they are not rewritten then, and neither is it. designer is null when the form's
-    // controls could not be read: their names are not known. suppresses tells whether a map row's NeverRaisedWhen holds for the form's control of a name; none
-    // does where it is not given.
-    public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, bool inTwips,
+    // the uses in the order of the modules, and of the text of each. text is the form's file; designed, the scale its designer gives its controls. Code that
+    // sets a scale makes the factor of a control's lengths unknown: they are not rewritten then. designer is null when the form's controls could not be read:
+    // their names are not known. suppresses tells whether a map row's NeverRaisedWhen holds for the form's control of a name; none does where it is not given.
+    public static IReadOnlyList<FormCodeUse> UsesOf(FormsPortMap map, Uri form, FormDescriptor? designer, string text, FormScale designed,
         IReadOnlyList<ParsedModule> modules, WorkspaceComposition composition, Func<string, EventSuppression, bool>? suppresses = null)
     {
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
@@ -94,19 +114,12 @@ internal sealed partial class FormPortCode
         // interface (CheckBox, _CheckBox), and those of one name in two libraries (VB.CheckBox, MSForms.CheckBox), which the object's own class tells apart.
         var described = (composition.Symbols ?? []).OfType<VBClassModuleSymbol>().Where(type => type.GetProperty(SymbolProperties.Library) is not null)
             .SelectMany(type => type.Members.Select(member => (Class: type, Member: (Symbol)member))).ToLookup(each => each.Member.SemanticId);
-        var readers = context.Modules.Select(module => new FormPortCode(map, described, context, module, form, designer, text, suppresses ?? ((_, _) => false)))
-            .ToArray();
+        FormPortCode[] readers = [];
+        // any module may set the scale: they are read for it once, when the first length that depends on it is.
+        var scale = new Lazy<FormScale>(() => designed != FormScale.Other && readers.Any(reader => reader.ChangesTheScale()) ? FormScale.Other : designed);
+        readers = [.. context.Modules.Select(module => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false)))];
         var moves = readers.FirstOrDefault(reader => reader._isForm)?.MovesOfHandlers() ?? HandlerMoves.None;
         var uses = readers.SelectMany(reader => reader.Uses(moves)).ToList();
-        if (uses.Any(use => use.IsInAScale))
-        {
-            var scales = readers.SelectMany(reader => reader.ScaleChanges()).ToList();
-            if (!inTwips || scales.Count > 0)
-            {
-                uses = [.. uses.Select(use => use.IsInAScale ? use with { Edits = null } : use), .. scales];
-            }
-        }
-
         var order = context.Modules.Select(module => module.Document.AbsoluteUri).ToList();
         return [.. uses.DistinctBy(use => (use.Document.AbsoluteUri, use.Range, use.Written))
             .OrderBy(use => order.IndexOf(use.Document.AbsoluteUri)).ThenBy(use => use.Range.Start)];
@@ -213,8 +226,8 @@ internal sealed partial class FormPortCode
         }
     }
 
-    private static FormCodeUse Use(SyntaxNode node, string written, IReadOnlyList<FormCodeEdit>? edits = null)
-        => new(node.SourceLocation.Uri, node.SourceLocation.Range, written, edits);
+    private static FormCodeUse Use(SyntaxNode node, string written, IReadOnlyList<FormCodeEdit>? edits = null, FormCodeWarning? warning = null)
+        => new(node.SourceLocation.Uri, node.SourceLocation.Range, written, edits, warning);
 
     private static FormCodeUse Use(SourceRange range, SyntaxNode node, string written) => new(node.SourceLocation.Uri, range, written, null);
 

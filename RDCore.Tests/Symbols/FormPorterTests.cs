@@ -286,7 +286,7 @@ public sealed class FormPorterTests
 
         var share = (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length;
         Assert.IsGreaterThan(FormPorter.HistoryThreshold, share, "the fixture keeps most of its text");
-        Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.historyWeak"));
+        Assert.IsFalse(port.Notes.Any(note => note.Code == "portForm.historyWeak"));
     }
 
     [TestMethod]
@@ -298,7 +298,7 @@ public sealed class FormPorterTests
         var port = Port(files, "Intrinsics");
 
         Assert.IsLessThan(FormPorter.HistoryThreshold, (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length, "the fixture keeps little of its text");
-        var weak = port.Findings.Single(finding => finding.Code == "portForm.historyWeak");
+        var weak = port.Notes.Single(note => note.Code == "portForm.historyWeak");
         Assert.AreEqual(RefactorNoticeKind.Note, weak.Kind);
         StringAssert.Contains(weak.Message, "git add -A");
         StringAssert.Contains(weak.Message, "git follows a rename");
