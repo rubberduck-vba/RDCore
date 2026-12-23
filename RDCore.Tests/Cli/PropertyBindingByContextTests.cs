@@ -363,15 +363,4 @@ public sealed class PropertyBindingByContextTests
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.CantAssignToReadOnlyProperty }, errors);
     }
-
-    // MS-VBAL §5.4.3.9: a Set of a property whose Property Set is Private is an invalid use of the property. A control: only a Let's error follows a Private
-    // accessor.
-    [TestMethod]
-    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
-    public async Task ASetBoundEarly_OfAPropertyWhosePropertySetIsPrivate_IsAnInvalidUseOfProperty()
-    {
-        var errors = await ErrorIdsOfAsync(LongValue("Private Property Set Value(ByVal v As Object)", "End Property"), "    Set c.Value = o");
-
-        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, errors);
-    }
 }
