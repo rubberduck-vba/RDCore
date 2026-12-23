@@ -31,9 +31,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
             "Public Function Size(ByVal S As String) As Long", "    Size = Len(S)", "End Function",
             "Public Function Following(ByVal N As Long) As Long", "    Calls = Calls + 1", "    If N = 2 Then Err.Raise 1003", "    Following = N + 1", "End Function",
             "Public Function Bump(N As Long) As Long", "    Calls = Calls + 1", "    N = N + 1", "    Bump = N", "End Function",
-            "Public Function Itself() As Object", "    Calls = Calls + 1", "    Set Itself = Me", "End Function",
-            "Public Function Lower(ByVal N As Long) As Long", "    If N > 0 Then Lower = Down(N - 1)", "End Function",
-            "Public Function Deeper(ByVal N As Long) As Long", "    Deeper = Endless(N + 1)", "End Function")),
+            "Public Function Itself() As Object", "    Calls = Calls + 1", "    Set Itself = Me", "End Function")),
         ("Dies", ModuleWorkspace.ClassModule("Dies", "Private Sub Class_Terminate()", "    Debug.Print \"gone\"", "End Sub")),
     ];
 
@@ -57,8 +55,8 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     private const string Hot = "For I = 1 To 4|T = T + I|Next";
 
     // the program run by both engines, printing what is expected, and the procedure compiled, its late-bound calls the interpreter's.
-    private static async Task AssertLeavesAsync(string program, string procedure, string expected)
-        => AssertStepsLateBoundCalls(program, procedure, await AssertAlikeAsync(program, Classes, expected));
+    private static async Task AssertLeavesAsync(string program, string procedure, string expected, IReadOnlyList<(string Name, string Source)>? classes = null)
+        => AssertStepsLateBoundCalls(program, procedure, await AssertAlikeAsync(program, classes ?? Classes, expected));
 
     // the procedure is compiled, and the interpreter runs each of its statements that calls P for a value: those are what its other loops are made of. A Set
     // from P is a support call, which is neither.
@@ -95,7 +93,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     [DataRow("Again:|S = S & P.Text|If P.Size(S) < 3 Then GoTo Again|" + Hot, "0|xxx|10|5|3", DisplayName = "a GoTo backwards")]
     [DataRow("Do|S = S & P.Text|Do|N = P.Bump(N) + 0|Loop Until P.Size(S) < N|Loop Until P.Size(S) >= 3|" + Hot, "4|xxx|10|5|7",
         DisplayName = "one inside another")]
-    [DataRow("First:|S = S & P.Text|Second:|N = P.Bump(N) + 0|If P.Size(S) < 3 Then GoTo First|If P.Size(S) + 2 > N Then GoTo Second|" + Hot, "5|xxx|10|5|8",
+    [DataRow("One:|S = S & P.Text|Two:|N = P.Bump(N) + 0|If P.Size(S) < 3 Then GoTo One|If P.Size(S) + 2 > N Then GoTo Two|" + Hot, "5|xxx|10|5|8",
         DisplayName = "two made with GoTo that overlap")]
     public async Task ALoopCompiledCodeDoesNothingIn_IsTheInterpreters_AndTheOthersAreCompiled(string body, string expected)
         => await AssertLeavesAsync(Working(body), "Work", $"| {expected} |");
@@ -109,7 +107,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     [DataRow("For I = 1 To 3|T = T + I|S = \"\"|Do|S = S & P.Text|Loop Until P.Size(S) >= 10|Next", 4L, DisplayName = "inside, 10 passes")]
     [DataRow("Do|S = S & P.Text|Loop Until P.Size(S) >= 3|" + Hot + "|Do|N = P.Bump(N) + 0|Loop Until P.Size(S) <= N", 3L, DisplayName = "on either side")]
     [DataRow("Do|S = S & P.Text|Do|N = P.Bump(N) + 0|Loop Until P.Size(S) < N|Loop Until P.Size(S) >= 3|" + Hot, 2L, DisplayName = "one inside another")]
-    [DataRow("First:|S = S & P.Text|Second:|N = P.Bump(N) + 0|If P.Size(S) < 3 Then GoTo First|If P.Size(S) + 2 > N Then GoTo Second|" + Hot, 2L,
+    [DataRow("One:|S = S & P.Text|Two:|N = P.Bump(N) + 0|If P.Size(S) < 3 Then GoTo One|If P.Size(S) + 2 > N Then GoTo Two|" + Hot, 2L,
         DisplayName = "two made with GoTo that overlap")]
     public async Task TheLoopIsHandedOver_OnceForEachTimeItIsEntered(string body, long recoveries)
         => await AssertAlikeAsync(Working(body), "Work", recoveries, classes: Classes);
@@ -258,30 +256,36 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
             last,
             "End Function"]), "Made", expected);
 
-    // the loop calls the procedure it is in: each activation has its own, and one that never ends is out of stack space.
+    // the loop calls the procedure it is in, by a member of P: each activation has its own loop.
     [TestMethod]
-    [DataRow("Down", "P.Lower(N)", "Debug.Print Down(3)", "| 12 |", DisplayName = "three deep")]
-    [DataRow("Endless", "P.Deeper(N)", "Debug.Print Endless(1)|Debug.Print Err.Number", "| 28 |", DisplayName = "without end")]
-    public async Task ALoopThatCallsItsOwnProcedure_RecursesAsItDoesInterpreted(string recursing, string call, string print, string expected)
-    {
-        string[] Function(string name, string called) =>
-        [
-            $"Public Function {name}(ByVal N As Long) As Long",
+    public async Task ALoopThatCallsItsOwnProcedure_RunsForEachActivation()
+        => await AssertRecursesAsync("If N > 0 Then Again = Down(N - 1)", "Debug.Print Down(3)", "| 12 |");
+
+    // one that never ends is out of stack space (error 28), as in an interpreted procedure.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ALoopThatCallsItsOwnProcedureWithoutEnd_IsOutOfStackSpace()
+        => await AssertRecursesAsync("Again = Down(N + 1)", "Debug.Print Down(1)", "| 28 |");
+
+    private static async Task AssertRecursesAsync(string again, string print, string expected)
+        => await AssertLeavesAsync(Starting(
+            "    Set P = New Deep",
+            "    On Error Resume Next",
+            "    " + print,
+            "    If Err.Number <> 0 Then Debug.Print Err.Number",
+            "End Sub",
+            "Public Function Down(ByVal N As Long) As Long",
             "    Dim I As Long, T As Long",
             "    For I = 1 To 2",
             "        T = T + N",
             "    Next",
             "    Do",
-            $"        T = T + {called}",
+            "        T = T + P.Again(N)",
             "    Loop Until P.Size(\"a\") = 1",
-            $"    {name} = T",
-            "End Function",
-        ];
-        var (other, otherCall) = recursing is "Down" ? ("Endless", "P.Deeper(N)") : ("Down", "P.Lower(N)");
-
-        await AssertLeavesAsync(Starting(["    On Error Resume Next", .. print.Split('|'), "End Sub", .. Function(recursing, call), .. Function(other, otherCall)]),
-            recursing, expected);
-    }
+            "    Down = T",
+            "End Function"), "Down", expected, [.. Classes, ("Deep", ModuleWorkspace.ClassModule("Deep", "Option Explicit",
+                "Public Function Again(ByVal N As Long) As Long", "    " + again, "End Function",
+                "Public Function Size(ByVal S As String) As Long", "    Size = Len(S)", "End Function"))]);
 
     // a GoTo from inside a For to before it, out of a loop inside the For: the For is opened again, with the end N has then, and its loop runs to that end.
     // Compiled code enters the loop at its last instruction the second time, and it falls through to the next.
