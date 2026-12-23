@@ -317,7 +317,11 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
             try
             {
                 var written = AutomationMarshaller.FromAutomation(now, variableType, (value, declared) => Wrap(value, declared, resolver));
+
+                // the variable holds the object the server left in it, and lets go of the one it held, as an assignment makes it.
+                var before = ObjectReferences.HeldIn(session, variable);
                 variable.SetValue(resolver, written.RuntimeValue);
+                ObjectReferences.Rebind(session, variable, before);
             }
             catch (AutomationException)
             {

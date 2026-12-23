@@ -54,6 +54,8 @@ public sealed class AutomationProviderTests
                         Parameters = [new ParameterDescription { Name = "Parts", Type = "Variant", IsParamArray = true }],
                     },
                     new MemberDescription { Name = "Contents", Kind = MemberKind.PropertyGet, Type = "Variant" },
+                    new MemberDescription { Name = "Swap", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Vessel", Type = "Beaker" }] },
+                    new MemberDescription { Name = "SwapAny", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Vessel", Type = "Variant" }] },
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Measure", Kind = MemberKind.Method, Type = "Object" },
                     new MemberDescription { Name = "When", Kind = MemberKind.PropertyGet, Type = "Date" },
@@ -104,6 +106,11 @@ public sealed class AutomationProviderTests
         public void Boom() => throw new AutomationException(unchecked((int)0x800A03EC), "The beaker is cracked.");
 
         public object Measure() => new Gauge();
+
+        // replaces the beaker it is given by one of its own making, which holds one more.
+        public void Swap(ref Beaker vessel) => vessel = new() { Volume = vessel.Volume + 1 };
+
+        public void SwapAny(ref object vessel) => vessel = new Beaker { Volume = ((Beaker)vessel).Volume + 1 };
     }
 
     private sealed class Gauge
@@ -411,6 +418,32 @@ public sealed class AutomationProviderTests
         CollectionAssert.AreEqual(new[] { "held", "gone" }, output);
         Assert.HasCount(1, server.Released);
         Assert.AreSame(server.Created[0], server.Released[0]);
+    }
+
+    // the variable holds what the server left in it as it holds what a Set gives it: the object it held is let go of, and the new one when the variable is.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker", "Swap")]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker", "Swap")]
+    [DataRow(VBExecutionEngine.Interpreter, "Variant", "SwapAny")]
+    [DataRow(VBExecutionEngine.Compiled, "Variant", "SwapAny")]
+    public async Task AnObjectTheServerReplacesInAnArgumentPassedByReference_IsHeldByTheVariable_AndTheOldOneIsLetGo(
+        VBExecutionEngine engine, string declared, string member)
+    {
+        var (output, server) = await Run(engine,
+            "Dim b As Lab.Beaker",
+            $"Dim c As {declared}",
+            "Set b = New Lab.Beaker",
+            "Set c = New Lab.Beaker",
+            "c.Volume = 3",
+            $"b.{member} c",
+            "Debug.Print c.Volume",
+            $"b.{member} c",
+            "Debug.Print c.Volume",
+            "Set c = Nothing",
+            "Debug.Print b.Volume");
+
+        CollectionAssert.AreEqual(new[] { "4", "5", "0" }, output);
+        CollectionAssert.AreEqual(new[] { 3, 4, 5, 0 }, server.Released.Cast<Beaker>().Select(beaker => beaker.Volume).ToArray());
     }
 
     [TestMethod]
