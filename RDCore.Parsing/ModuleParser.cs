@@ -1560,6 +1560,13 @@ internal sealed class OutputListCollector : VBAParserBaseListener
 // identifier (MS-VBAL 5.2.3.3 <reserved-name-member-dcl>), and is not collected.
 internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
 {
+    // the statement keywords (MS-VBAL 3.3.5.2) the grammar's keyword rule reads as a name: no procedure is named with one.
+    internal static readonly HashSet<int> StatementKeywords =
+    [
+        VBAParser.CLOSE, VBAParser.END, VBAParser.GET, VBAParser.INPUT, VBAParser.LOCK, VBAParser.OPEN, VBAParser.PRINT, VBAParser.PUT, VBAParser.SEEK,
+        VBAParser.UNLOCK, VBAParser.WRITE,
+    ];
+
     // the words of the grammar's keyword rule that are reserved identifiers: reserved names, special forms, statement keywords, marker keywords and literal
     // identifiers. The others (Name, Text, Step, Error...) are identifiers.
     private static readonly HashSet<int> ReservedWords =
@@ -1567,9 +1574,7 @@ internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
         VBAParser.ABS, VBAParser.CBOOL, VBAParser.CBYTE, VBAParser.CCUR, VBAParser.CDATE, VBAParser.CDBL, VBAParser.CDEC, VBAParser.CINT, VBAParser.CLNG,
         VBAParser.CLNGLNG, VBAParser.CLNGPTR, VBAParser.CSNG, VBAParser.CSTR, VBAParser.CVAR, VBAParser.CVERR, VBAParser.DATE, VBAParser.DEBUG,
         VBAParser.DOEVENTS, VBAParser.FIX, VBAParser.INT, VBAParser.LEN, VBAParser.LENB, VBAParser.ME, VBAParser.PSET, VBAParser.SGN, VBAParser.STRING,
-        VBAParser.ARRAY, VBAParser.INPUT, VBAParser.INPUTB, VBAParser.LBOUND, VBAParser.UBOUND,
-        VBAParser.CLOSE, VBAParser.END, VBAParser.GET, VBAParser.LOCK, VBAParser.OPEN, VBAParser.PRINT, VBAParser.PUT, VBAParser.SEEK, VBAParser.UNLOCK,
-        VBAParser.WRITE,
+        VBAParser.ARRAY, VBAParser.INPUTB, VBAParser.LBOUND, VBAParser.UBOUND, .. StatementKeywords,
         VBAParser.ANY, VBAParser.BYREF, VBAParser.BYVAL, VBAParser.IN, VBAParser.OPTIONAL, VBAParser.PARAMARRAY, VBAParser.PRESERVE, VBAParser.SHARED,
         VBAParser.SPC, VBAParser.TAB, VBAParser.THEN, VBAParser.TO, VBAParser.UNTIL, VBAParser.WITHEVENTS,
         VBAParser.TRUE, VBAParser.FALSE, VBAParser.NOTHING, VBAParser.NULL, VBAParser.ATTRIBUTE,

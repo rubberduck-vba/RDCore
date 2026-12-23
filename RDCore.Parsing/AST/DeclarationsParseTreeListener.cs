@@ -1125,6 +1125,17 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             return;
         }
 
+        // `Seek #1, 5#`: the lexer reads the file number and the value as one date, as MS-VBA's does, and what is left is the keyword of a statement called with
+        // a date. No procedure has that name, and MS-VBA refuses the statement (recorded in Excel).
+        if (context.CALL() is null && context.lExpression() is VBAParser.SimpleNameExprContext { Start: { } word }
+            && ReservedDeclarationNameCollector.StatementKeywords.Contains(word.Type)
+            && context.argumentList()?.argument(0)?.Start?.Type == VBAParser.DATELITERAL)
+        {
+            ReportLeftOut(context);
+            CurrentBuilder.AddChild(BuildUnbuiltStatementTrivia(context));
+            return;
+        }
+
         if (CaptureIsolatedExpression(context.lExpression()) is not { } callee)
         {
             return;

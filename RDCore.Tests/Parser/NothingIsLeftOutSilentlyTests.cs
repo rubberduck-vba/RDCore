@@ -115,6 +115,32 @@ public sealed class NothingIsLeftOutSilentlyTests
     public void AStatementTheTreeCannotHold_IsOneSyntaxError(string statement, string where)
         => AssertOneSyntaxErrorAt($"Sub S()\n{statement}\nEnd Sub\n", where);
 
+    // the lexer reads `#1, 5#` as a date, so the statement has no file number: MS-VBA refuses Seek and Write (recorded in Excel), and Put and Get by the same rule.
+    [TestMethod]
+    [DataRow("Seek #1, 5#")]
+    [DataRow("Seek #1, 5# + 1")]
+    [DataRow("Write #1, 2#")]
+    [DataRow("Put #1, 2, 3#")]
+    [DataRow("Get #1, 2, 3#")]
+    public void AFileStatementWhoseFileNumberIsInADate_IsOneSyntaxError(string statement)
+        => AssertOneSyntaxErrorAt($"Sub S()\n{statement}\nEnd Sub\n", statement);
+
+    [TestMethod]
+    [DataRow("Seek #1, 5")]
+    [DataRow("Write #1, #1/2/2020#")]
+    [DataRow("Print #1, 1, 2, 3#")]
+    [DataRow("Debug.Print #1/2/2020#")]
+    [DataRow("x = Seek(1)")]
+    [DataRow("Call F(#1/2/2020#)")]
+    [DataRow("Show #1/2/2020#", DisplayName = "a call of a procedure with a date")]
+    [DataRow("f.Write #1/2/2020#", DisplayName = "a call of a member named as a statement is")]
+    public void ADateOrAFileNumberInItsPlace_IsNoSyntaxError(string statement)
+    {
+        var result = ParseBody(statement);
+
+        Assert.IsTrue(result.IsSuccess, Told(result));
+    }
+
     // the statement has one error, whoever finds it: the grammar, or the pass that builds the tree.
     [TestMethod]
     [DataRow("d = " + NoDate + " + #14/14/2004#", DisplayName = "two values that build nothing")]

@@ -27,6 +27,9 @@ The AST node of each file statement is catalogued in
 [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md). Every file statement lowers to a `Simple`
 instruction ([**RD-VBAL §3.5.2** Instruction](rd-vbal.3.5.2.instruction.md)).
 
+After a file statement's keyword, `#1, 2#` is a date literal, as in MS-VBA: write the value as `2` or `2.0`.
+`Seek`, `Write`, `Put` and `Get` written with one are a syntax error ([VBC00001](../diagnostics/vbc00001.md)).
+
 ## The File-Channel Shim
 
 All file statements run through one session-level shim: the
