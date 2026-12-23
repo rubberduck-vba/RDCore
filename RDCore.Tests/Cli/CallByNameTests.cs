@@ -1,6 +1,7 @@
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -207,6 +208,66 @@ public sealed class CallByNameTests
     [DataRow("Debug.Print CallByName(o, \"V\", VbMethod)", "3", DisplayName = "a Variant's declared default")]
     public async Task AnOmittedOptionalArgument_IsWhatACallWrittenInSourceGivesIt(string statement, string expected)
         => CollectionAssert.AreEqual(new[] { expected }, await Probe(statement));
+
+    #endregion
+
+    #region the wrong accessor, and a public variable of an object (MS-VBA, observed in Excel: callbyname-class-check C169-C252, V001-V252)
+
+    private static readonly (string Name, string Source)[] Accessors =
+    [
+        ("Widget", ClassModule("Widget", "Option Explicit", "Public X As Long")),
+        ("Valued", ClassModule("Valued", "Option Explicit",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Trail = Trail & \"get \"", "    Value = 42", "End Property")),
+        ("Holder", ClassModule("Holder", "Option Explicit",
+            "Public VO As Object",
+            "Public VW As Widget",
+            "Public Property Set S(ByVal v As Widget)", "    Trail = Trail & \"set \"", "End Property",
+            "Public Property Let L(ByVal v As Widget)", "    Trail = Trail & \"let \"", "End Property")),
+    ];
+
+    // runs the statement with h a Holder whose VO holds an object of the class `holds` and whose VW holds a Widget, then prints the error and what ran.
+    private static async Task AssertInBothEngines(string holds, string statement, string expected)
+    {
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Option Explicit",
+            "Public Trail As String",
+            "Public Sub Main()",
+            "    Dim h As New Holder",
+            $"    Set h.VO = New {holds}: Set h.VW = New Widget",
+            "    On Error Resume Next",
+            $"    {statement}",
+            "    Debug.Print Err.Number & \"|\" & Trail",
+            "End Sub",
+            string.Empty);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, string.Join(" | ", await RunAsync(Accessors, program, engine)), engine.ToString());
+        }
+    }
+
+    [TestMethod]
+    [DataRow("CallByName h, \"S\", VbLet, New Widget", "450|", DisplayName = "VbLet of a Set-only property, an object")]
+    [DataRow("CallByName h, \"S\", VbLet, 5", "450|", DisplayName = "VbLet of a Set-only property, a number")]
+    [DataRow("CallByName h, \"S\", VbLet, Nothing", "450|", DisplayName = "VbLet of a Set-only property, Nothing")]
+    [DataRow("CallByName h, \"L\", VbSet, New Widget", "450|", DisplayName = "VbSet of a Let-only property, an object")]
+    [DataRow("CallByName h, \"L\", VbSet, 5", "450|", DisplayName = "VbSet of a Let-only property, a number")]
+    [DataRow("CallByName h, \"L\", VbSet, Nothing", "450|", DisplayName = "VbSet of a Let-only property, Nothing")]
+    [DataRow("CallByName h, \"Missing\", VbLet, 5", "438|", DisplayName = "control: a name that is no member")]
+    public Task AnAssignmentByNameThroughTheWrongAccessor_IsError450AndRunsNoAccessor(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    [TestMethod]
+    [DataRow("Widget", "CallByName h, \"VO\", VbLet, Nothing", "91|", DisplayName = "holds no default member, Nothing")]
+    [DataRow("Widget", "CallByName h, \"VW\", VbLet, Nothing", "91|", DisplayName = "a variable of a class, Nothing")]
+    [DataRow("Widget", "CallByName h, \"VO\", VbLet, 5", "438|", DisplayName = "control: holds no default member, a number")]
+    [DataRow("Valued", "CallByName h, \"VO\", VbLet, 5", "451|", DisplayName = "holds a read-only default, a number")]
+    [DataRow("Valued", "CallByName h, \"VO\", VbLet, New Valued", "451|", DisplayName = "holds a read-only default, an object with a default member")]
+    [DataRow("Valued", "CallByName h, \"VO\", VbLet, Nothing", "91|", DisplayName = "holds a read-only default, Nothing")]
+    [DataRow("Valued", "CallByName h, \"VO\", VbLet, New Widget", "438|", DisplayName = "control: holds a read-only default, an object with none")]
+    public Task ALetByNameOfAPublicVariableOfAnObject_IsTheErrorOfItsValue_AndRunsNoAccessor(string holds, string statement, string expected)
+        => AssertInBothEngines(holds, statement, expected);
 
     #endregion
 

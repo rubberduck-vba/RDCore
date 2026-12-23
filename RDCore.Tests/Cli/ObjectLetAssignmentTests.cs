@@ -83,6 +83,48 @@ public sealed class ObjectLetAssignmentTests
         }
     }
 
+    private static readonly (string Name, string Source)[] VariableClasses =
+    [
+        ("Widget", ClassModule("Widget", "Option Explicit", "Public X As Long")),
+        ("Valued", ClassModule("Valued", "Option Explicit",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Trail = Trail & \"get \"", "    Value = 42", "End Property")),
+        ("Box", ClassModule("Box", "Option Explicit", "Public VO As Object", "Public VW As Widget")),
+    ];
+
+    // h is a Box whose VO holds an object of the class `holds` and whose VW holds a Widget; o is h late-bound, x a local Object that holds a Valued.
+    private static string VariableProgram(string holds, string statement)
+        => "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Trail As String\r\nPublic Sub Main()\r\n" +
+           "    Dim h As New Box, o As Object, x As Object, vd As Variant\r\n" +
+           $"    Set o = h: Set h.VO = New {holds}: Set h.VW = New Widget: Set x = New Valued: Set vd = New Widget\r\n" +
+           "    On Error Resume Next\r\n" +
+           $"    {statement}\r\n" +
+           "    Debug.Print Err.Number & \"|\" & Trail\r\n" +
+           "End Sub\r\n";
+
+    // MS-VBAL §5.4.3.8: a Let to a public variable of an object looks at the value first where the object it holds cannot take it (MS-VBA, observed in Excel:
+    // callbyname-class-check V001-V252). The rows of a number and of a Valued are controls, as is the plain local variable (oracle s97 M02).
+    [TestMethod]
+    [DataRow("Widget", "h.VO = Nothing", "91|", DisplayName = "holds no default member, Nothing")]
+    [DataRow("Widget", "o.VO = Nothing", "91|", DisplayName = "holds no default member, late-bound Nothing")]
+    [DataRow("Widget", "o.VW = Nothing", "91|", DisplayName = "a variable of a class, late-bound Nothing")]
+    [DataRow("Widget", "h.VO = 5", "438|", DisplayName = "control: holds no default member, a number")]
+    [DataRow("Valued", "h.VO = Nothing", "91|", DisplayName = "holds a read-only default, Nothing")]
+    [DataRow("Valued", "o.VO = Nothing", "91|", DisplayName = "holds a read-only default, late-bound Nothing")]
+    [DataRow("Valued", "h.VO = New Widget", "438|", DisplayName = "holds a read-only default, an object with none")]
+    [DataRow("Valued", "o.VO = New Widget", "438|", DisplayName = "holds a read-only default, late-bound an object with none")]
+    [DataRow("Valued", "h.VO = vd", "438|", DisplayName = "holds a read-only default, a Variant that holds an object with none")]
+    [DataRow("Valued", "h.VO = 5", "451|", DisplayName = "control: holds a read-only default, a number")]
+    [DataRow("Valued", "h.VO = New Valued", "451|", DisplayName = "control: holds a read-only default, an object with a default member")]
+    [DataRow("Valued", "x = New Widget", "451|", DisplayName = "control: a plain variable, an object with no default member")]
+    public async Task ALetToAPublicVariableOfAnObject_IsTheErrorOfItsValue_AndRunsNoAccessor(string holds, string statement, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync(VariableClasses, VariableProgram(holds, statement), engine);
+            Assert.AreEqual(expected, string.Join(" | ", output), engine.ToString());
+        }
+    }
+
     // a number is no object: the Let-coercion of it to Object is invalid (MS-VBAL §5.5.1.1), as MS-VBA has it.
     [TestMethod]
     public async Task ALetOfANumber_ToAnObjectParameter_IsATypeMismatch()

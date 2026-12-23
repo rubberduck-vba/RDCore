@@ -857,9 +857,19 @@ public sealed class LetAssignmentEvaluator(
                 return AssignThroughFunction(session, context, statement, called, source, value, isSet);
             }
 
-            // a property the object can read and not assign - a Property Get, and no Property Let or Set - is error 451 for a Let of one that returns no
-            // object, and 450 for a Set; no member of the name at all is 438 (MS-VBA, Excel-verified).
+            // a property that has only the other assignment's accessor is error 450, and 424 for a Set of what is not an object; one the object can read and not
+            // assign - a Property Get, and no Property Let or Set - is error 451 for a Let of one that returns no object, and 450 for a Set; no member of the
+            // name at all is 438 (MS-VBA, Excel-verified).
             var name = memberAccess.Member.IdentifierName;
+            if (HasOnlyTheOtherAssignmentAccessor(session, context, owner, name, isSet))
+            {
+                return RuntimeExecutionOutcome.Error(isSet && Held(value) is not VBObjectValue
+                    ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectRequired, memberAccess.SourceLocation,
+                        string.Format(Exceptions.VBMemberAssignment_SetOfNoObject_Verbose, name))
+                    : VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.SourceLocation,
+                        string.Format(Exceptions.VBMemberAssignment_OtherAccessorOnly_Verbose, name)));
+            }
+
             return RuntimeExecutionOutcome.Error(
                 isSet && HasPropertyGet(session, context, owner, name, returningAValueOnly: false)
                     ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.SourceLocation,
@@ -900,7 +910,16 @@ public sealed class LetAssignmentEvaluator(
             // MS-VBAL §5.4.3.8: a value let to a variable of a class or Object is let to the default property of the object it holds.
             if (field.ResolvedType is VBClassType or VBObjectType)
             {
-                return AssignDefaultMemberOfHeld(session, context, statement, memberAccess, expressions.ReadField(session, field, handle), source, value);
+                // a public variable of an object refuses in an order of its own; a plain variable does not (AssignDefaultMemberOf).
+                var read = expressions.ReadField(session, field, handle);
+                if (read is { IsSuccess: true, Result: VBObjectValue holder } && !holder.IsNothing()
+                    && Execution.ObjectDefaultMember.LetRefusal(session, holder, value) is { } refusal)
+                {
+                    return RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(refusal, memberAccess.SourceLocation,
+                        string.Format(Exceptions.VBMemberAssignment_HeldObjectRefuses_Verbose, field.Name)));
+                }
+
+                return AssignDefaultMemberOfHeld(session, context, statement, memberAccess, read, source, value);
             }
 
             if (!TryLetCoerce(session, statement, source, value, field.ResolvedType, out var coerced, out var coercionFailure))
@@ -1182,6 +1201,14 @@ public sealed class LetAssignmentEvaluator(
             : held.Result is VBObjectValue owner
                 ? AssignDefaultMemberOf(session, context, statement, target, owner, source, value)
                 : RuntimeExecutionOutcome.InternalError;
+
+    // whether the name is a property of the object that has only the accessor of the other assignment, and no Property Get.
+    private static bool HasOnlyTheOtherAssignmentAccessor(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, string name, bool isSet)
+        => session.Symbols.TryGetInstance(owner.Value, out var instance)
+            && PropertyBinding.HasOnlyTheOtherAccessor(RuntimeExpressionEvaluator.InterfaceSeenFrom(session, context, instance.ClassModule)
+                .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)),
+                isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
 
     // whether the class of the object has a Property Get of the name - for a Let, one declared as a type that holds no object: one that does is the default
     // member of the object it returns that MS-VBAL §5.4.3.8 assigns, which is not this.

@@ -262,8 +262,15 @@ public sealed class StdInteraction(
 
         if (MemberOf(candidates, callType) is not { } target)
         {
-            // a Sub or a Function asked for as a property, to get, to let or to set, is the member, called the wrong way (MS-VBA: 450, observed in Excel);
-            // a name that is no member to be called so at all is 438.
+            // a Sub or a Function asked for as a property, to get, to let or to set, is the member, called the wrong way, and so is a property let or set that
+            // has only the other assignment's accessor, whatever the value (MS-VBA: 450, observed in Excel). A name that is no member at all is 438.
+            if (callType is VBCallType.VBLet or VBCallType.VBSet
+                && PropertyBinding.HasOnlyTheOtherAccessor(candidates, callType is VBCallType.VBSet ? PropertyUse.SetTarget : PropertyUse.LetTarget))
+            {
+                return Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                    $"'{procName.Value}' has no accessor to {callType}.");
+            }
+
             return callType is not VBCallType.VBMethod && candidates.Any(IsMethod)
                 ? Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, $"'{procName.Value}' is a method, and no property to {callType}.")
                 : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object has no member '{procName.Value}' that can be called as {callType}.");
@@ -374,7 +381,8 @@ public sealed class StdInteraction(
 
     // VbLet and VbSet of a public variable of the object assign it, as `obj.Name = value` and `Set obj.Name = value` do: the value is the one argument (MS-VBA,
     // observed in Excel). None is error 446 and more than one 451, as MS-VBA has it; a Let of an object
-    // is a Let of its default member's value; a Let into a variable of an object assigns the object's default member, of which Nothing has none (91); a Set
+    // is a Let of its default member's value; a Let into a variable of an object assigns the object's default member, of which Nothing has none (91) and which
+    // the held object may refuse (ObjectDefaultMember.LetRefusal); a Set
     // into a variable that holds no object is 451, and of what is no object, or an object of another class, 13.
     private RuntimeSemanticsEvaluationResult<VBVariantValue> AssignVariable(
         VBObjectValue owner, IObjectInstance instance, VBTypeMemberSymbol variable, bool isSet, VBVariantValue[] args)
@@ -421,6 +429,11 @@ public sealed class StdInteraction(
             if (held is null || held.IsNothing())
             {
                 return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, $"'{variable.Name}' holds Nothing, which has no default member to assign.");
+            }
+
+            if (ObjectDefaultMember.LetRefusal(session, held, value) is { } refusal)
+            {
+                return Fail<VBVariantValue>(refusal, $"The object '{variable.Name}' holds cannot be assigned this value through its default member.");
             }
 
             return session.Symbols.TryGetInstance(held.Value, out var heldInstance) && ObjectDefaultMember.TryFind(heldInstance!.ClassModule, out var defaultMember)

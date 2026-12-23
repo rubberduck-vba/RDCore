@@ -220,13 +220,13 @@ public sealed class PropertyBindingByContextTests
 
     public static string OtherAccessorNameOf(MethodInfo method, object[] row) => $"a {row[0]} only, {row[1]}";
 
-    // MS-VBAL §5.4.3.8, §5.4.3.9: a Let calls the Property Let and a Set the Property Set, and neither calls the other: the access is an error 438, and
-    // the accessor the property has does not run.
+    // MS-VBAL §5.4.3.8, §5.4.3.9: a Let calls the Property Let and a Set the Property Set, and neither calls the other: the access is an error 450, and
+    // the accessor the property has does not run (MS-VBA, observed in Excel: callbyname-class-check L533-L560, L593-L616).
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
     [DynamicData(nameof(OtherAccessorGrid), DynamicDataDisplayName = nameof(OtherAccessorNameOf))]
-    public async Task AnAssignmentToAPropertyWithOnlyTheOtherAccessor_ThroughAnObject_IsError438AndRunsNoAccessor(string only, VBExecutionEngine engine)
+    public async Task AnAssignmentToAPropertyWithOnlyTheOtherAccessor_ThroughAnObject_IsError450AndRunsNoAccessor(string only, VBExecutionEngine engine)
     {
         var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(only == Let ? LetOnly : SetOnly, only));
         var program = string.Join("\r\n",
@@ -235,7 +235,61 @@ public sealed class PropertyBindingByContextTests
              only == Let ? "    Set c.Value = o" : "    c.Value = 1",
              "    Debug.Print Err.Number & \"|\" & Trail", "End Sub", ""]);
 
-        Assert.AreEqual("438|", string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine)));
+        Assert.AreEqual("450|", string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine)));
+    }
+
+    // what the statement raises through an Object variable c, and the trail of the accessors that ran; v is a Variant that holds 5.
+    private static async Task<string> RunLateAsync(string classAccessor, string tag, string statement, VBExecutionEngine engine)
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", OnlyAccessor(classAccessor, tag));
+        var program = string.Join("\r\n",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As Object, v As Variant",
+             "    Set c = New Cell", "    v = 5", "    On Error Resume Next", $"    {statement}", "    Debug.Print Err.Number & \"|\" & Trail", "End Sub", ""]);
+        return string.Join(" ", await ModuleWorkspace.RunAsync([("Cell", cell)], program, engine));
+    }
+
+    // MS-VBAL §5.4.3.9: through an Object, a Set of a property that has only a Property Let is error 424 for a value that is not an object, and 450 for an
+    // object (MS-VBA, observed in Excel: callbyname-class-check L589-L616).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DataRow("Set c.Value = 5", "424|", DisplayName = "a number")]
+    [DataRow("Set c.Value = Empty", "424|", DisplayName = "Empty")]
+    [DataRow("Set c.Value = Null", "424|", DisplayName = "Null")]
+    [DataRow("Set c.Value = v", "424|", DisplayName = "a Variant that holds a number")]
+    [DataRow("Set c.Value = Nothing", "450|", DisplayName = "Nothing")]
+    public async Task ASetThroughAnObject_OfAPropertyWithOnlyAPropertyLet_IsTheErrorOfItsValue(string statement, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, await RunLateAsync(LetOnly, Let, statement, engine), engine.ToString());
+        }
+    }
+
+    // MS-VBAL §5.4.3.8: through an Object, a Let of a property that has only a Property Set is error 450 whatever is let (MS-VBA, observed in Excel:
+    // callbyname-class-check L533-L560).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("c.Value = Nothing", DisplayName = "Nothing")]
+    [DataRow("c.Value = Empty", DisplayName = "Empty")]
+    [DataRow("c.Value = Null", DisplayName = "Null")]
+    [DataRow("c.Value = v", DisplayName = "a Variant that holds a number")]
+    public async Task ALetThroughAnObject_OfAPropertyWithOnlyAPropertySet_IsError450(string statement)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual("450|", await RunLateAsync(SetOnly, Set, statement, engine), engine.ToString());
+        }
+    }
+
+    // MS-VBAL §5.4.3.8: a name that is no member of the object at all stays error 438. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    public async Task ALetThroughAnObject_OfANameThatIsNoMember_IsStillError438()
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual("438|", await RunLateAsync(SetOnly, Set, "c.Missing = 5", engine), engine.ToString());
+        }
     }
 
     /// <summary>
