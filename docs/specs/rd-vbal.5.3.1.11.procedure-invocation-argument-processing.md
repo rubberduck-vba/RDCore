@@ -67,10 +67,9 @@ though the member's parameters are not known. Each row was recorded in Excel (64
 |---|---|
 |`o.Fill p`, `o` an `Object` or a `Variant`|Compile error|
 |`Call o.Fill(p)`, `x = o.Fn(p)`, `o.Fill a:=p`, `With o: .Fill p: End With`|Compile error|
+|`h.Thing.Fill p`, `o.Two "k", p`, `If o.Fn(p) + 1 > 1`, `o.Item(p) = 1`|Compile error|
 |`o.Fill (p)`: a value, of which the member is given a copy|Runs|
 |`o.One p(0)`: an element|Runs|
-
-The arguments of an assignment's target, `o.Item(p) = 1`, are not checked: what MS-VBA does there is not recorded yet.
 
 ## Runtime Semantics
 

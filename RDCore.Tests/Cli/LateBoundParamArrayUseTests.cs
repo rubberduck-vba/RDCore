@@ -15,7 +15,8 @@ public sealed class LateBoundParamArrayUseTests
             "Public Sub Take(ByRef a As Variant)", "End Sub",
             "Public Sub TakeVal(ByVal a As Variant)", "End Sub",
             "Public Function Fn(ByRef a As Variant) As Variant", "End Function",
-            "Public Property Let Item(ByRef key As Variant, ByVal value As Variant)", "End Property"))];
+            "Public Property Let Item(ByRef key As Variant, ByVal value As Variant)", "End Property",
+            "Public Function Thing() As Object", "End Function"))];
 
     private static Task<string[]> ErrorsOf(string statement)
         => LoadErrorsAsync(Classes,
@@ -31,6 +32,10 @@ public sealed class LateBoundParamArrayUseTests
     [DataRow("x = o.Fn(p)")]
     [DataRow("o.Take a:=p")]
     [DataRow("With o: .Take p: End With")]
+    [DataRow("t.Thing.Take p", DisplayName = "a chain")]
+    [DataRow("o.Two \"k\", p", DisplayName = "beside another argument")]
+    [DataRow("If o.Fn(p) + 1 > 1 Then v = 1", DisplayName = "inside an expression")]
+    [DataRow("o.Item(p) = 1", DisplayName = "an assigned property")]
     public async Task AParamArray_GivenToALateBoundCall_IsInvalidParamArrayUse(string statement)
         => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsOf(statement)), RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_InvalidParamArrayUse);
 
@@ -43,8 +48,6 @@ public sealed class LateBoundParamArrayUseTests
     [DataRow("o.Take UBound(p)")]
     [DataRow("t.Take p(0)")]
     [DataRow("t.TakeVal p", DisplayName = "early bound, ByVal")]
-    // not measured late bound: what is assigned through is not refused.
-    [DataRow("o.Item(p) = 1")]
     public async Task AParamArray_UsedAnyOtherWay_Compiles(string statement)
         => Assert.IsEmpty(await ErrorsOf(statement));
 }

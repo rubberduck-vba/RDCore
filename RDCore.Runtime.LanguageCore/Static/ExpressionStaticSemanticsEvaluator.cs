@@ -297,8 +297,8 @@ public static class ExpressionStaticSemanticsEvaluator
             return StaticSemanticsEvaluationResult.Error(argumentError);
         }
 
-        // a late-bound member takes no ParamArray. What an assignment writes to is left to the assignment.
-        if (!indexesAnArray && !ReferenceEquals(context.AssignmentTarget, indexExpression)
+        // a late-bound member takes no ParamArray, a property being assigned included.
+        if (!indexesAnArray
             && ParamArrayStaticSemantics.LateBoundArgumentsError(context, indexExpression.Callee, indexExpression.Arguments) is { } lateBoundError)
         {
             return StaticSemanticsEvaluationResult.Error(lateBoundError);

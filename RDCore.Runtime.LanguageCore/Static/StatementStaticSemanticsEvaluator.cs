@@ -276,7 +276,7 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
-            var targetResult = ExpressionStaticSemanticsEvaluator.Evaluate(context with { AssignmentTarget = assignment.Target }, assignment.Target);
+            var targetResult = ExpressionStaticSemanticsEvaluator.Evaluate(context, assignment.Target);
             CollectError(targetResult, walk);
             MarkWritten(context, assignment.Target, assignment.Kind is AssignmentKind.ExplicitLet or AssignmentKind.ImplicitLet);
             var valueResult = ExpressionStaticSemanticsEvaluator.Evaluate(context, assignment.Value);
