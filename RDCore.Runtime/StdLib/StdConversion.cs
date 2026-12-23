@@ -108,21 +108,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     /// platform (<strong>§2.2</strong>): a <c>LongLong</c> on a 64-bit one and a <c>Long</c> on a 32-bit one. The value is that conversion's, and an Error
     /// is its code as it is there.
     /// </remarks>
-    public RuntimeSemanticsEvaluationResult<VBLongPtrValue> CLngPtr(VBVariantValue expression)
-    {
-        if (session.Environment.Is64Bit)
-        {
-            var wide = CLngLng(expression);
-            return wide.IsSuccess
-                ? Succeed(new VBLongPtrValue(wide.Result!.Value))
-                : RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Error(wide.ErrorInfo!);
-        }
-
-        var narrow = CLng(expression);
-        return narrow.IsSuccess
-            ? Succeed(new VBLongPtrValue(narrow.Result!.Value))
-            : RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Error(narrow.ErrorInfo!);
-    }
+    public RuntimeSemanticsEvaluationResult<VBNumericTypedValue> CLngPtr(VBVariantValue expression)
+        => ToNumeric<VBNumericTypedValue>(expression, session.Environment.Is64Bit ? VBLongLongType.TypeInfo : VBLongType.TypeInfo, errorAsCode: true);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBSingleValue> CSng(VBVariantValue expression)

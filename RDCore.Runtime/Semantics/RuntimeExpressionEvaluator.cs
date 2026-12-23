@@ -4206,7 +4206,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // the address of a stub of the session's own, which native code in the process that runs the program would call into.
         Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, "AddressOf");
-        return RuntimeSemanticsEvaluationResult.Success(session.Environment.Is64Bit ? new VBLongPtrValue(address.Value) : new VBLongPtrValue(unchecked((int)address.Value)));
+        return RuntimeSemanticsEvaluationResult.Success(
+            session.Environment.Is64Bit ? new VBLongLongValue(address.Value) : new VBLongValue(unchecked((int)address.Value)));
     }
 
     // what EvaluateIndexArgument evaluates an argument to, from the node it was bound to with the call. One the call's binding did not bind - an

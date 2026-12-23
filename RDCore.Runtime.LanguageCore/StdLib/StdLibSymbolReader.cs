@@ -30,7 +30,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib;
 /// The declarations are the single source of truth: a module's members, their names, their parameters
 /// and their return types are all read back off the signature an implementation has to satisfy, so the
 /// symbol a workspace resolves and the method the runtime invokes cannot drift apart. What a signature
-/// cannot express (an accessor kind, a <c>$</c>-suffixed name, a class or enumeration return type) is
+/// cannot express (an accessor kind, a <c>$</c>-suffixed name, a class, enumeration or <c>LongPtr</c> return type) is
 /// stated by <see cref="StdLibMemberAttribute"/>; and a parameter's default value, unless it is an enumeration
 /// constant, by <see cref="StdLibDefaultAttribute"/>.
 /// <para>
@@ -594,8 +594,8 @@ public sealed class StdLibSymbolReader
         MethodInfo method, StdLibMemberAttribute? attribute,
         Dictionary<Type, VBEnumType> enumTypes, Dictionary<Type, VBClassType> classTypes)
     {
-        // a class or an enumeration is not expressible as the result's type argument — every value of
-        // one is an object reference or a Long — so the declaration names it here instead.
+        // a class, an enumeration or LongPtr is not expressible as the result's type argument: every value of
+        // one is an object reference, a Long or a LongLong. The declaration names it here instead.
         if (attribute?.ReturnType is { } named)
         {
             return DeclaredTypeOf(named, method, enumTypes, classTypes);
@@ -623,8 +623,8 @@ public sealed class StdLibSymbolReader
             return classType;
         }
 
-        // LongPtr names LongLong or Long by the bitness of the environment (MS-VBAL §2.2), which a signature does not say: the reader is told it.
-        if (declared == typeof(VBLongPtrValue))
+        // LongPtr names LongLong or Long by the bitness of the environment (MS-VBAL §2.2), which a declaration does not say: the reader is told it.
+        if (declared == typeof(StdLibLongPtr))
         {
             return IntrinsicVBTypes.LongPtrOf(_is64Bit);
         }

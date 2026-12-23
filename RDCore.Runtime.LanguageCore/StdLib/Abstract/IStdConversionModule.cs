@@ -1,5 +1,6 @@
 ﻿using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Model.Symbols;
@@ -128,13 +129,15 @@ public interface IStdConversionModule
     /// <strong>MS-VBAL 6.1.2.3.1.10 CLngPtr</strong>
     /// </summary>
     /// <remarks>
-    /// The <see cref="VBLongPtrType_x86"/>/<see cref="VBLongPtrType_x64"/> <em>explicit-coercion</em> function.<br/>
-    /// 👉 The <see cref="VBType"/> returned by this function depends on the bitness of the execution environment.
+    /// The <c>LongPtr</c> <em>explicit-coercion</em> function.<br/>
+    /// 👉 <c>LongPtr</c> is an alias (<strong>MS-VBAL §2.2</strong>): the <see cref="VBType"/> of the value returned is <see cref="VBLongLongType"/> in a 64-bit
+    /// execution environment, and <see cref="VBLongType"/> in a 32-bit one.
     /// </remarks>
     /// <param name="expression">Any <em>data value</em>.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     [StdLibInline]
-    RuntimeSemanticsEvaluationResult<VBLongPtrValue> CLngPtr([StdLibValue] VBVariantValue expression);
+    [StdLibMember(ReturnType = typeof(StdLibLongPtr))]
+    RuntimeSemanticsEvaluationResult<VBNumericTypedValue> CLngPtr([StdLibValue] VBVariantValue expression);
 
     /// <summary>
     /// <strong>MS-VBAL 6.1.2.3.1.11 CSng</strong>
