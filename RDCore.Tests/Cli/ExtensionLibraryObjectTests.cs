@@ -123,6 +123,33 @@ public sealed class ExtensionLibraryObjectTests
         CollectionAssert.AreEqual(new[] { "451" }, output);
     }
 
+    // a member of a library's class that takes an object is given Nothing, and no Empty: a type mismatch, and its provider is not called (MS-VBA, observed in
+    // Excel with MSXML), where a class written in VBA is given Nothing for it.
+    [TestMethod]
+    [DataRow("box.Stack Empty", "13", "", DisplayName = "late-bound call, Empty")]
+    [DataRow("box.Stack Nothing", "0", "Stack", DisplayName = "control: late-bound call, Nothing")]
+    [DataRow("box.Owner = Empty", "13", "", DisplayName = "late-bound Let, Empty")]
+    [DataRow("box.Owner = Nothing", "0", "Owner", DisplayName = "control: late-bound Let, Nothing")]
+    [DataRow("CallByName box, \"Stack\", VbMethod, Empty", "13", "", DisplayName = "CallByName, Empty")]
+    [DataRow("CallByName box, \"Stack\", VbMethod, Nothing", "0", "Stack", DisplayName = "control: CallByName, Nothing")]
+    public async Task TheLiteralEmpty_GivenToAnObjectParameterOfTheLibrary_IsATypeMismatch(string statement, string expected, string taken)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var shelf = new ShelfLibrary();
+
+            var output = await RunAsync([], Program(
+                "Dim box As Object",
+                "Set box = Shelf.Labelled(\"eggs\")",
+                "On Error Resume Next",
+                statement,
+                "Debug.Print Err.Number"), shelf.Libraries, engine);
+
+            Assert.AreEqual(expected, string.Join(" | ", output), engine.ToString());
+            Assert.AreEqual(taken, string.Join(" ", shelf.Taken), engine.ToString());
+        }
+    }
+
     // a machine a host leaves after a break (the run's deadline) is disposed: what its program held, in a local of the activation the break left on the
     // stack or in a module variable, is let go of then, so that a library's object (a transaction, a connection) is given back. Before the dispose, the
     // break lets go of nothing: the session stays as the program made it.

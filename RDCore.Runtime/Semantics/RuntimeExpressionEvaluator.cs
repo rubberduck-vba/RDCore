@@ -1729,7 +1729,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             coerced = passed.Result!;
         }
-        else if (GivesNothing(session, context, valueParameter, value, reachedThrough, dispatchedThrough))
+        else if (GivesNothing(session, context, valueParameter, value, reachedThrough, accessor))
         {
             coerced = VBObjectValue.Nothing;
         }
@@ -1770,11 +1770,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // whether a value is an Empty that a late-bound call or Let gives a parameter of a class or Object as Nothing, where an early-bound one is error 424
     // (MS-VBA, observed in Excel). An argument that is a variable holding Empty is a type mismatch instead, which BindValue tells; a Let of one gives Nothing.
-    // The standard library's classes are not asked (dispatchedThrough): a library's class takes no Empty.
+    // A member of a library's class takes no Empty: it is a type mismatch (MS-VBA, observed in Excel with MSXML).
     private static bool GivesNothing(IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter, VBTypedValue value,
-        ExpressionNode? reachedThrough, ExpressionNode? dispatchedThrough)
+        ExpressionNode? reachedThrough, VBTypeMemberSymbol? called)
         => parameter.ResolvedType is VBObjectType or VBClassType && !value.IsIndeterminate && UnwrappedOwner(value) is VBEmptyValue { IsIndeterminate: false }
-            && dispatchedThrough is null && IsLateBound(session, context, reachedThrough);
+            && IsLateBound(session, context, reachedThrough) && !(called is not null && RuntimeCallableBindingFactory.IsLibraryMember(called));
 
     // A late-bound Variant/Object member, and a call through a Property/Function/Sub member, are both
     // invocations, not reads - only a Field/Variable-kind member is readable this way.
@@ -2515,7 +2515,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     external: external, cellReferences: InvokerOf(procedure) is not null, boundArguments: boundArguments,
                     anyByAddress: !external && procedure.GetProperty(SymbolProperties.ExternalTarget) is not null,
                     dispatchedThrough: DispatchedThrough(procedure, reachedThrough),
-                    reachedThrough: reachedThrough)
+                    reachedThrough: reachedThrough, called: procedure)
                 is { } bindingError)
             {
                 return bindingError;
@@ -2827,12 +2827,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// For a member of an object, the expression the object was reached through: when it is declared <c>Object</c> or <c>Variant</c>, whatever its object
     /// is, a value other than an object given to a parameter of a class or <c>Object</c> is a type mismatch (<see cref="IsLateBound"/>).
     /// </param>
+    /// <param name="called">With <paramref name="reachedThrough"/>, the member that is called (<see cref="GivesNothing"/>).</param>
     /// <returns>The error that stopped the binding, or <see langword="null"/> when every argument was bound.</returns>
     private RuntimeSemanticsEvaluationResult? BindArguments(
         IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters,
         ImmutableArray<ExpressionNode> argumentNodes, out IRuntimeValue[] arguments, out bool isKnown, List<MemoryAddress> borrowed, bool external = false,
         bool cellReferences = false, ImmutableArray<BoundArgument>? boundArguments = null, bool anyByAddress = false, ExpressionNode? dispatchedThrough = null,
-        ExpressionNode? reachedThrough = null)
+        ExpressionNode? reachedThrough = null, VBTypeMemberSymbol? called = null)
     {
         arguments = [];
         isKnown = true;
@@ -3026,7 +3027,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             // what is passed is a value, which keeps nothing of whether it is known: the call is told here.
             isKnown &= !argumentResult.Value.Result!.IsIndeterminate;
             if (BindValue(session, context, parameter, argumentNode, argumentResult.Value.Result!, external, anyByAddress, reachedThrough, dispatchedThrough,
-                out bound[i]) is { } bindingError)
+                called, out bound[i]) is { } bindingError)
             {
                 return bindingError;
             }
@@ -3052,13 +3053,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         bound = null!;
         return LetCoercionProvider is null ? RuntimeSemanticsEvaluationResult.InternalError()
             : BindValue(session, context, parameter, argumentNode, value, external: false, anyByAddress: false, reachedThrough: null, dispatchedThrough: null,
-                out bound);
+                called: null, out bound);
     }
 
     // the parameter given the value its argument evaluated to, for BindArguments: held in a Variant, Set-coerced, or let-coerced to the parameter's type.
     private RuntimeSemanticsEvaluationResult? BindValue(IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter,
         ExpressionNode argumentNode, VBTypedValue value, bool external, bool anyByAddress, ExpressionNode? reachedThrough, ExpressionNode? dispatchedThrough,
-        out IRuntimeValue bound)
+        VBTypeMemberSymbol? called, out IRuntimeValue bound)
     {
         bound = null!;
 
@@ -3129,7 +3130,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return InTemporary(session, argumentNode.SourceLocation, passed, out bound);
         }
 
-        if (GivesNothing(session, context, parameter, value, reachedThrough, dispatchedThrough) && !DenotesAVariable(session, context, argumentNode))
+        if (GivesNothing(session, context, parameter, value, reachedThrough, called) && !DenotesAVariable(session, context, argumentNode))
         {
             bound = VBObjectValue.Nothing.RuntimeValue;
             return null;

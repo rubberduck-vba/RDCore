@@ -211,7 +211,7 @@ public sealed class StdInteraction(
     /// <para>
     /// A parameter of a class or <c>Object</c>, and a <see cref="VBCallType.VBSet"/> of a public variable of one, takes an object of that class,
     /// <c>Nothing</c>, and the literal <c>Empty</c> as <c>Nothing</c>. Anything else is a type mismatch, <c>Null</c> and a variable that holds <c>Empty</c>
-    /// included.
+    /// included. So is the literal <c>Empty</c> given to a member of a library's class.
     /// </para>
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(VBObjectValue objectValue, VBStringValue procName, VBCallType callType, params VBVariantValue[] args)
@@ -390,7 +390,7 @@ public sealed class StdInteraction(
                 }
             }
 
-            var coerced = Coerce(args[argument], parameter.ResolvedType);
+            var coerced = Coerce(args[argument], parameter.ResolvedType, target);
             if (!coerced.IsSuccess)
             {
                 return RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(coerced.ErrorInfo!);
@@ -488,7 +488,7 @@ public sealed class StdInteraction(
                 return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, $"'{variable.Name}' is a {declared.Name}, which holds no object to Set.");
             }
 
-            if (ObjectOf(args[0], declared) is not { } assignedObject)
+            if (ObjectOf(args[0], declared, variable) is not { } assignedObject)
             {
                 return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"'{variable.Name}' is a {declared.Name}, and what is Set into it is no object of it.");
             }
@@ -528,7 +528,7 @@ public sealed class StdInteraction(
                 assigned = InVariant(read.Result!);
             }
 
-            var coerced = Coerce(assigned, declared);
+            var coerced = Coerce(assigned, declared, variable);
             if (!coerced.IsSuccess)
             {
                 return RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(coerced.ErrorInfo!);
@@ -593,18 +593,19 @@ public sealed class StdInteraction(
     // an argument the call leaves out before another one (CallByName(o, "M", VbMethod, , 4)), which is given as Missing.
     private static bool IsSkipped(VBVariantValue argument) => argument.Handle is not VariantReferenceBindingHandle && Unwrapped(argument) is VBMissingValue;
 
-    // the object an argument gives a parameter or a public variable: an object of its class, Nothing, and Nothing too for an Empty no variable holds (MS-VBA,
-    // observed in Excel). Null for anything else, which is a type mismatch.
-    private VBObjectValue? ObjectOf(VBVariantValue argument, VBType declared) => Unwrapped(argument) switch
+    // the object an argument gives a parameter of a member, or a public variable: an object of its class, Nothing, and Nothing too for an Empty no variable
+    // holds, unless the member is of a library's class (MS-VBA, observed in Excel). Null for anything else, which is a type mismatch.
+    private VBObjectValue? ObjectOf(VBVariantValue argument, VBType declared, VBTypeMemberSymbol called) => Unwrapped(argument) switch
     {
         VBObjectValue given when SetCoercionRuntimeSemantics.IsObjectOf(session, given.Value, declared) => given,
-        VBEmptyValue when IsOfObjects(declared) && argument.Handle is not VariantReferenceBindingHandle => VBObjectValue.Nothing,
+        VBEmptyValue when IsOfObjects(declared) && argument.Handle is not VariantReferenceBindingHandle
+            && !RuntimeCallableBindingFactory.IsLibraryMember(called) => VBObjectValue.Nothing,
         _ => null,
     };
 
     // what the argument of a call written in source is Let-coerced to, from the value alone: a Variant takes it as it is, an object parameter the object
     // as the reference it is, and a parameter of any other type the object's simple data value (MS-VBAL §5.5.1.2.13).
-    private RuntimeSemanticsEvaluationResult<VBTypedValue> Coerce(VBVariantValue argument, VBType declared)
+    private RuntimeSemanticsEvaluationResult<VBTypedValue> Coerce(VBVariantValue argument, VBType declared, VBTypeMemberSymbol called)
     {
         var value = Unwrapped(argument);
         if (declared is VBVariantType)
@@ -614,7 +615,7 @@ public sealed class StdInteraction(
 
         if (IsOfObjects(declared))
         {
-            return ObjectOf(argument, declared) is { } given
+            return ObjectOf(argument, declared, called) is { } given
                 ? RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(given)
                 : Fail<VBTypedValue>(VBRuntimeErrorId.TypeMismatch, $"What a parameter declared {declared.Name} is given is no object of it.");
         }

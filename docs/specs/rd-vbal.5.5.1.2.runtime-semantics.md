@@ -469,4 +469,4 @@ class or `Object`, it raises the error before the procedure is entered
 |Late bound, through an expression declared `Object` or `Variant` (`o.TakeObj v`)|13, as the `IDispatch` the call goes through raises it (observed in VB6)|
 
 A late-bound call gives the literal `Empty` as `Nothing` to a member of a class written in VBA (`o.TakeObj Empty`), and the procedure is entered. A
-variable that holds `Empty` is error 13 (observed in Excel).
+variable that holds `Empty` is error 13, and so is the literal given to a member of a library's class (observed in Excel).
