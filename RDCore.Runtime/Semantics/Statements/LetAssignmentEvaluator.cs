@@ -857,9 +857,9 @@ public sealed class LetAssignmentEvaluator(
                 return AssignThroughFunction(session, context, statement, called, source, value, isSet);
             }
 
-            // a property that has only the other assignment's accessor is error 450, and 424 for a Set of what is not an object; one the object can read and not
-            // assign - a Property Get, and no Property Let or Set - is error 451 for a Let of one that returns no object, and 450 for a Set; no member of the
-            // name at all is 438 (MS-VBA, Excel-verified).
+            // a property that has only the other assignment's accessor is error 450, and 424 for a Set of what is not an object. One the object can read and
+            // not assign - a Property Get, and no Property Let or Set - is error 451 for a Let of one that returns no object, and 450 for a Set. No member of
+            // the name at all is 438 (MS-VBA, Excel-verified).
             var name = memberAccess.Member.IdentifierName;
             if (HasOnlyTheOtherAssignmentAccessor(session, context, owner, name, isSet))
             {
