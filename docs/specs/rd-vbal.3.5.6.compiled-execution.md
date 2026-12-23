@@ -676,12 +676,12 @@ frame holds too.
   them back after it only when the program waited.
 - An error either raises goes to the procedure's error handler, as an error of a call does, and the statement is not run again.
 
-The interpreter runs a whole loop when it runs a statement in the loop and compiled code would do nothing at each pass: no assignment, call, condition
-or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a `For Each` is none of these, since the
-interpreter runs it, and neither is the `Next` of a `For` loop that holds a statement the interpreter runs. What is in a loop inside counts for the
-loop around it too, so of loops inside one another the outermost in which compiled code would do nothing is run whole. A loop beside it counts for
-itself only. A `For` loop with nothing in it stays compiled. Compiled code writes its variables into the frame before the loop and reads them back after
-it, once each time the program enters the loop, and does the rest of the procedure.
+The interpreter runs a whole loop when it runs a statement in the loop and compiled code would do nothing at each pass: no assignment, call,
+`RaiseEvent`, `GoSub`, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a `For Each`
+is none of these, since the interpreter runs it, and neither is the `Next` of a `For` loop that holds a statement the interpreter runs. What is in a
+loop inside counts for the loop around it too, so of loops inside one another the outermost in which compiled code would do nothing is run whole. A
+loop beside it counts for itself only. A `For` loop with nothing in it stays compiled. Compiled code writes its variables into the frame before the
+loop and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
 
 These keep the whole procedure in the interpreter:
 
