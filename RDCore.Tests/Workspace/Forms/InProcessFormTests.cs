@@ -378,17 +378,62 @@ public sealed class InProcessFormTests
         Assert.AreEqual(2, waits, "one wait for each engine");
     }
 
-    // a library in the process that waits for work of its own, as an extension's can: the work is not continued on the thread that waits.
+    // waits for work that continues in the context of the thread that waits, and says whether it ended.
+    private static bool WaitsForWork()
+    {
+        static async Task Continued() => await Task.Yield();
+
+#pragma warning disable VSTHRD002 // the subject.
+        return Continued().Wait(WaitBound);
+#pragma warning restore VSTHRD002
+    }
+
+    // a library in the process that waits for work of its own, as an extension's can: the work is not continued on the thread that waits. What RDForms awaits in
+    // a call the handler makes is.
     [TestMethod]
     public Task AHandlersCall_ThatWaitsForWorkThatContinuesInItsContext_Ends()
         => AssertAHandlersWaitEndsAsync(() =>
         {
-            static async Task Continued() => await Task.Yield();
-
-#pragma warning disable VSTHRD002 // the subject: a wait for work that continues in the context of the thread that waits.
-            Assert.IsTrue(Continued().Wait(WaitBound), "the work waits for the windows' thread, which waits for the work");
-#pragma warning restore VSTHRD002
+            var inACall = RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () => SynchronizationContext.Current);
+            Assert.IsInstanceOfType<AvaloniaSynchronizationContext>(inACall, "a call to RDForms is not in the windows' own context");
+            Assert.IsTrue(WaitsForWork(), "the work waits for the windows' thread, which waits for the work");
         });
+
+    // FontBold of a control that holds a font of the program's changes that font, whose FontChanged is handled before the change returns, on the windows' thread.
+    [TestMethod]
+    public void AChangeOfTheProgramsFont_WhoseHandlerWaitsForWorkThatContinuesInItsContext_Ends()
+    {
+        var ended = new List<bool>();
+        var session = Substitute.For<ISessionObjectHost>();
+        session.Invoke(Arg.Any<SessionObjectCall>()).Returns(_ =>
+        {
+            ended.Add(WaitsForWork());
+            return null;
+        });
+        var font = new SessionObjectReference("font 7", session)
+        {
+            Font = new SessionFont("Arial", IsNamed: true, 12m, 400, 0, Italic: false, Underline: false, Strikethrough: false),
+        };
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
+        {
+            Kind = FormDesignerKind.VisualBasic6,
+            Caption = "Form1",
+            DesignerText = Form("Form1"),
+        });
+        try
+        {
+            var text = host.Server.Invoke(form, "Text1", AutomationInvocation.Get, [], [], CultureInfo.InvariantCulture)!;
+            _ = host.Server.Invoke(text, "Font", AutomationInvocation.Set, [font], [false], CultureInfo.InvariantCulture);
+            _ = host.Server.Invoke(text, "FontBold", AutomationInvocation.Let, [true], [false], CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+
+        CollectionAssert.AreEqual(new[] { true }, ended, "the work waits for the windows' thread, which waits for the work");
+    }
 
     // whether an external host starts as a call of the handler starts it: in the context of the windows' thread, which waits for it. The start blocks a thread of
     // its own, which stops the host as well, so that one that hangs can be given up.
@@ -527,6 +572,42 @@ public sealed class InProcessFormTests
             });
 
         Assert.AreEqual("called | click | program", order);
+    }
+
+    // an event gives its thread to the program's calls for the time it says, however many come: a handler outside the process has calls of its own for it.
+    [TestMethod]
+    public async Task AnEventThatWaits_HasItsThreadBack_WhileAProgramMakesCallsWithoutAPause()
+    {
+        using var clicked = new ManualResetEventSlim();
+        using var started = new ManualResetEventSlim();
+        using var back = new ManualResetEventSlim();
+
+        var order = await SaidAsync("the event's thread makes the program's calls for as long as they come",
+            (_, said, raised) =>
+            {
+                clicked.Set();
+                started.Wait();
+
+                // long enough that a loaded machine leaves no such pause between two of the calls.
+                raised.Serve(TimeSpan.FromMilliseconds(100));
+                said.Enqueue("back");
+                back.Set();
+            },
+            (turn, said, call) =>
+            {
+                clicked.Wait();
+                turn.Enter();
+                started.Set();
+                while (!back.IsSet)
+                {
+                    call();
+                }
+
+                said.Enqueue("program");
+                turn.Exit();
+            });
+
+        Assert.AreEqual("back | program", order);
     }
 
     // a handler is in a call of its own as a program starts: it goes on while the program runs, and the windows' messages are held once it is done.

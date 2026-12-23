@@ -193,12 +193,12 @@ internal static class RDFormsFontMembers
         }
 
         // a font of the program's is the session's, which reads and changes it, and tells the form what it holds once it changed (RDFormsFonts.Changed). The
-        // member is called for a call of the program's, which waits for it. A Size comes back as the session gives a server a Currency, and is returned as a
-        // server returns one.
+        // member is called for a call of the program's, which waits for it, and a change runs the handlers of the font's FontChanged. A Size comes back as the
+        // session gives a server a Currency, and is returned as a server returns one.
         if (handle.Program is { } program)
         {
-            return RDFormsValues.Unwrapped(program.Host.Invoke(
-                new SessionObjectCall(program.SessionObject, name, ByName, invocation, arguments, IsSynchronous: true, RDFormsUI.Serve)));
+            return RDFormsValues.Unwrapped(RDFormsUI.Handle(() => program.Host.Invoke(
+                new SessionObjectCall(program.SessionObject, name, ByName, invocation, arguments, IsSynchronous: true, RDFormsUI.Serve))));
         }
 
         if (!assigns)

@@ -6,6 +6,7 @@ using RDCore.External.Client;
 using RDCore.Forms.Avalonia;
 using RDCore.Forms.Avalonia.Rendering;
 using RDCore.SDK.Platform;
+using System.Diagnostics;
 using System.Globalization;
 
 namespace RDCore.External.Forms.RDForms;
@@ -248,27 +249,43 @@ internal static class RDFormsUI
         }
     }
 
-    // raises an event of the windows to the program, whose handlers run on this thread or make this thread wait for them. What a handler calls outside RDForms
-    // can wait for work of its own, which must not go on on this thread, since it is the one that waits: it goes on on the thread pool, as it does when a
-    // thread of the program's makes the call.
+    // raises an event of the windows to the program, whose handlers run on this thread or make this thread wait for them.
     public static void Raise(IAutomationEventSink sink, string name, object?[] arguments, RDFormsProgram program)
     {
-        var windows = SynchronizationContext.Current;
-        if (windows is not null and not HandlerContext)
-        {
-            SynchronizationContext.SetSynchronizationContext(new HandlerContext(windows));
-        }
-
         _handlers++;
         try
         {
-            sink.OnEvent(new AutomationEvent(name, arguments, IsInCallOf(program), Serve));
+            _ = Handle<object?>(() =>
+            {
+                sink.OnEvent(new AutomationEvent(name, arguments, IsInCallOf(program), Serve));
+                return null;
+            });
         }
         finally
         {
             _handlers--;
-            SynchronizationContext.SetSynchronizationContext(windows);
             HoldIfAsked();
+        }
+    }
+
+    // makes a call that can run the program's handlers on this thread. What a handler calls outside RDForms can wait for work of its own, which must not go on
+    // on this thread, since it is the one that waits: it goes on on the thread pool, as it does when a thread of the program's makes the call.
+    public static T Handle<T>(Func<T> call)
+    {
+        var windows = SynchronizationContext.Current;
+        if (windows is null or HandlerContext)
+        {
+            return call();
+        }
+
+        SynchronizationContext.SetSynchronizationContext(new HandlerContext(windows));
+        try
+        {
+            return call();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(windows);
         }
     }
 
@@ -372,11 +389,13 @@ internal static class RDFormsUI
     public static void Pump() => Dispatcher.RunJobs(null);
 
     // what an event that waits for its handlers lets through meanwhile: their calls, and while a program runs nothing else. The hold of that program waits for
-    // the event to be over, so its calls are made here, as they come, until none has come for as long as the event has to give.
+    // the event to be over, so its calls are made here, as they come, for the time the event has to give and no longer: a handler outside this process has calls
+    // of its own to make on this thread.
     public static void Serve(TimeSpan time)
     {
         Dispatcher.RunJobs(_holding ? DispatcherPriority.Send : null);
-        while (_holding && Callers.Count == 0 && Arrived.WaitOne(time))
+        var began = Stopwatch.GetTimestamp();
+        for (var left = time; left > TimeSpan.Zero && _holding && Callers.Count == 0 && Arrived.WaitOne(left); left = time - Stopwatch.GetElapsedTime(began))
         {
             Dispatcher.RunJobs(DispatcherPriority.Send);
         }
