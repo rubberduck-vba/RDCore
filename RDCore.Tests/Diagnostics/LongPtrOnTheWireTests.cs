@@ -166,7 +166,7 @@ public sealed class LongPtrOnTheWireTests
     [TestMethod]
     public async Task WhatReturnsALongLong_IsNotALongPtr() => Assert.AreEqual(0, await CountAsync("LongLong", "n = CLngLng(5)"));
 
-    // a project's type may be named LongPtr, as an Enum of an #Else branch is: what is declared as it is no LongPtr, in either bitness.
+    // a project's type may be named LongPtr, as an Enum of an #Else branch is: what is declared as it is not a LongPtr, in either bitness.
     [TestMethod]
     [DataRow(true, DisplayName = "64-bit")]
     [DataRow(false, DisplayName = "32-bit")]
