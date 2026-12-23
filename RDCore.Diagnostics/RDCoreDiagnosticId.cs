@@ -197,6 +197,8 @@ public enum RDCoreDiagnosticId
     ModuleNamedWithAReservedIdentifier = 11054, // Attribute VB_Name = "Shared": MS-VBAL §4.2 says a module's name SHOULD NOT be a reserved-identifier; the module loads and runs
     WithPlaceFreedInsideTheBlock = 11055, // With f(0): With .Dyn(1): Erase f - MS-VBA raises no error 10 and reads the freed array
     ArgumentOfAConstantOnlyParameterNotConstant = 11056, // db.Execute("SELECT ... " & id): a library runs the text as a command, and a value joined into it can change what it runs
+    ParenthesesDoNotProtectADeclareString = 11059, // GetWindowsDirectoryA (s), 260: MS-VBA gives s what the function wrote; MS-VBAL §5.6.6 has (s) a value
+    ByValStringOfADeclareIsGivenBack = 11060, // Declare Function F Lib "x" (ByVal s As String): a variable given to s takes what the function writes in it
 
     /*
      * [20000-20999]: the debugger and edit-and-continue, issued by the language server while a program waits

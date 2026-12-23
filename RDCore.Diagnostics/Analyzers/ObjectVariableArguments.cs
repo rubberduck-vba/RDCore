@@ -1,9 +1,11 @@
+using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Semantics;
 
@@ -17,15 +19,24 @@ internal sealed class ObjectVariableArguments
 {
     private readonly Dictionary<SyntaxNodeId, ExpressionFactDto> _facts = [];
     private readonly Dictionary<SyntaxNodeId, ExpressionNode> _nodes = [];
+    // the name of a function or of a property in its own code, which is its result variable (MS-VBAL §5.3.1).
+    private readonly HashSet<SyntaxNodeId> _results = [];
     // a member access with no owner, in a With block: the expression of the innermost block it is in (MS-VBAL §5.6.15).
     private readonly Dictionary<SyntaxNodeId, ExpressionNode> _withTargets = [];
     private readonly List<(ExpressionNode Callee, IReadOnlyList<ExpressionNode> Arguments)> _calls = [];
 
     private ObjectVariableArguments(SyntaxNode module, ModuleSemanticsDto semantics)
     {
-        foreach (var fact in semantics.Procedures.SelectMany(procedure => procedure.Expressions))
+        foreach (var procedure in semantics.Procedures)
         {
-            _facts.TryAdd(fact.Node, fact);
+            foreach (var fact in procedure.Expressions)
+            {
+                _facts.TryAdd(fact.Node, fact);
+                if (fact.Binding?.AbsoluteUri == procedure.Procedure.AbsoluteUri)
+                {
+                    _results.Add(fact.Node);
+                }
+            }
         }
 
         Arguments = [.. semantics.Procedures.SelectMany(procedure => procedure.Arguments ?? [])];
@@ -57,6 +68,18 @@ internal sealed class ObjectVariableArguments
             .Where(IsObjectVariableOrElement)
             .Select(passed => passed.SourceLocation.Range)
             .Distinct();
+
+    // RD-VBAL §5.2.3.5: each argument in parentheses given to a Declare's ByVal String parameter, whose String variable takes what the function wrote (the
+    // decision the run reads too, DeclareStringArgument); with the variable, as the parentheses enclose it.
+    public IEnumerable<(ExpressionNode Argument, ExpressionNode Variable)> DeclareStringsInParentheses()
+        => Arguments
+            .Where(argument => argument.IsExternal && DeclareStringArgument.IsGivenBack(argument.Mechanism, argument.ParameterType))
+            .Select(argument => _nodes.GetValueOrDefault(argument.Argument))
+            .OfType<ExpressionNode>()
+            .Select(passed => (Argument: passed, Variable: DeclareStringArgument.Enclosed(passed)))
+            .Where(given => !ReferenceEquals(given.Argument, given.Variable)
+                && FactOf(given.Variable) is { DeclaredType: VBTypeNames.VBString, IsArray: false } && IsStorage(given.Variable))
+            .DistinctBy(given => given.Argument.Identity);
 
     private void Walk(SyntaxNode module)
     {
@@ -94,7 +117,9 @@ internal sealed class ObjectVariableArguments
     private ExpressionFactDto? FactOf(ExpressionNode? node) => node is not null && _facts.TryGetValue(node.Identity, out var fact) ? fact : null;
 
     private ExpressionFactDto? OwnerFactOf(MemberAccessExpressionNode access)
-        => FactOf(access.Owner ?? (_withTargets.TryGetValue(access.Identity, out var target) ? target : null));
+        => FactOf(OwnerOf(access));
+
+    private ExpressionNode? OwnerOf(MemberAccessExpressionNode access) => access.Owner ?? _withTargets.GetValueOrDefault(access.Identity);
 
     // b.Count: a variable named as a member of an object of a class, which is the class's public variable. A member of a module the owner names has no TypeKind,
     // and is the module's variable.
@@ -108,6 +133,22 @@ internal sealed class ObjectVariableArguments
         MemberAccessExpressionNode access => IsObjectVariable(access),
         IndexExpressionNode { Callee: MemberAccessExpressionNode access } index when !IndexExpressionNode.IsEmptyArgumentList(index.Arguments)
             => IsObjectVariable(access) && FactOf(access) is { TypeKind: DeclaredTypeKind.Variant, IsArray: false },
+        _ => false,
+    };
+
+    // a variable, a field of a record that is one, or an element of an array that is one: not a public variable of an object, a property of it to MS-VBA,
+    // nor a field or an element of what a call returned.
+    private bool IsStorage(ExpressionNode node) => node switch
+    {
+        SimpleNameExpressionNode => FactOf(node) is { Classification: SDK.Semantics.ExpressionClassification.Variable } || _results.Contains(node.Identity),
+        MemberAccessExpressionNode access => FactOf(access) is { Classification: SDK.Semantics.ExpressionClassification.Variable }
+            && OwnerFactOf(access) switch
+            {
+                { Classification: SDK.Semantics.ExpressionClassification.Namespace } => true,
+                { TypeKind: DeclaredTypeKind.UserDefinedType, IsArray: false } => OwnerOf(access) is { } owner && IsStorage(owner),
+                _ => false,
+            },
+        IndexExpressionNode index => !IndexExpressionNode.IsEmptyArgumentList(index.Arguments) && FactOf(index.Callee) is { IsArray: true } && IsStorage(index.Callee),
         _ => false,
     };
 

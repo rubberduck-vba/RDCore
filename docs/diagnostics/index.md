@@ -408,6 +408,8 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11054](rdc11054.md)|Module named with a reserved identifier|A module named `Shared` or `Circle`: MS-VBAL says a module's name should not be a reserved identifier, and Office VBA's editor does not import it|
 |[RDC11055](rdc11055.md)|Place of a With block freed inside the block|`Erase f` or `a(0) = r` where a block is on an element of a dynamic array in it: MS-VBA raises no error and keeps reading the freed place|
 |[RDC11056](rdc11056.md)|Argument of a constant-only parameter not constant|Text a library runs as a command, such as SQL, built from a value: write it as a `Const`, and give the values as parameters|
+|[RDC11059](rdc11059.md)|Parentheses do not protect a Declare's String|`GetWindowsDirectoryA (s), 260`: what the function writes is given back to `s`, as without the parentheses|
+|[RDC11060](rdc11060.md)|ByVal String of a Declare is given back|`Declare Function F Lib "x" (ByVal s As String)`: the function may still write to a `String` variable given to `s`|
 |[RDC20001](rdc20001.md)|Edit not applied to the waiting program|Made while it waits in the debugger, which can't go on with it|
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one entry point answers (a `Sub Main` in more than one standard module, more than one script, or a name that is a script's module and a procedure), and the `.rdproj` does not say which|
