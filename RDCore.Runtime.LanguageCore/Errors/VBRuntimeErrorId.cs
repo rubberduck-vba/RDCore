@@ -110,4 +110,7 @@ public enum VBRuntimeErrorId
 
     // a call or a statement the environment's execution policy refuses in its Halt mode: the program stops at it, whatever handler it has (RD-VBAL §2.6.3).
     BlockedByExecutionPolicy = 50003,
+
+    // an address VarPtr or StrPtr gave, passed by value to a library that runs in another process, where it means nothing: the function is not called.
+    AddressGivenToExternalHost = 50004,
 }

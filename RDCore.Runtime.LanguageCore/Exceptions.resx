@@ -1102,4 +1102,8 @@
     <value>Blocked by the execution policy: the program stops</value>
     <comment>The description of the run-time error BlockedByExecutionPolicy: the error a program stops with, which no handler catches.</comment>
   </data>
+  <data name="RuntimeError_AddressGivenToExternalHost" xml:space="preserve">
+    <value>Address given to a library in another process</value>
+    <comment>The description of the run-time error AddressGivenToExternalHost: Err.Description and the Error function's text.</comment>
+  </data>
 </root>

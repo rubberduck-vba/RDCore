@@ -23,18 +23,33 @@ internal sealed class SessionTrustedLibraries
 
     private readonly HashSet<string> _noticed = new(StringComparer.Ordinal);
     private string? _givenBy;
+    private HashSet<long>? _addresses;
     private (TrustedDeclareHostReason Reason, string? Detail)? _why;
     private bool _decided;
 
     public static SessionTrustedLibraries Of(IRuntimeSession session) => Sessions.GetValue(session, _ => new SessionTrustedLibraries());
 
-    // VarPtr, StrPtr, ObjPtr or AddressOf returned an address, or an LSet copied the address of an object's interface: by names which.
-    public static void AddressGiven(IRuntimeSession session, string by)
+    // VarPtr, StrPtr, ObjPtr or AddressOf returned an address, or an LSet copied the address of an object's interface: by names which. VarPtr and StrPtr
+    // also give the number they returned (not 0), which is kept for the life of the session (WasGiven).
+    public static void AddressGiven(IRuntimeSession session, string by, long address = 0)
     {
         var libraries = Of(session);
         lock (libraries._noticed)
         {
             libraries._givenBy ??= by;
+            if (address != 0)
+            {
+                (libraries._addresses ??= []).Add(address);
+            }
+        }
+    }
+
+    // whether VarPtr or StrPtr of the session returned this number: an address that means nothing to a library in another process.
+    public bool WasGiven(long address)
+    {
+        lock (_noticed)
+        {
+            return _addresses?.Contains(address) == true;
         }
     }
 

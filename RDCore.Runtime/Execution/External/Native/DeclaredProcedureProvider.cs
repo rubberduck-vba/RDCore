@@ -83,12 +83,22 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         var takeBacks = new Action<ExternalValue>?[parameters.Length];
         var places = new List<(object Holder, int Offset)>?[parameters.Length];
         var pointerWidth = session.Environment.Is64Bit ? 8 : 4;
+        var libraries = LibrariesOf(request);
+        var elsewhere = !ReferenceEquals(libraries, world.InProcessLibraries);
         for (var index = 0; index < parameters.Length; index++)
         {
             var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
-            if (!TryDescribe(parameters[index], argument, resolver, pointerWidth, out arguments[index], out takeBacks[index], out places[index]))
+            if (!TryDescribe(parameters[index], argument, resolver, pointerWidth, out arguments[index], out takeBacks[index], out places[index],
+                out var byValueNumber))
             {
                 return RuntimeSemanticsEvaluationResult.InternalError();
+            }
+
+            // the program's own addresses mean nothing to a library in another process: it would read its own memory there.
+            if (elsewhere && byValueNumber is { } number && SessionTrustedLibraries.Of(session).WasGiven(number))
+            {
+                return Failed(VBRuntimeErrorId.AddressGivenToExternalHost, Exceptions.VBDeclare_AddressInExternalHost_Verbose,
+                    request.Describe(), request.Library!, parameters[index].Name);
             }
         }
 
@@ -110,7 +120,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         NativeCallResult result;
         try
         {
-            result = LibrariesOf(request).Call(new NativeCallParams
+            result = libraries.Call(new NativeCallParams
             {
                 Library = request.Library!,
                 EntryPoint = entryPoint,
@@ -314,13 +324,15 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     }
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a
-    // place in an array's or a record's data, the records and arrays its copy holds.
+    // place in an array's or a record's data, the records and arrays its copy holds; and, for a number as wide as a pointer passed by value, which an
+    // address may be, the number (a LongPtr; a LongLong where pointers are 64-bit, a Long where they are 32-bit).
     private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, int pointerWidth,
-        out NativeArgument described, out Action<ExternalValue>? takeBack, out List<(object Holder, int Offset)>? places)
+        out NativeArgument described, out Action<ExternalValue>? takeBack, out List<(object Holder, int Offset)>? places, out long? byValueNumber)
     {
         described = new NativeArgument();
         takeBack = null;
         places = null;
+        byValueNumber = null;
 
         // a ByRef parameter is given the address of what its argument names: a variable, or the temporary a value written without ByVal is passed in
         // (RuntimeExpressionEvaluator.PassToDeclare). A value that names nothing was written ByVal, and is passed by value, as a ByVal parameter of its type
@@ -455,6 +467,11 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         if (NativeValues.Scalar(typed) is not var (slot, value))
         {
             return false;
+        }
+
+        if (!byReference && (typed is VBLongPtrValue || (pointerWidth == 8 ? typed is VBLongLongValue : typed is VBLongValue)))
+        {
+            byValueNumber = Convert.ToInt64(value, CultureInfo.InvariantCulture);
         }
 
         described = new NativeArgument
