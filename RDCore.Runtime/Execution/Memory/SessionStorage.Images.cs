@@ -3,8 +3,8 @@ using RDCore.SDK.Runtime.Shared;
 
 namespace RDCore.Runtime.Execution.Memory;
 
-// the images of a session in address mode: its blocks whose addresses native code was given, kept in native memory with what the session holds there, and
-// the BSTRs its Strings are in. Native code runs only between SyncBeforeNative and SyncAfterNative, so nothing else changes them.
+// the images of a session in address mode: its blocks whose addresses native code was given or finds in another such block, kept in native memory with what
+// the session holds there, and the BSTRs its Strings are in. Native code runs only between SyncBeforeNative and SyncAfterNative, so nothing else changes them.
 internal sealed partial class SessionStorage
 {
     private NativeImages? _native;

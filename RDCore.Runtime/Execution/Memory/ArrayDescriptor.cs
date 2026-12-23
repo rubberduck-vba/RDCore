@@ -14,7 +14,8 @@ namespace RDCore.Runtime.Execution.Memory;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A descriptor is made for what holds the array - a field of a record, an element, a <c>Variant</c> - the first time its address is asked for. A dynamic
+/// A descriptor is made for what holds the array (a variable in address mode, a field of a record, an element, a <c>Variant</c>) the first time its
+/// address is asked for or, in address mode, the first time the pointer to it is written to native memory. A dynamic
 /// array's is the same for as long as it holds an array, <c>ReDim</c> or not (A06), and is freed when it holds none, after an <c>Erase</c>; a
 /// <c>Variant</c>'s is the array's, and another array assigned to it has another (B11).
 /// </para>

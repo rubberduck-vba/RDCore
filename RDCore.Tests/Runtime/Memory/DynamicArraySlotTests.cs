@@ -15,7 +15,7 @@ using System.Runtime.InteropServices;
 namespace RDCore.Tests.Runtime.Memory;
 
 /// <summary>
-/// In address mode, native code that follows the slot of a dynamic array - a variable's, or a field's of a record - finds a <c>SAFEARRAY</c> in native
+/// In address mode, native code that follows the slot of a dynamic array (a variable's, or a field's of a record) finds a <c>SAFEARRAY</c> in native
 /// memory, whose <c>pvData</c> is the address <c>VarPtr</c> gives of the first element, and what it writes there is the program's. A block the session
 /// frees is no longer written. A test plays native code between <see cref="SessionStorage.SyncBeforeNative"/> and
 /// <see cref="SessionStorage.SyncAfterNative"/>, as a <c>Declare</c> call does.

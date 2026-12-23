@@ -21,8 +21,9 @@ internal sealed partial class SessionStorage
     public Func<VBArrayValue, int>? LocksOf { get; set; }
 
     /// <summary>
-    /// The address of the <c>SAFEARRAY</c> describing the array held at <paramref name="holder"/> - a dynamic array field of a record, an element, a
-    /// <c>Variant</c> holding an array (<see cref="ArrayDescriptor"/>) - made the first time it is asked for; <c>0</c> for an array that has no dimensions.
+    /// The address of the <c>SAFEARRAY</c> describing the array held at <paramref name="holder"/> (a dynamic array variable in address mode, a dynamic
+    /// array field of a record, an element, or a <c>Variant</c> holding an array; see <see cref="ArrayDescriptor"/>), made the first time it is asked for;
+    /// <c>0</c> for an array that has no dimensions.
     /// </summary>
     /// <returns><see langword="false"/> when nothing at the address holds an array, or there is no room for its descriptor.</returns>
     public bool TryGetArrayPointer(MemoryAddress holder, out long pointer)
@@ -163,7 +164,7 @@ internal sealed partial class SessionStorage
     }
 
     // sets the pointer of the dynamic array at holder to bytes (B12): 0 makes it an array of no dimensions, and the address of a descriptor makes it the
-    // array of that descriptor, which the two then hold - an element written through either is the other's. What it pointed at is let go of, not freed. One
+    // array of that descriptor, which the two then hold: an element written through either is the other's. What it pointed at is let go of, not freed. One
     // that points at no descriptor of the session's is kept as it is written, the array what it was: a POKE has more bytes to write, and a descriptor of
     // native code's own is not read.
     private bool TrySetArrayPointer(MemoryAddress holder, byte[] bytes)
