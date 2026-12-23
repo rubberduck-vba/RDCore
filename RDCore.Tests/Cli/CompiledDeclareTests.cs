@@ -179,6 +179,35 @@ public sealed class CompiledDeclareTests
             "End Function"),
             "| duck duck duck 5 8 |", "Plain", calls: 1);
 
+    // a String variable in parentheses is given back as it is without them (observed in Excel): one appended to before and after the call, which compiled code
+    // leaves to the interpreter, an element and a fixed-length String.
+    [TestMethod]
+    public async Task AStringInParentheses_ByValue_IsWhatTheFunctionLeftInIt()
+        => await AssertBothAsync(Program(
+            Declares($"Private Declare PtrSafe Function Uppercase Lib \"{C}\" Alias \"_strupr\" (ByVal S As String) As LongPtr"),
+            "Public Sub Main()",
+            "    Debug.Print Texts() & \" \" & Others()",
+            "End Sub",
+            "Private Function Texts() As String",
+            "    Dim S As String, T As String, I As Long",
+            "    For I = 1 To 3",
+            "        S = S & \"ab\"",
+            "        T = S",
+            "        Uppercase (S)",
+            "        S = S & \"c\"",
+            "    Next",
+            "    Uppercase S & \"\"",
+            "    Texts = S & \" \" & T",
+            "End Function",
+            "Private Function Others() As String",
+            "    Dim A(0 To 1) As String, F As String * 4",
+            "    A(1) = \"duck\": F = \"swan\"",
+            "    Uppercase ((A(1)))",
+            "    Uppercase (F)",
+            "    Others = A(1) & \" \" & F",
+            "End Function"),
+            "| ABCABCABc ABCABCab DUCK SWAN |", "Texts", calls: 0);
+
     // a String by value is passed as the address of an ANSI copy of it, and the variable is what the function left there: one appended to before and after
     // the call, vbNullString (a null pointer), and one the code page does not hold whole, which is what of it the code page holds after the call.
     [TestMethod]

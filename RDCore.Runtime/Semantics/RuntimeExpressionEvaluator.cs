@@ -2882,6 +2882,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var value = boundArgument?.Value;
             RuntimeSemanticsEvaluationResult? evaluatedInstead = null;
 
+            // the variable a Declare gives back what its function wrote in a String is looked for inside the parentheses around it (RD-VBAL §5.2.3.5).
+            var variableNode = external && DeclareStringArgument.IsGivenBack(parameter) ? DeclareStringArgument.Enclosed(argumentNode) : argumentNode;
+
             // a variable held in a cell of the caller's activation is passed as the cell, which the parameter's slot holds too - to a
             // procedure the workspace's invoker runs, which is what reads a cell reference: a library, a server and the handlers of an event are given
             // an address.
@@ -2891,7 +2894,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 continue;
             }
 
-            if (aliased && TryResolveByRefArgument(session, context, argumentNode, parameter, borrowed, out var reference, out evaluatedInstead, external,
+            if (aliased && TryResolveByRefArgument(session, context, variableNode, parameter, borrowed, out var reference, out evaluatedInstead, external,
                     anyByAddress))
             {
                 bound[i] = reference;
@@ -2916,7 +2919,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             // variable is let to when the call is over (FixedStringArgument).
             if (aliased && evaluatedInstead is null && (external || !anyByAddress && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))
                 && parameter.ResolvedType is VBStringType and not VBFixedStringType
-                && TryPassFixedString(session, context, argumentNode, borrowed, out var fixedString, out evaluatedInstead))
+                && TryPassFixedString(session, context, variableNode, borrowed, out var fixedString, out evaluatedInstead))
             {
                 bound[i] = fixedString;
                 continue;
@@ -3406,7 +3409,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // array is locked for as long as the call runs (ICallStackFrame.LocksArray). A Declare is given the element where it is in the array: the reference
         // says which one, and the marshaller passes the array's data from there. An element of a String array given to a Declare's ByVal String is bound the
         // same way: the function is given a buffer, and the element is what it left there.
-        var intoBuffer = external && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter.ResolvedType is VBStringType;
+        var intoBuffer = external && DeclareStringArgument.IsGivenBack(parameter);
         if (argument is IndexExpressionNode element && (!external || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) || intoBuffer))
         {
             return TryResolveElementByRefArgument(session, context, element, parameter, borrowed, out reference, out evaluated, external || anyByAddress,

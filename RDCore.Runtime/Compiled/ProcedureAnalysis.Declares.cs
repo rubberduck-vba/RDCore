@@ -98,7 +98,8 @@ internal sealed partial class ProcedureAnalysis
         var byReference = BoundArgument.IsByRef(parameter);
 
         // a String of variable length by value, named as it is: the variable is given back what the function left in its copy, as the interpreter gives a
-        // Declare's String parameter the variable (RuntimeExpressionEvaluator.BindArguments); one in parentheses is a value, which is the interpreter's.
+        // Declare's String parameter the variable (RuntimeExpressionEvaluator.BindArguments). One in parentheses, given back too (DeclareStringArgument), is
+        // the interpreter's to pass.
         if (!byReference && IsText(declared))
         {
             return argument.Expression is SimpleNameExpressionNode && given is BoundVariable text && TextSlotOf(text) is { } textSlot

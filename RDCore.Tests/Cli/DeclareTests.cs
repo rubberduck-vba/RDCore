@@ -230,6 +230,50 @@ public sealed class DeclareTests
             "ReDim b(0 To 0)",
             "Debug.Print UBound(b)"));
 
+    // parentheses around the variable change nothing, however many: MS-VBA gives it back what the function wrote (recorded in Excel). MS-VBAL §5.6.6 has a
+    // value there. The variable another was assigned to before the call keeps what it held.
+    [TestMethod]
+    public async Task AStringBufferPassedByValue_InParentheses_TakesWhatTheFunctionWroteIntoIt()
+        => CollectionAssert.AreEqual(new[] { "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "duck 5 8", "........" }, await Run(
+            string.Join("\r\n",
+                CopyString,
+                "Private Type R",
+                "    S As String",
+                "End Type",
+                "Private Sub Show(ByVal s As String)",
+                "    Debug.Print Left$(s, 4) & \" \" & InStr(s, vbNullChar) & \" \" & Len(s)",
+                "End Sub"),
+            "Dim s As String, u As String, w As String, t As String, b(0 To 1) As String, x As R, f As String * 8",
+            "s = \"........\": u = s: w = s: t = s: b(1) = s: x.S = s: f = s",
+            "CopyString (s), \"duck\", 5: Show s",
+            "CopyString ((u)), \"duck\", 5: Show u",
+            "Call CopyString((w), \"duck\", 5): Show w",
+            "CopyString (b(1)), \"duck\", 5: Show b(1)",
+            "CopyString (x.S), \"duck\", 5: Show x.S",
+            "CopyString (f), \"duck\", 5: Show f",
+            "Debug.Print t"));
+
+    // what encloses no String variable is a value, which nothing gives back, and so is every other argument in parentheses: a String joined to nothing, a
+    // Variant and its element, a Long given to a ByRef and to an As Any parameter (recorded in Excel), and a String given to a procedure of the project.
+    [TestMethod]
+    public async Task AnyOtherArgumentInParentheses_KeepsWhatItHeld()
+        => CollectionAssert.AreEqual(new[] { "........", "........", "........", "1", "1", "........" }, await Run(
+            string.Join("\r\n",
+                CopyString,
+                CopyMemory,
+                "Private Declare PtrSafe Sub CopyLong Lib \"kernel32\" Alias \"RtlMoveMemory\" (ByRef d As Long, ByRef s As Long, ByVal n As LongPtr)",
+                "Private Sub Change(ByRef s As String)",
+                "    s = \"changed\"",
+                "End Sub"),
+            "Dim s As String, w As Variant, v(0 To 1) As Variant, n As Long, m As Long",
+            "s = \"........\": w = s: v(0) = s: n = 1: m = 2",
+            "CopyString (s & \"\"), \"duck\", 5: Debug.Print s",
+            "CopyString (w), \"duck\", 5: Debug.Print w",
+            "CopyString (v(0)), \"duck\", 5: Debug.Print v(0)",
+            "CopyLong (n), m, 4: Debug.Print n",
+            "CopyMemory (n), m, 4: Debug.Print n",
+            "Change (s): Debug.Print s"));
+
     // a Variant holding a String and an element of a Variant array are not given back (recorded in Excel). An element of a String array a Variant holds is not
     // either: that is RD-VBA's, which no Excel row measured.
     [TestMethod]

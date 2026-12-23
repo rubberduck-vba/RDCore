@@ -26,7 +26,11 @@ Excel):
 An object with no default member has no simple data value, which raises error 438 when the parentheses are evaluated
 (MS-VBAL §5.6.2.2, as MS-VBA has it). `TypeOf` tests an object as it is written: `TypeOf (o) Is T` is a syntax error.
 
-Neither operator deviates from MS-VBAL: the precedence operator is what it specifies, and the explicit let-coercion
+**RD-VBA differs from MS-VBAL:** a `String` variable in parentheses, given to the `ByVal String` parameter of a `Declare`, takes what the function
+writes, as it does without them. MS-VBAL has it a value, which nothing writes to; **MS-VBA** gives it back (observed in Excel). See
+[**RD-VBAL §5.2.3.5** External Procedure Declaration](rd-vbal.5.2.3.module-declarations.md#5235-external-procedure-declaration).
+
+In everything else, neither operator deviates from MS-VBAL: the precedence operator is what it specifies, and the explicit let-coercion
 operator makes structural what it leaves implicit - what parentheses do to an argument, a classic trap. See
 [**RD-VBAL §3.3.1** Unary Operators](rd-vbal.3.3.1.unary-operators.md) and
 [**RD-VBAL §5.5.1** Let-coercion](rd-vbal.5.5.1.let-coercion.md).
