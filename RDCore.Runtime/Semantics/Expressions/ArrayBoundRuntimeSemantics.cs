@@ -4,6 +4,7 @@ using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -32,8 +33,10 @@ public static class ArrayBoundRuntimeSemantics
     /// <param name="node">The expression, which says which bound is read and where an error is reported.</param>
     /// <param name="array">The value of the array operand, as held by whatever it was read from.</param>
     /// <param name="dimension">The value of the dimension operand, or <see langword="null"/> when it was omitted.</param>
+    /// <param name="regional">The regional settings a <c>String</c> dimension is read by.</param>
     /// <returns>The bound as a <c>Long</c>, or the error the construct raises.</returns>
-    public static RuntimeSemanticsEvaluationResult Evaluate(ArrayBoundExpressionNode node, VBTypedValue array, VBTypedValue? dimension)
+    public static RuntimeSemanticsEvaluationResult Evaluate(
+        ArrayBoundExpressionNode node, VBTypedValue array, VBTypedValue? dimension, RegionalSettings regional)
     {
         var keyword = node.Kind == ArrayBoundKind.Lower ? "LBound" : "UBound";
 
@@ -45,7 +48,7 @@ public static class ArrayBoundRuntimeSemantics
         var requested = 1;
         if (dimension is not null && Unwrapped(dimension) is not VBEmptyValue)
         {
-            var converted = ValueConversions.ToNumeric(Unwrapped(dimension), VBLongType.TypeInfo);
+            var converted = ValueConversions.ToNumeric(Unwrapped(dimension), VBLongType.TypeInfo, regional);
             if (converted.Value is not VBLongValue number)
             {
                 return Fail(node, converted.Error ?? VBRuntimeErrorId.TypeMismatch, "The dimension is not a number.");

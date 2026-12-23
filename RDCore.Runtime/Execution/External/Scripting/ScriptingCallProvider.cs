@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
@@ -419,7 +420,7 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
             case ("_NEWENUM", Read):
                 return Enumerated(dictionary.KeyList());
             case ("COMPAREMODE", Let):
-                return WholeNumber(call.Assigned) is not { } mode ? NotANumber(request, "CompareMode")
+                return WholeNumber(call.Assigned, session.Environment.Regional) is not { } mode ? NotANumber(request, "CompareMode")
                     : Refused(dictionary.SetCompareMode(mode), request) ?? Done();
         }
 
@@ -473,8 +474,8 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
             ? RuntimeSemanticsEvaluationResult.Success(enumerator)
             : RuntimeSemanticsEvaluationResult.InternalError();
 
-    private static int? WholeNumber(VBTypedValue? value)
-        => value is not null && ValueConversions.ToNumeric(value, VBLongType.TypeInfo) is { IsSuccess: true, Value: VBLongValue whole }
+    private static int? WholeNumber(VBTypedValue? value, RegionalSettings regional)
+        => value is not null && ValueConversions.ToNumeric(value, VBLongType.TypeInfo, regional) is { IsSuccess: true, Value: VBLongValue whole }
             ? whole.Value
             : null;
 

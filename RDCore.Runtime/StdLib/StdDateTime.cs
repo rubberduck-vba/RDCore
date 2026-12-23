@@ -548,7 +548,7 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
     #endregion
 
     // MS-VBAL 6.1.2.4.1.6-10, 13-14: "Date is Let-coerced to Date and an Integer ... is returned. If Date is Null, Null is returned."
-    private static RuntimeSemanticsEvaluationResult<VBVariantValue> Part(VBVariantValue argument, Func<DateTime, int> part)
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> Part(VBVariantValue argument, Func<DateTime, int> part)
     {
         if (Unwrapped(argument) is VBNullValue)
         {
@@ -583,12 +583,12 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
         => InvalidArgument(function, "the date is one of the current calendar");
 
     // the argument let-coerced to a Date, as a point on the line of time, to the nearest second.
-    private static bool TryReadDate(VBVariantValue argument, out DateTime date, out VBRuntimeErrorInfo error)
+    private bool TryReadDate(VBVariantValue argument, out DateTime date, out VBRuntimeErrorInfo error)
     {
         date = default;
         error = default!;
 
-        var converted = ValueConversions.ToDate(Unwrapped(argument));
+        var converted = ValueConversions.ToDate(Unwrapped(argument), session.Environment.Regional);
         if (!converted.IsSuccess || converted.Value is not VBDateValue value)
         {
             error = VBRuntimeErrorInfo.For(converted.Error ?? VBRuntimeErrorId.TypeMismatch, default, "The argument is not let-coercible to a Date.");
