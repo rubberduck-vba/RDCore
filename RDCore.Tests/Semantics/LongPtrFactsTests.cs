@@ -173,10 +173,12 @@ public sealed class LongPtrFactsTests
     {
         foreach (var value in new[] { "-v", "Not v", "-(v)", "-p", "Not p", "-(p)" })
         {
-            var (assigned, _) = await ReadingBothNamesAsync(is64Bit, true, $"    d = {value}");
+            var (assigned, operands) = await ReadingBothNamesAsync(is64Bit, true, $"    d = {value}");
 
             Assert.AreEqual((OwnTypeOf(is64Bit), (bool?)false), (assigned.Single(conversion => conversion.Site is ConversionSite.Assignment).Source,
                 assigned.Single(conversion => conversion.Site is ConversionSite.Assignment).SourceIsLongPtr), value);
+            // the operand is converted to the type of the operation; only what parentheses enclose keeps its own.
+            Assert.HasCount(value.Contains('(') ? 1 : 0, operands.Where(conversion => conversion.DestinationIsLongPtr == true), $"{value}: the operands");
         }
     }
 
