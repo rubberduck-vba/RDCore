@@ -89,8 +89,21 @@ public sealed partial class RuntimeExpressionEvaluator
             ? (key, argument)
             : null;
 
+    // what an argument that is an extended intermediate was evaluated to ahead of the call it is given to (ArgumentCalls.Know).
+    private static bool TryKnownExtended(IRuntimeSession session, BoundNode node, out KnownExtended known)
+    {
+        known = default;
+        return KnownOperands.AnyHeld && session.CallStack.Current is CallStackFrame { Known: { } operands } && operands.TryGetExtended(node.Expression, out known);
+    }
+
     private WideResult EvaluateWide(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context)
     {
+        // an argument evaluated ahead of the call it is given to (ArgumentCalls.Know) is not evaluated again.
+        if (TryKnownExtended(session, node, out var known))
+        {
+            return new WideResult(known.Value, null);
+        }
+
         switch (node)
         {
             case BoundBinary binary when PlanOf(binary) is { } plan:
@@ -183,8 +196,13 @@ public sealed partial class RuntimeExpressionEvaluator
 
     // an extended intermediate taken by what does not let-coerce it to a numeric type: stored as the type of its expression.
     private RuntimeSemanticsEvaluationResult EvaluateStored(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context)
+        => EvaluateStored(session, node, context, out _);
+
+    // extended: the value before it is stored, when evaluating it did not fail.
+    private RuntimeSemanticsEvaluationResult EvaluateStored(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context, out WideValue extended)
     {
         var wide = EvaluateWide(session, node, context);
+        extended = wide.Value;
         return wide.Failed ?? ResultOf(ExtendedIntermediates.Store(wide.Value, out var error), error, node);
     }
 
