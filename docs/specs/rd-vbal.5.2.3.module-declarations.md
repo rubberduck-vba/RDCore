@@ -286,7 +286,7 @@ An argument passed by value to an `As Any` parameter, written `ByVal` in the cal
 |`Empty` or `Nothing`|Zero, as wide as a pointer.|
 |`Null`, a `Decimal`, an error value, an array, or an object other than `Nothing`|Nothing: the call raises [`VBR50004`](../diagnostics/vbr50004.md) and the function isn't called.|
 
-**RD-VBA differs from MS-VBA:** MS-VBA gives the function the first bytes of the `Variant`, its type number, and for an object variable, the address of the variable, `Nothing` included.
+**RD-VBA differs from MS-VBA:** for an object variable, MS-VBA gives the function the address of the variable, `Nothing` included (observed in Excel).
 
 A `Declare`d function runs in the external host, or in the process that runs the program when the execution policy trusts its library and the program's code and its `Declare`s allow it
 ([**RD-VBAL §2.3.4** Trusted libraries](rd-vbal.2.3.4.external-host.md#trusted-libraries)).
