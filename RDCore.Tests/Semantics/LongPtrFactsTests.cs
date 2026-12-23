@@ -128,6 +128,62 @@ public sealed class LongPtrFactsTests
         Assert.AreEqual(("LongPtr", (bool?)true), (read.Source, read.SourceIsLongPtr));
     }
 
+    // the conversions of the statement, where v holds what p or own does: those to a Double of what is not one, and those parentheses make.
+    private static async Task<(ConversionFactDto[] ToDouble, ConversionFactDto[] OfParentheses)> ReadingBothNamesAsync(
+        bool is64Bit, bool longPtrFirst, params string[] statement)
+    {
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+        [
+            "Public Sub Main()",
+            $"    Dim c As Boolean, p As LongPtr, own As {OwnTypeOf(is64Bit)}, v As Variant, d As Double",
+            longPtrFirst ? "    If c Then v = p Else v = own" : "    If c Then v = own Else v = p",
+            .. statement,
+            "End Sub",
+        ]), is64Bit);
+        var conversions = model.Procedures.Single().Runtime!.Conversions;
+
+        return ([.. conversions.Where(conversion => conversion is { Destination: "Double", Source: not "Double" })],
+            [.. conversions.Where(conversion => conversion.Site is ConversionSite.OperatorOperand)]);
+    }
+
+    // MS-VBAL §5.6.6: the declared type of a parenthesized expression is that of the expression it encloses.
+    [TestMethod]
+    [DataRow(true, true, DisplayName = "64-bit, the LongPtr first")]
+    [DataRow(true, false, DisplayName = "64-bit, the LongPtr last")]
+    [DataRow(false, true, DisplayName = "32-bit, the LongPtr first")]
+    [DataRow(false, false, DisplayName = "32-bit, the LongPtr last")]
+    public async Task AVariantReadInParentheses_IsReadAsLongPtr(bool is64Bit, bool longPtrFirst)
+    {
+        foreach (var value in new[] { "(v)", "((v))" })
+        {
+            var (assigned, enclosed) = await ReadingBothNamesAsync(is64Bit, longPtrFirst, $"    d = {value}");
+
+            Assert.AreEqual(("LongPtr", (bool?)true), (assigned.Single().Source, assigned.Single().SourceIsLongPtr), value);
+            Assert.IsNotEmpty(enclosed, $"{value}: the parentheses convert what they enclose");
+            Assert.IsTrue(enclosed.All(conversion => conversion is { Source: "LongPtr", SourceIsLongPtr: true }), $"{value}: what they enclose");
+        }
+    }
+
+    [TestMethod]
+    [DataRow(true, true, DisplayName = "64-bit, the LongPtr first")]
+    [DataRow(true, false, DisplayName = "64-bit, the LongPtr last")]
+    [DataRow(false, true, DisplayName = "32-bit, the LongPtr first")]
+    [DataRow(false, false, DisplayName = "32-bit, the LongPtr last")]
+    public async Task AVariantThatIsASelector_IsReadAsLongPtr(bool is64Bit, bool longPtrFirst)
+    {
+        foreach (var selector in new[] { "v", "(v)", "((v))" })
+        {
+            foreach (var clause in new[] { "d", "Is > d", "d To d" })
+            {
+                var (compared, _) = await ReadingBothNamesAsync(is64Bit, longPtrFirst, $"    Select Case {selector}", $"    Case {clause}", "    End Select");
+
+                Assert.IsNotEmpty(compared, $"{selector}, {clause}: the selector is converted to be compared");
+                Assert.IsTrue(compared.All(conversion => conversion is { Site: ConversionSite.CaseTest, Source: "LongPtr", SourceIsLongPtr: true }),
+                    $"{selector}, {clause}");
+            }
+        }
+    }
+
     [TestMethod]
     [DataRow(true, DisplayName = "64-bit")]
     [DataRow(false, DisplayName = "32-bit")]

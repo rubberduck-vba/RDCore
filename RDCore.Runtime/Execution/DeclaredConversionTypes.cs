@@ -2,6 +2,7 @@ using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Semantics;
@@ -75,18 +76,29 @@ internal sealed class DeclaredConversionTypes(Lazy<IReadOnlyDictionary<SyntaxNod
             // the second operand of what a loop evaluates at its control variable is its end or its step, which was converted at its own expression.
             (ConversionSite.LoopBound, _) when fact.Operand is not InputIndex.CoercionSourceValue => null,
             // a selector declared Variant is itself the first operand of the comparison: its clause's value is not converted before it.
-            (ConversionSite.CaseTest, _) when fact.Operand is InputIndex.CoercionSourceValue && IsSelectorVariant(node) => null,
+            (ConversionSite.CaseTest, _) when fact.Operand is InputIndex.CoercionSourceValue && VariantSelectorOf(node) is { } selector => selector,
             _ => node,
         };
 
         return source is null ? null
             : _pointers.GetValueOrDefault(source.Identity)
-                ?? (source is SimpleNameExpressionNode ? _variantReads.GetValueOrDefault(source.SourceLocation.Range) : null);
+                ?? (Enclosed(source) is SimpleNameExpressionNode read ? _variantReads.GetValueOrDefault(read.SourceLocation.Range) : null);
     }
 
-    private bool IsSelectorVariant(SyntaxNode clauseValue)
+    // MS-VBAL §5.6.6: the value of a parenthesized expression is that of the expression it encloses.
+    private static SyntaxNode Enclosed(SyntaxNode source)
+    {
+        while (source is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp } parentheses)
+        {
+            source = parentheses.Operand;
+        }
+
+        return source;
+    }
+
+    private ExpressionNode? VariantSelectorOf(SyntaxNode clauseValue)
         => _related.Value.Selectors.TryGetValue(clauseValue.Identity, out var selector)
-            && _procedure!.Expressions.TryGetValue(selector.Identity, out var fact) && fact.DeclaredType is VBVariantType;
+            && _procedure!.Expressions.TryGetValue(selector.Identity, out var fact) && fact.DeclaredType is VBVariantType ? selector : null;
 
     // the selector each value of a Case clause is compared with, and the collection each control variable of a For Each goes through.
     private sealed record Related(
