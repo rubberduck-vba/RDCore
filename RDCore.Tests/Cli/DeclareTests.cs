@@ -240,6 +240,17 @@ public sealed class DeclareTests
             "CopyString v(0), \"duck\", 5: Debug.Print v(0)",
             "CopyString a(0), \"duck\", 5: Debug.Print a(0)"));
 
+    // RtlMoveMemory gives the String of a ByRef parameter a new String of four characters, which a fixed-length String variable is let to: padded to its length.
+    [TestMethod]
+    public async Task AFixedLengthString_GivenToAByRefString_IsWhatTheFunctionLeft_PaddedToItsLength()
+        => CollectionAssert.AreEqual(new[] { "[duck    ]" }, await Run(
+            "Private Declare PtrSafe Function NewText Lib \"oleaut32\" Alias \"SysAllocStringByteLen\" (ByVal s As String, ByVal n As Long) As LongPtr\r\n"
+                + "Private Declare PtrSafe Sub PutText Lib \"kernel32\" Alias \"RtlMoveMemory\" (ByRef d As String, ByRef s As LongPtr, ByVal n As LongPtr)",
+            "Dim f As String * 8, p As LongPtr",
+            "f = \"........\": p = NewText(\"duck\", 4)",
+            "PutText f, p, 8",
+            "Debug.Print \"[\" & f & \"]\""));
+
     [TestMethod]
     public async Task ANumberByReference_IsTheVariableTheFunctionWritesTo()
         => CollectionAssert.AreEqual(new[] { "True", "True" }, await Run(

@@ -3754,6 +3754,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
+        // the declared type of the array tells whether its element is given where it is before anything is evaluated, so that a call in the argument is made
+        // once, by the path that takes it; a plain name runs nothing and is read below. A Declare's ByVal String writes back into an element of a String array
+        // alone: not of what a Variant holds.
+        var byValString = parameter.ResolvedType is VBStringType && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind);
+        if ((byValString || element.Callee is not SimpleNameExpressionNode)
+            && (DeclaredTypeOfOwner(session, context, element.Callee) is VBArrayType declaredArray
+                ? !IsGivenInPlace(parameter, declaredArray.ItemType, external) : byValString))
+        {
+            return false;
+        }
+
         VBTypedValue? held;
         object? block = null;
         MemoryAddress? inRecord = null;
@@ -3781,20 +3792,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             held = callee.IsSuccess ? callee.Result : null;
         }
 
-        // a Declare's ByVal String writes back into an element of a String array, not of one a Variant holds, which is passed as a value.
-        if (held is VBVariantValue && parameter.ResolvedType is VBStringType && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))
-        {
-            return false;
-        }
-
         while (held is VBVariantValue { TypedValue: var wrapped })
         {
             held = wrapped;
         }
 
-        // `As Any` takes an element of any type, as it takes a variable of any type.
-        if (held is not VBArrayValue { IsIndeterminate: false } array
-            || (!IsOfDeclaredType(parameter, array.ItemType) && parameter.ResolvedType is not VBVariantType && !(external && parameter.ResolvedType is VBUnknownType)))
+        if (held is not VBArrayValue { IsIndeterminate: false } array || !IsGivenInPlace(parameter, array.ItemType, external))
         {
             return false;
         }
@@ -3908,6 +3911,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         VBTypedValue? held = null;
         object? block = null;
         MemoryAddress? recordAt = null;
+        var asAny = external && parameter.ResolvedType is VBUnknownType;
+        if (TryReadDeclaredField(session, context, access, out var declaredAs) && (declaredAs is null || !IsGivenInPlace(parameter, declaredAs, external)))
+        {
+            return false;
+        }
+
         if (access.Owner is { } owner)
         {
             if (TryAddressOfRecord(session, context, owner, out var where, out var addressed, out var failed, out var addressedIn, borrowed))
@@ -3939,7 +3948,6 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // a Declare's As Any parameter is given the field where it is in the record (MS-VBA, observed in Excel: RtlMoveMemory r.A, src, 8 writes r.A and the
         // field after it). The binding over the field tells the call which field it is, and the call gives the function the field's address in a copy of
         // the record (DeclaredProcedureProvider), so the binding has an address of its own, even for a record that has one in storage.
-        var asAny = external && parameter.ResolvedType is VBUnknownType;
         var overTheField = Execution.RecordFieldBinding.IsFor(fieldType) || asAny;
         var cell = overTheField ? null : record.GetFieldHandle(access.Member.IdentifierName);
         if (!overTheField && (cell is null || !cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue)))
@@ -3947,7 +3955,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        if (!IsOfDeclaredType(parameter, fieldType) && parameter.ResolvedType is not VBVariantType && !asAny)
+        if (!IsGivenInPlace(parameter, fieldType, external))
         {
             return false;
         }
@@ -4054,6 +4062,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             case MemberAccessExpressionNode access:
             {
+                if (TryReadDeclaredField(session, context, access, out var declaredAs) && declaredAs is not VBFixedStringType)
+                {
+                    return false;
+                }
+
                 var held = access.Owner is { } owner
                     ? DenotesAVariable(session, context, owner) ? Evaluate(session, owner, context).Result : null
                     : context.EnclosingWithTarget;
@@ -4075,6 +4088,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             case IndexExpressionNode element when !element.Arguments.IsDefaultOrEmpty && DenotesAVariable(session, context, element.Callee):
             {
+                // an array declared as anything else holds no fixed-length String, a Variant's included: it is not evaluated to find that out.
+                if (element.Callee is not SimpleNameExpressionNode
+                    && DeclaredTypeOfOwner(session, context, element.Callee) is not (null or VBUnknownType or VBArrayType { ItemType: VBFixedStringType }))
+                {
+                    return false;
+                }
+
                 var held = Evaluate(session, element.Callee, context).Result;
                 while (held is VBVariantValue { TypedValue: var wrapped })
                 {
@@ -4121,6 +4141,32 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         return cell is not null && cell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue);
+    }
+
+    // whether an element or a field of this type is given to the parameter where it is: one of its own declared type, any to a Variant, and any to a
+    // Declare's As Any.
+    private static bool IsGivenInPlace(VBParameterSymbol parameter, VBType type, bool external)
+        => IsOfDeclaredType(parameter, type) || parameter.ResolvedType is VBVariantType || external && parameter.ResolvedType is VBUnknownType;
+
+    // what the declared types say of the field `owner.name` names, read without evaluating the owner, so that what has a call in it is evaluated once, by the
+    // path that takes the argument. type: the field's, or null when the owner is declared as no record. False when they do not say, or need not: a plain name
+    // runs nothing, and what a Variant holds is known once it is read.
+    private static bool TryReadDeclaredField(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, out VBType? type)
+    {
+        type = null;
+        if (access.Owner is not { } owner || owner is SimpleNameExpressionNode)
+        {
+            return false;
+        }
+
+        var declared = DeclaredTypeOfOwner(session, context, owner);
+        if (declared is not VBUserDefinedType record)
+        {
+            return declared is not (null or VBUnknownType or VBVariantType);
+        }
+
+        type = record.Field(access.Member.IdentifierName)?.ResolvedType;
+        return type is not null;
     }
 
     // whether a variable of this declared type is one a ByRef parameter can be bound to without a copy: one of the parameter's own declared type, an
