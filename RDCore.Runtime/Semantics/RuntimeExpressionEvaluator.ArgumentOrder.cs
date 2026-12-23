@@ -6,6 +6,7 @@ using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -213,18 +214,13 @@ public sealed partial class RuntimeExpressionEvaluator
         ImmutableArray<ExpressionNode> Written, int Index);
 
     // MS-VBA raises the error of a value past the type of its expression as the argument is evaluated, before the object is (observed in Excel), unless what
-    // takes it holds it: an assignment's value, which the accessor takes after the indexes, or an argument of a parameter whose type is known, converts
-    // directly from the 80 bits and holds it. The call is bound early in either.
+    // takes it holds it: the call is bound early, and the type of the parameter, or of what an assignment's value is let to, is known, converts directly from
+    // the 80 bits and holds the value.
     private bool Takes(IRuntimeSession session, RuntimeEvaluationContext context, in Taker taker, WideValue value)
     {
         if (!taker.Early)
         {
             return false;
-        }
-
-        if (taker.Use is not PropertyUse.Read && taker.Index == taker.Written.Length - 1)
-        {
-            return true;
         }
 
         var type = taker.Declared ?? (taker.Member is { } access ? ParameterTypeOf(session, context, access, taker.Use, taker.Written, taker.Index) : null);
@@ -237,12 +233,20 @@ public sealed partial class RuntimeExpressionEvaluator
         return error is null;
     }
 
-    // the declared type of the parameter the argument written at index is given to, of the member the object's declared class has for the use; null when
-    // there is none. What an assignment writes ends with its value, which is no index.
+    // the declared type of what takes the argument written at index, of the member the object's declared class has for the use; null when there is none. What
+    // an assignment writes ends with its value, which the last parameter of the Property Let takes, or the public variable assigned.
     private VBType? ParameterTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, PropertyUse use,
         ImmutableArray<ExpressionNode> written, int index)
     {
-        if (MemberOfTheObject(session, context, access, use) is not VBTypeMemberSymbol member)
+        var named = MemberOfTheObject(session, context, access, use);
+        if (use is not PropertyUse.Read && index == written.Length - 1)
+        {
+            return named is VBPropertyLetMemberSymbol { Parameters: [.., var value] } ? value.ResolvedType
+                : named is ITypedSymbol { ResolvedType: var declared } && named.Kind is SymbolKindExt.Field or SymbolKindExt.Variable ? declared
+                : null;
+        }
+
+        if (named is not VBTypeMemberSymbol member)
         {
             return null;
         }
@@ -262,7 +266,7 @@ public sealed partial class RuntimeExpressionEvaluator
             return null;
         }
 
-        var argument = written[index] is NamedArgumentNode named ? named.Value : written[index];
+        var argument = written[index] is NamedArgumentNode byName ? byName.Value : written[index];
         var parameter = Array.FindIndex(mapped, candidate => ReferenceEquals(candidate, argument));
         return parameter >= 0 ? parameters[parameter].ResolvedType : null;
     }

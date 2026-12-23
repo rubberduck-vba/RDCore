@@ -174,8 +174,9 @@ An arithmetic value of `Single`, `Double` or `Date` operands, let to a member de
 parameter of a property that has only a `Property Let`. A member reached late-bound is given the value stored in the type of its expression, and
 converted from that (observed in Excel).
 
-An argument of a member of an object declared as a class, or an index of its property, that is such a value past the range of its own type is
-converted from its 80 bits where the parameter's type holds it, and raises error 6 before the object is evaluated where it does not (observed in Excel).
+An argument of a member of an object declared as a class, an index of its property, or the value let to it, that is such a value past the range of
+its own type is converted from its 80 bits where the type that takes it holds it, and raises error 6 before the object is evaluated where it does not
+(observed in Excel).
 
 > [!NOTE]
 > **Not implemented.** MS-VBA converts the value before it evaluates the object: a value past the member's type raises error 6 though the object is

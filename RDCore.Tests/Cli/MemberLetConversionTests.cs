@@ -29,6 +29,12 @@ public sealed class MemberLetConversionTests
             "Attribute Di.VB_UserMemId = 0",
             "    Hits = Hits + 1",
             "End Property",
+            "Public Property Let Vi(ByVal i As Long, ByVal v As Variant)",
+            "    Hits = Hits + 1",
+            "End Property",
+            "Public Property Let Li(ByVal i As Long, ByVal v As Long)",
+            "    Hits = Hits + 1",
+            "End Property",
             "Public Sub TakeLong(ByVal x As Long)",
             "    Hits = Hits + 1",
             "End Sub",
@@ -199,13 +205,15 @@ public sealed class MemberLetConversionTests
     public Task AnArgumentPastItsType_IsRaisedBeforeTheObjectIsEvaluated(string statement)
         => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", "6/B");
 
-    // as before this part, with no row of Excel's: a default member and a Variant member, whose types say nothing of the index, raise it at once, and a
-    // value that fits its own type is converted where the call is bound, after the next argument's error.
+    // as before this part, with no row of Excel's: a default member and a Variant member, whose types say nothing of the index, and a value parameter that
+    // does not hold the value raise it at once, and a value that fits its own type is converted where the call is bound, after the next argument's error.
     [TestMethod]
     [DataRow("n0(GBig() * 10) = 1", "6/B")]
     [DataRow("n0.V(GBig() * 10) = 1", "6/B")]
     [DataRow("GetH()(GBig() * 10) = 1", "6/B")]
     [DataRow("h.Di(GX() * 1E+300) = CLng(\"x\")", "13/X")]
+    [DataRow("h.Vi(GX() / z) = GBig() * 10", "6/XB")]
+    [DataRow("h.Li(GX() / z) = GBig() * 10", "6/XB")]
     public Task AnErrorOfAnArgument_IsRaisedWhereItWas(string statement, string expected)
         => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", expected);
 
