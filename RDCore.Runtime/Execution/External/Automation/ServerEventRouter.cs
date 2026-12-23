@@ -269,9 +269,29 @@ internal sealed class ServerEventRouter(
         {
             foreach (var (_, address) in temporaries)
             {
-                session.Storage.TryDeallocate(address);
+                Free(address);
             }
         }
+    }
+
+    // lets go of what the handlers left in a location of the event's: an object of the session the server was given is held for it from here on
+    // (SessionObjectHost). An object of the server's own that only the location holds is what the server is about to read: letting go of it would release it
+    // before it does, so it stays the session's.
+    private void Free(MemoryAddress address)
+    {
+        if (session.Storage.TryRead(address, out var location))
+        {
+            foreach (var (_, instance) in ObjectReferences.HeldIn(session, location))
+            {
+                if (_objects.HandleOf(instance) is not null)
+                {
+                    session.Storage.TryDeallocate(address);
+                    return;
+                }
+            }
+        }
+
+        ObjectReferences.FreeLocation(session, address);
     }
 
     // a handler the program was stopped in (an End, a debugger that ended it) did not fail: there is nothing to tell. A program that waits for its forms ends
