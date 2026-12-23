@@ -20,6 +20,8 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using RDCore.Runtime.LanguageCore.Errors;
+using IntrinsicVBTypes = RDCore.SDK.Model.Types.IntrinsicVBTypes;
+using VBTypeNames = RDCore.SDK.Model.Types.VBTypeNames;
 
 namespace RDCore.Parsing.AST;
 
@@ -1574,7 +1576,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
 
         // the qualifier is everything before the name: `Project1.Module2` is the module of a project, a qualifier of two parts.
         var qualifier = value.Length > 1 ? string.Join('.', value[..^1]) : null;
-        var name = value.Last();
+        var name = BareTypeName(value.Last(), qualifier);
 
         // MS-VBAL 5.2.3.1.4: `String * n` - the length is kept as written, a number or the name of a constant, for the symbols to make a fixed-length string of.
         var length = context.fieldLength() is { } fieldLength
@@ -1586,6 +1588,15 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             IsArrayDef: type.LPAREN() is not null || isArrayOfAComplexType,
             FixedLength: length));
     }
+
+    // MS-VBAL §3.3.5.3, §5.6.16.7: an intrinsic type named in brackets after As is that name, `[Long]` for Long. Decimal is left as written: it is no reserved
+    // type identifier (§3.3.5.2), so `[Decimal]` stays an unknown type and must not start to compile. The node holds any other bracketed or qualified name as
+    // written.
+    private static string BareTypeName(string name, string? qualifier)
+        => qualifier is null && name is ['[', .., ']'] && name[1..^1] is var bare && IntrinsicVBTypes.IsIntrinsic(bare)
+            && !string.Equals(bare, VBTypeNames.VBDecimal, StringComparison.OrdinalIgnoreCase)
+                ? bare
+                : name;
 
     public override void ExitSimpleNameExpr([NotNull] VBAParser.SimpleNameExprContext context)
     {
