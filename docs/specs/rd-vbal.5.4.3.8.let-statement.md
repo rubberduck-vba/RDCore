@@ -126,7 +126,12 @@ property after the target would. This holds for a variable, `Me`, a public varia
 | `Nothing`, declared `As New` | The target is given its object first, and that object's property is assigned. |
 | `Nothing` | Error 91. |
 | An object whose class has no default property | Error 438. |
+| An object whose default property can only be read, and returns no object | Error 451. Where the target is declared `Object`, the `Property Get` runs first, and an error it raises is the statement's. |
 | An object whose default member is a function that can be called with no argument | Error 438 when the target is declared as a class; error 450 when it is reached late-bound. |
+
+A target declared as an interface class has the default property of that class: the Let runs the `Property Let` that the object's class implements it with
+([**RD-VBAL §5.3.1.9**](rd-vbal.5.3.1.9.implemented-name-declarations.md)), whatever default member the object's own class has. This holds for a
+variable, and for a public variable of an object early-bound, late-bound and by `CallByName` (observed in Excel).
 
 A public variable of a class or `Object` (`h.VO = v`, `o.VO = v`, `CallByName h, "VO", VbLet, v`) may hold an object of a class module that cannot take
 the value: its class has no default property (error 438), or its default member is a `Property Get` that returns no object, with no `Property Let` (error 451).
@@ -136,10 +141,10 @@ The value is then looked at first (observed in Excel):
 |---|---|
 | `Nothing` | 91 |
 | An object whose class has no default member | 438 |
-| Anything else | 438 or 451, as the held object's class has it |
+| Anything else | 438 or 451, as the held object's class has it. The `Property Get` runs before the 451, and does not run for the other errors. |
 
-Letting an object with no default member to a plain variable, one that holds an object with such a `Property Get`, is error 451 (observed in Excel), where a
-public variable is error 438.
+A plain variable declared `Object` that holds an object with such a `Property Get` is error 451 whatever is assigned, `Nothing` and an object with no default
+member included, and the `Property Get` runs (observed in Excel).
 
 A target declared as a class that has no default property, or a `Property Get` or a function declared as one, raises error 438 whenever the statement
 runs (MS-VBA: 91 when it holds `Nothing`). MS-VBA compiles it, and [RDC11050](../diagnostics/rdc11050.md) reports the statement.
@@ -240,15 +245,25 @@ Callee](rd-vbal.5.6.13.index-expressions.md#object-callee)).
 Some members of an object have no `Property Let` to assign through: a function; a `Property Get` declared a class, `Object` or `Variant`, given the
 arguments it takes (`c.Item(1) = 5` of a `Property Get Item(ByVal i As Long) As Slot`); and a `Property Get` that takes no argument, given arguments
 that index what it returns. Such a member is called, with the arguments written after it, and what it returns is assigned through its default member, as
-a function of a module is. A `Property Get` declared another type is error 451. Late-bound, through an `Object` or a `Variant`, it runs before that
-error is raised, as in MS-VBA (observed in Excel from a project that references the class's), and an error it raises is the statement's. It does not
-run when it takes arguments and is given more than that. Nor does it run on an object of a library's class, unless it takes no argument and is given
-some. `c(1) = 5` and `c.Item(1) = 5`, with `Dim c As Collection` holding a number, are error 424;
-an item that is an object is assigned its own default member, and one that takes an argument is error 438.
+a function of a module is. A `Property Get` declared another type is error 451. `c(1) = 5` and `c.Item(1) = 5`, with `Dim c As Collection` holding a
+number, are error 424; an item that is an object is assigned its own default member, and one that takes an argument is error 438.
+
+Late-bound, through an `Object` or a `Variant`, a `Property Get` with no `Property Let` runs, and the result decides (observed in Excel):
+
+|The `Property Get`|The assignment|
+|---|---|
+|Raises an error|That error.|
+|Returns a value that is not an object, in a `Variant` or not|Error 451.|
+|Returns `Nothing`, or an object with no default member|Error 438. A public variable that holds `Nothing` is error 91.|
+|Returns an object with a default member|The default member is assigned: one that can only be read runs its own `Property Get`, then is error 451.|
+
+The `Property Get` does not run when it takes arguments and is given more than that, which is error 451. Nor does it run on an object of a library's
+class, where it is declared a type that holds no object, unless it takes no argument and is given some.
 
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.3.8** raises error 451 for a `Property Get` declared `Variant`, and error 450 for a function
 declared `Variant`, whatever they return. RD-VBA calls the member and assigns through what it returns, as MS-VBA does (observed in Excel): a `Variant`
-that holds a number is error 424. [RDC11046](../diagnostics/rdc11046.md) reports the statement.
+that holds a number is error 424, and error 451 when a `Property Get` reached late-bound returned it. [RDC11046](../diagnostics/rdc11046.md) reports the
+statement.
 
 A `ReDim` of an array gives it the element type of the variable's declaration (`Dim a() As Long`), including a variable of an object.
 
