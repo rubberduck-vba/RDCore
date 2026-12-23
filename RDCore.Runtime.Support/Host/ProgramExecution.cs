@@ -394,12 +394,32 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
         // an edit made while it runs or waits takes no value from it (HeldDefinitions).
         HeldDefinitions.Hold(session);
+        PrepareOutside(session);
 
         return invoked is not null
             ? OffTheConnectionAsync(() => invoked(session))
             : ending is not null
                 ? RunUnderDebuggerAsync(session, pipeline, entryPoint, ending.Token, token)
                 : OffTheConnectionAsync(() => RunToTheEnd(session, pipeline, entryPoint, token, started));
+    }
+
+    // what makes the program's calls to the outside world is started as the program starts, in the background, and never before: a workspace that is only
+    // opened starts none. The program does not wait for it: a call made before it is up does. A project that references no library makes no call of an
+    // object of one, and a console application's user interface is its console: what makes such a call, which hosts its forms too, is started when the
+    // program first makes one.
+    private void PrepareOutside(IRuntimeSession session)
+    {
+        var world = provider.Outside;
+        if (provider.Composed is { Libraries.Count: > 0 } composed && !session.Environment.ExecutionPolicy.Automation.Refuses
+            && !Build.ProgramDialogs.IsConsole(composed.Project.Build))
+        {
+            world.Automation.Prepare();
+        }
+
+        if (SessionTrustedLibraries.Of(session).DeclaresForTheExternalHost(session, provider.Image, world.InProcessLibraries is not null))
+        {
+            world.Libraries.Prepare();
+        }
     }
 
     /// <summary>
