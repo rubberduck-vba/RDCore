@@ -205,7 +205,9 @@ public interface IFormHost
     /// </summary>
     /// <param name="unattended">Whether the program runs unattended, which has the windows started where no screen is needed.</param>
     /// <returns>The size.</returns>
-    /// <exception cref="Automation.AutomationException">The host has no RDForms to read it with, which is what the host says unless it says otherwise.</exception>
+    /// <exception cref="Automation.AutomationException">
+    /// The host has no RDForms to read the size with, as in the default implementation, or its windows cannot be started.
+    /// </exception>
     ScreenSize GetScreenSize(bool unattended)
         => throw new Automation.AutomationException(unchecked((int)0x80040154), ExternalMessages.ScreenUnavailable);
 

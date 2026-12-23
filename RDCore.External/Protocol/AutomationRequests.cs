@@ -111,7 +111,9 @@ public static class ExternalProtocol
     /// </summary>
     public const string FormApplicationName = "rdcore/external/forms/applicationName";
 
-    /// <summary><c>rdcore/external/forms/screen</c>: the size of the primary screen (<see cref="Forms.IFormHost.GetScreenSize"/>).</summary>
+    /// <summary>
+    /// <c>rdcore/external/forms/screen</c>: the size of the primary screen (<see cref="Forms.IFormHost.GetScreenSize"/>).
+    /// </summary>
     public const string FormScreen = "rdcore/external/forms/screen";
 
     /// <summary>
