@@ -1,5 +1,6 @@
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 
 namespace RDCore.Runtime.LanguageCore.Binding;
