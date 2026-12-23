@@ -108,7 +108,7 @@ internal static class AutomationMarshaller
     }
 
     /// <summary>
-    /// The object <paramref name="value"/> refers to, alone or in a <c>Variant</c>; <see langword="null"/> for a value that is no reference to one.
+    /// The object <paramref name="value"/> refers to, alone or in a <c>Variant</c>; <see langword="null"/> for a value that is not a reference to one.
     /// </summary>
     public static VBRuntimeObjectId? ObjectIn(VBTypedValue value) => value switch
     {

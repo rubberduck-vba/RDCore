@@ -57,4 +57,5 @@ a `Long` variable of one declared as an `Enum`.
 A `ByRef` parameter whose argument is not a variable (`RaiseEvent Bump(5)`) has no variable to leave a value in, so the raiser
 cannot see what a handler did to it. The handlers can: it is given a location of its own for the duration of the statement,
 so that what one handler leaves in the parameter is what the next starts with. The location is freed when the statement
-ends, and the next `RaiseEvent` starts from its argument again.
+ends, and the next `RaiseEvent` starts from its argument again. The location holds what a handler leaves in it as a variable does, an object or an array of
+objects included, and lets go of it when it is freed.
