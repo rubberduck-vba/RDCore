@@ -4166,7 +4166,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // the declared type of the variable an argument is, when it is one declared as a class or as Object, without evaluating anything of it, and its symbol
     // when the argument is its name. Null for any other argument, which is passed as a value: Me, the default instance of a class, a WithEvents variable, which
-    // keeps its object and its handlers, and a public variable named as a member of an object (both a copy in MS-VBA, observed in Excel).
+    // keeps its object and its handlers, and a public variable named as a member of an object (MS-VBA copies these last two, observed in Excel).
     private VBType? ObjectVariableTypeOf(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument, BoundNode? bound, out Symbol? symbol)
     {
