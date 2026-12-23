@@ -69,6 +69,12 @@ public sealed class ProgramMachineTests
             "Public Sub Touch()",
             "Trail = Trail & \"S\"",
             "End Sub")),
+        ("Ending", ModuleWorkspace.ClassModule("Ending",
+            "Private Sub Class_Terminate()",
+            "Err.Raise 5",
+            "End Sub",
+            "Public Sub Touch()",
+            "End Sub")),
     ];
 
     private static readonly string Program = string.Join("\r\n",
@@ -96,6 +102,10 @@ public sealed class ProgramMachineTests
         "Public Function Fails() As Long",
         "Fails = 1 / 0",
         "End Function",
+        "Public Sub LocalFails()",
+        "Dim T As New Ending",
+        "T.Touch",
+        "End Sub",
         "Public Sub Ends()",
         "End",
         "End Sub",
@@ -267,6 +277,7 @@ public sealed class ProgramMachineTests
 
             Assert.AreEqual(ExecutionOutcome.NotFound, result.Outcome, result.ErrorMessage);
             Assert.IsFalse(string.IsNullOrEmpty(result.ErrorMessage), "the result says what is not there");
+            Assert.IsFalse(result.EndedProgram, "nothing ran");
         });
 
     // a member of a class that is not predeclared runs on a new object of the class, made for the invocation: its Class_Initialize runs before the member,
@@ -381,14 +392,42 @@ public sealed class ProgramMachineTests
             Assert.AreEqual(ExecutionOutcome.Halted, ended.Outcome, ended.ErrorMessage);
         });
 
+    // the result says the invocation ended the program exactly when the program's state is gone: an End, or an error nothing handled in the procedure, one
+    // that a Class_Terminate leaves in it included. An error met before the procedure runs, or once it has, ends nothing: an argument that does not bind, a
+    // Class_Initialize, a value with no JSON. Neither does one that a Class_Terminate leaves as the run lets go of its object.
+    [TestMethod]
+    [DataRow("Program", "Fails", "{}", ExecutionOutcome.RuntimeError, true, DisplayName = "an error in the procedure")]
+    [DataRow("Program", "LocalFails", "{}", ExecutionOutcome.RuntimeError, true, DisplayName = "an error in the Class_Terminate of a local's object")]
+    [DataRow("Program", "Ends", "{}", ExecutionOutcome.Halted, true, DisplayName = "an End")]
+    [DataRow("Program", "Add", """{"A":"","B":2}""", ExecutionOutcome.RuntimeError, false, DisplayName = "a value of no parameter's type")]
+    [DataRow("Program", "Add", """{"A":1}""", ExecutionOutcome.RuntimeError, false, DisplayName = "a parameter that is not Optional, given nothing")]
+    [DataRow("Failing", "Touch", "{}", ExecutionOutcome.RuntimeError, false, DisplayName = "an error in the Class_Initialize of the invocation's object")]
+    [DataRow("Program", "Files", "{}", ExecutionOutcome.RuntimeError, false, DisplayName = "a value with no JSON")]
+    [DataRow("Ending", "Touch", "{}", ExecutionOutcome.Completed, false, DisplayName = "an error in the Class_Terminate of the invocation's object")]
+    public Task AnInvocation_SaysItEndedTheProgram_ExactlyWhenTheProgramsStateIsGone(
+        string module, string procedure, string arguments, ExecutionOutcome outcome, bool ended)
+        => WithMachineAsync(async machine =>
+        {
+            await Invoke(machine, "Bump");
+
+            var result = await InvokeIn(machine, module, procedure, arguments);
+
+            Assert.AreEqual(outcome, result.Outcome, result.ErrorMessage);
+            Assert.AreEqual<bool?>(ended, result.EndedProgram);
+            AssertReturned(ended ? "0" : "1", await Invoke(machine, "Current"));
+        });
+
     // the token stops the invocation between two instructions: a loop with no end is interrupted.
     [TestMethod]
     public Task TheToken_InterruptsTheInvocation()
         => WithMachineAsync(async machine =>
         {
+            await Invoke(machine, "Bump");
             var interrupted = await Invoke(machine, "Forever", token: new CancellationToken(canceled: true));
 
             Assert.AreEqual(ExecutionOutcome.Interrupted, interrupted.Outcome, interrupted.ErrorMessage);
+            Assert.IsFalse(interrupted.EndedProgram, "an interruption ends nothing of the program");
+            AssertReturned("1", await Invoke(machine, "Current"));
         });
 
     // one invocation at a time: another, or a reset, while one runs is refused, and the one that runs is not disturbed.
@@ -405,6 +444,7 @@ public sealed class ProgramMachineTests
             var interrupted = await running.WaitAsync(Patience);
 
             Assert.AreEqual(ExecutionOutcome.Refused, refused.Outcome, refused.ErrorMessage);
+            Assert.IsFalse(refused.EndedProgram, "the program that runs goes on");
             Assert.IsFalse(reset, "a reset while an invocation runs");
             Assert.AreEqual(ExecutionOutcome.Interrupted, interrupted.Outcome, interrupted.ErrorMessage);
         });

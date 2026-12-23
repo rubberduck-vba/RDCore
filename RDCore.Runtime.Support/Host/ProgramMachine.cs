@@ -46,7 +46,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         invocation.Validate();
         if (Interlocked.Exchange(ref _busy, 1) != 0)
         {
-            return ProgramInvocationResult.Ended(ExecutionOutcome.Refused, Resources.Host_AProgramIsRunning);
+            return ProgramInvocationResult.Ended(ExecutionOutcome.Refused, Resources.Host_AProgramIsRunning) with { EndedProgram = false };
         }
 
         try
@@ -54,7 +54,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             var session = provider.Session;
             if (PlanOf(session, invocation, out var explanation) is not { } plan)
             {
-                return ProgramInvocationResult.Ended(ExecutionOutcome.NotFound, explanation);
+                return ProgramInvocationResult.Ended(ExecutionOutcome.NotFound, explanation) with { EndedProgram = false };
             }
 
             var pipeline = RuntimeExecutionPipeline.Create(session, provider.Image, errorDetails, cancellationToken, outside: provider.Outside);
@@ -62,14 +62,16 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             var result = await provider.Execution.InvokeAsync(
                 pipeline, plan.First, (running, calls) => Run(running, pipeline, calls, plan, invocation, run), cancellationToken);
 
-            // an End, or an error that ended the run, wiped the session: the objects the machine held are gone with it.
-            if (result.Outcome is ExecutionOutcome.Halted or ExecutionOutcome.NotImplemented
-                || result.Outcome is ExecutionOutcome.RuntimeError && run.Calls?.Ended is not null)
+            // an End, code that cannot run, or an error that ended the run, wiped the session: the objects the machine held are gone with it. An error that
+            // refused the invocation wiped nothing.
+            var endedProgram = result.Outcome is ExecutionOutcome.Halted or ExecutionOutcome.NotImplemented
+                || result.Outcome is ExecutionOutcome.RuntimeError && run.Calls?.Ended is not null;
+            if (endedProgram)
             {
                 _held.Clear();
             }
 
-            return result.Outcome switch
+            return (result.Outcome switch
             {
                 ExecutionOutcome.Completed when run.Returns => ProgramInvocationResult.Returned(run.Value),
                 ExecutionOutcome.Completed => ProgramInvocationResult.Completed(),
@@ -77,7 +79,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
                     with { ErrorVerbose = result.ErrorVerbose },
                 ExecutionOutcome.Halted => ProgramInvocationResult.Ended(ExecutionOutcome.Halted, Resources.Host_TheProgramEnded),
                 var other => ProgramInvocationResult.Ended(other, result.ErrorMessage),
-            };
+            }) with { EndedProgram = endedProgram };
         }
         finally
         {
