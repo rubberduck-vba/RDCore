@@ -142,13 +142,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             var start = Stream.Position;
             if (Mode is not VBFileMode.Random)
             {
-                var wrote = RecordDataFormat.TryWrite(Stream, value, Mode, isVariant, out written);
-                if (wrote)
-                {
-                    CatchUp();
-                }
-
-                return wrote;
+                return RecordDataFormat.TryWrite(Stream, value, Mode, isVariant, out written);
             }
 
             // a record longer than the channel's records, of 128 bytes when it was opened with no Len, is not written at all, which Put then raises 59
@@ -170,7 +164,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return true;
         }
 
-        // after a Put, the file is where Seek says (MS-VBA, recorded in Excel).
+        // after a Put, a Random file is where Seek says; a Binary one stays behind, and goes on from where the Put ended (MS-VBA, recorded in Excel).
         private void CatchUp()
         {
             Stream.Position += _ahead;
@@ -198,10 +192,14 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         // a read past the end of the file reads zeros and moves past them (RecordDataFormat), which leaves the position past the end. A record of a
         // Random channel is past the end of the file when the file ends before the record does, whatever the variable read of it: EOF is True after a
         // Get of the last record of a file that ends inside it, and False after one that ends with it (MS-VBA, recorded in Excel). The end is tested on the
-        // position Seek counts.
+        // position Seek counts. A Get that asks for nothing, as of an empty String on a Binary channel, is not past the end wherever it is, unless Seek is
+        // still ahead of the file after a Get that was.
         private bool Read(long start, bool read)
         {
-            IsPastEndOfRecords = !read || Stream.Position + _ahead > Stream.Length || (Mode is VBFileMode.Random && start + PositionUnit > Stream.Length);
+            var asked = Stream.Position > start || _ahead > 0;
+            IsPastEndOfRecords = !read
+                || (asked && Stream.Position + _ahead > Stream.Length)
+                || (Mode is VBFileMode.Random && start + PositionUnit > Stream.Length);
             if (read)
             {
                 NextRecord(start);

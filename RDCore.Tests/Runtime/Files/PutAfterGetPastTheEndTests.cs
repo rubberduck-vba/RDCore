@@ -164,4 +164,47 @@ public sealed class PutAfterGetPastTheEndTests
         Assert.AreEqual(expected, printed);
         Assert.AreEqual(expectedFile, file);
     }
+
+    [TestMethod]
+    [DataRow("Get #1, 5, l", "0|12|13|True|", "aaaaaaWXYZ", DisplayName = "a Long the file ends inside")]
+    [DataRow("Get #1, 12, g", "0|17|18|True|", "aaaaaa.....WXYZ", DisplayName = "further")]
+    public void TwoBinaryPuts_AfterAGetPastTheEnd_AreWrittenOneAfterTheOther(string get, string expected, string expectedFile)
+    {
+        var (printed, file) = Run(6, Binary, $"{get} ;; Put #1, , p ;; Put #1, , q ;; {State}");
+
+        Assert.AreEqual(expected, printed);
+        Assert.AreEqual(expectedFile, file);
+    }
+
+    [TestMethod]
+    public void ABinaryGet_AfterAPutThatFollowsAGetPastTheEnd_GoesOnFromThePut()
+    {
+        var (printed, file) = Run(6, Binary, $"Get #1, 5, l ;; Put #1, , p ;; g = 77 ;; Get #1, , g ;; P g ;; {State}");
+
+        Assert.AreEqual("0|0|12|13|True|", printed);
+        Assert.AreEqual("aaaaaaWX", file);
+    }
+
+    [TestMethod]
+    public void ALineInput_AfterABinaryGetPastTheEnd_FindsNothing()
+    {
+        var (printed, file) = Run(6, Binary, $"Get #1, 5, l ;; Dim s As String ;; s = \"-\" ;; Line Input #1, s ;; P s ;; {State}");
+
+        Assert.AreEqual("-|62|8|9|True|", printed);
+        Assert.AreEqual(A(6), file);
+    }
+
+    [TestMethod]
+    [DataRow("Get #1, 7, g", "0|8|9|True|", DisplayName = "past the end")]
+    [DataRow("Get #1, 7, g ;; Get #1, , e", "0|8|9|True|", DisplayName = "past the end, then nothing")]
+    [DataRow("Get #1, 7, e", "0|6|7|False|", DisplayName = "nothing, just past the end")]
+    [DataRow("Get #1, 20, e", "0|19|20|False|", DisplayName = "nothing, further")]
+    [DataRow("Seek #1, 20 ;; Get #1, , e", "0|19|20|False|", DisplayName = "nothing, after a Seek")]
+    public void EOF_AfterABinaryGet_IsOfWhatWasAskedFor(string gets, string expected)
+    {
+        var (printed, file) = Run(6, Binary, $"Dim e As String ;; {gets} ;; {State}");
+
+        Assert.AreEqual(expected, printed);
+        Assert.AreEqual(A(6), file);
+    }
 }

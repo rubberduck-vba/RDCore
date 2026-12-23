@@ -99,8 +99,9 @@ Excel):
 - When the file ends inside what was read, it starts at the end of the file.
 - When the `Get` began at or past the end of the file, it starts where that `Get` began.
 
-A `Put` then moves the channel to the position `Seek` gives. A record number or a `Seek` statement sets the position
-directly.
+A `Put` then moves a `Random` channel to the position `Seek` gives. A `Binary` channel stays behind it: each later
+`Get` or `Put` without a record number goes on from where the last one ended. A record number or a `Seek` statement
+sets the position directly.
 
 ## Implementation
 

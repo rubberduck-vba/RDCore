@@ -45,6 +45,9 @@ next `Get` or `Put` without a record number starts, see
 [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md#record-positioning). The file is not made
 longer ([**RD-VBAL §5.4.5.3** Seek Statement](rd-vbal.5.4.5.3.seek-statement.md#past-the-end-of-the-file)).
 
+A `Get` that asks for nothing, such as of an empty `String` on a `Binary` channel, does not run past the end, wherever
+it is. With no record number after a `Get` that did, it leaves `EOF` `True`.
+
 ### Record Positioning
 
 `Get` positions records as `Put` does
