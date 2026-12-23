@@ -32,7 +32,16 @@ An error the handler leaves unhandled is the error of the creating operation.
 
 An error the handler leaves unhandled ends the program, as **MS-VBA** has it: it is an unhandled run-time error whatever `On Error` is in effect where the object was let go of (`On Error Resume Next`, or a handler of the code that let go of it), and whatever let go of it: a `Set`, a reassignment, a local at the end of its procedure, an `Erase`. The program stops as soon as what released the reference is over (recorded in Excel). An error the handler handles itself is no error to anything, and `Err` is clear when it returns.
 
-A reference is held by the variable that stores it. It is released when the variable is assigned another object or `Nothing`, and when the procedure that declared the variable returns. A `Static` variable, a module-level variable, a field of an object, an array element and a `Variant` do not release the object they hold when their own lifetime ends, and an object that is held only by one of them is not terminated before the session ends. An object that no variable ever held is not terminated either.
+A reference is held by the variable, array element or `Variant` that stores it. It is released:
+
+- when the holder is assigned another object or `Nothing`, or an array is erased;
+- when a local variable's procedure returns, the objects held by its local arrays and Variants included;
+- when an object is destroyed: its fields, and the `Static` locals of its members, let go of what they hold;
+- when a `Collection` is destroyed: it lets go of its members.
+
+A module-level variable and a `Static` variable of a procedural module live for the program: an object that only they hold is not terminated
+before the session ends. An object that nothing keeps, such as one made by `New` for an argument that the callee does not store, is let go of
+when its statement is over.
 
 ## Automatic instantiation
 

@@ -512,6 +512,7 @@ internal sealed record class ExitStep(int Offset) : CompiledStep(Offset);
 internal sealed record class OnErrorStep(int Offset) : CompiledStep(Offset);
 
 // a GoSub: the offset after it pushed onto the activation's GoSub Resumption List, then a jump to Target (MS-VBAL §5.4.2.14).
+// The interpreter runs one that jumps into a For loop compiled code counts, from outside it (ProcedureEmitter.JumpsIntoAFor).
 internal sealed record class GoSubStep(int Offset, int Target) : CompiledStep(Offset);
 
 // a Return: a jump to the offset popped off the GoSub Resumption List; an empty one is the interpreter's, which raises its error (MS-VBAL §5.4.2.15).

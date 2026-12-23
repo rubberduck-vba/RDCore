@@ -774,7 +774,8 @@ A procedure with an `On Error` statement is handed to the interpreter for one in
 - **The `On Error` statements** set the policy of the activation's frame, as the interpreter does.
 - **`Resume`, the `Error` statement, `On … GoTo` and `On … GoSub`** are always run by the interpreter alone, in any procedure. Compiled code goes on where
   the interpreter leaves the activation.
-- **`GoSub` and `Return`** use the frame's list of the places to return to. A `Return` with no `GoSub` is error 3, which the interpreter raises.
+- **`GoSub` and `Return`** use the frame's list of the places to return to. The interpreter runs a `GoSub` that jumps from outside into a `For` loop
+  whose `For` statement compiled code runs itself. A `Return` with no `GoSub` is error 3, which the interpreter raises.
 
 The rest of the activation runs in the interpreter instead when any of these holds:
 
@@ -782,7 +783,8 @@ The rest of the activation runs in the interpreter instead when any of these hol
 - a debugger wants the interpreter;
 - the code was edited (while the program waited in a callee, the activation goes on after the call in the edited code, with its handler, its `GoSub` returns
   and its loops where they now are);
-- the activation goes on inside a `For` loop whose state the frame does not have: a `Resume` to a label inside a loop whose `For` statement never ran.
+- the activation goes on inside a `For` loop whose state the frame does not have: a `GoTo`, a `GoSub` or a `Resume` to a label inside a
+  loop whose `For` statement never ran.
 
 `Exit` and the end of the body clear `Err` after an error a handler caught, as in the interpreter (MS-VBAL §6.1.3.2.1).
 

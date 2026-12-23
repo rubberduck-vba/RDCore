@@ -1010,6 +1010,17 @@
   <data name="BenchMsVba_DeclareNeeds64Bit" xml:space="preserve">
     <value>The Declare cases need 64-bit Excel, and this Excel is {0}: the declare section was not run, and the file keeps the one it has.</value>
   </data>
+  <data name="BenchMsVba_DeclareNotTrusted" xml:space="preserve">
+    <value>The Declare cases are run only when kernel32 is called in process: the execution policy does not allow it, so the declare section was not run, and the file keeps the one it has. Trust the library with Environment.ExecutionPolicy.LibraryImports.TrustedLibraries.</value>
+  </data>
+  <data name="BenchMsVba_Spread" xml:space="preserve">
+    <value>Cases whose rounds are more than {0} times apart (the fastest run of the slowest round, divided by that of the fastest round):</value>
+    <comment>{0}: the ratio above which a case is listed.</comment>
+  </data>
+  <data name="BenchMsVba_SpreadCase" xml:space="preserve">
+    <value>  {0}: MS-VBA {1:0.00}, RD-VBA {2:0.00}</value>
+    <comment>{0}: the case. {1}: MS-VBA's ratio. {2}: RD-VBA's ratio.</comment>
+  </data>
   <data name="BenchMsVba_NeedsWindows" xml:space="preserve">
     <value>rdc bench-msvba runs MS-VBA in Excel, and automating Excel needs Windows: nothing was run.</value>
   </data>
