@@ -32,7 +32,7 @@ internal readonly record struct FormatSection(int Start, int Length, FormatSecti
 /// </summary>
 internal static class FormatSections
 {
-    /// <summary>A format has at most four sections: positive, negative, zero and Null; a string format has two.</summary>
+    /// <summary>A format has at most four sections: positive, negative, zero, and Null or Empty; a string format has two.</summary>
     public const int Most = 4;
 
     /// <summary>

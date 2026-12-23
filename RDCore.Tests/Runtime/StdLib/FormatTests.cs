@@ -101,6 +101,40 @@ public sealed class FormatTests
     public void ALoneE_ThatEndsTheFormat_IsNotWritten(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    [DataRow(50d, "0 e+", "5 e+1")]
+    [DataRow(50d, "0 E+", "5 E+1")]
+    [DataRow(50d, "0e+", "5e+1")]
+    [DataRow(50d, "0 e+ x", "5 e+1 x")]
+    [DataRow(50d, "0 e- x", "5 e1 x")]
+    [DataRow(50d, "0 e+\"x\"", "5 e+1x")]
+    [DataRow(50d, "0 e+.", "5 e+1.")]
+    [DataRow(50d, "0 e+e", "5 e+1e")]
+    [DataRow(50d, "0 e+e+", "5 e+1e+")]
+    [DataRow(50d, "0 e+;0 e-", "5 e+1")]
+    [DataRow(50d, "0.00e+", "5.00e+1")]
+    [DataRow(50d, "00e+", "50e+0")]
+    [DataRow(50d, "#,##0e+", "5,000e-2")]
+    [DataRow(50d, "0%e+", "5%e+3")]
+    [DataRow(50d, "e+", "e+")]
+    [DataRow(50d, "x e+", "x e+")]
+    [DataRow(50d, "0 e+x0", "5 e+1x0")]
+    [DataRow(12345d, "0 e+", "1 e+4")]
+    [DataRow(0.05, "0 e+", "5 e-2")]
+    [DataRow(0d, "0 e+", "0 e+0")]
+    [DataRow(-50d, "0 e+", "-5 e+1")]
+    [DataRow(99.96, "0 e+", "1 e+2")]
+    [DataRow(12345d, "0 e-", "1 e4")]
+    [DataRow(0.05, "0 e-", "5 e-2")]
+    [DataRow(0d, "0 e-", "0 e0")]
+    [DataRow(-50d, "0 e-", "-5 e1")]
+    [DataRow(99.96, "0 e-", "1 e2")]
+    [DataRow(-50d, "0 e+;0 e-", "5 e1")]
+    [DataRow(-50d, "0 e+;0 e+ x", "5 e+1 x")]
+    public void AnExponent_NeedsNoDigitPlaceholderAfterItsSign(double number, string format, string expected)
+        => Assert.AreEqual(expected, Formatted(V(number), format));
+
     // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
     [TestMethod]
     public void ADateLetterBeforeADigitPlaceholder_IsADateFormat()
@@ -138,15 +172,53 @@ public sealed class FormatTests
         Assert.AreEqual("0.00", Formatted(V(0.001), "0.00;(0.00);\"zero\""));
     }
 
+    // Excel 16.0 build 20625. Empty and Null give the first result, a zero-length String and vbNullString the second.
     [TestMethod]
-    public void ANull_IsWrittenByItsSection_OrIsNull()
+    [DataRow("0.00", "", "")]
+    [DataRow("0;-0", "", "")]
+    [DataRow("0;-0;z", "", "")]
+    [DataRow("0;-0;z;n", "n", "")]
+    [DataRow("0;-0;;n", "n", "")]
+    [DataRow("0;-0;z;", "", "")]
+    [DataRow("\\a\\b\\c", "", "")]
+    [DataRow("yyyy", "", "")]
+    [DataRow("yyyy;;;n", "", "")]
+    [DataRow("@@", "", "")]
+    [DataRow("@@;t", "t", "t")]
+    [DataRow("@;", "", "")]
+    [DataRow(">", "", "")]
+    [DataRow("Currency", "", "")]
+    [DataRow("Fixed", "", "")]
+    [DataRow("True/False", "", "")]
+    [DataRow("General Date", "", "")]
+    [DataRow("Short Date", "", "")]
+    [DataRow("", "", "")]
+    [DataRow("yyyy-mm-dd", "", "")]
+    [DataRow("Yes/No", "", "")]
+    [DataRow("General Number", "", "")]
+    public void NoValue_IsWrittenByItsSection_OrIsZeroLength(string format, string noValue, string noText)
+    {
+        Assert.AreEqual(noValue, Formatted(VEmpty, format), "Empty");
+        Assert.AreEqual(noValue, Formatted(VNull, format), "Null");
+        Assert.AreEqual(noText, Formatted(V(string.Empty), format), "a zero-length String");
+        Assert.AreEqual(noText, Formatted(V(VBStringValue.VBNullString), format), "vbNullString");
+    }
+
+    [TestMethod]
+    public void WithoutAFormat_ANullOrAnEmpty_IsZeroLength_FromSource()
+        => CollectionAssert.AreEqual(new[] { "[] String", "[]", "[]", "[]" }, Run(
+            "Debug.Print \"[\" & Format(Null) & \"] \" & TypeName(Format(Null))",
+            "Debug.Print \"[\" & Format$(Null) & \"]\"",
+            "Debug.Print \"[\" & FormatNumber(V) & \"]\"",
+            "Debug.Print \"[\" & Format(V, \"0.00\") & \"]\""));
+
+    [TestMethod]
+    public void ANull_IsWrittenByItsSection_OrIsZeroLength()
     {
         Assert.AreEqual("nil", TextOf(Module().Format(VNull, V("0;-0;0;\"nil\""))));
         Assert.AreEqual("nil", TextOf(Module().Format(VNull, V("@;\"nil\""))));
-        Assert.IsTrue(IsNull(Module().Format(VNull, V("0"))));
-        Assert.IsTrue(IsNull(Module().Format(VNull, V("Fixed"))));
-        Assert.IsTrue(IsNull(Module().Format(VNull)));
-        Assert.IsTrue(IsNull(Module().Format(VNull, V("w"), (VBDayOfWeek)9)), "Null comes before the values' checks");
+        Assert.AreEqual(string.Empty, TextOf(Module().Format(VNull)));
+        Assert.AreEqual(string.Empty, TextOf(Module().Format(VNull, V("w"), (VBDayOfWeek)9)), "Null comes before the values' checks");
     }
 
     [TestMethod]
@@ -177,7 +249,6 @@ public sealed class FormatTests
         Assert.AreEqual("43831.00", Formatted(D(2020, 1, 1), "0.00"));
         Assert.AreEqual("-1", Formatted(V(true), "0"));
         Assert.AreEqual("2023-03-15", Formatted(V(45000), "yyyy-mm-dd"));
-        Assert.AreEqual("0.00", Formatted(VEmpty, "0.00"));
     }
 
     [TestMethod]
@@ -332,22 +403,21 @@ public sealed class FormatTests
         => Assert.AreEqual(new string('x', 256) + "5", Formatted(V(5), new string('x', 256) + "0yyyy"), "the year symbols past the cut would make it a date format");
 
     [TestMethod]
-    public void FormatString_OfNull_IsError94()
+    public void FormatString_OfNull_IsAString()
     {
-        Assert.AreEqual((int)VBRuntimeErrorId.InvalidUseOfNull, ErrorOf(Module().FormatString(VNull, V("0"))));
+        Assert.AreEqual(string.Empty, Module().FormatString(VNull, V("0")).Result!.Value);
         Assert.AreEqual("nil", Module().FormatString(VNull, V("0;0;0;\"nil\"")).Result!.Value);
     }
 
     [TestMethod]
     public void Format_FromSource()
     {
-        CollectionAssert.AreEqual(new[] { "1,234.50", "Null", "007", "HELLO", "2024-03-05" }, Run(
+        CollectionAssert.AreEqual(new[] { "1,234.50", "", "007", "HELLO", "2024-03-05" }, Run(
             "Debug.Print Format(1234.5, \"#,##0.00\")",
             "Debug.Print Format(Null, \"0\")",
             "Debug.Print Format$(7, \"000\")",
             "Debug.Print Format(\"hello\", \">\")",
             "Debug.Print Format(#3/5/2024#, \"yyyy-mm-dd\", vbMonday, vbFirstFourDays)"));
-        Assert.AreEqual((int)VBRuntimeErrorId.InvalidUseOfNull, RunToError("Debug.Print Format$(Null)"));
     }
 
     private sealed class NoSymbols : ISymbolProvider
