@@ -10,8 +10,8 @@ using static RDCore.Tests.Runtime.Pictures.TestPictureFiles;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A <c>String</c> read as a number or a date is read by the session's regional settings (MS-VBAL §5.5.1.2.4) by the members of the libraries that read
-/// one of a <c>Variant</c> argument, and by <c>UBound</c> of its dimension.
+/// The library members that read a number or a date from a <c>Variant</c> argument read a <c>String</c> by the session's regional settings
+/// (MS-VBAL §5.5.1.2.4), as <c>UBound</c> does its dimension.
 /// </summary>
 [TestClass]
 public sealed class RegionalTextReadingTests
