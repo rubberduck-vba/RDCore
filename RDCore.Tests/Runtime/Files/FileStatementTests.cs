@@ -388,6 +388,21 @@ public sealed class FileStatementTests
         Assert.AreEqual(" 1  2 \r\n", fileSystem.File.ReadAllText($"{Root}/out.txt"));
     }
 
+    // recorded in Excel (2026-12-23): the file number and three numbers, the last a Double by its #, are no date literal, which has three values at most.
+    [TestMethod]
+    public void Print_ANumberSignAfterTheLastItem_IsItsTypeAndNotTheEndOfADate()
+    {
+        var fileSystem = WithFile($"{Root}/out.txt");
+
+        var (_, outcome) = Run(fileSystem,
+            $"Open \"{Root}/out.txt\" For Output As #1",
+            "Print #1, 1, 2, 3#",
+            "Close #1");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual($"{" 1 ",-14}{" 2 ",-14} 3 \r\n", fileSystem.File.ReadAllText($"{Root}/out.txt"));
+    }
+
     [TestMethod]
     public void Print_ANegativeNumber_HasNoLeadingSpace()
     {

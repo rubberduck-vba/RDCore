@@ -36,8 +36,24 @@ internal static class DateGrammar
     /// <param name="twoDigitYearMax">The last year a year written with one or two digits can be.</param>
     /// <returns><see langword="false"/> when the text is not a <c>date-or-time</c>.</returns>
     public static bool TryRead(string text, int currentYear, out DateTime value, int twoDigitYearMax = DefaultTwoDigitYearMax)
+        => TryReadDateOrTime(text, new Years(currentYear, twoDigitYearMax), out value);
+
+    /// <summary>
+    /// Reads the contents of a date literal, without its <c>#</c> delimiters.
+    /// </summary>
+    /// <remarks>
+    /// The value of a literal is the program's, and depends neither on the day it is compiled nor on the settings of the machine: the two-digit-year window
+    /// always ends with <see cref="DefaultTwoDigitYearMax"/>, and a day of a month with no year (<c>1/2</c>) is not read. The VBA editor writes the current
+    /// year in such a literal when it is typed (recorded in Excel), so the code of a VBA project has none.
+    /// </remarks>
+    /// <param name="text">The text between the delimiters.</param>
+    /// <param name="value">The date and time it reads as, as <see cref="TryRead"/> has it.</param>
+    /// <returns><see langword="false"/> when the text is not a <c>date-or-time</c>, or is a day of a month with no year.</returns>
+    public static bool TryReadLiteral(string text, out DateTime value)
+        => TryReadDateOrTime(text, new Years(Current: null, DefaultTwoDigitYearMax), out value);
+
+    private static bool TryReadDateOrTime(string text, Years years, out DateTime value)
     {
-        var years = new Years(currentYear, twoDigitYearMax);
         value = default;
         var trimmed = text.Trim(' ', '\t');
         if (trimmed.Length == 0)
@@ -77,9 +93,13 @@ internal static class DateGrammar
     // one value of a date: a number, or a month name, which is the month it names (1 to 12) and whether it is one.
     private readonly record struct Part(int Number, bool IsMonthName);
 
-    // the year of a date that says none, and the hundred years a year written with one or two digits is in: the ones that end with TwoDigitMax.
-    private readonly record struct Years(int Current, int TwoDigitMax)
+    // the year of a date that says none, or null when such a date is not read, and the hundred years a year written with one or two digits is in: the ones
+    // that end with TwoDigitMax.
+    private readonly record struct Years(int? Current, int TwoDigitMax)
     {
+        // the year that tells whether two values are a month and a day: with no current year, any day a month can have is one, February 29 included.
+        public int ToTellADay => Current ?? 2000;
+
         public int Of(int written)
         {
             if (written >= 100)
@@ -208,16 +228,22 @@ internal static class DateGrammar
         return true;
     }
 
+    // the date of a month and a day that say no year.
+    private static bool TryMakeWithNoYear(Years years, int month, int day, out DateTime date)
+    {
+        date = default;
+        return years.Current is { } year && TryMake(year, month, day, out date);
+    }
+
     // "If L and M are numbers and R is not present", "If L, M, and R are numbers" - in that order.
     private static bool TryInterpretNumbers(List<Part> parts, Years years, out DateTime date)
     {
         date = default;
         var (l, m) = (parts[0].Number, parts[1].Number);
-        var currentYear = years.Current;
         if (parts.Count == 2)
         {
-            return LegalMonth(l) && LegalDay(l, m, currentYear) ? TryMake(currentYear, l, m, out date)
-                : LegalMonth(m) && LegalDay(m, l, currentYear) ? TryMake(currentYear, m, l, out date)
+            return LegalMonth(l) && LegalDay(l, m, years.ToTellADay) ? TryMakeWithNoYear(years, l, m, out date)
+                : LegalMonth(m) && LegalDay(m, l, years.ToTellADay) ? TryMakeWithNoYear(years, m, l, out date)
                 : LegalMonth(l) ? TryMake(years.Of(m), l, 1, out date)
                 : LegalMonth(m) && TryMake(years.Of(l), m, 1, out date);
         }
@@ -237,7 +263,7 @@ internal static class DateGrammar
         if (numbers.Length == 1)
         {
             var n = numbers[0];
-            return LegalDay(month, n, years.Current) ? TryMake(years.Current, month, n, out date) : TryMake(years.Of(n), month, 1, out date);
+            return LegalDay(month, n, years.ToTellADay) ? TryMakeWithNoYear(years, month, n, out date) : TryMake(years.Of(n), month, 1, out date);
         }
 
         var (n1, n2) = (numbers[0], numbers[1]);

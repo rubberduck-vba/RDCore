@@ -92,11 +92,16 @@ public sealed class NothingIsLeftOutSilentlyTests
     public void AValueThatBuildsNothing_InADeclaration_IsOneSyntaxError(string source)
         => AssertOneSyntaxErrorAt(source + "\n", NoDate);
 
-    // a Date begins in the year 100: a literal that writes an earlier one is the same error, in the same words.
+    // the literals the lexer reads and MS-VBA refuses (recorded in Excel), and the one whose value would depend on the day it is compiled.
     [TestMethod]
-    [DataRow("#1/2/0099#")]
-    [DataRow("#1/1/0001#", DisplayName = "#1/1/0001#, the day .NET reads a time with no date on")]
-    public void ADateBeforeTheYear100_IsTheSameSyntaxError(string literal)
+    [DataRow("#1.2.2003#", DisplayName = "#1.2.2003#, a dot is a time separator")]
+    [DataRow("#12#", DisplayName = "#12#, one number")]
+    [DataRow("#2Jan2003#", DisplayName = "#2Jan2003#, no separator")]
+    [DataRow("#2/29/2003#", DisplayName = "#2/29/2003#, no such day")]
+    [DataRow("#1/2#", DisplayName = "#1/2#, a day of no year")]
+    [DataRow("#2/29#", DisplayName = "#2/29#, a day of no year, whatever the current one is")]
+    [DataRow("#Jan 2 1:30 PM#", DisplayName = "#Jan 2 1:30 PM#, a day of no year, and a time")]
+    public void ALiteralThatIsNoDate_IsTheSameSyntaxError(string literal)
     {
         AssertOneSyntaxErrorAt($"Sub S()\nd = {literal}\nEnd Sub\n", literal);
 

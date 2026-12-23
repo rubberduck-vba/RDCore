@@ -110,3 +110,33 @@ value can be written as a literal, for example as a `Select Case` selector
 ### 3.2.0.2.1 Instance Expressions
 
 See [**RD-VBAL §5.6.11** Instance Expressions](rd-vbal.5.6.11.instance-expressions.md).
+
+## 3.2.0.3 Date Literals
+
+A date literal is a `Date`. Its text is read by the grammar of
+**MS-VBAL §3.3.3** Date Tokens,
+in code and in a directive (`#Const`, `#If`). Each value below is what **MS-VBA** gives (recorded in Excel).
+
+|Rule|Literal|Value|
+|---|---|---|
+|The first number is the month, unless it can't be.|`#1/2/2003#`, `#13/1/2003#`|2 January 2003, 13 January 2003|
+|Of a month and one number that can't be its day, the number is the year, and the day is the first.|`#January 2003#`, `#2/30#`|1 January 2003, 1 February 2030|
+|A year from 0 to 49 is in the 2000s and one from 50 to 99 in the 1900s, zeros before it or not. A year from 100 is as written.|`#1/2/49#`, `#1/2/50#`, `#1/2/0099#`, `#1/1/100#`|2049, 1950, 1999, 100|
+|A dot is a time separator, as a colon is.|`#1.30#`|1:30 AM|
+|`a` and `p` are AM and PM, which mean nothing after an hour above 12.|`#1:30 p#`, `#13:30 am#`|1:30 PM, 1:30 PM|
+|A time with no date is on 30 December 1899, the date of the serial value 0.|`#1:30#`|1:30 AM|
+
+A literal that is not a date is a syntax error (`VBC00001`) at the literal: `#13/13/2003#`, `#2/29/2003#`, `#1.2.2003#`, `#12#`, `#2Jan2003#`.
+
+The value of a literal is the same whatever the day the program is compiled, the regional settings and the machine. A `String` converted to a `Date` is
+read by the same grammar, but its two-digit years follow the session's regional settings, and it can leave the year out
+([**RD-VBAL §5.5.1.2** Let-coercion](rd-vbal.5.5.1.2.runtime-semantics.md)).
+
+> [!NOTE]
+> A day of a month with no year, such as `#1/2#`, is a syntax error in RD-VBA. The **VBA editor** writes the current year in it as it is typed, so
+> the code of a VBA project always has the year. **MS-VBAL §3.3.3** gives such a date "an implementation-defined default year".
+
+> [!NOTE]
+> **MS-VBAL §3.3.3** puts the two-digit years from 30 to 99 in the 1900s. RD-VBA does what MS-VBA does.
+
+`#1, 2#` is one date literal too, so `Print #1, 2#` is a compile error, as in MS-VBA. Write `Print #1, 2`.

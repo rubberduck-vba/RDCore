@@ -71,8 +71,7 @@ An argument list that ends with an omitted argument - `Total(1, )`, `Report 1,` 
 
 Code that the grammar reads and the parser cannot build a tree from is a syntax error (`VBC00001`), where it is written: a date literal such as `#13/13/2003#`, a `For` with no `=`, a `ReDim` dimension that is named or left out before another, a `Debug.Assert` of two arguments, or the coordinates of a `Line` statement after another name.
 
-> [!NOTE]
-> **Not implemented.** The date literal `#13/1/2003#` and the statement `Print #1, 45#` are valid in **MS-VBA**. RD-VBA reports `VBC00001` for both.
+Which date literals are dates is in [**RD-VBAL §3.2.0.3**](rd-vbal.3.2.0.literals.md#3203-date-literals).
 
 A logical line joins at most 25 physical lines: 24 line-continuations in a row, and the 25th is a syntax error (`VBC00001`), "Too many line continuations", at its underscore, once for the line. **MS-VBAL §3.2.1** leaves the length of a line to the implementation, and this is MS-VBA's limit (MS Learn, and recorded in Excel). Two logical lines of 20 line-continuations each are valid: the limit is of one line.
 
