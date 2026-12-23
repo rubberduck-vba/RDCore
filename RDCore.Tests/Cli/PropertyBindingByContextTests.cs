@@ -312,4 +312,52 @@ public sealed class PropertyBindingByContextTests
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.TypeMismatch }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
     }
+
+    // a class whose Value has a Property Get As Long, and whatever else is given.
+    private static string[] LongValue(params string[] more)
+        => ["Option Explicit", "Public Property Get Value() As Long", "    Value = 7", "End Property", .. more];
+
+    private static async Task<int[]> ErrorIdsOfAsync(string[] cell, params string[] body)
+    {
+        var program = ModuleWorkspace.StandardModule("Program",
+            ["Option Explicit", "Public Sub Main()", "    Dim c As New Cell, o As Object", "    Set o = New Collection", .. body, "End Sub"]);
+        var model = await ModuleWorkspace.ModelAsync([("Cell", ModuleWorkspace.ClassModule("Cell", cell))], program);
+        return [.. model.CompileErrors.Select(error => error.ErrorId)];
+    }
+
+    // MS-VBAL §5.4.3.8, RD-VBAL §5.3.1.1: a Let of a property whose Property Let is Private to its class is "Method or data member not found" in the class's
+    // own project (MS-VBA, observed in Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow(new[] { "    c.Value = 5" }, DisplayName = "through a variable")]
+    [DataRow(new[] { "    With c", "        .Value = 5", "    End With" }, DisplayName = "in a With block")]
+    public async Task ALetBoundEarly_OfAPropertyWhosePropertyLetIsPrivate_IsMemberNotFound(string[] body)
+    {
+        var errors = await ErrorIdsOfAsync(LongValue("Private Property Let Value(ByVal v As Long)", "End Property"), body);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
+    }
+
+    // MS-VBAL §5.4.3.8: a property with no Property Let is read-only, whatever Private Property Let the class has of another name. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow(new string[0], DisplayName = "a Get only")]
+    [DataRow(new[] { "Private Property Let Other(ByVal v As Long)", "End Property" }, DisplayName = "a Private Let of another property")]
+    public async Task ALetBoundEarly_OfAPropertyWithNoPropertyLet_IsReadOnly(string[] more)
+    {
+        var errors = await ErrorIdsOfAsync(LongValue(more), "    c.Value = 5");
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.CantAssignToReadOnlyProperty }, errors);
+    }
+
+    // MS-VBAL §5.4.3.9: a Set of a property whose Property Set is Private is an invalid use of the property. A control: only a Let's error follows a Private
+    // accessor.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    public async Task ASetBoundEarly_OfAPropertyWhosePropertySetIsPrivate_IsAnInvalidUseOfProperty()
+    {
+        var errors = await ErrorIdsOfAsync(LongValue("Private Property Set Value(ByVal v As Object)", "End Property"), "    Set c.Value = o");
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, errors);
+    }
 }

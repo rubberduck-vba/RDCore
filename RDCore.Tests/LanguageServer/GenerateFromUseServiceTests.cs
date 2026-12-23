@@ -555,6 +555,20 @@ public sealed class GenerateFromUseServiceTests
         Assert.IsNull(answer.Edit, string.Join(" | ", answer.Edit?.Documents.SelectMany(each => each.Edits).Select(each => each.NewText) ?? []));
     }
 
+    // a Private Property Let beside a public Property Get: the compile error is "Method or data member not found", and the member is one the class declares,
+    // so none of the name is written again.
+    [TestMethod]
+    public async Task AMemberWhosePropertyLetIsPrivate_IsNotWrittenAgain()
+    {
+        (string Name, string Source)[] classes = [("Vault", ModuleWorkspace.ClassModule("Vault", "Option Explicit",
+            "Public Property Get Weight() As Long", "End Property", "Private Property Let Weight(ByVal v As Long)", "End Property"))];
+        var program = Program("    Dim v As New Vault", "    v.Weight = 5");
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync([.. Classes, .. classes], program), "the premise: the program does not compile");
+
+        Assert.IsEmpty(await Workspace(program, classes: classes).Service.OfferAsync(
+            Document("Program.bas"), At(program, "v.Weight = 5", "Weight"), createsFiles: true, CancellationToken.None));
+    }
+
     // ---- modules (RD-VBAL §2.4.4.6) ----
 
     // a standard module of the workspace beside Program, which uses or declares what a test needs there.
