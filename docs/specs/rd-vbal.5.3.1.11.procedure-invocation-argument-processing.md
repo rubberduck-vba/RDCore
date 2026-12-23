@@ -397,11 +397,15 @@ Places in one variable given to the same call are in the same memory: two fields
 element and a field of another. A copy between them overlaps as `memmove` does: `RtlMoveMemory a(1), a(0), 16` moves the first four elements of a
 `Long()` one place up.
 
-An element of an array given to a function of a trusted library that runs in the process that runs the program is in the array itself while the function
-runs: code of the program that the function calls back reads and writes the same elements. This is so of an array of numbers, `Date`s or `Boolean`s, and of
-records made of these alone; a field of such a record is in the array too. The function gets the address of a copy, which the array is given back when
-the function returns, when the array is a fixed-size array field of a record, when its elements are any other records, and when the function runs in the
-external host. After the call, a `Boolean` element holds `True` (`-1`) for any value but 0.
+An element of an array given by reference to a function of a trusted library that runs in the process that runs the program, to a parameter other
+than a `Variant`, is in the array itself while the function runs: the function reads and writes the array's own elements. This is so of an array of
+numbers, `Date`s or `Boolean`s, and of records made of these alone; a field of such a record, given to an `As Any` parameter, is in the array too. The
+function gets the address of a copy, which the array is given back when the function returns, when the array is a fixed-size array field of a record,
+when its elements are any other records, and when the function runs in the external host.
+
+> [!NOTE]
+> **Not implemented.** MS-VBA keeps a 1 that a function leaves in a `Boolean`. In RD-VBA, the `Boolean` element or field holds `True` (`-1`) after the
+> call, for any value but 0.
 
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,
