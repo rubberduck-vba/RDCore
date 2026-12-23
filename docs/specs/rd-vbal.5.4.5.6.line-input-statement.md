@@ -21,7 +21,8 @@ See [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md).
 
 **RD-VBA follows MS-VBA:** an item of an object that a `Variant` holds (`d("k")`) is read by the object's default
 member, and the line read for it is dropped. The item keeps its value, and a key a `Dictionary` doesn't have is made.
-**MS-VBAL §5.4.5.6** makes such a target invalid.
+The item is read before the line, so the key is made when no line is left (error 62). **MS-VBAL §5.4.5.6** makes such a
+target invalid.
 
 A line ends at CR LF, at a CR alone or at a line feed alone.
 

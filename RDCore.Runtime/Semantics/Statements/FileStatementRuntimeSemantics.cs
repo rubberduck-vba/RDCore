@@ -175,6 +175,13 @@ public sealed record class FileStatementRuntimeSemantics(
             return failure;
         }
 
+        // MS-VBA reads an item of an object before the line: a Dictionary's missing key is made even when no line is left (observed in Excel).
+        var isAnItem = Assignments.TryReadAnItemOfAnObject(session, context, variable, out var unread);
+        if (unread is { } failed)
+        {
+            return failed;
+        }
+
         // "If the file is empty or there are no characters after file-pointer-position, then runtime error 62
         // ('Input past end of file') is raised" - which an empty line read from a file that does have one is
         // not, so the channel tells the two apart rather than this reading an empty string as either.
@@ -184,9 +191,9 @@ public sealed record class FileStatementRuntimeSemantics(
                 $"#{channel.FileNumber} has no characters left to read");
         }
 
-        if (Assignments.TryReadAnItemOfAnObject(session, context, variable, out var unread))
+        if (isAnItem)
         {
-            return unread ?? RuntimeExecutionOutcome.Next;
+            return RuntimeExecutionOutcome.Next;
         }
 
         // "The String data value is Let-assigned into <variable-name>". The variable is also where a coercion

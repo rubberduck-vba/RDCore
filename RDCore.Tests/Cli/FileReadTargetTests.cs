@@ -501,10 +501,10 @@ public sealed class FileReadTargetTests
     public async Task AnItemOfAVariantAndAnElement_AreInputTargets(string statement)
         => Assert.IsEmpty((await ModuleWorkspace.ModelAsync(Classes, Module("Dim v As Variant, a(1) As Long", statement))).CompileErrors);
 
-    // not measured: follows from the rule that every target of Input # is resolved, an item of an object by reading it, before the file is read.
+    // Excel 16.0.20625: the item is read before the file is, so its key is made when the read then runs past the end.
     [TestMethod]
-    public async Task AnItemOfAnObject_IsReadByInputBeforeTheFile_AndByLineInputAfterIt()
-        => await AssertPrintsAsync("62 1; 62 1",
+    public async Task AnItemOfAnObject_IsReadBeforeTheFile_ByInputAndByLineInput()
+        => await AssertPrintsAsync("62 1; 62 2",
             "Public Sub Main()",
             "    Dim d As Variant, s As String, r As String",
             "    On Error Resume Next",
@@ -523,7 +523,7 @@ public sealed class FileReadTargetTests
             "    Close #1",
             "End Sub");
 
-    // not measured: the error of the read of the item is the statement's, and it comes before anything is read from the file.
+    // Excel 16.0.20625: the error of the read of the item is the statement's, and it comes before anything is read from the file.
     [TestMethod]
     [DataRow("Set o = Nothing", "o(\"k\")", "91 -", DisplayName = "Nothing")]
     [DataRow("Set o = New Collection", "o(\"none\")", "5 -", DisplayName = "no such item")]
@@ -540,7 +540,7 @@ public sealed class FileReadTargetTests
             "    Close #1",
             "End Sub");
 
-    // not measured: a number as the key is a key like any other, and a record that can be read is dropped with no error.
+    // Excel 16.0.20625: a record that can be read, and an item whose key is a number, are dropped with no error.
     [TestMethod]
     public async Task ANumberAsTheKeyAndAGoodRecord_AreReadAndDropped()
         => await AssertPrintsAsync("0 old 5; 0 one y",
@@ -559,6 +559,23 @@ public sealed class FileReadTargetTests
             "    Input #1, d(1), s",
             "    Debug.Print r & \"; \" & Err.Number & \" \" & d(1) & \" \" & s",
             "    Close #1",
+            "End Sub");
+
+    // Excel 16.0.20625: an item reached through an element is read and dropped as any other.
+    [TestMethod]
+    [Ignore("not implemented: an item of an object reached through an index is still error 13")]
+    public async Task InputIntoAnItemReachedThroughAnElement_ReadsTheItemAndDropsTheField()
+        => await AssertPrintsAsync("0 old two; 0 old two; 0 2 two",
+            "Public Sub Main()",
+            "    Dim a(1) As Variant, v As Variant, d As Object, r As String, s As String",
+            "    On Error Resume Next",
+            "    Set d = CreateObject(\"Scripting.Dictionary\"): d(\"k\") = \"old\"",
+            "    Set a(0) = d: v = Array(d, 0)",
+            WriteText("one,two"),
+            "    Open P For Input As #1: s = \"-\": Input #1, a(0)(\"k\"), s: r = Err.Number & \" \" & d(\"k\") & \" \" & s: Close #1",
+            "    Open P For Input As #1: s = \"-\": Input #1, v(0)(\"k\"), s: r = r & \"; \" & Err.Number & \" \" & d(\"k\") & \" \" & s: Close #1",
+            "    Open P For Input As #1: s = \"-\": Input #1, v(0)(\"n\"), s: r = r & \"; \" & Err.Number & \" \" & d.Count & \" \" & s: Close #1",
+            "    Debug.Print r",
             "End Sub");
 
     private static readonly (string, string)[] Classes =
