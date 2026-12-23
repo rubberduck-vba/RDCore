@@ -12,25 +12,30 @@ This section corresponds to [**MS-VBAL §5.3.1.1** Procedure Scope](https://lear
 
 A `Friend` procedure of a standard module is [VBC09384](../diagnostics/vbc09384.md) _Only valid in object module_.
 
-A property whose `Property Get` is `Public` and whose `Property Let` or `Property Set` is `Friend` is read-only to a referencing project, as it is with a
-`Private` `Property Let` or `Property Set`. Its code reads the property, and an assignment of it is refused as the
+A property whose `Property Get` is `Public` and whose `Property Let` or `Property Set` is `Friend` is read-only to the early-bound code of a referencing
+project, as it is with a `Private` `Property Let` or `Property Set`. That code reads the property, and an assignment of it is refused as the
 [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md) and [**RD-VBAL §5.4.3.9** Set Statement](rd-vbal.5.4.3.9.set-statement.md)
 refuse an assignment of a read-only property.
 
 ## Runtime Semantics
 
-A late-bound access (the object is an `Object` or a `Variant`), and `CallByName`, reach the members that an early-bound access would reach from the
-same code ([**RD-VBAL §5.6.3** Member Resolution](rd-vbal.5.6.3.member-resolution.md)):
+A late-bound access (the object is an `Object` or a `Variant`), and `CallByName`, reach a member by its name
+([**RD-VBAL §5.6.3** Member Resolution](rd-vbal.5.6.3.member-resolution.md)). Where the code sees a `Public` accessor of a property, every accessor of
+it runs, a `Private` or a `Friend` one included, as in MS-VBA (recorded in Excel).
 
-|Code of|Late-bound access of a `Friend` member|
-|---|---|
-|The class's own project|Runs.|
-|A referencing project|Run-time error 438, as for a name the class does not declare. An assignment of a property whose `Property Get` is `Public` raises error 451 for a `Let` and 450 for a `Set`, as for a read-only property.|
+**RD-VBA differs from MS-VBAL** here: **MS-VBAL §5.3.1.1** does not make those accessors accessible.
+
+|Code of|`Friend` member, no `Public` accessor of its name|`Friend` or `Private` accessor of a property that has a `Public` one|
+|---|---|---|
+|The class's own project|Runs.|Runs.|
+|A referencing project|Run-time error 438, as for a name the class does not declare.|Runs.|
+
+Any other `Private` member is error 438.
 
 ## Implementation
 
 |Type or member|Role|
 |---|---|
 |`ProjectVisibility`|Which members of a class the code of a project sees, for completion, early binding and late binding.|
-|`ReferencedProjectSymbols`|The symbols a referenced project gives the projects that reference it, without its `Friend` members.|
+|`ReferencedProjectSymbols`|The names a project is compiled against for each project it references, without its `Friend` members. The session that runs the code has every member.|
 |`PublicMemberSemantics`|Raises VBC09384.|

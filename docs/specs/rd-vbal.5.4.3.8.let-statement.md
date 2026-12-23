@@ -181,7 +181,8 @@ public variable of the class, found through the declared interface when `obj` is
 ([**RD-VBAL §5.3.1.9**](rd-vbal.5.3.1.9.implemented-name-declarations.md)). A public variable is assigned by Let-coercing the value to
 its declared type, or through its object's default property when that type is a class (see [Targets of a class](#targets-of-a-class)); with no
 such member, error 438 is raised. A property with only a `Property Set` is error 450, whatever is assigned, and neither accessor runs (observed in Excel,
-`callbyname-class-check` L533-L560). A `With` block assigns the same way. A member of an object of a standard-library class
+`callbyname-class-check` L533-L560). Late-bound, a `Private` or `Friend` `Property Let` runs too, where the property has a `Public` accessor
+([**RD-VBAL §5.3.1.1**](rd-vbal.5.3.1.1.procedure-scope.md#runtime-semantics)). A `With` block assigns the same way. A member of an object of a standard-library class
 reached late-bound that has no `Property Let` is assigned as MS-VBA's `IDispatch` assigns it: 450 for a read-only property, 438 for a method, and a
 member written with arguments invoked, to assign the default member of what it returns
 ([**RD-VBAL §6.0** Late-Bound Calls](rd-vbal.6.0.standard-library.md#late-bound-calls)).

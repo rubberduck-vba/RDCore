@@ -87,7 +87,8 @@ name in the class's own code, is invoked on the object whose code it is.
 
 `Set obj.Member = value` assigns a member as `Let` does ([**RD-VBAL §5.4.3.8**](rd-vbal.5.4.3.8.let-statement.md)), through the
 `Property Set` or the public variable, and with the same two things around it: the references and the `WithEvents` handlers are those of
-the object the variable belongs to.
+the object the variable belongs to. Late-bound, a `Private` or `Friend` `Property Set` runs too, where the property has a `Public` accessor
+([**RD-VBAL §5.3.1.1**](rd-vbal.5.3.1.1.procedure-scope.md#runtime-semantics)).
 
 Late-bound, a `Set` of a property that has a `Property Let` and neither a `Property Set` nor a `Property Get` runs no accessor. It is error 450 for an
 object, `Nothing` included, and error 424 for a value that is not an object (observed in Excel, `callbyname-class-check` L589-L616). `CallByName` with
