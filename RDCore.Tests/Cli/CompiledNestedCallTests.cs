@@ -452,6 +452,8 @@ public sealed class CompiledNestedCallTests
     [DataRow("", "Dim", "e = Add(Add(Add(e, a), K(i And 3)), B(i And 3))", 18, "| 3384 |", DisplayName = "arrays of the procedure")]
     [DataRow("", "Static", "e = Add(Add(Add(e, a), K(i And 3)), B(i And 3))", 18, "| 3384 |", DisplayName = "Static arrays")]
     [DataRow("Private", "", "e = Add(e, a) Xor Add(e Xor a, K(i And 3) Xor a)", 12, "| 23 |", DisplayName = "an element in an operation")]
+    [DataRow("Private", "", "e = Add(Add(e, 5) Xor Add(a, 2), Add(a, 3) Xor Add(e, 4)) Xor Add(i Xor a, K((i And 3) Xor 1) Xor e)", 36, "| 2175 |",
+        DisplayName = "operations of calls")]
     public async Task ACallGivenElementsAndWhatOtherCallsReturn_IsCompiled(string ofTheModule, string ofTheProcedure, string statement, long calls, string printed)
         => StringAssert.Contains(await AssertAlikeAsync(Mixing(ofTheModule, ofTheProcedure, statement), "Outer", calls), printed);
 
@@ -481,6 +483,32 @@ public sealed class CompiledNestedCallTests
             "    Add = (x * 3 + y) Mod 10007",
             "End Function"]);
     }
+
+    // an operation of calls given to a call, ahead of another call: the calls inside it are made first, each given what its arguments read then (RD-VBAL
+    // §5.3.1.11). Sqr is such a call, and Bump changes the variable after it.
+    [TestMethod]
+    [DataRow("x = Sum2(Sum2(a, 1) + Sum2(a, 2), Bump(a))", 4, "| 835 ; 5 |", DisplayName = "of functions of the module")]
+    [DataRow("x = Sum2(Sqr(a) * 10, Bump(a))", 2, "| 205 ; 5 |", DisplayName = "of a function of the standard library")]
+    public async Task AnOperationOfCalls_BesideACallThatChangesWhatTheyAreGiven_IsOfWhatTheyWereGiven(string statement, long calls, string expected)
+        => StringAssert.Contains(await AssertAlikeAsync(Ordering("Long", "", "Dim a As Long, x As Long", "a = 4", statement, "x ;; a"), "Outer", calls), expected);
+
+    // what an operation of a call reads outside the call, it reads after the call beside it, whatever runs it (RD-VBAL §5.3.1.11).
+    [TestMethod]
+    [DataRow("x = Sum2(Sqr(a) + a, Bump(a))", "| 32 ; 2 |", DisplayName = "beside a function of the standard library")]
+    [DataRow("x = Sum2(Sum2(1, 1) + a, Bump(a))", "| 132 ; 2 |", DisplayName = "beside a function of the module")]
+    public async Task AVariableReadBesideACallInAnArgument_TakesItsValueAfterTheCallThatChangesIt(string statement, string expected)
+        => StringAssert.Contains(await AssertInterpretedAlikeAsync(Changing("Long", statement)), expected);
+
+    // an operation of two calls that overflows (20000 + 20000, of type Integer), given to a call beside another: that one is made, once, before the error is
+    // raised, and nothing is assigned.
+    [TestMethod]
+    public async Task AnOperationOfCallsThatOverflows_BesideACall_FailsOnceTheCallIsMade()
+        => StringAssert.Contains(await AssertAlikeAsync(Ordering("Long", string.Join(" ;; ",
+            "Private Bigs As Long", "Private Others As Long",
+            "Private Function Big() As Integer", "Bigs = Bigs + 1", "Big = 20000", "End Function",
+            "Private Function Other() As Long", "Others = Others + 1", "Other = 1", "End Function"),
+            "Dim x As Long", "x = 5 : On Error Resume Next", "x = Sum2(Big() + Big(), Other())", "Err.Number ;; x ;; Bigs ;; Others"), "Outer", 2),
+            "| 6 ; 5 ; 2 ; 1 |");
 
     // the fields of the record a With names, given to a call inside another.
     [TestMethod]
@@ -767,6 +795,39 @@ public sealed class CompiledNestedCallTests
     [TestMethod]
     public async Task AnArgumentReadAfterTheCall_SetWhileItWaits_IsWhatItWasSetTo()
         => StringAssert.Contains(await AssertWaitedAlikeAsync(Summing("t = t + Pair(a, Inner(i))") + Pair, null, "a = 100"), "| 7060 |");
+
+    // a variable read beside a call in the same argument, set while the program waits in the call beside that argument: read after it. Twice(0) is the call
+    // compiled code makes in the same body.
+    [TestMethod]
+    public async Task AVariableReadBesideACallInAnArgument_SetWhileTheCallBesideItWaits_IsWhatItWasSetTo()
+        => StringAssert.Contains(await AssertWaitedAlikeAsync(
+            Summing("t = t + Twice(0) : t = t + Pair(Twice(1) + a, Inner(i))") + Pair + Twice(), null, "a = 100"), "| 7120 |");
+
+    // a member of an object of the standard library read before a call that changes it, the procedure edited while the program waits in that call: the
+    // statement goes on with what was read. (0 + 1) * 10 + 1, 22 and 33, times 3.
+    [TestMethod]
+    public async Task AMemberOfACollectionReadBeforeACall_EditedAroundWhileItWaits_IsWhatItWasRead()
+        => StringAssert.Contains(await AssertWaitedAlikeAsync(Counting("t * 2"), Counting("t * 3")), "| 198 |");
+
+    private static string Counting(string returned) => Program(
+        "Public Sub Main()",
+        "    Stop",
+        "    Debug.Print Outer(3)",
+        "End Sub",
+        "Private Function Outer(ByVal n As Long) As Long",
+        "    Dim i As Long, t As Long, C As Collection",
+        "    Set C = New Collection",
+        "    For i = 1 To n",
+        "        t = t + Twice(0)",
+        "        t = t + Pair(C.Count + 1, Inner(C, i))",
+        "    Next",
+        $"    Outer = {returned}",
+        "End Function",
+        "Private Function Inner(ByVal C As Collection, ByVal x As Long) As Long",
+        "    C.Add x",
+        "    If x = 1 Then Stop",
+        "    Inner = x",
+        "End Function") + Pair + Twice();
 
     private static readonly string Pair = Program(
         "Private Function Pair(ByVal u As Long, ByVal w As Long) As Long",

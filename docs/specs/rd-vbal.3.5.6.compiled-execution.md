@@ -499,7 +499,8 @@ Compiled code also runs such a statement when it reads the variable in an argume
 The interpreter runs any other such statement on its own: one that reads the variable as an operand and computes a `Single`, a `Double` or a `Date`, and
 one that reads the variable in an argument:
 
-- that also makes a call beside the read (`X = Sum2(F() + A, Bump(A))`);
+- that also makes a call beside the read (`X = Sum2(F() + A, Bump(A))`). An operation of calls alone is compiled, whatever is beside it, and so are
+  the reads inside those calls' own arguments: `X = Sum2(Sum2(A, 1) + Sum2(A, 2), Bump(A))`;
 - of a member call bound late, or of a call on what a call returns (`X = Made(A).Sum(A)`);
 - written after an argument that makes an object with `New`, whose `Class_Initialize` may change the variable.
 

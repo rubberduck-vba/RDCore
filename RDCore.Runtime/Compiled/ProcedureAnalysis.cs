@@ -1290,8 +1290,9 @@ internal sealed partial class ProcedureAnalysis
         // the call is given itself, an object a call returned or New made, is let go of after what the calls and the members inside the arguments and the
         // target were given, in the order of the parameters, then the target's (ObjectReferences.SettleCall). Compiled code lets go of them in the order they
         // were made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
-        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call that makes a call inside an
-        // argument that is not a call ahead of a call after it, or whose target's member calls make calls among their arguments, is the interpreter's.
+        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. An argument whose calls are made ahead
+        // of the rest of it is evaluated whole where they are made: a call given one that has to wait for what comes after it (WaitsForACallAfterIt), or
+        // whose target's member calls make calls among their arguments, is the interpreter's.
         // a call bound late evaluates its arguments as the interpreter does (ArgumentOrder.InWrittenOrder): one compiled code makes has no named or omitted
         // argument, so its arguments by parameter are its arguments as written.
         var order = site is { IsLateBound: true }
@@ -1300,7 +1301,9 @@ internal sealed partial class ProcedureAnalysis
         var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null });
         var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode or NewNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
-        if (CallsAheadOfACall(order) || returnedObjects > 0 && use is CallUse.Object || site is { Owner: { } owner } && TargetArgumentsCall(owner))
+        if (WaitsForACallAfterIt(order, arguments, values, holdsObjects: holdingObjects + targetReturned > 0)
+            || returnedObjects > 0 && use is CallUse.Object
+            || site is { Owner: { } owner } && TargetArgumentsCall(owner))
         {
             return null;
         }
@@ -1343,23 +1346,46 @@ internal sealed partial class ProcedureAnalysis
     internal static VBType? ReturnedType(VBTypeMemberSymbol procedure)
         => procedure is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol ? ((VBReturningMemberSymbol)procedure).ResolvedType : null;
 
-    // whether an argument that is no call makes a call that is made ahead of the rest of it, before a call made after it: the last argument's is made in
-    // place, after it.
-    private static bool CallsAheadOfACall(ArgumentOrder order)
+    // whether an argument whose calls are made ahead of the rest of it (ArgumentOrder.Hoists) cannot be evaluated whole where they are made, before what the
+    // arguments right of it do. The operations of it give the same result there as later, and one that fails hands the statement to the interpreter, which
+    // makes the calls after it first (Fail). But for:
+    // - what it reads outside its calls (`Sum2(Sqr(A) + A, Bump(A))`), left of an argument that runs a procedure, a New's Initialize included: MS-VBA reads
+    //   it after that procedure, which may change it, as a debugger may while the program waits there;
+    // - what the interpreter would evaluate again after a call right of it, not being given it known (a text, a member of an object of the standard
+    //   library), and the objects and Variants calls return, let go of in an order of their own.
+    private bool WaitsForACallAfterIt(ArgumentOrder order, ImmutableArray<BoundArgument> arguments, List<PayloadNode> values, bool holdsObjects)
     {
         var callAfter = order.LastCalls;
+        var procedureAfter = false;
         for (var i = order.Count - 1; i >= 0; i--)
         {
-            if (order.Hoists(i) && callAfter)
+            if (order.Hoists(i)
+                && (procedureAfter && !(arguments[i].Value is { } value && ReadsInItsCallsAlone(value))
+                    || callAfter && (holdsObjects || Within(values[i]).Any(static part => part is TextNode or CallValueNode or LibraryMemberNode))))
             {
                 return true;
             }
 
             callAfter |= order.IsCall(i) || order.Hoists(i);
+            procedureAfter |= GivenACall(arguments[i]);
         }
 
         return false;
     }
+
+    // whether all an expression reads, it reads inside the calls it makes (ArgumentOrder.IsCall): it is made of them, of constants, and of operations and
+    // functions evaluated inline (CLng) of these.
+    private static bool ReadsInItsCallsAlone(BoundNode node) => ArgumentOrder.IsCall(node) || node switch
+    {
+        BoundLiteral => true,
+        BoundName { Symbol: var constant } => RuntimeExpressionEvaluator.IsConstant(constant),
+        BoundQualifiedName { Member: var constant } => RuntimeExpressionEvaluator.IsConstant(constant),
+        BoundBinary binary => ReadsInItsCallsAlone(binary.Left) && ReadsInItsCallsAlone(binary.Right),
+        BoundUnary unary => ReadsInItsCallsAlone(unary.Operand),
+        BoundCall { BoundArguments: { } arguments } => arguments.All(static argument => argument.Elements.IsDefaultOrEmpty
+            && (argument.Value is null || ReadsInItsCallsAlone(argument.Value))),
+        _ => false,
+    };
 
     // whether a member call of the target makes a call among its arguments, which a call statement makes ahead of its last argument and the rest of the
     // target (ArgumentOrder.TargetCallsIn).

@@ -616,8 +616,8 @@ internal sealed partial class ProcedureAnalysis
     // - of a call bound late, whose arguments are evaluated as written;
     // - of a call on what a call returns, which is made after them;
     // - of one evaluated before an argument left of it that runs code of the workspace at its own turn, no call to ArgumentOrder: a New, whose Initialize
-    //   may change what was read;
-    // - of one whose own calls are made ahead of the rest of it (ArgumentOrder.Hoists), which compiled code evaluates whole where they are made.
+    //   may change what was read.
+    // One whose own calls are made ahead of the rest of it is read where they are made, which nothing evaluated after it changes (WaitsForACallAfterIt).
     private HashSet<KnownNode> ReadAsTheirCallIsMade(CompiledStep step)
     {
         var reads = new HashSet<KnownNode>(ReferenceEqualityComparer.Instance);
@@ -634,7 +634,7 @@ internal sealed partial class ProcedureAnalysis
             {
                 var argument = arguments[i];
                 var calls = CallsTheWorkspace(argument);
-                if (!calls && !runsLeft && !order.Hoists(i))
+                if (!calls && !runsLeft)
                 {
                     reads.UnionWith(Within(argument).OfType<KnownNode>());
                 }
@@ -646,7 +646,7 @@ internal sealed partial class ProcedureAnalysis
         return reads;
     }
 
-    // the callee of a call, and the call that returns the object it is made on, if one does; none for what is no call.
+    // the callee of a call, and the call that returns the object it is made on, if one does; null for any other node.
     private static (int Callee, ObjectCallNode? ReceiverCall)? CalleeOf(object node) => node switch
     {
         CallStep call => (call.Callee, call.ReceiverCall),
