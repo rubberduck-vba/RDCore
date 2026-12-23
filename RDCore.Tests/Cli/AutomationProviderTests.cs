@@ -168,7 +168,7 @@ public sealed class AutomationProviderTests
 
         public byte[] Bytes => [65, 66, 200];
 
-        // an array of each element type a server can make: those of the server the Excel rows were recorded with (oracle com-server-returns-typed-array).
+        // an array of each element type a server can make: those of the server the Excel rows were recorded with.
         // CS0618: a Currency is a CurrencyWrapper, as a server gives one.
 #pragma warning disable CS0618
         public object Rack(string kind) => kind switch
@@ -230,7 +230,9 @@ public sealed class AutomationProviderTests
 
         public List<object> Released { get; } = [];
 
-        /// <summary>Whether what the server gives crosses as it does from an external host.</summary>
+        /// <summary>
+        /// Whether what the server gives crosses as it does from an external host.
+        /// </summary>
         public bool IsOutside { get; init; }
 
         private readonly List<object> _handles = [];
@@ -469,7 +471,7 @@ public sealed class AutomationProviderTests
             new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer { IsOutside = outside }), engine);
     }
 
-    // observed in Excel, 2026-12-23 (oracle com-server-returns-typed-array, T1-out).
+    // observed in Excel, 2026-12-23.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker", false)]
     [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker", true)]
@@ -522,7 +524,7 @@ public sealed class AutomationProviderTests
             output);
     }
 
-    // observed in Excel, 2026-12-23 (the same oracle, A1-out; an array of objects given to one of a class is its row "Collection() = Object()").
+    // observed in Excel, 2026-12-23, an array of objects assigned to an array of a class included.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker", false)]
     [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker", true)]
@@ -586,7 +588,7 @@ public sealed class AutomationProviderTests
             output);
     }
 
-    // observed in Excel, 2026-12-23 (the same oracle, D1-out).
+    // observed in Excel, 2026-12-23.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, false)]
     [DataRow(VBExecutionEngine.Compiled, true)]

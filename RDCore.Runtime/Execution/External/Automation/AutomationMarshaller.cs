@@ -26,7 +26,7 @@ namespace RDCore.Runtime.Execution.External.Automation;
 /// </para>
 /// <para>
 /// An array is one of the element type and the bounds the server gave it, whatever the member was declared to return: a <c>Byte()</c> is a <c>Byte()</c> in
-/// a <c>Variant</c> too, and only an array of <c>Variant</c>s is a <c>Variant()</c> (RD-VBAL §5.6.12).
+/// a <c>Variant</c> too. An array of <c>Variant</c>s, or of a type the language does not have, is a <c>Variant()</c> (RD-VBAL §5.6.12).
 /// </para>
 /// <para>
 /// A value that cannot cross - a user-defined type, an object that is not a server's - is reported as the failure VBA reports it as, a type mismatch,

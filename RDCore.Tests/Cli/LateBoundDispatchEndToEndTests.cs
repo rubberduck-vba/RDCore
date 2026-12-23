@@ -37,7 +37,7 @@ public sealed class LateBoundDispatchEndToEndTests
             "Set p = c.CreateParameter(\"y\", Value:=5, Type:=3)",
             "Debug.Print p.Name & \" \" & p.Type & \" \" & p.Value"));
 
-    // observed in Excel, 2026-12-23 (oracle com-server-returns-typed-array, S1 and S2): a stream in memory, and what a request's responseBody is of, a Byte().
+    // observed in Excel, 2026-12-23: a stream in memory, and what a request's responseBody is of, a Byte().
     [TestMethod]
     public Task TheBytesAServerReturns_AreAByteArray() => TheBytesAServerReturns_AreAByteArrayAsync(external: false);
 
