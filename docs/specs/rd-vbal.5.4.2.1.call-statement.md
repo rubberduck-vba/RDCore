@@ -58,6 +58,26 @@ A callee's run-time error propagates like any other run-time error. The callee's
 ([RuntimeSemanticsEvaluationResult](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Shared.RuntimeSemanticsEvaluationResult.html)) is
 converted back into an `Error` outcome by the caller's `ExecuteCall`.
 
+### External calls and interceptors
+
+Every call of a member that is not the workspace's passes the session's interceptors
+([IExternalCallInterceptor](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IExternalCallInterceptor.html)) before it
+is made: a member of the standard library or of a referenced library, a `Declare`, the creation of a library's object, and an object obtained by name with
+`CreateObject` or `GetObject`. The execution policy is the first of them. Each one lets the call through, refuses it or answers it, and the first to refuse
+or answer it decides: the ones after it don't see the call.
+
+An answered call is not made. In its place:
+
+1. The arguments the answer names are written: the variable, the array element or the field given to a `ByRef` parameter, or the `String` variable given
+   to a `Declare`. The value is coerced to the variable's type. Every other argument keeps its value.
+2. The answer's error is raised at the call, where a handler can trap it, with its number, source and description.
+3. Without an error, the call returns the answer's result, coerced to the member's declared type. A function answered with no result returns the default
+   value of its type.
+
+A value that cannot be coerced raises the error of the coercion, such as error 13 (Type mismatch). An answered creation makes an object that no library holds,
+so the interceptor answers the calls of its members too. An answer names an argument by its position in the call, so it cannot write one variable among those
+given to a `ParamArray`, or to a member of an object bound late.
+
 ## Implementation
 
 - A `Simple` instruction is dispatched by its statement type through
