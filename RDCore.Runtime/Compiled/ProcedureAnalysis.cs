@@ -378,11 +378,16 @@ internal sealed partial class ProcedureAnalysis
         // a For's Next is a gain when compiled code runs all of its body, one with nothing in it included.
         bool CountsForItsBody(CompiledStep next)
             => list.Items[next.Offset].Matching is { } opener && !AnyIn((opener + 1, next.Offset - 1), step => step is SteppedStep);
+        // What is left out saves nothing at a pass. SteppedStep is the interpreter's. SupportCallStep, ArrayStatementStep (a ReDim, an Erase, an array let to
+        // a Variant) and MemberLetStep (a property assigned, of which compiled code only works out the value) have the interpreter run the statement or the
+        // assignment, the variables written and read back around it as around a stepped one. ForOpenStep and ForEachOpenStep run once for each time the loop is
+        // entered, and the interpreter runs ForEachNextStep. JumpStep, ExitStep and ReturnStep only go elsewhere, and OnErrorStep only sets the frame's handler.
+        // A GoSub counts for its subroutine, outside the loop, which compiled code runs at each pass.
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep
+            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep
             || (step is ForNextStep or VariantForNextStep && CountsForItsBody(step))
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
         var stepping = loops.Where(loop => AnyIn(loop, step => step is SteppedStep)).ToList();

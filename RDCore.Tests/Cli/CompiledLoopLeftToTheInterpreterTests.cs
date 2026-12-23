@@ -140,6 +140,29 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     public async Task AForLeftToTheInterpreter_IsHandedOverOnceForEachTimeItIsEntered(string body, long atMost, string expected)
         => await AssertHandsOverAtMostAsync(Working(body), "Work", atMost, Classes, $"| {expected} |");
 
+    // a RaiseEvent compiled code makes, and a GoSub whose subroutine it runs, are something it does at each pass: the loop stays compiled, though no other
+    // loop of the procedure is, and each of its 5 passes hands over the one statement that calls P; the statement after the loop is 1 more.
+    [TestMethod]
+    public async Task ARaiseEventInTheLoop_IsWhatTheLoopIsCompiledFor()
+        => await AssertHandsOverAtMostAsync(Starting(
+            "    Dim Source As New Ticker",
+            "    Debug.Print Source.Work()",
+            "End Sub"), "Work", 6, [.. Classes, ("Ticker", ModuleWorkspace.ClassModule("Ticker", "Option Explicit",
+                "Public Event Tick(ByVal N As Long)",
+                "Public Function Work() As String",
+                "    Dim I As Long, N As Long",
+                "    For I = 1 To 5",
+                "        RaiseEvent Tick(I)",
+                "        N = P.Bump(N) + 0",
+                "    Next",
+                "    Work = N & \"|\" & P.Calls",
+                "End Function"))], "| 5|5 |");
+
+    [TestMethod]
+    public async Task AGoSubInTheLoop_IsWhatTheLoopIsCompiledFor()
+        => await AssertHandsOverAtMostAsync(Working("For I = 1 To 5|GoSub Count|N = P.Bump(N) + 0|Next", "Count:|T = T + 1|Return"), "Work", 6, Classes,
+            "| 5||5|6|5 |");
+
     // where the program leaves the loop, and what it finds there: a For around it still has its counter, its end and its step, and a loop entered at its last
     // instruction, which falls through to the next, has its variables read back too.
     [TestMethod]
