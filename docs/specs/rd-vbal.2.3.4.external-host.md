@@ -60,9 +60,11 @@ from outside its process, so ending the run ends the external host that makes th
   raised included. The external host is asked to stop, and is terminated if it is still running about ten seconds later. The next call starts a new
   incarnation meanwhile.
 - The external host loses every object it held, those of the other sessions of the environment host included: their next use of one is error 462, and
-  their next call to the outside world goes to the new incarnation.
+  their next call to the outside world goes to the new incarnation. A call another session has in progress fails at once: error 462 for a call to an
+  object, 49 for a `Declare`d procedure.
 - Automation calls are made one at a time. A run whose call waits behind another session's stops waiting for it, and the external host stays. Its call is still
   made in its turn, with nobody to take the result. An object it creates is held until the external host stops.
+- A run that is ended doesn't wait for its objects to be released: the external host releases them after the call in progress.
 - Only the external host is ended. An application that has its own process, such as an Excel the program started with `CreateObject`, is left running.
   It loses its references without being told to quit, and one with no window may stay open.
 

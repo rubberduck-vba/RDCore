@@ -73,7 +73,8 @@ immediate pane, and edit the program before you go on.
 Ending a program that waits for a call to a `Declare`d procedure or to an automation server's object ends that call half a second later, if it has not
 returned: when a debugger ends the program (Stop in VS Code), or at a `Ctrl+C` in `rdc run`. The program is stopped with no error, and none of its error handlers
 runs. The process that makes the calls is stopped with the call, and the next call starts another. Every object that process held is lost: a variable of
-another session that holds one gets error 462 at its next use. An application the program started with `CreateObject` that runs in its own process, such
+another session that holds one gets error 462 at its next use. A call another session has in progress fails at once, with error 462, or 49 for a
+`Declare`d procedure. An application the program started with `CreateObject` that runs in its own process, such
 as Excel, is left running, and may stay open with no window. `Ctrl+C` in the shell is a break and ends no call: the program stops once the call returns.
 A test run that is cancelled ends no call either.
 

@@ -78,8 +78,9 @@ Mettre fin à un programme qui attend un appel à une procédure `Declare` ou à
 plus tard, s'il n'est pas terminé : quand un débogueur met fin au programme (Arrêter dans VS Code), ou à un `Ctrl+C` dans `rdc run`. Le programme est
 arrêté sans erreur, et aucun de ses gestionnaires d'erreurs ne s'exécute. Le processus qui fait les appels est arrêté avec l'appel, et l'appel suivant en
 démarre un autre. Tous les objets de ce processus sont perdus : une variable d'une autre session qui en contient un obtient l'erreur 462 à sa prochaine
-utilisation. Une application que le programme a démarrée avec `CreateObject` et qui a son propre processus, comme Excel, reste en cours d'exécution, et
-peut rester ouverte sans fenêtre. `Ctrl+C` dans le _shell_ est une interruption et ne met fin à aucun appel : le programme s'arrête quand l'appel est
+utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'erreur 462, ou 49 pour une procédure `Declare`. Une
+application que le programme a démarrée avec `CreateObject` et qui a son propre processus, comme Excel, reste en cours d'exécution, et peut rester ouverte
+sans fenêtre. `Ctrl+C` dans le _shell_ est une interruption et ne met fin à aucun appel : le programme s'arrête quand l'appel est
 terminé. Annuler une exécution de tests ne met fin à aucun appel non plus.
 
 Une ligne tapée à l'invite s'exécute sous le débogueur comme avec `RUN` : un `Stop`, un point d'arrêt ou une erreur dans le code qu'elle appelle
