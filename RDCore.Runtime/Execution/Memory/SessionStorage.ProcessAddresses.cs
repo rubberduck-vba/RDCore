@@ -2,6 +2,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Shared;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution.Memory;
 
@@ -91,10 +92,32 @@ internal sealed partial class SessionStorage
             && TryPointerOf(record.Block, record.ByteOffset + within, out pointer);
     }
 
-    private static bool TryPointerOf(ValueBlock block, int offset, out long pointer)
+    private bool TryPointerOf(ValueBlock block, int offset, out long pointer)
     {
         var found = block.TryGetAddress(offset, out var address);
         pointer = address.Value;
+        if (found)
+        {
+            _ = (_givenBlocks ??= []).TryAdd(block, block);
+        }
+
         return found;
+    }
+
+    // the pinned blocks an address in was given, none kept alive by it: native code writes their bytes where they are.
+    private ConditionalWeakTable<ValueBlock, ValueBlock>? _givenBlocks;
+
+    // a field's or an element's cell keeps the value it last read of its block: each reads again what native code may have written in the bytes.
+    private void RereadGivenBlocks()
+    {
+        if (_givenBlocks is null)
+        {
+            return;
+        }
+
+        foreach (var (block, _) in _givenBlocks)
+        {
+            block.Written();
+        }
     }
 }

@@ -84,6 +84,32 @@ public sealed class ProcessAddressTests
         Assert.AreEqual(99, ((VBLongValue)array.ElementAt(3)!).Value, "a write at the address is a write of the element");
     }
 
+    // a ByRef parameter keeps the cell of the element or the field it was given, and the cell the value it last read.
+    [TestMethod]
+    public void ACellReadBeforeNativeCodeWroteItsBytes_ReadsThemAgainAfterIt()
+    {
+        var storage = Storage();
+        var array = Pinned(() => Longs(10, 20));
+        var record = Pinned(() => new VBUserDefinedTypeValue(Pair()));
+        record.TrySetFieldAt(0, new VBLongValue(77));
+        Assert.IsTrue(storage.TryAddressOfElement(array, 1, out var element));
+        var (elementCell, fieldCell) = (array.CellAt(1)!, record.GetFieldHandle("X")!);
+        Assert.AreEqual((20, 77), (Read(elementCell), Read(fieldCell)));
+
+        storage.SyncBeforeNative();
+        foreach (var (address, written) in new[] { (element, 21), (Variable(storage, record), 78) })
+        {
+            Assert.IsTrue(storage.TryGetProcessAddress(address, out var pointer));
+            Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(pointer), BitConverter.GetBytes(written)));
+        }
+
+        storage.SyncAfterNative();
+
+        Assert.AreEqual((21, 78), (Read(elementCell), Read(fieldCell)));
+
+        static int Read(IBindingHandle cell) => ((VBRuntimeValue<int>)cell.Value).Value;
+    }
+
     [TestMethod]
     public void AnArrayMadeUnpinned_KeepsTheSessionsAddress()
     {
