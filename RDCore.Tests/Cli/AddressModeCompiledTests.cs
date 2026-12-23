@@ -21,7 +21,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// In address mode, a compiled procedure and native code see the same variable: native code reads what the program last assigned, and the program reads
-/// what native code wrote, wherever the variable is held, wherever its address was taken, and whichever of compiled code, the interpreter and a callee
+/// what native code wrote. The rows vary where the variable is held, where its address is taken, and whether compiled code, the interpreter or a callee
 /// makes the native call. Each program runs with both engines, and native code is the C library's <c>memcpy</c>, called in this process.
 /// </summary>
 [TestClass]
