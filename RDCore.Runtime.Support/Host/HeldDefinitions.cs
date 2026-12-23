@@ -45,6 +45,9 @@ internal static class HeldDefinitions
         // the modules the project gained while the program is in progress, each with its module symbol once the project says what it is (null until then).
         private ImmutableDictionary<string, VBModuleSymbol?> _added = ImmutableDictionary.Create<string, VBModuleSymbol?>(StringComparer.OrdinalIgnoreCase);
 
+        // the modules last sent as another kind than the program in progress has them as, each by the name it is loaded as (Request.LoadedAs).
+        private ImmutableHashSet<string> _ofAnotherKind = ImmutableHashSet.Create<string>(StringComparer.OrdinalIgnoreCase);
+
         // taken by a request for as long as it defines and loads, and by a release for as long as it applies and makes the requests again: neither is made in
         // the middle of the other.
         public Lock Defining { get; } = new();
@@ -73,14 +76,34 @@ internal static class HeldDefinitions
             }
         }
 
-        public (ImmutableList<Request> Requests, ImmutableDictionary<string, VBModuleSymbol?> Added) Take()
+        public (ImmutableList<Request> Requests, ImmutableDictionary<string, VBModuleSymbol?> Added, ImmutableHashSet<string> OfAnotherKind) Take()
         {
             lock (_sync)
             {
-                var taken = (_requests, _added);
+                var taken = (_requests, _added, _ofAnotherKind);
                 _requests = [];
                 _added = _added.Clear();
+                _ofAnotherKind = _ofAnotherKind.Clear();
                 return taken;
+            }
+        }
+
+        public ImmutableHashSet<string> OfAnotherKind
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _ofAnotherKind;
+                }
+            }
+        }
+
+        public void KindHeld(string module, bool held)
+        {
+            lock (_sync)
+            {
+                _ofAnotherKind = held ? _ofAnotherKind.Add(module) : _ofAnotherKind.Remove(module);
             }
         }
 
@@ -176,7 +199,7 @@ internal static class HeldDefinitions
 
             if (inProgress)
             {
-                // made again once the program is over, when a definition was held or the project gained a module (Release).
+                // made again once the program is over, when a definition was held, the project gained a module or a module's kind changed (Release).
                 received.Add(new Request(key, module, codeErrors is not null, held, again, loadedAs ?? module));
             }
             else
@@ -184,7 +207,7 @@ internal static class HeldDefinitions
                 received.Remove(key);
             }
 
-            if (!held && codeErrors is not null && !received.Added.ContainsKey(module))
+            if (!held && codeErrors is not null && !received.Added.ContainsKey(module) && !received.OfAnotherKind.Contains(loadedAs ?? module))
             {
                 // what is wrong with the module's code is the request's to say now: nothing of the project runs while it does not load.
                 received.Loaded(loadedAs ?? module, codeErrors(result));
@@ -210,6 +233,35 @@ internal static class HeldDefinitions
     public static IReadOnlyList<string> AddedWhileTheProgramIsInProgress(IRuntimeSession session)
         => ReceivedBySession.TryGetValue(session, out var received)
             ? [.. received.Added.Keys.Order(StringComparer.OrdinalIgnoreCase)]
+            : [];
+
+    /// <summary>
+    /// Says whether a request for a module makes it a class module, or a standard module, that it is not in the program in progress: the program goes on with
+    /// the module as it is, nothing of the request is defined, and the program is not resumed until the module is sent as it was
+    /// (<see cref="KindsHeld"/>). Once the program is over, the module's requests are made again (<see cref="Release"/>).
+    /// </summary>
+    /// <param name="session">The session the module is in.</param>
+    /// <param name="module">The module's name, after its project's for a module of a referenced project.</param>
+    /// <param name="held">Whether the module is of another kind in the program in progress.</param>
+    public static void KindHeld(IRuntimeSession session, string module, bool held)
+    {
+        if (held)
+        {
+            ReceivedBySession.GetOrCreateValue(session).KindHeld(module, held: true);
+        }
+        else if (ReceivedBySession.TryGetValue(session, out var received))
+        {
+            received.KindHeld(module, held: false);
+        }
+    }
+
+    /// <summary>
+    /// The modules that are of another kind now than in the program in progress, in the order of their names (<see cref="KindHeld"/>).
+    /// </summary>
+    /// <param name="session">The session the program is in.</param>
+    public static IReadOnlyList<string> KindsHeld(IRuntimeSession session)
+        => ReceivedBySession.TryGetValue(session, out var received)
+            ? [.. received.OfAnotherKind.Order(StringComparer.OrdinalIgnoreCase)]
             : [];
 
     /// <summary>
@@ -268,11 +320,12 @@ internal static class HeldDefinitions
     /// <summary>
     /// The program is over: nothing is held from now on, what was held is applied, and every request made against it is made again, in the order it came in
     /// - each says what is wrong with its module's code as it did, which the next run is refused with (<see cref="FailedToLoad"/>). A Type given other fields
-    /// resets the project then (see the remarks of <see cref="HeldDefinitions"/>). A module the project gained meanwhile is defined (<see cref="Added"/>), and
-    /// every request made while the program was in progress is made again.
+    /// resets the project then (see the remarks of <see cref="HeldDefinitions"/>). A module the project gained meanwhile is defined (<see cref="Added"/>).
+    /// When the project gained a module, or a module is of another kind (<see cref="KindsHeld"/>), every request made while the program was in progress is made
+    /// again.
     /// </summary>
     /// <param name="session">The session the program was in.</param>
-    /// <returns>The names of the modules defined and lowered again; none when nothing was held.</returns>
+    /// <returns>The names of the modules defined and lowered again; none when nothing was held, gained or of another kind.</returns>
     public static IReadOnlyCollection<string> Release(IRuntimeSession session)
     {
         var received = ReceivedBySession.GetOrCreateValue(session);
@@ -281,8 +334,8 @@ internal static class HeldDefinitions
             // stopping to hold and taking what is held are one step (ISessionSymbols.ApplyHeldDefinitions): a definition that arrives meanwhile is held before
             // it, or waits for the requests made again here, which it is newer than.
             var applied = session.Symbols.ApplyHeldDefinitions();
-            var (requests, added) = received.Take();
-            if (applied.Count == 0 && added.IsEmpty)
+            var (requests, added, ofAnotherKind) = received.Take();
+            if (applied.Count == 0 && added.IsEmpty && ofAnotherKind.IsEmpty)
             {
                 return [];
             }
@@ -294,7 +347,8 @@ internal static class HeldDefinitions
                 _ = session.Symbols.TryDefine(module, module.ScopeKind);
             }
 
-            if (added.IsEmpty)
+            // and so it is when a module is of another kind now: the code that names it is checked and lowered with what it is.
+            if (added.IsEmpty && ofAnotherKind.IsEmpty)
             {
                 requests = requests.RemoveAll(request => !request.Held);
             }
