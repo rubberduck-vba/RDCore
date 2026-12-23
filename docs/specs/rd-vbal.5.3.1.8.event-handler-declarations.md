@@ -30,9 +30,9 @@ An event of an automation server's object runs its handlers with the arguments t
 |A number, a `Boolean`, a `Date`, a `String`, an enumeration|The value, as the type the server passed.|
 |An object|The object the parameter refers to, or `Nothing`.|
 |A `Variant`|The value, with the type it has in the `Variant`.|
-|One that holds what the server passed|The server's own argument, which is not written.|
+|A parameter that still holds what the server passed, unless it holds an array|The argument as the server passed it: nothing is written.|
 
 A value the server cannot be given, such as a `Dictionary` of the platform's own, leaves its argument as the server passed it. The program's output tells the error (13, _Type mismatch_), and the other parameters are written.
 
 > [!NOTE]
-> **Not implemented.** A parameter that is an array (`Parts() As Long`) gives nothing back to the server.
+> **Not implemented.** A parameter that is an array (`Parts() As Long`) gives nothing back to the server. When the server's `Variant` argument holds a reference to a variable, a value a handler leaves replaces the `Variant`, and the variable is unchanged.

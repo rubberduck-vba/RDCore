@@ -335,7 +335,7 @@ public sealed class EventByReferenceArgumentTests
         return Marshal.Release(unknown);
     }
 
-    // VT_VECTOR and VT_RESERVED are no type an event passes: what such a location holds is not known, so nothing is written in it.
+    // VT_VECTOR and VT_RESERVED are not types an event passes: what such a location holds is not known, so nothing is written in it.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [DataRow((ushort)0x1003, DisplayName = "VT_VECTOR | VT_I4")]

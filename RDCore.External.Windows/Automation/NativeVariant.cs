@@ -72,7 +72,10 @@ internal static class NativeVariant
     /// Puts the object <paramref name="value"/> is in a location that holds an interface pointer (VT_DISPATCH or VT_UNKNOWN by reference), and lets go of the one it
     /// held.
     /// </summary>
-    /// <exception cref="AutomationException">The value is no object, or one without the interface: the location is as it was.</exception>
+    /// <param name="value">The value to leave: an object, <c>Nothing</c> or <c>Empty</c>.</param>
+    /// <param name="location">The location that holds the interface pointer.</param>
+    /// <param name="identifier">The interface the location's pointer is to.</param>
+    /// <exception cref="AutomationException">The value is not an object, or is one without the interface: the location is as it was.</exception>
     public static void ReplaceObject(object? value, IntPtr location, Guid identifier)
     {
         var written = Allocate(1);
@@ -115,6 +118,8 @@ internal static class NativeVariant
     /// <summary>
     /// Makes what a VARIANT of this side's holds a value of the type <paramref name="kind"/>, as Automation converts one, in English (United States).
     /// </summary>
+    /// <param name="location">The VARIANT, which is converted in place.</param>
+    /// <param name="kind">The VARENUM type to convert to.</param>
     /// <exception cref="AutomationException">It cannot be made one: the VARIANT is as it was.</exception>
     public static void ChangeType(IntPtr location, ushort kind)
     {
