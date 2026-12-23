@@ -1,3 +1,5 @@
+using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -120,6 +122,25 @@ public sealed class EnumArrayLetTests
 
             Assert.AreEqual("13", string.Join(" ", printed), engine.ToString());
         }
+    }
+
+    // the Enum's module and the caller's are sent again, so the caller holds another type object of the one Enum than the parameter's module does.
+    [TestMethod]
+    public async Task AnEnumArray_GivenToItsOwnEnumsArray_AfterTheEnumIsReadAgain_IsAccepted()
+    {
+        var kinds = StandardModule("Kinds", "Public Enum E", "    eA = 1", "End Enum");
+        var taker = StandardModule("Taker", "Public Sub Takes(ByRef v() As E)", "End Sub");
+        var program = StandardModule("Program", "Private Function Make() As E()", "End Function", "Public Sub Main()", "    Takes Make()", "End Sub");
+
+        await InspectWithModulesAsync([("Kinds", kinds), ("Taker", taker)], program, async (provider, first, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+
+            var errors = await ReloadOnlyAsync(provider, ["Kinds", "Program"],
+                ("Kinds", ModuleType.StdModule, kinds), ("Taker", ModuleType.StdModule, taker), ("Program", ModuleType.StdModule, program));
+
+            Assert.IsEmpty(errors, string.Join(" | ", errors));
+        });
     }
 
     [TestMethod]

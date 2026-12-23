@@ -271,8 +271,10 @@ internal static class ArgumentListStaticSemantics
                 ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBUserDefinedType }
                 : context.EnclosingWithTargetType is VBUserDefinedType);
 
-    // two Enums' arrays, which a Let takes for one another and what gives a value to a parameter does not.
-    internal static bool AreTwoEnums(VBType taken, VBType given) => taken is VBEnumType && given is VBEnumType && taken != given;
+    // two Enums' arrays, which a Let takes for one another and what gives a value to a parameter does not. One Enum read again is another type object, so
+    // they are told apart by their declarations.
+    internal static bool AreTwoEnums(VBType taken, VBType given)
+        => taken is VBEnumType one && given is VBEnumType other && one.Symbol.SemanticId != other.Symbol.SemanticId;
 
     private static string NameOf(ExpressionNode argument) => argument switch
     {
