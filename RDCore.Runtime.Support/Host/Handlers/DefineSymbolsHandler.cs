@@ -175,13 +175,9 @@ internal sealed class DefineSymbolsHandler(
             // workspace (first definition wins, and they are skipped), and which a module defined on its own needs.
             var types = request with { Symbols = [.. request.Symbols.Where(IsTypeDeclaration)] };
             var declaredTypes = DefineSymbols(session, types, [], replace: request.Replace, isDead);
-            if (request.DeclareTypesOnly || declaredTypes.Defined > 0)
-            {
-                TypeBinding.TypesDeclared(session);
-            }
-
             if (request.DeclareTypesOnly)
             {
+                TypeBinding.TypesDeclared(session);
                 (defined, replaced, merged, skipped) = declaredTypes;
             }
             else
