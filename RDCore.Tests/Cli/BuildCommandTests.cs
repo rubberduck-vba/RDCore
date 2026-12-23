@@ -588,6 +588,43 @@ public sealed class BuildCommandTests
         }
     }
 
+    // a settings file of the folder that can't be used: the program doesn't run, and says which file on its error stream.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("{ \"Configuration\": ", DisplayName = "not JSON")]
+    [DataRow("""{ "Configuration": { "Environment": { "ExecutionPolicy": { "LibraryImports": { "Rules": { "kernel32": { "Mod": "Block" } } } } } } }""",
+        DisplayName = "a field a rule doesn't have")]
+    public async Task TheBuiltProgram_WhoseFoldersSettingsFileIsRefused_DoesNotRun(string content)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var fileSystem = Files(("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print \"ran\"", "End Sub")));
+        var (command, messages) = Command(fileSystem);
+        Assert.AreEqual(0, await command.ExecuteAsync([Root, "--name", "Refused", "--output", Output], CancellationToken.None),
+            string.Join("; ", messages.Select(message => message.Text)));
+
+        var folder = Directory.CreateTempSubdirectory("rdcore-built-refused-").FullName;
+        var settings = Path.Combine(folder, "platform-settings.json");
+        File.WriteAllText(settings, content);
+        var context = new AssemblyLoadContext("built program", isCollectible: true);
+        try
+        {
+            var assembly = context.LoadFromStream(new MemoryStream(fileSystem.File.ReadAllBytes(Path.Combine(Output, "Refused.dll"))));
+            var output = new StringWriter();
+            var error = new StringWriter();
+
+            var exit = await BuiltProgram.RunAsync(assembly, [], output, error, CancellationToken.None, settings: settings);
+
+            Assert.AreEqual(2, exit, error.ToString());
+            Assert.AreEqual(string.Empty, output.ToString());
+            Assert.Contains(settings, error.ToString());
+        }
+        finally
+        {
+            context.Unload();
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // what a built program is told of a trusted library it keeps in the external host goes to its error stream: what it prints, which a script may read,
     // is its own.
     [TestMethod]

@@ -21,6 +21,12 @@ internal interface ICliCommand
     string Summary { get; }
 
     /// <summary>
+    /// Whether the command runs a program, or makes one that is run later: it does neither while the platform's settings file is refused
+    /// (<see cref="RDCore.SDK.Runtime.ExecutionPolicy.RefusedSettings"/>).
+    /// </summary>
+    bool RunsPrograms => false;
+
+    /// <summary>
     /// Runs the command against the verb arguments (everything after the verb).
     /// </summary>
     /// <returns>A process exit code: <c>0</c> on success.</returns>

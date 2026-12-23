@@ -83,6 +83,7 @@ internal sealed partial class BenchMsVbaCommand(IConsoleMessageWriter writer, IF
     public override string Name => CommandNames.BenchMsVbaCommand.Name;
     public override IReadOnlyList<string> Aliases => [CommandNames.BenchMsVbaCommand.Alias];
     public override string Summary => Resources.BenchMsVba_Summary;
+    public override bool RunsPrograms => true;
 
     protected override async Task<int> ExecuteAsync(BenchMsVbaCommandOptions options, CancellationToken token)
     {

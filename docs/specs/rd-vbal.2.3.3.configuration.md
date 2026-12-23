@@ -6,6 +6,22 @@ deployed `appsettings.json` is never written to. The platform's own settings fil
 defaults they share, the extensions the platform loads among them
 ([`PlatformSettingsConfiguration`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.Configuration.PlatformSettingsConfiguration.html)).
 
+## A platform settings file that can't be used
+
+A `platform-settings.json` that is there and can't be used is refused as a whole: it can't be opened, it is not JSON, it sets a value twice, a value is not of
+the setting's type, or it says something the execution policy does not have
+([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)). None of its values apply, and no code
+runs: no program, no procedure a test runner or the assistant asks for, and no statement typed in the shell
+([`ExecutionPolicy.RefusedSettings`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.ExecutionPolicy.html)). No other settings file,
+environment variable or argument changes that.
+
+- The editor still opens, with its diagnostics and its navigation, and shows the error once, with the name of the file. The servers write it to their logs.
+- `rdc run`, `rdc build`, `rdc compose` and the benchmarks write it to the standard error, and end with exit code 2.
+- A built program does the same for the file of its own folder.
+
+A component reads the file when it starts. Once the file is corrected, code runs when the platform is started again. A platform with no such file has the
+settings' defaults.
+
 ## Settings
 
 The settings of the platform are read off its settings types ([`SettingsSchema`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.Configuration.SettingsSchema.html)): the platform's

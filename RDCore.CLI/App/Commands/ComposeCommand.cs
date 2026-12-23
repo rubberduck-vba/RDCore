@@ -39,6 +39,7 @@ internal sealed class ComposeCommand(
     public override string Name => CommandNames.ComposeCommand.Name;
     public override IReadOnlyList<string> Aliases => [CommandNames.ComposeCommand.Alias];
     public override string Summary => Resources.Compose_Summary;
+    public override bool RunsPrograms => true;
 
     protected override async Task<int> ExecuteAsync(ComposeCommandOptions options, CancellationToken token)
     {
