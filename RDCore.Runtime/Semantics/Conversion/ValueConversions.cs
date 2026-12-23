@@ -195,7 +195,8 @@ public static partial class ValueConversions
     }
 
     // a decimal number: for an integral type, it is rounded to a whole number by Banker's rounding, and that is the number that must be within the range (a
-    // Currency of -32768.5 is the Integer -32768, observed in Excel). A Currency is its ten-thousandths, rounded half to even (VBRuntimeCurrencyValue).
+    // Currency of -32768.5 is the Integer -32768, observed in Excel). A Currency is its ten-thousandths, rounded half to even, and the
+    // rounded number is the one that must be within the range too (922337203685477.58074 is the greatest Currency, observed in Excel).
     private static VBRuntimeErrorId? FixedTo(decimal value, VBNumericType destination, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
@@ -206,12 +207,13 @@ public static partial class ValueConversions
                 var whole = Math.Round(value, MidpointRounding.ToEven);
                 return whole >= lowest && whole <= highest ? WholeTo((long)whole, destination, out integral, out floating) : VBRuntimeErrorId.Overflow;
             case VBCurrencyType:
-                if (value < CurrencyMinValue || value > CurrencyMaxValue)
+                var rounded = Math.Round(value, 4, MidpointRounding.ToEven);
+                if (rounded < CurrencyMinValue || rounded > CurrencyMaxValue)
                 {
                     return VBRuntimeErrorId.Overflow;
                 }
 
-                integral = new VBRuntimeCurrencyValue(value).StoredValue;
+                integral = new VBRuntimeCurrencyValue(rounded).StoredValue;
                 return null;
             default:
                 return FloatingTo((double)value, destination, out integral, out floating);
