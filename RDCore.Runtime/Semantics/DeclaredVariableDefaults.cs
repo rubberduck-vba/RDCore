@@ -83,24 +83,33 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
 
         if (array is not VBFixedSizeArrayType)
         {
-            return new VBResizableArrayValue([], array.ItemType);
+            return new VBResizableArrayValue([], CurrentItemOf(array.ItemType));
         }
 
+        var item = CurrentItemOf(array.ItemType);
         return DimensionsOf(session, bounds, variable, OptionBaseOf(variable)) is { } dimensions
-            ? new VBFixedSizeArrayValue(dimensions, array.ItemType, Stopping(((IVariableDefaults)this).ElementDefaultOf(array.ItemType)),
-                Stopping(ElementCellOf(array.ItemType)))
-            : new VBFixedSizeArrayValue([], array.ItemType);
+            ? new VBFixedSizeArrayValue(dimensions, item, Stopping(((IVariableDefaults)this).ElementDefaultOf(item)), Stopping(ElementCellOf(item)))
+            : new VBFixedSizeArrayValue([], item);
     }
 
     // the record type as the session has it now (CurrentTypes), looked up by its name once for each version of the session's table (SymbolTable.Version),
     // which a type defined, removed or defined again changes, and for each resolver: every record made until then (a variable, an object's field, a value a
     // function returns) is given the same one. A session whose table is not known looks it up each time.
-    internal VBUserDefinedType CurrentRecordOf(VBUserDefinedType declared)
+    //
+    // The type of each field that is a record is made current too, to any depth: a definition of a type holds the types its fields named when it was made, each
+    // of them one definition older, so a record nested deeper than a session defines its types over has a field of no type at all.
+    internal VBUserDefinedType CurrentRecordOf(VBUserDefinedType declared) => CurrentRecordOf(declared, []);
+
+    // the item type of an array, whose elements are laid out from it: a record as the session has it now, any other type as it is.
+    internal VBType CurrentItemOf(VBType item) => item is VBUserDefinedType record ? CurrentRecordOf(record) : item;
+
+    // making holds the types whose fields are being made current: one met again, in a type that holds itself, is left as it is declared.
+    private VBUserDefinedType CurrentRecordOf(VBUserDefinedType declared, HashSet<VBUserDefinedType> making)
     {
         var resolver = session.Symbols.Resolver;
         if ((session.Symbols as Execution.SessionSymbols)?.Table is not { } table)
         {
-            return CurrentTypes.Of(resolver, declared);
+            return WithCurrentFields(CurrentTypes.Of(resolver, declared), making);
         }
 
         if (_currentRecords.TryGetValue(declared, out var known) && known.Version == table.Version && ReferenceEquals(known.Resolver, resolver))
@@ -108,12 +117,40 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
             return known.Current;
         }
 
-        var current = CurrentTypes.Of(resolver, declared);
-        _currentRecords[declared] = (table.Version, resolver, current);
+        // one type for each definition, which every variable declared as it shares, and which is current itself: two values of one type have one layout.
+        var defined = CurrentTypes.Of(resolver, declared);
+        var current = _currentRecords.TryGetValue(defined.Symbol, out var made) && made.Version == table.Version && ReferenceEquals(made.Resolver, resolver)
+            ? made.Current
+            : WithCurrentFields(defined, making);
+        _currentRecords[declared] = _currentRecords[defined.Symbol] = _currentRecords[current] = (table.Version, resolver, current);
         return current;
     }
 
-    private readonly Dictionary<VBUserDefinedType, (int Version, ISymbolResolver? Resolver, VBUserDefinedType Current)> _currentRecords
+    // a type whose fields that are records are each of their type as the session has it now: the type itself when each is already. The symbol is made with the
+    // type, since a layout is kept by the symbol (RecordShape).
+    private VBUserDefinedType WithCurrentFields(VBUserDefinedType type, HashSet<VBUserDefinedType> making)
+    {
+        if (type.Symbol is not VBUserDefinedTypeMemberSymbol symbol || !making.Add(type))
+        {
+            return type;
+        }
+
+        var members = type.Members;
+        for (var index = 0; index < members.Length; index++)
+        {
+            if (members[index] is VBUserDefinedTypeFieldSymbol { ResolvedType: VBUserDefinedType nested } field
+                && CurrentRecordOf(nested, making) is var current && !ReferenceEquals(current, nested))
+            {
+                members = members.SetItem(index, field with { ResolvedType = current });
+            }
+        }
+
+        _ = making.Remove(type);
+        return members == type.Members ? type : type with { Symbol = symbol with { Members = members }, Members = members };
+    }
+
+    // by the type a declaration was bound to, by the symbol of its definition, and by the current type itself.
+    private readonly Dictionary<object, (int Version, ISymbolResolver? Resolver, VBUserDefinedType Current)> _currentRecords
         = new(ReferenceEqualityComparer.Instance);
 
     /// <inheritdoc/>
