@@ -29,7 +29,8 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
             "Public Calls As Long",
             "Public Function Text() As String", "    Calls = Calls + 1", "    Text = \"x\"", "End Function",
             "Public Function Size(ByVal S As String) As Long", "    Size = Len(S)", "End Function",
-            "Public Function Following(ByVal N As Long) As Long", "    Calls = Calls + 1", "    If N = 2 Then Err.Raise 1003", "    Following = N + 1", "End Function",
+            "Public Function Following(ByVal N As Long) As Long", "    Calls = Calls + 1", "    If N = 2 Then Err.Raise 1003",
+                "    Following = N + 1", "End Function",
             "Public Function Bump(N As Long) As Long", "    Calls = Calls + 1", "    N = N + 1", "    Bump = N", "End Function",
             "Public Function Itself() As Object", "    Calls = Calls + 1", "    Set Itself = Me", "End Function")),
         ("Dies", ModuleWorkspace.ClassModule("Dies", "Private Sub Class_Terminate()", "    Debug.Print \"gone\"", "End Sub")),
@@ -37,7 +38,8 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
 
     // Main, whose statements after P and Items are made are the lines given up to its End Sub, and what follows it.
     private static string Starting(params string[] lines) => Program(["Option Explicit", "Public P As Object", "Public Items As Collection", "Public M As Long",
-        "Public G As Variant", "Public Sub Main()", "    Set P = New Piece", "    Set Items = New Collection", "    Items.Add 1", "    Items.Add 2", "    Items.Add 3", .. lines]);
+        "Public G As Variant", "Public Sub Main()", "    Set P = New Piece", "    Set Items = New Collection",
+        "    Items.Add 1", "    Items.Add 2", "    Items.Add 3", .. lines]);
 
     // a function that runs the lines of body, then says what each variable holds and how often P was called; what rest holds is after its Exit Function.
     private static string Working(string body, string rest = "") => Starting([
@@ -118,10 +120,12 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     [DataRow("Do|S = S & P.Text|If P.Size(S) >= 3 Then Exit Do|Loop|" + Hot, "0|xxx|10|5|3", DisplayName = "Exit Do")]
     [DataRow("For I = 1 To 4|T = T + I|Do|S = S & P.Text|If P.Size(S) > I Then Exit For|Loop|Next", "0|xx|1|1|2", DisplayName = "Exit For, of the loop around")]
     [DataRow("Do|S = S & P.Text|If P.Size(S) = 3 Then GoTo Past|Loop|" + Hot + "|Past:", "0|xxx|0|0|3", DisplayName = "GoTo past the compiled loop")]
-    [DataRow("Back:|" + Hot + "|Do|S = S & P.Text|If P.Size(S) = 2 Then GoTo Back|Loop Until P.Size(S) >= 3", "0|xxx|20|5|3", DisplayName = "GoTo back to the compiled loop")]
+    [DataRow("Back:|" + Hot + "|Do|S = S & P.Text|If P.Size(S) = 2 Then GoTo Back|Loop Until P.Size(S) >= 3", "0|xxx|20|5|3",
+        DisplayName = "GoTo back to the compiled loop")]
     [DataRow("For I = 7 To 1 Step -2|T = T + I|Do|S = S & P.Text|If P.Size(S) + I > 7 Then GoTo Skip|Loop|Skip:|Next", "0|xxxxxxx|16|-1|7",
         DisplayName = "GoTo the Next of the loop around")]
-    [DataRow("GoTo Inside|Do|N = P.Bump(N) + 0|S = S & P.Text|Inside:|Loop Until P.Size(S) >= 3|" + Hot, "3|xxx|10|5|6", DisplayName = "entered at its last instruction")]
+    [DataRow("GoTo Inside|Do|N = P.Bump(N) + 0|S = S & P.Text|Inside:|Loop Until P.Size(S) >= 3|" + Hot, "3|xxx|10|5|6",
+        DisplayName = "entered at its last instruction")]
     [DataRow("For I = 1 To 2|GoTo Inside|Do|N = P.Bump(N) + 0|Inside:|Loop Until P.Size(\"ab\") * I <= N|T = T + N|Next", "4||6|3|4",
         DisplayName = "entered at its last instruction, in a compiled loop")]
     public async Task WhereTheProgramLeavesTheLoop_CompiledCodeGoesOn(string body, string expected)
@@ -134,12 +138,14 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     [DataRow("With P|Do|S = S & .Text|Loop Until .Size(S) >= 3|End With|" + Hot, "", "0|xxx|10|5|3", DisplayName = "in a With block")]
     [DataRow("Select Case N|Case 0|Do|S = S & P.Text|Loop Until P.Size(S) >= 3|T = T + 1|Case Else|T = 99|End Select|" + Hot, "", "0|xxx|11|5|3",
         DisplayName = "in a Select Case")]
-    [DataRow("For Each V In Items|S = \"\"|Do|S = S & P.Text|Loop Until P.Size(S) >= 2|T = T + 1|Next|" + Hot, "", "0|xx|13|5|6", DisplayName = "in a For Each")]
+    [DataRow("For Each V In Items|S = \"\"|Do|S = S & P.Text|Loop Until P.Size(S) >= 2|T = T + 1|Next|" + Hot, "", "0|xx|13|5|6",
+        DisplayName = "in a For Each")]
     [DataRow("V = 7|Do|Debug.Print V|S = S & P.Text|Loop Until P.Size(S) >= 3|" + Hot, "", "7 ; 7 ; 7 ; 0|xxx|10|5|3", DisplayName = "a Debug.Print")]
     [DataRow("V = 2|Do|Select Case V|Case 2|S = S & P.Text|Case Else|T = P.Bump(T) + 0|End Select|Loop Until P.Size(S) >= 3|" + Hot, "", "0|xxx|10|5|3",
         DisplayName = "a Select Case of a Variant")]
     [DataRow("Do|G = G + 1|S = S & P.Text|Loop Until P.Size(S) >= 3|" + Hot + "|N = G", "", "3|xxx|10|5|3", DisplayName = "a Variant of the module")]
-    [DataRow("Do|N = P.Bump(N) + 0|Loop Until P.Size(\"abc\") <= N|For I = 1 To N|T = T + N|Next", "", "3||9|4|3", DisplayName = "a variable the compiled loop reads")]
+    [DataRow("Do|N = P.Bump(N) + 0|Loop Until P.Size(\"abc\") <= N|For I = 1 To N|T = T + N|Next", "", "3||9|4|3",
+        DisplayName = "a variable the compiled loop reads")]
     public async Task WhatIsAroundTheLoop_AndWhatItDoes_IsTheSame(string body, string rest, string expected)
         => await AssertLeavesAsync(Working(body, rest), "Work", $"| {expected} |");
 
@@ -155,7 +161,8 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
         DisplayName = "On Error Resume Next")]
     [DataRow("On Error GoTo H|For I = 1 To 3|T = T + I|N = 0|Do|N = P.Following(N) + 0|Loop|Skip:|Next", "H:|Resume Skip", "2||6|4|9",
         DisplayName = "Resume the Next of the loop around")]
-    [DataRow("Dim A() As Long|ReDim A(0 To 2)|On Error GoTo H|" + Hot + "|For Each V In A|S = S & P.Text|ReDim A(0 To 5)|Next", "H:|T = T + Err.Number|Resume Done",
+    [DataRow("Dim A() As Long|ReDim A(0 To 2)|On Error GoTo H|" + Hot + "|For Each V In A|S = S & P.Text|ReDim A(0 To 5)|Next",
+        "H:|T = T + Err.Number|Resume Done",
         "0|x|20|5|1", DisplayName = "a ReDim of the array the loop walks")]
     public async Task AnErrorInTheLoop_IsItsHandlers(string body, string rest, string expected)
         => await AssertLeavesAsync(Working(body, rest), "Work", $"| {expected} |");
@@ -239,7 +246,8 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     // the function's result, assigned in the loop left to the interpreter, is what the compiled loop reads.
     [TestMethod]
     [DataRow("Long", "Made = P.Bump(N) + 0", "T = T + Made", "Made = Made + T", "Debug.Print Made()", "| 15 |", DisplayName = "a Long")]
-    [DataRow("String", "Made = Made & P.Text|N = P.Bump(N) + 0", "T = T + Len(Made)", "Made = Made & T", "Debug.Print Made()", "| xxx12 |", DisplayName = "a String")]
+    [DataRow("String", "Made = Made & P.Text|N = P.Bump(N) + 0", "T = T + Len(Made)", "Made = Made & T", "Debug.Print Made()", "| xxx12 |",
+        DisplayName = "a String")]
     [DataRow("Variant", "Made = Made + P.Bump(N)", "T = T + Made", "Made = Made + T", "Debug.Print Made()", "| 30 |", DisplayName = "a Variant")]
     [DataRow("Object", "Set Made = P.Itself|N = P.Bump(N) + 0", "If Made Is P Then T = T + I", "M = T", "Debug.Print TypeName(Made()) & M", "| Piece10 |",
         DisplayName = "an object")]
