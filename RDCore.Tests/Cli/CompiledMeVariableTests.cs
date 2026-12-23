@@ -226,10 +226,27 @@ public sealed class CompiledMeVariableTests
     public async Task AnErrorNothingHandles_IsRaisedAtItsStatement(string work, string error)
         => await AssertWorkAsync(work, error);
 
-    // a Double product past the range of a Double, assigned to the variable it is computed of: the variable is left what the interpreter leaves it.
+    // a Double product past the range of a Double: the variable is left what the interpreter leaves it, which is not the same for a value that reads a
+    // member of an object, evaluated ahead of the assignment, and for one that does not.
     [TestMethod]
-    public async Task ADoubleThatOverflows_LeavesTheVariableWhatTheInterpreterLeavesIt()
-        => await AssertWorkAsync("On Error Resume Next\nMe.D = 1E+308\nMe.D = Me.D * 10\nDebug.Print Err.Number & \"/\" & (Me.D > 1E+308)", expected: null);
+    [DataRow("Me.D = Me.D * 10")]
+    [DataRow("Me.D = D * 10")]
+    [DataRow("D = Me.D * 10")]
+    [DataRow("Me.D = D * 10 * Bump()")]
+    [DataRow("Me.D = (Me.D * 10)")]
+    [DataRow("Me.D = Me.D / Z")]
+    [DataRow("Me.D = D / Z")]
+    public async Task ADoubleThatOverflows_LeavesTheVariableWhatTheInterpreterLeavesIt(string let)
+        => await AssertWorkAsync($"Dim Z As Double\nOn Error Resume Next\nMe.D = 1E+308\n{let}\nDebug.Print Err.Number & \"/\" & (Me.D > 1E+308) & \"/\" & N",
+            expected: null);
+
+    // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: a Long let the one is 3, and let the other 4 (MS-VBAL §5.5.1.2.1.1).
+    [TestMethod]
+    [DataRow("Me.N = Me.D * E")]
+    [DataRow("Me.N = D * E")]
+    [DataRow("N = Me.D * E")]
+    public async Task AProductRoundedToALong_IsRoundedAsTheInterpreterRoundsIt(string let)
+        => await AssertWorkAsync($"Dim E As Double\nMe.D = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\n{let}\nDebug.Print \"v\" & N", expected: null);
 
     // MS-VBAL §5.6.9: a variable read beside a call that changes it is read when the interpreter reads it, and the call is made once.
     [TestMethod]

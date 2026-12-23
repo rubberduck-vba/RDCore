@@ -121,13 +121,14 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        if (PayloadAs(assigned, kind) is not { } value)
+        var ownSlot = own is null ? null : SlotOf(own);
+        if ((ownSlot is null ? PayloadAs(assigned, kind) : OwnPayloadAs(assigned, kind)) is not { } value)
         {
             ForgetReasonsSince(mark);
             return null;
         }
 
-        if (own is not null && SlotOf(own) is { } slot)
+        if (ownSlot is { } slot)
         {
             return new LetStep(offset, slot, value);
         }
@@ -136,6 +137,15 @@ internal sealed partial class ProcedureAnalysis
         _memberFields.Add(new CompiledMemberField(member, kind));
         return new MemberFieldLetStep(offset, number, receiver.Slot, value) { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
     }
+
+    // the value let to a variable named through Me, of the variable's kind. The interpreter assigns the variable as it calls an accessor, the value its
+    // argument (WithAccessorArgumentsFirst): a value that makes a call, which reading Me.D is (ArgumentOrder.IsCall), is evaluated ahead of the assignment
+    // and stored as the type of its expression, then let-coerced to the variable's - and an error in it ends the statement, nothing assigned, where a
+    // Single or a Double named alone is assigned what IEEE 754 arithmetic made of it. Any other value is converted from its 80 bits, as PayloadAs does.
+    private PayloadNode? OwnPayloadAs(BoundNode assigned, ScalarKind kind)
+        => IsExtended(assigned) && ArgumentOrder.ContainsCall(assigned)
+            ? Payload(assigned) is { } stored ? new ConvertNode(stored, kind) : null
+            : PayloadAs(assigned, kind);
 
     // MS-VBAL §5.4.3.8, §5.4.3.9 with a <member-access-expression> target that is a property of an object variable of the activation, of Me, of the object an
     // object field of one of its records holds, or of the object of the enclosing With block, declared as a class: its Property Let, or its Property Set,
