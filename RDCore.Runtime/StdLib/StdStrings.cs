@@ -729,8 +729,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// 👉 Expression is read as itself, "any valid expression": Null, Empty, a Boolean, a number, a <c>Date</c> or a <c>String</c>, and a
     /// <c>Byte()</c> as its <c>String</c>; Nothing is error 91, and anything else error 13, as a <c>String</c> parameter would raise. Format
     /// is read as a <c>String</c> parameter would be, so a Null one is error 94. FirstDayOfWeek and FirstWeekOfYear are values of their
-    /// enumerations, else error 5, checked after a Null Expression no section writes has made the result zero-length. A date outside the range of dates is error
-    /// 6, and one before the first day of the Hijri calendar error 5, as they are to the <c>DateTime</c> module.
+    /// enumerations, else error 5, checked after a Null Expression that no section writes has made the result zero-length. A date outside the
+    /// range of dates is error 6, and one before the first day of the Hijri calendar error 5, as they are to the <c>DateTime</c> module.
     /// </para>
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> Format(VBVariantValue expression, VBVariantValue? format = default, VBDayOfWeek firstDayOfWeek = VBDayOfWeek.VBSunday, VBFirstWeekOfYear firstWeekOfYear = VBFirstWeekOfYear.VBFirstJan1)
@@ -967,8 +967,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// </para>
     /// <para>
     /// 👉 Expression is Let-coerced as a <c>Double</c> parameter would be, except that a number is read as the value it is, so a
-    /// Currency, a Decimal or a LongLong keeps every digit: Empty is 0 (and a zero-length String to <c>FormatNumber</c>), a Boolean -1 or 0, a <c>Date</c> its serial number, a numeric
-    /// <c>String</c> read in the regional settings; Null is error 94, Nothing 91, and anything else error 13. NumDigitsAfterDecimal
+    /// Currency, a Decimal or a LongLong keeps every digit: Empty is 0, and a zero-length String to <c>FormatNumber</c>, a Boolean -1 or 0,
+    /// a <c>Date</c> its serial number, a numeric <c>String</c> read in the regional settings; Null is error 94, Nothing 91, and anything else
+    /// error 13. NumDigitsAfterDecimal
     /// left out is the declared -1, the regional settings' places, and one below -1 is error 5. A tristate other than <c>vbTrue</c> (-1),
     /// <c>vbFalse</c> (0) or <c>vbUseDefault</c> (-2) is error 5: the tables' 1 and 2 are read as the enumeration's -1 and -2
     /// (<strong>MS-VBAL §6.1.1.15</strong>).
