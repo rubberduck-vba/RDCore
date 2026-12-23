@@ -50,6 +50,11 @@ public sealed class NativeCallReentrancyTests
     public async Task ACallMadeWhileTheSameCallRuns_LeavesItsArgumentsApart()
     {
         CompiledExecutionTests.RequirePayloads();
+        if (CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.Inconclusive("under the random walk-back, the interpreter may make the call, which the stand-in library does not take");
+        }
+
         var host = new StandInHost();
         var libraries = new WorkspaceLibraries([], new InMemoryLibrarySource(), Outside: MachineExternal.World, InProcessLibraries: host);
         var imports = new SdkLibraryImportsRuleOptions { TrustedLibraries = [Library] };
@@ -78,14 +83,10 @@ public sealed class NativeCallReentrancyTests
         Assert.IsTrue(succeeded.All(ok => ok));
         Assert.IsNotNull(outer?.Body, "Outer was not compiled");
 
-        // under the random walk-back an activation may be handed to the interpreter before any call, which is what that run is for.
-        if (!CompiledExecution.HandsOverAtRandom)
-        {
-            Assert.IsGreaterThan(0, outer.Body.NativeCallsMade);
+        Assert.IsGreaterThan(0, outer.Body.NativeCallsMade);
 
-            // a site for each depth, not one for each nested call.
-            Assert.IsLessThanOrEqualTo(3, binds);
-        }
+        // a site for each depth, not one for each nested call.
+        Assert.IsLessThanOrEqualTo(3, binds);
     }
 
     // Outer called from inside the function, through the running program's own bindings, as a callback or an event raised by a message pump calls it.
