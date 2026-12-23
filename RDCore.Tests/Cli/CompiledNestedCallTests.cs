@@ -529,6 +529,42 @@ public sealed class CompiledNestedCallTests
             [("Counter", ModuleWorkspace.ClassModule("Counter", "Option Explicit", "Public X As Long",
                 "Private Sub Class_Initialize()", "    g = g + 1", "End Sub"))]), expected);
 
+    // a call that returns a String, given to the default member of a Collection an array holds: made ahead of the rest of the argument, once, and given to
+    // the member as the value it is.
+    [TestMethod]
+    public async Task ACallGivenToTheDefaultMemberOfAnElement_OfACollection_IsMadeOnce()
+        => StringAssert.Contains(await AssertCompiledAlikeAsync(Ordering("Long", string.Join(" ;; ",
+            "Private Onces As Long", "Private Function KeyOf(ByVal n As Long) As String", "Onces = Onces + 1", "KeyOf = \"k\" & n", "End Function"),
+            "Dim c(1 To 2) As Collection, i As Long, x As Long", "i = 1 : Set c(1) = New Collection : c(1).Add 7, \"k1\"",
+            "x = Sum2(c(i)(KeyOf(1)), 3)", "x ;; Onces")), "| 73 ; 1 |");
+
+    // a call inside an argument of the default member of an element, which is itself inside an argument: ahead of the rest of both, it is made once, and
+    // again at each pass of a loop. Item(2, 2) is 22, and Item(3, 2) is 32.
+    [TestMethod]
+    [DataRow("x = Sum2(a(i)(Once() + 1, 2), 3)", "| 223 ; 1 |", DisplayName = "one statement")]
+    [DataRow("For k = 1 To 2 : x = x + Sum2(a(i)(Once() + 1, 2), 3) : Next", "| 546 ; 2 |", DisplayName = "in a loop")]
+    public async Task ACallInsideAnArgumentOfTheDefaultMemberOfAnElement_IsMadeOnce(string statement, string expected)
+        => StringAssert.Contains(await AssertCompiledAlikeAsync(Ordering("Long", Once,
+            "Dim a(1 To 2) As Grid, i As Long, k As Long, x As Long", "i = 1 : Set a(1) = New Grid", statement, "x ;; Onces"),
+            [("Grid", ModuleWorkspace.ClassModule("Grid", "Option Explicit", "Public Property Get Item(ByVal u As Long, ByVal w As Long) As Long",
+                "Attribute Item.VB_UserMemId = 0", "    Item = u * 10 + w", "End Property"))]), expected);
+
+    // an object made in the rest of an argument whose calls are made ahead, given to the default member of an element, and one given to the call itself: the
+    // one the call is given is let go of last (RD-VBAL §5.3.1.11). First adds 1 to the text when it terminates, Second adds 2.
+    [TestMethod]
+    public async Task AnObjectMadeInTheRestOfAnArgument_TerminatesBeforeTheOneTheCallIsGiven()
+        => StringAssert.Contains(await AssertCompiledAlikeAsync(Ordering("Long", string.Join(" ;; ", "Public Gone As String", Once,
+            "Private Function Take(ByVal n As Long, ByVal s As Second) As Long", "Take = n", "End Function"),
+            "Dim a(1 To 2) As Holder, i As Long, x As Long", "i = 1 : Set a(1) = New Holder", "x = Take(a(i)(New First, Once()), New Second)", "x ;; Gone"),
+            [
+                ("Holder", ModuleWorkspace.ClassModule("Holder", "Option Explicit", "Public Property Get Item(ByVal t As First, ByVal n As Long) As Long",
+                    "Attribute Item.VB_UserMemId = 0", "    Item = n", "End Property")),
+                ("First", ModuleWorkspace.ClassModule("First", "Option Explicit", "Private Sub Class_Terminate()", "    Gone = Gone & \"1\"", "End Sub")),
+                ("Second", ModuleWorkspace.ClassModule("Second", "Option Explicit", "Private Sub Class_Terminate()", "    Gone = Gone & \"2\"", "End Sub")),
+            ]), "| 1 ; 12 |");
+
+    private const string Once = "Private Onces As Long ;; Private Function Once() As Long ;; Onces = Onces + 1 ;; Once = Onces ;; End Function";
+
     // an operation that fails, in an argument that also calls: it is computed once the calls among the arguments are made, its own argument's included, and
     // the arguments right of it are evaluated, so each call is made, once, and the error raised is the first of that order (RD-VBAL §5.3.1.11). Big() + Big()
     // is 20000 + 20000, of type Integer. Nothing is assigned.
@@ -669,6 +705,24 @@ public sealed class CompiledNestedCallTests
         var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, classes);
         var compiled = await RunAsync(program, VBExecutionEngine.Compiled, classes);
         Assert.AreEqual(interpreted.Observed, compiled.Observed);
+        return compiled.Observed;
+    }
+
+    // the program run both ways, alike, with calls of Outer made in compiled code.
+    private static async Task<string> AssertCompiledAlikeAsync(string program, IReadOnlyList<(string Name, string Source)>? classes = null)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, classes);
+        var compiled = await RunAsync(program, VBExecutionEngine.Compiled, classes);
+        Assert.AreEqual(interpreted.Observed, compiled.Observed);
+        Assert.IsTrue(compiled.Compiled.TryGetValue("Outer", out var result), "Outer was not called");
+        Assert.IsNotNull(result.Body, $"Outer: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsGreaterThan(0L, result.Body.DirectCalls + result.Body.IndirectCalls,
+                string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
+        }
+
         return compiled.Observed;
     }
 

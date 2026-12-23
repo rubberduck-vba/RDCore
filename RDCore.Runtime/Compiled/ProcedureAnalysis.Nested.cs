@@ -409,7 +409,15 @@ internal sealed partial class ProcedureAnalysis
                 return;
             }
 
-            var given = node switch { LibraryCallNode call => call.Library, LibraryVariantNode call => call.Library, _ => -1 };
+            // the nodes given their arguments by ProcedureEmitter.EmitLibraryArguments, which takes a CallValueNode as the value the parameter is given.
+            var given = node switch
+            {
+                LibraryCallNode call => call.Library,
+                LibraryVariantNode call => call.Library,
+                LibraryVariantTextNode call => call.Library,
+                LibraryMemberNode call => call.Library,
+                _ => -1,
+            };
             var position = 0;
             foreach (var child in ChildrenOf(node))
             {

@@ -967,11 +967,11 @@ internal sealed partial class ProcedureEmitter
             EmitSettling(nameof(CompiledActivation.BeginSettling), call.Callee);
         }
 
+        List<object>? kept = null;
         foreach (var step in order)
         {
-            // the rest of an argument whose calls are made makes no object.
             var argument = call.Arguments[step.Index];
-            if (settles && (step.CallsOnly || !order.Hoists(step.Index)))
+            if (settles)
             {
                 var gives = argument is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null };
                 EmitSettling(nameof(CompiledActivation.OpenPiece), call.Callee, (step.Index, gives));
@@ -984,12 +984,19 @@ internal sealed partial class ProcedureEmitter
                 continue;
             }
 
+            // a call already kept was made ahead for the call this one is an argument of (the default member of an element, `a(i)(F() + 1, 2)`, which
+            // ArgumentOrder counts as no call): it is not made again.
             foreach (var made in _analysis.Callees[call.Callee].CallsAhead[step.Index]!)
             {
-                EmitCallAhead(made, failing);
+                if (!_ahead.ContainsKey(made.Node))
+                {
+                    EmitCallAhead(made, failing);
+                    (kept ??= []).Add(made.Node);
+                }
             }
         }
 
+        kept?.ForEach(node => _ahead.Remove(node));
         EmitElementChecks(call, failure);
 
         // a member of what a call returns: that call made after the arguments, as the interpreter evaluates the target of a member call.

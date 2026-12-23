@@ -995,7 +995,7 @@ internal sealed record class CompiledField(int Slot, SDK.Model.Symbols.Abstract.
 }
 
 // a call inside an argument, made ahead of the rest of it (CompiledCallee.CallsAhead): the node it was translated to, and, of a CallValueNode given to a
-// function of the standard library evaluated inline, the number of that function's call among the body's and which of its arguments it is; -1 otherwise.
+// function or a member of the standard library, the number of that call among the body's and which of its arguments it is; -1 otherwise.
 internal sealed record class CallAhead(object Node, int Library, int At);
 
 /// <summary>

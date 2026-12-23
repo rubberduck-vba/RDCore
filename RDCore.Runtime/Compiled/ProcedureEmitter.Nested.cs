@@ -147,15 +147,13 @@ internal sealed partial class ProcedureEmitter
     }
 
     // where each call made ahead of the rest of its argument left what it returned (EmitCallAhead), by the node it was translated to: an Operand of a payload,
-    // or a local.
+    // or a local. It is kept while the arguments of the call that made it ahead are evaluated (EmitCallOf), so an instruction emitted again makes it again.
     private readonly Dictionary<object, object> _ahead = new(ReferenceEqualityComparer.Instance);
 
     // a call inside an argument, made ahead of the rest of it: the rest, evaluated in its turn, takes what the call returned where the call is written. What the
     // call read and returned is known from here, and what the rest reads, once it reads it (Fail).
     private void EmitCallAhead(CallAhead call, Label failure)
     {
-        // an instruction emitted more than once makes the call each time.
-        _ = _ahead.Remove(call.Node);
         _ahead[call.Node] = call.Node switch
         {
             CallValueNode value when call.Library >= 0 => EmitValueCall(value, call.Library, call.At, failure),
