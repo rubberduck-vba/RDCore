@@ -223,6 +223,81 @@ public sealed class SessionObjectTests
         server.Release(dictionary);
     }
 
+    [DllImport("oleaut32.dll")]
+    private static extern IntPtr SafeArrayCreateVector(ushort kind, int lowerBound, uint count);
+
+    [DllImport("oleaut32.dll")]
+    private static extern int SafeArrayPutElement(IntPtr array, in int index, IntPtr element);
+
+    [DllImport("oleaut32.dll")]
+    private static extern int SafeArrayDestroy(IntPtr array);
+
+    // an array of objects a server passes by reference, given back with the objects it has, is not written: the server's stays the array of objects it is,
+    // where one written would be an array of Variants. The session gives an array of objects back as one of anything, an external host as one of wrappers.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(false, DisplayName = "as the session gives it")]
+    [DataRow(true, DisplayName = "as an external host gives it")]
+    public void AnArrayOfObjectsAServerPassesByReference_LeftWithItsObjects_IsNotWritten(bool wrapped)
+    {
+        const ushort Dispatch = 9;
+        const int ArrayOfObjects = 0x2000 | Dispatch;
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        RecordingHost? host = null;
+        host = new RecordingHost(call =>
+        {
+            var own = new SessionObjectReference("object-1", host!);
+            call.Arguments[0] = wrapped
+                ? new[] { new UnknownWrapper(null), new UnknownWrapper(own) }
+                : new object?[] { new DispatchWrapper(null), own };
+            return null;
+        });
+        var dictionary = server.CreateObject("Scripting.Dictionary");
+        _ = server.Invoke(dictionary, "Add", AutomationInvocation.Method, ["k", new SessionObjectReference("object-1", host)], [false, false], CultureInfo.InvariantCulture);
+        var standIn = server.Invoke(dictionary, "Item", AutomationInvocation.Get, ["k"], [false], CultureInfo.InvariantCulture)!;
+
+        var target = Marshal.GetIDispatchForObject(standIn);
+        var array = SafeArrayCreateVector(Dispatch, 0, 2);
+        var location = Marshal.AllocCoTaskMem(24);
+        var argument = Marshal.AllocCoTaskMem(24);
+        try
+        {
+            Assert.AreEqual(0, SafeArrayPutElement(array, 1, target));
+            Marshal.Copy(new byte[24], 0, location, 24);
+            Marshal.Copy(new byte[24], 0, argument, 24);
+            Marshal.WriteInt16(location, ArrayOfObjects);
+            Marshal.WriteIntPtr(location, 8, array);
+            Marshal.WriteInt16(argument, 0x4000 | 12);
+            Marshal.WriteIntPtr(argument, 8, location);
+
+            var noInterface = Guid.Empty;
+            var parameters = new DispatchParameters { Arguments = argument, ArgumentCount = 1 };
+            var status = Marshal.GetDelegateForFunctionPointer<Invoke>(Marshal.ReadIntPtr(Marshal.ReadIntPtr(target), 6 * IntPtr.Size))(
+                target, 0, ref noInterface, 0, 1, ref parameters, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+
+            Assert.AreEqual(0, status);
+            Assert.HasCount(1, host.Calls);
+            Assert.AreEqual(ArrayOfObjects, (int)(ushort)Marshal.ReadInt16(location));
+            Assert.AreEqual(array, Marshal.ReadIntPtr(location, 8));
+        }
+        finally
+        {
+            // an array the test's server was given in place of its own has let go of that one.
+            if (Marshal.ReadIntPtr(location, 8) == array)
+            {
+                _ = SafeArrayDestroy(array);
+            }
+
+            Marshal.FreeCoTaskMem(argument);
+            Marshal.FreeCoTaskMem(location);
+            _ = Marshal.Release(target);
+        }
+
+        _ = server.Invoke(dictionary, "RemoveAll", AutomationInvocation.Method, [], [], CultureInfo.InvariantCulture);
+        server.Release(dictionary);
+    }
+
     // a frame of its own, as HoldAndCall's is. The call is kept by the host, which would keep the stand-in it was given.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static void HoldAndPass(ComAutomationServer server, RecordingHost host)

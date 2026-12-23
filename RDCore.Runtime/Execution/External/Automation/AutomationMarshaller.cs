@@ -25,6 +25,10 @@ namespace RDCore.Runtime.Execution.External.Automation;
 /// <see cref="CurrencyWrapper"/> and a <c>Decimal</c> a <see cref="decimal"/>, whatever number either holds (<see cref="IAutomationServer"/>).
 /// </para>
 /// <para>
+/// An array is one of the element type and the bounds the server gave it, whatever the member was declared to return: a <c>Byte()</c> is a <c>Byte()</c> in
+/// a <c>Variant</c> too, and only an array of <c>Variant</c>s is a <c>Variant()</c> (RD-VBAL §5.6.12).
+/// </para>
+/// <para>
 /// A value that cannot cross - a user-defined type, an object that is not a server's - is reported as the failure VBA reports it as, a type mismatch,
 /// rather than sent as something else.
 /// </para>
@@ -278,12 +282,64 @@ internal static class AutomationMarshaller
         _ => wrap(value, VBObjectType.TypeInfo),
     };
 
-    // an array of Variants, each element in a Variant's cell, as the elements of an array Array makes are (ElementCells.OfVariant), or, for a number, a
-    // Boolean or a date of a block of cells, held in place (VBArrayValue.TryWriteVariantAt): where compiled code reads and writes an element. The elements
-    // are read in the order the array numbers them, the first subscript varying fastest.
+    // an array of the element type the server's has, and of its bounds, as MS-VBA has it (observed in Excel, 2026-12-23: Byte, Integer, Long, LongLong,
+    // Single, Double, Currency, Date, Boolean, String, Object and Variant).
     private static VBArrayValue FromAutomation(Array array, Func<object, VBType, VBTypedValue> wrap)
     {
         var bounds = Enumerable.Range(0, array.Rank).Select(dimension => (array.GetLowerBound(dimension), array.GetUpperBound(dimension))).ToArray();
+        var itemType = ItemTypeOf(array);
+        if (itemType is VBVariantType)
+        {
+            return VariantsFrom(array, bounds, wrap);
+        }
+
+        var result = itemType is VBByteType ? new VBResizableByteArrayValue(bounds) : new VBResizableArrayValue(bounds, itemType);
+
+        // numbers of one dimension are laid out in memory as the elements are, and are copied as one block. .NET lays out two dimensions the other way round,
+        // and holds a Boolean and a date otherwise.
+        if (array.Rank == 1 && itemType is VBByteType or VBIntegerType or VBLongType or VBLongLongType or VBSingleType or VBDoubleType)
+        {
+            _ = result.TryLetElementBytesFrom(MemoryMarshal.CreateReadOnlySpan(ref MemoryMarshal.GetArrayDataReference(array), Buffer.ByteLength(array)));
+            return result;
+        }
+
+        var index = 0;
+        foreach (var subscripts in Subscripts(result))
+        {
+            var element = array.GetValue(subscripts);
+            var value = FromAutomation(element is UnknownWrapper reference ? reference.WrappedObject : element, itemType, wrap);
+            _ = result.TrySetElementAt(index++, BindingKnowledge.NewCell(value));
+        }
+
+        return result;
+    }
+
+    // the element type of an array a server gave: a Variant for one the language has no type of.
+    private static VBType ItemTypeOf(Array array) => array.GetType().GetElementType() switch
+    {
+        var type when type == typeof(byte) => VBByteType.TypeInfo,
+        var type when type == typeof(short) => VBIntegerType.TypeInfo,
+        var type when type == typeof(int) => VBLongType.TypeInfo,
+        var type when type == typeof(long) => VBLongLongType.TypeInfo,
+        var type when type == typeof(float) => VBSingleType.TypeInfo,
+        var type when type == typeof(double) => VBDoubleType.TypeInfo,
+        var type when type == typeof(bool) => VBBooleanType.TypeInfo,
+        var type when type == typeof(string) => VBStringType.TypeInfo,
+        var type when type == typeof(DateTime) => VBDateType.TypeInfo,
+        var type when type == typeof(decimal) => VBDecimalType.TypeInfo,
+        // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
+#pragma warning disable CS0618
+        var type when type == typeof(CurrencyWrapper) => VBCurrencyType.TypeInfo,
+#pragma warning restore CS0618
+        var type when type == typeof(UnknownWrapper) => VBObjectType.TypeInfo,
+        _ => VBVariantType.TypeInfo,
+    };
+
+    // an array of Variants, each element in a Variant's cell, as the elements of an array Array makes are (ElementCells.OfVariant), or, for a number, a
+    // Boolean or a date of a block of cells, held in place (VBArrayValue.TryWriteVariantAt): where compiled code reads and writes an element. The elements
+    // are read in the order the array numbers them, the first subscript varying fastest.
+    private static VBResizableArrayValue VariantsFrom(Array array, (int, int)[] bounds, Func<object, VBType, VBTypedValue> wrap)
+    {
         var result = new VBResizableArrayValue(bounds, VBVariantType.TypeInfo, elementCell: ElementCells.Of(VBVariantType.TypeInfo));
 
         // the values of a block of cells (Range.Value), read without the subscripts of each element.

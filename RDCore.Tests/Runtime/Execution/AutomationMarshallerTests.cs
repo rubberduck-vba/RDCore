@@ -1,5 +1,6 @@
 ﻿using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -34,6 +35,36 @@ public sealed class AutomationMarshallerTests
 #pragma warning restore CA1416
 
         Assert.AreEqual(string.Empty, Assert.IsInstanceOfType<VBStringValue>(value).Value);
+    }
+
+    // .NET lays out two dimensions the last subscript varying fastest, the language the first.
+    [TestMethod]
+    [DataRow(typeof(int))]
+    [DataRow(typeof(string))]
+    [DataRow(typeof(decimal))]
+    public void AnArrayOfTwoDimensions_KeepsItsElementType_AndEachElementWhereItWas(Type elementType)
+    {
+        var array = Array.CreateInstance(elementType, [2, 3], [1, 0]);
+        for (var row = 1; row <= 2; row++)
+        {
+            for (var column = 0; column <= 2; column++)
+            {
+                array.SetValue(Convert.ChangeType((row * 10) + column, elementType, System.Globalization.CultureInfo.InvariantCulture), row, column);
+            }
+        }
+
+        var held = Assert.IsInstanceOfType<VBVariantValue>(AutomationMarshaller.FromAutomation(array, VBVariantType.TypeInfo, (_, _) => VBObjectValue.Nothing));
+        var value = Assert.IsInstanceOfType<VBArrayValue>(held.TypedValue);
+
+        VBType expected = elementType == typeof(int) ? VBLongType.TypeInfo : elementType == typeof(string) ? VBStringType.TypeInfo : VBDecimalType.TypeInfo;
+        Assert.AreEqual(expected, value.ItemType);
+        for (var row = 1; row <= 2; row++)
+        {
+            for (var column = 0; column <= 2; column++)
+            {
+                Assert.AreEqual($"{(row * 10) + column}", $"{value[row, column]!.RuntimeValue.BoxedValue}", $"({row}, {column})");
+            }
+        }
     }
 
     // and Nothing left there is Nothing to the server, whatever the platform.

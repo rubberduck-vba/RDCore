@@ -203,6 +203,9 @@ public static class ExternalValues
         DispatchWrapper { WrappedObject: null } => new() { Kind = ExternalValueKind.Nothing },
         DispatchWrapper wrapper => new() { Kind = ExternalValueKind.Object, Handle = handleOf(wrapper.WrappedObject) },
 #pragma warning restore CA1416
+        // an element of an array of objects (IAutomationServer) crosses as the object it holds.
+        UnknownWrapper { WrappedObject: null } => new() { Kind = ExternalValueKind.Nothing },
+        UnknownWrapper element => ToWire(element.WrappedObject, handleOf),
         _ when TextOf(value) is { } scalar => Scalar(scalar.Kind, scalar.Text),
         Automation.SessionObjectReference { Picture: { } picture } reference
             => new() { Kind = ExternalValueKind.SessionObject, Text = reference.SessionObject, Picture = picture },
@@ -493,6 +496,14 @@ public static class ExternalValues
         var elements = value.ElementKinds is { } kinds
             ? Unpacked(kinds, value.Numbers ?? [], value.Texts ?? [])
             : [.. (value.Elements ?? []).Select(element => FromWire(element, objectOf, sessionObjectOf))];
+        if (value.ElementKind == ExternalValueKind.Object)
+        {
+            // CA1416: reading a wrapper's object asks nothing of COM, whatever the platform.
+#pragma warning disable CA1416
+            elements = [.. elements.Select(element => new UnknownWrapper(element is DispatchWrapper { WrappedObject: null } ? null : element))];
+#pragma warning restore CA1416
+        }
+
         Place(result, elements, lowerBounds, lengths);
         return result;
     }
@@ -519,6 +530,11 @@ public static class ExternalValues
     // the element types the neutral values have arrays of; an array of anything else crosses as an array of anything.
     private static ExternalValueKind KindOf(Type elementType) => Type.GetTypeCode(elementType) switch
     {
+        // CS0618: a CurrencyWrapper is what tells a Currency from a Decimal (TextOf).
+#pragma warning disable CS0618
+        _ when elementType == typeof(CurrencyWrapper) => ExternalValueKind.Currency,
+#pragma warning restore CS0618
+        _ when elementType == typeof(UnknownWrapper) => ExternalValueKind.Object,
         TypeCode.Boolean => ExternalValueKind.Boolean,
         TypeCode.Byte => ExternalValueKind.Byte,
         TypeCode.SByte => ExternalValueKind.SByte,
@@ -552,6 +568,11 @@ public static class ExternalValues
         ExternalValueKind.Decimal => typeof(decimal),
         ExternalValueKind.Date => typeof(DateTime),
         ExternalValueKind.String => typeof(string),
+        // CS0618: a CurrencyWrapper is what tells a Currency from a Decimal (TextOf).
+#pragma warning disable CS0618
+        ExternalValueKind.Currency => typeof(CurrencyWrapper),
+#pragma warning restore CS0618
+        ExternalValueKind.Object => typeof(UnknownWrapper),
         _ => typeof(object),
     };
 

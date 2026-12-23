@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.External.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
@@ -71,6 +72,12 @@ public sealed class AutomationProviderTests
                             new ParameterDescription { Name = "Into", Type = "Variant", IsOptional = true },
                         ],
                     },
+                    new MemberDescription
+                    {
+                        Name = "Rack", Kind = MemberKind.Method, Type = "Variant",
+                        Parameters = [new ParameterDescription { Name = "Kind", Type = "String", IsByVal = true }],
+                    },
+                    new MemberDescription { Name = "Bytes", Kind = MemberKind.PropertyGet, Type = "Byte()" },
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Measure", Kind = MemberKind.Method, Type = "Object" },
                     new MemberDescription { Name = "When", Kind = MemberKind.PropertyGet, Type = "Date" },
@@ -143,6 +150,7 @@ public sealed class AutomationProviderTests
             "object" => new Beaker { Volume = 7 },
             "nothing" => new DispatchWrapper(null),
             "array" => new object[] { "a", "b" },
+            "bytes" => Bytes,
             _ => into,
         };
 #pragma warning restore CA1416
@@ -156,6 +164,47 @@ public sealed class AutomationProviderTests
 
             Give(kind, ref into);
             return "given";
+        }
+
+        public byte[] Bytes => [65, 66, 200];
+
+        // an array of each element type a server can make: those of the server the Excel rows were recorded with (oracle com-server-returns-typed-array).
+        // CS0618: a Currency is a CurrencyWrapper, as a server gives one.
+#pragma warning disable CS0618
+        public object Rack(string kind) => kind switch
+        {
+            "Byte" => Bytes,
+            "Integer" => new short[] { 0, 7 },
+            "Long" => FromFive(50, 0, 70),
+            "LongLong" => new long[] { 0, 7 },
+            "Single" => new[] { 0, 1.5f },
+            "Double" => new[] { 0, 1.5 },
+            "Currency" => new[] { new CurrencyWrapper(0m), new CurrencyWrapper(12.5m) },
+            "Date" => new[] { DateTime.FromOADate(0), DateTime.FromOADate(2.5) },
+            "Boolean" => new[] { false, true },
+            "String" => new[] { null, "x" },
+            "Object" => new[] { new UnknownWrapper(null), new UnknownWrapper(new Beaker { Volume = 7 }) },
+            "Variant" => new object?[] { null, 1.5m },
+            "Object in a Variant" => new object?[] { null, new Beaker { Volume = 7 } },
+            "Nested" => new object[] { Bytes, new[] { null, "x" }, (short)5 },
+            "Grid" => Grid(),
+            _ => Array.Empty<byte>(),
+        };
+#pragma warning restore CS0618
+
+        private static Array FromFive(params int[] values)
+        {
+            var array = Array.CreateInstance(typeof(int), [values.Length], [5]);
+            values.CopyTo(array, 5);
+            return array;
+        }
+
+        private static Array Grid()
+        {
+            var grid = Array.CreateInstance(typeof(int), [2, 3], [1, 0]);
+            grid.SetValue(12, 1, 2);
+            grid.SetValue(20, 2, 0);
+            return grid;
         }
 
         // replaces the beaker it is given by one of its own making, which holds one more.
@@ -180,6 +229,19 @@ public sealed class AutomationProviderTests
         public List<object> Created { get; } = [];
 
         public List<object> Released { get; } = [];
+
+        /// <summary>Whether what the server gives crosses as it does from an external host.</summary>
+        public bool IsOutside { get; init; }
+
+        private readonly List<object> _handles = [];
+
+        private object? Given(object? value) => !IsOutside ? value : ExternalValues.FromWire(
+            ExternalValues.ToWire(value, handle =>
+            {
+                _handles.Add(handle);
+                return _handles.Count - 1;
+            }),
+            handle => _handles[(int)handle]);
 
         public bool IsAvailable => true;
 
@@ -224,10 +286,10 @@ public sealed class AutomationProviderTests
                 // an argument left out that the server did not write is still one left out.
                 for (var index = 0; index < arguments.Length; index++)
                 {
-                    arguments[index] = arguments[index] is Omitted ? Missing.Value : arguments[index];
+                    arguments[index] = arguments[index] is Omitted ? Missing.Value : Given(arguments[index]);
                 }
 
-                return returned;
+                return Given(returned);
             }
             catch (TargetInvocationException exception) when (exception.InnerException is AutomationException failure)
             {
@@ -395,6 +457,184 @@ public sealed class AutomationProviderTests
             "Debug.Print v(0)",
             "Debug.Print v(1)",
             "Debug.Print v(2)"));
+
+    private static async Task<string[]> RunRack(VBExecutionEngine engine, string declared, bool outside, params string[] module)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        return await RunAsync([], StandardModule("Program", module),
+            new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer { IsOutside = outside }), engine);
+    }
+
+    // observed in Excel, 2026-12-23 (oracle com-server-returns-typed-array, T1-out).
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker", false)]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Object", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Object", false)]
+    public async Task AnArrayTheServerReturns_KeepsItsElementType_InAVariant(VBExecutionEngine engine, string declared, bool outside)
+    {
+        var output = await RunRack(engine, declared, outside,
+            "Public Sub Main()",
+            $"Dim b As {declared}, v As Variant, e As Variant",
+            "Set b = New Lab.Beaker",
+            "v = b.Rack(\"Byte\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & v(2)",
+            "Debug.Print StrConv(v, vbUnicode) = \"AB\" & Chr$(200)",
+            "v = b.Rack(\"Integer\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & v(1)",
+            "v = b.Rack(\"Long\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & LBound(v) & \" to \" & UBound(v) & \" \" & v(7)",
+            "v = b.Rack(\"LongLong\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & v(1)",
+            "v = b.Rack(\"Single\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & v(1)",
+            "v = b.Rack(\"Double\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & v(1)",
+            "v = b.Rack(\"Currency\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & v(1)",
+            "v = b.Rack(\"Date\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & CDbl(v(1))",
+            "v = b.Rack(\"Boolean\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & v(1)",
+            "v = b.Rack(\"String\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" [\" & v(0) & \"] \" & TypeName(v(0)) & \" \" & v(1)",
+            "v = b.Rack(\"Object\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & TypeName(v(0)) & \" \" & TypeName(v(1))",
+            "v = b.Rack(\"Variant\")",
+            "Debug.Print TypeName(v) & \" \" & VarType(v) & \" \" & TypeName(v(1))",
+            "v = b.Rack(\"Nested\")",
+            "Debug.Print TypeName(v) & \" \" & TypeName(v(0)) & \" \" & TypeName(v(1)) & \" \" & TypeName(v(2))",
+            "b.Give \"bytes\", e",
+            "Debug.Print TypeName(e) & \" \" & VarType(e)",
+            "End Sub");
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "Byte() 8209 200", "True", "Integer() 8194 7", "Long() 8195 5 to 7 70", "LongLong() 8212 7", "Single() 8196 1.5", "Double() 8197 1.5",
+                "Currency() 8198 12.5", "Date() 8199 2.5", "Boolean() 8203 True", "String() 8200 [] String x", "Object() 8201 Nothing Beaker",
+                "Variant() 8204 Decimal", "Variant() Byte() String() Integer", "Byte() 8209",
+            },
+            output);
+    }
+
+    // observed in Excel, 2026-12-23 (the same oracle, A1-out; an array of objects given to one of a class is its row "Collection() = Object()").
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker", false)]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker", true)]
+    [DataRow(VBExecutionEngine.Interpreter, "Object", true)]
+    [DataRow(VBExecutionEngine.Compiled, "Object", false)]
+    public async Task AnArrayTheServerReturns_IsAssignedToAnArrayOfItsElementType_AndToNoOther(VBExecutionEngine engine, string declared, bool outside)
+    {
+        var output = await RunRack(engine, declared, outside,
+            "Public Sub Main()",
+            $"Dim b As {declared}, v As Variant, t As String",
+            "Dim y() As Byte, l() As Long, s() As String, d() As Double, c() As Currency, w() As Date, o() As Object, k() As Lab.Beaker, a() As Variant",
+            "Set b = New Lab.Beaker",
+            "On Error Resume Next",
+            "y = b.Rack(\"Byte\")",
+            "Debug.Print Err.Number & \" \" & UBound(y) & \" \" & y(2)",
+            "Erase y",
+            "y = b.Bytes",
+            "Debug.Print Err.Number & \" \" & UBound(y) & \" \" & y(2)",
+            "t = b.Rack(\"Byte\")",
+            "Debug.Print Err.Number & \" \" & Len(t) & \" \" & LenB(t)",
+            "l = b.Rack(\"Long\")",
+            "Debug.Print Err.Number & \" \" & LBound(l) & \" to \" & UBound(l) & \" \" & l(7)",
+            "s = b.Rack(\"String\")",
+            "Debug.Print Err.Number & \" \" & s(1)",
+            "c = b.Rack(\"Currency\")",
+            "Debug.Print Err.Number & \" \" & c(1)",
+            "w = b.Rack(\"Date\")",
+            "Debug.Print Err.Number & \" \" & CDbl(w(1))",
+            "o = b.Rack(\"Object\")",
+            "Debug.Print Err.Number & \" \" & TypeName(o(1))",
+            "k = b.Rack(\"Object\")",
+            "Debug.Print Err.Number & \" \" & k(1).Volume",
+            "a = b.Rack(\"Variant\")",
+            "Debug.Print Err.Number & \" \" & TypeName(a(1))",
+            "a = b.Rack(\"Long\")",
+            "Debug.Print Err.Number",
+            "Err.Clear",
+            "d = b.Rack(\"Long\")",
+            "Debug.Print Err.Number",
+            "Err.Clear",
+            "l = b.Rack(\"String\")",
+            "Debug.Print Err.Number",
+            "Err.Clear",
+            "y = b.Rack(\"Long\")",
+            "Debug.Print Err.Number",
+            "Err.Clear",
+            "v = b.Rack(\"Long\")",
+            "v(5) = \"abc\"",
+            "Debug.Print Err.Number & \" \" & TypeName(v) & \" \" & TypeName(v(5)) & \" \" & v(5)",
+            "Err.Clear",
+            "v(5) = \"12\"",
+            "Debug.Print Err.Number & \" \" & TypeName(v(5)) & \" \" & v(5)",
+            "End Sub");
+
+        CollectionAssert.AreEqual(
+            new[]
+            {
+                "0 2 200", "0 2 200", "0 1 3", "0 5 to 7 70", "0 x", "0 12.5", "0 2.5", "0 Beaker", "0 7", "0 Decimal", "13", "13", "13", "13",
+                "13 Long() Long 50", "0 Long 12",
+            },
+            output);
+    }
+
+    // observed in Excel, 2026-12-23 (the same oracle, D1-out).
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, false)]
+    [DataRow(VBExecutionEngine.Compiled, true)]
+    public async Task AnArrayTheServerReturns_KeepsItsDimensions_AndNoElements(VBExecutionEngine engine, bool outside)
+    {
+        var output = await RunRack(engine, "Object", outside,
+            "Public Sub Main()",
+            "Dim b As Object, v As Variant, l() As Long, y() As Byte",
+            "Set b = New Lab.Beaker",
+            "v = b.Rack(\"Grid\")",
+            "Debug.Print TypeName(v) & \" \" & LBound(v, 1) & \" to \" & UBound(v, 1) & \", \" & LBound(v, 2) & \" to \" & UBound(v, 2) & \" \" & v(1, 2) & \" \" & v(2, 0)",
+            "l = b.Rack(\"Grid\")",
+            "Debug.Print UBound(l, 2) & \" \" & l(1, 2)",
+            "v = b.Rack(\"None\")",
+            "Debug.Print TypeName(v) & \" \" & LBound(v) & \" to \" & UBound(v)",
+            "y = b.Rack(\"None\")",
+            "Debug.Print LBound(y) & \" to \" & UBound(y)",
+            "End Sub");
+
+        CollectionAssert.AreEqual(new[] { "Long() 1 to 2, 0 to 2 12 20", "2 12", "Byte() 0 to -1", "0 to -1" }, output);
+    }
+
+    // an object is held and let go of the same way in an array of objects as in one of Variants.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnObjectInAnArrayOfObjects_IsLetGoOf_AsOneInAnArrayOfVariantsIs(VBExecutionEngine engine)
+    {
+        static string[] Program(string kind) =>
+        [
+            "Dim b As Lab.Beaker, v As Variant, c As Lab.Beaker",
+            "Set b = New Lab.Beaker",
+            $"v = b.Rack(\"{kind}\")",
+            "Set c = v(1)",
+            "v = Empty",
+            "Debug.Print c.Volume",
+            "Set c = Nothing",
+            "Debug.Print b.Volume",
+        ];
+
+        var (output, server) = await Run(engine, Program("Object"));
+        var (_, inVariants) = await Run(engine, Program("Object in a Variant"));
+
+        CollectionAssert.AreEqual(new[] { "7", "0" }, output);
+        CollectionAssert.AreEqual(
+            inVariants.Released.Cast<Beaker>().Select(beaker => beaker.Volume).ToArray(),
+            server.Released.Cast<Beaker>().Select(beaker => beaker.Volume).ToArray());
+    }
 
     [TestMethod]
     public async Task ForEach_OverAnObjectOfALibrary_IsDrivenByTheEnumeratorTheServerGives()

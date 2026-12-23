@@ -8,7 +8,8 @@ namespace RDCore.External.Windows.Automation;
 // (Marshal.GetObjectForNativeVariant) reads most of them as MS-VBA does, and is what is used for those. The ones it reads otherwise are read here: an
 // Error (VT_ERROR), which it makes an Int32 that nothing tells from a Long, also as an element of an array of Variants; a Missing argument, which is a
 // VT_ERROR of DISP_E_PARAMNOTFOUND; a null BSTR, which MS-VBA reads as ""; a reference to a VARIANT, which is the VARIANT it refers to; and a Currency
-// (VT_CY), which it makes a decimal that nothing tells from a Decimal (VT_DECIMAL), also as an element of an array.
+// (VT_CY), which it makes a decimal that nothing tells from a Decimal (VT_DECIMAL), also as an element of an array; and an array of objects (VT_DISPATCH or
+// VT_UNKNOWN), which it makes one that nothing tells from an array of Variants.
 [SupportedOSPlatform("windows")]
 internal static class NativeVariant
 {
@@ -142,8 +143,8 @@ internal static class NativeVariant
             ? new DispatchWrapper(null)
             : Read(location);
 
-    // what the runtime's converter makes of a VARIANT, but a Currency is a CurrencyWrapper, alone or in an array. A VARIANT that this one refers to, and each
-    // element of an array of them, is read by `read`.
+    // what the runtime's converter makes of a VARIANT, but a Currency is a CurrencyWrapper, and an array of Currency or of objects one of the
+    // wrappers that say so (IAutomationServer). A VARIANT that this one refers to, and each element of an array of them, is read by `read`.
     public static object? Convert(IntPtr location, Func<IntPtr, object?> read)
     {
         var kind = (ushort)Marshal.ReadInt16(location);
@@ -152,8 +153,10 @@ internal static class NativeVariant
         {
             Currency or (ByReference | Currency) => CurrencyAt(data),
             ByReference | Variant => read(data),
-            (ArrayFlag | Currency) or (ByReference | ArrayFlag | Currency) => ArrayAt(data, sizeof(long), CurrencyAt),
-            (ArrayFlag | Variant) or (ByReference | ArrayFlag | Variant) => ArrayAt(data, Size, read),
+            (ArrayFlag | Currency) or (ByReference | ArrayFlag | Currency) => ArrayOfCurrencyAt(data),
+            (ArrayFlag | Variant) or (ByReference | ArrayFlag | Variant) => ArrayAt(data, Size, read, typeof(object)),
+            (ArrayFlag | Dispatch) or (ByReference | ArrayFlag | Dispatch) or (ArrayFlag | Unknown) or (ByReference | ArrayFlag | Unknown)
+                => ArrayAt(data, IntPtr.Size, ObjectAt, typeof(UnknownWrapper)),
             _ => Marshal.GetObjectForNativeVariant(location),
         };
     }
@@ -164,16 +167,25 @@ internal static class NativeVariant
     // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
 #pragma warning disable CS0618
     private static object CurrencyAt(IntPtr data) => new CurrencyWrapper(decimal.FromOACurrency(Marshal.ReadInt64(data)));
+
+    private static Array? ArrayOfCurrencyAt(IntPtr data) => ArrayAt(data, sizeof(long), CurrencyAt, typeof(CurrencyWrapper));
 #pragma warning restore CS0618
 
-    private static Array? ArrayAt(IntPtr data, int elementSize, Func<IntPtr, object?> read)
+    // an element of an array of objects: no object is Nothing.
+    private static object ObjectAt(IntPtr data)
     {
-        var array = Marshal.ReadIntPtr(data);
-        return array == IntPtr.Zero ? null : ReadArray(array, elementSize, read);
+        var unknown = Marshal.ReadIntPtr(data);
+        return new UnknownWrapper(unknown == IntPtr.Zero ? null : Marshal.GetObjectForIUnknown(unknown));
     }
 
-    // an array, each element read by `read`: its bounds are the SAFEARRAY's, and its elements are stored with the first subscript changing fastest.
-    private static Array ReadArray(IntPtr safeArray, int elementSize, Func<IntPtr, object?> read)
+    private static Array? ArrayAt(IntPtr data, int elementSize, Func<IntPtr, object?> read, Type elementType)
+    {
+        var array = Marshal.ReadIntPtr(data);
+        return array == IntPtr.Zero ? null : ReadArray(array, elementSize, read, elementType);
+    }
+
+    // an array of elementType, each element read by `read`: its bounds are the SAFEARRAY's, and its elements are stored with the first subscript changing fastest.
+    private static Array ReadArray(IntPtr safeArray, int elementSize, Func<IntPtr, object?> read, Type elementType)
     {
         var rank = (int)SafeArrayGetDim(safeArray);
         var lengths = new int[rank];
@@ -186,7 +198,7 @@ internal static class NativeVariant
             lengths[dimension] = upper - lower + 1;
         }
 
-        var result = Array.CreateInstance(typeof(object), lengths, lowerBounds);
+        var result = Array.CreateInstance(elementType, lengths, lowerBounds);
         var count = lengths.Aggregate(1L, (total, length) => total * length);
         if (count == 0)
         {

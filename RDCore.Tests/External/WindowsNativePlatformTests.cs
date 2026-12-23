@@ -24,6 +24,9 @@ public sealed class WindowsNativePlatformTests
     [DllImport("oleaut32.dll")]
     private static extern int SafeArrayDestroy(IntPtr array);
 
+    [DllImport("oleaut32.dll", EntryPoint = "SafeArrayPutElement")]
+    private static extern int SafeArrayPutObject(IntPtr array, in int index, IntPtr element);
+
     // CS0618: a Currency is a CurrencyWrapper, as the automation servers' values have one.
 #pragma warning disable CS0618
     private static void AssertCurrency(decimal expected, object? value)
@@ -104,6 +107,9 @@ public sealed class WindowsNativePlatformTests
             Assert.AreEqual(0, SafeArrayPutElement(native, 2, 1));
 
             var array = Assert.IsInstanceOfType<Array>(ReadPointerOf(ArrayFlag | CurrencyKind, native));
+#pragma warning disable CS0618
+            Assert.AreEqual(typeof(CurrencyWrapper), array.GetType().GetElementType());
+#pragma warning restore CS0618
             Assert.AreEqual((1, 2), (array.GetLowerBound(0), array.GetUpperBound(0)));
             AssertCurrency(12.5m, array.GetValue(1));
             AssertCurrency(0.0001m, array.GetValue(2));
@@ -111,6 +117,32 @@ public sealed class WindowsNativePlatformTests
         finally
         {
             _ = SafeArrayDestroy(native);
+        }
+    }
+
+    // VT_DISPATCH and VT_UNKNOWN: each element is the object, and one that was never set is Nothing.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow((ushort)9)]
+    [DataRow((ushort)13)]
+    public void AnArrayOfObjects_IsAnArrayOfObjects_WhoseUnsetElementIsNothing(ushort kind)
+    {
+        var held = new System.Text.StringBuilder("held");
+        var pointer = Marshal.GetIUnknownForObject(held);
+        var native = SafeArrayCreateVector(kind, 0, 2);
+        try
+        {
+            Assert.AreEqual(0, SafeArrayPutObject(native, 1, pointer));
+
+            var array = Assert.IsInstanceOfType<UnknownWrapper[]>(ReadPointerOf((short)(ArrayFlag | (short)kind), native));
+            Assert.HasCount(2, array);
+            Assert.IsNull(array[0].WrappedObject);
+            Assert.AreSame(held, array[1].WrappedObject);
+        }
+        finally
+        {
+            _ = SafeArrayDestroy(native);
+            _ = Marshal.Release(pointer);
         }
     }
 }

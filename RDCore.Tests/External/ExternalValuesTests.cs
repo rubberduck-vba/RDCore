@@ -301,6 +301,33 @@ public sealed class ExternalValuesTests
         Assert.AreEqual(unchecked((int)0x80020005), refused.HResult);
     }
 
+    [TestMethod]
+    public void AnArrayOfCurrency_CrossesAsOne()
+    {
+        // CS0618: a Currency is a CurrencyWrapper on the wire, as the IDispatch marshaller is given one.
+#pragma warning disable CS0618
+        var amounts = new[] { new CurrencyWrapper(12.5m), new CurrencyWrapper(-0.0001m) };
+#pragma warning restore CS0618
+
+        AssertCrossed(amounts, AcrossTheChannel(amounts), "the amounts");
+    }
+
+    [TestMethod]
+    public void AnArrayOfObjects_CrossesAsOne_EachElementAsItsHandle_AndNothingAsNoObject()
+    {
+        var held = new object();
+        var other = new object();
+
+        var back = Assert.IsInstanceOfType<UnknownWrapper[]>(AcrossTheChannel(
+            new[] { new UnknownWrapper(null), new UnknownWrapper(held) },
+            handleOf: value => ReferenceEquals(value, held) ? 42 : -1,
+            objectOf: handle => handle == 42 ? other : new object()));
+
+        Assert.HasCount(2, back);
+        Assert.IsNull(back[0].WrappedObject);
+        Assert.AreSame(other, back[1].WrappedObject);
+    }
+
     // the memory of a record's runs that cross as their memory (NativeField.AsBytes) crosses beside the values of its other fields.
     [TestMethod]
     public void TheBytesOfARecordsRuns_CrossTheChannel_BesideItsValues_AsTheSameBytes()

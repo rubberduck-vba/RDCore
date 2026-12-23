@@ -30,6 +30,11 @@ the same product overflows (error 6). An object, an array and a record a late-bo
 A `Variant` that a member of a library's object returns has the type the library gave it. A `Decimal` is a `Decimal` even when a `Currency` could hold the
 number, as **MS-VBA** has it (observed in Excel), and a `Currency` is a `Currency`.
 
+An array that a member of a library's object returns has the element type and the bounds the library gave it, as **MS-VBA** has it (observed in Excel). An
+array of bytes, such as the body of an HTTP response, is a `Byte()`: it can be assigned to a `Byte()` variable, and `TypeName` gives `Byte()` for a
+`Variant` that holds it. Assigning a `Long()` to a `Variant()` or a `Double()` variable is a type mismatch (error 13), as it is for any other `Long()`. Only
+an array the library made of `Variant`s, such as the values of a range of cells, is a `Variant()`.
+
 A UDT field is reachable from source code in both directions, read and write:
 
 |Direction|Source|Effect|

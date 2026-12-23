@@ -806,6 +806,9 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             && Enumerable.Range(0, passed.Rank).All(dimension
                 => passed.GetLowerBound(dimension) == returned.GetLowerBound(dimension) && passed.GetLength(dimension) == returned.GetLength(dimension))
             && passed.Cast<object?>().Zip(returned.Cast<object?>()).All(pair => IsSame(pair.First, pair.Second)),
+        // an element of an array of objects (NativeVariant.Convert), which comes back as an object of the session's call gives it.
+        (UnknownWrapper passed, UnknownWrapper returned) => IsSame(passed.WrappedObject, returned.WrappedObject),
+        (UnknownWrapper passed, _) => IsSame(passed.WrappedObject, left is DispatchWrapper { WrappedObject: null } ? null : left),
         _ => Equals(sent, left),
     };
 
