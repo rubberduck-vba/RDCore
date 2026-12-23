@@ -248,7 +248,9 @@ What is read is what MS-VBA reads (recorded in Excel), which is more than §5.5.
 
 - a number may have a sign before it or after it (`1-`), or parentheses around it (`(1)`), never two of them; the currency symbol before it or after it,
   the sign on either side of it (`-$1`, `$-1`); the digit grouping symbol anywhere after its first digit, ignored (`1,000.5,0` is 1000.5); and an exponent,
-  `e` or `d`, after all of it. A number with an exponent is read as one number, the nearest `Double` to it: `CDbl("4.35e2")` is 435;
+  `e` or `d`, after all of it. A number with an exponent is read as one number: the nearest `Double` to it, to a
+  `Single` or a `Double` (`CDbl("4.35e2")` is 435), and every digit a `Decimal` holds, to any other numeric type (`CDec("1.2345678901234567890123E5")` is
+  123456.78901234567890123);
 - a hexadecimal or octal literal is a number too (`&H10`, `&O7`), with no sign and no type character, and what it is depends on the type it is converted
   to:
   - an `Integer`: up to 16 bits are the `Integer` they are (`&HFFFF` is -1), up to 32 the `Long` they are (`&H80000000` overflows it), and more their

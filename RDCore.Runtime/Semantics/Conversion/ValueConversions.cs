@@ -317,7 +317,7 @@ public static partial class ValueConversions
             return ValueOfPayload(error, destination, integral, floating);
         }
 
-        return ReadNumber(text, regional ?? RegionalSettings.Default, out var bits, out _, out var writtenValue, out var scaledValue) switch
+        return ReadNumber(text, destination, regional ?? RegionalSettings.Default, out var bits, out _, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
             NumberRead.Overflow => Overflow,
@@ -344,7 +344,7 @@ public static partial class ValueConversions
     internal static VBRuntimeErrorId? TextToNumber(string? text, VBNumericType destination, RegionalSettings regional, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
-        return ReadNumber(text, regional, out var bits, out var digits, out var writtenValue, out var scaledValue) switch
+        return ReadNumber(text, destination, regional, out var bits, out var digits, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => VBRuntimeErrorId.TypeMismatch,
 
@@ -364,7 +364,7 @@ public static partial class ValueConversions
     /// <param name="regional">The regional settings the number is written by.</param>
     /// <returns>Whether the text reads as a number a <c>Double</c> holds.</returns>
     public static bool IsNumber(string? text, RegionalSettings regional)
-        => ReadNumber(text, regional, out _, out var digits, out _, out var scaledValue, wantsValue: false) switch
+        => ReadNumber(text, VBDoubleType.TypeInfo, regional, out _, out var digits, out _, out var scaledValue, wantsValue: false) switch
         {
             NumberRead.None or NumberRead.Overflow => false,
 
@@ -374,8 +374,9 @@ public static partial class ValueConversions
             _ => !double.IsNaN(scaledValue) && Ranged(scaledValue, VBDoubleType.TypeInfo),
         };
 
-    // what a String reads as (NumberGrammar): the bits of a radix literal; the decimal number it is written as, when it has no exponent and a Decimal holds
-    // it ("9223372036854775807" is the largest LongLong, which no Double is); or the Double it reads as, with its exponent.
+    // what a String reads as (NumberGrammar): the bits of a radix literal; the decimal number it is written as, when a Decimal holds
+    // it ("9223372036854775807" is the largest LongLong, which no Double is) and, of a text with an exponent, the destination is not a Single or a Double;
+    // or the Double it reads as, with its exponent.
     private enum NumberRead
     {
         None,
@@ -392,13 +393,14 @@ public static partial class ValueConversions
 
     private const NumberStyles ExponentStyles = DigitStyles | NumberStyles.AllowExponent;
 
-    // the greatest power of ten a Double holds.
+    // the greatest powers of ten a Double and a Decimal hold.
     private const int DoubleMaxPower = 308;
+    private const int DecimalMaxPower = 28;
 
     // for a caller that does not want the value (IsNumber), a number of at most 28 characters with no exponent is written without being read: a Decimal
     // holds it and a Double reads it, whatever its digits are.
-    private static NumberRead ReadNumber(string? text, RegionalSettings regional, out ulong bits, out int radixDigits, out decimal writtenValue,
-        out double scaledValue, bool wantsValue = true)
+    private static NumberRead ReadNumber(string? text, VBNumericType destination, RegionalSettings regional, out ulong bits, out int radixDigits,
+        out decimal writtenValue, out double scaledValue, bool wantsValue = true)
     {
         (bits, radixDigits, writtenValue, scaledValue) = (0, 0, 0, 0);
         var span = text.AsSpan();
@@ -423,7 +425,7 @@ public static partial class ValueConversions
         var digits = buffer[reading.Digits];
         if (reading.Exponent is { } exponent)
         {
-            return ReadWithExponent(digits, exponent, out scaledValue);
+            return ReadWithExponent(digits, exponent, destination, out writtenValue, out scaledValue);
         }
 
         if (!wantsValue && digits.Length <= 28)
@@ -439,21 +441,26 @@ public static partial class ValueConversions
         return decimal.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out writtenValue) ? NumberRead.Written : NumberRead.Scaled;
     }
 
-    // a number written with an exponent, read once with it: the Double nearest it ("4.35e2" is 435, observed in Excel). A zero whose power of ten is itself past
-    // the range of a Double ("0e999") is an overflow, which a NaN says.
-    private static NumberRead ReadWithExponent(ReadOnlySpan<char> digits, int exponent, out double scaledValue)
+    // a number written with an exponent, read once with it (observed in Excel): to a Single or a Double, the Double nearest it ("4.35e2" is 435); to any other
+    // type, every digit of it when a Decimal holds it ("1.2345678901234567890123E5"). A zero whose power of ten is itself past the range of a Double, or of the
+    // Decimal it is converted to, is an overflow ("0e999"; "0E40" to a Decimal), which a NaN says.
+    private static NumberRead ReadWithExponent(ReadOnlySpan<char> digits, int exponent, VBNumericType destination, out decimal writtenValue, out double scaledValue)
     {
+        writtenValue = 0;
         if (!double.TryParse(digits, ExponentStyles, CultureInfo.InvariantCulture, out scaledValue))
         {
             return NumberRead.None;
         }
 
-        if (scaledValue == 0 && exponent > DoubleMaxPower)
+        if (scaledValue == 0 && exponent > (destination is VBDecimalType ? DecimalMaxPower : DoubleMaxPower))
         {
             scaledValue = double.NaN;
+            return NumberRead.Scaled;
         }
 
-        return NumberRead.Scaled;
+        return destination is not IFloatingPointNumericType && decimal.TryParse(digits, ExponentStyles, CultureInfo.InvariantCulture, out writtenValue)
+            ? NumberRead.Written
+            : NumberRead.Scaled;
     }
 
     // the digits of an &H or &O literal, as MS-VBA converts them (observed in Excel, 64-bit): they are read as

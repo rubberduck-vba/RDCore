@@ -10,8 +10,8 @@ using static RDCore.Tests.Cli.CompiledDirectCallTests;
 namespace RDCore.Tests.Runtime.Semantics.Conversion;
 
 /// <summary>
-/// <strong>MS-VBAL §5.5.1.2.4</strong> a <c>String</c> written with an exponent, Let-coerced to a number: the <c>Double</c> nearest the number it
-/// writes. The expected values are those recorded in Excel (64-bit).
+/// <strong>MS-VBAL §5.5.1.2.4</strong> a <c>String</c> written with an exponent, Let-coerced to a number: the nearest <c>Double</c> to the number it writes, and
+/// every digit of it to a <c>Decimal</c>, a <c>Currency</c> or a <c>LongLong</c>. The expected values are those recorded in Excel (64-bit).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.5.1.2.4 Let-coercion to and from String")]
@@ -118,4 +118,47 @@ public sealed class ExponentTextTests
 
         return GC.GetAllocatedBytesForCurrentThread() - before;
     }
+
+    [TestMethod]
+    [DataRow("1.2345678901234567890123E5", "123456.78901234567890123")]
+    [DataRow("7.9228162514264337593543950335E28", "79228162514264337593543950335")]
+    [DataRow("7.9228162514264337593543950336E28", "Overflow", DisplayName = "one past the greatest Decimal")]
+    [DataRow("1.5E-28", "0.0000000000000000000000000002", DisplayName = "a tie of the 28th decimal, to the even one above")]
+    [DataRow("2.5E-28", "0.0000000000000000000000000002", DisplayName = "a tie of the 28th decimal, to the even one below")]
+    [DataRow("1E-30", "0")]
+    [DataRow("0E40", "Overflow", DisplayName = "a zero whose power of ten no Decimal holds")]
+    [DataRow("4.35e2", "435")]
+    public void ANumberWithAnExponent_IsEveryDigitOfItAsADecimal(string text, string expected)
+    {
+        var result = Converted(text, VBDecimalType.TypeInfo);
+        Assert.AreEqual(expected, result.IsSuccess
+            ? ((VBDecimalValue)result.Value!).Value.ToString("0.############################", CultureInfo.InvariantCulture)
+            : result.Error.ToString());
+    }
+
+    [TestMethod]
+    public async Task AProgramReadsANumberWithAnExponent_AsEveryDigitOfACurrencyADecimalAndALongLong()
+        => await Cli.CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Typed(\"1.234567890123456789E14\", \"9.223372036854775807E18\", \"1.2345678901234567890123E5\")",
+            "    Debug.Print Held(\"1.234567890123456789E14\", \"9.223372036854775807E18\", \"1.2345678901234567890123E5\")",
+            "End Sub",
+            "Private Function Typed(ByVal C As String, ByVal Q As String, ByVal E As String) As String",
+            "    Dim M As Currency, N As LongLong",
+            "    M = CCur(C): N = CLngLng(Q)",
+            "    Typed = M & \" \" & N & \" \" & CDec(E)",
+            "    M = 0: N = 0",
+            "    M = C: N = Q",
+            "    Typed = Typed & \" \" & M & \" \" & N",
+            "End Function",
+            "Private Function Held(ByVal C As Variant, ByVal Q As Variant, ByVal E As Variant) As String",
+            "    Dim M As Currency, N As LongLong",
+            "    M = CCur(C): N = CLngLng(Q)",
+            "    Held = M & \" \" & N & \" \" & CDec(E)",
+            "    M = 0: N = 0",
+            "    M = C: N = Q",
+            "    Held = Held & \" \" & M & \" \" & N",
+            "End Function"),
+            expected: "123456789012345.6789 9223372036854775807 123456.78901234567890123 123456789012345.6789 9223372036854775807 ; "
+                + "123456789012345.6789 9223372036854775807 123456.78901234567890123 123456789012345.6789 9223372036854775807");
 }
