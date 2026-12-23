@@ -42,8 +42,9 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// <item>a <c>ByRef String</c> is a pointer to a <c>BSTR</c> of ANSI characters, and a <c>String</c> a function returns is one;</item>
 /// <item>anything else <c>ByRef</c> is a pointer to the value, and what the function left there is the variable's; an element of an array is where it is in
 /// the array, among the elements around it: in the array itself when the call is made in the process that runs the program and the array holds its elements
-/// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. So is a record, and a field where it is
-/// in the record; and a <c>ByRef</c> parameter of the program's own is the element or the field it was given;</item>
+/// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. A variable of a record of numbers alone,
+/// and a field of it, are given in the variable itself when the call is made in that process; and a <c>ByRef</c> parameter of the program's own is the
+/// element or the field it was given;</item>
 /// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
 /// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
 /// copies the characters of an ANSI copy of the <c>String</c>, and <c>CopyMemory L, ByVal p, 4</c> the four bytes at the address <c>p</c>;</item>
