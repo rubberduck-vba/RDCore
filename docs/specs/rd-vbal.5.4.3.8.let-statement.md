@@ -128,9 +128,9 @@ property after the target would. This holds for a variable, `Me`, a public varia
 | An object whose class has no default property | Error 438. |
 | An object whose default member is a function that can be called with no argument | Error 438 when the target is declared as a class; error 450 when it is reached late-bound. |
 
-A public variable of a class or `Object` (`h.VO = v`, `o.VO = v`, `CallByName h, "VO", VbLet, v`) may hold an object of a class module that cannot take the value: its class
-has no default property (error 438), or its default member is a `Property Get` that returns no object, with no `Property Let` (error 451). The value
-is then looked at first (observed in Excel):
+A public variable of a class or `Object` (`h.VO = v`, `o.VO = v`, `CallByName h, "VO", VbLet, v`) may hold an object of a class module that cannot take
+the value: its class has no default property (error 438), or its default member is a `Property Get` that returns no object, with no `Property Let` (error 451).
+The value is then looked at first (observed in Excel):
 
 | Value | Error |
 |---|---|
