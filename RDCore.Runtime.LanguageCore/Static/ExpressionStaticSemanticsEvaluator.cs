@@ -297,6 +297,13 @@ public static class ExpressionStaticSemanticsEvaluator
             return StaticSemanticsEvaluationResult.Error(argumentError);
         }
 
+        // a late-bound member takes no ParamArray. What an assignment writes to is left to the assignment.
+        if (!indexesAnArray && !ReferenceEquals(context.AssignmentTarget, indexExpression)
+            && ParamArrayStaticSemantics.LateBoundArgumentsError(context, indexExpression.Callee, indexExpression.Arguments) is { } lateBoundError)
+        {
+            return StaticSemanticsEvaluationResult.Error(lateBoundError);
+        }
+
         // MS-VBAL §5.6.13: the arguments are those of a call when the callee is a procedure, and the result of the call has the type the procedure
         // returns - however that type is shaped: `Whole()` of a function that returns Long() is no element of an array. A procedure that declares no
         // parameters, and returns a Variant or an object, is not given the arguments written after it: it is called, and they index what it returns.

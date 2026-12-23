@@ -208,7 +208,7 @@
     <value>Variable non définie</value>
   </data>
   <data name="VBCompileError_InvalidParamArrayUse" xml:space="preserve">
-    <value>Usage invalide de ParamArray</value>
+    <value>Utilisation incorrecte de ParamArray</value>
   </data>
   <data name="VBCompileError_InvalidReDim" xml:space="preserve">
     <value>ReDim invalide</value>
@@ -347,6 +347,9 @@
   </data>
   <data name="VBCompileError_InvalidParamArrayUse_ByRef_Verbose" xml:space="preserve">
     <value>Le ParamArray {0} est passé au paramètre ByRef {1} : un ParamArray est un tableau des valeurs que l'appel a recueillies, pas une variable dont un paramètre par référence pourrait être un second nom (MS-VBAL §5.3.1.11). Passez-le ByVal, ou passez-en un élément.</value>
+  </data>
+  <data name="VBCompileError_InvalidParamArrayUse_LateBound_Verbose" xml:space="preserve">
+    <value>Le ParamArray {0} est un argument d'un appel à liaison tardive, dont les paramètres ne sont pas connus avant son exécution : un ParamArray est un tableau des valeurs que l'appel a recueillies, pas une variable dont un paramètre par référence pourrait être un second nom (MS-VBAL §5.3.1.11). Passez-le entre parenthèses pour passer une copie, ou passez-en un élément.</value>
   </data>
   <data name="VBCompileError_InvalidParamArrayUse_Dimensions_Verbose" xml:space="preserve">
     <value>{0} du ParamArray {1} : un ParamArray a les dimensions des arguments que l'appel a recueillis, que rien ne change. Copiez-le dans un Variant pour redimensionner la copie.</value>

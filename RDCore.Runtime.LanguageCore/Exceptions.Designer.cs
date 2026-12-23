@@ -1552,6 +1552,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to ParamArray {0} is an argument of a late-bound call, whose parameters are not known before it runs: a ParamArray is an array of the values the call collected, not a variable a reference parameter can be a second name for (MS-VBAL §5.3.1.11). Pass it in parentheses to pass a copy, or pass an element of it..
+        /// </summary>
+        internal static string VBCompileError_InvalidParamArrayUse_LateBound_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidParamArrayUse_LateBound_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} of ParamArray {1}: a ParamArray has the dimensions of the arguments the call collected, which nothing changes. Copy it into a Variant to resize the copy..
         /// </summary>
         internal static string VBCompileError_InvalidParamArrayUse_Dimensions_Verbose {

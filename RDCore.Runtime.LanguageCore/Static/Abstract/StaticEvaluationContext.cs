@@ -25,6 +25,9 @@ public readonly record struct StaticEvaluationContext(
 
     public bool IsVB6 => Language is { } language && language.Id == SDK.Workspace.SupportedLanguages.VB6.Id;
 
+    // what the assignment being evaluated writes to. Like the evaluations, it is no part of what the context is.
+    internal ExpressionNode? AssignmentTarget { get; init; }
+
     // where the static pass of a module records the parameter each argument it marks is given (ExpressionStaticSemanticsEvaluator.MarkPassedAsArguments).
     // Like the evaluations, it is no part of what the context is.
     public ArgumentParameters? Arguments { get; init; }
