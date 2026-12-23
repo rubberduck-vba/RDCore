@@ -261,6 +261,30 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // a headless window has no frame, but its menu bar is in the window's height, and not in the inside's.
+    [TestMethod]
+    public void AVisualBasicFormsHeight_HasItsMenuBar_AndItsScaleHeightHasNot()
+    {
+        const string End = "   End\r\nEnd\r\n";
+        var host = Host();
+        var form = host.Create(VisualBasicForm(Designer.Replace(End,
+            $"   End\r\n   Begin VB.Menu mnuFile \r\n      Caption         =   \"&File\"\r\n{End}", StringComparison.Ordinal)));
+        try
+        {
+            var around = Convert.ToDouble(Get(host, form, "Height"), CultureInfo.InvariantCulture)
+                - Convert.ToDouble(Get(host, form, "ScaleHeight"), CultureInfo.InvariantCulture);
+            var hosted = ((RDFormsObject)form).Form;
+            var bar = RDFormsUI.Run(hosted.Program, () => hosted.Window.MenuBar.DesiredSize.Height) * 15;
+
+            Assert.IsGreaterThan(0d, around);
+            Assert.AreEqual(bar, around, 0.01, "twips");
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
     // where the form's window is on the screen, in pixels.
     private static string PlaceOf(object form)
     {
@@ -305,6 +329,25 @@ public sealed class RDFormsFormHostTests
             Assert.AreEqual(place, PlaceOf(form));
             host.Show(form, modal: false);
             Assert.AreEqual(place, PlaceOf(form));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a headless window is at 0, 0 until it is placed, which is also where a file with neither would place it: each row's file has one of the two.
+    [TestMethod]
+    [DataRow("ClientTop       =   345", DisplayName = "no ClientLeft")]
+    [DataRow("ClientLeft      =   60", DisplayName = "no ClientTop")]
+    public void AManualVisualBasicForm_WhoseFileLacksHalfItsPlace_IsNotPlaced(string written)
+    {
+        const string Height = "   ClientHeight    =   3195\r\n";
+        var host = Host();
+        var form = host.Create(VisualBasicForm(Designer.Replace(Height, $"{Height}   {written}\r\n   StartUpPosition =   0\r\n", StringComparison.Ordinal)));
+        try
+        {
+            Assert.AreEqual("0 0", PlaceOf(form));
         }
         finally
         {
