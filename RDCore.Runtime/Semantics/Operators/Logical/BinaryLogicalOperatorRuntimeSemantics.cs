@@ -100,8 +100,8 @@ public abstract record class BinaryLogicalOperatorRuntimeSemantics(
     /// or <c>Null</c> when no bit of it is set.
     /// </summary>
     /// <remarks>
-    /// MS-VBAL 5.6.9.8.3 and 5.6.9.8.6 keep the zero result. An <paramref name="operand"/> that is not known assumes a value, so no bit set says
-    /// nothing of it: the result stays.
+    /// MS-VBAL 5.6.9.8.3 keeps the zero of an <c>Or</c>, and 5.6.9.8.6 the zero of a <c>Byte</c> 255 <c>Imp Null</c>. An <paramref name="operand"/> that is
+    /// not known assumes a value, so no bit set says nothing of it: the result stays.
     /// </remarks>
     /// <param name="result">The result computed with 0 in place of the <c>Null</c>, in the operation's effective type.</param>
     /// <param name="operand">The operand that is not <c>Null</c>.</param>

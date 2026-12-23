@@ -39,7 +39,7 @@ The result has the bits set in both operands. With one `Null` operand:
 
 |The other operand|Result|
 |---|---|
-|0 or `False`|0 or `False`|
+|0, `False` or `Empty`|0, `False`, or the `Integer` 0 for `Empty`|
 |Any other value|`Null`|
 
 ## 5.6.9.8.3 Or Operator
