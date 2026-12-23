@@ -21,9 +21,14 @@ refuse an assignment of a read-only property.
 
 A late-bound access (the object is an `Object` or a `Variant`), and `CallByName`, reach a member by its name
 ([**RD-VBAL §5.6.3** Member Resolution](rd-vbal.5.6.3.member-resolution.md)). Where the code sees a `Public` accessor of a property, every accessor of
-it runs, a `Private` or a `Friend` one included, as in MS-VBA (recorded in Excel).
+it runs, a `Private` or a `Friend` one included. MS-VBA runs them too (recorded in Excel for a `Let`, a `Set` and a read from the class's own project,
+and for a `Let` from a referencing project).
 
-**RD-VBA differs from MS-VBAL** here: **MS-VBAL §5.3.1.1** does not make those accessors accessible.
+**RD-VBA differs from MS-VBAL** here: it runs a `Private` accessor from outside its class, and a `Friend` one from a referencing project, which
+**MS-VBAL §5.3.1.1** does not make accessible.
+
+**RD-VBA differs from MS-VBA:** a `Friend` member with no `Public` accessor of its name, a property whose accessors are all `Friend` included, runs
+late-bound in its own project, where MS-VBA raises error 438 (recorded in Excel).
 
 |Code of|`Friend` member, no `Public` accessor of its name|`Friend` or `Private` accessor of a property that has a `Public` one|
 |---|---|---|
@@ -32,10 +37,14 @@ it runs, a `Private` or a `Friend` one included, as in MS-VBA (recorded in Excel
 
 Any other `Private` member is error 438.
 
+> [!NOTE]
+> **Not implemented.** In a `With .Member` block inside another `With` block, the object of the inner block is not treated as late-bound: an accessor
+> the code does not see does not run there.
+
 ## Implementation
 
 |Type or member|Role|
 |---|---|
-|`ProjectVisibility`|Which members of a class the code of a project sees, for completion, early binding and late binding.|
+|`ProjectVisibility`|Which members of a class the code of a project sees, for completion, early binding and late binding, and which accessors a late-bound access reaches.|
 |`ReferencedProjectSymbols`|The names a project is compiled against for each project it references, without its `Friend` members. The session that runs the code has every member.|
 |`PublicMemberSemantics`|Raises VBC09384.|

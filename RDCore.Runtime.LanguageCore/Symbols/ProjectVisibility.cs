@@ -50,7 +50,7 @@ public sealed class ProjectVisibility : IProjectVisibility
 
     // RD-VBAL §5.3.1.1: the members of the name that a late-bound access, or CallByName, reaches from code of the project at the root, the ones it sees first.
     // MS-VBA decides by the name: where the code sees a Public accessor of a property, it reaches every accessor of it, a Private or a Friend one included
-    // (observed in Excel, from the class's project and from one that references it). A type library's class shows its whole interface, and code of no known
+    // (observed in Excel from the class's project, and for a Let from one that references it). A type library's class shows its whole interface, and code of no known
     // project reaches all of it.
     public static IReadOnlyList<VBTypeMemberSymbol> MembersReachedLate(VBClassModuleSymbol classModule, string? name, Uri? originProject)
     {

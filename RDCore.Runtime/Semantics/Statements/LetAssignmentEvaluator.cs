@@ -975,7 +975,7 @@ public sealed class LetAssignmentEvaluator(
     }
 
     // the error of a Let to a public variable of an object that holds one which cannot take the value (ObjectDefaultMember.LetRefusal): none where the
-    // variable is declared Object, and its object is assigned late-bound, through a default Property Let the code does not see.
+    // variable is declared Object or Variant, and its object is assigned late-bound, through a default Property Let the code does not see.
     private static VBRuntimeErrorId? HeldObjectRefusal(
         IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode variable, VBObjectValue held, VBTypedValue value)
         => Execution.ObjectDefaultMember.LetRefusal(session, held, value, lateBoundFrom: null) is { } refusal
