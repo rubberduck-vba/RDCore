@@ -478,7 +478,11 @@ internal sealed record class TextResultLetStep(int Offset, TextNode Value) : Com
 internal sealed record class PrintStep(int Offset, IReadOnlyList<TextNode> Items, bool EndsLine) : CompiledStep(Offset);
 
 // a Let of a variable (Slot), or of the function result variable (Slot is -1).
-internal sealed record class LetStep(int Offset, int Slot, PayloadNode Value) : CompiledStep(Offset);
+internal sealed record class LetStep(int Offset, int Slot, PayloadNode Value) : CompiledStep(Offset)
+{
+    // whether the slot is of a public variable named through Me: a member of an object, which an error in the value leaves as it was (MS-VBAL §5.4.3.8).
+    public bool IsMember { get; init; }
+}
 
 // a ConditionalBranch: true falls through, false goes to Else. Negate for an Until.
 internal sealed record class BranchStep(int Offset, PayloadNode Condition, bool Negate, int Else) : CompiledStep(Offset);

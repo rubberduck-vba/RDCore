@@ -225,19 +225,27 @@ public sealed class CompiledMeVariableTests
     public async Task AnErrorNothingHandles_IsRaisedAtItsStatement(string work, string error)
         => await AssertWorkAsync(work, error);
 
-    // a Double product past the range of a Double: the variable is left what the interpreter leaves it, which is not the same for a value that reads a
-    // member of an object, evaluated ahead of the assignment, and for one that does not.
+    // MS-VBAL §5.4.3.8: a Double operation past the range of a Double leaves a variable named alone infinite, and a member of an object as it was.
+    // Excel: MEOVF and MEOVF2, audit-2026-12-23.
     [TestMethod]
-    [DataRow("Me.D = Me.D * 10")]
-    [DataRow("Me.D = D * 10")]
-    [DataRow("D = Me.D * 10")]
+    [DataRow("Me.D = Me.D * 10", "6/1E+308/20")]
+    [DataRow("Me.D = D * 10", "6/1E+308/20")]
+    [DataRow("D = Me.D * 10", "6/inf/20")]
+    [DataRow("D = D * 10", "6/inf/20")]
+    [DataRow("Me.D = D / Z", "11/1E+308/20")]
+    public async Task ADoubleThatOverflows_IsStoredInAVariable_AndNotInAMember(string let, string expected)
+        => await AssertWorkAsync(Overflowing(let), $"Completed | {expected} ; gone");
+
+    // no row of Excel's for these: the two engines agree on them. Bump() adds one to N, once.
+    [TestMethod]
     [DataRow("Me.D = D * 10 * Bump()")]
     [DataRow("Me.D = (Me.D * 10)")]
     [DataRow("Me.D = Me.D / Z")]
-    [DataRow("Me.D = D / Z")]
-    public async Task ADoubleThatOverflows_LeavesTheVariableWhatTheInterpreterLeavesIt(string let)
-        => await AssertWorkAsync($"Dim Z As Double\nOn Error Resume Next\nMe.D = 1E+308\n{let}\nDebug.Print Err.Number & \"/\" & (Me.D > 1E+308) & \"/\" & N",
-            expected: null);
+    public async Task ADoubleThatOverflows_IsTheSameInCompiledCode(string let)
+        => await AssertWorkAsync(Overflowing(let), expected: null);
+
+    private static string Overflowing(string let)
+        => $"Dim Z As Double\nOn Error Resume Next\nMe.D = 1E+308\n{let}\nDebug.Print Err.Number & \"/\" & D & \"/\" & N";
 
     // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: a Long let the one is 3, and let the other 4 (MS-VBAL §5.5.1.2.1.1).
     [TestMethod]

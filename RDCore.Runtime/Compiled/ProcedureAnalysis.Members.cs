@@ -130,7 +130,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (ownSlot is { } slot)
         {
-            return new LetStep(offset, slot, value);
+            return new LetStep(offset, slot, value) { IsMember = true };
         }
 
         var number = _memberFields.Count;
