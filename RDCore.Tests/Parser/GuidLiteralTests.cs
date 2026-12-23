@@ -4,9 +4,7 @@ using RDCore.Parsing.Syntax;
 
 namespace RDCore.Tests.Parser;
 
-/// <summary>
-/// A GUID in a form or class header is read in either case.
-/// </summary>
+// A GUID in a form or class header is read in either case.
 [TestClass]
 public sealed class GuidLiteralTests
 {
