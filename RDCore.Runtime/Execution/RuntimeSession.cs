@@ -1280,7 +1280,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     }
 
     /// <summary>
-    /// Forgets the arrays an unloaded module declared: nothing it held is left, and what a module of its name declares next is no edit of them.
+    /// Forgets the arrays an unloaded module declared: nothing it held is left, and what a module of its name declares next is not an edit of them.
     /// </summary>
     /// <param name="undefined">What the module declared.</param>
     internal void ForgetSizes(IReadOnlyList<Symbol> undefined)
