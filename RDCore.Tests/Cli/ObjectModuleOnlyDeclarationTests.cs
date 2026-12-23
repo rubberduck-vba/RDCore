@@ -14,7 +14,7 @@ public sealed class ObjectModuleOnlyDeclarationTests
         ("IShape", ModuleWorkspace.ClassModule("IShape", "Public Sub Draw()", "End Sub")),
     ];
 
-    // Excel rows: s19 N21 and s86-reserved-names WithEvents_M (WithEvents); vbc00001-wording M16 (Implements) and M20 (Public Event).
+    // Observed in Excel: each of the three in a standard module.
     [TestMethod]
     [DataRow("Private WithEvents w As Widget", DisplayName = "a Private WithEvents variable")]
     [DataRow("Public WithEvents w As Widget", DisplayName = "a Public WithEvents variable")]

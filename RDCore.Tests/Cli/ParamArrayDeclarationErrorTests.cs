@@ -8,7 +8,7 @@ namespace RDCore.Tests.Cli;
 [TestCategory("MS-VBAL 5.3.1.5 Parameter Lists")]
 public sealed class ParamArrayDeclarationErrorTests
 {
-    // Excel row vbc00001-wording M06: Public Sub S(ParamArray x).
+    // Observed in Excel:Public Sub S(ParamArray x).
     [TestMethod]
     [DataRow("Public Sub S(ParamArray x)\r\nEnd Sub", DisplayName = "of a Sub")]
     [DataRow("Public Function F(ParamArray x)\r\nEnd Function", DisplayName = "of a Function")]
