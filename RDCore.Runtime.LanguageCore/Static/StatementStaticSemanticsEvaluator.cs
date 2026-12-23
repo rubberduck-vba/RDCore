@@ -276,7 +276,7 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
-            var targetResult = ExpressionStaticSemanticsEvaluator.Evaluate(context, assignment.Target);
+            var targetResult = ExpressionStaticSemanticsEvaluator.Evaluate(context with { AssignmentTarget = assignment.Target }, assignment.Target);
             CollectError(targetResult, walk);
             MarkWritten(context, assignment.Target, assignment.Kind is AssignmentKind.ExplicitLet or AssignmentKind.ImplicitLet);
             var valueResult = ExpressionStaticSemanticsEvaluator.Evaluate(context, assignment.Value);
@@ -566,6 +566,11 @@ public static class StatementStaticSemanticsEvaluator
                         ?? ObjectValueStaticSemantics.ArgumentsError(context, parameters, callStatement.Arguments)) is { } argumentError)
                 {
                     walk.Errors.Add(argumentError);
+                }
+
+                if (ParamArrayStaticSemantics.LateBoundArgumentsError(context, callStatement.Callee, callStatement.Arguments) is { } lateBoundError)
+                {
+                    walk.Errors.Add(lateBoundError);
                 }
 
                 if (callStatement.IsExplicitCall && context.Facts is { } explicitFacts && explicitFacts.TryGet(callStatement.Callee.Identity, out var explicitCallee))
