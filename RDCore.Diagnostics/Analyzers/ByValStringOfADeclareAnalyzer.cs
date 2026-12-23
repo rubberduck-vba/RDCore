@@ -9,7 +9,7 @@ namespace RDCore.Diagnostics.Analyzers;
 
 /// <summary>
 /// <c>RDC11060</c>: a <c>ByVal String</c> parameter of a <c>Declare</c> statement (<strong>MS-VBAL §5.2.3.5</strong>): a <c>String</c> variable given to it
-/// takes what the function writes, <c>ByVal</c> or not.
+/// takes what the function writes, <c>ByVal</c> though it is.
 /// </summary>
 /// <remarks>
 /// A hint, once, on the parameter, whatever the calls give it: whether the function writes at all is not known. Which parameters give a variable back is what
