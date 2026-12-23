@@ -10,7 +10,6 @@ namespace RDCore.Tests.Runtime.Files;
 /// <remarks>
 /// Every expected text is what Excel wrote (16.0 build 20625).
 /// </remarks>
-[TestCategory(TestCategories.Wide)]
 [TestClass]
 public sealed class OutputClauseColumnTests
 {
