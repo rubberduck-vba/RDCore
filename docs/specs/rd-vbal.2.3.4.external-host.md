@@ -23,8 +23,8 @@ A record that a `Declare`d function is given the address of, and the data of an 
 their fields or elements, except where they hold numbers of a fixed width side by side: an array of `Byte`, `Integer`, `Long`, `LongLong`, `Single`, `Double`,
 `Currency`, `Date`, `Boolean` or an `Enum` type crosses as its bytes, as MS-VBA holds them in memory.
 
-An address `VarPtr` or `StrPtr` returned is an address of the program's session, which means nothing in the external host. Passing one by value to a
-function there is [`VBR50004`](../diagnostics/vbr50004.md), and the function isn't called.
+An address `VarPtr` or `StrPtr` returned is an address of the program's session, which means nothing in the external host. Passing one by value, as a number as wide
+as a pointer, to a function there is [`VBR50004`](../diagnostics/vbr50004.md), and the function isn't called.
 
 ## The channel
 

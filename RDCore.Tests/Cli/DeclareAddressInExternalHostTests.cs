@@ -155,7 +155,7 @@ public sealed class DeclareAddressInExternalHostTests
         CollectionAssert.AreEqual(new[] { "Ptr" }, called);
     }
 
-    // a common length or flag, 65536 say, is no address: a session's addresses begin far above the numbers a program passes, whatever it took the address
+    // a common length or flag, 65536 say, is not an address: a session's addresses begin far above the numbers a program passes, whatever it took the address
     // of. A number that is exactly an address the program took is still refused, whatever it was meant as.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
