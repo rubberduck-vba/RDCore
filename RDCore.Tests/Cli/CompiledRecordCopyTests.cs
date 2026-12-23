@@ -408,15 +408,15 @@ public sealed class CompiledRecordCopyTests
     {
         var result = await AssertAlikeAsync(BenchCopies(), "Copied", recoveries: 0, classes: Classes, expected: "12");
 
-        var references = typeof(CompiledExecutionTests).GetMethod("MemberReferencesOf", BindingFlags.NonPublic | BindingFlags.Static)!;
+        // each operation that finds an array in its holder is given the array kept first.
         var body = result.Body!;
-        var called = new[] { body.Run.Method, body.Entry }.OfType<MethodInfo>()
-            .SelectMany(method => (IEnumerable<MemberInfo>)references.Invoke(null, [method])!)
-            .Where(member => member.DeclaringType == typeof(ArrayOperations))
-            .Select(member => member.Name)
+        var finds = new[] { body.Run.Method, body.Entry }.OfType<MethodInfo>()
+            .SelectMany(CompiledExecutionTests.MemberReferencesOf)
+            .OfType<MethodInfo>()
+            .Where(method => method.DeclaringType == typeof(ArrayOperations) && method.GetParameters().Any(parameter => parameter.Name == "holder"))
             .ToList();
-        Assert.Contains(nameof(ArrayOperations.KeptHeldElement), called);
-        Assert.DoesNotContain(nameof(ArrayOperations.HeldElement), called);
+        Assert.IsNotEmpty(finds);
+        Assert.IsEmpty(finds.Where(method => method.GetParameters()[0].ParameterType != typeof(KeptArray).MakeByRefType()).Select(method => method.Name));
     }
 
     // MS-VBAL §5.4.3.3: a ReDim between two copies gives the variable another array, the source of one copy or the target of the other, in which the elements
