@@ -44,13 +44,13 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// the array, among the elements around it: in the array itself when the call is made in the process that runs the program and the array holds its elements
 /// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. So is a record, and a field where it is
 /// in the record; and a <c>ByRef</c> parameter of the program's own is the element or the field it was given;</item>
-/// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type, except that a <c>Single</c>,
-/// a <c>Double</c> and a <c>Date</c> passed by value are given as an integer of the same bits, which a calling convention passes where it passes an
-/// integer;</item>
+/// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
 /// <item>a <c>Variant</c> given to an <c>As Any</c> parameter without <c>ByVal</c> is the address of a <c>VARIANT</c>: its type, and its data 8 bytes in. The
 /// variable is what the function left there when that is not what it was given, and is not assigned otherwise;</item>
 /// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
 /// copies the characters of an ANSI copy of the <c>String</c>, and <c>CopyMemory L, ByVal p, 4</c> the four bytes at the address <c>p</c>;</item>
+/// <item>a <c>Single</c>, a <c>Double</c> or a <c>Date</c> passed by value to an <c>As Any</c> parameter is an integer of the same bits, which a calling
+/// convention passes where it passes an integer;</item>
 /// <item>a <c>Variant</c> is a <c>VARIANT</c>.</item>
 /// </list>
 /// <para>
