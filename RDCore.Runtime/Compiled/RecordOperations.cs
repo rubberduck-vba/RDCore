@@ -15,8 +15,9 @@ namespace RDCore.Runtime.Compiled;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Compiled code holds the cell its frame holds the record in (its <em>holder</em>) and finds the record in it, then the field; the record a variable holds
-/// is found once. Compiled code then sees what the interpreter did to the record in between: a Let of the whole record writes a copy of another into it
+/// Compiled code holds the cell its frame holds the record in (its <em>holder</em>; for a <c>With</c> block of an element, the record itself) and finds the
+/// record in it, then the field. For scalar fields, the record a variable holds is found once and kept. Compiled code still sees what the interpreter does to
+/// the record in between, because the interpreter writes into that record: a Let of the whole record writes a copy of another into it
 /// (<see cref="VBUserDefinedTypeValue.TryLetFrom"/>), and a Let of one of its fields writes the field's cell.
 /// </para>
 /// <para>

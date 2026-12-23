@@ -6,10 +6,11 @@ namespace RDCore.Runtime.Compiled;
 
 /// <remarks>
 /// A record parameter or variable is a local holding its holder, the cell its frame holds it in, found as the activation begins and again
-/// wherever the activation goes on after the interpreter ran an instruction, as an object's cell is. An access of a field finds the record the holder holds,
-/// and the field in it (<see cref="RecordOperations"/>). The record a field of a scalar type was found in is kept for the next access, the record itself, so
-/// nothing is written into the frame or read back of it. A record that is a field of Me or of a module is held by the field's own cell, which is found and
-/// found again as any field's is, and is not kept. The holder of a <c>With</c> block of an element is the element's record itself.
+/// wherever the activation goes on after the interpreter ran an instruction, as an object's cell is. A field is read and written in the record the holder holds
+/// (<see cref="RecordOperations"/>). The first access of a scalar field keeps that record, and later accesses of scalar fields use it without reading the
+/// holder; an access of any other field finds the record in the holder each time. What is kept is the record itself, so nothing is written into the frame or
+/// read back of it. A record that is a field of Me or of a module is held by the field's own cell, which is found and found again as any field's is; its record
+/// is not kept. The holder of a <c>With</c> block of an element is the element's record itself.
 /// </remarks>
 internal sealed partial class ProcedureEmitter
 {
@@ -19,7 +20,7 @@ internal sealed partial class ProcedureEmitter
     private readonly Dictionary<int, LocalBuilder> _records = [];
 
     // the record each variable or parameter holds, null until a scalar field is found in it. It is never found again: a variable holds one record for as long
-    // as an activation that names it runs, and whatever assigns the variable writes in that record (SymbolAddressTable.TryLetRecordInPlace). What stored
+    // as an activation that names it runs, and whatever assigns the variable writes in that record (SymbolAddressTable.TryLetRecordInPlace). Anything that stored
     // another record in its cell instead would not be seen here. A record field's is not kept: its holder may be bytes, whose cell is made when something
     // asks for it (RecordBytes).
     private readonly Dictionary<int, LocalBuilder> _keptRecords = [];
@@ -77,8 +78,9 @@ internal sealed partial class ProcedureEmitter
 
     // the record its holder holds, onto the stack, then the place of the field the path names in it, folded as the procedure is compiled: a field of a
     // scalar type, of a record in a record too, is read and written in the holder's record, with no view made of the records between. A block's holder is
-    // the record; a variable's is the one compiled code keeps, found in the holder when it keeps none. The type the record is loaded as is returned, which
-    // each operation of a field has an overload for (FieldOperation).
+    // the record itself. A variable's record is the one compiled code keeps, found in the holder when none is kept yet. A record field's is found in its
+    // holder at each access, as the record or its bytes (PlacesIn). The type the record is loaded as is returned: each operation of a scalar field has an
+    // overload for it (FieldOperation).
     private Type LoadPlaceOf(FieldPath field, LocalBuilder holder)
     {
         var record = typeof(VBUserDefinedTypeValue);
