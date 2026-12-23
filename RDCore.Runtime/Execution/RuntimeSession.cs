@@ -164,10 +164,10 @@ internal sealed class RuntimeSession(
             return false;
         }
 
-        // the object is going away: what it held is let go of, which can be what destroys that in turn, and nothing
-        // of it handles an event any more.
-        ReleaseFieldsOf(instance, live);
+        // the object is going away: nothing of it handles an event any more, and then what it held is let go of, which can be what destroys that in turn - an
+        // event the Class_Terminate of an object it held raises is not heard by it (MS-VBA, observed in Excel).
         Objects.DetachSubscriber(instance);
+        ReleaseFieldsOf(instance, live);
 
         // an object that something outside the workspace holds is let go of by it when the program lets go: that is the Release of a COM object.
         ExternalObjects.Release(instance);
