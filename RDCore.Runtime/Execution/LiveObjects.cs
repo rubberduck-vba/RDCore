@@ -8,8 +8,9 @@ namespace RDCore.Runtime.Execution;
 /// of the object in, and its symbols (<see cref="SessionSymbols"/>) keep the object's instance in. An entry is in the table for as long as either uses it.
 /// </summary>
 /// <remarks>
-/// The entries used last are kept in front of the dictionary, two for each value of the low bits of an identity. Identities are given in sequence, so the
-/// last sixteen objects made are always there, and two objects that a program goes back and forth between are both there whatever their identities.
+/// The entries used last are kept in front of the dictionary, two for each value of the low bits of an identity. Identities are given in sequence, so
+/// sixteen objects made one after the other never take each other's place, and two objects a program goes back and forth between are both there, whatever
+/// their identities.
 /// </remarks>
 internal sealed class LiveObjects
 {
