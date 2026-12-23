@@ -69,7 +69,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         // the procedure and the enclosing module: the tree's own order, innermost first.
         foreach (var lexicalScope in origin.TakeWhile(lexicalScope => lexicalScope.Kind is not (LexicalScopeKind.Project or LexicalScopeKind.Global)))
         {
-            if (SelectTier(lexicalScope, ValuesOverEnums(DeclaredAs(lexicalScope).Where(IsValueDeclaration))) is { } result)
+            if (SelectTier(lexicalScope, ValuesOverEnums(DeclaredAs(lexicalScope).Where(symbol => IsValueDeclaration(symbol) && !IsAddition(symbol)))) is { } result)
             {
                 return result;
             }
@@ -84,7 +84,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
 
         // a document module's code names the members of its host's class as its own (MS-VBAL §4.2.1), after them: an unqualified Range in a worksheet's. A
         // UserControl's, a PropertyPage's and a UserDocument's name those of their base class: an unqualified BackColor in a UserControl's.
-        if (InheritedMembersOf(origin, global, name) is { } inheritedMember)
+        if (InheritedMembersOf(origin, global, name, additions: false) is { } inheritedMember)
         {
             return inheritedMember;
         }
@@ -119,8 +119,15 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             }
         }
 
-        return SymbolResolutionResult.Unbound;
+        // RD-VBAL §2.3.1.3: a member RD-VBA adds to the class of a form's designer, which the code of a VB6 project can't have meant where it declares
+        // the name itself. Me.ScrollTop is that member whatever the project declares.
+        var module = origin.FirstOrDefault(lexicalScope => lexicalScope.Kind == LexicalScopeKind.Module);
+        return (module is null ? null : SelectTier(module, DeclaredAs(module).Where(IsAddition)))
+            ?? InheritedMembersOf(origin, global, name, additions: true)
+            ?? SymbolResolutionResult.Unbound;
     }
+
+    private static bool IsAddition(Symbol symbol) => symbol.GetProperty(SymbolProperties.LibraryAddition);
 
     // MS-VBAL §5.6.10: each project is a namespace of its own (ScopeTree.Projects). A lookup's project tier is its own project's scope; what another project
     // gives it (a referenced project, whose names are of a library) is in that project's scope, read with the type libraries' at the library tier.
@@ -315,7 +322,8 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
     // the members named so of the library's class whose members the module's code names as its own: its host's class, when the lookup is from a document
     // module (VBClassModuleSymbol.HostClass), or its base class, from a UserControl, a PropertyPage or a UserDocument (VBClassModuleSymbol.BaseClass).
     // The class is found by its names, and its members are not the module's: no scope maps them, and Me does not reach a base class's.
-    private SymbolResolutionResult? InheritedMembersOf(LexicalScope[] origin, LexicalScope? global, string name)
+    // additions: the members RD-VBA adds to that class, or those its library declares.
+    private SymbolResolutionResult? InheritedMembersOf(LexicalScope[] origin, LexicalScope? global, string name, bool additions)
     {
         if (global is null || origin.FirstOrDefault(lexicalScope => lexicalScope.Kind == LexicalScopeKind.Module) is not { } moduleScope)
         {
@@ -330,7 +338,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             return null;
         }
 
-        return SelectTier(moduleScope, inherited.DefaultInterfaceMembers.Where(member => member is not VBEventMemberSymbol
+        return SelectTier(moduleScope, inherited.DefaultInterfaceMembers.Where(member => member is not VBEventMemberSymbol && IsAddition(member) == additions
             && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)));
     }
 

@@ -858,6 +858,39 @@ public sealed class ScopeTreeSymbolResolverTests
     private static VBModuleFieldVariableMemberSymbol PublicField(Uri moduleUri, string name)
         => new(Root, moduleUri, name, ScopeKind.Module, VBLongType.TypeInfo, R, R, AccessModifier.Public);
 
+    // Form1 has the member of the name, as RD-VBA's addition or as VB6's own; the module Shared of the project, or of a referenced one, declares the name too.
+    [TestMethod]
+    [DataRow("variable")]
+    [DataRow("constant")]
+    [DataRow("procedure")]
+    [DataRow("property")]
+    [DataRow("enumeration member")]
+    [DataRow("referenced")]
+    public void ResolveValue_AMemberRDVBAAddsToAForm_YieldsToADeclarationOfTheProject_AndVB6sOwnDoesNot(string kind)
+    {
+        var form = ClassModule("Form1");
+        var work = Procedure(form.Uri, "Work");
+        var own = PropertyGet(form.Uri, "ScrollTop");
+        var added = own.With(SymbolProperties.LibraryAddition, true);
+        var shared = kind == "referenced" ? LibraryModule("Shared", "Widgets") : Module("Shared");
+        var enumeration = EnumType(shared.Uri, "Parts");
+        Symbol declared = kind switch
+        {
+            "constant" => new VBConstantMemberSymbol(Root, shared.Uri, "ScrollTop", ScopeKind.Module, VBLongType.TypeInfo, R, R, AccessModifier.Public),
+            "procedure" => Procedure(shared.Uri, "ScrollTop"),
+            "property" => PropertyGet(shared.Uri, "ScrollTop"),
+            "enumeration member" => new VBEnumConstMemberSymbol(Root, enumeration.Uri, "ScrollTop", ScopeKind.Module, SymbolKindExt.EnumMember, R, R, null),
+            "referenced" => PublicField(shared.Uri, "ScrollTop").With(SymbolProperties.Library, "Widgets"),
+            _ => PublicField(shared.Uri, "ScrollTop"),
+        };
+
+        Symbol? BoundTo(params Symbol[] symbols) => Resolver([form, work, .. symbols]).ResolveValue("ScrollTop", ScopeKind.Local, work.Uri).Symbol;
+
+        Assert.AreSame(declared, BoundTo(added, shared, enumeration, declared), "RD-VBA's addition");
+        Assert.AreSame(own, BoundTo(own, shared, enumeration, declared), "a member of VB6's own form");
+        Assert.AreSame(added, BoundTo(added, shared), "an addition whose name nothing else has");
+    }
+
     [TestMethod]
     public void ResolveValue_AnotherModulesPublicVariable_BeatsALibrarysModuleOfTheSameName()
         // MS-VBAL 5.6.10: another procedural module's members of the enclosing project (tier 4) come before a
