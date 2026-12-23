@@ -28,8 +28,10 @@ public sealed class ArgumentEvaluatedOnceTests
         "Public Items As Variant",
         "Private mValue As Double",
         "Public Sub Take(ByVal x As Double)", "    Last = x", "End Sub",
-        "Private Sub Taker_Take(ByVal x As Double)", "End Sub",
-        "Public Sub Take2(ByVal x As Double, ByVal y As Double)", "End Sub",
+        "Private Sub Taker_Take(ByVal x As Double)", "    Last = x", "End Sub",
+        "Public Sub Take2(ByVal x As Double, ByVal y As Double)", "    Last = x", "End Sub",
+        "Public Sub TakeText(ByVal x As String)", "End Sub",
+        "Public Function F2(ByVal x As Double, ByVal y As Double) As Double", "    F2 = x", "End Function",
         "Public Sub TakeOptional(Optional ByVal x As Double = 1, Optional ByVal y As Double = 1)", "End Sub",
         "Public Function F(ByVal x As Double) As Double", "    F = x", "End Function",
         "Public Sub Fire()", "    RaiseEvent Changed(G() * 1.5)", "End Sub",
@@ -42,7 +44,7 @@ public sealed class ArgumentEvaluatedOnceTests
         "Public Sub TakeV(ByVal x As Variant)", "End Sub",
         "Public Sub Inside()", "    Me.Take G() * 1.5", "End Sub",
         "Public Property Get P(ByVal i As Double) As Double", "    P = mValue", "End Property",
-        "Public Property Let P(ByVal i As Double, ByVal v As Double)", "    mValue = v", "End Property",
+        "Public Property Let P(ByVal i As Double, ByVal v As Double)", "    Last = i", "    mValue = v", "End Property",
         "Public Property Get Item(ByVal i As Double) As Double", "Attribute Item.VB_UserMemId = 0", "    Item = mValue", "End Property",
         "Public Property Let Item(ByVal i As Double, ByVal v As Double)", "Attribute Item.VB_UserMemId = 0", "    mValue = v", "End Property"));
 
@@ -58,6 +60,11 @@ public sealed class ArgumentEvaluatedOnceTests
         "Public Function GV() As Variant", "    Calls = Calls + 1", "    GV = 2", "End Function",
         "Public Function FailsTheSecondTime() As Double", "    Calls = Calls + 1", "    If Calls = 2 Then Err.Raise 5", "    FailsTheSecondTime = 2",
         "End Function",
+        "Public Function Big() As Single", "    Calls = Calls + 1", "    Big = 16777216", "End Function",
+        "Public Function Nested(ByVal depth As Long) As Double", "    Calls = Calls + 1", "    Nested = 2",
+        "    If depth > 0 Then", "        Holder.Take Nested(depth - 1) * 1.5", "        Nested = Holder.Last", "    End If", "End Function",
+        "Public Function DefaultHolder() As Holder", "    Set DefaultHolder = Holder", "End Function",
+        "Public Function DefaultTaker() As Taker", "    Set DefaultTaker = Holder", "End Function",
         "Public Function MakeHolder() As Holder", "    Calls = Calls + 1", "    Set MakeHolder = New Holder", "End Function",
         "Public Function DefaultAfterSetting(ByRef x As Double) As Holder", "    x = 10", "    Set DefaultAfterSetting = Holder", "End Function",
         "Private Sub Take(ByVal x As Double)", "End Sub",
@@ -68,6 +75,8 @@ public sealed class ArgumentEvaluatedOnceTests
         "    Dim w As New Listener",
         "    Dim o As Object",
         "    Dim x As Double",
+        "    Dim s As Single",
+        "    Dim i As Long",
         "    Set h = New Holder",
         "    Set o = h",
         "    Set t = h",
@@ -126,6 +135,7 @@ public sealed class ArgumentEvaluatedOnceTests
     [DataRow("Holder.Take G() * 1.5", 1, DisplayName = "the default instance of a class")]
     [DataRow("h.TakeOptional G() * 1.5", 1, DisplayName = "an Optional parameter")]
     [DataRow("h.Take2 G() * 1.5, G() * 2", 2, DisplayName = "two parameters")]
+    [DataRow("h.TakeText G() * 1.5", 1, DisplayName = "a product, given to a String parameter")]
     [DataRow("h.Fire", 1, DisplayName = "an argument of RaiseEvent")]
     [DataRow("h.Take FailsTheSecondTime() * 1.5", 1, DisplayName = "a function that raises an error the second time it runs")]
     public Task AFunctionCalledInsideAnArgument_RunsOnceForEachTimeItIsWritten(string statement, int calls)
@@ -142,8 +152,34 @@ public sealed class ArgumentEvaluatedOnceTests
         DisplayName = "a product past the range of a Long overflows")]
     [DataRow("x = 2: DefaultAfterSetting(x).Take x * 1.5: Debug.Print \"[\" & Holder.Last & \"]\";", "[3]<0>",
         DisplayName = "a product read before a target that changes its variable")]
+    [DataRow("s = 1: DefaultTaker().Take s / 3: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "a Single quotient, given to a Double through an interface a call returns")]
+    [DataRow("s = 16777216: DefaultTaker().Take s + 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[16777217]<0>",
+        DisplayName = "a Single sum, given to a Double through an interface a call returns")]
+    [DataRow("s = 1: DefaultHolder().P(s / 3) = 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "a Single quotient, the index of a Property Let of what a call returns")]
+    [DataRow("t.Take Big() + 1: Debug.Print \"[\" & h.Last & \"]\";", "[16777217]<1>",
+        DisplayName = "a Single sum that makes a call, given to a Double through an interface")]
+    [DataRow("For i = 1 To 2: h.Take G() * i: Debug.Print \"[\" & h.Last & \"]\";: Next", "[2][4]<2>",
+        DisplayName = "a product evaluated again by each turn of a loop")]
+    [DataRow("h.Take Nested(2) * 1.5: Debug.Print \"[\" & h.Last & \"]\";", "[6.75]<3>",
+        DisplayName = "a statement that runs again inside its own argument")]
     public Task WhatAnArgumentEvaluatedOnceGives_IsWhatTheCallIsGiven(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
+
+    // what the interpreter gives a late-bound call today, not what Excel gives: nothing was observed in Excel of a Single expression given late-bound to a
+    // Double parameter. Evaluating the argument once changes none of it.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
+    [DataRow("s = 1: o.Take s / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333333333333]<0>", DisplayName = "one argument")]
+    [DataRow("s = 1: o.Take2 s / 3, 10: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333333333333]<0>", DisplayName = "two arguments")]
+    [DataRow("s = 1: x = o.F2(s / 3, 10): Debug.Print \"[\" & x & \"]\";", "[0.333333333333333]<0>", DisplayName = "a function in an expression")]
+    [DataRow("o.Take GS() / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.666666686534882]<1>", DisplayName = "an argument that makes a call")]
+    public async Task ASingleExpressionGivenToALateBoundCall_IsWhatTheInterpreterGaveBefore(string statement, string expected)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        StringAssert.Contains(await RunAsync(ProgramOf(statement), VBExecutionEngine.Interpreter), expected);
+    }
 
     private static async Task AssertPrintsAsync(string statement, string expected)
     {

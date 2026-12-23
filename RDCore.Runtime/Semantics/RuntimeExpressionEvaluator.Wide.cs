@@ -89,12 +89,19 @@ public sealed partial class RuntimeExpressionEvaluator
             ? (key, argument)
             : null;
 
+    // what an argument that is an extended intermediate was evaluated to ahead of the call it is given to (ArgumentCalls.Know).
+    private static bool TryKnownExtended(IRuntimeSession session, BoundNode node, out KnownExtended known)
+    {
+        known = default;
+        return KnownOperands.AnyHeld && session.CallStack.Current is CallStackFrame { Known: { } operands } && operands.TryGetExtended(node.Expression, out known);
+    }
+
     private WideResult EvaluateWide(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context)
     {
         // an argument evaluated ahead of the call it is given to (ArgumentCalls.Know) is not evaluated again.
-        if (KnownOperands.AnyHeld && session.CallStack.Current is CallStackFrame { Known: { } operands } && operands.TryGetWide(node.Expression, out var known))
+        if (TryKnownExtended(session, node, out var known))
         {
-            return new WideResult(known, null);
+            return new WideResult(known.Value, null);
         }
 
         switch (node)

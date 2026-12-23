@@ -7,6 +7,16 @@ using RDCore.SDK.Model.Values.Intrinsic;
 namespace RDCore.Runtime.Execution.Frames;
 
 /// <summary>
+/// An argument that is an extended intermediate, evaluated ahead of the call it is given to (<see cref="KnownOperands.Hoist"/>).
+/// </summary>
+/// <param name="Value">Its value, of 80 bits.</param>
+/// <param name="IsEarlyBound">
+/// Whether the call is of a procedure bound at compile time, whose parameter's type the 80 bits are converted to; one bound late is given what it is given
+/// when nothing is known of the argument but what it is stored as.
+/// </param>
+internal readonly record struct KnownExtended(WideValue Value, bool IsEarlyBound);
+
+/// <summary>
 /// What compiled code had evaluated of an instruction when it handed the activation to the interpreter in the middle of it: the value of each expression it
 /// had evaluated (a call it made, a variable it read before the call), which the interpreter takes as it is, and does not evaluate again. The interpreter
 /// also knows this way the calls among the arguments of a call that it made ahead of the rest of them (<see cref="Hoist"/>).
@@ -28,7 +38,7 @@ internal sealed class KnownOperands
     private Dictionary<SyntaxNode, VBTypedValue>? _objects;
 
     // the 80 bits of the arguments that are extended intermediates (ExtendedIntermediates), each known in _values as what it is stored as.
-    private Dictionary<SyntaxNode, WideValue>? _extended;
+    private Dictionary<SyntaxNode, KnownExtended>? _extended;
 
     private KnownOperands(Dictionary<SyntaxNode, ScalarPayload> values, Dictionary<SyntaxNode, VBTypedValue>? objects)
         => (_values, _objects) = (values, objects);
@@ -46,7 +56,7 @@ internal sealed class KnownOperands
     /// <param name="call">The call expression.</param>
     /// <param name="value">What it returned, which the statement's temporaries hold when it holds an object: a copy, which shares no cell with it.</param>
     /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
-    public void Hoist(SyntaxNode call, VBTypedValue value, WideValue? extended = null)
+    public void Hoist(SyntaxNode call, VBTypedValue value, KnownExtended? extended = null)
     {
         if (extended is { } wide)
         {
@@ -80,7 +90,7 @@ internal sealed class KnownOperands
     /// <summary>
     /// The 80 bits of <paramref name="argument"/>, an extended intermediate evaluated ahead of the call it is given to (<see cref="Hoist"/>).
     /// </summary>
-    public bool TryGetWide(SyntaxNode argument, out WideValue extended)
+    public bool TryGetExtended(SyntaxNode argument, out KnownExtended extended)
     {
         extended = default;
         return _extended is { } known && known.TryGetValue(argument, out extended);
