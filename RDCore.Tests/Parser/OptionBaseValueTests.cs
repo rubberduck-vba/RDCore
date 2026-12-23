@@ -1,4 +1,5 @@
 using RDCore.Parsing;
+using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.Source;
 using RDCore.Symbols;
 using RDCore.Tests.Symbols;
