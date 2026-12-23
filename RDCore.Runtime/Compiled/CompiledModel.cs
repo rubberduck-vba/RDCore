@@ -959,25 +959,39 @@ internal sealed record class SessionFieldCells(WeakReference<Execution.Memory.Se
 internal struct MemberFieldCell(SDK.Model.Symbols.ScopeTree scopes, SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol field,
     Execution.ObjectLayout? layout, int slot)
 {
-    /// <summary>The session's scope tree when the variable was found; <see langword="null"/> of the default.</summary>
+    /// <summary>
+    /// The session's scope tree when the variable was found; <see langword="null"/> of the default.
+    /// </summary>
     public SDK.Model.Symbols.ScopeTree? Scopes { get; } = scopes;
 
-    /// <summary>The variable; <see langword="null"/> of the default.</summary>
+    /// <summary>
+    /// The variable; <see langword="null"/> of the default.
+    /// </summary>
     public SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol? Field { get; } = field;
 
-    /// <summary>The layout that numbers the variable's slot, if one does.</summary>
+    /// <summary>
+    /// The layout that numbers the variable's slot, if one does.
+    /// </summary>
     public Execution.ObjectLayout? Layout { get; } = layout;
 
-    /// <summary>The number of the variable's slot in <see cref="Layout"/>.</summary>
+    /// <summary>
+    /// The number of the variable's slot in <see cref="Layout"/>.
+    /// </summary>
     public int Slot { get; } = slot;
 
-    /// <summary>The identity of the object the cell is of.</summary>
+    /// <summary>
+    /// The identity of the object the cell is of.
+    /// </summary>
     public SDK.Model.Values.Runtime.VBRuntimeObjectId Object { get; private set; }
 
-    /// <summary>The variable's cell in the object.</summary>
+    /// <summary>
+    /// The variable's cell in the object.
+    /// </summary>
     public SDK.Model.Values.Bindings.IBindingHandle? Held { get; private set; }
 
-    /// <summary>The kind of a payload cell, whose type does not change; <see langword="null"/> for any other cell.</summary>
+    /// <summary>
+    /// The kind of a payload cell, whose type does not change; <see langword="null"/> for any other cell.
+    /// </summary>
     public ScalarKind? Kind { get; private set; }
 
     /// <summary>
