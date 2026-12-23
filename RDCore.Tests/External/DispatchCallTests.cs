@@ -58,4 +58,30 @@ public sealed class DispatchCallTests
         Assert.AreEqual(1, count);
         Assert.AreEqual(0, held, "the call let go of the wrapper it made of the type information");
     }
+
+    // what a call with named arguments keeps of the names it asked for answers no call of a member whose name is written like one.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ANameWrittenLikeACallWithNamedArguments_IsNoMember_AfterThatCall()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+
+        var dictionary = server.CreateObject("Scripting.Dictionary");
+        var named = server.Invoke(dictionary, "Exists", AutomationInvocation.Method, ["k"], [false], ["Key"], CultureInfo.InvariantCulture);
+        AutomationException? failure = null;
+        try
+        {
+            _ = server.Invoke(dictionary, "Exists(Key)", AutomationInvocation.Method, ["k"], [false], CultureInfo.InvariantCulture);
+        }
+        catch (AutomationException exception)
+        {
+            failure = exception;
+        }
+
+        server.Release(dictionary);
+
+        Assert.AreEqual(false, named);
+        Assert.IsNotNull(failure);
+    }
 }
