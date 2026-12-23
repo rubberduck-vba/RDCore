@@ -2883,7 +2883,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             RuntimeSemanticsEvaluationResult? evaluatedInstead = null;
 
             // the variable a Declare gives back what its function wrote in a String is looked for inside the parentheses around it (RD-VBAL §5.2.3.5).
-            var variableNode = external && DeclareStringArgument.IsGivenBack(parameter) ? DeclareStringArgument.Enclosed(argumentNode) : argumentNode;
+            var variableNode = external && DeclareStringArgument.IsGivenBack(parameter) ? argumentNode.WithoutParentheses() : argumentNode;
 
             // a variable held in a cell of the caller's activation is passed as the cell, which the parameter's slot holds too - to a
             // procedure the workspace's invoker runs, which is what reads a cell reference: a library, a server and the handlers of an event are given

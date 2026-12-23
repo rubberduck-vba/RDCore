@@ -76,7 +76,7 @@ internal sealed class ObjectVariableArguments
             .Where(argument => argument.IsExternal && DeclareStringArgument.IsGivenBack(argument.Mechanism, argument.ParameterType))
             .Select(argument => _nodes.GetValueOrDefault(argument.Argument))
             .OfType<ExpressionNode>()
-            .Select(passed => (Argument: passed, Variable: DeclareStringArgument.Enclosed(passed)))
+            .Select(passed => (Argument: passed, Variable: passed.WithoutParentheses()))
             .Where(given => !ReferenceEquals(given.Argument, given.Variable)
                 && FactOf(given.Variable) is { DeclaredType: VBTypeNames.VBString, IsArray: false } && IsStorage(given.Variable))
             .DistinctBy(given => given.Argument.Identity);

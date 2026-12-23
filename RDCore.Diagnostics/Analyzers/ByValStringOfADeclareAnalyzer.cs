@@ -3,9 +3,7 @@ using RDCore.Diagnostics.Model;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Declarations;
-using RDCore.SDK.Model.AST.Directives;
 using RDCore.SDK.Model.AST.Expressions;
-using RDCore.SDK.Model.Types;
 
 namespace RDCore.Diagnostics.Analyzers;
 
@@ -26,15 +24,10 @@ internal sealed class ByValStringOfADeclareAnalyzer : IModuleAnalyzer
             ? module.Children.OfType<ExternalMemberDeclarationNode>()
                 .SelectMany(declare => declare.HeaderChildren.OfType<ParameterDeclarationNode>())
                 .Where(parameter => parameter is { IsArray: false, IsParamArray: false }
-                    && TypeNameOf(module, parameter) is { } type && DeclareStringArgument.IsGivenBack(parameter.ParameterKind, type))
+                    && module.GetWrittenTypeName(parameter.Name, parameter.TypeHint, parameter.Children.OfType<AsTypeExpressionNode>().FirstOrDefault()) is { } type
+                    && DeclareStringArgument.IsGivenBack(parameter.ParameterKind, type))
                 .Select(parameter => new AnalyzerFinding(
                     RDCoreDiagnosticId.ByValStringOfADeclareIsGivenBack.ToCode(), parameter.SourceLocation.Range, DiagnosticSeverity.Hint,
                     AnalyzerMessages.Format(RDCoreDiagnosticsResources.ByValStringOfADeclareIsGivenBack_Message, parameter.Name)))
             : [];
-
-    // the type its As clause names, its type-declaration character, or the Def<Type> directive that covers its name (MS-VBAL §5.2.2) says.
-    private static string? TypeNameOf(ModuleNode module, ParameterDeclarationNode parameter)
-        => parameter.Children.OfType<AsTypeExpressionNode>().FirstOrDefault() is { } clause ? clause.TypeName
-            : parameter.TypeHint is { } hint ? IntrinsicVBTypes.TryResolveTypeHint(hint, out var hinted) ? hinted.Name : null
-            : TypeDefDirectiveNode.Covering(module.Children.OfType<TypeDefDirectiveNode>(), parameter.Name)?.TypeName;
 }

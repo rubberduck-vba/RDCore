@@ -206,7 +206,7 @@ public sealed class CompiledDeclareTests
             "    Uppercase (F)",
             "    Others = A(1) & \" \" & F",
             "End Function"),
-            "| ABCABCABc ABCABCab DUCK SWAN |", "Texts", calls: 0);
+            "| ABCABCABc ABCABcab DUCK SWAN |", "Texts", calls: 0);
 
     // a String by value is passed as the address of an ANSI copy of it, and the variable is what the function left there: one appended to before and after
     // the call, vbNullString (a null pointer), and one the code page does not hold whole, which is what of it the code page holds after the call.

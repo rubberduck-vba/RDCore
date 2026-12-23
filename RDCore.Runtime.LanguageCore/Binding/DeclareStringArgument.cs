@@ -1,8 +1,5 @@
 using RDCore.SDK.Model;
-using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Symbols;
-using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Types;
 
 namespace RDCore.Runtime.LanguageCore.Binding;
@@ -30,18 +27,4 @@ public static class DeclareStringArgument
     /// </summary>
     /// <param name="parameter">The parameter.</param>
     public static bool IsGivenBack(VBParameterSymbol parameter) => IsGivenBack(parameter.ParameterKind, parameter.ResolvedType.Name);
-
-    /// <summary>
-    /// The expression whose variable, when it is one, takes what the function wrote: the argument, without the parentheses around it, however many.
-    /// </summary>
-    /// <param name="argument">The argument given to a parameter that gives back what the function wrote.</param>
-    public static ExpressionNode Enclosed(ExpressionNode argument)
-    {
-        while (argument is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryLetCoerceOp or OperatorSymbolNames.UnaryArithmeticPrecedenceOp } parentheses)
-        {
-            argument = parentheses.Operand;
-        }
-
-        return argument;
-    }
 }
