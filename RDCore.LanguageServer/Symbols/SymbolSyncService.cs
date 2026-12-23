@@ -248,7 +248,6 @@ internal sealed class SymbolSyncService(
         // module of the same name is the module as it was: this is the one that is synchronized.
         var (_, others) = CollectModules(token);
         var module = new ParsedModule(moduleUri, moduleName, ModuleType.StdModule, parseResult);
-        // no cache here: no request composes the client's module, so keeping this composition would only push out one that is asked for again.
         var workspaceResolver = referencedProjects.Compose(
             workspaceRoot, documents.WorkspaceRoot,
             [
@@ -256,6 +255,7 @@ internal sealed class SymbolSyncService(
                     .Select(other => other with { Uri = SymbolUri.Module(workspaceRoot, other.Name) }),
                 module,
             ],
+            // no cache: no request composes the client's module, so keeping this composition would only push out one that is asked for again.
             token: token).Resolver;
 
         // a module the client keeps editing is defined again every time it is run, so the newest
