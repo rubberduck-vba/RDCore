@@ -282,6 +282,20 @@ public sealed class PropertyBindingByContextTests
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
     }
 
+    // MS-VBAL §5.4.3.8, §5.4.3.9: a property that has both assignments' accessors and no Property Get takes both statements. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    public async Task AnAssignmentToAPropertyWithBothAccessorsAndNoPropertyGet_IsValid()
+    {
+        var cell = ModuleWorkspace.ClassModule("Cell", [.. OnlyAccessor(LetOnly, Let), .. OnlyAccessor(SetOnly, Set).Skip(1)]);
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim c As New Cell, o As Object",
+            "    Set o = New Collection", "    c.Value = o", "    Set c.Value = o", "End Sub");
+
+        Assert.IsEmpty((await ModuleWorkspace.ModelAsync([("Cell", cell)], program)).CompileErrors);
+    }
+
     // RD-VBAL §5.4.3.9: MS-VBA compiles a Set of Empty or Null to a property and always raises error 424 when it runs; RD-VBA refuses it when it compiles.
     // A control: it pins a refusal that does not depend on which accessors the property is missing.
     [TestMethod]
