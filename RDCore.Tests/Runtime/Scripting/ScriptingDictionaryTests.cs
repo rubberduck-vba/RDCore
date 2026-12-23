@@ -227,7 +227,7 @@ public sealed class ScriptingDictionaryTests
             "o.Add \"a\", 2",
             "Debug.Print o.CompareMode & \" \" & v & \" \" & o.Count"));
 
-    // observed in Excel: a digraph or a ligature is not its two letters for a key, where = under Option Compare Text takes them for equal.
+    // observed in Excel: a digraph or the fi ligature is not its two letters for a key, where = under Option Compare Text takes them for equal.
     [TestMethod]
     [DataRow("ChrW(&H133)", "\"ij\"", "False 2", DisplayName = "ij digraph is not ij")]
     [DataRow("ChrW(&H1C6)", "\"d\" & ChrW(&H17E)", "False 2", DisplayName = "dz caron digraph is not d, z caron")]

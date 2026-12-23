@@ -97,7 +97,8 @@ public static class StringComparisonRulesExtensions
         /// </remarks>
         public StringComparer Comparer => rules.IgnoresCase ? new TextComparer(rules) : BinaryComparer.Instance;
 
-        // a Scripting.Dictionary's keys: the Comparer, except that in text mode a ligature or a digraph is not its letters (observed in Excel).
+        // a Scripting.Dictionary's keys: the Comparer, except that in text mode a ligature or a digraph is not its letters
+        // (observed in Excel for ﬁ and the digraphs).
         internal StringComparer DictionaryKeyComparer => rules.IgnoresCase ? new TextComparer(rules, keepsLigaturesAndDigraphs: true) : BinaryComparer.Instance;
 
         /// <summary>
@@ -203,11 +204,11 @@ public static class StringComparisonRulesExtensions
     /// In text mode "the text of the strings is compared in a case-insensitive manner, according to the host-defined regional settings"
     /// (<strong>MS-VBAL §5.6.9.5</strong>). Every text comparison here is built from the letters of <see cref="TextModeCharacters.ComparisonLetters"/> and
     /// this one value (the <c>Comparer</c>, and the <c>Compare</c> of <c>StrComp</c>), so <c>StrComp(a, b, vbTextCompare) = 0</c> exactly when <c>a = b</c>
-    /// under <c>Option Compare Text</c>, by construction. MS-VBA's comparison also folds width, kana type, ligatures and the expanded letters, which the
-    /// letters do, and no accent (observed in Excel).
+    /// under <c>Option Compare Text</c>, by construction. MS-VBA's comparison also folds width, kana type, ligatures, digraphs and the expanded
+    /// letters, which the letters do, and no accent (observed in Excel).
     /// <para>
-    /// 👉 <c>Like</c> and the search of <c>TryFind</c> read <see cref="TextModeCharacters.Letters"/>, the same table without the width, kana and ligatures, as
-    /// MS-VBA's do.
+    /// 👉 <c>Like</c> and the search of <c>TryFind</c> read <see cref="TextModeCharacters.Letters"/>, the same table without the width, kana, ligatures
+    /// and digraphs, as MS-VBA's do.
     /// </para>
     /// </remarks>
     internal const CompareOptions TextOptions = CompareOptions.IgnoreCase;

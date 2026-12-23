@@ -12,7 +12,7 @@ namespace RDCore.Runtime.Semantics;
 /// case and expands <c>æ</c>, <c>œ</c>, <c>ß</c> and <c>þ</c>, and nothing else: a soft hyphen, a full-width
 /// letter, katakana, an accented letter and the Kelvin sign are characters of their own; <c>ĳ</c>, the ligatures <c>ﬀ</c> to <c>ﬆ</c>, <c>ǆ</c> and <c>ẞ</c>
 /// are not expanded. The comparison group (<c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys, <see cref="StringComparisonRulesExtensions"/>) reads
-/// the same letters (<see cref="ComparisonLetters"/>) after <see cref="ComparisonExtra"/>, which ignores width, kana type and ligatures as well.
+/// the same letters (<see cref="ComparisonLetters"/>) after <see cref="ComparisonExtra"/>, which ignores width, kana type, ligatures and digraphs as well.
 /// </remarks>
 public static class TextModeCharacters
 {
@@ -92,7 +92,7 @@ public static class TextModeCharacters
 
     /// <summary>
     /// The letters of a text as the comparison group (<c>=</c>, <c>StrComp</c> and a <c>Collection</c>'s keys) compares it: <see cref="Letters"/>, and
-    /// also the width, kana type and ligatures a comparison ignores (<see cref="ComparisonExtra"/>).
+    /// also the width, kana type, ligatures and digraphs a comparison ignores (<see cref="ComparisonExtra"/>).
     /// </summary>
     /// <remarks>
     /// Two texts are equal in a comparison when their letters are. The search group (<c>InStr</c>, <c>InStrRev</c>, <c>Replace</c>, <c>Like</c>) reads
@@ -144,7 +144,8 @@ public static class TextModeCharacters
         _ => null,
     };
 
-    // the ligatures and digraphs, which the comparison operators read as their letters and a Scripting.Dictionary's keys do not (observed in Excel).
+    // the ligatures and digraphs, which the comparison operators read as their letters and a Scripting.Dictionary's keys do not
+    // (observed in Excel; for the keys, with ﬁ and the digraphs).
     private static bool IsLigatureOrDigraph(char c)
         => c is (>= 'ﬀ' and <= 'ﬆ') or (>= 'Ĳ' and <= 'ĳ') or (>= 'Ǆ' and <= 'ǌ') or (>= 'Ǳ' and <= 'ǳ');
 
