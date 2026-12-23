@@ -174,13 +174,13 @@ An arithmetic value of `Single`, `Double` or `Date` operands, let to a member de
 parameter of a property that has only a `Property Let`. A member reached late-bound is given the value stored in the type of its expression, and
 converted from that (observed in Excel).
 
-An argument of a member of an object declared as a class, or an index of its property, that is such a value is converted to its parameter's type when
-it is evaluated, before the object is: an error in that conversion is raised then, with the object not evaluated (observed in Excel).
+An argument of a member of an object declared as a class, or an index of its property, that is such a value past the range of its own type is
+converted from its 80 bits where the parameter's type holds it, and raises error 6 before the object is evaluated where it does not (observed in Excel).
 
 > [!NOTE]
 > **Not implemented.** MS-VBA converts the value before it evaluates the object: a value past the member's type raises error 6 though the object is
-> `Nothing`, where RD-VBA can raise 91. In a `With` block of an object nested in another, MS-VBA converts the value once, and RD-VBA stores it in the
-> type of its expression first.
+> `Nothing`, where RD-VBA can raise 91. So does an index or an argument past its parameter's type but not its own, as a `Double` product given to a
+> `Long`. In a `With` block of an object nested in another, MS-VBA converts the value once, and RD-VBA stores it in the type of its expression first.
 
 #### An object as the value of a property
 

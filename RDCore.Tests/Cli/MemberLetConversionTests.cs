@@ -26,6 +26,7 @@ public sealed class MemberLetConversionTests
             "Private mP As Double",
             "Private mCalls As Long",
             "Public Property Let Di(ByVal i As Long, ByVal v As Double)",
+            "Attribute Di.VB_UserMemId = 0",
             "    Hits = Hits + 1",
             "End Property",
             "Public Sub TakeLong(ByVal x As Long)",
@@ -197,6 +198,16 @@ public sealed class MemberLetConversionTests
     [DataRow("n0.TakeLong GBig() * 10", DisplayName = "an argument, of Nothing")]
     public Task AnArgumentPastItsType_IsRaisedBeforeTheObjectIsEvaluated(string statement)
         => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", "6/B");
+
+    // as before this part, with no row of Excel's: a default member and a Variant member, whose types say nothing of the index, raise it at once, and a
+    // value that fits its own type is converted where the call is bound, after the next argument's error.
+    [TestMethod]
+    [DataRow("n0(GBig() * 10) = 1", "6/B")]
+    [DataRow("n0.V(GBig() * 10) = 1", "6/B")]
+    [DataRow("GetH()(GBig() * 10) = 1", "6/B")]
+    [DataRow("h.Di(GX() * 1E+300) = CLng(\"x\")", "13/X")]
+    public Task AnErrorOfAnArgument_IsRaisedWhereItWas(string statement, string expected)
+        => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", expected);
 
     [TestMethod]
     [Ignore("an assignment that overflows a Single element evaluates the subscripts of its target twice")]
