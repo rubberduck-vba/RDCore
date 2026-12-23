@@ -47,15 +47,33 @@ public sealed class CaseMatchEvaluator(
     /// Evaluates a <c>Select Case</c>'s own selector (<c>select-expression</c>) — once, ahead of every
     /// <c>Case</c> header's own range-clause matching against the result (<strong>MS-VBAL §5.4.2.10</strong>).
     /// </summary>
+    /// <remarks>
+    /// The selector is the value it had when it was evaluated, copied out of the variable, field or element it was read from
+    /// (<see cref="DataValues.Copy"/>): a <c>Case</c> that changes the variable does not change the selector (RD-VBAL §5.4.2.10). An object, or a
+    /// <c>Variant</c> that holds one, is not copied: its default member is read at each comparison.
+    /// </remarks>
     public RuntimeSemanticsEvaluationResult EvaluateSelector(IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context)
     {
         var selector = expressionEvaluator.Evaluate(session, controlExpression, context);
+        if (selector is not { IsSuccess: true, Result: { } value })
+        {
+            return selector;
+        }
+
+        // a value read from a variable is a view of its cell, which a Case can write. An object is not copied: a copy of the reference does not hold the
+        // object, which a Case may release.
+        if (HeldValueOf(value) is not VBObjectValue)
+        {
+            value = DataValues.Copy(value);
+        }
 
         // an element read through a Variant is a Variant: the selector is held as one, whatever its subtype, so the Case values are compared as they are.
-        return selector is { IsSuccess: true, Result: { } value and not VBVariantValue }
-            && expressionEvaluator.DeclaredTypeOf(session, controlExpression, context) is VBVariantType
-            ? RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(value))
-            : selector;
+        if (value is not VBVariantValue && expressionEvaluator.DeclaredTypeOf(session, controlExpression, context) is VBVariantType)
+        {
+            value = new VBVariantValue(value);
+        }
+
+        return selector with { Result = value };
     }
 
     /// <summary>
