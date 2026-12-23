@@ -12,8 +12,8 @@ namespace RDCore.External.Windows.Automation;
 // A member of a server's object, called as a late-bound call from VBA calls it: its name made a dispatch identifier (GetIDsOfNames), and IDispatch::Invoke
 // called with the arguments as VARIANTs, last first. What it returns is read by NativeVariant, which keeps the Error values the runtime's binder reads as Longs.
 //
-// A name's dispatch identifier is asked of the object once, and kept for that object alone. Knowing the class of a new object takes more questions than the
-// name does, each a round trip to the server's process, and two objects of one class can give a name different identifiers (IDispatchEx).
+// A name's dispatch identifier is asked of the object once, and kept for that object alone. Knowing the class of a new object takes more questions than asking
+// it for one name, each a round trip to the server's process, and two objects of one class can give a name different identifiers (IDispatchEx).
 [SupportedOSPlatform("windows")]
 internal static class DispatchCall
 {

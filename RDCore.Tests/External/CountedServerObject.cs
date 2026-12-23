@@ -30,6 +30,7 @@ internal sealed class CountedServerObject(
     /// <summary>
     /// The object as a program on <paramref name="apartment"/> has it: a proxy, each call of which crosses to this one.
     /// </summary>
+    /// <param name="apartment">The apartment the proxy is made on.</param>
     public object SeenFrom(ComApartment apartment)
     {
         var dispatch = DispatchOf(this);
