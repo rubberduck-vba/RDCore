@@ -45,7 +45,7 @@ public static class DeferredMemberAnalysis
                 members[key] = builder = new Builder(written, access.Member.WrittenName, access.Member.SourceLocation, receiverFact);
             }
 
-            builder.Uses.Add(Use(role, access.Member.SourceLocation, builder.Candidates, parameterTypes, access.Identity));
+            builder.Uses.Add(Use(role, access.Member.SourceLocation, builder.Candidates, parameterTypes, access.Identity, facts));
         }
 
         return [.. members.Values.OrderBy(builder => builder.Location.Range.Start).Select(builder => builder.ToFact())];
