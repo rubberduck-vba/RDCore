@@ -68,7 +68,11 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
         public IEnumerable<FileRecordRange> Locks => _locks;
 
-        public long Position => Stream.Position / PositionUnit + 1;
+        // the bytes Loc and Seek are ahead of the stream after a Get past the end of the file: MS-VBA counts all the Get asked for, and leaves the file
+        // short of that (recorded in Excel). The stream is where the next Get or Put without a record number reads or writes.
+        private long _ahead;
+
+        public long Position => (Stream.Position + _ahead) / PositionUnit + 1;
 
         public long Length => Stream.Length;
 
@@ -138,7 +142,13 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             var start = Stream.Position;
             if (Mode is not VBFileMode.Random)
             {
-                return RecordDataFormat.TryWrite(Stream, value, Mode, isVariant, out written);
+                var wrote = RecordDataFormat.TryWrite(Stream, value, Mode, isVariant, out written);
+                if (wrote)
+                {
+                    CatchUp();
+                }
+
+                return wrote;
             }
 
             // a record longer than the channel's records, of 128 bytes when it was opened with no Len, is not written at all, which Put then raises 59
@@ -154,9 +164,17 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 record.WriteTo(Stream);
                 Stream.Flush();
                 NextRecord(start);
+                CatchUp();
             }
 
             return true;
+        }
+
+        // after a Put, the file is where Seek says (MS-VBA, recorded in Excel).
+        private void CatchUp()
+        {
+            Stream.Position += _ahead;
+            _ahead = 0;
         }
 
         public bool TryReadRecord(VBType declaredType, int currentLength, out VBTypedValue? value)
@@ -186,13 +204,25 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             if (read)
             {
                 NextRecord(start);
+                StayInTheFile(start);
             }
 
             return read;
         }
 
+        // a Get leaves the file no further than its end, or where the Get began when that is past the end already; Loc and Seek still count the whole Get
+        // (MS-VBA, recorded in Excel).
+        private void StayInTheFile(long start)
+        {
+            var next = Stream.Position;
+            var reached = Math.Max(start, Math.Min(next, Stream.Length));
+            Stream.Position = reached;
+            _ahead += next - reached;
+        }
+
         // a Put or a Get of a Random channel leaves the file-pointer-position at the next record, however much of its own record it wrote or read: the
-        // next Put or Get without a record number is of the next record, and Loc is the record it was of (MS-VBA, recorded in Excel).
+        // next Put or Get without a record number is of the next record, except after a Get past the end (StayInTheFile), and Loc is the record it was of
+        // (MS-VBA, recorded in Excel).
         private void NextRecord(long start)
         {
             if (Mode is VBFileMode.Random)
@@ -229,6 +259,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             }
 
             Stream.Seek(offset, SeekOrigin.Begin);
+            _ahead = 0;
             return null;
         }
     }
