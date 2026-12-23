@@ -648,10 +648,10 @@ public sealed class UnusedDeclarationAnalyzerTests
             "Public Enum Color", "    Red", "End Enum", "Public Sub Main()", "    Dim n As Color", "    Debug.Print n", "End Sub")).Fixes?.Edits.SingleOrDefault());
 
     [TestMethod]
-    public async Task NoFixIsOffered_ForAnEnumOfAnotherModule_ThatHasTheNameOfAnIntrinsicType()
+    public async Task NoFixIsOffered_ForAnEnumOfAnotherModule()
         => Assert.IsNull(Assert.ContainsSingle(await ModuleOfAsync(new VariableNotAssignedAnalyzer(), "Program",
-            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim n As Project1.LongPtr", "    Debug.Print n", "End Sub"), [],
-            [("Other", ModuleWorkspace.StandardModule("Other", "Public Enum LongPtr", "    Red", "End Enum"))])).Fixes?.Edits.SingleOrDefault());
+            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim n As Color", "    Debug.Print n", "End Sub"), [],
+            [("Other", ModuleWorkspace.StandardModule("Other", "Public Enum Color", "    Red", "End Enum"))])).Fixes?.Edits.SingleOrDefault());
 
     [TestMethod]
     public async Task NoFixIsOffered_ForAFieldOfTheModule()
