@@ -274,9 +274,8 @@ internal sealed partial class JsonValues(
         VBDateType when json is JsonValue raw && Held(raw) is null && raw.GetValueKind() == JsonValueKind.String => Date(raw.GetValue<string>()),
         VBNumericType or VBBooleanType or VBStringType or VBDateType when json is JsonValue => Coerced(declared switch
         {
-            // a JSON number is not text (the arm above); a JSON string is the program's String, read as an assignment reads it.
-            VBNumericType number => ValueConversions.ToNumeric(Natural(json), number, session.Environment.Regional),
-            VBBooleanType => ValueConversions.ToBoolean(Natural(json), session.Environment.Regional),
+            VBNumericType number => ValueConversions.ToNumeric(Natural(json), number),
+            VBBooleanType => ValueConversions.ToBoolean(Natural(json)),
             VBDateType => ValueConversions.ToDate(Natural(json)),
             _ => ValueConversions.ToText(Natural(json), session.Environment.Culture, session.Environment.Regional),
         }, declared),
