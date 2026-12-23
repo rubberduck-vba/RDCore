@@ -27,7 +27,7 @@ public sealed class LongPtrRecordTests
 
     private static readonly Uri Workspace = TestUri.WorkspaceRoot();
 
-    private static VBType Pointer(bool is64Bit) => is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo;
+    private static VBType Pointer(bool is64Bit) => IntrinsicVBTypes.LongPtrOf(is64Bit);
 
     private static VBModuleFieldVariableMemberSymbol Variable(string name, VBType type)
         => new(Workspace, RuntimeSourceHarness.ModuleUri, name, ScopeKind.Module, type,
@@ -102,7 +102,7 @@ public sealed class LongPtrRecordTests
 
         var record = (VBUserDefinedTypeValue)type.CreateValue(session.Symbols.Resolver.GetValue(target));
         Assert.AreEqual(bytes, Convert.ToHexString(written));
-        Assert.IsInstanceOfType<VBLongPtrValue>(record["P"]);
+        Assert.IsInstanceOfType(record["P"], is64Bit ? typeof(VBLongLongValue) : typeof(VBLongValue));
         Assert.AreEqual(-2L, Convert.ToInt64(record["P"]!.Handle.Value.BoxedValue));
     }
 

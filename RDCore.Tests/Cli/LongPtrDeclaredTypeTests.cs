@@ -91,6 +91,29 @@ public sealed class LongPtrDeclaredTypeTests
 
     #endregion
 
+    // what gives a pointer gives the integer LongPtr stands for, which the numeric functions take as any other.
+    [TestMethod]
+    [DataRow(true, "LongLong", DisplayName = "64-bit")]
+    [DataRow(false, "Long", DisplayName = "32-bit")]
+    public async Task APointer_IsAnIntegerTheNumericFunctionsTake(bool is64Bit, string integer)
+        => await AssertPrintsAsync($"5 5 5 | {integer} {integer} {integer} {integer} {integer} | True True True True", is64Bit, Program(
+            "Private Sub Target()",
+            "End Sub",
+            "Private Function Whole(ByVal v As Variant) As Boolean",
+            "    Whole = (Abs(v) = v) And (Int(v) = v) And (Fix(v) = v)",
+            "End Function",
+            "Private Function NameOf(ByVal v As Variant) As String",
+            "    NameOf = TypeName(v)",
+            "End Function",
+            "Public Sub Main()",
+            "    Dim n As Long, s As String, o As Object",
+            "    s = \"abc\"",
+            "    Set o = New Collection",
+            "    Debug.Print Int(CLngPtr(5)) & \" \" & Fix(CLngPtr(5)) & \" \" & Abs(CLngPtr(-5))",
+            "    Debug.Print TypeName(Int(CLngPtr(5))) & \" \" & TypeName(Abs(VarPtr(n))) & \" \" & TypeName(Abs(StrPtr(s))) & \" \" & TypeName(Abs(ObjPtr(o))) & \" \" & NameOf(AddressOf Target)",
+            "    Debug.Print (Abs(VarPtr(n)) = VarPtr(n)) & \" \" & (Int(StrPtr(s)) = StrPtr(s)) & \" \" & (Fix(ObjPtr(o)) = ObjPtr(o)) & \" \" & Whole(AddressOf Target)",
+            "End Sub"));
+
     // a 32-bit LongPtr is a Long: a subscript, and assigned to one.
     [TestMethod]
     [DataRow("Long")]

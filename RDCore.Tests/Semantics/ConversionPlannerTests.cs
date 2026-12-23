@@ -113,8 +113,9 @@ public sealed class ConversionPlannerTests
         Assert.AreEqual(VBLongType.TypeInfo, plan.Destination);
         Assert.AreEqual(ConversionRule.Numeric, plan.Rule);
 
-        Assert.AreEqual(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongType.TypeInfo, VBLongPtrType_x64.TypeInfo).Destination);
-        Assert.AreEqual(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongPtrType_x64.TypeInfo, VBStringType.TypeInfo).Source);
+        // the shared instance: the declared type is equal to it.
+        Assert.AreSame(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongType.TypeInfo, VBLongLongType.LongPtr).Destination);
+        Assert.AreSame(VBLongLongType.TypeInfo, ConversionPlanner.ForValue(VBLongLongType.LongPtr, VBStringType.TypeInfo).Source);
     }
 
     [TestMethod]

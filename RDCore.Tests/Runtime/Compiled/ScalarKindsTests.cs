@@ -32,8 +32,6 @@ public sealed class ScalarKindsTests
     private static IEnumerable<object[]> Types =>
     [
         .. OwnTypes,
-        [VBLongPtrType_x64.TypeInfo, ScalarKind.LongLong],
-        [VBLongPtrType_x86.TypeInfo, ScalarKind.Long],
         [VBLongLongType.LongPtr, ScalarKind.LongLong],
         [VBLongType.LongPtr, ScalarKind.Long],
     ];
@@ -66,8 +64,8 @@ public sealed class ScalarKindsTests
     [TestMethod]
     public void APayloadOfALongPtr_IsHeldByAVariant_AsTheTypeItIsAnAliasOf()
     {
-        var wide = new ScalarPayload(VBLongPtrType_x64.TypeInfo, 7, 0).HeldByAVariant();
-        var narrow = new ScalarPayload(VBLongPtrType_x86.TypeInfo, 7, 0).HeldByAVariant();
+        var wide = new ScalarPayload(VBLongLongType.LongPtr, 7, 0).HeldByAVariant();
+        var narrow = new ScalarPayload(VBLongType.LongPtr, 7, 0).HeldByAVariant();
 
         Assert.AreSame(VBLongLongType.TypeInfo, wide.Type);
         Assert.AreEqual(ScalarKind.LongLong, wide.Kind);
