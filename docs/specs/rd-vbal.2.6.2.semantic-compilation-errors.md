@@ -36,7 +36,7 @@ Semantic compilation errors are emitted by the resolver and the static semantic 
 |[`VBC09313`](../diagnostics/vbc09313.md)|Exit For not within For...Next|an `Exit For` statement is not lexically inside a `For` or `For Each` loop|
 |[`VBC09314`](../diagnostics/vbc09314.md)|Exit Function not allowed in Sub or Property|an `Exit Function` statement is in a `Sub`, or in a `Property Let` or `Property Set` (it is accepted in a `Property Get`, as MS-VBA does)|
 |[`VBC09315`](../diagnostics/vbc09315.md)|Exit Property not allowed in Sub or Function|an `Exit Property` statement is in a `Sub` or a `Function`|
-|[`VBC09316`](../diagnostics/vbc09316.md)|Method or data member not found|a member is accessed on a type known not to have it, or a `Let` of the class's own project names a property whose `Property Let` is `Private`|
+|[`VBC09316`](../diagnostics/vbc09316.md)|Method or data member not found|a member is accessed on a type known not to have it, or a `Let` of the class's own project names a property whose `Property Let` is `Private` ([**RD-VBAL §5.3.1.1**](rd-vbal.5.3.1.1.procedure-scope.md))|
 |[`VBC09317`](../diagnostics/vbc09317.md)|Invalid use of Me|Me is written where there is no object it could be|
 |[`VBC09318`](../diagnostics/vbc09318.md)|With expression outside With block|a leading-dot member has no enclosing With block|
 |[`VBC09319`](../diagnostics/vbc09319.md)|Duplicate label definition|a procedure defines the same line label or line number more than once|
