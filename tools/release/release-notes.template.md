@@ -12,7 +12,7 @@ Built from commit [`{SHORT}`]({REPOSITORY}/commit/{COMMIT}) by [this workflow ru
 | macOS on Intel (x64) | `rdcore-osx-x64.tar.gz` |
 | macOS on Apple silicon (arm64) | `rdcore-osx-arm64.tar.gz` |
 
-Each archive has its release metadata beside it, `rdcore-<system>.release.json` (the `release.json` it contains), and `SHA256SUMS` covers them all.
+Each archive has its release metadata beside it, `rdcore-<system>.release.json` (the `release.json` it contains), and `SHA256SUMS` covers them all. Every release uses the same file names: download into an empty folder. The version of an extracted platform is the `platformVersion` in its `rdcore.json`.
 
 ### Requirements
 

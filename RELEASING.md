@@ -173,8 +173,8 @@ From a clone, `tools/release/Test-PlatformTree.ps1 -PlatformRoot <extracted fold
 **Immutable releases.** Once immutability is on:
 
 ```sh
-gh release verify v0.1.0 -R rubberduck-vba/RDCore
-gh release verify-asset v0.1.0 rdcore-win-x64.zip -R rubberduck-vba/RDCore
+gh release verify <tag> -R rubberduck-vba/RDCore
+gh release verify-asset <tag> rdcore-win-x64.zip -R rubberduck-vba/RDCore
 ```
 
 ---
