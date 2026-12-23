@@ -90,8 +90,8 @@ name in the class's own code, is invoked on the object whose code it is.
 the object the variable belongs to.
 
 Late-bound, a `Set` of a property that has a `Property Let` and neither a `Property Set` nor a `Property Get` runs no accessor. It is error 450 for an
-object, `Nothing` included, and error 424 for a value that is not an object (observed in Excel, `callbyname-class-check` L589-L616). `CallByName` with
-`VbSet` is error 450 for every value (C225-C252).
+object, `Nothing` included, and error 424 for a value that is not an object (observed in Excel). `CallByName` with
+`VbSet` is error 450 for every value.
 
 The `Set` statement performs Set-coercion through the same direct entry point that
 `RDCore.Runtime.Semantics.Statements.WithStatementRuntimeSemantics` uses for its own `With`-target coercion, not
