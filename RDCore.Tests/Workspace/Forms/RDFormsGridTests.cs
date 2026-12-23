@@ -23,7 +23,7 @@ public sealed class RDFormsGridTests
         "Attribute VB_PredeclaredId = True",
         "Attribute VB_Exposed = False",
         "Option Explicit",
-        "Private Sub Grid1_Changed()", "    Debug.Print \"Changed \" & Grid1.SelectedIndex", "End Sub",
+        "Private Sub Grid1_Changed()", "    Dim v As Variant", "    v = Grid1.ItemsSource", "    Debug.Print \"Changed \" & Grid1.SelectedIndex & \" \" & v(1, 1)", "End Sub",
         string.Empty]);
 
     private static Task<string[]> RunAsync(params string[] body)
@@ -33,7 +33,7 @@ public sealed class RDFormsGridTests
 
     [TestMethod]
     public async Task TheGridHasACopyOfTheRows_AndItsChangedRunsWhenCodeSelectsOne()
-        => CollectionAssert.AreEqual(new[] { "2", "Pine", "Changed 1" }, await RunAsync(
+        => CollectionAssert.AreEqual(new[] { "2", "Pine", "Changed 1 Oak", "Changed -1 Ash" }, await RunAsync(
             "Dim rows(1 To 2, 1 To 2) As Variant",
             "rows(1, 1) = \"Oak\": rows(1, 2) = 12.5",
             "rows(2, 1) = \"Pine\": rows(2, 2) = 7",
