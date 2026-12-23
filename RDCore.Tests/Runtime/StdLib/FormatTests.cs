@@ -79,7 +79,7 @@ public sealed class FormatTests
     public void UserDefinedNumberFormats(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
-    // Excel 16.0 build 20625. The zero row of "0 e;0 e;0 e" is derived: its section ends the format.
+    // Excel 16.0 build 20625.
     [TestMethod]
     [DataRow(50d, "0 e", "50 ")]
     [DataRow(50d, "0 E", "50 ")]

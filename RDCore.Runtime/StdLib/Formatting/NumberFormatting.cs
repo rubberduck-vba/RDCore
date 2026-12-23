@@ -66,7 +66,7 @@ internal static class NumberFormatting
     /// <summary>
     /// Writes <paramref name="number"/> by a number section: the digits of its magnitude, with a minus sign before everything when
     /// <paramref name="signed"/> (a negative number written by the first section). When the section
-    /// <paramref name="endsFormat"/>, an <c>e</c> or <c>E</c> that ends it is not written.
+    /// <paramref name="endsFormat"/>, an <c>e</c> or <c>E</c> outside a literal that ends it is not written.
     /// </summary>
     public static void WriteSection(ref TextBuilder output, ReadOnlySpan<char> section, in NumberValue number, bool signed, in FormatSettings settings, bool endsFormat = false)
     {
@@ -382,7 +382,7 @@ internal static class NumberFormatting
             return Token.Exponent;
         }
 
-        // a lone "e" that is the last character of the whole format writes nothing (MS-VBA); escaped or quoted, it was read above.
+        // an "e" that is the last character of the whole format writes nothing (MS-VBA); escaped or quoted, it was read above.
         if (endsFormat && character is 'E' or 'e' && index == section.Length - 1)
         {
             index++;
