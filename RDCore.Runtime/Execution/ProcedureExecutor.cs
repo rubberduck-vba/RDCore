@@ -219,9 +219,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         if (InterceptError(session, frame, list, frame.Pc, outcome) is { } unhandled)
         {
-            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError && session.Halt.Pending is { } halt
-                ? halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break
-                : unhandled;
+            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError ? StoppedOutcome(session) ?? unhandled : unhandled;
             LetGoOfStatement(session, held, propagated);
             return propagated;
         }
@@ -272,9 +270,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         // A program that was stopped inside a call has no answer to give the statement that made the call, and a call without one fails the way a call
         // fails that the interpreter cannot answer. It was not that: the session says what stopped it, and the procedure that made the call is stopped by it too.
-        return outcome.Kind is RuntimeExecutionOutcomeKind.InternalError && session.Halt.Pending is { } halt
-            ? halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break
-            : outcome;
+        return outcome.Kind is RuntimeExecutionOutcomeKind.InternalError ? StoppedOutcome(session) ?? outcome : outcome;
     }
 
     /// <summary>
@@ -395,6 +391,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // and what was asked of the program before it - a break, a step, a breakpoint - is for the instruction after it, as it is after a call statement.
         var inside = activation.Known is not null;
 
+        // asked before every instruction: the session's own halt is read as a field, not through its two interfaces.
+        var sessionHalt = session.Halt as SessionHalt;
+
         while (activation.Pc < list.Items.Length || (follows && !ReferenceEquals(activation.Body, list)))
         {
             if (follows && !ReferenceEquals(activation.Body, list))
@@ -506,9 +505,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             }
 
             // so does an End, or a Stop, in a Class_Terminate: a release has no result to carry it in.
-            if (StoppedOutcome(session) is { } stopped)
+            if ((sessionHalt is null ? session.Halt.Pending : sessionHalt.Pending) is { } halted)
             {
-                return stopped;
+                return StoppedBy(halted);
             }
 
             var instruction = list.Items[activation.Pc];
@@ -1917,9 +1916,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         frame.Pc = pc;
         if (InterceptError(session, frame, list, pc, outcome) is { } unhandled)
         {
-            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError && session.Halt.Pending is { } halt
-                ? halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break
-                : unhandled;
+            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError ? StoppedOutcome(session) ?? unhandled : unhandled;
             LetGoOfStatement(session, held, propagated);
             return propagated;
         }
@@ -1931,8 +1928,10 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     /// How an activation ends when the program was ended or stopped (<see cref="ISessionHalt.Pending"/>); <see langword="null"/> when it was not.
     /// </summary>
     internal static RuntimeExecutionOutcome? StoppedOutcome(IRuntimeSession session)
-        => session.Halt.Pending is not { } halt ? null
-            : halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break;
+        => session.Halt.Pending is { } halt ? StoppedBy(halt) : null;
+
+    private static RuntimeExecutionOutcome StoppedBy(RuntimeHaltKind halt)
+        => halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break;
 
     // Central error-handling interception point (MS-VBAL §5.4.4): every instruction dispatch above that
     // could produce an Error outcome routes through here before the executor loop decides whether to
@@ -1950,9 +1949,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         // a program stopped inside a call stays stopped, whatever error the statement that made the call failed with: that error comes from the call having
         // no value (a conversion of the value it did not give), and the program raised nothing. No handler runs, and Err is left as it is.
-        if (session.Halt.Pending is { } halt)
+        if (StoppedOutcome(session) is { } stopped)
         {
-            return halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break;
+            return stopped;
         }
 
         outcome = Raise(session, list, faultOffset, outcome);
