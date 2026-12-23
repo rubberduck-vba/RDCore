@@ -5,7 +5,7 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// <strong>MS-VBAL §3.3.2</strong> the prefix and the digits of a hexadecimal or octal literal are read in either case, in code and in a directive, and digits that run on into a name are no literal.
+/// <strong>MS-VBAL §3.3.2</strong> the prefix and the digits of a hexadecimal or octal literal are read in either case, in code and in a directive, and digits that run on into a name are not a literal.
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL §3.2.0 Literal Expressions")]
