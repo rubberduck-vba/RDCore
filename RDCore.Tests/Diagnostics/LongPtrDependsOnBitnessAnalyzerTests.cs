@@ -45,7 +45,7 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
     private static (string, string)[] Modules(string type) =>
     [
         ("Other", ModuleWorkspace.StandardModule("Other", $"Public Far As {type}")),
-        ("Enums", ModuleWorkspace.StandardModule("Enums", "Public Enum LongPtr", "    None", "End Enum")),
+        ("Enums", ModuleWorkspace.StandardModule("Enums", "Public Enum Color", "    Red", "End Enum")),
     ];
 
     private static string Program(string type, string statements) => ModuleWorkspace.StandardModule("Program",
@@ -62,7 +62,7 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
         "End Property",
         $"Public Function ArrayOf() As {type}()",
         "End Function",
-        "Public Function EnumFunction() As Enums.LongPtr",
+        "Public Function EnumFunction() As Color",
         "End Function",
 
         "Private Sub TakeLong(ByVal given As Long)",
