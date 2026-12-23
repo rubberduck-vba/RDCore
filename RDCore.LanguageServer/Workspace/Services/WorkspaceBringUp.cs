@@ -16,8 +16,8 @@ namespace RDCore.LanguageServer.Workspace.Services;
 /// A client may ask what is found of a document before the workspace is loaded, and is answered then: what a module names of another module that is not
 /// parsed yet is not known. Once the workspace is loaded, the client is asked to refresh what it shows, as it said it is asked to (<see cref="IWorkspaceRefresh"/>),
 /// and a pull that names the result it had is answered anew. A client that is pushed to is told what the analyzers of a whole project find
-/// (<see cref="IDocumentDiagnosticsService.TellProjectFindingsAsync"/>). A module nothing of that kind is found in is analyzed when the client opens it or pulls its
-/// diagnostics.
+/// (<see cref="IDocumentDiagnosticsService.TellProjectFindingsAsync"/>). A module nothing of that kind is found in is analyzed when the client opens it or pulls
+/// its diagnostics.
 /// </para>
 /// <para>
 /// What the client supplies the host - a program it runs, a document it opened - waits for the workspace's modules to be defined there
