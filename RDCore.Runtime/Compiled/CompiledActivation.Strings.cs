@@ -1,3 +1,4 @@
+using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Execution.Memory;
 using RDCore.Runtime.Semantics.Conversion;
 using RDCore.SDK.Model.Values.Bindings;
@@ -5,7 +6,7 @@ using RDCore.SDK.Model.Values.Bindings;
 namespace RDCore.Runtime.Compiled;
 
 // what compiled code has the activation do with strings: the Mid statement on a String variable of the activation, and the text of a Single or a
-// Double, written in the session's regional settings.
+// Double, or of a Variant that may hold one, written in the session's regional settings.
 public sealed partial class CompiledActivation
 {
     /// <summary>
@@ -93,4 +94,41 @@ public sealed partial class CompiledActivation
     /// <param name="isSingle">Whether the value is a <c>Single</c>.</param>
     public string FloatingText(double value, bool isSingle)
         => ValueConversions.FloatingToText(value, isSingle, ValueConversions.DecimalSymbolOf(_session.Environment.Culture, _session.Environment.Regional));
+
+    /// <summary>
+    /// The text the Variant held in <paramref name="cell"/> is let-coerced to as a <c>String</c>, as the interpreter's let-coercion writes it: the digits of a
+    /// whole number, a <c>Single</c> or a <c>Double</c> in the regional settings of the session (MS-VBAL §5.5.1.2.4, <see cref="FloatingText"/>), and
+    /// what <see cref="VariantOperations.ReadText"/> reads of a <c>String</c> or <c>Empty</c>.
+    /// </summary>
+    /// <param name="cell">The cell of the Variant; <see langword="null"/> when its frame holds it in no Variant's cell.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <returns>
+    /// <see langword="false"/> when the interpreter let-coerces it: the Variant holds a <c>Boolean</c>, a <c>Currency</c>, a <c>Date</c> or anything
+    /// <see cref="VariantOperations.ReadText"/> reads no text of.
+    /// </returns>
+    public bool VariantText(object? cell, out string? text)
+        => VariantOperations.Read(cell, out var value) ? TryWriteNumber(value.Payload, out text) : VariantOperations.ReadText(cell, out text);
+
+    /// <summary>
+    /// The text the element <see cref="ArrayOperations.HeldElement"/> found is let-coerced to as a <c>String</c>, as <see cref="VariantText"/> writes the
+    /// one of a Variant variable: a number is read where the array holds it, with no cell made of the element.
+    /// </summary>
+    /// <param name="found">The array <see cref="ArrayOperations.HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <returns><see langword="false"/> when the interpreter let-coerces it, as <see cref="VariantText"/> says.</returns>
+    public bool HeldText(object found, int index, out string? text)
+        => ArrayOperations.ReadHeld(found, index, out var value) ? TryWriteNumber(value.Payload, out text) : ArrayOperations.ElementText(found, index, out text);
+
+    // a whole number, a Single or a Double let-coerced to String; none of any other payload.
+    private bool TryWriteNumber(in ScalarPayload payload, out string? text)
+    {
+        if (payload.Kind is not (ScalarKind.Single or ScalarKind.Double))
+        {
+            return VariantOperations.TryWriteWhole(payload, out text);
+        }
+
+        text = FloatingText(payload.Floating, payload.Kind is ScalarKind.Single);
+        return true;
+    }
 }

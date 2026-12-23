@@ -84,7 +84,8 @@ keeps it. `Mid` on such a field and a field given by reference stay the interpre
 while the procedure runs, so compiled code keeps nothing of one across a call. A fixed-length `String`, which pads or truncates what it is assigned,
 stays in its frame, and so does a fixed-length `String` field. A `Let` of a literal, of another `String` variable,
 or of `String`s joined by `&` (or by `+`, of two `String`s) assigns the text it is (MS-VBAL §5.6.9.4, §5.6.5), and two such `String`s are
-compared under the module's `Option Compare` (MS-VBAL §5.6.9.5), as the interpreter compares them.
+compared under the module's `Option Compare` (MS-VBAL §5.6.9.5), as the interpreter compares them. So is the text of a `Variant` variable or element joined
+by `&` (`If V(I) & "" = "" Then`), compared with such a `String` or with another such text (see below for what the `Variant` can hold).
 A `String` constant is the text it holds (MS-VBAL §5.2.3.2). `vbNullString` reads as the zero-length string, and a copy of it is still `vbNullString`.
 Compiled code also reads, as such `String`s, `Err.Description` and `Err.Source` (MS-VBAL §6.1.3.2.2.1, §6.1.3.2.2.6), where the session keeps the
 error, a `String` public variable of an object (see Objects, below), and an element of an array of `String`s (see Arrays, below). A `String` that ends
@@ -136,16 +137,17 @@ A `Let` of such a `String`, or of `Null`, to a `Variant` variable of the procedu
 `Null` (MS-VBAL §5.5.1.2.12). `V = "x"`, `V = "a" & S` and `U = Null` assign what they assign in the interpreter. A `Variant` that holds an object, an
 array or a record is the interpreter's to assign, since the assignment lets go of what it holds, and compiled code goes on after the statement.
 
-A `Variant` variable of the procedure assigned to a `String` (`R = V`) is the text the interpreter's let-coercion writes of it: a copy of the `String` it
-holds (MS-VBAL §5.5.1.2.4), the zero-length string of `Empty` (MS-VBAL §5.5.1.2.11), or the digits of the whole number it holds. A `Variant` that holds
-any other value is the interpreter's to let-coerce: `Null` is error 94 (MS-VBAL §5.5.1.2.10), and any other number, a `Boolean` and a `Date` are written
-in the session's regional settings. In a statement that calls inside an expression (see Calls inside an expression, below), a `Variant` let-coerced to
+A `Variant` variable of the procedure, or an element of an array of `Variant`s, assigned to a `String` (`R = V`) or joined to one (`R = V(I) & ""`) is the text
+the interpreter's let-coercion writes of it: a copy of the `String` it holds (MS-VBAL §5.5.1.2.4), the zero-length string of `Empty` (MS-VBAL §5.5.1.2.11),
+the digits of the whole number it holds, or a `Single` or a `Double` written in the session's regional settings. A `Variant` that holds any other value is the
+interpreter's to let-coerce: `Null` assigned to a `String` is error 94 (MS-VBAL §5.5.1.2.10), and a `Currency`, a `Decimal`, a `Boolean` and a `Date` are
+written in the session's regional settings. In a statement that calls inside an expression (see Calls inside an expression, below), a `Variant` let-coerced to
 a `String` is the interpreter's.
 
 Compiled code calls a procedure of a standard module with a `String` parameter as the interpreter does (MS-VBAL §5.3.1.11). Given by value, the
 parameter gets the text of the `String`s given (`vbNullString` stays `vbNullString`). Given by reference, it is a second name for the `String`
 variable given. Either way the callee gets the frame the interpreter would make once something needs it (see What compiled code does itself,
-below). A whole number given by value is given its digits, and a `Variant` variable the text it is let-coerced to, as above. Any other number
+below). A whole number given by value is given its digits, and a `Variant` variable or element the text it is let-coerced to, as above. Any other number
 given to a `String` parameter, a `Variant` that holds anything else, a fixed-length `String`, and a field or an element of an array given by
 reference are the interpreter's to give, and it makes the call.
 
@@ -380,6 +382,9 @@ and reads its elements as `Variant`s: an element of a scalar type as a `Variant`
   finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
 - A `Let` whose value reads the element it writes, at the same subscripts (`V(R, C) = V(R, C) * 2`), finds that element once. An element read at
   other subscripts (`A(R) = A(R - 1) + A(R)`) is found at its own.
+- A `Let` of an element, where neither the subscripts nor the value call, finds the element first and then evaluates the value. When an operation in a
+  subscript and the value both raise an error (`A(1 \ Z) = V(I) & ""` with `Z` at 0 and `I` out of range), compiled code raises the
+  subscript's, 11, and the interpreter the value's, 9.
 - An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
   which holds a copy of a `String` assigned to it.
   An element of an array of an enumeration is a `Long` (**MS-VBAL §5.2.3.4**). An element of an array of variable-length `String`s is read and written as

@@ -1781,6 +1781,7 @@ internal sealed partial class ProcedureEmitter
         TemporaryNode temporary => ReadsVariant(temporary.Value),
         LibraryCallNode library => library.Arguments.Any(argument => argument is not VariantOfNode { Value: var value } || ReadsVariant(value)),
         IntrinsicNode intrinsic => intrinsic.Arguments.Any(argument => argument is TextArgumentNode || ReadsVariant(argument)),
+        TextCompareNode compare => ProcedureAnalysis.ReadsTheTextOfAVariant(compare),
         _ => false,
     };
 
