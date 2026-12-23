@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using RDCore.Runtime.LanguageCore.Static.Expressions;
 using System.Collections.Immutable;
 using RDCore.SDK.Semantics;
 using RDCore.SDK;
@@ -291,17 +292,12 @@ public static class ObjectValueStaticSemantics
     }
 
     // the member of a class a call or a read of the name invokes, as the class is declared now: a Sub, a Function or a Property Get - not a Property Let or
-    // Set of the same name, which an assignment invokes. Code of another project calls no Friend member of the class.
+    // Set of the same name, which an assignment invokes. The members are those a read of the name is typed by, a document module's host's class's among them.
     private static VBTypeMemberSymbol? CalledMemberOf(StaticEvaluationContext context, VBClassType classType, MemberAccessExpressionNode access)
-    {
-        var declared = VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol;
-        return PropertyBinding.Bind(ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
-            .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), PropertyUse.Read)
+        => MemberAccessExpressionStaticSemantics.ValueMemberOf(context, classType, access.Member.IdentifierName)
             is (VBReturningMemberSymbol or VBProcedureMemberSymbol) and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var called
             ? called
             : null;
-    }
-
 
     // MS-VBAL §5.6.13: a Function or Property Get that declares no parameters, which an argument list does not call: it is called with none, and the
     // arguments apply to what it returns.
