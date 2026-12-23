@@ -311,6 +311,28 @@ public sealed class FormPortCodeTests
         StringAssert.Contains(warning.Message, advice.Replace("(value)", FormPorter.Format("AValue")));
     }
 
+    // VB's Screen and Printer have a Width and a Height in twips, which no port changes: only the form's own length is converted beside them.
+    [TestMethod]
+    [DataRow("Board.rdform", "n = Screen.Width", "n = Screen.Width")]
+    [DataRow("Board.rdform", "n = Printer.Height", "n = Printer.Height")]
+    [DataRow("Board.rdform", "With Screen | n = .Width | End With", "With Screen | n = .Width | End With")]
+    [DataRow("Board.rdform", "Me.Left = (Screen.Width - Me.Width) / 2", "Me.Left = (Screen.Width - CSng(Me.Width * 15)) / 30")]
+    [DataRow("Board.rdform", "Me.Left = Screen.Width", "Me.Left = Screen.Width / 15")]
+    [DataRow("Helpers.bas", "n = Screen.Width", "n = Screen.Width")]
+    [DataRow("Helpers.bas", "n = Printer.Width", "n = Printer.Width")]
+    [DataRow("Helpers.bas", "Board.Left = (Screen.Width - Board.Width) / 2", "Board.Left = (Screen.Width - CSng(Board.Width * 15)) / 30")]
+    public async Task ALengthOfTheScreen_StaysInTwips_WithNoWarning(string module, string statements, string written)
+    {
+        (string, string)[] files =
+        [
+            ("Board.frm", Board(module == "Board.rdform" ? Procedure(statements) : [])),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. module == "Helpers.bas" ? Procedure(statements) : []])),
+        ];
+
+        Assert.AreEqual(written, await Rewritten("Board", module, files));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", files));
+    }
+
     // a string names a member as the code does, and has the member's own warning; a computed one may name any.
     [TestMethod]
     [DataRow("CallByName cmdOK, \"Left\", VbLet, 5", "AnotherResult LengthGiven: CallByName cmdOK, \"Left\", VbLet, 5")]

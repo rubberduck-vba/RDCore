@@ -263,12 +263,16 @@ internal sealed partial class FormPortCode
 
         if (_described.Contains(binding))
         {
-            return _described[binding].Any(each => IsOfLibrary(each.Class) && _map.MemberOf(each.Class.Name, name) is not null) && MayBeOfTheForm(receiver);
+            return _described[binding].Any(each => IsPortedMemberOf(each.Class, name)) && MayBeOfTheForm(receiver);
         }
 
         // a member that a form's class has of the library's, such as its Left, is the form's own.
         return NameOccurrences.SymbolOf(_context, binding) is { } own && IsAFormsMember(own) && IsOfTheForm(own) && _map.MemberOf(FormClass, name) is not null;
     }
+
+    // the map gives a member of every control to a class it has no member of: one it does not port, as VB's Screen, is no control, and its Width stands.
+    private bool IsPortedMemberOf(VBClassModuleSymbol type, string name)
+        => IsOfLibrary(type) && _map.TypeOf(type.Name) is not null && _map.MemberOf(type.Name, name) is not null;
 
     private bool MayBeOfTheForm(ExpressionNode? receiver) => !IsOfAnotherClass(receiver) && (_isForm || !IsOfAnotherForm(receiver));
 

@@ -27,8 +27,7 @@ internal sealed partial class FormPortCode
             return WarningOf(name, of: null, isKnown, read);
         }
 
-        var of = _described[binding].Where(each => IsOfLibrary(each.Class) && _map.MemberOf(each.Class.Name, name) is not null)
-            .Select(each => each.Class.Name).FirstOrDefault();
+        var of = _described[binding].Where(each => IsPortedMemberOf(each.Class, name)).Select(each => each.Class.Name).FirstOrDefault();
         var warning = WarningOf(name, of ?? FormClass, isKnown, read);
         // RDForms' library declares a member under its new name only, and a form's own class is closed: the compiler refuses the old one, where it leaves a
         // control's to the run.
