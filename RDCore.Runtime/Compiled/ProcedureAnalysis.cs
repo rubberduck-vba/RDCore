@@ -345,16 +345,17 @@ internal sealed partial class ProcedureAnalysis
     /// <summary>
     /// The loops of a compiled body in which compiled code would do nothing at any pass, each by the offsets of its first and its last instruction, in
     /// order: the interpreter runs such a loop whole once it is given an instruction of it (<see cref="CompiledActivation.Recover"/>). Those that overlap
-    /// are one, and none holds the <c>For</c> statement of a loop compiled code steps.
+    /// are one, and none holds a <c>For</c> statement compiled code runs and not its <c>Next</c>.
     /// </summary>
     public (int First, int Last)[] InterpretedLoops { get; private set; } = [];
 
-    // whether compiled code gains anything in a body that steps instructions. For each instruction it steps in a loop, the innermost loop around that
-    // instruction must have compiled code do something at each pass (a Let, a call, a Property Let or Set of an object included, a condition, a Case it
-    // compares and its Select Case, the loop's back edge with its condition or a Next counting, an End With, a Debug.Print), which saves more than a step
-    // around the rest costs; a jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs for compiled
-    // code. What another loop does saves nothing of this one's passes: a loop without a gain is left to the interpreter (InterpretedLoops), and the body is
-    // compiled when another loop has one. When it steps nothing in a loop, anything at all will do.
+    // whether compiled code gains anything in a body that steps instructions. Every loop that holds an instruction it steps, the loops around another
+    // included, must have compiled code do something at each pass (a Let, a call, a Property Let or Set of an object included, a condition, a Case it compares
+    // and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print), which saves more than a step around the rest
+    // costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs for compiled code, nor the Next
+    // of a For whose body holds a stepped instruction: the For statement and its Next alone would have every pass handed over. What another loop does saves
+    // nothing of this one's passes: a loop without a gain is left to the interpreter (InterpretedLoops), and the body is compiled when another loop has one.
+    // When it steps nothing in a loop, anything at all will do.
     private bool GainsAnything(InstructionList list)
     {
         var loops = new List<(int First, int Last)>();
@@ -372,48 +373,23 @@ internal sealed partial class ProcedureAnalysis
 
         // a Select gains only when compiled code compares one of its Cases: a selector evaluated compiled, then each Case stepped, saves nothing.
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
+        bool AnyIn((int First, int Last) range, Predicate<CompiledStep> matches)
+            => Steps.Exists(step => step.Offset >= range.First && step.Offset <= range.Last && matches(step));
+        // the Next of a For, or of one with no body, whose body compiled code runs whole.
+        bool CountsForItsBody(CompiledStep next)
+            => list.Items[next.Offset].Matching is { } opener && !AnyIn((opener + 1, next.Offset - 1), step => step is SteppedStep);
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
-            or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
+            or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or WithStep or EndWithStep
             or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep
+            || (step is ForNextStep or VariantForNextStep && CountsForItsBody(step))
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
-        bool AnyIn((int First, int Last) range, Predicate<CompiledStep> matches)
-            => Steps.Exists(step => step.Offset >= range.First && step.Offset <= range.Last && matches(step));
-        var steppedInALoop = false;
-        var left = new List<(int First, int Last)>();
-        foreach (var stepped in Steps)
-        {
-            if (stepped is not SteppedStep)
-            {
-                continue;
-            }
-
-            // the innermost loop around the instruction: the shortest range that holds it.
-            (int First, int Last)? innermost = null;
-            foreach (var loop in loops)
-            {
-                if (stepped.Offset >= loop.First && stepped.Offset <= loop.Last && (innermost is not { } shortest || loop.Last - loop.First < shortest.Last - shortest.First))
-                {
-                    innermost = loop;
-                }
-            }
-
-            if (innermost is not { } around)
-            {
-                continue;
-            }
-
-            steppedInALoop = true;
-            if (!AnyIn(around, Gains))
-            {
-                left.Add(around);
-            }
-        }
-
+        var stepping = loops.Where(loop => AnyIn(loop, step => step is SteppedStep)).ToList();
+        var left = stepping.Where(loop => !AnyIn(loop, Gains)).ToList();
         if (left.Count == 0)
         {
-            return steppedInALoop || Steps.Exists(step => Gains(step) || step is ForOpenStep or ForEachOpenStep);
+            return stepping.Count > 0 || Steps.Exists(step => Gains(step) || step is ForOpenStep or ForEachOpenStep);
         }
 
         // loops made with GoTo can overlap: the interpreter goes from one to the other without leaving either, so they are one.
@@ -431,9 +407,11 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
-        // a For statement in one, whose Next compiled code steps, which is a gain, has its Next past it: a GoTo goes back from inside the For to before it.
-        // The interpreter would open the For again, and compiled code would step it with the end and the step it had. The body stays the interpreter's.
-        if (!loops.Exists(loop => AnyIn(loop, Gains)) || merged.Exists(range => AnyIn(range, step => step is ForOpenStep)))
+        // a For statement in one, whose Next compiled code steps past it: a GoTo goes back from inside the For to before it. The interpreter would open the For
+        // again, and compiled code would step it with the end and the step it had. The body stays the interpreter's. A For with its Next in one is run whole
+        // there.
+        if (!loops.Exists(loop => AnyIn(loop, Gains))
+            || merged.Exists(range => AnyIn(range, step => step is ForOpenStep open && open.Past - 1 > range.Last)))
         {
             return false;
         }

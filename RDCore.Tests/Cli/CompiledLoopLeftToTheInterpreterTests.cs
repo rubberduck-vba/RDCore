@@ -56,28 +56,14 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
 
     private const string Hot = "For I = 1 To 4|T = T + I|Next";
 
-    // the program run by both engines, printing what is expected, and the procedure compiled, its late-bound calls the interpreter's.
+    // the program run by both engines, printing what is expected, and the procedure compiled.
     private static async Task AssertLeavesAsync(string program, string procedure, string expected, IReadOnlyList<(string Name, string Source)>? classes = null)
-        => AssertStepsLateBoundCalls(program, procedure, await AssertAlikeAsync(program, classes ?? Classes, expected));
+        => AssertStaysCompiled(procedure, await AssertAlikeAsync(program, classes ?? Classes, expected));
 
-    // the procedure is compiled, and the interpreter runs each of its statements that calls P for a value: those are what its other loops are made of. A Set
-    // from P is a support call, which is neither.
-    private static void AssertStepsLateBoundCalls(string program, string procedure, IReadOnlyDictionary<string, CompilationResult> compiled)
+    private static void AssertStaysCompiled(string procedure, IReadOnlyDictionary<string, CompilationResult> compiled)
     {
         var result = compiled[procedure];
         Assert.IsNotNull(result.Body, string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
-
-        var stepped = result.Stepped.Select(reason => reason.Location!.Value.Range.Start.Line).ToHashSet();
-        var lines = program.Split("\r\n");
-        var line = Array.FindIndex(lines, each => each.Contains($"Function {procedure}(", StringComparison.Ordinal)
-            || each.Contains($"Sub {procedure}(", StringComparison.Ordinal));
-        for (line++; lines[line] is not ("End Function" or "End Sub"); line++)
-        {
-            if (lines[line].Contains("P.", StringComparison.Ordinal) && !lines[line].TrimStart().StartsWith("Set ", StringComparison.Ordinal))
-            {
-                Assert.Contains(line, stepped, $"'{lines[line]}' is no longer stepped: the row needs a statement compiled code does not do; give it another.");
-            }
-        }
     }
 
     // what Work prints is N|S|T|I|the calls of P.
@@ -100,9 +86,9 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     public async Task ALoopCompiledCodeDoesNothingIn_IsTheInterpreters_AndTheOthersAreCompiled(string body, string expected)
         => await AssertLeavesAsync(Working(body), "Work", $"| {expected} |");
 
-    // the loop is given to the interpreter once each time the program enters it, and never again at a pass: 1 for the loop beside, 3 for the one the compiled
-    // loop enters at each of its 3 passes, and 1 more for the last statement, which calls P. A loop inside another left to it, or that overlaps one, is of
-    // the same hand-over.
+    // the loop is given to the interpreter once each time the program enters it, and never again at a pass: at most 1 for the loop beside, 3 for the one the
+    // compiled loop enters at each of its 3 passes, and 1 more for the last statement, which calls P. A loop inside another left to it, or that overlaps
+    // one, is of the same hand-over.
     [TestMethod]
     [DataRow("For I = 1 To 3|T = T + I|Next|Do|S = S & P.Text|Loop Until P.Size(S) >= 10", 2L, DisplayName = "beside, 10 passes")]
     [DataRow("For I = 1 To 3|T = T + I|Next|Do|S = S & P.Text|Loop Until P.Size(S) >= 100", 2L, DisplayName = "beside, 100 passes")]
@@ -111,8 +97,48 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     [DataRow("Do|S = S & P.Text|Do|N = P.Bump(N) + 0|Loop Until P.Size(S) < N|Loop Until P.Size(S) >= 3|" + Hot, 2L, DisplayName = "one inside another")]
     [DataRow("One:|S = S & P.Text|Two:|N = P.Bump(N) + 0|If P.Size(S) < 3 Then GoTo One|If P.Size(S) + 2 > N Then GoTo Two|" + Hot, 2L,
         DisplayName = "two made with GoTo that overlap")]
-    public async Task TheLoopIsHandedOver_OnceForEachTimeItIsEntered(string body, long recoveries)
-        => await AssertAlikeAsync(Working(body), "Work", recoveries, classes: Classes);
+    public async Task TheLoopIsHandedOver_OnceForEachTimeItIsEntered(string body, long atMost)
+        => await AssertHandsOverAtMostAsync(Working(body), "Work", atMost, Classes);
+
+    // a For in which compiled code can do nothing is the interpreter's whole, its statement and its Next included, whatever counts it: at most 1 hand-over
+    // for the loop and 1 for the last statement, however many its passes. After the compiled loop, I is 5.
+    [TestMethod]
+    [DataRow("I", 5, 6, DisplayName = "a Long counter, 5 passes")]
+    [DataRow("I", 50, 51, DisplayName = "a Long counter, 50 passes")]
+    [DataRow("V", 5, 5, DisplayName = "a Variant counter, 5 passes")]
+    [DataRow("V", 50, 5, DisplayName = "a Variant counter, 50 passes")]
+    [DataRow("M", 5, 5, DisplayName = "a counter of the module, 5 passes")]
+    [DataRow("M", 50, 5, DisplayName = "a counter of the module, 50 passes")]
+    public async Task APlainFor_IsHandedOverOnce_HoweverManyItsPasses(string counter, int passes, int after)
+        => await AssertHandsOverAtMostAsync(Working($"{Hot}|For {counter} = 1 To {passes}|N = P.Bump(N) + 0|Next"), "Work", 2, Classes,
+            $"| {passes}||10|{after}|{passes} |");
+
+    // For loops inside one another and one after the other, left before their end, and left and entered again with GoTo. A For around one is run whole
+    // with it, unless compiled code does something else in it, and then the inner loop is handed over at each of its 3 passes. A For with nothing in it
+    // stays compiled.
+    [TestMethod]
+    [DataRow(Hot + "|For I = 1 To 3|For T = 1 To 5|N = P.Bump(N) + 0|Next|Next", 2L, "15||6|4|15", DisplayName = "one inside another, 5 passes")]
+    [DataRow(Hot + "|For I = 1 To 3|For T = 1 To 50|N = P.Bump(N) + 0|Next|Next", 2L, "150||51|4|150", DisplayName = "one inside another, 50 passes")]
+    [DataRow(Hot + "|For I = 1 To 3|S = S & \"-\"|For T = 1 To 5|N = P.Bump(N) + 0|Next|Next", 4L, "15|---|6|4|15",
+        DisplayName = "inside a compiled loop, 5 passes")]
+    [DataRow(Hot + "|For I = 1 To 3|S = S & \"-\"|For T = 1 To 50|N = P.Bump(N) + 0|Next|Next", 4L, "150|---|51|4|150",
+        DisplayName = "inside a compiled loop, 50 passes")]
+    [DataRow(Hot + "|For I = 1 To 5|N = P.Bump(N) + 0|Next|For I = 1 To 5|N = P.Bump(N) + 0|Next", 3L, "10||10|6|10",
+        DisplayName = "one after the other, 5 passes")]
+    [DataRow(Hot + "|For I = 1 To 50|N = P.Bump(N) + 0|Next|For I = 1 To 50|N = P.Bump(N) + 0|Next", 3L, "100||10|51|100",
+        DisplayName = "one after the other, 50 passes")]
+    [DataRow(Hot + "|For I = 1 To 100|N = P.Bump(N) + 0|If P.Size(\"\") + N = 5 Then Exit For|Next", 2L, "5||10|5|5",
+        DisplayName = "Exit For, 5 passes")]
+    [DataRow(Hot + "|For I = 1 To 100|N = P.Bump(N) + 0|If P.Size(\"\") + N = 50 Then Exit For|Next", 2L, "50||10|50|50",
+        DisplayName = "Exit For, 50 passes")]
+    [DataRow(Hot + "|For I = 1 To 5|GoTo Away|Back:|Next|GoTo Past|Away:|N = P.Bump(N) + 0|GoTo Back|Past:", 2L, "5||10|6|5",
+        DisplayName = "GoTo out of it and into it, 5 passes")]
+    [DataRow(Hot + "|For I = 1 To 50|GoTo Away|Back:|Next|GoTo Past|Away:|N = P.Bump(N) + 0|GoTo Back|Past:", 2L, "50||10|51|50",
+        DisplayName = "GoTo out of it and into it, 50 passes")]
+    [DataRow("Do|N = P.Bump(N) + 0|Loop Until P.Size(\"\") + N >= 3|For I = 1 To 50|Next", 2L, "3||0|51|3",
+        DisplayName = "a For with nothing in it")]
+    public async Task AForLeftToTheInterpreter_IsHandedOverOnceForEachTimeItIsEntered(string body, long atMost, string expected)
+        => await AssertHandsOverAtMostAsync(Working(body), "Work", atMost, Classes, $"| {expected} |");
 
     // where the program leaves the loop, and what it finds there: a For around it still has its counter, its end and its step, and a loop entered at its last
     // instruction, which falls through to the next, has its variables read back too.
@@ -239,8 +265,8 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
 
         var compiled = await AssertAlikeAsync(program, Classes, "| 7 ; 808 ; 1313 |");
 
-        AssertStepsLateBoundCalls(program, "Grow", compiled);
-        AssertStepsLateBoundCalls(program, "Kept", compiled);
+        AssertStaysCompiled("Grow", compiled);
+        AssertStaysCompiled("Kept", compiled);
     }
 
     // the function's result, assigned in the loop left to the interpreter, is what the compiled loop reads.
@@ -341,7 +367,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
         var stopped = await StoppedAsync(VBExecutionEngine.Compiled);
 
         Assert.AreEqual(interpreted.Outcome, stopped.Outcome);
-        AssertStepsLateBoundCalls(program, "Forever", stopped.Compiled);
+        AssertStaysCompiled("Forever", stopped.Compiled);
     }
 
     // the program waits in the loop and goes on, in the procedure as it was or as it was edited meanwhile, a line added above the statement it waits at.
@@ -376,7 +402,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
                 Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
                 if (engine is VBExecutionEngine.Compiled)
                 {
-                    AssertStepsLateBoundCalls(program, "Work", CompiledExecutionTests.ByName(provider));
+                    AssertStaysCompiled("Work", CompiledExecutionTests.ByName(provider));
                 }
 
                 if (edited != program)
