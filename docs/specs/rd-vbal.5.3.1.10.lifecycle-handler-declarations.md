@@ -25,7 +25,8 @@ A handler is never called by name. Raising an event dispatches the interface mem
 |The `CreateObject` function|Not applicable: it creates an object of a server or of the standard library, never of a class of the workspace|
 
 An error the handler leaves unhandled is the error of the creating operation. The object is let go of, and its `Class_Terminate` does not run (recorded in
-Excel). With `Set` and `New`, the variable keeps what it held.
+Excel). With `Set` and `New`, the variable keeps what it held. A variable declared `As New` and a default instance are `Nothing` again, and the next
+reference creates another object, whose `Class_Initialize` runs.
 
 ## `Terminate`
 

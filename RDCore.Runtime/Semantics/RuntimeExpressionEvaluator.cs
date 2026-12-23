@@ -579,7 +579,21 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         handle.SetValue(session.Symbols.Resolver, created.RuntimeValue);
         ObjectReferences.Rebind(session, handle, before);
 
-        return InitializeNew(session, classModule, objectId) ?? RuntimeSemanticsEvaluationResult.Success(created);
+        if (InitializeNew(session, classModule, objectId) is { } failed)
+        {
+            // the variable is left Nothing, and the next reference to it makes another object (MS-VBA, observed in Excel) - unless Initialize gave it another.
+            // An error that ends the program lets go of nothing (RuntimeProcedureInvoker.AnErrorEndsTheProgram).
+            if (failed.IsError && !FormObject.IsFormClass(classModule) && !RuntimeProcedureInvoker.NothingHandlesAnError(session)
+                && ObjectReferences.HeldIn(session, handle) is var held && held.Contains(objectId))
+            {
+                handle.SetValue(session.Symbols.Resolver, VBObjectValue.Nothing.RuntimeValue);
+                ObjectReferences.Rebind(session, handle, held);
+            }
+
+            return failed;
+        }
+
+        return RuntimeSemanticsEvaluationResult.Success(created);
     }
 
     // runs the Initialize of an object just made: the error it left unhandled, or null. An object whose Class_Initialize failed runs no Class_Terminate when it

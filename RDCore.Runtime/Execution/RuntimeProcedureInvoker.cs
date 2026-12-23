@@ -911,11 +911,17 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <summary>
     /// Whether an error raised where the program is ends it, with nothing unwound: what the activations and the call that failed hold is not let go of.
     /// </summary>
-    internal bool AnErrorEndsTheProgram
-        => Session.Turn.IsRunning && !Executor.EvaluatesACondition
-            && Session.Halt.Gate is not SuspendableExecution { IsSuspended: true }
-            && (Session.Errors.Untrappable is not null
-                || !Session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
+    internal bool AnErrorEndsTheProgram => !Executor.EvaluatesACondition && NothingHandlesAnError(Session);
+
+    /// <summary>
+    /// Whether <paramref name="session"/>'s program runs, and no activation on its stack handles an error raised where it is.
+    /// </summary>
+    /// <param name="session">The session the program runs in.</param>
+    internal static bool NothingHandlesAnError(IRuntimeSession session)
+        => session.Turn.IsRunning
+            && session.Halt.Gate is not SuspendableExecution { IsSuspended: true }
+            && (session.Errors.Untrappable is not null
+                || !session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
 
     /// <summary>
     /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, as this invoker would run it (<see cref="Run"/>);
