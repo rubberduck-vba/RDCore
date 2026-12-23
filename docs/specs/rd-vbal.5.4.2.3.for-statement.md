@@ -136,7 +136,7 @@ VBA-visible comparison expression.
 
 ### Errors
 
-A label is scoped to the whole procedure, so a `GoTo` or a `Resume` can land in a loop's body, or directly on its `Next`
+A label is scoped to the whole procedure, so a `GoTo`, a `GoSub` or a `Resume` can land in a loop's body, or directly on its `Next`
 closer ([**RD-VBAL §5.4.1.1** Statement Labels](rd-vbal.5.4.1.1.statement-labels.md)). When `ForNext` finds no stored
 state for its `Matching` offset, its `ForOpener` never ran in this activation
 ([A jump into the loop](#a-jump-into-the-loop)).
@@ -190,7 +190,8 @@ as observed in Excel (64-bit, en-US):
   writes `Step 2`, runs until something in its body leaves it.
 - A loop that an earlier pass through its `For` opened, in the same activation, keeps the end and the step that pass
   stored.
-- A `Resume` to a label in the body does what a `GoTo` does.
+- A `GoSub` or a `Resume` to a label in the body does what a `GoTo` does. The `Return` of such a `GoSub`, reached after the
+  loop, goes back to the statement after the `GoSub`.
 - A `Variant` counter raises 92 at the `Next`, after the body has run.
 
 [**RDC11030**](../diagnostics/rdc11030.md), a warning, reports each `GoTo` and `Resume` that jumps into a `For` or a

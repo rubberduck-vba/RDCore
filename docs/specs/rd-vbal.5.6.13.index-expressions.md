@@ -192,7 +192,7 @@ See [**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.
 
 ## 5.6.13.2 Argument List Queues
 
-This section corresponds to [**MS-VBAL §5.6.13.2** Argument List Queues](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a66cbdb-d2af-40e4-b6f2-b63bcde2a1f3).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.13.2** Argument List Queues](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a66cbdb-d2af-40e4-b6f2-b63bcde2a1f3).
+
+RD-VBA keeps no queue object. In `a(0)(1)`, each argument list is an index expression of its own, whose callee is the expression before it, and each is applied to what that one yields.

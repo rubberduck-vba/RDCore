@@ -93,8 +93,15 @@ public sealed partial class CompiledActivation
     /// <param name="floating">What the function returned, when that is floating-point.</param>
     public void CallNative(int native, out long integral, out double floating)
     {
-        var site = _body.NativeSites[native]!;
+        var sites = _body.NativeSites;
+        var site = sites[native]!;
+
+        // the function may run code of the program that makes this very call again: it is given another site, and this one is back once the function returned.
+        sites[native] = site.Nested;
         var returned = site.Function!.Call(ref MemoryMarshal.GetArrayDataReference(site.Words), out var lastError);
+        site.Nested = sites[native];
+        sites[native] = site;
+
         _session.Errors.RecordDllError(lastError);
         site.GiveBack();
         _body.CountNativeCall();
@@ -156,6 +163,10 @@ internal sealed class NativeSite
     public NativeFunction? Function { get; }
 
     public long[] Words { get; }
+
+    // what a call of the same instruction made while this one's function ran was given in (a callback's, a message pump's): kept for the next such call, so
+    // that a loop of them makes one. None until there is one.
+    public NativeSite? Nested { get; set; }
 
     // the function a call of the Declare makes in the process that runs the program, found as the interpreter's call finds where to make it: through the
     // pipeline, which no interceptor but the policy sees and the policy lets through (ExternalCallPipeline.InProcessDeclaresOf), in the process the session's

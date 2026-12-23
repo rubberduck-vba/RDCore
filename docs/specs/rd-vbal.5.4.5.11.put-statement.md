@@ -74,9 +74,9 @@ MS-VBAL leaves two gaps in record positioning, and RD-VBA names its choice for e
 |The byte position of record 1|Record number 1 is byte 0 of the file.|
 
 **Record length.** A `Random` channel whose `Open` statement declared no `Len` clause counts positions in 128-byte
-records. 128 bytes is MS-VBA's own default record length, and a longer record is error 59, as with a `Len` clause.
-[**MS-VBAL §5.4.5.1** Open Statement](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/29a62f38-5bf6-4e08-9dae-0094e377058b)
-constrains the `Len` clause but does not say what an absent `Len` clause means.
+records
+([**MS-VBAL §5.4.5.1** Open Statement](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/29a62f38-5bf6-4e08-9dae-0094e377058b)).
+A longer record is error 59, as with a `Len` clause.
 
 **Record 1.** **MS-VBAL §5.4.5.11** says the file position becomes "exactly `<record-number>` number of bytes
 from the start". It also defaults the `Put` record number to the current file-pointer-position, which
