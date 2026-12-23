@@ -3,8 +3,9 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A <c>Property Let</c> and a <c>Property Set</c> have no function result variable: inside one, the property's bare name is the property, and assigning it calls
-/// the accessor again, whether the property has a <c>Property Get</c> or not (<strong>MS-VBAL §5.4.3.8</strong>, <strong>§5.4.3.9</strong>).
+/// A <c>Property Let</c> and a <c>Property Set</c> have no function result variable: inside one, the property's bare name is the property, and
+/// assigning it calls the accessor again, whether the property has a <c>Property Get</c> or not (<strong>MS-VBAL §5.4.3.8</strong>,
+/// <strong>§5.4.3.9</strong>).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]

@@ -82,7 +82,7 @@ the statement kinds the `Simple` statement provider handles
 
 |Target|Assignment|
 |---|---|
-|A bare reference to the procedure's own name, from within its own body|Assigns the `ReturnValue` slot (the function result variable) instead of the general symbol table. The value is Let-coerced directly. See [Function result variable](#function-result-variable).|
+|The bare name of a `Function` or a `Property Get`, from within its own body|Assigns the `ReturnValue` slot (the function result variable) instead of the general symbol table. The value is Let-coerced directly. See [Function result variable](#function-result-variable).|
 |A UDT field|Let-coerces the value to the field's own declared type, and writes the field's cell. See [UDT fields](#udt-fields).|
 |A variable|Assigns through the `"__let_op"` Let-assignment operator: Let-assignment reuses the operator pipeline.|
 
@@ -141,8 +141,9 @@ default property. Naming the member (`os.S = 5`) or giving it an empty argument 
 
 ### Function result variable
 
-A Let-assignment to a bare reference to a procedure's own name, from within its own body, assigns the
-`ReturnValue` slot instead of the general symbol table. See
+A Let-assignment to the bare name of a `Function` or a `Property Get`, from within its own body, assigns the
+`ReturnValue` slot instead of the general symbol table. In a `Property Let` or a `Property Set`, the name is the property
+([**RD-VBAL §5.3.1.7** Property Declarations](rd-vbal.5.3.1.7.property-declarations.md)). See
 [**RD-VBAL §5.3.1.6** Subroutine and Function Declarations](rd-vbal.5.3.1.6.subroutine-and-function-declarations.md).
 
 - `LetAssignmentEvaluator.Assign` detects a self-reference the same way as
