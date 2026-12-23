@@ -466,13 +466,13 @@ internal static class ObjectReferences
         => Release(session, HeldIn(session, holder), kept);
 
     /// <summary>
-    /// Frees the location at <paramref name="address"/> an argument passed by reference that is no variable was given (<strong>MS-VBAL §5.4.2.20</strong>),
+    /// Frees the location at <paramref name="address"/> an argument passed by reference that is not a variable was given (<strong>MS-VBAL §5.4.2.20</strong>),
     /// and lets go of what was written there: the location held it as a variable does.
     /// </summary>
     /// <param name="session">The session whose objects they are.</param>
     /// <param name="address">The address of the location.</param>
     /// <param name="given">
-    /// What the location was given to start with, which something else holds: an object in an array of it is let go of by that.
+    /// What the location held to start with, which something else holds too: an object in an array among it is left for that holder to let go of.
     /// </param>
     public static void FreeLocation(IRuntimeSession session, MemoryAddress address, Held given = default)
     {

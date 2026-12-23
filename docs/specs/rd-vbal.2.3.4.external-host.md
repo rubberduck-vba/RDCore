@@ -69,6 +69,9 @@ from outside its process, so ending the run ends the external host that makes th
 - Only the external host is ended. An application that has its own process, such as an Excel the program started with `CreateObject`, is left running.
   It loses its references without being told to quit, and one with no window may stay open.
 
+A call into an extension's library runs in the process that runs the program, without the external host. Ending the run cancels the token the call was given,
+and a run that then ends with the library's error ends as interrupted, with no run-time error.
+
 These calls are not ended, and the run ends once they return:
 
 - A call that shows a form or acts on its window (the `forms` methods of the channel). A member call on a form object is a call to an object, and is ended.
