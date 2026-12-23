@@ -3129,7 +3129,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     {
         if (argumentNode is ByValArgumentExpressionNode || !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))
         {
-            bound = value.RuntimeValue;
+            // As Any has only what it is given to say what that is: a value whose runtime value does not say its type (an error's is a number) is given in a
+            // Variant, which does.
+            bound = parameter.ResolvedType is VBUnknownType
+                && value is VBEmptyValue or VBNullValue or VBErrorValue or VBDecimalValue or VBArrayValue or VBUserDefinedTypeValue
+                    ? new VBVariantValue(value).RuntimeValue
+                    : value.RuntimeValue;
             return null;
         }
 

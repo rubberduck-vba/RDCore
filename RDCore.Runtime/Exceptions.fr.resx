@@ -420,6 +420,9 @@
   <data name="VBDeclare_AddressInExternalHost_Verbose" xml:space="preserve">
     <value>{0} n'a pas été appelée : l'argument de {2} est une adresse renvoyée par VarPtr ou StrPtr, et {1} s'exécute dans un autre processus, où cette adresse ne désigne rien.</value>
   </data>
+  <data name="VBDeclare_ValueNotPassed_Verbose" xml:space="preserve">
+    <value>{0} n'a pas été appelée : l'argument de {1} est une valeur de type {2}, qui ne peut pas être passée par valeur à un paramètre As Any.</value>
+  </data>
   <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">
     <value>{0} est de confiance, mais s'exécute dans l'hôte externe : le profil du programme est en {1} bits, et le processus de RDCore en {2} bits.</value>
   </data>

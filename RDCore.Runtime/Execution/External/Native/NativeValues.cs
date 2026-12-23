@@ -40,6 +40,34 @@ internal static class NativeValues
     };
 
     /// <summary>
+    /// A value given by value to an <c>As Any</c> parameter as the native type it is passed as: a <c>Single</c>, a <c>Double</c> and a <c>Date</c> as an
+    /// integer of the same bits (<see cref="DeclaredProcedureProvider.AsAnyByValue"/>), <c>Empty</c> as a zero as wide as a pointer, and any other as
+    /// <see cref="Scalar"/> passes it.
+    /// </summary>
+    /// <returns><see langword="null"/> for what is no number and no address: <c>Null</c>, a <c>Decimal</c>, an error, an array, a record and an object.</returns>
+    public static (NativeSlot Slot, object Value)? ByValueAsAny(VBTypedValue typed, int pointerWidth)
+    {
+        if (typed is VBEmptyValue)
+        {
+            return (NativeSlot.Pointer, 0L);
+        }
+
+        if (Scalar(typed) is not var (slot, value))
+        {
+            return null;
+        }
+
+        var passed = DeclaredProcedureProvider.AsAnyByValue(slot, pointerWidth);
+        return value switch
+        {
+            float number when passed is NativeSlot.Int32 => (passed, BitConverter.SingleToInt32Bits(number)),
+            float number => (passed, (long)BitConverter.SingleToUInt32Bits(number)),
+            double number => (passed, BitConverter.DoubleToInt64Bits(number)),
+            _ => (passed, value),
+        };
+    }
+
+    /// <summary>
     /// The typed value an argument of an <c>As Any</c> parameter is, from what it is stored as, when it names no variable whose declared type says.
     /// </summary>
     public static VBTypedValue? TypedOf(IRuntimeValue argument) => argument switch

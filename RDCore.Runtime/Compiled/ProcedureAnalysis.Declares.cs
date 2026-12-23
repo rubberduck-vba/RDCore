@@ -79,8 +79,8 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // an argument of a Declare as the function is given it, as DeclaredProcedureProvider.TryDescribe describes it, and the native type it is passed as (by its
-    // address: a pointer): a number by value, let-coerced to its parameter's type, or of its own type for an As Any parameter; a number by reference,
-    // a variable of the activation of the parameter's very type (of its own, for As Any), whose cell is the copy the function writes in and the variable is
+    // address: a pointer): a number by value, let-coerced to its parameter's type, or of its own type for an As Any parameter
+    // (DeclaredProcedureProvider.AsAnyByValue); a number by reference, a variable of the activation of the parameter's very type (of its own, for As Any), whose cell is the copy the function writes in and the variable is
     // given back, or a value in a cell of its own; an element of an array variable whose elements are numbers, passed where it is in the array
     // (PinnedElement); and a String variable of variable length by value, an ANSI copy of
     // it, which the variable is given back. Anything else (a Variant, a String by reference or of an expression, a record, an object, an argument left out
@@ -115,7 +115,8 @@ internal sealed partial class ProcedureAnalysis
         {
             return (any ? NumberOf(given) : ScalarKinds.Of(declared) is { } kind ? PayloadAs(given, kind) : null) is { } number
                 && DeclaredProcedureProvider.SlotOf(any ? ScalarKinds.TypeOf(number.Kind) : declared) is { } slot
-                    ? (slot, number)
+                    // the call is made in this process, whose pointers are as wide as the program's (SessionTrustedLibraries.WhyExternal).
+                    ? (any ? DeclaredProcedureProvider.AsAnyByValue(slot, IntPtr.Size) : slot, number)
                     : null;
         }
 

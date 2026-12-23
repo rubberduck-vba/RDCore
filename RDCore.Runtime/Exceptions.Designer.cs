@@ -965,6 +965,15 @@ namespace RDCore.Runtime {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: the argument for {1} is a value of type {2}, which can&apos;t be passed by value to an As Any parameter..
+        /// </summary>
+        internal static string VBDeclare_ValueNotPassed_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_ValueNotPassed_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} stopped the process that called it: the function is probably declared wrongly - its parameters, their types, or how they are passed..
         /// </summary>
         internal static string VBDeclare_HostStopped_Verbose {

@@ -44,7 +44,9 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// the array, among the elements around it: in the array itself when the call is made in the process that runs the program and the array holds its elements
 /// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. So is a record, and a field where it is
 /// in the record; and a <c>ByRef</c> parameter of the program's own is the element or the field it was given;</item>
-/// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
+/// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type, except that a <c>Single</c>,
+/// a <c>Double</c> and a <c>Date</c> passed by value are given as an integer of the same bits, which a calling convention passes where it passes an
+/// integer;</item>
 /// <item>a <c>Variant</c> given to an <c>As Any</c> parameter without <c>ByVal</c> is the address of a <c>VARIANT</c>: its type, and its data 8 bytes in. The
 /// variable is what the function left there when that is not what it was given, and is not assigned otherwise;</item>
 /// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
@@ -228,9 +230,12 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             {
                 var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
                 if (!TryDescribe(parameters[index], argument, resolver, storage, pointerWidth, pinned, out arguments[index], out takeBacks[index],
-                    out places[index], out var byValueNumber))
+                    out places[index], out var byValueNumber, out var givenByValue))
                 {
-                    return RuntimeSemanticsEvaluationResult.InternalError();
+                    return givenByValue is null
+                        ? RuntimeSemanticsEvaluationResult.InternalError()
+                        : Failed(VBRuntimeErrorId.ArgumentNotForExternalHost, Exceptions.VBDeclare_ValueNotPassed_Verbose, request.Describe(),
+                            parameters[index].Name, givenByValue is VBArrayValue array ? $"{array.ItemType.Name}()" : givenByValue.TypeInfo.Name);
                 }
 
                 // the program's own addresses mean nothing to a library in another process: it would read its own memory there.
@@ -422,16 +427,18 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a
     // place in an array's or a record's data, the records and arrays its copy holds; and, for a number as wide as a pointer passed by value, which an
-    // address may be, the number (a LongPtr; a LongLong where pointers are 64-bit, a Long where they are 32-bit). A place given where it is in its array or
-    // record is added to pinned, which is null for a call made in another process.
+    // address may be, the number (a LongPtr; a LongLong where pointers are 64-bit, a Long where they are 32-bit); and what an As Any parameter is given by
+    // value, which is what cannot be passed when the argument is not described. A place given where it is in its array or record is added to pinned, which is
+    // null for a call made in another process.
     private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, Memory.SessionStorage? storage,
         int pointerWidth, List<PinnedElement>? pinned, out NativeArgument described, out Action<ExternalValue>? takeBack,
-        out List<(object Holder, int Offset)>? places, out long? byValueNumber)
+        out List<(object Holder, int Offset)>? places, out long? byValueNumber, out VBTypedValue? givenByValue)
     {
         described = new NativeArgument();
         takeBack = null;
         places = null;
         byValueNumber = null;
+        givenByValue = null;
 
         // a ByRef parameter is given the address of what its argument names: a variable, or the temporary a value written without ByVal is passed in
         // (RuntimeExpressionEvaluator.PassToDeclare). A value that names nothing was written ByVal, and is passed by value, as a ByVal parameter of its type
@@ -498,6 +505,8 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         {
             return false;
         }
+
+        givenByValue = !byReference && declared is VBUnknownType ? typed : null;
 
         // an element of an array is passed where it is in the array's data: the function is given its address, and what it writes there and after it is the
         // array's elements afterwards (MS-VBA, recorded in Excel: RtlMoveMemory buf(0), src(0), 4 fills all four). A Variant parameter takes the element as a
@@ -625,7 +634,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             return true;
         }
 
-        if (NativeValues.Scalar(typed) is not var (slot, value))
+        if ((givenByValue is null ? NativeValues.Scalar(typed) : NativeValues.ByValueAsAny(typed, pointerWidth)) is not var (slot, value))
         {
             return false;
         }
@@ -773,6 +782,16 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         VBStringType => NativeSlot.AnsiBstr,
         VBVariantType => NativeSlot.Variant,
         _ => null,
+    };
+
+    // what a number passed by value to an As Any parameter is passed as, of what a parameter of its own type takes it as: a Single, a Double or a Date as an
+    // integer of the same bits, which goes in an integer register or on the stack, never in a floating-point register (MS-VBA, observed in Excel, 64-bit). A
+    // Single is as wide as the stack's slot, its upper bits 0. Where pointers are 32 bits every argument is on the stack, as wide as the number.
+    internal static NativeSlot AsAnyByValue(NativeSlot slot, int pointerWidth) => slot switch
+    {
+        NativeSlot.Single => pointerWidth == 8 ? NativeSlot.Int64 : NativeSlot.Int32,
+        NativeSlot.Double => NativeSlot.Int64,
+        _ => slot,
     };
 
     // what a native call passes is values, never objects: there is no handle for one, either way.

@@ -272,6 +272,18 @@ A `Variant` given to an `As Any` parameter without `ByVal` is passed as the addr
 > [!NOTE]
 > **Not implemented.** A `Variant` that holds an array, a user-defined type or an object other than `Nothing` is not passed to an `As Any` parameter: the run stops with an internal error, and the function is not called. An element of an array of `Variant`s is passed as that one `VARIANT`: the elements after it are not passed with it.
 
+An argument passed by value to an `As Any` parameter, written `ByVal` in the call or in the declaration, is passed as the value it is, and a `Variant` as the value it holds:
+
+|Value|What the function is given|
+|---|---|
+|A `Byte`, `Integer`, `Long`, `LongLong`, `LongPtr`, `Boolean` or `Currency`|The integer it is stored as.|
+|A `Single`, a `Double` or a `Date`|An integer of the same bits, where the calling convention passes an integer. A parameter declared `As Single`, `As Double` or `As Date` takes the number in a floating-point register instead, where the convention has them.|
+|A `String`|The address of an ANSI copy of it; a null pointer for `vbNullString`.|
+|`Empty` or `Nothing`|Zero, as wide as a pointer.|
+|`Null`, a `Decimal`, an error value, an array, or an object other than `Nothing`|Nothing: the call raises [`VBR50004`](../diagnostics/vbr50004.md) and the function isn't called.|
+
+**RD-VBA differs from MS-VBA:** MS-VBA gives the function the first bytes of the `Variant`, its type number, and for an object variable, the address of the variable, `Nothing` included.
+
 A `Declare`d function runs in the external host, or in the process that runs the program when the execution policy trusts its library and the program's code and its `Declare`s allow it
 ([**RD-VBAL §2.3.4** Trusted libraries](rd-vbal.2.3.4.external-host.md#trusted-libraries)).
 
