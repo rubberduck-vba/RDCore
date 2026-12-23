@@ -419,6 +419,10 @@ external host.
 > **Not implemented.** MS-VBA keeps a 1 that a function leaves in a `Boolean`. In RD-VBA, the `Boolean` element or field holds `True` (`-1`) after the
 > call, for any value but 0.
 
+A `ByVal String` parameter of a `Declare`d procedure gives what the function wrote in its buffer back to a `String` variable, an element of a `String`
+array, a `String` field of a record, and a fixed-length `String`, which keeps its length. A `Variant` that holds a `String`, and an element of a `Variant`
+array, keep what they held, as in MS-VBA. So does an element of a `String` array that a `Variant` holds.
+
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,
 for the same reason; see [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md).
