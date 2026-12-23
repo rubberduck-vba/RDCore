@@ -75,7 +75,8 @@ dropped, and the next item starts after the blank:
 let-coerces their text to the declared type, so that a `Variant` would hold a `String`. The next item starts at the first
 other character. It says nothing of an item that starts with no number. RD-VBA follows MS-VBA (recorded in Excel): a `Variant` holds a
 number, the text after a number is dropped up to a blank or a comma, `d`, `&H`, `&O` and a type-declaration character are part of a
-number, and an item with no number is `0` in a numeric variable.
+number, and an item with no number is `0` in a numeric variable. An item that starts with a decimal number is error 6 in a `Boolean`
+whatever follows the number, and one with a type-declaration character, `&H` or `&O` is converted.
 
 #### Into a numeric variable
 
@@ -84,8 +85,9 @@ error 6 (`Overflow`), and the variable keeps its value. An item that starts with
 with no error, and ends at its first blank too: `- 5` is `0`, then `5`.
 
 A hexadecimal or octal number is the one `Val` reads
-([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md)): `&HFFFF` is `-1`, and `&H123456789` in a `Long`
-is its low 32 bits. In any other type, a number of more than 32 bits is converted as a `String` is.
+([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md)): `&HFFFF` is `-1`, and `&H123456789`
+is its low 32 bits, converted to the variable's type. An exponent past the range of a `Long` makes the number `0`:
+`1e99999999999` is `0`, where `1e400` is error 6.
 
 #### Into a Variant
 
@@ -114,7 +116,15 @@ the type doesn't hold is a `String` in a `Variant`, and an error in a numeric va
 
 #### Into a Boolean
 
-A `Boolean` is `True` for `#TRUE#` and `False` for any other text. A number, `1` and `0` included, is error 6.
+A `Boolean` is `True` for `#TRUE#`. For an item written without quotes or `#`, it depends on what the item starts with:
+
+|Item starts with|Result|
+|---|---|
+|A decimal number, `1` and `0` included (`1.5`, `1e2`, `12abc`)|Error 6 (`Overflow`), and the variable keeps its value.|
+|A hexadecimal or octal number, or one with a type-declaration character (`&H1`, `5%`)|The number converted: `True` unless it is zero.|
+|No number (`abc`, `$5`, `- 5`, `True` without its `#`)|`False`|
+
+The item goes on to its comma or the line end, blanks included.
 
 ## Implementation
 

@@ -50,9 +50,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     /// </summary>
     private static readonly DateTime DateOrigin = new(1899, 12, 30);
 
-    // the characters "which are valid in a VBA number", per the specification's own list: a Boolean refuses an item made of them.
-    private const string NumericPunctuation = ".eE+-";
-
     /// <summary>
     /// How a field was delimited in the file, which decides what the characters in it mean.
     /// </summary>
@@ -117,9 +114,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
 
             if (!TryValueOf(field, declaredType, out var value))
             {
-                // the two places the specification names error 6 rather than a coercion failure - a numeric field
-                // read into a Boolean, and a Date variable whose field is not #-delimited - and a number that is an
-                // error to the variable's type.
+                // a number that is an error to the variable's type, or error 6 for a Date variable whose field is not #-delimited.
                 return Failed(field.Error ?? VBRuntimeErrorId.Overflow, statement,
                     $"{field.Text} is not a {declaredType.Name} field");
             }
@@ -158,6 +153,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadUntil(input, Delimiter)),
             _ when NumericTypeOf(declaredType) is var numeric && (numeric is not null || declaredType.Equals(VBVariantType.TypeInfo))
                 => ReadNumberOrText(input, declaredType, numeric),
+            _ when declaredType.Equals(VBBooleanType.TypeInfo) => ReadNumberOrFalse(input),
             _ => new(FieldKind.Bare, ReadBare(input).Trim()),
         };
 
@@ -208,6 +204,15 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         return number is { } read
             ? new(FieldKind.Number, start, read.Value, read.Error)
             : new(FieldKind.Number, start, declaredType.DefaultValue);
+    }
+
+    // a bare item read into a Boolean: all of its text up to the comma or the line end, and the number it starts with, if any.
+    private static Field ReadNumberOrFalse(IFileChannelInput input)
+    {
+        var text = ReadBare(input).Trim();
+        return InputNumber.Read(text, VBBooleanType.TypeInfo) is { } number
+            ? new(FieldKind.Number, text, number.Value, number.Error)
+            : new(FieldKind.Bare, text);
     }
 
     // the numeric type a variable holds: an enumeration's is Long, and a LongPtr's the type it is an alias of. Null for a type that is not numeric.
@@ -262,13 +267,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
 
         if (declaredType.Equals(VBBooleanType.TypeInfo))
         {
-            // "it is assigned the value false, unless the sequence of characters read are '#TRUE#'. If the
-            // sequence of characters is numeric an 'Overflow' error is generated."
-            if (field.Kind is FieldKind.Bare && IsNumeric(field.Text))
-            {
-                return false;
-            }
-
+            // "it is assigned the value false, unless the sequence of characters read are '#TRUE#'": a number is read before (ReadNumberOrFalse).
             value = field.Kind is FieldKind.Delimited && field.Text == True
                 ? VBBooleanValue.True
                 : VBBooleanValue.False;
@@ -335,9 +334,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         value = parsed ? new VBDateValue(moment.ToOADate()) : null;
         return parsed;
     }
-
-    private static bool IsNumeric(string text)
-        => text.Length > 0 && text.All(character => char.IsAsciiDigit(character) || NumericPunctuation.Contains(character));
 
     private static RuntimeExecutionOutcome Failed(VBRuntimeErrorId error, StatementNode statement, string detail)
         => RuntimeExecutionOutcome.Error(VBRuntimeErrorInfo.For(error, statement.SourceLocation, detail));

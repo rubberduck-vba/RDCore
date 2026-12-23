@@ -25,11 +25,12 @@ internal static class InputNumber
     /// <summary>
     /// Reads the number <paramref name="text"/> starts with.
     /// </summary>
-    /// <param name="text">The item, up to its first space, tab, comma or line end.</param>
-    /// <param name="target">The numeric type it is read into; <see langword="null"/> for a <c>Variant</c>, which takes the type the text says.</param>
+    /// <param name="text">The item.</param>
+    /// <param name="target">The type it is read into, a numeric one or <c>Boolean</c>; <see langword="null"/> for a <c>Variant</c>, which takes the type the
+    /// text says.</param>
     /// <returns><see langword="null"/> when the text starts with no number; otherwise the number, which the assignment converts to the target's type, or the
-    /// error it is to a numeric type.</returns>
-    public static ValueConversionResult? Read(string text, VBNumericType? target)
+    /// error it is to that type.</returns>
+    public static ValueConversionResult? Read(string text, VBType? target)
     {
         if (text is ['&', 'H' or 'h' or 'O' or 'o', ..])
         {
@@ -52,15 +53,28 @@ internal static class InputNumber
                 : Converted(number, suffix);
         }
 
-        return target is not null ? Converted(number, target)
-            : ValueInAVariant(number) is { } typed ? ValueConversionResult.Success(typed)
-            : ValueConversionResult.Failure(VBRuntimeErrorId.Overflow);
+        return target switch
+        {
+            null => ValueInAVariant(number) is { } typed ? ValueConversionResult.Success(typed) : ValueConversionResult.Failure(VBRuntimeErrorId.Overflow),
+            VBNumericType numeric => ToVariable(number, numeric),
+
+            // a Boolean refuses a decimal number, 1 and 0 included, and converts one with a suffix or a radix: 5% and &H1 are True.
+            _ => ValueConversionResult.Failure(VBRuntimeErrorId.Overflow),
+        };
+    }
+
+    // the text is a number, so that a Type mismatch is an exponent with more digits than the conversion reads: MS-VBA makes 0 of the number, whatever the
+    // exponent's sign (1e99999999999, where 1e400 is an Overflow).
+    private static ValueConversionResult ToVariable(string number, VBNumericType type)
+    {
+        var converted = Converted(number, type);
+        return converted.Error is VBRuntimeErrorId.TypeMismatch ? ValueConversionResult.Success(type.DefaultValue) : converted;
     }
 
     // &H and &O. With a suffix, a number of its type. Without one, a Variant gets an Integer when the digits convert to one (&HFFFF and &HFFFFFFFF are -1,
-    // and &H123456789 the 26505 of its low 16 bits) and a Long otherwise; a numeric type gets the number Val reads (&HFFFF is -1). Recorded into a Long:
-    // of more than 32 bits, any other type gets what the digits convert to.
-    private static ValueConversionResult? ReadRadix(string text, VBNumericType? target)
+    // and &H123456789 the 26505 of its low 16 bits) and a Long otherwise; any other type gets the number Val reads (&HFFFF is -1, and &H123456789 the
+    // 591751049 of its low 32 bits), converted.
+    private static ValueConversionResult? ReadRadix(string text, VBType? target)
     {
         var isHex = text[1] is 'H' or 'h';
         var length = 2;
@@ -86,12 +100,6 @@ internal static class InputNumber
             return integer.IsSuccess ? integer : Converted(digits, VBLongType.TypeInfo);
         }
 
-        var is32Bits = Converted(digits, VBLongLongType.TypeInfo).Value is VBLongLongValue { Value: >= 0 and <= uint.MaxValue };
-        if (!is32Bits && target is not VBLongType)
-        {
-            return Converted(digits, target);
-        }
-
         return StdConversion.ValueOf(digits, out var number)
             ? ValueConversionResult.Success(new VBDoubleValue(number))
             : ValueConversionResult.Failure(VBRuntimeErrorId.Overflow);
@@ -109,8 +117,7 @@ internal static class InputNumber
         if (number.AsSpan().IndexOfAny("eEdD") >= 0
             || !decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
         {
-            var floating = double.Parse(number.Replace('d', 'e').Replace('D', 'e'), NumberStyles.Float, CultureInfo.InvariantCulture);
-            return double.IsInfinity(floating) ? null : new VBDoubleValue(floating);
+            return StdConversion.ValueOf(number, out var floating) ? new VBDoubleValue(floating) : null;
         }
 
         if (value != decimal.Truncate(value))

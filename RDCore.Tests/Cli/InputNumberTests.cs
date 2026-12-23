@@ -45,8 +45,9 @@ public sealed class InputNumberTests
     [TestMethod]
     public async Task AVariantGetsANumberWithAnExponentAsADouble_AndOneNoDoubleHoldsAsText()
         => await AssertReadsAsync("Variant", "\"-\"",
-            ("1e3", "Double 1000 0"), ("1d2", "Double 100 0"), ("1.5e0", "Double 1.5 0"), ("1e-2", "Double 0.01 0"), ("1e0", "Double 1 0"), ("0e5", "Double 0 0"),
-            ("1.5d0", "Double 1.5 0"), ("1e-400", "Double 0 0"), ("1e400", "String 1e400 0"));
+            ("1e3", "Double 1000 0"), ("1d2", "Double 100 0"), ("1E3", "Double 1000 0"), ("1D2", "Double 100 0"), ("1.5e0", "Double 1.5 0"),
+            ("1e-2", "Double 0.01 0"), ("1e0", "Double 1 0"), ("0e5", "Double 0 0"), ("1.5d0", "Double 1.5 0"), ("1e-400", "Double 0 0"),
+            ("1e400", "String 1e400 0"));
 
     // a suffix whose type doesn't hold the number, or not exactly, leaves it text; what follows a suffix is ignored.
     [TestMethod]
@@ -137,7 +138,8 @@ public sealed class InputNumberTests
     public async Task ANumericVariableGetsTheNumberConverted_ZeroForATextWithNone_AndError6WhenItIsTooLarge()
     {
         await AssertReadsAsync("Integer", "-5",
-            ("7", "Integer 7 0"), ("1.5", "Integer 2 0"), ("2.5", "Integer 2 0"), ("abc", "Integer 0 0"), ("40000", "Integer -5 6"), ("&HFFFF", "Integer -1 0"));
+            ("7", "Integer 7 0"), ("1.5", "Integer 2 0"), ("2.5", "Integer 2 0"), ("abc", "Integer 0 0"), ("40000", "Integer -5 6"),
+            ("&HFFFF", "Integer -1 0"));
         await AssertReadsAsync("Byte", "5", ("7", "Byte 7 0"), ("-1", "Byte 5 6"), ("300", "Byte 5 6"), ("abc", "Byte 0 0"));
         await AssertReadsAsync("Currency", "-5",
             ("1.23456", "Currency 1.2346 0"), ("922337203685477.5807", "Currency 922337203685477.5807 0"));
@@ -147,12 +149,18 @@ public sealed class InputNumberTests
             ("1e400", "Double -1 6"), ("1.5", "Double 1.5 0"), ("$5", "Double 0 0"), ("(5)", "Double 0 0"), ("\"$5\"", "Double 0 0"), ("&H10", "Double 16 0"));
     }
 
-    // a Boolean takes #TRUE# and refuses a number.
+    // 1 and 0 included: only #TRUE# and a number with a suffix or a radix make a Boolean True.
     [TestMethod]
-    public async Task ABooleanRefusesANumber()
-        => await AssertReadsAsync("Boolean", "True",
-            ("#TRUE#", "Boolean True 0"), ("#FALSE#", "Boolean False 0"), ("1", "Boolean True 6"), ("0", "Boolean True 6"), ("abc", "Boolean False 0"),
-            ("TRUE", "Boolean False 0"));
+    public async Task ABooleanRefusesADecimalNumber_AndConvertsOneWithASuffixOrARadix()
+    {
+        await AssertReadsAsync("Boolean", "True",
+            ("#TRUE#", "Boolean True 0"), ("#FALSE#", "Boolean False 0"), ("1", "Boolean True 6"), ("0", "Boolean True 6"), ("-1", "Boolean True 6"),
+            ("1.5", "Boolean True 6"), ("1e2", "Boolean True 6"), ("12abc", "Boolean True 6"), ("&H1", "Boolean True 0"), ("5%", "Boolean True 0"),
+            ("abc", "Boolean False 0"), ("$5", "Boolean False 0"), ("- 5", "Boolean False 0"), ("True", "Boolean False 0"), ("TRUE", "Boolean False 0"));
+        await AssertReadsAsync("Boolean", "False",
+            ("1", "Boolean False 6"), ("0", "Boolean False 6"), ("-1", "Boolean False 6"), ("1.5", "Boolean False 6"), ("1e2", "Boolean False 6"),
+            ("12abc", "Boolean False 6"), ("&H1", "Boolean True 0"), ("5%", "Boolean True 0"), ("abc", "Boolean False 0"), ("True", "Boolean False 0"));
+    }
 
     // every kind of target reads a number the same way: an Enum is a Long, and a LongPtr the type it is an alias of. Follows from the types above.
     [TestMethod]
@@ -175,10 +183,41 @@ public sealed class InputNumberTests
             "    Open P For Input As #1: Input #1, d, v: Close #1",
             "    Debug.Print (d = 3 / 2) & \" \" & TypeName(v) & \" \" & (v = 3 / 2)");
 
-    // of more than 32 bits with no suffix, only a Long and a Variant were recorded in Excel: to another type it is what the digits convert to.
+    // the low 16 bits with their sign, or the low 32 bits, converted to the variable's type.
     [TestMethod]
-    public async Task AHexadecimalNumberOfMoreThan32Bits_IsAllOfItsDigitsToALongLong()
-        => await AssertReadsAsync("LongLong", "-5", ("&H123456789", "LongLong 4886718345 0"));
+    [DataRow("Double", "591751049", DisplayName = "Double")]
+    [DataRow("Single", "5.91751E+08", DisplayName = "Single")]
+    [DataRow("Currency", "591751049", DisplayName = "Currency")]
+    [DataRow("LongLong", "591751049", DisplayName = "LongLong")]
+    [DataRow("LongPtr", "591751049", DisplayName = "LongPtr")]
+    [DataRow("Integer", "-9 6", DisplayName = "Integer: 32 bits are too large")]
+    public async Task AHexadecimalNumber_IsTheIntegerOrTheLongItsLowBitsAre(string type, string low32Bits)
+        => await AssertLeavesAsync(type,
+            ("&HFFFF", "-1 nothing"), ("&H1F", "31 nothing"), ("&H8000", "-32768 nothing"), ("&H123456789", $"{low32Bits} nothing"),
+            ("&HFFFFFFFF", "-1 nothing"));
+
+    [TestMethod]
+    public async Task AByteRefusesAHexadecimalNumberThatIsNegativeOrTooLarge()
+        => await AssertReadsAsync("Byte", "5",
+            ("&HFFFF", "Byte 5 6"), ("&H1F", "Byte 31 0"), ("&H8000", "Byte 5 6"), ("&H123456789", "Byte 5 6"), ("&HFFFFFFFF", "Byte 5 6"));
+
+    // the error is the suffix's, whatever the variable's type.
+    [TestMethod]
+    [DataRow("Double", "1.5 nothing", "65535 nothing", DisplayName = "Double")]
+    [DataRow("Integer", "2 nothing", "-9 6 nothing", DisplayName = "Integer")]
+    [DataRow("Currency", "1.5 nothing", "65535 nothing", DisplayName = "Currency")]
+    public async Task ANumberWithASuffix_IsReadAsItsTypeAndThenConverted(string type, string single, string longNumber)
+        => await AssertLeavesAsync(type,
+            ("40000%", "-9 6 nothing"), ("3000000000&", "-9 6 nothing"), ("1.5%", "-9 13 nothing"), ("1.23456@", "-9 13 nothing"), ("1.5!", single),
+            ("1e3&", "1000 nothing"), ("&HFFFF%", "-1 nothing"), ("&HFFFF&", longNumber));
+
+    [TestMethod]
+    [DataRow("Double")]
+    [DataRow("Integer")]
+    [DataRow("Currency")]
+    public async Task AnExponentTooLargeForTheType_IsError6_AndOneTooLongToRead_MakesTheNumberZero(string type)
+        => await AssertLeavesAsync(type,
+            ("1e400", "-9 6 nothing"), ("1e-400", "0 nothing"), ("1e99999999999", "0 nothing"), ("1e-99999999999", "0 nothing"));
 
     // each text, on a line of its own file, read into a variable of the type that holds the initial value: the type and the value it has then, and the error.
     private static Task AssertReadsAsync(string type, string initial, params (string Text, string Expected)[] rows)
