@@ -495,7 +495,7 @@ public sealed record class FileStatementRuntimeSemantics(
         var target = record.Data;
 
         // the record read for an item of an object is a Variant's, and is dropped. Two bytes that describe no type are error 458 (MS-VBA, recorded in
-        // Excel).
+        // Excel). MS-VBA raises 13 for types 9, 13 and 36, which are 458 here too.
         if (Assignments.TryReadAnItemOfAnObject(session, context, target, out var unread))
         {
             return unread ?? (record.Channel.TryReadRecord(VBVariantType.TypeInfo, 0, out _)

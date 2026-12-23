@@ -34,6 +34,8 @@ makes such a target invalid.
 > [!NOTE]
 > **Not implemented.** For a variable declared `Object`, MS-VBA refuses such a target (`Variable required`). RD-VBA
 > stores the value in the item. It also stores it in an item reached through an array element (`a(0)("k")`).
+>
+> MS-VBA raises error 13 for an item when the type descriptor is 9, 13 or 36. RD-VBA raises error 458.
 
 ### Record Format
 
