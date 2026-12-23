@@ -1,4 +1,4 @@
-using RDCore.Runtime.Compiled;
+﻿using RDCore.Runtime.Compiled;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 
@@ -26,7 +26,8 @@ public sealed class CompiledRefusedOpenerTests
 
     // Main runs its lines, then prints how many passes the loops of Walk made, what Walk left in Last, a variable of type, and how often a header called P.
     private static string Module(string type, string[] main, string[] walk) => Program(["Option Explicit", "Public P As Object", "Public Passes As Long",
-        $"Public Last As {type}", "Public Sub Main()", "    Set P = New Bag", .. main, "    Debug.Print Passes & \",\" & Last & \",\" & P.Calls", "End Sub", .. walk]);
+        $"Public Last As {type}", "Public Sub Main()", "    Set P = New Bag", .. main,
+        "    Debug.Print Passes & \",\" & Last & \",\" & P.Calls", "End Sub", .. walk]);
 
     private static string Walking(string type, params string[] lines) => Module(type, ["    Walk"], ["Private Sub Walk()", .. lines, "End Sub"]);
 
