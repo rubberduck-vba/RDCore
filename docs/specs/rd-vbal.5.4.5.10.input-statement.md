@@ -49,8 +49,9 @@ An empty line is an empty item, whatever the type of its target, and so is what 
 target is assigned the default value of its declared type: `""` for a `String`, `0` for a number, day `0` for a `Date`,
 `Empty` for a `Variant`.
 
-**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** doesn't say that the line end after an item is read. MS-VBA reads
-it with the item, and RD-VBA follows it.
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** doesn't say that the line end after an item is read, has no
+empty item for an empty line, and gives error 6 for every `Date` item that doesn't start with `#`. RD-VBA follows
+MS-VBA: it reads the line end with the item, and an empty line gives a `Date` day `0`.
 
 ## Implementation
 
