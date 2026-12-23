@@ -3406,11 +3406,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // array is locked for as long as the call runs (ICallStackFrame.LocksArray). A Declare is given the element where it is in the array: the reference
         // says which one, and the marshaller passes the array's data from there. An element of a String array given to a Declare's ByVal String is bound the
         // same way: the function is given a buffer, and the element is what it left there.
-        if (argument is IndexExpressionNode element
-            && (!external || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) || parameter.ResolvedType is VBStringType))
+        var intoBuffer = external && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter.ResolvedType is VBStringType;
+        if (argument is IndexExpressionNode element && (!external || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) || intoBuffer))
         {
             return TryResolveElementByRefArgument(session, context, element, parameter, borrowed, out reference, out evaluated, external || anyByAddress,
-                atItsAddress: anyByAddress && (parameter.ResolvedType is VBUnknownType || parameter.GetProperty(SymbolProperties.PassedByAddress)));
+                atItsAddress: anyByAddress && (parameter.ResolvedType is VBUnknownType || parameter.GetProperty(SymbolProperties.PassedByAddress)),
+                stringArrayOnly: intoBuffer);
         }
 
         // `As Any` is a parameter of a Declare, or of a library member (VarPtr), that takes whatever it is given, a variable of any type by reference - and
@@ -3753,7 +3754,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // in the variable that holds the record (PlaceInVariableBinding).
     private bool TryResolveElementByRefArgument(
         IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode element, VBParameterSymbol parameter, List<MemoryAddress> borrowed,
-        out VBRuntimeReference reference, out RuntimeSemanticsEvaluationResult? evaluated, bool external = false, bool atItsAddress = false)
+        out VBRuntimeReference reference, out RuntimeSemanticsEvaluationResult? evaluated, bool external = false, bool atItsAddress = false,
+        bool stringArrayOnly = false)
     {
         reference = VBRuntimeReference.NullRef;
         evaluated = null;
@@ -3772,15 +3774,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        // the declared type of the array tells whether its element is given where it is before anything is evaluated, so that a call in the argument is made
-        // once, by the path that takes it; a plain name runs nothing and is read below. A Declare's ByVal String writes back into an element of a String array
-        // alone: not of what a Variant holds.
-        var byValString = parameter.ResolvedType is VBStringType && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind);
-        if ((byValString || element.Callee is not SimpleNameExpressionNode)
-            && (DeclaredTypeOfOwner(session, context, element.Callee) is VBArrayType declaredArray
-                ? !IsGivenInPlace(parameter, declaredArray.ItemType, external) : byValString))
+        // where evaluating the array can call something, its declared type is asked first, so that the call is made once, by the path that takes the argument.
+        // stringArrayOnly, a Declare's ByVal String: the element of a String array is written back, not one of what a Variant holds.
+        if (stringArrayOnly || MayCall(session, context, element.Callee))
         {
-            return false;
+            var asDeclared = DecidedTypeOf(session, context, element.Callee);
+            if (asDeclared is VBArrayType declaredArray ? !IsGivenInPlace(parameter, declaredArray.ItemType, external) : stringArrayOnly)
+            {
+                return false;
+            }
         }
 
         VBTypedValue? held;
@@ -3930,7 +3932,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         object? block = null;
         MemoryAddress? recordAt = null;
         var asAny = external && parameter.ResolvedType is VBUnknownType;
-        if (TryReadDeclaredField(session, context, access, out var declaredAs) && (declaredAs is null || !IsGivenInPlace(parameter, declaredAs, external)))
+        if (access.Owner is { } called && MayCall(session, context, called)
+            && TryReadDeclaredField(session, context, access, out var declaredAs) && (declaredAs is null || !IsGivenInPlace(parameter, declaredAs, external)))
         {
             return false;
         }
@@ -4080,7 +4083,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             case MemberAccessExpressionNode access:
             {
-                if (TryReadDeclaredField(session, context, access, out var declaredAs) && declaredAs is not VBFixedStringType)
+                if (access.Owner is { } called && MayCall(session, context, called)
+                    && TryReadDeclaredField(session, context, access, out var declaredAs) && declaredAs is not VBFixedStringType)
                 {
                     return false;
                 }
@@ -4107,8 +4111,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             case IndexExpressionNode element when !element.Arguments.IsDefaultOrEmpty && DenotesAVariable(session, context, element.Callee):
             {
                 // an array declared as anything else holds no fixed-length String, a Variant's included: it is not evaluated to find that out.
-                if (element.Callee is not SimpleNameExpressionNode
-                    && DeclaredTypeOfOwner(session, context, element.Callee) is not (null or VBUnknownType or VBArrayType { ItemType: VBFixedStringType }))
+                if (MayCall(session, context, element.Callee)
+                    && DecidedTypeOf(session, context, element.Callee) is { } asDeclared and not VBArrayType { ItemType: VBFixedStringType })
                 {
                     return false;
                 }
@@ -4166,13 +4170,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static bool IsGivenInPlace(VBParameterSymbol parameter, VBType type, bool external)
         => IsOfDeclaredType(parameter, type) || parameter.ResolvedType is VBVariantType || external && parameter.ResolvedType is VBUnknownType;
 
-    // what the declared types say of the field `owner.name` names, read without evaluating the owner, so that what has a call in it is evaluated once, by the
-    // path that takes the argument. type: the field's, or null when the owner is declared as no record. False when they do not say, or need not: a plain name
-    // runs nothing, and what a Variant holds is known once it is read.
+    // whether evaluating the expression can call something, as its bound tree, which is kept, tells: a plain name, and a field or an element reached without
+    // a call, do not.
+    private bool MayCall(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression)
+        => expression is not SimpleNameExpressionNode && ArgumentOrder.ContainsCall(BoundTreeOf(session, expression, context));
+
+    // what the declared types say of the field `owner.name` names, read without evaluating any of it. type: the field's, as the record's type is now
+    // (CurrentTypes: the one a declaration was bound with may not have its fields' types yet), or null when the owner is declared as no record. False when
+    // they do not decide: what a Variant holds is known once read, and a type that is unresolved, unknown or a record's is told from another by the value, so
+    // that what calls something there is evaluated by each path that asks.
     private static bool TryReadDeclaredField(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, out VBType? type)
     {
         type = null;
-        if (access.Owner is not { } owner || owner is SimpleNameExpressionNode)
+        if (access.Owner is not { } owner)
         {
             return false;
         }
@@ -4180,12 +4190,24 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var declared = DeclaredTypeOfOwner(session, context, owner);
         if (declared is not VBUserDefinedType record)
         {
-            return declared is not (null or VBUnknownType or VBVariantType);
+            return declared is not (null or VBUnknownType or VBUnresolvedType or VBVariantType);
         }
 
-        type = record.Field(access.Member.IdentifierName)?.ResolvedType;
-        return type is not null;
+        type = CurrentTypes.Of(session.Symbols.Resolver, record).Field(access.Member.IdentifierName)?.ResolvedType;
+        return IsDecided(type);
     }
+
+    // the declared type of an array that is named or a field, read without evaluating it; null when that does not decide what is given in place.
+    private static VBType? DecidedTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression)
+    {
+        var type = expression is MemberAccessExpressionNode access && TryReadDeclaredField(session, context, access, out var field) && field is not null
+            ? field
+            : DeclaredTypeOfOwner(session, context, expression);
+        return IsDecided(type) ? type : null;
+    }
+
+    private static bool IsDecided(VBType? type)
+        => type is VBArrayType array ? IsDecided(array.ItemType) : type is not (null or VBUnknownType or VBUnresolvedType or VBUserDefinedType);
 
     // whether a variable of this declared type is one a ByRef parameter can be bound to without a copy: one of the parameter's own declared type, an
     // enumeration being the declared type Long (MS-VBAL §5.2.3.4), so a variable of one and a Long parameter, or two enumerations, are the same type. An

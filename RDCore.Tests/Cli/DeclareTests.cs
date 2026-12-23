@@ -230,7 +230,8 @@ public sealed class DeclareTests
             "ReDim b(0 To 0)",
             "Debug.Print UBound(b)"));
 
-    // a Variant holding a String and an element of a Variant array are not given back (recorded in Excel), nor is an element of a String array a Variant holds.
+    // a Variant holding a String and an element of a Variant array are not given back (recorded in Excel). An element of a String array a Variant holds is not
+    // either: that is RD-VBA's, which no Excel row measured.
     [TestMethod]
     public async Task AStringBufferPassedByValue_ThatIsAVariantOrItsElement_KeepsWhatItHeld()
         => CollectionAssert.AreEqual(new[] { "........", "........", "........" }, await Run(CopyString,
@@ -241,6 +242,7 @@ public sealed class DeclareTests
             "CopyString a(0), \"duck\", 5: Debug.Print a(0)"));
 
     // RtlMoveMemory gives the String of a ByRef parameter a new String of four characters, which a fixed-length String variable is let to: padded to its length.
+    // RD-VBA's: no Excel row measured it.
     [TestMethod]
     public async Task AFixedLengthString_GivenToAByRefString_IsWhatTheFunctionLeft_PaddedToItsLength()
         => CollectionAssert.AreEqual(new[] { "[duck    ]" }, await Run(
