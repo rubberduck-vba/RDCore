@@ -1217,6 +1217,51 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to '{0}' is declared WithEvents, which only a variable of a class module can be: declare it in a class module..
+        /// </summary>
+        internal static string VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Implements names an interface of a class, and this module is not a class module: write it in a class module..
+        /// </summary>
+        internal static string VBCompileError_OnlyValidInObjectModule_Implements_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_OnlyValidInObjectModule_Implements_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' is an event, which only a class module can declare: declare it in a class module..
+        /// </summary>
+        internal static string VBCompileError_OnlyValidInObjectModule_Event_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_OnlyValidInObjectModule_Event_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ParamArray must be declared as an array of Variant.
+        /// </summary>
+        internal static string VBCompileError_ParamArrayMustBeAnArrayOfVariant {
+            get {
+                return ResourceManager.GetString("VBCompileError_ParamArrayMustBeAnArrayOfVariant", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' is a ParamArray, which is an array: declare it ParamArray {0}() As Variant..
+        /// </summary>
+        internal static string VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Not a legal object name.
         /// </summary>
         internal static string VBCompileError_NotALegalObjectName {

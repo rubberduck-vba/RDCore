@@ -144,12 +144,13 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09381](vbc09381.md)|User-defined type may not be passed ByVal|A parameter of a record is declared `ByVal`|
 |[VBC09382](vbc09382.md)|Only user-defined types defined in public object modules can be coerced to or from a variant or passed to late-bound functions|A record is given to a `Variant`|
 |[VBC09383](vbc09383.md)|There is no host application to evaluate the expression|A name in brackets, such as `[A1]`, names nothing that is declared|
-|[VBC09384](vbc09384.md)|Only valid in object module|A procedure of a standard module is declared `Friend`|
+|[VBC09384](vbc09384.md)|Only valid in object module|A standard module has a `Friend` procedure, a `WithEvents` variable, an `Implements` directive or an `Event`|
 |[VBC09385](vbc09385.md)|Not a legal object name|A module is named with a keyword of the language, such as `Circle`|
 |[VBC09386](vbc09386.md)|Name conflicts with existing module, project, or object library|A module is named as a library or a project that the project references, such as `Excel`|
 |[VBC09387](vbc09387.md)|Duplicate Option statement|A module states an option directive more than once, such as `Option Explicit`|
 |[VBC09388](vbc09388.md)|Module part of another kind|A `Partial Class` block has the name of a standard module|
 |[VBC09389](vbc09389.md)|Module directive stated differently|Two parts of a module state its visibility differently|
+|[VBC09391](vbc09391.md)|ParamArray must be declared as an array of Variant|A parameter is declared `ParamArray values`, without `()`|
 
 ### Runtime errors
 
