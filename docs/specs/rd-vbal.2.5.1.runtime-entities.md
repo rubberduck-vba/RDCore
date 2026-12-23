@@ -108,3 +108,33 @@ The extension symbol kinds may or may not be supported by an LSP client (editor)
 [VBProcedureMemberSymbol](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.VBProject.VBProcedureMemberSymbol.html)`.Locals` and `VBReturningMemberSymbol.Locals` list every `Dim`, `Static` and `Const` declared in the procedure body. The `Locals` property of a procedure member symbol mirrors its `Parameters` property; see [**RD-VBAL §5.4.3.1** Local Variable Declarations](rd-vbal.5.4.3.1.local-variable-declarations.md).
 
 A class module with `VB_PredeclaredId = True` has a [VBPredeclaredInstanceSymbol](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.VBPredeclaredInstanceSymbol.html): a global variable named after the class, whose declared type is that class. It is an automatic instantiation variable ([SymbolProperties](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.Abstract.SymbolProperties.html)`.AutoInstantiated`, [**MS-VBAL §2.5.1** Automatic Object Instantiation](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/fef06761-45b9-48c2-825c-b75c28aee9b5)), as is any variable declared with an `As New` clause. See [**RD-VBAL §3.1.1** Attributes](rd-vbal.3.1.1.attributes.md) and [**RD-VBAL §5.2.3** Module Declarations](rd-vbal.5.2.3.module-declarations.md).
+
+## 2.5.1.2 Extents and Initial Values
+
+A variable lasts as long as its _extent_ (**MS-VBAL §2.3**).
+
+|Variable|Extent|
+|---|---|
+|A module-level variable of a standard module, and a `Static` local of its procedures|The program.|
+|A field of a class, and a `Static` local of a class member|The object. Each object has its own.|
+|A local variable, and a procedure's parameter|The procedure's activation.|
+|An array element, a field of a user-defined type|The array or record that holds it.|
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL gives every `Static` local module extent. In a class, RD-VBA gives each object its own, as **MS-VBA** does.
+
+Each variable starts with the initial value of its declared type:
+
+|Declared type|Initial value|
+|---|---|
+|Numeric|`0`|
+|`Boolean`|`False`|
+|`Date`|30 December 1899, 00:00:00 (serial `0`)|
+|`String`|`""`|
+|`String * n`|`n` null characters|
+|`Variant`|`Empty`|
+|`Object` or a class|`Nothing`|
+|A user-defined type|Each field has the initial value of its own declaration.|
+|A fixed-size array|Each element has the initial value of the element type.|
+|A resizable array|No dimensions ([**RD-VBAL §2.5.2.1.2** Array Values](rd-vbal.2.5.2.1.2.array-values.md)).|
+
+An `Optional` parameter that a call omits takes its declared default, when it has one.
