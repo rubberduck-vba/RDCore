@@ -95,6 +95,11 @@ an upper bound below its lower raises its error, in whichever dimension it is: a
 called, and a later bound that is no number raises `13`, or `6` when it overflows, as **MS-VBA** has it (recorded in
 Excel, `oracle\s58` R01-R05).
 
+The bounds are evaluated first, then the target, its index lists from the last back to the first, as **MS-VBA** does (recorded in Excel):
+`ReDim Recs(F()).Kids(G()).Vals(H() To I())` calls `H`, `I`, `G`, `F`. An error that a bound raises comes before one of the target. Each target of a
+comma-separated list is re-dimensioned in turn, its own bounds first. The array is read after the bounds: when a function called for a bound
+re-dimensions that array, `ReDim Preserve` keeps the elements of the new one. A bound of a locked array is evaluated before error 10.
+
 |Target|Effect|
 |---|---|
 |A resizable array|Re-dimensioned.|
@@ -184,7 +189,7 @@ is untouched. A `ReDim Preserve` that is out of memory keeps what the variable h
 
 A target that is a member access - the field of a record (`r.Buffer`, `.Buffer` in a `With r` block), a variable of a module named through it
 (`Module1.Buffer`) - is an expression: the array is read from it, and the new array is written back through it, as an assignment to it is. The target is
-evaluated once, before the bounds: `ReDim Recs(NextRow()).Vals(1 To 4)` calls `NextRow` once
+evaluated once: `ReDim Recs(NextRow()).Vals(1 To 4)` calls `NextRow` once
 ([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)). The element type of an array that has no dimensions yet is
 the one the member is declared with.
 
