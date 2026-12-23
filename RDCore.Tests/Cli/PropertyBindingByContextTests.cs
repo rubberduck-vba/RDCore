@@ -249,12 +249,12 @@ public sealed class PropertyBindingByContextTests
     }
 
     // MS-VBAL §5.4.3.9: through an Object, a Set of a property that has only a Property Let is error 424 for a value that is not an object, and 450 for an
-    // object (MS-VBA, observed in Excel).
+    // object (MS-VBA, observed in Excel). A number, Empty or Null written in the statement is refused when the module compiles.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
-    [DataRow("Set c.Value = 5", "424|", DisplayName = "a number")]
-    [DataRow("Set c.Value = Empty", "424|", DisplayName = "Empty")]
-    [DataRow("Set c.Value = Null", "424|", DisplayName = "Null")]
+    [DataRow("v = \"x\": Set c.Value = v", "424|", DisplayName = "a Variant that holds a String")]
+    [DataRow("v = Empty: Set c.Value = v", "424|", DisplayName = "a Variant that holds Empty")]
+    [DataRow("v = Null: Set c.Value = v", "424|", DisplayName = "a Variant that holds Null")]
     [DataRow("Set c.Value = v", "424|", DisplayName = "a Variant that holds a number")]
     [DataRow("Set c.Value = Nothing", "450|", DisplayName = "Nothing")]
     public async Task ASetThroughAnObject_OfAPropertyWithOnlyAPropertyLet_IsTheErrorOfItsValue(string statement, string expected)
@@ -350,7 +350,7 @@ public sealed class PropertyBindingByContextTests
     }
 
     // RD-VBAL §5.4.3.9: MS-VBA compiles a Set of Empty or Null to a property and always raises error 424 when it runs; RD-VBA refuses it when it compiles.
-    // A control: it pins a refusal that does not depend on which accessors the property is missing.
+    // A control: the property has a Property Set, so what is refused is the value.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
     [DataRow("Empty")]

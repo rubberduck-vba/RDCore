@@ -32,13 +32,14 @@ member that can be Set. As in MS-VBA (recorded in Excel), this holds wherever th
 own module, in another module by its bare name (`Set Fixed = Nothing`), or through its module (`Set Store.Fixed = Nothing`).
 Only a property of a library is called instead, as `Set Now = Nothing` is.
 
-A `Set` never calls a `Property Let`. Early-bound, a `Set` of a property of an object that has a `Property Let` and neither a `Property Set` nor a
-`Property Get` is [`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_, whatever is assigned (`Set c.Value = x`), as in MS-VBA (recorded
-in Excel). Through an `Object` or a `Variant`, it compiles.
+A `Set` never calls a `Property Let`. Early-bound, `Set c.Value = x` is [`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_ when `Value` has
+a `Property Let` and neither a `Property Set` nor a `Property Get`, whatever is assigned, as in MS-VBA (recorded in Excel). Through an `Object` or a
+`Variant`, it compiles.
 
-**RD-VBA differs from MS-VBA:** `Set h.S = Empty` and `Set h.S = Null`, early-bound, of a property or a public variable declared as a class or
-`Object`, are [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_. MS-VBA compiles them, and they can only raise run-time error 424 (observed in
-Excel). An error that classic VB always raises when the statement runs may be a compile error in RD-VBA.
+**RD-VBA differs from MS-VBA:** early-bound, `Set h.S = Empty` and `Set h.S = Null` are [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_ when `S`
+is a property with a `Property Set`, or a public variable, declared as a class or `Object`.
+Late-bound, a number, a `String`, `Empty` or `Null` written as the value (`Set c.Value = 5`) is a compile error too. MS-VBA compiles these statements, and
+they can only raise run-time error 424 (observed in Excel): an error that a statement raises every time it runs may be a compile error in RD-VBA.
 
 The default instance variable of a predeclared class is a valid target of a `Set` assignment, whatever is assigned to it,
 as it is in **MS-VBA**.
