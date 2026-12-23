@@ -1,5 +1,3 @@
-using RDCore.Runtime.LanguageCore;
-
 namespace RDCore.Tests.Cli;
 
 /// <summary>
@@ -27,7 +25,7 @@ public sealed class ObjectModuleOnlyDeclarationTests
         var errors = await ModuleWorkspace.LoadErrorsAsync(Classes, "Attribute VB_Name = \"Program\"\r\n" + declaration + "\r\n");
 
         var error = Assert.ContainsSingle(errors);
-        StringAssert.Contains(error, Exceptions.VBCompileError_OnlyValidInObjectModule);
+        StringAssert.Contains(error, "Only valid in object module");
     }
 
     [TestMethod]
