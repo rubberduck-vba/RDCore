@@ -166,8 +166,9 @@ left of it are written.
 ### Fields of `Me`
 
 In a procedure of a class, compiled code reads and writes a field of `Me` of a scalar type where the object keeps it, so the member's code and a caller
-outside the class (`C.Total = 10`) see the same field. A field passed `ByRef` is passed as the field itself: what the callee assigns its parameter, it
-assigns the field. Each object has its own fields, and a member called on one reads and writes that object's.
+outside the class (`C.Total = 10`) see the same field. It reads and writes a scalar or `String` field the same way whether the field is named alone (`Total`)
+or through `Me` (`Me.Total`). Passed `ByRef`, `Total` is the field itself: what the callee assigns its parameter, it assigns the field. `Me.Total` is a
+copy. Each object has its own fields, and a member called on one reads and writes that object's.
 
 Compiled code also reads and writes, where the interpreter keeps it, a variable of a scalar type that outlives the activation (MS-VBAL §2.3): a field of a
 standard module, the procedure's own module or another, which the session keeps; and a `Static` variable of the procedure, which the session keeps in a
@@ -306,7 +307,7 @@ the field itself when it is passed `ByRef`.
 ### Members of objects and `With` blocks
 
 A `Let` of a member of an object declared as a class is compiled (MS-VBAL §5.4.3.8). The object can be held by one of the procedure's object variables
-or fields (`P.X = 1`) or by an element of one of its arrays (`A(I).X = 1`), be `Me` (`Me.X = 1`), or be the object of the enclosing `With` block (`.X = 1`). Compiled code evaluates the value, then the
+or fields (`P.X = 1`) or by an element of one of its arrays (`A(I).X = 1`), be `Me` (`Me.X = 1`, unless `X` is a scalar or `String` field, which compiled code writes: see Fields of `Me`, above), or be the object of the enclosing `With` block (`.X = 1`). Compiled code evaluates the value, then the
 interpreter assigns it, as it assigns the value of any `Let`. The interpreter evaluates the object after the value, then finds the member on the object:
 
 - a public field is assigned the value, let-coerced to the field's declared type;
@@ -317,14 +318,14 @@ assigned. A member of `Nothing` raises error 91 after the value is evaluated. Co
 reads them back after it, as around a call, because a `Property Let` runs code of its own. An error the assignment raises goes to the procedure's error
 handler, and the statement is not run again. What the statement held while it ran is let go of when it is over, as in the interpreter.
 
-A `Let` or `Set` of a property of one of the procedure's object variables, or of the object of the enclosing `With` block (`.X = A`,
+A `Let` or `Set` of a property of one of the procedure's object variables, of `Me`, or of the object of the enclosing `With` block (`.X = A`,
 `Set .Strategy = S`), is a call compiled code makes (MS-VBAL §5.4.3.8, §5.4.3.9): it calls the `Property Let` or `Property Set` of the class the object is
 declared as, or the one implementing it when the object's class implements that class as an interface, with the value as its last argument. The value is
 passed as a value, even to a parameter declared `ByRef`: what the property procedure writes to its parameter is not written to the variable the value was
 read from. While the property procedure runs, its caller is located at the statement. Compiled code makes this call only for a value it converts to the
 parameter's type itself: a value of the parameter's type, an integer or a `Boolean` (except a `LongLong` given to a `Single`), or a `Single` or `Double`
 given to a `Single`, a `Double`, a `Boolean` or an integer type, which it rounds (above), or a `Currency` given to a `Single`, a `Double` or a
-`Boolean`. Any other value (a `Currency` given to an integer type, a `Variant`, a `Date`), a member of `Me`, and a public field are assigned by the
+`Boolean`. Any other value (a `Currency` given to an integer type, a `Variant`, a `Date`) and a public field are assigned by the
 interpreter, as above.
 
 Compiled code also calls a member of the object of a `With` block (`.Add 1`, `N = .Total()`, `If .IsSunken Then`) as it calls a member of an object

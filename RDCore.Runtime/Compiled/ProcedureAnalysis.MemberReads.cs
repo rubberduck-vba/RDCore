@@ -42,9 +42,9 @@ internal sealed partial class ProcedureAnalysis
     private readonly List<CompiledMemberField> _memberFields = [];
 
     // a scalar public variable of an object declared as a class, read (MS-VBAL §5.6.12): the variable the object's class has for it is found when it is read
-    // (CompiledActivation.TryReadMemberField), as the interpreter finds it (EvaluateBoundMember), and read in its cell. Given arguments, it is an array the
-    // arguments index, which is the interpreter's; so is a variable of Me's own class, named through Me. A variable of what a call returns (`S.Pos.Y`) is
-    // read once the call is made (ObjectCallOf).
+    // (CompiledActivation.TryReadMemberField), as the interpreter finds it (EvaluateBoundMember), and read in its cell. One of Me's own class, named through
+    // Me, is read in the slot its bare name has (OwnVariableOf). Given arguments, it is an array the arguments index, which is the interpreter's. A variable
+    // of what a call returns (`S.Pos.Y`) is read once the call is made (ObjectCallOf).
     private PayloadNode? MemberFieldOf(BoundMember member)
     {
         if (member is not { DeclaredClass: not null, Member: VBModuleFieldVariableMemberSymbol field, Arguments: null, IsLateBound: false }
@@ -53,7 +53,12 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var receiver = ReceiverOf(member) is { IsMe: false } reached ? reached : (ObjectReceiver?)null;
+        if (OwnVariableOf(member, field) is { } own && SlotOf(own) is { } slot)
+        {
+            return new SlotNode(slot, kind);
+        }
+
+        var receiver = ReceiverOf(member);
         ObjectCallNode? returned = null;
         if (receiver is null && (member.Owner is not { } owner || (returned = ObjectCallOf(owner)) is null))
         {
@@ -70,7 +75,17 @@ internal sealed partial class ProcedureAnalysis
     private TextNode? MemberTextOf(BoundMember member)
     {
         if (member is not { DeclaredClass: not null, Member: VBModuleFieldVariableMemberSymbol field, Arguments: null, IsLateBound: false }
-            || !IsText(field.ResolvedType) || ReceiverOf(member) is not { IsMe: false } receiver)
+            || !IsText(field.ResolvedType))
+        {
+            return null;
+        }
+
+        if (OwnVariableOf(member, field) is { } own && TextValueSlotOf(own) is { } slot)
+        {
+            return new TextSlotNode(slot);
+        }
+
+        if (ReceiverOf(member) is not { } receiver)
         {
             return null;
         }
@@ -79,6 +94,12 @@ internal sealed partial class ProcedureAnalysis
         _memberFields.Add(new CompiledMemberField(member, default));
         return new MemberTextNode(number, receiver.Slot) { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
     }
+
+    // a public variable of the procedure's own class named through Me (`Me.N`), as its bare name is bound: the variable of the object the activation is a call
+    // on, which has one slot whichever way it is named (FieldSlotOf). Asked only for a scalar or a String, which no As New declares, and only to read or assign
+    // it: given to a parameter passed by reference, Me.N is a copy, where N is the variable (MS-VBAL §5.3.1.11).
+    private BoundVariable? OwnVariableOf(BoundMember member, VBModuleFieldVariableMemberSymbol field)
+        => MeSlotOf(member.Owner) is null ? null : new BoundVariable(member.Access.Member, field, Slot: null, IsAutoInstantiated: false);
 
     // the object a member is read, assigned or called on, as compiled code reaches it: the object of the enclosing With block, Me, an object variable of the
     // activation or the default instance of a class, by its slot, the object an object field of a record or an element of an array holds, or the object the
@@ -89,15 +110,15 @@ internal sealed partial class ProcedureAnalysis
     private ObjectReceiver? ReceiverOf(BoundMember member) => member.Owner switch
     {
         null => _enclosingWith is { } opener ? new ObjectReceiver(WithAt: opener) : null,
-        BoundInstance instance => MeSlotOf(instance) is { } me ? new ObjectReceiver(Slot: me, IsMe: true) : null,
+        BoundInstance instance => MeSlotOf(instance) is { } me ? new ObjectReceiver(Slot: me) : null,
         BoundVariable variable => ObjectSlotOf(variable, receiver: true) is { } slot ? new ObjectReceiver(Slot: slot) : null,
         BoundMember or BoundIndex => ObjectFieldOf(member.Owner) is { } place ? new ObjectReceiver(Field: place) : null,
         BoundName { Symbol: var function } when IsOwnObjectResult(function) => new ObjectReceiver(Slot: SetStep.Result),
         _ => null,
     };
 
-    // where an object a member is reached on is: in the slot of an object variable of the activation or of Me (IsMe), or in the function result's cell
+    // where an object a member is reached on is: in the slot of an object variable of the activation or of Me, or in the function result's cell
     // (Slot is SetStep.Result); the object of the enclosing With block opened at WithAt; or held in an object field of a record or an element of an array
     // (Field). One of the three is set.
-    private readonly record struct ObjectReceiver(int? Slot = null, int? WithAt = null, FieldPath? Field = null, bool IsMe = false);
+    private readonly record struct ObjectReceiver(int? Slot = null, int? WithAt = null, FieldPath? Field = null);
 }

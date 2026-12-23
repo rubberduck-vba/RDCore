@@ -19,9 +19,10 @@ namespace RDCore.Runtime.Compiled;
 /// <remarks>
 /// A <c>Let</c> of a member of an object declared as a class (an object variable compiled code holds, <c>Me</c>, or the object of the enclosing
 /// <c>With</c> block) is assigned as the interpreter assigns it (<c>CompiledActivation.LetMember</c>): the value is evaluated by compiled code, and the
-/// member found on the object and assigned by the interpreter's own assignment, a field or a <c>Property Let</c>. A <c>Property Let</c> or
-/// <c>Property Set</c> of an object variable compiled code holds, of the object an object field of one of its records holds, or of the object of the
-/// enclosing <c>With</c> block, is called by compiled code, as a member is (<see cref="AccessorCallOf"/>). A member of the object of a <c>With</c> block
+/// member found on the object and assigned by the interpreter's own assignment, a field or a <c>Property Let</c>. A scalar public variable is written by
+/// compiled code, and so is a <c>String</c> one of <c>Me</c>'s own class (<see cref="MemberFieldLetOf"/>). A <c>Property Let</c> or <c>Property Set</c> of
+/// an object variable compiled code holds, of <c>Me</c>, of the object an object field of one of its records holds, or of the object of the enclosing
+/// <c>With</c> block, is called by compiled code, as a member is (<see cref="AccessorCallOf"/>). A member of the object of a <c>With</c> block
 /// is called as a member of an object variable is, the object the one the interpreter holds for the block: the <c>With</c> statement is the
 /// interpreter's, which evaluates and holds it.
 /// </remarks>
@@ -92,21 +93,43 @@ internal sealed partial class ProcedureAnalysis
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a scalar public variable of an object declared as a class, of an object variable of
     // the activation, of the default instance of a class, of an object field of one of its records, or of the object of the enclosing With block: the value
     // let-coerced to the variable's kind by compiled code, then written in the cell the object's class has for it, found each time the statement runs
-    // (CompiledActivation.TryLetMemberField) as the interpreter finds it. The value is evaluated before the object, as the interpreter evaluates it. A value
-    // compiled code does not evaluate on payloads, and a variable of Me's own class named through Me, is the interpreter's.
-    private MemberFieldLetStep? MemberFieldLetOf(int offset, AssignmentStatementNode assignment, BoundNode assigned)
+    // (CompiledActivation.TryLetMemberField) as the interpreter finds it. The value is evaluated before the object, as the interpreter evaluates it. A scalar
+    // or a String variable of Me's own class, named through Me, is assigned in the slot its bare name has (OwnVariableOf). A value compiled code does not
+    // evaluate, of the variable's kind or as text, is the interpreter's.
+    private CompiledStep? MemberFieldLetOf(int offset, AssignmentStatementNode assignment, BoundNode assigned)
     {
-        if (Bind(assignment.Target) is not BoundMember { DeclaredClass: not null, Member: VBModuleFieldVariableMemberSymbol field, Arguments: null, IsLateBound: false } member
-            || ScalarKinds.Of(field.ResolvedType) is not { } kind || ReceiverOf(member) is not { IsMe: false } receiver)
+        if (Bind(assignment.Target) is not BoundMember { DeclaredClass: not null, Member: VBModuleFieldVariableMemberSymbol field, Arguments: null, IsLateBound: false } member)
         {
             return null;
         }
 
         var mark = _reasons.Count;
+        var own = OwnVariableOf(member, field);
+        if (own is not null && IsText(field.ResolvedType) && TextValueSlotOf(own) is { } textSlot)
+        {
+            if (Text(assigned) is { } text)
+            {
+                return new TextLetStep(offset, textSlot, text);
+            }
+
+            ForgetReasonsSince(mark);
+            return null;
+        }
+
+        if (ScalarKinds.Of(field.ResolvedType) is not { } kind || ReceiverOf(member) is not { } receiver)
+        {
+            return null;
+        }
+
         if (PayloadAs(assigned, kind) is not { } value)
         {
             ForgetReasonsSince(mark);
             return null;
+        }
+
+        if (own is not null && SlotOf(own) is { } slot)
+        {
+            return new LetStep(offset, slot, value);
         }
 
         var number = _memberFields.Count;
@@ -114,7 +137,7 @@ internal sealed partial class ProcedureAnalysis
         return new MemberFieldLetStep(offset, number, receiver.Slot, value) { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
     }
 
-    // MS-VBAL §5.4.3.8, §5.4.3.9 with a <member-access-expression> target that is a property of an object variable of the activation, of the object an
+    // MS-VBAL §5.4.3.8, §5.4.3.9 with a <member-access-expression> target that is a property of an object variable of the activation, of Me, of the object an
     // object field of one of its records holds, or of the object of the enclosing With block, declared as a class: its Property Let, or its Property Set,
     // called by compiled code as InvokeAssignment calls it, with the value as its last argument, given as a value whatever the parameter's passing, and the
     // activation located at its statement while it runs. The value is evaluated before the object is read, and a field's object is read where the record
@@ -132,7 +155,7 @@ internal sealed partial class ProcedureAnalysis
             || MemberParameters.Of(accessor) is not [{ IsImplicitMe: true }, var valueParameter]
             || IsObjectType(valueParameter.ResolvedType) != isSet
             || !ConvertsWithoutDeclining(assignment.Value, valueParameter)
-            || ReceiverOf(target) is not { IsMe: false } receiver)
+            || ReceiverOf(target) is not { } receiver)
         {
             return null;
         }
