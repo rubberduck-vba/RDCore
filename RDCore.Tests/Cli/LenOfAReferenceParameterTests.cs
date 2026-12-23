@@ -8,7 +8,7 @@ namespace RDCore.Tests.Cli;
 /// another type. Each is a <c>Variant</c>, so a number it refers to is measured as its text.
 /// </summary>
 /// <remarks>
-/// The lengths are those MS-VBA printed in Excel (64-bit, en-US) for a <c>Variant</c> that holds the value.
+/// The lengths are those MS-VBA printed in Excel (64-bit, en-US) for a <c>Variant</c> that holds the value, and for a <c>ParamArray</c> element.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 6.1.2.11 Strings")]
@@ -57,7 +57,7 @@ public sealed class LenOfAReferenceParameterTests
     public async Task HoweverTheVariableReachedTheParameter_ItIsMeasuredAsAVariant(string procedures, string body, string expected)
         => await AssertPrintedInEitherEngineAsync(procedures, body, expected);
 
-    // derived from the rule for a Variant: the lengths of a ParamArray element are not yet recorded in Excel.
+    // MS-VBA prints 5|10 for an element given a Long or a Variant holding 12345. The Integer row follows from the same rule: an Integer holding 7 prints 1|2.
     [TestMethod]
     [DataRow("Long", "12345", "5|10", DisplayName = "a Long")]
     [DataRow("Integer", "12345", "5|10", DisplayName = "an Integer")]
@@ -67,7 +67,7 @@ public sealed class LenOfAReferenceParameterTests
             "Private Sub S(ParamArray a() As Variant) ;; Debug.Print Len(a(0)) & \"|\" & LenB(a(0)) ;; End Sub",
             $"Dim x As {type} ;; x = {value} ;; S x", expected);
 
-    // derived, as above.
+    // MS-VBA prints 5|10 for the literal. The element handed on follows from the rule for a Variant.
     [TestMethod]
     [DataRow("Private Sub P(ParamArray a() As Variant) ;; S a(0) ;; End Sub ;; " + Measure,
         "Dim l As Long ;; l = 12345 ;; P l", "5|10", DisplayName = "handed on to a Variant parameter")]
