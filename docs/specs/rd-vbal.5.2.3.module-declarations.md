@@ -178,7 +178,7 @@ the procedure. A constant with no `As` clause has the type of its value.
 |Outside the range of its type, or an operation that overflows|[VBC09352](../diagnostics/vbc09352.md) _Overflow_|
 |Divides by zero|[VBC09353](../diagnostics/vbc09353.md) _Division by zero_|
 
-`Len` and `LenB` are described in [§5.2.3.1.3](#52313-array-dimensions).
+`Len` and `LenB` are described in [§5.2.3.1.3](#52313-array-dimensions-and-bounds).
 
 
 ## 5.2.3.3 User Defined Type Declarations
