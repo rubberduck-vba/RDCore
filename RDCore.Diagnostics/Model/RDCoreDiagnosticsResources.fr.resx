@@ -819,6 +819,9 @@
   <data name="ArgumentOfAConstantOnlyParameterNotConstant_Message" xml:space="preserve">
     <value>La bibliothèque exécute '{0}' comme une commande, et cet argument n&apos;est pas une expression constante : une valeur jointe au texte peut changer ce qu&apos;elle exécute. Écrivez le texte dans une Const, et donnez chaque valeur comme paramètre.</value>
   </data>
+  <data name="ByValVariantGivenToAsAny_Message" xml:space="preserve">
+    <value>MS-VBA donne ici à la bibliothèque le numéro de type du Variant '{0}' (3 pour un Long, 8 pour une String), et non sa valeur. RD-VBA donne la valeur. CLng({0}), ou la conversion qui convient, donne la valeur dans les deux.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copie un enregistrement qui contient un champ String de longueur variable : MS-VBAL §5.4.3.6 le permet, et MS-VBA le refuse (erreur de compilation : incompatibilité de type).</value>
   </data>
