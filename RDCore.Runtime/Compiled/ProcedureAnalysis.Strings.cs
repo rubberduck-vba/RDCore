@@ -118,9 +118,9 @@ internal sealed partial class ProcedureAnalysis
     private TextNode? Text(BoundNode node) => Called(node, TextOf(node));
 
     // TryEvaluateText, case for case: a String literal, a String variable of the activation, a String field of one of its records or a String element of one
-    // of its arrays, parentheses, and two of them joined by & (or by +, of two Strings); and a whole number, a Variant variable, the library's Chr$ of a
-    // whole number, the typed form of a function of the library and & of a Variant, which TryEvaluateText leaves to the let-coercion, the call and the
-    // Variant operation. Strings joined that are all literals are the text they make, joined once.
+    // of its arrays, parentheses, and two of them joined by & (or by +, of two Strings); and a number, a Variant variable, an element of an array of
+    // Variants, the library's Chr$ of a whole number, the typed form of a function of the library and & of a Variant, which TryEvaluateText leaves to the
+    // let-coercion, the call and the Variant operation. Strings joined that are all literals are the text they make, joined once.
     private TextNode? TextOf(BoundNode node)
     {
         switch (node)
@@ -150,6 +150,11 @@ internal sealed partial class ProcedureAnalysis
 
             case BoundIndex or BoundMember when IsTextElement(node):
                 return TextElement(ElementOf(node)!);
+
+            // an element of an array of Variants, where a Variant variable is read. An instruction that calls inside an expression admits neither (Admits):
+            // refused here, before the step is made, a call statement given one is a support call, and not stepped.
+            case BoundIndex or BoundMember when _nesting is null && IsVariantElement(node):
+                return VariantElement(ElementOf(node)!) is VariantElementNode variantElement ? new VariantElementTextNode(variantElement) : null;
 
             case BoundMember member when ErrTextOf(member) is { } errText:
                 return errText;
@@ -283,6 +288,22 @@ internal sealed partial class ProcedureAnalysis
 
         return new TextCompareNode(comparison, left, right);
     }
+
+    // whether a comparison of a Variant's value is one of two Strings: each side an expression of Strings Text translates, one of them at least joined by an &
+    // of a Variant, which is a String unless both its operands are Null (MS-VBAL §5.6.9.4) - and Text gives a Null to the interpreter. A side of any other
+    // type, a Variant variable among them, is compared as its value type says.
+    private bool ComparesJoinedText(BoundBinary compared)
+        => compared.Plan is { } plan && VariantOperators.ComparisonOf(plan.Operator) is not null
+            && (IsJoinedOfAVariant(compared.Left) || IsJoinedOfAVariant(compared.Right))
+            && IsStringItem(compared.Left) && IsStringItem(compared.Right);
+
+    private static bool IsJoinedOfAVariant(BoundNode node) => node switch
+    {
+        BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: var enclosed }
+            => IsJoinedOfAVariant(enclosed),
+        BoundBinary { Plan: { IsDeferred: true, Operator: Tokens.ConcatOp } } => true,
+        _ => false,
+    };
 
     // the argument of a String parameter, as the interpreter gives it (MS-VBAL §5.3.1.11): a String variable of the activation given by reference is given
     // its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value are given their text, of which the

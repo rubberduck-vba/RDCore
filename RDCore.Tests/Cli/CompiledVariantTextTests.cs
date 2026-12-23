@@ -6,8 +6,8 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A <c>Variant</c> variable let-coerced to <c>String</c>, compiled: in a <c>String</c> Let and given to a <c>String</c> parameter by value, it is the
 /// text the interpreter's let-coercion writes of it (<strong>MS-VBAL §5.5.1.2.4</strong>, <strong>§5.5.1.2.11</strong>): a <c>String</c> as it is,
-/// <c>Empty</c> as the zero-length string, and a whole number as its digits. A Variant that holds anything else is given to the interpreter. A program
-/// runs the same either way.
+/// <c>Empty</c> as the zero-length string, a whole number as its digits, and a <c>Single</c> or a <c>Double</c> in the regional settings of the session. A
+/// Variant that holds anything else is given to the interpreter. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledVariantTextTests
@@ -46,7 +46,7 @@ public sealed class CompiledVariantTextTests
             "    Shown = \"[\" & S & \"]\"",
             "End Function"), [], "[ab][5]", ("Passes", 0), ("Shown", 0));
 
-    // a Double, a Boolean and a Date are written in the regional settings of the session, which the interpreter writes them in: each Let is handed to it.
+    // a Boolean and a Date are the interpreter's to write: each Let is handed to it. A Double is written by compiled code.
     [TestMethod]
     public async Task AVariantOfAnyOtherValue_IsTheInterpreters()
         => await AssertCompiledAsync(Program(
@@ -59,7 +59,7 @@ public sealed class CompiledVariantTextTests
             "    Dim R As String",
             "    R = V",
             "    Texts = R",
-            "End Function"), [], "True ; True ; True", ("Texts", 3));
+            "End Function"), [], "True ; True ; True", ("Texts", 2));
 
     // Null let-coerced to String is error 94 (MS-VBAL §5.5.1.2.10), raised where the interpreter raises it.
     [TestMethod]
