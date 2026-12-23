@@ -215,13 +215,22 @@ internal static class ArgumentListStaticSemantics
     // The element types are matched as they are declared, except that every Enum is the same element type: an array of an Enum is no array of Long, nor
     // an array of Long one of an Enum, but it is an array of another Enum; an array of String * N is no array of String.
     // The standard library's array parameters are checked too: IRR given a Variant, or an array in parentheses.
-    // ArrayError checks those; ByRefError leaves an array parameter to it. A ParamArray and a Declare's parameter are not checked here.
+    // ArrayError checks those; ByRefError leaves an array parameter to it. A ParamArray's is not checked here, and of a Declare's only what
+    // DeclareArrayError says.
     private static VBCompileErrorInfo? ArrayError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
         if (parameter.ResolvedType is not VBArrayType { ItemType: var expected } || parameter is ParamArrayParameterSymbol
-            || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
-            || argument is MissingArgumentNode or ByValArgumentExpressionNode
-            || ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument) is not { IsSuccess: true, Result: { } given })
+            || argument is MissingArgumentNode or ByValArgumentExpressionNode)
+        {
+            return null;
+        }
+
+        if (procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
+        {
+            return DeclareArrayError(context, expected, argument);
+        }
+
+        if (ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument) is not { IsSuccess: true, Result: { } given })
         {
             return null;
         }
@@ -237,6 +246,30 @@ internal static class ArgumentListStaticSemantics
             NameOf(argument)) : null;
     }
 
+    // MS-VBA refuses at compile time an array variable of an Enum given to a Declare's array of Long (observed in Excel). `a()` is the array itself, as `a`
+    // is (MS-VBAL §5.6.13.1).
+    private static VBCompileErrorInfo? DeclareArrayError(StaticEvaluationContext context, VBType expected, ExpressionNode argument)
+    {
+        if (argument is IndexExpressionNode { Callee: SimpleNameExpressionNode } emptyList && IndexExpressionNode.IsEmptyArgumentList(emptyList.Arguments))
+        {
+            argument = emptyList.Callee;
+        }
+
+        if (expected is not VBLongType || argument is not SimpleNameExpressionNode name
+            || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol { ResolvedType: VBArrayType { ItemType: VBEnumType } } variable
+            || ExpressionStaticSemanticsEvaluator.IsProcedure(variable))
+        {
+            return null;
+        }
+
+        return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, name.IdentifierName);
+    }
+
+    private static bool IsRecordField(StaticEvaluationContext context, ExpressionNode argument)
+        => argument is MemberAccessExpressionNode access
+            && (access.Owner is { } owner
+                ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBUserDefinedType }
+                : context.EnclosingWithTargetType is VBUserDefinedType);
 
     // two Enums' arrays, which a Let takes for one another and what gives a value to a parameter does not.
     internal static bool AreTwoEnums(VBType taken, VBType given) => taken is VBEnumType && given is VBEnumType && taken != given;
@@ -276,8 +309,10 @@ internal static class ArgumentListStaticSemantics
             return null;
         }
 
-        // an array that is not a variable, a field's or a function's result, is not given to an array of another Enum (not recorded in Excel).
-        if (parameter.ResolvedType is VBArrayType { ItemType: var taken } && given is VBArrayType { ItemType: var item } && AreTwoEnums(taken, item))
+        // a record's field that is an array of one Enum is lent to an array of another, as a variable is (observed in Excel). A function's result is not
+        // given to one (not recorded in Excel).
+        if (parameter.ResolvedType is VBArrayType { ItemType: var taken } && given is VBArrayType { ItemType: var item } && AreTwoEnums(taken, item)
+            && !IsRecordField(context, argument))
         {
             return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, NameOf(argument));
         }

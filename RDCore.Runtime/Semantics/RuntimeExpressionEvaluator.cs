@@ -3939,7 +3939,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        if (!IsOfDeclaredType(parameter, fieldType) && parameter.ResolvedType is not VBVariantType && !asAny)
+        // a Declare's array of Long is not lent a field that is an array of an Enum: no run has shown what MS-VBA does with one.
+        var enumsToDeclare = external && parameter.ResolvedType is VBArrayType { ItemType: VBLongType } && fieldType is VBArrayType { ItemType: VBEnumType };
+        if ((enumsToDeclare || !IsOfDeclaredType(parameter, fieldType)) && parameter.ResolvedType is not VBVariantType && !asAny)
         {
             return false;
         }

@@ -26,6 +26,9 @@ public sealed class EnumArrayLetTests
     [DataRow("Dim b() As Long, c() As E, v As Variant ;; ReDim b(1) ;; b(0) = 7 ;; v = b ;; c = v ;; Debug.Print c(0)", "7",
         DisplayName = "a Variant holding a Long() to an Enum()")]
     [DataRow("Dim b() As Long ;; b = Make() ;; Debug.Print b(0)", "7", DisplayName = "a function's Enum() to a Long()")]
+    // MS-VBA 16.0.20625: 7.
+    [DataRow("Dim a() As E, b() As F, v As Variant ;; ReDim a(1) ;; a(0) = 7 ;; v = a ;; b = v ;; Debug.Print b(0)", "7",
+        DisplayName = "a Variant holding an Enum() to another Enum()")]
     public async Task AnArrayOfAnEnumOrLong_LetToAnother_IsCopied(string body, string expected)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
@@ -49,6 +52,36 @@ public sealed class EnumArrayLetTests
             Assert.AreEqual("9", string.Join(" ", printed), engine.ToString());
         }
     }
+
+    // MS-VBA 16.0.20625: 9, late bound to a Long() and early bound to another Enum's array.
+    [TestMethod]
+    [DataRow("Dim o As Object ;; Set o = New Filler ;; o.Fill x.A", DisplayName = "late bound, to a Long()")]
+    [DataRow("Fill x.A", DisplayName = "early bound, to another Enum()")]
+    public async Task ARecordsEnumArrayField_GivenToAByRefArray_IsTheFieldItself(string call)
+    {
+        var filler = ClassModule("Filler", "Public Sub Fill(ByRef v() As Long)", "    v(0) = 9", "End Sub");
+        var program = StandardModule("Program",
+            ["Private Enum E", "    eA = 1", "End Enum", "Private Enum F", "    fA = 1", "End Enum", "Private Type R", "    A() As E", "End Type",
+             "Private Sub Fill(ByRef v() As F)", "    v(0) = 9", "End Sub",
+             "Public Sub Main()", "    Dim x As R", "    ReDim x.A(1)", "    x.A(0) = 7", .. call.Split(";;"), "    Debug.Print x.A(0)", "End Sub"]);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([("Filler", filler)], program, engine);
+
+            Assert.AreEqual("9", string.Join(" ", printed), engine.ToString());
+        }
+    }
+
+    // MS-VBA 16.0.20625: "Type mismatch: array or user-defined type expected", on the Enum array.
+    [TestMethod]
+    public async Task AnEnumArrayVariable_GivenToADeclaresLongArray_IsACompileError()
+        => StringAssert.Contains(
+            string.Join(" | ", await LoadErrorsAsync([], StandardModule("Program",
+                "Private Enum E", "    eA = 1", "End Enum",
+                "Private Declare PtrSafe Sub MoveNone Lib \"kernel32\" Alias \"RtlMoveMemory\" (v() As Long, w() As Long, ByVal n As LongPtr)",
+                "Public Sub Main()", "    Dim a() As E, b() As Long", "    MoveNone b, a, 0", "End Sub"))),
+            "Type mismatch: array or user-defined type expected");
 
     [TestMethod]
     public async Task AnEnumArray_GivenToAPropertyLetOfALongArray_IsACompileError()
