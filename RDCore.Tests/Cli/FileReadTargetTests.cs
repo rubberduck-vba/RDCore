@@ -64,18 +64,24 @@ public sealed class FileReadTargetTests
             "    Debug.Print first & \" \" & Module1.X",
             "End Sub");
 
-    // each item is resolved when its turn comes: assumed from MS-VBAL §5.4.5.10, not recorded.
+    // MS-VBA's answer for `Input #1, i, a(i)` (recorded in Excel); the calls and the Variant follow from it.
     [TestMethod]
-    public async Task InputResolvesAnItemAfterTheItemsBeforeItAreAssigned()
-        => await AssertPrintsAsync("2 0 7",
+    public async Task InputResolvesEveryTargetBeforeItReadsTheFirstItem()
+        => await AssertPrintsAsync("2 7 0 | 0 0 | 10 20 | 2 8 0",
+            "Private Calls As Long, Seen As String, x(4) As Long",
+            "Private Function Nxt() As Long",
+            "    Calls = Calls + 1: Seen = Seen & x(1) & \" \": Nxt = Calls",
+            "End Function",
             "Public Sub Main()",
-            "    Dim a(3) As Long, i As Long",
-            WriteText("2,7"),
-            "    i = 1",
+            "    Dim a(3) As Long, i As Long, j As Long, v As Variant",
+            WriteText("2,7,10,20,2,8"),
+            "    i = 1: j = 1: v = Array(0, 0, 0)",
             "    Open P For Input As #1",
             "    Input #1, i, a(i)",
+            "    Input #1, x(Nxt()), x(Nxt())",
+            "    Input #1, j, v(j)",
             "    Close #1",
-            "    Debug.Print i & \" \" & a(1) & \" \" & a(2)",
+            "    Debug.Print i & \" \" & a(1) & \" \" & a(2) & \" | \" & Seen & \"| \" & x(1) & \" \" & x(2) & \" | \" & j & \" \" & v(1) & \" \" & v(2)",
             "End Sub");
 
     [TestMethod]
@@ -190,16 +196,16 @@ public sealed class FileReadTargetTests
 
     [TestMethod]
     public async Task ASubscriptOutOfRangeIsError9()
-        => await AssertPrintsAsync("9 9 9 9",
+        => await AssertPrintsAsync("9 9 9 9 0",
             "Private Type TR",
             "    N As Long",
             "End Type",
             "Public Sub Main()",
-            "    Dim a(2) As Long, s(2) As String, rs(2) As TR, x As Long, e As String",
+            "    Dim a(2) As Long, s(2) As String, rs(2) As TR, x As Long, i As Long, e As String",
             WriteText("5"),
             "    On Error Resume Next",
             "    Open P For Input As #1",
-            "    Input #1, a(9)",
+            "    Input #1, i, a(9)",
             "    e = Err.Number: Err.Clear",
             "    Close #1",
             "    Open P For Binary As #1",
@@ -211,7 +217,7 @@ public sealed class FileReadTargetTests
             "    Get #1, 1, rs(9)",
             "    e = e & \" \" & Err.Number: Err.Clear",
             "    Close #1",
-            "    Debug.Print e",
+            "    Debug.Print e & \" \" & i",
             "End Sub");
 
     [TestMethod]

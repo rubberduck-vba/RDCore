@@ -80,11 +80,22 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement,
         IReadOnlyList<ExpressionNode> variables, IFileChannelInput input)
     {
+        // every target is resolved, left to right, before the first item is read (LetAssignmentEvaluator.ResolveTarget).
+        var resolved = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>[variables.Count];
+        for (var i = 0; i < variables.Count; i++)
+        {
+            if (Assignments.ResolveTarget(session, context, variables[i], out resolved[i]) is { } unresolved)
+            {
+                return unresolved;
+            }
+        }
+
         // "Each <input-variable> defined in <input-list> is processed in the order specified" - and the last
         // assignment to the same underlying variable is the one that sticks, which falls out of doing them in
         // order rather than needing a rule of its own.
-        foreach (var variable in variables)
+        for (var i = 0; i < variables.Count; i++)
         {
+            var variable = variables[i];
             var declaredType = Assignments.DeclaredTypeOfTarget(session, context, variable);
 
             // "If one of the operations described in this section causes more characters to be read from the
@@ -103,7 +114,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                     $"{field.Text} is not a {declaredType.Name} field");
             }
 
-            var outcome = Assignments.Assign(session, context, statement, variable, variable, value!);
+            var outcome = Assignments.AssignResolved(session, context, statement, variable, resolved[i], value!);
             if (outcome.Kind is not RuntimeExecutionOutcomeKind.Next)
             {
                 return outcome;
