@@ -7,8 +7,8 @@ namespace RDCore.Tests.Cli;
 /// A value that is not an object, given to a <c>ByVal</c> parameter declared as a class or as <c>Object</c>: the argument is Let-assigned to the
 /// parameter (<strong>MS-VBAL §5.3.1.11</strong>), and the Let-coercion of a value other than an object to a class or <c>Object</c> raises error 424
 /// (<strong>MS-VBAL §5.5.1.2.13</strong>), before the procedure is entered. A member reached late-bound, through an expression declared <c>Object</c>,
-/// raises 13 instead, as the <c>IDispatch</c> the call goes through makes it, and takes an <c>Empty</c> no variable holds for <c>Nothing</c>. Each row is what
-/// VB6 does (observed in VB6, native code), and those of <c>Null</c> and of the literal <c>Empty</c> what MS-VBA does (observed in Excel).
+/// raises 13 instead, as the <c>IDispatch</c> the call goes through makes it, and takes an <c>Empty</c> no variable holds for <c>Nothing</c>. The rows are what
+/// VB6 does (observed in VB6, native code), except those of <c>Null</c> and of the literal <c>Empty</c>, which are what MS-VBA does (observed in Excel).
 /// </summary>
 [TestClass]
 [TestCategory(TestCategories.Slow)]

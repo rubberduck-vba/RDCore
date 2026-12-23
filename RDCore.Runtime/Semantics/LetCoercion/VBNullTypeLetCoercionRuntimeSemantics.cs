@@ -27,7 +27,7 @@ public record class VBNullTypeLetCoercionRuntimeSemantics(
             VBNullValue when frame.DestinationTypeDesc.GetTargetType() is VBUserDefinedType or VBResizableArrayType
                 => LetCoercionResult.Error(OnLetCoercionTypeMismatch(expression, frame)),
 
-            // MS-VBA says 424 of Null to a class or Object, as of any other value that is no object (observed in Excel), where MS-VBAL 5.5.1.2.10 says 94.
+            // MS-VBA says 424 of Null to a class or Object, as of any other value that is not an object (observed in Excel), where MS-VBAL 5.5.1.2.10 says 94.
             VBNullValue when frame.DestinationTypeDesc.GetTargetType() is VBObjectType or VBClassType
                 => LetCoercionResult.Error(OnLetCoercionObjectRequired(expression, frame)),
 
