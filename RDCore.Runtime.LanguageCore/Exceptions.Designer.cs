@@ -367,6 +367,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a WithEvents variable, which cannot be the control variable of a For Each statement. Loop with another variable, and Set &apos;{0}&apos; from it..
+        /// </summary>
+        internal static string VBCompileError_VariableRequired_WithEventsControl_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_VariableRequired_WithEventsControl_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Access not valid for the file mode.
         /// </summary>
         internal static string VBCompileError_FileAccessNotValidForMode {
