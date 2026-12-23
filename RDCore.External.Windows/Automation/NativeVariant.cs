@@ -132,6 +132,15 @@ internal static class NativeVariant
         }
     }
 
+    /// <summary>
+    /// Reads what a server left in a VARIANT it was given by reference: a reference to no object is <c>Nothing</c>, an empty <see cref="DispatchWrapper"/>,
+    /// which a variable that held <c>Empty</c> then holds.
+    /// </summary>
+    public static object? ReadBack(IntPtr location)
+        => (ushort)Marshal.ReadInt16(location) is Dispatch or Unknown && Marshal.ReadIntPtr(location, ValueOffset) == IntPtr.Zero
+            ? new DispatchWrapper(null)
+            : Read(location);
+
     // what the runtime's converter makes of a VARIANT, but a Currency is a CurrencyWrapper, alone or in an array. A VARIANT that this one refers to, and each
     // element of an array of them, is read by `read`.
     public static object? Convert(IntPtr location, Func<IntPtr, object?> read)

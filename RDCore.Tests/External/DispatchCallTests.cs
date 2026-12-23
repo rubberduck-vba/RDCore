@@ -59,6 +59,27 @@ public sealed class DispatchCallTests
         Assert.AreEqual(0, held, "the call let go of the wrapper it made of the type information");
     }
 
+    // what a server leaves in a Variant it was given by reference: Nothing is not Empty, which is what the variable held before.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void NothingLeftInAnArgumentPassedByReference_IsNothing_AndEmptyIsEmpty()
+    {
+        var location = NativeVariant.Allocate(1);
+        try
+        {
+            NativeVariant.Write(null, location);
+            Assert.IsNull(NativeVariant.ReadBack(location));
+
+            NativeVariant.Write(new DispatchWrapper(null), location);
+            Assert.IsNull(Assert.IsInstanceOfType<DispatchWrapper>(NativeVariant.ReadBack(location)).WrappedObject);
+        }
+        finally
+        {
+            NativeVariant.Clear(location);
+            Marshal.FreeCoTaskMem(location);
+        }
+    }
+
     // what a call with named arguments keeps of the names it asked for answers no call of a member whose name is written like one.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]

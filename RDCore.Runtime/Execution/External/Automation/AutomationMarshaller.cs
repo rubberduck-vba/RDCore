@@ -242,8 +242,8 @@ internal static class AutomationMarshaller
     };
 
     // what a server returns where it says nothing: a null BSTR is one too - Microsoft Forms' Text of an empty TextBox or ComboBox, which MS-VBA reads as ""
-    // (observed in Excel) - and a String's own default is "", as a Date's is day 0, not the number 0 a numeric type's is.
-    private static bool IsAbsent(object? value) => value is null or DBNull or Missing;
+    // (observed in Excel) - and a String's own default is "", as a Date's is day 0, not the number 0 a numeric type's is. A reference to no object is one too.
+    private static bool IsAbsent(object? value) => value is null or DBNull or Missing || IsNothing(value);
 
     /// <summary>
     /// Makes what a server returned the value of the type it is, for a member that is declared to return a <c>Variant</c>.

@@ -57,6 +57,20 @@ public sealed class AutomationProviderTests
                     new MemberDescription { Name = "Contents", Kind = MemberKind.PropertyGet, Type = "Variant" },
                     new MemberDescription { Name = "Swap", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Vessel", Type = "Beaker" }] },
                     new MemberDescription { Name = "SwapAny", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Vessel", Type = "Variant" }] },
+                    new MemberDescription
+                    {
+                        Name = "Give", Kind = MemberKind.Method,
+                        Parameters = [new ParameterDescription { Name = "Kind", Type = "String", IsByVal = true }, new ParameterDescription { Name = "Into", Type = "Variant" }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "Offer", Kind = MemberKind.Method, Type = "String",
+                        Parameters =
+                        [
+                            new ParameterDescription { Name = "Kind", Type = "String", IsByVal = true },
+                            new ParameterDescription { Name = "Into", Type = "Variant", IsOptional = true },
+                        ],
+                    },
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Measure", Kind = MemberKind.Method, Type = "Object" },
                     new MemberDescription { Name = "When", Kind = MemberKind.PropertyGet, Type = "Date" },
@@ -117,6 +131,32 @@ public sealed class AutomationProviderTests
         public void Boom() => throw new AutomationException(unchecked((int)0x800A03EC), "The beaker is cracked.");
 
         public object Measure() => new Gauge();
+
+        // gives back a value of a kind in an argument, as a member that has more than one result does.
+        // CA1416: a wrapper of no object asks nothing of COM; it is how a server gives Nothing, whatever the platform.
+#pragma warning disable CA1416
+        public void Give(string kind, ref object? into) => into = kind switch
+        {
+            "number" => 42,
+            "text" => "abc",
+            "null" => DBNull.Value,
+            "object" => new Beaker { Volume = 7 },
+            "nothing" => new DispatchWrapper(null),
+            "array" => new object[] { "a", "b" },
+            _ => into,
+        };
+#pragma warning restore CA1416
+
+        public string Offer(string kind, ref object? into)
+        {
+            if (into is Omitted)
+            {
+                return "left out";
+            }
+
+            Give(kind, ref into);
+            return "given";
+        }
 
         // replaces the beaker it is given by one of its own making, which holds one more.
         public void Swap(ref Beaker vessel) => vessel = new() { Volume = vessel.Volume + 1 };
@@ -179,7 +219,15 @@ public sealed class AutomationProviderTests
 
             try
             {
-                return target.GetType().InvokeMember(member, flags, null, target, arguments, [modifier], CultureInfo.InvariantCulture, null);
+                var returned = target.GetType().InvokeMember(member, flags, null, target, arguments, [modifier], CultureInfo.InvariantCulture, null);
+
+                // an argument left out that the server did not write is still one left out.
+                for (var index = 0; index < arguments.Length; index++)
+                {
+                    arguments[index] = arguments[index] is Omitted ? Missing.Value : arguments[index];
+                }
+
+                return returned;
             }
             catch (TargetInvocationException exception) when (exception.InnerException is AutomationException failure)
             {
@@ -484,6 +532,125 @@ public sealed class AutomationProviderTests
 
         CollectionAssert.AreEqual(new[] { "4", "5", "0" }, output);
         CollectionAssert.AreEqual(new[] { 3, 4, 5, 0 }, server.Released.Cast<Beaker>().Select(beaker => beaker.Volume).ToArray());
+    }
+
+    private static async Task<string[]> RunModule(VBExecutionEngine engine, (string Name, string Source)[] classes, params string[] module)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        return await RunAsync(classes, StandardModule("Program", module), new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer()), engine);
+    }
+
+    // MS-VBAL §5.3.1.11: a Variant that is Empty is a variable like any other, and holds what the server writes in it, early and late bound.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Interpreter, "Object")]
+    [DataRow(VBExecutionEngine.Compiled, "Object")]
+    public async Task AnEmptyVariantPassedByReference_HoldsWhatTheServerWritesInIt(VBExecutionEngine engine, string declared)
+    {
+        var (output, _) = await Run(engine,
+            $"Dim b As {declared}",
+            "Dim n As Variant, t As Variant, u As Variant, o As Variant, e As Variant, a As Variant, k As Variant",
+            "Set b = New Lab.Beaker",
+            "b.Give \"number\", n",
+            "Debug.Print TypeName(n) & \" \" & n",
+            "b.Give \"text\", t",
+            "Debug.Print TypeName(t) & \" \" & t",
+            "b.Give \"null\", u",
+            "Debug.Print TypeName(u)",
+            "b.Give \"object\", o",
+            "Debug.Print TypeName(o) & \" \" & o.Volume",
+            "b.Give \"nothing\", e",
+            "Debug.Print TypeName(e)",
+            "b.Give \"array\", a",
+            "Debug.Print IsArray(a)",
+            "ReDim Preserve a(2)",
+            "a(2) = \"c\"",
+            "Debug.Print a(0) & a(1) & a(2)",
+            "b.Give \"unchanged\", k",
+            "Debug.Print TypeName(k)");
+
+        CollectionAssert.AreEqual(new[] { "Long 42", "String abc", "Null", "Beaker 7", "Nothing", "True", "abc", "Empty" }, output);
+    }
+
+    // the places MS-VBA passes by reference: an element, a record's field, a module's variable, and a class's own variable named by itself.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Interpreter, "Object")]
+    [DataRow(VBExecutionEngine.Compiled, "Object")]
+    public async Task AnEmptyVariantInAnyPlace_IsPassedByReference(VBExecutionEngine engine, string declared)
+    {
+        var output = await RunModule(engine,
+            [("Holder", ClassModule("Holder", "Public What As Variant", $"Public Sub Fill(ByVal b As {declared})", "b.Give \"array\", What", "End Sub"))],
+            "Private Type Box",
+            "What As Variant",
+            "End Type",
+            "Private Held As Variant",
+            "Public Sub Main()",
+            $"Dim b As {declared}, slots(1) As Variant, r As Box, h As Holder",
+            "Set b = New Lab.Beaker",
+            "Set h = New Holder",
+            "b.Give \"array\", slots(1)",
+            "b.Give \"array\", r.What",
+            "b.Give \"array\", Held",
+            "h.Fill b",
+            "Debug.Print IsArray(slots(1))",
+            "Debug.Print IsArray(r.What)",
+            "Debug.Print IsArray(Held)",
+            "Debug.Print IsArray(h.What)",
+            "End Sub");
+
+        CollectionAssert.AreEqual(new[] { "True", "True", "True", "True" }, output);
+    }
+
+    // passed by value: a variable in parentheses, and a public variable of an object named as its member.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Compiled, "Lab.Beaker")]
+    [DataRow(VBExecutionEngine.Interpreter, "Object")]
+    [DataRow(VBExecutionEngine.Compiled, "Object")]
+    public async Task AnEmptyVariantPassedByValue_IsNotWritten(VBExecutionEngine engine, string declared)
+    {
+        var output = await RunModule(engine,
+            [("Holder", ClassModule("Holder", "Public What As Variant"))],
+            "Public Sub Main()",
+            $"Dim b As {declared}, v As Variant, h As Holder",
+            "Set b = New Lab.Beaker",
+            "Set h = New Holder",
+            "b.Give \"number\", (v)",
+            "b.Give \"number\", h.What",
+            "Debug.Print TypeName(v)",
+            "Debug.Print TypeName(h.What)",
+            "End Sub");
+
+        CollectionAssert.AreEqual(new[] { "Empty", "Empty" }, output);
+    }
+
+    // an Empty variable is given; an argument that is not written is left out, and so is a variable that holds one that was.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnEmptyVariantGivenToAnOptionalParameter_IsGiven_AndAMissingOneIsLeftOut(VBExecutionEngine engine)
+    {
+        var output = await RunModule(engine, [],
+            "Private Sub PassOn(ByVal b As Lab.Beaker, Optional v As Variant)",
+            "Debug.Print b.Offer(\"number\", v)",
+            "End Sub",
+            "Public Sub Main()",
+            "Dim b As Lab.Beaker, v As Variant",
+            "Set b = New Lab.Beaker",
+            "Debug.Print b.Offer(\"number\", v)",
+            "Debug.Print v",
+            "Debug.Print b.Offer(\"number\")",
+            "PassOn b",
+            "End Sub");
+
+        CollectionAssert.AreEqual(new[] { "given", "42", "left out", "left out" }, output);
     }
 
     [TestMethod]

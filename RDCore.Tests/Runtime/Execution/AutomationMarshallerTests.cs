@@ -25,6 +25,17 @@ public sealed class AutomationMarshallerTests
         Assert.AreSame(handle, AutomationMarshaller.ToAutomation(held, identity => identity == ((VBObjectValue)passed).Value ? handle : null));
     }
 
+    // a server that leaves Nothing in a String it was given leaves no text there, and not the name of what stands for Nothing.
+    [TestMethod]
+    public void NothingGivenBackForAString_IsAnEmptyString()
+    {
+#pragma warning disable CA1416
+        var value = AutomationMarshaller.FromAutomation(new DispatchWrapper(null), VBStringType.TypeInfo, (_, _) => VBObjectValue.Nothing);
+#pragma warning restore CA1416
+
+        Assert.AreEqual(string.Empty, Assert.IsInstanceOfType<VBStringValue>(value).Value);
+    }
+
     // and Nothing left there is Nothing to the server, whatever the platform.
     [TestMethod]
     public void NothingDeclaredOfAClassNobodyHas_IsGivenToTheServerAsNothing()
