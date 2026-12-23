@@ -86,12 +86,12 @@ public interface IStdDateTimeModule
     /// <strong>MS-VBAL 6.1.2.4.1.3 DatePart</strong> Gets one part of a date, in the units of the current calendar.
     /// </summary>
     /// <param name="interval">The part of the date to get (<see cref="Intervals"/>).</param>
-    /// <param name="baseDate">The date the part is taken from.</param>
+    /// <param name="date">The date the part is taken from.</param>
     /// <param name="firstDayOfWeek">The first day of the week. Sunday when unspecified.</param>
     /// <param name="firstWeekOfYear">The first week of the year. The week of January 1 when unspecified.</param>
     /// <returns>A <see cref="RuntimeSemanticsEvaluationResult"/> object encapsulating the result of the successful operation, or the error metadata otherwise.</returns>
     RuntimeSemanticsEvaluationResult<VBVariantValue> DatePart(
-        VBStringValue interval, VBVariantValue baseDate,
+        VBStringValue interval, VBVariantValue date,
         VBDayOfWeek firstDayOfWeek = VBDayOfWeek.VBSunday, VBFirstWeekOfYear firstWeekOfYear = VBFirstWeekOfYear.VBFirstJan1);
 
     /// <summary>

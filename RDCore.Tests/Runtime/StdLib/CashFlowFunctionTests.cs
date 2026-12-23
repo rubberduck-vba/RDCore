@@ -244,7 +244,7 @@ public sealed class CashFlowFunctionTests
             "Debug.Print IRR(Values)",
             "Debug.Print IRR(Values, Guess:=0.1)",
             "Debug.Print MIRR(Values, 0.1, 0.12)",
-            "Debug.Print MIRR(Values, Reinvest_Rate:=0.12, Finance_Rate:=0.1)");
+            "Debug.Print MIRR(Values, ReinvestRate:=0.12, FinanceRate:=0.1)");
 
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind,
             $"{outcome.ErrorInfo?.ErrorId} {outcome.ErrorInfo?.Description} | {outcome.ErrorInfo?.Verbose}");

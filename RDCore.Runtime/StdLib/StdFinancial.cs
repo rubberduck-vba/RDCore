@@ -290,7 +290,7 @@ public sealed class StdFinancial(IRuntimeSession session) : IStdFinancialModule
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBDoubleValue> MIRR(
-        VBResizableArrayValue valueArray, VBDoubleValue finance_Rate, VBDoubleValue reinvest_Rate)
+        VBResizableArrayValue valueArray, VBDoubleValue financeRate, VBDoubleValue reinvestRate)
     {
         if (!TryReadCashFlows(nameof(MIRR), valueArray, out var flows, out var error))
         {
@@ -298,14 +298,14 @@ public sealed class StdFinancial(IRuntimeSession session) : IStdFinancialModule
         }
 
         // a rate of -1 discounts or grows every flow to nothing, and a single flow has no period to spread a rate over.
-        if (finance_Rate.Value == -1 || reinvest_Rate.Value == -1 || flows.Length <= 1)
+        if (financeRate.Value == -1 || reinvestRate.Value == -1 || flows.Length <= 1)
         {
             return InvalidArgument(nameof(MIRR), "both rates are other than -1 and there are at least two cash flows");
         }
 
         // the payments are financed: their net present value at the finance rate. The receipts are reinvested: theirs at the reinvestment rate, grown to
         // the last flow. The modified rate is the one that grows the first into the second over the periods between.
-        var payments = NetPresentValue(flows, finance_Rate.Value, Flows.Payments);
+        var payments = NetPresentValue(flows, financeRate.Value, Flows.Payments);
         if (payments == 0)
         {
             // with no payment there is nothing to grow, and the division by it is a division by zero.
@@ -313,9 +313,9 @@ public sealed class StdFinancial(IRuntimeSession session) : IStdFinancialModule
                 VBRuntimeErrorId.DivisionByZero, default, "MIRR: the cash flows include no payment (negative) to finance."));
         }
 
-        var receipts = NetPresentValue(flows, reinvest_Rate.Value, Flows.Receipts);
-        var grown = ((X)reinvest_Rate.Value + 1).D;
-        var growth = (-(X)receipts * Math.Pow(grown, flows.Length) / ((X)payments * ((X)finance_Rate.Value + 1))).D;
+        var receipts = NetPresentValue(flows, reinvestRate.Value, Flows.Receipts);
+        var grown = ((X)reinvestRate.Value + 1).D;
+        var growth = (-(X)receipts * Math.Pow(grown, flows.Length) / ((X)payments * ((X)financeRate.Value + 1))).D;
         if (growth < 0)
         {
             return InvalidArgument(nameof(MIRR), "the reinvested receipts and the financed payments are of opposite signs");

@@ -96,38 +96,38 @@ public sealed class StdInformation(IRuntimeSession session) : IStdInformationMod
     /// </summary>
     public RuntimeSemanticsEvaluationResult<VBLongValue> IMEStatus() => Succeed(new VBLongValue((int)VBIMEStatus.VBIMEModeNoControl));
 
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsArray(VBVariantValue arg)
-        => Test(arg, value => value is VBArrayValue);
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsArray(VBVariantValue varName)
+        => Test(varName, value => value is VBArrayValue);
 
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsDate(VBVariantValue arg)
-        => Test(arg, value => value switch
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsDate(VBVariantValue expression)
+        => Test(expression, value => value switch
         {
             VBDateValue => true,
             VBStringValue text => ValueConversions.TryInterpretDate(text.Value, out _, session.Environment.Regional),
             _ => false,
         });
 
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsEmpty(VBVariantValue arg)
-        => Test(arg, value => value is VBEmptyValue);
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsEmpty(VBVariantValue expression)
+        => Test(expression, value => value is VBEmptyValue);
 
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsError(VBVariantValue arg)
-        => Test(arg, value => value is VBErrorValue);
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsError(VBVariantValue expression)
+        => Test(expression, value => value is VBErrorValue);
 
     // a zero-element Variant array is how a ParamArray that collected nothing arrives, and MS-VBA says it is missing - but not one a variable declared as an
     // array holds, which is passed by reference as the array it is (StdLibByRefAttribute).
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsMissing(VBVariantValue arg)
-        => Answer(Unwrapped(arg) switch
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsMissing(VBVariantValue argName)
+        => Answer(Unwrapped(argName) switch
         {
             VBMissingValue => true,
-            VBArrayValue { Length: 0, IsInitialized: true, ItemType: VBVariantType } => arg.ReferencedType is not VBArrayType,
+            VBArrayValue { Length: 0, IsInitialized: true, ItemType: VBVariantType } => argName.ReferencedType is not VBArrayType,
             _ => false,
         });
 
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNull(VBVariantValue arg)
-        => Test(arg, value => value is VBNullValue);
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNull(VBVariantValue expression)
+        => Test(expression, value => value is VBNullValue);
 
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNumeric(VBVariantValue arg)
-        => Test(arg, value => value switch
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsNumeric(VBVariantValue expression)
+        => Test(expression, value => value switch
         {
             // MS-VBAL 5.5.1.2.11: Empty is 0, whatever it is coerced to.
             VBEmptyValue or VBBooleanValue => true,
@@ -148,8 +148,8 @@ public sealed class StdInformation(IRuntimeSession session) : IStdInformationMod
     [StdLibIntrinsic(typeof(IStdInformationModule), nameof(IsNumeric))]
     public static bool IsNumberOf(IRuntimeSession session, string? text) => ValueConversions.IsNumber(text, session.Environment.Regional);
 
-    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsObject(VBVariantValue arg)
-        => Answer(Unwrapped(arg) is VBObjectValue);
+    public RuntimeSemanticsEvaluationResult<VBBooleanValue> IsObject(VBVariantValue expression)
+        => Answer(Unwrapped(expression) is VBObjectValue);
 
     public RuntimeSemanticsEvaluationResult<VBLongValue> QBColor(VBIntegerValue color)
         => StdInformationQBColors.TryGetQBColorRGBValue((StdInformationQBColor)color.Value, out var rgb)
@@ -166,8 +166,8 @@ public sealed class StdInformation(IRuntimeSession session) : IStdInformationMod
         return Succeed(new VBLongValue(Math.Min((int)blue.Value, 255) * 65536 + Math.Min((int)green.Value, 255) * 256 + Math.Min((int)red.Value, 255)));
     }
 
-    public RuntimeSemanticsEvaluationResult<VBStringValue> TypeName(VBVariantValue arg)
-        => Succeed(new VBStringValue(Unwrapped(arg) switch
+    public RuntimeSemanticsEvaluationResult<VBStringValue> TypeName(VBVariantValue varName)
+        => Succeed(new VBStringValue(Unwrapped(varName) switch
         {
             VBObjectValue reference => ClassNameOf(reference),
             VBArrayValue array => $"{ElementTypeName(array.ItemType)}()",

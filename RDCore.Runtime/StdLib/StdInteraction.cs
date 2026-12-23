@@ -200,15 +200,15 @@ public sealed class StdInteraction(
     /// <see cref="VBCallType.VBSet"/> of a public variable assign it, as an assignment written in source does.
     /// </para>
     /// </remarks>
-    public RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(VBObjectValue objectValue, VBStringValue procName, VBCallType callType, params VBVariantValue[] args)
+    public RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(VBObjectValue @object, VBStringValue procName, VBCallType callType, params VBVariantValue[] args)
     {
         // MS-VBA: Nothing is an invalid argument (5), where a call written in source on Nothing is 91 (observed in Excel).
-        if (objectValue.IsNothing())
+        if (@object.IsNothing())
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.InvalidProcedureCallOrArgument, $"CallByName(Nothing, \"{procName.Value}\"): there is no object to call.");
         }
 
-        if (!session.Symbols.TryGetInstance(objectValue.Value, out var instance) || session.Callables is not { } callables)
+        if (!session.Symbols.TryGetInstance(@object.Value, out var instance) || session.Callables is not { } callables)
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object has no member '{procName.Value}' to call by name.");
         }
@@ -216,7 +216,7 @@ public sealed class StdInteraction(
         // a late-bound object, and one a server holds whatever its class declares, is called by the name, as the call type says: its arguments are the member's
         // ParamArray, and an assignment's value is the last. The server decides what it takes (MS-VBA, observed in Excel): its parameters' classes are not asked.
         if (Execution.External.Automation.LateBinding.IsLateBound(instance.ClassModule)
-            || Execution.External.Automation.LateBinding.IsHeldByAServer(session, instance.ClassModule, objectValue.Value))
+            || Execution.External.Automation.LateBinding.IsHeldByAServer(session, instance.ClassModule, @object.Value))
         {
             var assigns = callType is VBCallType.VBLet or VBCallType.VBSet;
             if (assigns && args.Length == 0)
@@ -233,7 +233,7 @@ public sealed class StdInteraction(
 
             var indexes = ParamArrayOf(assigns ? args.AsSpan(..^1) : args);
             IRuntimeValue[] lateArguments = assigns ? [indexes, args[^1].RuntimeValue] : [indexes];
-            var answered = callables.ForMember(lateBound, objectValue.RuntimeValue).Call(session.Symbols.Resolver, lateArguments);
+            var answered = callables.ForMember(lateBound, @object.RuntimeValue).Call(session.Symbols.Resolver, lateArguments);
             return answered.IsSuccess
                 ? Succeed(answered.Result is null or VBVoidValue ? new VBVariantValue(VBEmptyValue.Empty) : InVariant(answered.Result))
                 : CallFailed(answered, keepsOnlyTheNumber: true);
@@ -257,7 +257,7 @@ public sealed class StdInteraction(
         if (callType is VBCallType.VBLet or VBCallType.VBSet
             && candidates.FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable) is { } assigned)
         {
-            return AssignVariable(objectValue, instance, assigned, callType is VBCallType.VBSet, args);
+            return AssignVariable(@object, instance,assigned, callType is VBCallType.VBSet, args);
         }
 
         if (MemberOf(candidates, callType) is not { } target)
@@ -354,7 +354,7 @@ public sealed class StdInteraction(
             bound[index] = coerced.Result!.RuntimeValue;
         }
 
-        var called = callables.ForMember(target, objectValue.RuntimeValue).Call(session.Symbols.Resolver, bound);
+        var called = callables.ForMember(target, @object.RuntimeValue).Call(session.Symbols.Resolver, bound);
         if (!called.IsSuccess)
         {
             return CallFailed(called);
@@ -566,7 +566,7 @@ public sealed class StdInteraction(
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBLongValue> MsgBox(
         VBVariantValue prompt, VBMsgBoxStyle buttons = VBMsgBoxStyle.VBDefaultButton1, VBVariantValue? title = default,
-        VBVariantValue? helpFile = default, VBVariantValue? helpContext = default)
+        VBVariantValue? helpFile = default, VBVariantValue? context = default)
     {
         var text = ToText(prompt);
         if (!text.IsSuccess)
@@ -581,8 +581,8 @@ public sealed class StdInteraction(
         }
 
         RuntimeSemanticsEvaluationResult<VBTypedValue>? file = IsOmitted(helpFile) ? null : ToText(helpFile!);
-        RuntimeSemanticsEvaluationResult<VBTypedValue>? context = IsOmitted(helpContext) ? null : ToLong(helpContext!);
-        if (new[] { file, context }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
+        RuntimeSemanticsEvaluationResult<VBTypedValue>? topicResult = IsOmitted(context) ? null : ToLong(context!);
+        if (new[] { file, topicResult }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
         {
             return RuntimeSemanticsEvaluationResult<VBLongValue>.Error(failed.ErrorInfo!);
         }
@@ -594,7 +594,7 @@ public sealed class StdInteraction(
         }
 
         var request = new MessageBoxRequest(
-            text.Result!.ToString()!, caption.Result!.ToString()!, buttons, HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
+            text.Result!.ToString()!, caption.Result!.ToString()!, buttons, HelpFileOf(file), topicResult is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
             return Succeed(new VBLongValue((int)_outside.Interaction.ShowMessage(request, cancellation)));
@@ -617,17 +617,17 @@ public sealed class StdInteraction(
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBStringValue> InputBox(
-        VBVariantValue prompt, VBVariantValue? title = default, VBVariantValue? defaultValue = default, VBVariantValue? xpos = default,
-        VBVariantValue? ypos = default, VBVariantValue? helpFile = default, VBVariantValue? helpContext = default)
+        VBVariantValue prompt, VBVariantValue? title = default, VBVariantValue? @default = default, VBVariantValue? xpos = default,
+        VBVariantValue? ypos = default, VBVariantValue? helpFile = default, VBVariantValue? context = default)
     {
         var text = ToText(prompt);
         var caption = TitleOf(title);
-        var initial = IsOmitted(defaultValue) ? RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(VBStringValue.ZeroLengthString) : ToText(defaultValue!);
+        var initial = IsOmitted(@default) ? RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(VBStringValue.ZeroLengthString) : ToText(@default!);
         RuntimeSemanticsEvaluationResult<VBTypedValue>? x = IsOmitted(xpos) ? null : ToLong(xpos!);
         RuntimeSemanticsEvaluationResult<VBTypedValue>? y = IsOmitted(ypos) ? null : ToLong(ypos!);
         RuntimeSemanticsEvaluationResult<VBTypedValue>? file = IsOmitted(helpFile) ? null : ToText(helpFile!);
-        RuntimeSemanticsEvaluationResult<VBTypedValue>? context = IsOmitted(helpContext) ? null : ToLong(helpContext!);
-        if (new[] { text, caption, initial, x, y, file, context }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
+        RuntimeSemanticsEvaluationResult<VBTypedValue>? topicResult = IsOmitted(context) ? null : ToLong(context!);
+        if (new[] { text, caption, initial, x, y, file, topicResult }.FirstOrDefault(result => result is { IsSuccess: false }) is { } failed)
         {
             return RuntimeSemanticsEvaluationResult<VBStringValue>.Error(failed.ErrorInfo!);
         }
@@ -640,7 +640,7 @@ public sealed class StdInteraction(
         var request = new InputBoxRequest(
             text.Result!.ToString()!, caption.Result!.ToString()!, initial.Result!.ToString()!,
             x is { Result: VBLongValue left } ? left.Value : null, y is { Result: VBLongValue top } ? top.Value : null,
-            HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
+            HelpFileOf(file), topicResult is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
             // a dialog that was cancelled answers vbNullString, and one that was confirmed with nothing in it a zero-length string: StrPtr tells them apart.
@@ -762,9 +762,9 @@ public sealed class StdInteraction(
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBDoubleValue> Shell(VBVariantValue path, VBAppWinStyle windowStyle = VBAppWinStyle.VBMinimizedFocus)
+    public RuntimeSemanticsEvaluationResult<VBDoubleValue> Shell(VBVariantValue pathName, VBAppWinStyle windowStyle = VBAppWinStyle.VBMinimizedFocus)
     {
-        var commandLine = ToText(path);
+        var commandLine = ToText(pathName);
         if (!commandLine.IsSuccess)
         {
             return RuntimeSemanticsEvaluationResult<VBDoubleValue>.Error(commandLine.ErrorInfo!);
@@ -794,16 +794,16 @@ public sealed class StdInteraction(
     #region environment
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBVariantValue> Environ(VBVariantValue key)
+    public RuntimeSemanticsEvaluationResult<VBVariantValue> Environ(VBVariantValue expression)
     {
-        var read = ReadEnvironment(key);
+        var read = ReadEnvironment(expression);
         return read.IsSuccess
             ? Succeed(new VBVariantValue(read.Result!))
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(read.ErrorInfo!);
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBStringValue> EnvironString(VBVariantValue key) => ReadEnvironment(key);
+    public RuntimeSemanticsEvaluationResult<VBStringValue> EnvironString(VBVariantValue expression) => ReadEnvironment(expression);
 
     // MS-VBAL 6.1.2.8.1.6: a string is the name of a variable, and anything else the position of one in the table, from 1. A name that is not in the table, and a
     // position past its end, are a zero-length string.
@@ -837,8 +837,8 @@ public sealed class StdInteraction(
     #region settings
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBVariantValue> GetSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBVariantValue? defaultValue = default)
-        => Read(() => _outside.ProgramSettings.Get(appName.Value, section.Value, key.Value), defaultValue);
+    public RuntimeSemanticsEvaluationResult<VBVariantValue> GetSetting(VBStringValue appName, VBStringValue section, VBStringValue key, VBVariantValue? @default = default)
+        => Read(() => _outside.ProgramSettings.Get(appName.Value, section.Value, key.Value), @default);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> GetAllSettings(VBStringValue appName, VBStringValue section)
@@ -971,9 +971,9 @@ public sealed class StdInteraction(
     #region not implemented
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBObjectValue> CreateObject(VBStringValue objectClass, VBStringValue? serverName = default)
+    public RuntimeSemanticsEvaluationResult<VBObjectValue> CreateObject(VBStringValue @class, VBStringValue? serverName = default)
     {
-        var progId = objectClass.Value ?? string.Empty;
+        var progId = @class.Value ?? string.Empty;
         if (string.IsNullOrEmpty(serverName?.Value) && NativeClassOf(progId) is { } native)
         {
             return Succeed(NewObjectOf(native));
@@ -1055,14 +1055,14 @@ public sealed class StdInteraction(
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBObjectValue> GetObject(VBVariantValue? pathName = default, VBVariantValue? className = default)
+    public RuntimeSemanticsEvaluationResult<VBObjectValue> GetObject(VBVariantValue? pathName = default, VBVariantValue? @class = default)
     {
         if (TextOf(pathName, out var path) is { } badPath)
         {
             return badPath;
         }
 
-        if (TextOf(className, out var progId) is { } badClass)
+        if (TextOf(@class, out var progId) is { } badClass)
         {
             return badClass;
         }
