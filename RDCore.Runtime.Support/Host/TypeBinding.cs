@@ -32,9 +32,9 @@ internal static class TypeBinding
     /// <param name="resolverOf">Resolves a type name as seen from the module at an address.</param>
     public static void Bind(IRuntimeSession session, Func<Uri, Func<string, VBType?>> resolverOf)
     {
-        // while a definition is held, the declarations stay as the program in progress has them. The requests made meanwhile are made again once it is over
-        // (HeldDefinitions.Release), and the types are bound then.
-        if (session.Symbols is not SessionSymbols symbols || symbols.HeldDefinitions.Count > 0 || !Declared.Remove(session))
+        // the Types a program in progress holds values of stay as it has them, and one that was not edited is not to be taken for one that was: the types are
+        // bound with the first module defined once the program is over.
+        if (session.Symbols is not SessionSymbols symbols || symbols.HoldsStoredValues || !Declared.Remove(session))
         {
             return;
         }

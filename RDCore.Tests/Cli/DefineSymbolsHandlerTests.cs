@@ -593,6 +593,32 @@ public sealed class DefineSymbolsHandlerTests
 
         CollectionAssert.AreEqual(new[] { "Item.P: Point", "Point.X: Long", "Point.Y: Long" },
             FieldsOf(DeclaredTypes.Of(TypeIn(provider, "Shapes", "Item"))!).ToArray());
+        var field = provider.Session.Symbols.DeclaredIn(SymbolUri.Module(WorkspaceRoot, "Shapes")).OfType<VBUserDefinedTypeFieldSymbol>().Single();
+        CollectionAssert.AreEqual(new[] { "Point.X: Long", "Point.Y: Long" }, FieldsOf(field.ResolvedType).ToArray(), "the field's own symbol");
+    }
+
+    // while a program waits, a module sent again, for an edit of its code, is no edit of the Types of the others: none is held, which would
+    // refuse to resume the program.
+    [TestMethod]
+    public async Task WhileAProgramIsInProgress_AModuleSentAgain_IsNoEditOfTheTypesOfTheOthers()
+    {
+        (string Name, string Source)[] modules =
+        [
+            ("Kinds", Module("Kinds", "Public Enum Kind", "    A = 1", "End Enum")),
+            ("Shapes", Module("Shapes", "Public Type Item", "    P As Point", "End Type")),
+            ("Points", Module("Points", "Public Type Point", "    K As Kind", "End Type")),
+            ("Mod1", Module("Mod1", "Public R As Item")),
+        ];
+        var (provider, handler) = WithStandardModules("Kinds", "Shapes", "Points", "Mod1");
+        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
+        provider.Session.Symbols.HoldsStoredValues = true;
+
+        foreach (var request in RequestsOf(modules).Where(request => request.ModuleName == "Mod1" && !request.CodeOnly))
+        {
+            _ = await handler.Handle(request, CancellationToken.None);
+        }
+
+        Assert.IsEmpty(provider.Session.Symbols.HeldDefinitions);
     }
 
     // a file opened empty is a standard module; pasted a class into, it is a class: its code names Me, and the code of another module, which is defined
