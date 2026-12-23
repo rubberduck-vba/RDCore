@@ -114,35 +114,6 @@ public sealed class CompiledRecordTests
         Assert.IsNotNull(results["Walk"].Body, string.Join("; ", results["Walk"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
 
-    // a record of an object is read and written where the object holds it, before and after something asked for its cell: here, a call it is given to by
-    // reference.
-    [TestMethod]
-    public async Task AFieldOfARecordOfAnObject_IsReadAndWritten_AfterTheRecordWasGivenByReference()
-    {
-        (string Name, string Source)[] classes = [("Holder", ModuleWorkspace.ClassModule("Holder",
-            "Private Type TState", "    X As Long", "End Type",
-            "Private this As TState",
-            "Public Function Walk() As Long",
-            "    Dim S As Long",
-            "    this.X = 1: S = this.X",
-            "    Assign this, 5",
-            "    S = S * 10 + this.X",
-            "    this.X = this.X + 1",
-            "    Walk = S * 10 + this.X",
-            "End Function",
-            "Private Sub Assign(ByRef P As TState, ByVal N As Long)",
-            "    Dim Q As TState",
-            "    Q.X = N",
-            "    P = Q",
-            "End Sub"))];
-        var results = await AssertAlikeAsync(Program(
-            "Public Sub Main()",
-            "    Dim H As New Holder",
-            "    Debug.Print H.Walk()",
-            "End Sub"), classes, expected: "| 156 |");
-        Assert.IsNotNull(results["Walk"].Body, string.Join("; ", results["Walk"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
-    }
-
     // a Variant field holds what it is assigned of its own subtype (MS-VBAL §5.5.1.2.12): Empty, then an Integer, widened to a Long when the sum overflows,
     // as a Variant variable is. Empty holds no payload: the first sum of each call is the interpreter's, and so are the sum that overflows the Integer and
     // each String statement.

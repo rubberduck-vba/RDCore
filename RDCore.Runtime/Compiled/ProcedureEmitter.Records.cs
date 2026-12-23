@@ -19,7 +19,7 @@ internal sealed partial class ProcedureEmitter
     private readonly Dictionary<int, LocalBuilder> _records = [];
 
     // the record each holder of a variable, a parameter or a block holds, as compiled code keeps it: null until a scalar field is found in it, and null again
-    // after anything that may give the holder another record. A record field's is not kept: its holder may be bytes, whose cell is made when something asks
+    // before each step that may give the holder another record. A record field's is not kept: its holder may be bytes, whose cell is made when something asks
     // for it (RecordBytes).
     private readonly Dictionary<int, LocalBuilder> _keptRecords = [];
 
@@ -42,10 +42,10 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    // every record compiled code keeps, let go of: each is found in its holder again. Before each step that may give a holder another record, which are the
-    // steps that may give a variable another array (KeepsArrays), and wherever the holders are found again. A With of an element gives the block's holder
-    // another element's record; a Let of a whole record writes the record the holder has (SymbolAddressTable.TryLetRecordInPlace), and one that can't stores
-    // another.
+    // every record compiled code keeps, let go of before each step that may give a holder another record, which are the steps that may give a variable another
+    // array (KeepsArrays): each is found in its holder again. A With of an element gives the block's holder another element's record; a Let of a whole record
+    // writes the record the holder has (SymbolAddressTable.TryLetRecordInPlace), and one that can't stores another. A step that keeps records, run by the
+    // interpreter, leaves each holder the record it has.
     private void EmitForgetRecords()
     {
         foreach (var kept in _keptRecords.Values)
@@ -58,7 +58,6 @@ internal sealed partial class ProcedureEmitter
     // each record's holder, at the entry or found again (EmitSlotCells): a variable's cell, or the record of a block the interpreter opened.
     private void EmitRecordHolders(Label? unread)
     {
-        EmitForgetRecords();
         EmitSlotCells(_records.Where(record => record.Key >= 0 && !_analysis.FieldSlots.Contains(record.Key)), nameof(CompiledActivation.RecordCellOf), unread);
         EmitSlotCells(_records.Where(record => record.Key < 0), nameof(CompiledActivation.RecordOfBlock), unread);
     }
