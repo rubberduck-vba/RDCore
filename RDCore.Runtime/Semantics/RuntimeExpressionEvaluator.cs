@@ -2261,8 +2261,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     /// <summary>
-    /// Invokes the procedure <paramref name="callee"/> names, with <paramref name="argumentNodes"/> as
-    /// its arguments (<strong>MS-VBAL §5.4.2.1</strong>).
+    /// Invokes what <paramref name="callee"/> names (a procedure, or the default member of an object), with
+    /// <paramref name="argumentNodes"/> as its arguments (<strong>MS-VBAL §5.4.2.1</strong>).
     /// </summary>
     /// <param name="session">The session the call runs in.</param>
     /// <param name="context">The scope the callee and its arguments resolve from.</param>

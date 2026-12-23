@@ -50,6 +50,7 @@ same way: a member of an object, of a module (`Strings.LenB`) or of a project (`
 A statement with arguments on a variable of an object (`c (1)`, `c 1`) calls the object's default member with them, and discards what it returns. On
 `Nothing` it is run-time error [`VBR00091`](../diagnostics/vbr00091.md), and on an object with no default member
 [`VBR00438`](../diagnostics/vbr00438.md).
+A default member that is a `Property Get` is called the same way. Whether **MS-VBA** accepts such a statement is not established.
 
 A property named on an object bound late (`Dim o As Object` … `o.Value`, `Call o.Value`, `o.Item 1`) is run-time error
 [`VBR00450`](../diagnostics/vbr00450.md) _Wrong number of arguments or invalid property assignment_, and its `Property Get` is not called, as in **MS-VBA**.
