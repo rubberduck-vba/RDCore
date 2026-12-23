@@ -1272,7 +1272,7 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
+            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind, site is { IsLateBound: true }) is not { } value)
             {
                 return null;
             }
@@ -1416,16 +1416,22 @@ internal sealed partial class ProcedureAnalysis
     // cell of a variable of the activation of that very kind, for one passed by reference that is given it. A variable of another kind, or of another
     // activation (a field, an element), is the interpreter's to pass. An optional parameter the call leaves out is given its default (OmittedArgumentOf).
 
-    private PayloadNode? ArgumentOf(BoundArgument argument, ScalarKind kind)
+    private PayloadNode? ArgumentOf(BoundArgument argument, ScalarKind kind, bool lateBound)
     {
+        // a call bound late is given an extended intermediate stored in the type of its expression, and converted from that (observed in Excel).
+        PayloadNode? Taken(BoundNode given)
+            => !lateBound || !IsExtended(given) ? PayloadAs(given, kind)
+                : PayloadAs(given, ExtendedKindOf(given)!.Value) is { } stored ? Converted(stored, kind)
+                : null;
+
         switch (argument)
         {
             case { Passing: ArgumentPassing.Omitted } when OmittedArgumentOf(argument.Parameter, kind) is { } omitted:
                 return BoundArgument.IsByRef(argument.Parameter) ? new TemporaryNode(omitted) : omitted;
             case { Passing: ArgumentPassing.Value, Value: { } given } when BoundArgument.IsByRef(argument.Parameter):
-                return PayloadAs(given, kind) is { } copied ? new TemporaryNode(copied) : null;
+                return Taken(given) is { } copied ? new TemporaryNode(copied) : null;
             case { Passing: ArgumentPassing.Value, Value: { } given }:
-                return PayloadAs(given, kind);
+                return Taken(given);
             case { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when SlotOf(variable) is { } slot && _slots[slot] == kind:
                 return new ReferenceNode(slot, kind);
             default:

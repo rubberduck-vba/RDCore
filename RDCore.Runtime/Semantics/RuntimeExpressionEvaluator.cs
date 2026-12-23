@@ -1651,7 +1651,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // the value parameter is the last one, and the ones before it are what the property is indexed by.
         var valueParameter = parameters[^1];
         if (BindArguments(session, context, parameters.RemoveAt(parameters.Length - 1), indexArguments, out var arguments, out _, borrowed,
-                dispatchedThrough: dispatchedThrough) is { } bindingError)
+                dispatchedThrough: dispatchedThrough, indexedThrough: reachedThrough) is { } bindingError)
         {
             return bindingError;
         }
@@ -2762,12 +2762,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// For a member of an object, the expression the object was reached through: when it is declared <c>Object</c> or <c>Variant</c>, whatever its object
     /// is, a value other than an object given to a parameter of a class or <c>Object</c> is a type mismatch (<see cref="IsLateBound"/>).
     /// </param>
+    /// <param name="indexedThrough">
+    /// For the index arguments of a <c>Property Let</c> or <c>Property Set</c> of an object, the expression the object was reached through: what says
+    /// whether they are given as to a call bound late.
+    /// </param>
     /// <returns>The error that stopped the binding, or <see langword="null"/> when every argument was bound.</returns>
     private RuntimeSemanticsEvaluationResult? BindArguments(
         IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters,
         ImmutableArray<ExpressionNode> argumentNodes, out IRuntimeValue[] arguments, out bool isKnown, List<MemoryAddress> borrowed, bool external = false,
         bool cellReferences = false, ImmutableArray<BoundArgument>? boundArguments = null, bool anyByAddress = false, ExpressionNode? dispatchedThrough = null,
-        ExpressionNode? reachedThrough = null)
+        ExpressionNode? reachedThrough = null, ExpressionNode? indexedThrough = null)
     {
         arguments = [];
         isKnown = true;
@@ -2790,7 +2794,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         try
         {
             if (BindArgumentsInOrder(session, context, parameters, order, given, mapResult, bound, calls, ref isKnown, borrowed, external, cellReferences,
-                    anyByAddress, dispatchedThrough, reachedThrough) is { } error)
+                    anyByAddress, dispatchedThrough, reachedThrough, takenThrough: reachedThrough ?? indexedThrough) is { } error)
             {
                 return error;
             }
@@ -2811,7 +2815,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private RuntimeSemanticsEvaluationResult? BindArgumentsInOrder(IRuntimeSession session, RuntimeEvaluationContext context,
         ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult? mapResult,
         IRuntimeValue[] bound, ArgumentCalls calls, ref bool isKnown, List<MemoryAddress> borrowed, bool external, bool cellReferences, bool anyByAddress,
-        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough)
+        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough, ExpressionNode? takenThrough)
     {
         var mapped = mapResult?.Mapped;
         foreach (var step in order)
@@ -2924,7 +2928,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             // a scalar passed by value, evaluated on payloads and let-coerced to the parameter's type exactly, is passed as that.
             if (!aliased && !external
-                && TryEvaluateArgumentUnboxed(session, argumentNode, value, parameter.ResolvedType, context, out var payloadArgument))
+                && TryEvaluateArgumentUnboxed(session, argumentNode, value, parameter.ResolvedType, context, out var payloadArgument,
+                    value is null ? takenThrough : null))
             {
                 bound[i] = payloadArgument;
                 continue;
