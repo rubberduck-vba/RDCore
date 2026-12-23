@@ -375,14 +375,14 @@ internal sealed partial class ProcedureAnalysis
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
         bool AnyIn((int First, int Last) range, Predicate<CompiledStep> matches)
             => Steps.Exists(step => step.Offset >= range.First && step.Offset <= range.Last && matches(step));
-        // a For's Next is a gain when compiled code runs all of its body, one with nothing in it included.
-        bool CountsForItsBody(CompiledStep next)
-            => list.Items[next.Offset].Matching is { } opener && !AnyIn((opener + 1, next.Offset - 1), step => step is SteppedStep);
-        // What is left out saves nothing at a pass. SteppedStep is the interpreter's. SupportCallStep, ArrayStatementStep (a ReDim, an Erase, an array let to
+        // What Gains leaves out saves nothing at a pass. SteppedStep is the interpreter's. SupportCallStep, ArrayStatementStep (a ReDim, an Erase, an array let to
         // a Variant) and MemberLetStep (a property assigned, of which compiled code only works out the value) have the interpreter run the statement or the
         // assignment, the variables written and read back around it as around a stepped one. ForOpenStep and ForEachOpenStep run once for each time the loop is
         // entered, and the interpreter runs ForEachNextStep. JumpStep, ExitStep and ReturnStep only go elsewhere, and OnErrorStep only sets the frame's handler.
         // A GoSub counts for its subroutine, outside the loop, which compiled code runs at each pass.
+        // a For's Next is a gain when compiled code runs all of its body, one with nothing in it included.
+        bool CountsForItsBody(CompiledStep next)
+            => list.Items[next.Offset].Matching is { } opener && !AnyIn((opener + 1, next.Offset - 1), step => step is SteppedStep);
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
