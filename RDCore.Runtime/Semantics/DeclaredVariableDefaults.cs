@@ -138,12 +138,12 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
     /// </summary>
     /// <returns><see langword="null"/> when the variable is made with no dimensions: it declares none, or a bound cannot be reduced.</returns>
     internal static (int, int)[]? DimensionsOf(IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol variable, int optionBase)
-        // an array of more elements than RD-VBA holds is a compile error of its declaration (VBC09380, Out of memory), and is never made: the module it is
+        // an array of more elements than one of its type holds is a compile error of its declaration (VBC09380, Out of memory), and is never made: the module it is
         // declared in does not run.
         => variable.TryGetProperty(SymbolProperties.ArrayBounds, out var declared)
             && !declared.IsDefaultOrEmpty
             && TryReduce(session, bounds, variable, declared, optionBase) is { } dimensions
-            && VBArrayValue.LengthOf(dimensions) <= VBArrayValue.MaximumLength
+            && VBArrayValue.LengthOf(dimensions) <= VBArrayValue.MaximumLengthOf(variable)
                 ? dimensions
                 : null;
 

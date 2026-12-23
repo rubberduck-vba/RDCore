@@ -5,6 +5,8 @@ using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.Tests.Cli;
 
@@ -18,8 +20,6 @@ namespace RDCore.Tests.Semantics.Runtime;
 [TestCategory("RD-VBAL §5.0.3 Semantic Analysis")]
 public sealed class StoppedSweepTests
 {
-    private static readonly long MostElements = VBArrayValue.MaximumLength;
-
     private static string Program(string type, long length) => "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n"
         + "Private Type TPoint\r\n    X As Long\r\n    Y As Long\r\nEnd Type\r\n"
         + $"Public Sub Main()\r\n    Dim b(1 To {length}) As {type}\r\nEnd Sub\r\n";
@@ -88,10 +88,11 @@ public sealed class StoppedSweepTests
                 "values are boxed (RDCORE_UNBOXED=0): an element is in the cell the array makes of its default value, made with nothing asked");
         }
 
-        var (_, thrown, array) = await SweepStoppedAsync(type, MostElements);
+        var most = type is "Byte" ? VBArrayValue.MaximumLengthOf(VBByteType.TypeInfo) : VBArrayValue.MaximumLength;
+        var (_, thrown, array) = await SweepStoppedAsync(type, most);
 
         Assert.IsNull(thrown, $"{thrown}");
-        Assert.AreEqual(MostElements, array.Length);
+        Assert.AreEqual(most, array.Length);
         Assert.IsEmpty(array.MadeCells, "no element is made");
         Assert.AreEqual(!asks, array.ElementEncoding != RecordFieldEncoding.None, "the premise: an element made with nothing asked is held as bytes");
         if (asks)
@@ -100,7 +101,35 @@ public sealed class StoppedSweepTests
         }
         else
         {
-            Assert.IsNotNull(array.CellAt(0));
+            // an analysis lets go of the bytes of a large array: nothing is known of an element.
+            Assert.IsFalse(Assert.IsInstanceOfType<IKnowledgeBinding>(array.CellAt(0)).IsKnown);
         }
+    }
+
+    // two arrays of 2,147,483,591 Bytes: an element is written at a subscript that is not known, and they are copied, erased, and dimensioned again. None of
+    // it takes the memory of the elements, or the time of a look at each.
+    [TestMethod]
+    public async Task AnAnalysis_HoldsNoElementOfALargeArray()
+    {
+        const string program = "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPrivate m(1 To 2147483591) As Byte\r\n"
+            + "Public Sub Main()\r\n    Dim b(1 To 2147483591) As Byte, d() As Byte, v As Variant, i As Long\r\n    i = m(1)\r\n    b(i) = 1\r\n    m(i) = 1\r\n"
+            + "    ReDim d(1 To 2147483591)\r\n    d(i) = 2\r\n    ReDim Preserve d(1 To 2147483590)\r\n    d = b\r\n    v = b\r\n    Erase b\r\nEnd Sub\r\n";
+        var complete = false;
+        var allocated = long.MaxValue;
+        await ModuleWorkspace.WithHostAsync([], program, provider =>
+        {
+            Assert.IsTrue(provider.Session.Symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
+            Assert.IsTrue(provider.Session.Symbols.TryResolveValue("Main", module!, out var main));
+
+            var start = GC.GetAllocatedBytesForCurrentThread();
+            var pipeline = RuntimeExecutionPipeline.CreateForSweep(RuntimeSessionComposer.ComposeForAnalysis(provider.Session), provider.Image,
+                Substitute.For<IErrorDetailsRecorder>(), new RecordingAnalysisObserver(), CancellationToken.None);
+            complete = pipeline.Sweeper!.Sweep((VBTypeMemberSymbol)main!);
+            allocated = GC.GetAllocatedBytesForCurrentThread() - start;
+            return Task.CompletedTask;
+        });
+
+        Assert.IsTrue(complete);
+        Assert.IsLessThan(1L << 24, allocated);
     }
 }

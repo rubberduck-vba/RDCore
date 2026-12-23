@@ -111,6 +111,11 @@ public sealed class RuntimeExecutionPipeline
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
         using var interpreted = addressMode ? Compiled.CompiledExecution.Running(VBExecutionEngine.Interpreter) : null;
+        if (!ArrayMemory.TryReserveModuleVariables(_session))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());
+        }
+
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         RuntimeSemanticsEvaluationResult result;
         try

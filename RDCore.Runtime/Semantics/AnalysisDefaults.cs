@@ -1,7 +1,9 @@
+using RDCore.Runtime.Execution;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Values.Abstract;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Runtime.Semantics;
@@ -21,6 +23,9 @@ namespace RDCore.Runtime.Semantics;
 /// A parameter is not a variable that starts as anything: it is bound to its argument. The one exception is an optional one whose argument the
 /// call omits, which starts as its declared default - a constant, which the call that runs gives it, so it is known.
 /// </para>
+/// <para>
+/// The elements of a large array of numbers (<see cref="VBArrayValue.IsLarge"/>) are never known: an analysis holds none of them.
+/// </para>
 /// </remarks>
 /// <param name="declared">Says what a variable is declared as: an array, its dimensions.</param>
 public sealed class AnalysisDefaults(IVariableDefaults declared) : IVariableDefaults
@@ -29,6 +34,7 @@ public sealed class AnalysisDefaults(IVariableDefaults declared) : IVariableDefa
     public VBTypedValue DefaultValueOf(Symbol variable)
     {
         var value = declared.DefaultValueOf(variable);
+        ArrayMemory.LetGo(value);
         return IsMadeByTheCodeThatRuns(variable) ? value : value.AsAssumed();
     }
 

@@ -163,7 +163,7 @@
     <value>A bound of the array '{0}' is past the range of a Long, which every bound is.</value>
   </data>
   <data name="VBCompileError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
-    <value>The array '{0}' is declared with more than {1:N0} elements, the most an array holds in RD-VBA.</value>
+    <value>The array '{0}' is declared with more than {1:N0} elements, the most it can hold in RD-VBA.</value>
   </data>
   <data name="VBCompileError_BlockNotClosedInItsBranch_Verbose" xml:space="preserve">
     <value>A block opened in a #If branch is not closed in it.</value>
@@ -267,6 +267,9 @@
   </data>
   <data name="VBProcedureCall_OutOfMemory_Temporary_Verbose" xml:space="preserve">
     <value>The session's memory has no room left for the temporary this argument is passed in.</value>
+  </data>
+  <data name="VBRuntimeError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
+    <value>There is not enough memory for the elements of the array.</value>
   </data>
   <data name="VBArgument_NullThroughDispatch_Verbose" xml:space="preserve">
     <value>The object is called late-bound, through its IDispatch, which converts each argument to the type of its parameter: Null converts to no type but Variant.</value>

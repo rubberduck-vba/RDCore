@@ -163,7 +163,7 @@
     <value>Une borne du tableau '{0}' dépasse la plage d'un Long, ce qu'est toute borne.</value>
   </data>
   <data name="VBCompileError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
-    <value>Le tableau '{0}' est déclaré avec plus de {1:N0} éléments, le maximum qu&apos;un tableau contient dans RD-VBA.</value>
+    <value>Le tableau '{0}' est déclaré avec plus de {1:N0} éléments, le maximum qu'il peut contenir dans RD-VBA.</value>
   </data>
   <data name="VBCompileError_BlockNotClosedInItsBranch_Verbose" xml:space="preserve">
     <value>Un bloc ouvert dans une branche #If n'y est pas fermé.</value>
@@ -266,6 +266,9 @@
   </data>
   <data name="VBProcedureCall_OutOfMemory_Temporary_Verbose" xml:space="preserve">
     <value>La mémoire de la session n'a plus de place pour la variable temporaire dans laquelle cet argument est passé.</value>
+  </data>
+  <data name="VBRuntimeError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
+    <value>La mémoire est insuffisante pour les éléments du tableau.</value>
   </data>
   <data name="VBArgument_NullThroughDispatch_Verbose" xml:space="preserve">
     <value>L'objet est appelé en liaison tardive, par son IDispatch, qui convertit chaque argument au type de son paramètre : Null ne se convertit en aucun type sauf Variant.</value>
