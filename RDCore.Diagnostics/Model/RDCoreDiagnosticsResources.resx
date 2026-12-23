@@ -983,4 +983,13 @@
   <data name="SuperfluousAnnotationArgument_NoParameter" xml:space="preserve">
     <value>&apos;@{0}&apos; takes no argument.</value>
   </data>
+  <data name="TextAfterAnnotation_Message" xml:space="preserve">
+    <value>{0} has no effect: the text after it is neither an argument nor another annotation. A comment after an annotation starts with a colon.</value>
+  </data>
+  <data name="TextAfterAnnotation_SeveralMessage" xml:space="preserve">
+    <value>{0} have no effect: the text after them is neither an argument nor another annotation. A comment after an annotation starts with a colon.</value>
+  </data>
+  <data name="TextAfterAnnotation_Fix" xml:space="preserve">
+    <value>Start the comment with a colon</value>
+  </data>
 </root>

@@ -13,15 +13,16 @@ using RDCore.SDK.Workspace;
 namespace RDCore.Diagnostics.Analyzers;
 
 /// <summary>
-/// The annotations of a module that no installed extension declares (<c>RDC00419</c>), and the core annotations that their declarations do not allow where
+/// The annotations of a module that no installed extension declares (<c>RDC00419</c>), the ones that have no effect because of the text left over after them
+/// (<c>RDC00425</c>, which its fix makes a comment), and the core annotations that their declarations do not allow where
 /// they are written: <c>RDC00404</c> at a place they do not annotate, <c>RDC00420</c> written twice for one target, <c>RDC00421</c> in a kind of module
 /// they do not apply to, <c>RDC00422</c> and <c>RDC00423</c> with too few or too many arguments.
 /// </summary>
 /// <remarks>
 /// An annotation binds to the module when it is in its declarations section or above a block's header, to a procedure or a variable when it is on the lines
 /// right above it (<see cref="Annotations"/>), and to only one of them, as its declaration's targets say. An extension's annotation is the extension's
-/// to check: only whether one is declared at all is this analyzer's, against the annotations of the extensions the platform loads
-/// (<paramref name="installed"/>).
+/// to check: only whether one is declared at all, and whether text is left over after it, are this analyzer's, against the annotations of the extensions the
+/// platform loads (<paramref name="installed"/>). Nothing else is reported of an annotation that has no effect.
 /// The kind of a module that is not a block's is the one the language server sends (<see cref="ModuleAnalysisContext.ModuleKind"/>).
 /// </remarks>
 /// <param name="installed">The annotations of the core and of every extension the platform loads.</param>
@@ -35,6 +36,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         RDCoreDiagnosticId.AnnotationInIncompatibleComponentType.ToCode(),
         RDCoreDiagnosticId.MissingAnnotationArgument.ToCode(),
         RDCoreDiagnosticId.SuperfluousAnnotationArgument.ToCode(),
+        RDCoreDiagnosticId.TextAfterAnnotation.ToCode(),
     ];
 
     public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)
@@ -78,7 +80,19 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
             }
         }
 
-        foreach (var annotation in parse.Trivia.OfType<AnnotationTriviaNode>())
+        var withoutEffect = new HashSet<AnnotationTriviaNode>();
+        foreach (var line in Lines(parse))
+        {
+            BoundAnnotation[] ineffective = [.. line.Select(annotation => Declared(annotation.Name)?.Bind(annotation)).OfType<BoundAnnotation>()
+                .Where(annotation => TextAfter(annotation) is not null)];
+            if (ineffective.Length > 0)
+            {
+                withoutEffect.UnionWith(ineffective.Select(annotation => annotation.Annotation));
+                yield return TextAfterAnnotations(line, ineffective);
+            }
+        }
+
+        foreach (var annotation in parse.Trivia.OfType<AnnotationTriviaNode>().Where(annotation => !withoutEffect.Contains(annotation)))
         {
             if (CoreAnnotations.Catalogue.Find(annotation.Name) is not { } declared)
             {
@@ -110,7 +124,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
             }
         }
 
-        var repeatedOnes = bound.Where(item => CoreAnnotations.Catalogue.Find(item.Key.Name) is { Repeats: false })
+        var repeatedOnes = bound.Where(item => !withoutEffect.Contains(item.Key) && CoreAnnotations.Catalogue.Find(item.Key.Name) is { Repeats: false })
             .GroupBy(item => (item.Key.Name, item.Value));
         foreach (var repeated in repeatedOnes.Where(group => group.Count() > 1))
         {
@@ -121,6 +135,62 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
             }
         }
     }
+
+    private AnnotationDeclaration? Declared(string name) => CoreAnnotations.Catalogue.Find(name) ?? installed.Find(name);
+
+    // the annotations of each comment, which the trivia have right after it.
+    private static IEnumerable<IReadOnlyList<AnnotationTriviaNode>> Lines(ModuleParseResult parse)
+    {
+        var line = new List<AnnotationTriviaNode>();
+        foreach (var node in parse.Trivia)
+        {
+            if (node is AnnotationTriviaNode annotation)
+            {
+                line.Add(annotation);
+            }
+            else if (node is CommentTriviaNode && line.Count > 0)
+            {
+                yield return line;
+                line = [];
+            }
+        }
+
+        if (line.Count > 0)
+        {
+            yield return line;
+        }
+    }
+
+    // where the text is that leaves the annotation without effect.
+    private static SourceRange? TextAfter(BoundAnnotation annotation)
+        => annotation.Errors.FirstOrDefault(error => error.Kind is AnnotationArgumentMismatchKind.LeftoverText)?.Range;
+
+    // one finding for the line, at the text, which starts at the argument of an annotation that takes none: some words of '@Exposed @NoIndent some words.
+    private static AnalyzerFinding TextAfterAnnotations(IReadOnlyList<AnnotationTriviaNode> line, BoundAnnotation[] ineffective)
+    {
+        SourceRange[] texts = [.. ineffective.Select(TextAfter).OfType<SourceRange>()];
+        var range = new SourceRange(texts.Min(text => text.Start), line[0].Leftover?.Range.End ?? texts.Max(text => text.End));
+        var message = AnalyzerMessages.Format(ineffective.Length == 1
+            ? RDCoreDiagnosticsResources.TextAfterAnnotation_Message
+            : RDCoreDiagnosticsResources.TextAfterAnnotation_SeveralMessage, string.Join(", ", ineffective.Select(annotation => $"'@{annotation.Annotation.Name}'")));
+        return Finding(RDCoreDiagnosticId.TextAfterAnnotation, range, message) with
+        {
+            Fixes = IsAComment(line, ineffective, range.Start) ? new DiagnosticFixes { Edits = [WithAColon(ineffective[0].Annotation, range.Start)] } : null,
+        };
+    }
+
+    // whether a colon before the text makes the line right. It doesn't when an annotation has another error; and it would hide an annotation the text names,
+    // or one written after the text: an endpoint that '@Authorize was meant for would be open.
+    private static bool IsAComment(IReadOnlyList<AnnotationTriviaNode> line, BoundAnnotation[] ineffective, SourcePosition start)
+        => ineffective.All(annotation => annotation.Errors.Length == 1 && annotation.Annotation.Leftover is null or { Names.IsEmpty: true })
+            && line.All(annotation => annotation.SourceLocation.Range.Start < start);
+
+    // the colon takes the place of the apostrophe that starts the text, if one does.
+    private static EditFix WithAColon(AnnotationTriviaNode annotation, SourcePosition start)
+        => SyntaxEdits.Fix(RDCoreDiagnosticsResources.TextAfterAnnotation_Fix,
+            annotation.Leftover is { StartsWithApostrophe: true } leftover && leftover.Range.Start == start
+                ? SyntaxEdits.Replace(SyntaxEdits.Following(start, 1), ":")
+                : SyntaxEdits.Insert(start, ": "));
 
     // the arguments as the declaration reads them (AnnotationDeclaration.Bind): the first required one that is missing, and the superfluous ones as one range.
     // One of the wrong kind is no finding of this analyzer's.

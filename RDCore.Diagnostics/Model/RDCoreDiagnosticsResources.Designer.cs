@@ -2632,5 +2632,32 @@ namespace RDCore.Diagnostics.Model {
                 return ResourceManager.GetString("SuperfluousAnnotationArgument_NoParameter", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has no effect: the text after it is neither an argument nor another annotation. A comment after an annotation starts with a colon..
+        /// </summary>
+        public static string TextAfterAnnotation_Message {
+            get {
+                return ResourceManager.GetString("TextAfterAnnotation_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} have no effect: the text after them is neither an argument nor another annotation. A comment after an annotation starts with a colon..
+        /// </summary>
+        public static string TextAfterAnnotation_SeveralMessage {
+            get {
+                return ResourceManager.GetString("TextAfterAnnotation_SeveralMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Start the comment with a colon.
+        /// </summary>
+        public static string TextAfterAnnotation_Fix {
+            get {
+                return ResourceManager.GetString("TextAfterAnnotation_Fix", resourceCulture);
+            }
+        }
     }
 }

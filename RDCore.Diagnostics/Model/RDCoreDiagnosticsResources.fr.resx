@@ -981,4 +981,13 @@
   <data name="SuperfluousAnnotationArgument_NoParameter" xml:space="preserve">
     <value>&apos;@{0}&apos; ne prend aucun argument.</value>
   </data>
+  <data name="TextAfterAnnotation_Message" xml:space="preserve">
+    <value>{0} est sans effet : le texte qui suit n&apos;est ni un argument ni une autre annotation. Un commentaire après une annotation commence par un deux-points.</value>
+  </data>
+  <data name="TextAfterAnnotation_SeveralMessage" xml:space="preserve">
+    <value>{0} sont sans effet : le texte qui suit n&apos;est ni un argument ni une autre annotation. Un commentaire après une annotation commence par un deux-points.</value>
+  </data>
+  <data name="TextAfterAnnotation_Fix" xml:space="preserve">
+    <value>Commencer le commentaire par un deux-points</value>
+  </data>
 </root>
