@@ -265,10 +265,8 @@ public sealed class RDFormsFormHostTests
     [TestMethod]
     public void AVisualBasicFormsHeight_HasItsMenuBar_AndItsScaleHeightHasNot()
     {
-        const string End = "   End\r\nEnd\r\n";
         var host = Host();
-        var form = host.Create(VisualBasicForm(Designer.Replace(End,
-            $"   End\r\n   Begin VB.Menu mnuFile \r\n      Caption         =   \"&File\"\r\n{End}", StringComparison.Ordinal)));
+        var form = host.Create(FormWithMenuBar());
         try
         {
             var around = Convert.ToDouble(Get(host, form, "Height"), CultureInfo.InvariantCulture)
@@ -283,6 +281,38 @@ public sealed class RDFormsFormHostTests
         {
             host.Destroy(form);
         }
+    }
+
+    // what a program assigns is the whole window's, its menu bar included, which here is all a headless window has around its inside.
+    [TestMethod]
+    public void AVisualBasicFormsTopAndHeight_AssignedByAProgram_AreItsWindows()
+    {
+        var host = Host();
+        var form = host.Create(FormWithMenuBar());
+        try
+        {
+            Let(host, form, "Top", 900);
+            Let(host, form, "Height", 4500);
+
+            var hosted = ((RDFormsObject)form).Form;
+            var bar = RDFormsUI.Run(hosted.Program, () => hosted.Window.MenuBar.DesiredSize.Height) * 15;
+            Assert.IsGreaterThan(0d, bar);
+            Assert.AreEqual("0 60", PlaceOf(form));
+            Assert.AreEqual(900d, Convert.ToDouble(Get(host, form, "Top"), CultureInfo.InvariantCulture), 0.01);
+            Assert.AreEqual(4500d, Convert.ToDouble(Get(host, form, "Height"), CultureInfo.InvariantCulture), 0.01);
+            Assert.AreEqual(4500d - bar, Convert.ToDouble(Get(host, form, "ScaleHeight"), CultureInfo.InvariantCulture), 0.01);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    private static FormDefinition FormWithMenuBar()
+    {
+        const string End = "   End\r\nEnd\r\n";
+        return VisualBasicForm(Designer.Replace(End,
+            $"   End\r\n   Begin VB.Menu mnuFile \r\n      Caption         =   \"&File\"\r\n{End}", StringComparison.Ordinal));
     }
 
     // where the form's window is on the screen, in pixels.
