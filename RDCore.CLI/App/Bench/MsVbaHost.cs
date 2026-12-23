@@ -1,3 +1,4 @@
+using RDCore.SDK.Platform;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -373,6 +374,11 @@ internal interface IRdcProcess
 /// </summary>
 internal sealed class RdcProcess : IRdcProcess
 {
+    // the arguments of the rdc this one starts: its platform root after the verb, so that a --platform-root given to this rdc is that one's too, and both read
+    // the settings of the same platform, the execution policy among them.
+    internal static IReadOnlyList<string> Arguments(IReadOnlyList<string> arguments, string root) =>
+        [arguments[0], $"--platform-root={root}", .. arguments.Skip(1)];
+
     public async Task<(int? ExitCode, string Output)> RunAsync(IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken token)
     {
         var path = Environment.ProcessPath ?? throw new InvalidOperationException("The path of this process is unknown.");
@@ -392,7 +398,7 @@ internal sealed class RdcProcess : IRdcProcess
             start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, typeof(RdcProcess).Assembly.GetName().Name + ".dll"));
         }
 
-        foreach (var argument in arguments)
+        foreach (var argument in Arguments(arguments, PlatformEnvironment.Default.Root))
         {
             start.ArgumentList.Add(argument);
         }
