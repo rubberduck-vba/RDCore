@@ -57,6 +57,13 @@ width fits:
 |`&H10000`|`Long`|`65536`|
 |`&HFFFFFFFF`|`Long`|`-1`|
 
+The prefix and the hexadecimal digits are read in either case: `&hff` and `&HFF` are the same literal, and so are
+`&o17` and `&O17`.
+
+The digits, with their type suffix if they have one, are a literal. Without a suffix, they are a literal only when no letter, digit or underscore
+follows them: otherwise `&` is the concatenation operator and the whole word is a name. With variables `hfoo` and `hdc`, `s &hfoo` is `s & hfoo`,
+and `s &hdc` is a syntax error because `&hdc` is a literal.
+
 `&HFFFFFFFF` is the largest unsuffixed radix literal. An unsuffixed radix literal beyond 32 bits, such as
 `&HFFFFFFFFF`, is a `NumericLiteralOverflow` syntax error. A 64-bit `LongLong` radix literal requires the `^` suffix.
 
