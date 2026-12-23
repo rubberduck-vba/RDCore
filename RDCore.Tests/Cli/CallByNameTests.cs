@@ -240,6 +240,10 @@ public sealed class CallByNameTests
             "Public Property Get GH() As Object", "    Set GH = VO", "End Property",
             "Public Property Get GS() As Object", "    Set GS = New Selfish", "End Property",
             "Public Function F() As Long", "    Trail = Trail & \"fun \"", "End Function",
+            "Public Sub TakeW(ByVal v As Widget)", "    Trail = TypeName(v)", "End Sub",
+            "Public Sub TakeO(ByVal v As Object)", "    Trail = TypeName(v)", "End Sub",
+            "Public Sub RefW(v As Widget)", "    Trail = TypeName(v)", "End Sub",
+            "Public Sub Skip(Optional x As Object, Optional n As Long)", "    Trail = TypeName(x) & \" \" & n", "End Sub",
             "Public Sub P()", "    Trail = Trail & \"sub \"", "End Sub")),
         ("Cell", ClassModule("Cell", "Option Explicit", "Private mValue As Long",
             "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = mValue", "End Property",
@@ -293,6 +297,44 @@ public sealed class CallByNameTests
     [DataRow("Valued", "CallByName h, \"VO\", VbLet, New Widget", "438|", DisplayName = "control: holds a read-only default, an object with none")]
     public Task ALetByNameOfAPublicVariableOfAnObject_IsTheErrorOfItsValue_AndRunsNoAccessor(string holds, string statement, string expected)
         => AssertInBothEngines(holds, statement, expected);
+
+    // what a parameter of a class or Object takes: an object of its class, Nothing, and Empty for Nothing unless a variable holds it. Anything else is a type
+    // mismatch, and the member is not called (MS-VBA, observed in Excel).
+    [TestMethod]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, New Widget", "0|Widget", DisplayName = "control: an object of the class")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, Nothing", "0|Nothing", DisplayName = "control: Nothing")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, Empty", "0|Nothing", DisplayName = "class parameter, Empty")]
+    [DataRow("Dim v As Variant: CallByName h, \"TakeW\", VbMethod, v", "13|", DisplayName = "class parameter, a Variant that holds Empty")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, Null", "13|", DisplayName = "class parameter, Null")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, 5", "13|", DisplayName = "class parameter, a number")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, New Valued", "13|", DisplayName = "class parameter, an object of another class")]
+    [DataRow("CallByName h, \"TakeO\", VbMethod, New Valued", "0|Valued", DisplayName = "Object parameter, an object of any class")]
+    [DataRow("CallByName h, \"TakeO\", VbMethod, Empty", "0|Nothing", DisplayName = "Object parameter, Empty")]
+    [DataRow("CallByName h, \"TakeO\", VbMethod, \"x\"", "13|", DisplayName = "Object parameter, a String")]
+    [DataRow("Dim v As Object: Set v = New Widget: CallByName h, \"RefW\", VbMethod, v", "0|Widget",
+        DisplayName = "ByRef class parameter, an Object variable that holds one")]
+    [DataRow("Dim v As Object: Set v = New Valued: CallByName h, \"RefW\", VbMethod, v", "13|",
+        DisplayName = "ByRef class parameter, an Object variable that holds another class")]
+    [DataRow("Dim v As New Valued: CallByName h, \"RefW\", VbMethod, v", "13|", DisplayName = "ByRef class parameter, a variable of another class")]
+    [DataRow("CallByName h, \"L\", VbLet, Empty", "0|let", DisplayName = "the value of a Property Let, Empty")]
+    [DataRow("CallByName h, \"L\", VbLet, Null", "13|", DisplayName = "the value of a Property Let, Null")]
+    public Task AnObjectParameter_CalledByName_TakesAnObjectOfItsClass_NothingAndEmpty(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    // a VbSet of a public variable takes what a parameter does (MS-VBA, observed in Excel). Each variable holds an object before.
+    [TestMethod]
+    [DataRow("CallByName h, \"VO\", VbSet, Empty: Trail = h.VO Is Nothing", "0|True", DisplayName = "an Object variable, Empty")]
+    [DataRow("CallByName h, \"VW\", VbSet, Empty: Trail = h.VW Is Nothing", "0|True", DisplayName = "a variable of a class, Empty")]
+    [DataRow("Dim v As Variant: CallByName h, \"VO\", VbSet, v: Trail = h.VO Is Nothing", "13|False",
+        DisplayName = "an Object variable, a Variant that holds Empty")]
+    [DataRow("CallByName h, \"VO\", VbSet, Null: Trail = h.VO Is Nothing", "13|False", DisplayName = "an Object variable, Null")]
+    public Task ASetByNameOfAPublicVariable_TakesEmptyForNothing(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    // MS-VBA, observed in Excel.
+    [TestMethod]
+    public Task AnOptionalObjectArgument_SkippedBeforeAnother_IsNothing()
+        => AssertInBothEngines("Widget", "CallByName h, \"Skip\", VbMethod, , 4", "0|Nothing 4");
 
     // whether the default member runs before the error is not measured: the number alone is told.
     [TestMethod]

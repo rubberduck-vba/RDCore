@@ -204,8 +204,14 @@ public sealed class StdInteraction(
     /// <c>Variant</c> parameter is given a variable of any type, which keeps its type; a variable of another type than a typed parameter's is a type mismatch.
     /// Any other argument, a value, is passed by value, Let-coerced to the type of its parameter; the member of a late-bound object, or of an object a server
     /// holds, is given every argument as written, a variable by reference, and a failure the server reports keeps its number only. An omitted
-    /// <c>Optional</c> parameter is given what a call written in source gives it: its declared default, or Missing for a <c>Variant</c> that declares none. <see cref="VBCallType.VBLet"/> and
-    /// <see cref="VBCallType.VBSet"/> of a public variable assign it, as an assignment written in source does.
+    /// <c>Optional</c> parameter, one skipped before another argument included, is given what a call written in source gives it: its declared default, or
+    /// Missing for a <c>Variant</c> that declares none. <see cref="VBCallType.VBLet"/> and <see cref="VBCallType.VBSet"/> of a public variable assign it, as
+    /// an assignment written in source does.
+    /// </para>
+    /// <para>
+    /// A parameter of a class or <c>Object</c>, and a <see cref="VBCallType.VBSet"/> of a public variable of one, takes an object of that class,
+    /// <c>Nothing</c>, and the literal <c>Empty</c> as <c>Nothing</c>. Anything else is a type mismatch, <c>Null</c> and a variable that holds <c>Empty</c>
+    /// included.
     /// </para>
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(VBObjectValue objectValue, VBStringValue procName, VBCallType callType, params VBVariantValue[] args)
@@ -339,7 +345,7 @@ public sealed class StdInteraction(
                 continue;
             }
 
-            if (!isValue && index >= given)
+            if (!isValue && (index >= given || parameter.IsOptional && IsSkipped(args[index])))
             {
                 if (!parameter.IsOptional)
                 {
@@ -376,7 +382,7 @@ public sealed class StdInteraction(
                     continue;
                 }
 
-                // an object variable given an object parameter of another class is unmeasured, and passed as it was: by value.
+                // an object variable of another declared type is passed by value, when the object it holds is one the parameter takes (Coerce).
                 if (variable.DeclaredType is VBVariantType || !(IsOfObjects(variable.DeclaredType) || IsOfObjects(parameter.ResolvedType)))
                 {
                     return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch,
@@ -482,14 +488,9 @@ public sealed class StdInteraction(
                 return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, $"'{variable.Name}' is a {declared.Name}, which holds no object to Set.");
             }
 
-            if (value is not VBObjectValue assignedObject)
+            if (ObjectOf(args[0], declared) is not { } assignedObject)
             {
-                return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"What is Set into '{variable.Name}' is no object.");
-            }
-
-            if (!SetCoercionRuntimeSemantics.IsObjectOf(session, assignedObject.Value, declared))
-            {
-                return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"'{variable.Name}' is a {declared.Name}, and the object Set into it is not one.");
+                return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"'{variable.Name}' is a {declared.Name}, and what is Set into it is no object of it.");
             }
 
             stored = declared is VBVariantType ? new VBVariantValue(assignedObject) : assignedObject;
@@ -589,6 +590,18 @@ public sealed class StdInteraction(
         return new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(collected));
     }
 
+    // an argument the call leaves out before another one (CallByName(o, "M", VbMethod, , 4)), which is given as Missing.
+    private static bool IsSkipped(VBVariantValue argument) => argument.Handle is not VariantReferenceBindingHandle && Unwrapped(argument) is VBMissingValue;
+
+    // the object an argument gives a parameter or a public variable: an object of its class, Nothing, and Nothing too for an Empty no variable holds (MS-VBA,
+    // observed in Excel). Null for anything else, which is a type mismatch.
+    private VBObjectValue? ObjectOf(VBVariantValue argument, VBType declared) => Unwrapped(argument) switch
+    {
+        VBObjectValue given when SetCoercionRuntimeSemantics.IsObjectOf(session, given.Value, declared) => given,
+        VBEmptyValue when IsOfObjects(declared) && argument.Handle is not VariantReferenceBindingHandle => VBObjectValue.Nothing,
+        _ => null,
+    };
+
     // what the argument of a call written in source is Let-coerced to, from the value alone: a Variant takes it as it is, an object parameter the object
     // as the reference it is, and a parameter of any other type the object's simple data value (MS-VBAL §5.5.1.2.13).
     private RuntimeSemanticsEvaluationResult<VBTypedValue> Coerce(VBVariantValue argument, VBType declared)
@@ -599,7 +612,14 @@ public sealed class StdInteraction(
             return RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(argument);
         }
 
-        if (value is VBObjectValue && !IsOfObjects(declared))
+        if (IsOfObjects(declared))
+        {
+            return ObjectOf(argument, declared) is { } given
+                ? RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(given)
+                : Fail<VBTypedValue>(VBRuntimeErrorId.TypeMismatch, $"What a parameter declared {declared.Name} is given is no object of it.");
+        }
+
+        if (value is VBObjectValue)
         {
             var read = ObjectDefaultMember.ValueOf(session, value);
             if (!read.IsSuccess)
@@ -610,7 +630,7 @@ public sealed class StdInteraction(
             value = read.Result!;
         }
 
-        Func<VBTypedValue, ValueConversionResult>? conversion = value is VBObjectValue ? null : declared switch
+        Func<VBTypedValue, ValueConversionResult>? conversion = declared switch
         {
             VBNumericType numeric => source => ValueConversions.ToNumeric(source, numeric, session.Environment.Regional),
             VBStringType => source => ValueConversions.ToText(source, session.Environment.Culture, session.Environment.Regional),
