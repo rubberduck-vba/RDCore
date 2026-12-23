@@ -3522,6 +3522,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
+        // a WithEvents variable is passed as a copy: it keeps its object, and its handlers, whatever the parameter is Set to (MS-VBA, observed in Excel).
+        if (!external && !anyByAddress && argumentSymbol.GetProperty(SymbolProperties.WithEvents))
+        {
+            return false;
+        }
+
         // a ByRef parameter is given the result variable of the function whose code this is at its address (MS-VBAL §5.6.10, §5.3.1.11), as it is given
         // any variable: what the callee or the library writes there is what the function returns.
         if (TryResultVariableAddress(session, context, argumentSymbol, typed.ResolvedType, out var resultAddress))

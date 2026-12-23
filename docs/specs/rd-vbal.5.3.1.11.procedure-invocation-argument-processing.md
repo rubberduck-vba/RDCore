@@ -289,6 +289,7 @@ its bounds kept.
 |`ByVal`|Any|A fresh, Let-coerced [ValueBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.ValueBindingHandle.html), which never aliases the caller's storage.|
 |`ByRef`|An addressable, writable variable whose declared type exactly matches the parameter's: a name (`x`), that name through its module (`Module1.x`), or an element of an array a variable holds (`arr(1)`, `v(1)`)|A reference binding.|
 |`ByRef`|A public variable of an object, named as its member (`obj.Count`, `Me.Count`, `.Count`), or an element of one (`obj.V(0)`)|A copy, as **MS-VBA** passes it; see [A public variable of an object](#a-public-variable-of-an-object).|
+|`ByRef`, of any type|A variable declared `WithEvents`|A copy, as **MS-VBA** passes it; see [A `WithEvents` variable](#a-withevents-variable).|
 |`ByRef`, declared `Variant`|An addressable, writable variable, of either of those|A reference binding.|
 |`ByRef`, declared as a class or `Object`|A variable declared as another class or as `Object`, without `WithEvents`|A variable of the parameter's own, which the argument is Set to when the call returns; see [An object variable of another type](#an-object-variable-of-another-type).|
 |`ByRef`|Not recognized as aliasable: an expression, a literal, a variable of mismatched declared type, a read-only target|The same `ByVal`-style Let-coerced copy: **MS-VBAL §5.3.1.11**'s "otherwise" case. Never an error.|
@@ -342,8 +343,11 @@ as the call runs (**MS-VBAL §5.3.1.11**):
 The variable can be a local, a module variable, a parameter, a field of a record, an element of an array, or the result variable of the
 function that makes the call. A procedure that ends with an error leaves it as it was.
 
-A variable declared `WithEvents` is passed as a copy instead, as **MS-VBA** passes it (recorded in Excel): it keeps the object it holds and goes on
-handling that object's events, whatever the parameter is Set to.
+#### A `WithEvents` variable
+
+A variable declared `WithEvents` is passed to a `ByRef` parameter as a copy, as **MS-VBA** passes it (recorded in Excel for a parameter of the variable's
+own class and for `Object`): it keeps the object it holds and goes on handling that object's events, whatever the parameter is Set to, while the call
+runs and after it.
 
 #### A public variable of an object
 
