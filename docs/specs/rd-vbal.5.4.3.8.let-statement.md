@@ -254,11 +254,11 @@ Late-bound, through an `Object` or a `Variant`, a `Property Get` with no `Proper
 |---|---|
 |Raises an error|That error.|
 |Returns a value that is not an object, in a `Variant` or not|Error 451.|
-|Returns `Nothing`, or an object with no default member|Error 438. A public variable that holds `Nothing` is error 91.|
+|Returns `Nothing`, or an object with no default member|Error 438. A public variable that holds `Nothing`, which has no `Property Get` to run, is error 91.|
 |Returns an object with a default member|The default member is assigned: one that can only be read runs its own `Property Get`, then is error 451.|
 
-The `Property Get` does not run when it takes arguments and is given more than that, which is error 451. Nor does it run on an object of a library's
-class, where it is declared a type that holds no object, unless it takes no argument and is given some.
+The `Property Get` does not run when it takes arguments and is given more than that, which is error 451. Nor does a `Property Get` declared a type that
+holds no object run on an object of a library's class, unless it takes no argument and is given some.
 
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.3.8** raises error 451 for a `Property Get` declared `Variant`, and error 450 for a function
 declared `Variant`, whatever they return. RD-VBA calls the member and assigns through what it returns, as MS-VBA does (observed in Excel): a `Variant`
