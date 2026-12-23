@@ -58,11 +58,11 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
 
     // the program run by both engines, printing what is expected, and the procedure compiled, its late-bound calls the interpreter's.
     private static async Task AssertLeavesAsync(string program, string procedure, string expected)
-        => AssertLeaves(program, procedure, await AssertAlikeAsync(program, Classes, expected));
+        => AssertStepsLateBoundCalls(program, procedure, await AssertAlikeAsync(program, Classes, expected));
 
     // the procedure is compiled, and the interpreter runs each of its statements that calls P for a value: those are what its other loops are made of. A Set
     // from P is a support call, which is neither.
-    private static void AssertLeaves(string program, string procedure, IReadOnlyDictionary<string, CompilationResult> compiled)
+    private static void AssertStepsLateBoundCalls(string program, string procedure, IReadOnlyDictionary<string, CompilationResult> compiled)
     {
         var result = compiled[procedure];
         Assert.IsNotNull(result.Body, string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
@@ -71,7 +71,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
         var lines = program.Split("\r\n");
         var line = Array.FindIndex(lines, each => each.Contains($"Function {procedure}(", StringComparison.Ordinal)
             || each.Contains($"Sub {procedure}(", StringComparison.Ordinal));
-        for (line++; !lines[line].StartsWith("End ", StringComparison.Ordinal); line++)
+        for (line++; lines[line] is not ("End Function" or "End Sub"); line++)
         {
             if (lines[line].Contains("P.", StringComparison.Ordinal) && !lines[line].TrimStart().StartsWith("Set ", StringComparison.Ordinal))
             {
@@ -232,8 +232,8 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
 
         var compiled = await AssertAlikeAsync(program, Classes, "| 7 ; 808 ; 1313 |");
 
-        AssertLeaves(program, "Grow", compiled);
-        AssertLeaves(program, "Kept", compiled);
+        AssertStepsLateBoundCalls(program, "Grow", compiled);
+        AssertStepsLateBoundCalls(program, "Kept", compiled);
     }
 
     // the function's result, assigned in the loop left to the interpreter, is what the compiled loop reads.
@@ -327,7 +327,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
         var stopped = await StoppedAsync(VBExecutionEngine.Compiled);
 
         Assert.AreEqual(interpreted.Outcome, stopped.Outcome);
-        AssertLeaves(program, "Forever", stopped.Compiled);
+        AssertStepsLateBoundCalls(program, "Forever", stopped.Compiled);
     }
 
     // the program waits in the loop and goes on, in the procedure as it was or as it was edited meanwhile, a line added above the statement it waits at.
@@ -362,7 +362,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
                 Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
                 if (engine is VBExecutionEngine.Compiled)
                 {
-                    AssertLeaves(program, "Work", CompiledExecutionTests.ByName(provider));
+                    AssertStepsLateBoundCalls(program, "Work", CompiledExecutionTests.ByName(provider));
                 }
 
                 if (edited != program)
