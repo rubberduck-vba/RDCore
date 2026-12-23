@@ -20,9 +20,9 @@ internal sealed partial class ProcedureEmitter
     private readonly Dictionary<int, LocalBuilder> _records = [];
 
     // the record each variable or parameter holds, null until a scalar field is found in it. It is never found again: a variable holds one record for as long
-    // as an activation that names it runs, and whatever assigns the variable writes in that record (SymbolAddressTable.TryLetRecordInPlace). Anything that stored
-    // another record in its cell instead would not be seen here. A record field's is not kept: its holder may be bytes, whose cell is made when something
-    // asks for it (RecordBytes).
+    // as an activation that names it runs, and whatever assigns the variable writes in that record (SymbolAddressTable.TryLetRecordInPlace). Anything that
+    // stored another record in its cell instead would not be seen here. A record field's is not kept: its holder may be bytes, whose cell is made when
+    // something asks for it (RecordBytes).
     private readonly Dictionary<int, LocalBuilder> _keptRecords = [];
 
     // a record field's holder is its cell, which the field's own (EmitFieldCell) finds and finds again.
