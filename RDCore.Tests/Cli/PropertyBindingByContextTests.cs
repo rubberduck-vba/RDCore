@@ -289,8 +289,9 @@ public sealed class PropertyBindingByContextTests
         }
     }
 
-    // RD-VBAL §5.4.3.8: a late-bound Let of a property that can only be read runs its Property Get, then is error 451 (MS-VBA, observed in Excel through an
-    // Object: json-objects R14, property-accessors-2 PA2-5 R). A Variant and the With blocks are late-bound the same way. A Set runs nothing: a control.
+    // RD-VBAL §5.4.3.8: a late-bound Let of a property that can only be read runs its Property Get, then is error 451. Observed in Excel: the 451 from the
+    // class's own project (json-objects R14), the Get run too from one that references it (property-accessors-2 PA2-5 R). That it runs in the own project, and
+    // the Variant and the With blocks, are inferred. A Set runs nothing: a control.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [DataRow("o.T = 5", "451|get", DisplayName = "through an Object")]
