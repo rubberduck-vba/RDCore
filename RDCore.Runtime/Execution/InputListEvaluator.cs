@@ -127,13 +127,13 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
 
     // "Characters are read using the file number value until a non-whitespace character is encountered. These
     // whitespace characters are discarded" - a record separator counts as whitespace here, so a list spanning
-    // several records reads as one sequence of fields. For a String target a CR isn't discarded: an empty line is an empty item. Other targets
-    // skip it, and so does a String after a comma of the same statement.
+    // several records reads as one sequence of fields. For a String target a line end isn't discarded: an empty line is an empty item.
+    // Other targets skip it, and so does a String after a comma of the same statement.
     private static bool TryReadField(IFileChannelInput input, VBType declaredType, ref bool afterComma, out Field field)
     {
         field = default;
-        var emptyAtCr = IsTextual(declaredType) && !afterComma;
-        while (input.Peek() is var peeked && peeked >= 0 && char.IsWhiteSpace((char)peeked) && !(peeked == '\r' && emptyAtCr))
+        var emptyAtLineEnd = IsTextual(declaredType) && !afterComma;
+        while (input.Peek() is var peeked && peeked >= 0 && char.IsWhiteSpace((char)peeked) && !(peeked is '\r' or '\n' && emptyAtLineEnd))
         {
             input.Read();
         }
@@ -184,7 +184,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     }
 
     // what belongs to the item just read rather than to the next: a comma and nothing after it (the result is then true); otherwise the spaces and
-    // tabs, and then the line end if it is a CR or a CR LF. A LineFeed alone is left unread.
+    // tabs, and then the line end: CR LF, CR or LF.
     private static bool EndItem(IFileChannelInput input)
     {
         if (input.Peek() == Separator)
@@ -198,7 +198,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             input.Read();
         }
 
-        if (input.Peek() == '\r')
+        if (input.Peek() is '\r' or '\n')
         {
             input.ReadLine();
         }

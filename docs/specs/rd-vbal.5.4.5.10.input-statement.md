@@ -38,14 +38,12 @@ An item ends with its closing `"` or `#`, or, written without either, before a c
 what follows with the item:
 
 - a comma, and nothing after it;
-- otherwise the spaces after the item and, if one follows, the line end (CR LF or CR). `EOF` is then `True` after the
-  last item of an Input file.
-
-A line feed alone ends an item written without `"` or `#`. It is not read with the item, so `EOF` is `False` after the
-last item of a file that ends with one.
+- otherwise the spaces after the item and, if one follows, the line end (CR LF, a CR alone or a line feed alone). `EOF`
+  is then `True` after the last item of an Input file.
 
 **RD-VBA differs from MS-VBA:** in MS-VBA (recorded in Excel) a line feed alone ends no line: `ab`, a line feed and `cd`
-are one item. RD-VBA ends the item there, on purpose: it runs on Linux, where text files end their lines that way.
+are one item. RD-VBA ends the line there, on purpose: the line feed ends the item and is read with it, and an empty line
+that ends with one is an empty item. RD-VBA runs on Linux, where text files end their lines that way.
 
 For a `String` target, an empty line is an empty item: the target is assigned `""`.
 

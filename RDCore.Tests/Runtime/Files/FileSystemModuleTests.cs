@@ -112,6 +112,10 @@ public sealed class FileSystemModuleTests
     [DataRow("a.txt=ab\r\n  cd", "s", "ab|5|[  cd]|", DisplayName = "the next line's spaces stay")]
     [DataRow("a.txt=#2003-01-13#\r\ncd", "CDbl(v)", "37634|15|[cd]|", DisplayName = "a date")]
     [DataRow("a.txt=#TRUE#  \r\ncd", "v", "True|11|[cd]|", DisplayName = "#TRUE#, spaces")]
+    [DataRow("a.txt=ab\ncd", "s", "ab|4|[cd]|", DisplayName = "LF")]
+    [DataRow("a.txt=ab  \ncd", "s", "ab|6|[cd]|", DisplayName = "spaces, then LF")]
+    [DataRow("a.txt=\"ab\"\ncd", "s", "ab|6|[cd]|", DisplayName = "quoted, LF")]
+    [DataRow("a.txt=7\ncd", "v", "7|3|[cd]|", DisplayName = "a number, LF")]
     public void Input_TakesTheLineEndAfterAnItem(string files, string printed, string expected)
         => AssertPrinted(expected, files, $"Dim s As String, v As Variant, l As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Input #1, {(printed == "s" ? "s" : "v")}"
             + $" ;; P {printed} ;; P Seek(1) ;; Line Input #1, l ;; P \"[\" & l & \"]\"");
@@ -142,6 +146,9 @@ public sealed class FileSystemModuleTests
     [DataRow("a.txt=a\r\n\r\nb\r\n", "[a]|4|[]|6|[b]|9|0|", DisplayName = "in the middle")]
     [DataRow("a.txt=a\r\nb\r\n\r\n", "[a]|4|[b]|7|[]|9|0|", DisplayName = "at the end")]
     [DataRow("a.txt=a\r\nb", "[a]|4|[b]|5|0|", DisplayName = "no last line end")]
+    [DataRow("a.txt=a\nb\n", "[a]|3|[b]|5|0|", DisplayName = "LF")]
+    [DataRow("a.txt=a\nb", "[a]|3|[b]|4|0|", DisplayName = "LF, no last line end")]
+    [DataRow("a.txt=a\n\nb\n", "[a]|3|[]|4|[b]|6|0|", DisplayName = "LF, in the middle")]
     public void Input_AnEmptyLine_IsAnEmptyItem(string files, string expected)
         => AssertPrinted(expected, files, "Dim s As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Do While Not EOF(1) ;; s = \"-\" ;; Input #1, s"
             + " ;; P \"[\" & s & \"]\" ;; P Seek(1) ;; Loop ;; P Err.Number");
@@ -150,6 +157,7 @@ public sealed class FileSystemModuleTests
     [TestMethod]
     [DataRow("a.txt=ab\r\ncd", "ab|5|99|", DisplayName = "CR LF")]
     [DataRow("a.txt=ab\rcd", "ab|4|99|", DisplayName = "CR alone")]
+    [DataRow("a.txt=ab\ncd", "ab|4|99|", DisplayName = "LF alone")]
     public void Input_OfABinaryFile_TakesTheLineEnd(string files, string expected)
         => AssertPrinted(expected, files, "Dim s As String, b As Byte ;; Open \"/ws/a.txt\" For Binary As #1 ;; Input #1, s ;; P s ;; P Seek(1) ;; Get #1, , b ;; P b");
 
