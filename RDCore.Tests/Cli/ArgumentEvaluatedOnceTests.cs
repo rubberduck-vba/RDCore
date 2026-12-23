@@ -5,7 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// An argument of a call is evaluated once (MS-VBAL §5.3.1.11): a function called inside an argument that computes something of what it returns runs as many
-/// times as it is written, however the member is called, and whatever type the argument is computed in. Each function counts its calls in <c>Calls</c>.
+/// times as it is written, however the member is called, and whatever type the argument is computed in. The functions that return a number, and
+/// <c>MakeHolder</c>, count their calls in <c>Calls</c>.
 /// </summary>
 [TestClass]
 public sealed class ArgumentEvaluatedOnceTests
@@ -141,9 +142,9 @@ public sealed class ArgumentEvaluatedOnceTests
     public Task AFunctionCalledInsideAnArgument_RunsOnceForEachTimeItIsWritten(string statement, int calls)
         => AssertPrintsAsync(statement, $"<{calls}>");
 
-    // what the member is given, or the error of the call, in brackets, then the calls made. An argument of a floating-point type is converted to the type of
-    // its parameter once, from its 80 bits (RD-VBAL §5.6.9.3; Excel: ExtendedIntermediateTests' rows for a parameter). It is
-    // evaluated before a target that makes a call (Excel: ObjectArgumentOrderTests).
+    // what the member is given, or the error of the call, in brackets, then the calls made. A floating-point argument of a member bound early is converted
+    // to the type of its parameter once, from its 80 bits (RD-VBAL §5.6.9.3; Excel: ExtendedIntermediateTests' rows for a parameter). It is evaluated
+    // before a target that makes a call (Excel: ObjectArgumentOrderTests).
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
     [DataRow("x = 1 / 2 ^ 60: h.TakeL G() + 0.5 + x: Debug.Print \"[\" & h.Last & \"]\";", "[3]<1>",
@@ -167,8 +168,8 @@ public sealed class ArgumentEvaluatedOnceTests
     public Task WhatAnArgumentEvaluatedOnceGives_IsWhatTheCallIsGiven(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
-    // what the interpreter gives a late-bound call today, not what Excel gives: nothing was observed in Excel of a Single expression given late-bound to a
-    // Double parameter. Evaluating the argument once changes none of it.
+    // what the interpreter gives a late-bound call. Whether Excel gives the same is not known: nothing was observed in Excel of a Single expression given
+    // late-bound to a Double parameter. The rows pin that evaluating the argument once leaves these values as they are.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
     [DataRow("s = 1: o.Take s / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333333333333]<0>", DisplayName = "one argument")]

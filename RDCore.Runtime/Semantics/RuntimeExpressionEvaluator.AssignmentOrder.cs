@@ -25,8 +25,8 @@ public sealed partial class RuntimeExpressionEvaluator
         ExpressionNode? owner, ImmutableArray<ExpressionNode> arguments, ExpressionNode value, TState state,
         Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
     {
-        // an accessor of an object declared as a class is bound early: the member named, but for a public variable, whose value is indexed, or the default
-        // member of an object variable.
+        // an accessor of an object declared as a class is bound early: the member named (but not a public variable, whose value is what is indexed), or the
+        // default member of a variable declared as a class.
         var bound = BoundTreeOf(session, target, context);
         var ofAProcedure = bound is BoundMember { IsLateBound: false, Member: null or { Kind: not (SymbolKindExt.Field or SymbolKindExt.Variable) } }
             or BoundIndex { Callee: BoundVariable { Variable: ITypedSymbol { ResolvedType: VBClassType } } };

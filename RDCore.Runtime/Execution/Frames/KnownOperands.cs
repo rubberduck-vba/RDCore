@@ -11,8 +11,8 @@ namespace RDCore.Runtime.Execution.Frames;
 /// </summary>
 /// <param name="Value">Its value, of 80 bits.</param>
 /// <param name="IsEarlyBound">
-/// Whether the call is of a procedure bound at compile time, whose parameter's type the 80 bits are converted to; one bound late is given what it is given
-/// when nothing is known of the argument but what it is stored as.
+/// Whether the call is of a procedure bound at compile time: the 80 bits are converted to its parameter's type. A call bound late is given what it would be
+/// given if only the stored value were known.
 /// </param>
 internal readonly record struct KnownExtended(WideValue Value, bool IsEarlyBound);
 
@@ -90,6 +90,9 @@ internal sealed class KnownOperands
     /// <summary>
     /// The 80 bits of <paramref name="argument"/>, an extended intermediate evaluated ahead of the call it is given to (<see cref="Hoist"/>).
     /// </summary>
+    /// <param name="argument">The argument's expression.</param>
+    /// <param name="extended">Its value of 80 bits, and whether the call is bound early.</param>
+    /// <returns>Whether the 80 bits of the argument are known.</returns>
     public bool TryGetExtended(SyntaxNode argument, out KnownExtended extended)
     {
         extended = default;
