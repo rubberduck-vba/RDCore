@@ -26,8 +26,8 @@ internal static class NumberGrammar
     /// <param name="Radix">The value of the digits of a <c>&amp;H</c> or <c>&amp;O</c> literal, unsigned: up to 32 bits is the <c>Long</c> they are (and up to
     /// 16 an <c>Integer</c>), a negative one when the high bit is set; more than that is the <c>LongLong</c> they are, two's complement.</param>
     /// <param name="Digits">Where the digits of a decimal number are in the buffer given to <see cref="TryRead"/>, with <c>.</c> before its fraction, its sign
-    /// in front: what <see cref="decimal"/> and <see cref="double"/> read invariantly.</param>
-    /// <param name="Exponent">The power of ten the number is multiplied by, when it is written with one.</param>
+    /// in front and its exponent, when it is written with one, after an <c>E</c>: what <see cref="decimal"/> and <see cref="double"/> read invariantly.</param>
+    /// <param name="Exponent">The power of ten the number is multiplied by, when it is written with one; <paramref name="Digits"/> has it too.</param>
     /// <param name="Overflows">Whether the text is a hexadecimal literal of more than 64 bits, which no number holds.</param>
     /// <param name="RadixDigits">The count of digits of a <c>&amp;H</c> or <c>&amp;O</c> literal, leading zeros not counted. MS-VBA decides how wide a literal is by
     /// its digits, whatever its value (<c>&amp;O77777777777</c> is 11 digits and a <c>Long</c> overflows it, <c>&amp;O100000000000</c> is 12 and it is a
@@ -183,7 +183,16 @@ internal static class NumberGrammar
         }
 
         digits[0] = '-';
-        reading = new Reading(null, negative ? 0..(written + 1) : 1..(written + 1), exponent);
+        var end = written + 1;
+        if (exponent is { } power)
+        {
+            // the text's own exponent is at least as long, so that the buffer holds this one.
+            digits[end++] = 'E';
+            power.TryFormat(digits[end..], out var length, provider: CultureInfo.InvariantCulture);
+            end += length;
+        }
+
+        reading = new Reading(null, negative ? 0..end : 1..end, exponent);
         return true;
     }
 

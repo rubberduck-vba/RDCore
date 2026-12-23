@@ -218,7 +218,7 @@ public static partial class ValueConversions
         }
     }
 
-    // a number read as a Double, scaled by its exponent: within the range of the type, an integral type's is the whole number it rounds to by Banker's
+    // a number read as a Double, with its exponent: within the range of the type, an integral type's is the whole number it rounds to by Banker's
     // rounding, a Currency's the ten-thousandths the type makes of it (VBCurrencyType), and a floating-point type's the value; a NaN is an overflow.
     private static VBRuntimeErrorId? ScaledTo(double value, VBNumericType destination, out long integral, out double floating)
     {
@@ -375,7 +375,7 @@ public static partial class ValueConversions
         };
 
     // what a String reads as (NumberGrammar): the bits of a radix literal; the decimal number it is written as, when it has no exponent and a Decimal holds
-    // it ("9223372036854775807" is the largest LongLong, which no Double is); or the Double it reads as, scaled by its exponent.
+    // it ("9223372036854775807" is the largest LongLong, which no Double is); or the Double it reads as, with its exponent.
     private enum NumberRead
     {
         None,
@@ -389,6 +389,11 @@ public static partial class ValueConversions
     private const int StackDigits = 128;
 
     private const NumberStyles DigitStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
+
+    private const NumberStyles ExponentStyles = DigitStyles | NumberStyles.AllowExponent;
+
+    // the greatest power of ten a Double holds.
+    private const int DoubleMaxPower = 308;
 
     // for a caller that does not want the value (IsNumber), a number of at most 28 characters with no exponent is written without being read: a Decimal
     // holds it and a Double reads it, whatever its digits are.
@@ -416,22 +421,38 @@ public static partial class ValueConversions
         }
 
         var digits = buffer[reading.Digits];
-        if (!wantsValue && reading.Exponent is null && digits.Length <= 28)
+        if (reading.Exponent is { } exponent)
+        {
+            return ReadWithExponent(digits, exponent, out scaledValue);
+        }
+
+        if (!wantsValue && digits.Length <= 28)
         {
             return NumberRead.Written;
         }
 
-        if (!double.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out var interpretedValue))
+        if (!double.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out scaledValue))
         {
             return NumberRead.None;
         }
 
-        if (reading.Exponent is null && decimal.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out writtenValue))
+        return decimal.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out writtenValue) ? NumberRead.Written : NumberRead.Scaled;
+    }
+
+    // a number written with an exponent, read once with it: the Double nearest it ("4.35e2" is 435, observed in Excel). A zero whose power of ten is itself past
+    // the range of a Double ("0e999") is an overflow, which a NaN says.
+    private static NumberRead ReadWithExponent(ReadOnlySpan<char> digits, int exponent, out double scaledValue)
+    {
+        if (!double.TryParse(digits, ExponentStyles, CultureInfo.InvariantCulture, out scaledValue))
         {
-            return NumberRead.Written;
+            return NumberRead.None;
         }
 
-        scaledValue = reading.Exponent is { } exponent ? interpretedValue * Math.Pow(10, exponent) : interpretedValue;
+        if (scaledValue == 0 && exponent > DoubleMaxPower)
+        {
+            scaledValue = double.NaN;
+        }
+
         return NumberRead.Scaled;
     }
 
