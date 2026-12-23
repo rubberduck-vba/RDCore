@@ -818,7 +818,7 @@ public sealed partial class RuntimeExpressionEvaluator
     // A Variant's absolute value that its type does not hold is of the next wider one, as the Variant's arithmetic is (MS-VBAL §5.6.9.3): Abs of a Variant
     // holding the least Long is the Double 2147483648, of one holding the least Integer the Long 32768, and of one holding the least LongLong the Double
     // 9.22337203685478E+18 (observed in Excel, 64-bit). The library returns the argument with the overflow, and it is not evaluated again (MS-VBAL
-    // §5.3.1.11). Whether it was a Variant is the call's to say (BoundCall.IsGivenATypedNumber): the library is given one either way.
+    // §5.3.1.11). Whether it was a Variant is the call's to say (BoundCall.IsGivenAVariant): the library is given one either way.
     private static RuntimeSemanticsEvaluationResult AbsOfTheLeast(BoundCall call, RuntimeSemanticsEvaluationResult returned)
     {
         if (returned is not { IsSuccess: false, ErrorInfo.ErrorId: (int)VBRuntimeErrorId.Overflow, Result: VBVariantValue { TypedValue: var given } }
@@ -828,15 +828,14 @@ public sealed partial class RuntimeExpressionEvaluator
             return returned;
         }
 
-        var isVariant = !call.IsGivenATypedNumber;
         return given switch
         {
-            VBLongValue { Value: int.MinValue } least when !isVariant && call.IsAConstantExpression => RuntimeSemanticsEvaluationResult.Success(least),
-            VBLongValue { Value: int.MinValue } when isVariant
+            VBLongValue { Value: int.MinValue } least when !call.IsGivenAVariant && call.IsAConstantExpression => RuntimeSemanticsEvaluationResult.Success(least),
+            VBLongValue { Value: int.MinValue } when call.IsGivenAVariant
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(2147483648d))),
-            VBIntegerValue { Value: short.MinValue } when isVariant
+            VBIntegerValue { Value: short.MinValue } when call.IsGivenAVariant
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBLongValue(32768))),
-            VBLongLongValue { Value: long.MinValue } when isVariant
+            VBLongLongValue { Value: long.MinValue } when call.IsGivenAVariant
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(9223372036854775808d))),
             _ => Unvalued(returned),
         };

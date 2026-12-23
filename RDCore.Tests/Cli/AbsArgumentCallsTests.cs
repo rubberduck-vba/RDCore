@@ -39,6 +39,13 @@ public sealed class AbsArgumentCallsTests
     [DataRow("Dim l As Long ;; l = &H80000000 ;; Debug.Print Abs(Number:=l)", "e6 n0", DisplayName = "a named argument")]
     [DataRow("Dim w(1) As Variant ;; w(1) = CInt(-32767) - 1 ;; Debug.Print Abs(w(1))", "32768|e0 n0", DisplayName = "an element of a Variant array")]
     [DataRow("v = CLng(-2147483647) - 1 ;; Debug.Print Abs(v + 0)", "2147483648|e0 n0", DisplayName = "an operation of a Variant")]
+    [DataRow("u = CInt(-32767) - 1 ;; Debug.Print Abs(u)", "32768|e0 n0", DisplayName = "a variable nothing declares")]
+    [DataRow("Const One = 1 ;; Dim i As Integer ;; i = -32767 ;; Debug.Print Abs(i - One)", "e6 n0", DisplayName = "an Integer less an untyped Const")]
+    [DataRow("Const One = 1 ;; Dim l As Long ;; l = -2147483647 ;; Debug.Print Abs(l - One)", "e6 n0", DisplayName = "a Long less an untyped Const")]
+    [DataRow("Dim i As Integer ;; i = -32767 ;; Debug.Print Abs(i - ModuleOne)", "e6 n0", DisplayName = "an untyped Const of the module")]
+    [DataRow("Dim i As Integer ;; i = -32767 ;; Debug.Print Abs(i - Store.SharedOne)", "e6 n0", DisplayName = "an untyped Const of another module")]
+    [DataRow("Dim i As Integer ;; i = -32767 ;; Debug.Print Abs((i + -ModuleOne) * ModuleOne)", "e6 n0", DisplayName = "operations of them, nested")]
+    [DataRow("Const K = &H80000000 ;; Debug.Print Abs(-K)", "-2147483648|e0 n0", DisplayName = "a negated untyped Const, a constant")]
     public async Task WhatTheArgumentIsDeclaredAs_DecidesTheResult(string body, string expected)
         => await AssertPrintedInEitherEngineAsync(body, expected);
 
@@ -47,6 +54,7 @@ public sealed class AbsArgumentCallsTests
         var program = StandardModule("Program",
         [
             "Private n As Long",
+            "Private Const ModuleOne = 1",
             "Private Enum Colour",
             "    Darkest = &H80000000",
             "End Enum",
@@ -92,7 +100,7 @@ public sealed class AbsArgumentCallsTests
             "End Sub",
         ]);
         (string, string)[] classes = [("Holder", ClassModule("Holder", "Public Property Get Smallest() As Long", "    Smallest = &H80000000", "End Property"))];
-        (string, string)[] modules = [("Store", StandardModule("Store", "Public Stored As Long"))];
+        (string, string)[] modules = [("Store", StandardModule("Store", "Public Stored As Long", "Public Const SharedOne = 1"))];
 
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {

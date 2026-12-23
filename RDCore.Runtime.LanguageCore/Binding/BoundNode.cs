@@ -44,9 +44,9 @@ public sealed record class BoundCall(IndexExpressionNode Call, Symbol Procedure,
     public bool IsAConstantExpression { get; init; }
 
     // MS-VBAL §6.1.2.10.1.1
-    // the only argument of Abs, Int or Fix is a number, not a Variant: declared a number, an enumeration or a LongPtr, or a constant expression not declared
-    // As Variant (an untyped Const has no declared type here). The procedure is given a Variant either way.
-    public bool IsGivenATypedNumber { get; init; }
+    // the only argument of Abs, Int or Fix is a Variant: declared one, or of no known type and not made of untyped constants. The procedure is given a
+    // Variant whatever the argument is.
+    public bool IsGivenAVariant { get; init; }
 }
 
 // MS-VBAL §5.6.12

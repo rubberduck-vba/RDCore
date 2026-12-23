@@ -65,31 +65,31 @@ public sealed class ExpressionBindings
 
     private BoundCall CallOf(StaticEvaluationContext context, VBTypeMemberSymbol procedure, IndexExpressionNode call, StaticSemanticsEvaluationResult result)
     {
-        var isConstant = ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, call, _constant);
         return new BoundCall(call, procedure, BoundArgumentsOf(procedure, call))
         {
             ResultType = ResultTypeOf(procedure, result),
-            IsAConstantExpression = isConstant,
-            IsGivenATypedNumber = IsGivenATypedNumber(procedure, call, isConstant),
+            IsAConstantExpression = ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, call, _constant),
+            IsGivenAVariant = call.Arguments is [var only] && ArgumentTypedFunctions.IsTypedByItsArgument(procedure)
+                && IsAVariant(NodeOf(only is NamedArgumentNode named ? named.Value : only)),
         };
     }
 
-    private bool IsGivenATypedNumber(Symbol procedure, IndexExpressionNode call, bool isConstant)
+    // MS-VBAL §5.2.3.2
+    // an untyped Const has no declared type here, and so neither has an operation of one: it is a Variant only if an operand of it is. Anything else whose
+    // type is not known is one, as a variable nothing declares is.
+    private bool IsAVariant(BoundNode? node) => node is null || DeclaredTypeOf(node.Expression) switch
     {
-        if (call.Arguments is not [var only] || !ArgumentTypedFunctions.IsTypedByItsArgument(procedure))
+        VBVariantType => true,
+        null or VBUnknownType => node switch
         {
-            return false;
-        }
-
-        var value = only switch
-        {
-            NamedArgumentNode named => named.Value,
-            ByValArgumentExpressionNode byVal => byVal.Operand,
-            _ => only,
-        };
-        return DeclaredTypeOf(value) is { } type
-            && (ExpressionStaticSemanticsEvaluator.AsOperand(type) is VBNumericType || isConstant && type is not VBVariantType);
-    }
+            BoundName { Symbol: VBConstantMemberSymbol or VBLocalConstantSymbol } => false,
+            BoundQualifiedName { Member: VBConstantMemberSymbol } => false,
+            BoundUnary unary => IsAVariant(unary.Operand),
+            BoundBinary binary => IsAVariant(binary.Left) || IsAVariant(binary.Right),
+            _ => true,
+        },
+        _ => false,
+    };
 
     // an operand is recorded before the expression that has it, so its node is there to build this one from. An expression that is a compile error is bound
     // to the error and to what it is late-bound, its run-time counterpart.
