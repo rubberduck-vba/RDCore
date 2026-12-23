@@ -31,8 +31,8 @@ See [**RD-VBAL §3.4.1** Block Statements](rd-vbal.3.4.1.block-statements.md) an
 ### Select
 
 1. Evaluate the header expression (the selector) once.
-2. Store the value the selector has then, copied out of the variable, field or element it was read from, on the activation, keyed by the `Select`
-   instruction's own offset.
+2. Store the selector on the activation, keyed by the `Select` instruction's own offset: the value it has then, copied
+   out of the variable, field or element it was read from. An object, or a `Variant` that holds one, is not copied.
 3. Fall through into the body, to the first `Case` header.
 
 **MS-VBAL §5.4.2.10** says "the select-expression is immediately evaluated": the selector is evaluated once, ahead
@@ -40,6 +40,9 @@ of every case-clause. RD-VBA passes the evaluated selector to every clause compa
 
 A `Case` expression that changes the variable does not change the selector: with `t` = `"1"`, a first `Case` that sets `t` to `"2"` without matching
 leaves `Case "1"` to match, as in MS-VBA.
+
+An object selector is read at each comparison: its default member is called each time, and a `Case` that sets the object
+variable to another object changes what is compared from then on.
 
 ### Case Header
 

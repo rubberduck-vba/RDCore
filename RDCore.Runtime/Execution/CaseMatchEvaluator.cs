@@ -49,8 +49,8 @@ public sealed class CaseMatchEvaluator(
     /// </summary>
     /// <remarks>
     /// The selector is the value it had when it was evaluated, copied out of the variable, field or element it was read from
-    /// (<see cref="DataValues.Copy"/>): a <c>Case</c> that changes the variable does not change the selector (RD-VBAL §5.4.2.10). An object is kept as its
-    /// reference.
+    /// (<see cref="DataValues.Copy"/>): a <c>Case</c> that changes the variable does not change the selector (RD-VBAL §5.4.2.10). An object, or a
+    /// <c>Variant</c> that holds one, is not copied: its default member is read at each comparison.
     /// </remarks>
     public RuntimeSemanticsEvaluationResult EvaluateSelector(IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context)
     {
