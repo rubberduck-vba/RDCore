@@ -205,6 +205,86 @@ public sealed class PropertyBindingByContextTests
         Assert.AreEqual("get slot(1)", string.Join(" ", await ModuleWorkspace.RunAsync([Slot, ("Cell", cell)], program, engine)));
     }
 
+    // a class whose properties have accessors of several access levels, each of which writes its tag to Trail.
+    private static readonly (string Name, string Source) Mixed = ("Mixed", ModuleWorkspace.ClassModule("Mixed",
+        "Option Explicit", "Public Kid As Object",
+        "Public Property Get N() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let N(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get V() As Variant", "    Trail = Trail & \"get\"", "    V = 7", "End Property",
+        "Private Property Let V(ByVal x As Variant)", "    Trail = Trail & \"let\" & x", "End Property",
+        "Public Property Get P() As Object", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Set P(ByVal v As Object)", "    Trail = Trail & \"set\"", "End Property",
+        "Private Property Get R() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Public Property Let R(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get At(ByVal i As Long) As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let At(ByVal i As Long, ByVal v As Long)", "    Trail = Trail & \"let\" & i & v", "End Property",
+        "Public Property Get D() As Long", "Attribute D.VB_UserMemId = 0", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let D(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get F() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Friend Property Let F(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Friend Property Get A() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Friend Property Let A(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Friend Property Get G() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let G(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Private Property Get H() As Long", "    Trail = Trail & \"get\"", "End Property",
+        "Private Property Let H(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Sub ThroughMe()", "    Dim o As Object", "    Set o = Me", "    o.N = 5", "End Sub"));
+
+    // what the lines raise, then the tags of the accessors that ran: b is a Mixed whose Kid holds another one, o and v are b in an Object and a Variant.
+    private static async Task<string> RunMixedAsync(string lines, VBExecutionEngine engine)
+    {
+        var program = ModuleWorkspace.StandardModule("Program",
+            ["Option Explicit", "Public Trail As String", "Public Sub Main()", "    Dim b As Mixed, o As Object, v As Variant, x As Variant",
+             "    Set b = New Mixed", "    Set b.Kid = New Mixed", "    Set o = b", "    Set v = b", "    On Error Resume Next",
+             .. lines.Split('|'), "    Debug.Print Err.Number & \"|\" & Trail", "End Sub"]);
+        return string.Join(" ", await ModuleWorkspace.RunAsync([Mixed], program, engine));
+    }
+
+    // RD-VBAL §5.3.1.1: a late-bound access of a property that has a Public accessor runs the one of its context, a Private or a Friend one too (MS-VBA,
+    // observed in Excel). The object a variable holds, assigned through its default member, is inferred from the plain variable's row. A property with no
+    // Public accessor is reached where all its accessors are Friend, and is error 438 where all are Private: controls.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
+    [DataRow("v.N = 5", "0|let5", DisplayName = "a Let through a Variant")]
+    [DataRow("o.N = 5", "0|let5", DisplayName = "a Let through an Object")]
+    [DataRow("o.V = 5", "0|let5", DisplayName = "a Let of a property declared Variant")]
+    [DataRow("Set o.P = New Collection", "0|set", DisplayName = "a Set")]
+    [DataRow("x = o.R", "0|get", DisplayName = "a read of a Private Get")]
+    [DataRow("b.ThroughMe", "0|let5", DisplayName = "Me in an Object")]
+    [DataRow("With o|.N = 5|End With", "0|let5", DisplayName = "a With block")]
+    [DataRow("With b|.Kid.N = 5|End With", "0|let5", DisplayName = "a member of a With block that holds an object")]
+    [DataRow("o.At(1) = 5", "0|let15", DisplayName = "an indexed property")]
+    [DataRow("o = 5", "0|let5", DisplayName = "the default member")]
+    [DataRow("b.Kid = 5", "0|let5", DisplayName = "the default member of the object a public variable holds")]
+    [DataRow("o.F = 5", "0|let5", DisplayName = "a Friend Let")]
+    [DataRow("o.A = 5", "0|let5", DisplayName = "control: every accessor is Friend")]
+    [DataRow("o.H = 5", "438|", DisplayName = "control: a Let, every accessor is Private")]
+    [DataRow("x = o.H", "438|", DisplayName = "control: a read, every accessor is Private")]
+    public async Task ALateBoundAccess_RunsThePrivateAccessorOfAPropertyWithAPublicOne(string lines, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, await RunMixedAsync(lines, engine), engine.ToString());
+        }
+    }
+
+    // RD-VBAL §5.3.1.1: a Private Let is not run early-bound, nor late-bound where the only other accessor is a Friend Get: the assignment is an error. Which
+    // one is told by the tests of a read-only property.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
+    [DataRow("b.V = 5", DisplayName = "early-bound")]
+    [DataRow("o.G = 5", DisplayName = "late-bound, the Get is Friend")]
+    public async Task ALetOfAPropertyWhosePrivateLetIsOutOfReach_IsAnError_AndDoesNotRunIt(string lines)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var told = await RunMixedAsync(lines, engine);
+
+            Assert.AreNotEqual("0", told.Split('|')[0], engine.ToString());
+            Assert.DoesNotContain("let", told, engine.ToString());
+        }
+    }
+
     private const string LetOnly = "Public Property Let Value(ByVal v As Object)";
     private const string SetOnly = "Public Property Set Value(ByVal v As Object)";
 

@@ -13,6 +13,7 @@ using RDCore.SDK.Semantics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.Symbols;
 
 namespace RDCore.Runtime.Execution;
 
@@ -80,8 +81,12 @@ internal static class ObjectDefaultMember
     /// <param name="session">The session the objects live in.</param>
     /// <param name="held">The object the variable holds, which is not <c>Nothing</c>.</param>
     /// <param name="value">The value being let.</param>
+    /// <param name="lateBoundFrom">
+    /// The root of the project whose code assigns the held object late-bound, which can reach a <c>Property Let</c> it does not see
+    /// (<see cref="ProjectVisibility.MembersReachedLate"/>); <see langword="null"/> when the object is assigned early-bound.
+    /// </param>
     /// <returns>The error, or <see langword="null"/> when this decides none.</returns>
-    public static VBRuntimeErrorId? LetRefusal(IRuntimeSession session, VBObjectValue held, VBTypedValue value)
+    public static VBRuntimeErrorId? LetRefusal(IRuntimeSession session, VBObjectValue held, VBTypedValue value, Uri? lateBoundFrom)
     {
         if (!session.Symbols.TryGetInstance(held.Value, out var instance)
             || SymbolProperties.IsOfALibraryProject(instance.ClassModule)
@@ -98,7 +103,8 @@ internal static class ObjectDefaultMember
         else if (TryFind(instance.ClassModule, out var member)
             && PropertyBinding.Bind(instance.ClassModule.DefaultInterfaceMembers
                     .Where(candidate => string.Equals(candidate.Name, member.Name, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget)
-                is VBPropertyGetMemberSymbol { ResolvedType: not (VBClassType or VBObjectType or VBVariantType) })
+                is VBPropertyGetMemberSymbol { ResolvedType: not (VBClassType or VBObjectType or VBVariantType) }
+            && PropertyBinding.Assigned(ProjectVisibility.MembersReachedLate(instance.ClassModule, member.Name, lateBoundFrom), PropertyUse.LetTarget) is null)
         {
             refused = VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject;
         }

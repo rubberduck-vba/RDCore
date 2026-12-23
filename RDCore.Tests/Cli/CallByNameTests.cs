@@ -223,6 +223,14 @@ public sealed class CallByNameTests
             "Public VW As Widget",
             "Public Property Set S(ByVal v As Widget)", "    Trail = Trail & \"set \"", "End Property",
             "Public Property Let L(ByVal v As Widget)", "    Trail = Trail & \"let \"", "End Property",
+            "Public Property Get HiddenLet() As Long", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Let HiddenLet(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+            "Public Property Get HiddenSet() As Object", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Set HiddenSet(ByVal v As Object)", "    Trail = Trail & \"set\"", "End Property",
+            "Private Property Get HiddenGet() As Long", "    Trail = Trail & \"get\"", "End Property",
+            "Public Property Let HiddenGet(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+            "Private Property Get Hidden() As Long", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Let Hidden(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
             "Public Property Get GL() As Long", "    Trail = Trail & \"get \"", "End Property",
             "Public Property Get GV() As Variant", "    Trail = Trail & \"get \"", "    GV = 5", "End Property",
             "Public Property Get GA() As Long", "    Trail = Trail & \"get \"", "End Property",
@@ -236,6 +244,9 @@ public sealed class CallByNameTests
         ("Cell", ClassModule("Cell", "Option Explicit", "Private mValue As Long",
             "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = mValue", "End Property",
             "Public Property Let Value(ByVal v As Long)", "    mValue = v", "End Property")),
+        ("Sealed", ClassModule("Sealed", "Option Explicit",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Let Value(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property")),
         ("Selfish", ClassModule("Selfish", "Option Explicit",
             "Public Property Get Value() As Object", "Attribute Value.VB_UserMemId = 0", "    Set Value = Me", "End Property")),
     ];
@@ -306,6 +317,17 @@ public sealed class CallByNameTests
     [DataRow("Dim c As New Collection: Trail = CallByName(c, \"Count\", VbMethod)", "0|0", DisplayName = "control: a library's Count as a method")]
     public Task ACallByNameOfAKindTheMemberLacks_IsTheErrorMSVBARaises(string statement, string expected)
         => AssertInBothEngines("Widget", statement, expected);
+
+    // RD-VBAL §5.3.1.1: CallByName runs the accessor of its call type of a property that has a Public one, a Private one too, whatever the variable of the
+    // object is declared as (MS-VBA, observed in Excel). The object a public variable holds, assigned through its default member, is inferred.
+    [TestMethod]
+    [DataRow("CallByName h, \"HiddenLet\", VbLet, 5", "0|let5", DisplayName = "VbLet of a Private Let")]
+    [DataRow("CallByName h, \"HiddenSet\", VbSet, New Widget", "0|set", DisplayName = "VbSet of a Private Set")]
+    [DataRow("CallByName h, \"HiddenGet\", VbGet", "0|get", DisplayName = "VbGet of a Private Get")]
+    [DataRow("CallByName h, \"VO\", VbLet, 5", "0|let5", DisplayName = "VbLet of a variable that holds an object whose default Let is Private")]
+    [DataRow("CallByName h, \"Hidden\", VbLet, 5", "438|", DisplayName = "control: every accessor is Private")]
+    public Task CallByName_RunsThePrivateAccessorOfAPropertyWithAPublicOne(string statement, string expected)
+        => AssertInBothEngines("Sealed", statement, expected);
 
     // how often the Get runs is not pinned: MS-VBA runs it twice for an object with no default member. A default member that returns its own object is a
     // Let without end, which MS-VBA was not asked about: it ends as RD-VBA ends a default member that never gives a value.
