@@ -289,9 +289,8 @@ public sealed class PropertyBindingByContextTests
         }
     }
 
-    // RD-VBAL §5.4.3.8: a late-bound Let of a property that can only be read runs its Property Get, then is error 451. Observed in Excel: the 451 from the
-    // class's own project (json-objects R14), the Get run too from one that references it (property-accessors-2 PA2-5 R). That it runs in the own project, and
-    // the Variant and the With blocks, are inferred. A Set runs nothing: a control.
+    // RD-VBAL §5.4.3.8: a late-bound Let of a property that can only be read runs its Property Get, then is error 451 (MS-VBA, observed in Excel, through an
+    // Object). The Variant and the With blocks are inferred. A Set runs nothing: a control.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [DataRow("o.T = 5", "451|get", DisplayName = "through an Object")]
@@ -307,7 +306,7 @@ public sealed class PropertyBindingByContextTests
         }
     }
 
-    // inferred: MS-VBA was not asked. What the assignment does by CallByName, it does written in source. How often the Get runs is not pinned.
+    // a Get given its argument is observed in Excel, and the others are inferred: what the assignment does by CallByName, it does written in source.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
     [DataRow("o.I(1) = 5", "CallByName o, \"I\", VbLet, 1, 5", "451|get1", DisplayName = "a Get given its argument")]

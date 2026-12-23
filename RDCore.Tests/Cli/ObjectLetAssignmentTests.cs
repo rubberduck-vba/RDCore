@@ -109,7 +109,7 @@ public sealed class ObjectLetAssignmentTests
            "End Sub\r\n";
 
     // MS-VBAL §5.4.3.8: a Let to a public variable of an object looks at the value first where the object it holds cannot take it (MS-VBA, observed in Excel).
-    // The row of a number is a control.
+    // The row of a number is a control. What a value other than these does is LateBoundAssignmentRowsTests'.
     [TestMethod]
     [DataRow("Widget", "h.VO = Nothing", "91|", DisplayName = "holds no default member, Nothing")]
     [DataRow("Widget", "o.VO = Nothing", "91|", DisplayName = "holds no default member, late-bound Nothing")]
@@ -129,19 +129,6 @@ public sealed class ObjectLetAssignmentTests
         }
     }
 
-    // whether the default member runs before the error is not measured: the number alone is told. The plain local variable's row is observed in Excel.
-    [TestMethod]
-    [DataRow("Valued", "h.VO = 5", DisplayName = "control: holds a read-only default, a number")]
-    [DataRow("Valued", "h.VO = New Valued", DisplayName = "control: holds a read-only default, an object with a default member")]
-    [DataRow("Valued", "x = New Widget", DisplayName = "control: a plain variable, an object with no default member")]
-    public async Task ALetToWhatHoldsAReadOnlyDefault_IsError451(string holds, string statement)
-    {
-        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
-        {
-            var output = await RunAsync(VariableClasses, VariableProgram(holds, statement), engine);
-            Assert.AreEqual("451", string.Join(" | ", output).Split('|')[0], engine.ToString());
-        }
-    }
 
     // a number is no object: the Let-coercion of it to Object is invalid (MS-VBAL §5.5.1.1), as MS-VBA has it.
     [TestMethod]

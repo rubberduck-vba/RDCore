@@ -581,20 +581,19 @@ public sealed class ReferencedClassMemberTests
     }
 
     // RD-VBAL §5.3.1.1: from a project that references the class's project, a late-bound assignment of a property whose Get is Public runs its writer, a
-    // Friend or a Private one, and one of a read-only property is an error. The Let rows are observed in Excel, and so is the read-only property's; the
-    // rows of Set, of VbSet and of VbMethod are inferred from what the class's own project does.
+    // Friend or a Private one, and one of a read-only property is an error (MS-VBA, observed in Excel).
     [TestMethod]
     [DataRow("Object", "c.Grade = 1", "c.Grade", "0;1", DisplayName = "a Friend Let, through an Object")]
     [DataRow("Variant", "c.Mark = 1", "c.Mark", "0;1", DisplayName = "a Private Let, through a Variant")]
     [DataRow("Object", "CallByName c, \"Grade\", VbLet, 1", "c.Grade", "0;1", DisplayName = "a Friend Let, by CallByName")]
     [DataRow("Crew", "CallByName c, \"Mark\", VbLet, 1", "c.Mark", "0;1", DisplayName = "a Private Let, by CallByName, of a variable of the class")]
-    [DataRow("Variant", "Set c.Post = New Collection", "TypeName(c.Post)", "0;Collection", DisplayName = "inferred: a Friend Set, through a Variant")]
+    [DataRow("Variant", "Set c.Post = New Collection", "TypeName(c.Post)", "0;Collection", DisplayName = "a Friend Set, through a Variant")]
     [DataRow("Object", "CallByName c, \"Desk\", VbSet, New Collection", "TypeName(c.Desk)", "0;Collection",
-        DisplayName = "inferred: a Private Set, by CallByName")]
+        DisplayName = "a Private Set, by CallByName")]
     [DataRow("Object", "c.Age = 1", "\"end\"", "get;451;end", DisplayName = "a Let of a read-only property, which reads it")]
     [DataRow("Object", "CallByName c, \"Age\", VbLet, 1", "\"end\"", "get;451;end", DisplayName = "a VbLet of a read-only property, which reads it")]
-    [DataRow("Object", "CallByName c, \"Age\", VbSet, New Collection", "\"end\"", "450;end", DisplayName = "inferred: a VbSet of a read-only property")]
-    [DataRow("Object", "CallByName c, \"Age\", VbMethod", "\"end\"", "450;end", DisplayName = "inferred: a VbMethod of a read-only property")]
+    [DataRow("Object", "CallByName c, \"Age\", VbSet, New Collection", "\"end\"", "450;end", DisplayName = "a VbSet of a read-only property")]
+    [DataRow("Object", "CallByName c, \"Age\", VbMethod", "\"end\"", "450;end", DisplayName = "a VbMethod of a read-only property")]
     public async Task ALateBoundAssignmentByTheProject_RunsTheWriterItCannotSee_OfAPropertyWithAPublicGet(
         string declaredType, string assignment, string then, string expected)
     {

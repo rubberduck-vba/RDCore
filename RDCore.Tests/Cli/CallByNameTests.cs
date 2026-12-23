@@ -235,8 +235,7 @@ public sealed class CallByNameTests
             "Public Property Get GV() As Variant", "    Trail = Trail & \"get \"", "    GV = 5", "End Property",
             "Public Property Get GA() As Long", "    Trail = Trail & \"get \"", "End Property",
             "Public Property Let GA(ByVal v As Long)", "    Trail = Trail & \"let \"", "End Property",
-            "Public Property Get GO() As Object", "    Trail = Trail & \"get \"", "    Set GO = New Widget", "End Property",
-            "Public Property Get GN() As Object", "    Trail = Trail & \"get \"", "End Property",
+
             "Public Property Get GH() As Object", "    Set GH = VO", "End Property",
             "Public Property Get GS() As Object", "    Set GS = New Selfish", "End Property",
             "Public Function F() As Long", "    Trail = Trail & \"fun \"", "End Function",
@@ -256,7 +255,7 @@ public sealed class CallByNameTests
     ];
 
     // runs the statement with h a Holder whose VO holds an object of the class `holds` and whose VW holds a Widget, then prints the error and what ran.
-    private static async Task AssertInBothEngines(string holds, string statement, string expected, bool numberOnly = false)
+    private static async Task AssertInBothEngines(string holds, string statement, string expected)
     {
         var program = string.Join("\r\n",
             "Attribute VB_Name = \"Program\"",
@@ -274,7 +273,7 @@ public sealed class CallByNameTests
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
             var told = string.Join(" | ", await RunAsync(Accessors, program, engine));
-            Assert.AreEqual(expected, numberOnly ? told.Split('|')[0] : told, engine.ToString());
+            Assert.AreEqual(expected, told, engine.ToString());
         }
     }
 
@@ -336,12 +335,6 @@ public sealed class CallByNameTests
     public Task AnOptionalObjectArgument_SkippedBeforeAnother_IsNothing()
         => AssertInBothEngines("Widget", "CallByName h, \"Skip\", VbMethod, , 4", "0|Nothing 4");
 
-    // whether the default member runs before the error is not measured: the number alone is told.
-    [TestMethod]
-    [DataRow("Valued", "CallByName h, \"VO\", VbLet, 5", DisplayName = "holds a read-only default, a number")]
-    [DataRow("Valued", "CallByName h, \"VO\", VbLet, New Valued", DisplayName = "holds a read-only default, an object with a default member")]
-    public Task ALetByNameOfAPublicVariable_ThatHoldsAReadOnlyDefault_IsError451(string holds, string statement)
-        => AssertInBothEngines(holds, statement, "451", numberOnly: true);
 
     // observed in Excel: a missing kind is 450, a Let of a property with a Get and no Let goes through what the Get returns, and call types 3 and 0.
     [TestMethod]
@@ -371,16 +364,11 @@ public sealed class CallByNameTests
     public Task CallByName_RunsThePrivateAccessorOfAPropertyWithAPublicOne(string statement, string expected)
         => AssertInBothEngines("Sealed", statement, expected);
 
-    // how often the Get runs is not pinned: MS-VBA runs it twice for an object with no default member. A default member that returns its own object is a
-    // Let without end, which MS-VBA was not asked about: it ends as RD-VBA ends a default member that never gives a value.
+    // a default member that returns its own object is a Let without end, which MS-VBA was not asked about: it ends as RD-VBA ends a default member that never
+    // gives a value. What a Get returns otherwise is LateBoundAssignmentRowsTests'.
     [TestMethod]
-    [DataRow("CallByName h, \"GO\", VbLet, 5", "438", DisplayName = "VbLet through a Get that returns an object with no default member")]
-    [DataRow("CallByName h, \"GN\", VbLet, 5", "438", DisplayName = "VbLet through a Get that returns Nothing")]
-    [DataRow("CallByName h, \"GL\", VbLet", "446", DisplayName = "VbLet of a Get-only property, no value")]
-    [DataRow("CallByName h, \"GL\", VbLet, 1, 2", "451", DisplayName = "VbLet of a Get-only property, two values")]
-    [DataRow("CallByName h, \"GS\", VbLet, 5", "28", DisplayName = "VbLet through a default member that returns itself")]
-    public Task ALetByNameThroughAPropertyGet_IsTheErrorOfWhatItReturns(string statement, string expected)
-        => AssertInBothEngines("Widget", statement, expected, numberOnly: true);
+    public Task ALetByNameThroughADefaultMemberThatReturnsItself_IsOutOfStackSpace()
+        => AssertInBothEngines("Widget", "CallByName h, \"GS\", VbLet, 5", "28|");
 
     // RD-VBA's answer, as MS-VBAL §5.4.3.8 has a Let of an object: MS-VBA was not asked what the object returned is let. How often the Get runs is not
     // pinned.
