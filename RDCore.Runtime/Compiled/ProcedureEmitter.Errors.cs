@@ -13,7 +13,7 @@ internal sealed partial class ProcedureEmitter
     // a step whose instruction the interpreter gives a state to as it evaluates it, when it fails (a For loop its end and step, ProcedureExecutor.Unevaluated;
     // a Select its selector), is evaluated by the interpreter on an error: the state is what a Resume Next goes on with. So is a Debug.Print, which writes
     // each item before it evaluates the next (MS-VBAL §5.4.5.8): the items before the one that fails are written. Any other step's error is raised where
-    // compiled code found it.
+    // compiled code found it, but for one of an operation the analysis leaves to the interpreter (ProcedureAnalysis.RaisesWhereFound).
     private static bool RaisesErrorsIn(CompiledStep step)
         => step is not (ForOpenStep or ForNextStep or ForEachOpenStep or ForEachNextStep or VariantForNextStep or SelectStep or TextSelectStep or CaseStep
             or PrintStep);
@@ -52,10 +52,11 @@ internal sealed partial class ProcedureEmitter
 
     // the status of an operation, on the stack, which gave result: Ok goes on. Where failure is the interpreter's run of the instruction alone (RecoverAt),
     // an error is given to it as the error of a call is, after assign is given result; anywhere else, and of any other status, the failure is the
-    // interpreter's as it always is. A site below 0 raises nothing: the interpreter finds the error.
+    // interpreter's as it always is. A site the analysis leaves to the interpreter raises nothing (ProcedureAnalysis.RaisesWhereFound): the interpreter finds
+    // the error.
     private void EmitArithmeticStatus(int site, Label failure, LocalBuilder? result = null, Action<Operand>? assign = null)
     {
-        if (site < 0 || !_raisesErrors || !_recoveries.ContainsValue(failure))
+        if (!_analysis.RaisesWhereFound(site) || !_raisesErrors || !_recoveries.ContainsValue(failure))
         {
             _il.Emit(OpCodes.Brtrue, Fail(failure));
             return;

@@ -413,7 +413,8 @@ public sealed class CompiledNestedCallTests
         => StringAssert.Contains(await AssertAlikeAsync(Changing(type, statement), "Outer", 2), "| 22 ; 2 |");
 
     // the same of an element, a field and a variable of the module, which the call beside the argument changes: each is read as the call left it. Poke adds
-    // 1 to the element, then to its index, and returns 0; Lift adds 1 to the field, SetG to the module's variable and field, and they return 0.
+    // 1 to the element, then to its index, and returns 0; Lift adds 1 to the field, SetG to the module's variable, field and element, and they return 0.
+    // The array of the procedure is a dynamic one, which compiled code gives whole to Poke.
     [TestMethod]
     [DataRow("Long", "x = Sum2(v(1), Poke(v, i))", 2, "| 20 ; 2 |", DisplayName = "an element left of the call")]
     [DataRow("Long", "x = Sum2(Poke(v, i), v(1))", 2, "| 2 ; 2 |", DisplayName = "an element right of the call")]
@@ -421,15 +422,17 @@ public sealed class CompiledNestedCallTests
     [DataRow("Long", "x = Sum2(v(i), Poke(v, i))", 2, "| 50 ; 2 |", DisplayName = "an element whose index the call changes")]
     [DataRow("Long", "x = Sum2(Sum2(v(1), 0), Poke(v, i))", 3, "| 100 ; 2 |", DisplayName = "an argument of a call made before")]
     [DataRow("Long", "x = v(1) + Sum2(v(1), Poke(v, i))", 2, "| 21 ; 2 |", DisplayName = "an operand, read where it is written, and an argument")]
+    [DataRow("Long", "x = Sum2(mv(1), SetG())", 2, "| 20 ; 1 |", DisplayName = "an element of an array of the module")]
     [DataRow("Long", "x = Sum2(r.X, Lift(r))", 2, "| 20 ; 1 |", DisplayName = "a field of a record")]
     [DataRow("Long", "x = Sum2(m.X + i, SetG())", 2, "| 30 ; 1 |", DisplayName = "a field of a record of the module, in an operation")]
     [DataRow("Long", "x = Sum2(g, SetG())", 2, "| 20 ; 1 |", DisplayName = "a variable of the module")]
     public async Task AnArgumentReadingWhatTheCallBesideItChanges_TakesItsValueAfterTheCall(string type, string statement, long calls, string expected)
         => StringAssert.Contains(await AssertAlikeAsync(Ordering(type, string.Join(" ;; ",
-            "Private Type TPair", "X As Long", "Y As Long", "End Type", "Private m As TPair", "Private g As Long",
+            "Private Type TPair", "X As Long", "Y As Long", "End Type", "Private m As TPair", "Private g As Long", "Private mv(1 To 3) As Long",
             "Private Function Lift(ByRef p As TPair) As Long", "p.X = p.X + 1", "Lift = 0", "End Function",
-            "Private Function SetG() As Long", "g = g + 1", "m.X = m.X + 1", "SetG = 0", "End Function"),
-            $"Dim v(1 To 3) As {type}, r As TPair, i As Long, x As {type}", "v(1) = 1 : v(2) = 5 : i = 1 : r.X = 1 : m.X = 1 : g = 1", statement, "x ;; i"),
+            "Private Function SetG() As Long", "g = g + 1", "m.X = m.X + 1", "mv(1) = mv(1) + 1", "SetG = 0", "End Function"),
+            $"Dim v() As {type}, r As TPair, i As Long, x As {type}",
+            "ReDim v(1 To 3) : v(1) = 1 : v(2) = 5 : i = 1 : r.X = 1 : m.X = 1 : g = 1 : mv(1) = 1", statement, "x ;; i"),
             "Outer", calls), expected);
 
     // what MS-VBA may compute after the call, compiled code leaves to the interpreter.
@@ -501,16 +504,17 @@ public sealed class CompiledNestedCallTests
     public async Task AVariableReadBesideACallInAnArgument_TakesItsValueAfterTheCallThatChangesIt(string statement, string expected)
         => StringAssert.Contains(await AssertInterpretedAlikeAsync(Changing("Long", statement)), expected);
 
-    // an operation of two calls that overflows (20000 + 20000, of type Integer), given to a call beside another: that one is made, once, before the error is
-    // raised, and nothing is assigned.
+    // an operation of two calls that overflows (20000 + 20000, of type Integer), left of another argument: that one is evaluated before the operation is, so
+    // the call it makes is made, once, and the error it raises is the one raised (RD-VBAL §5.3.1.11). Nothing is assigned.
     [TestMethod]
-    public async Task AnOperationOfCallsThatOverflows_BesideACall_FailsOnceTheCallIsMade()
+    [DataRow("x = Sum2(Big() + Big(), Other())", "| 6 ; 5 ; 2 ; 1 |", DisplayName = "a call")]
+    [DataRow("x = Sum2(Big() + Big(), 1 \\ z)", "| 11 ; 5 ; 2 ; 0 |", DisplayName = "an operation that fails")]
+    public async Task AnOperationOfCallsThatOverflows_LeftOfAnotherArgument_FailsAfterThatIsEvaluated(string statement, string expected)
         => StringAssert.Contains(await AssertAlikeAsync(Ordering("Long", string.Join(" ;; ",
             "Private Bigs As Long", "Private Others As Long",
             "Private Function Big() As Integer", "Bigs = Bigs + 1", "Big = 20000", "End Function",
             "Private Function Other() As Long", "Others = Others + 1", "Other = 1", "End Function"),
-            "Dim x As Long", "x = 5 : On Error Resume Next", "x = Sum2(Big() + Big(), Other())", "Err.Number ;; x ;; Bigs ;; Others"), "Outer", 2),
-            "| 6 ; 5 ; 2 ; 1 |");
+            "Dim x As Long, z As Long", "x = 5 : On Error Resume Next", statement, "Err.Number ;; x ;; Bigs ;; Others"), "Outer", 2), expected);
 
     // the fields of the record a With names, given to a call inside another.
     [TestMethod]

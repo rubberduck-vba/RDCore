@@ -492,15 +492,16 @@ variable of an object, which any call may change. Compiled code runs such a stat
 `Integer`, `Long`, `LongLong` or `Currency`, and the variable is an operand outside the arguments of a call. It reads the variable where it is
 written, as MS-VBA does ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)).
 
-Compiled code also runs such a statement when it reads the variable in an argument that makes no call, whatever the types are: `E = Add(Add(E, A), K(I))`,
-`X = Sum2(A, Bump(A))`. It evaluates the argument after the calls among the arguments beside it, so it reads what they left in the variable
-([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)).
+A read of the variable in an argument that makes no call does not leave the statement to the interpreter either, whatever the types are:
+`E = Add(Add(E, A), K(I))`, `X = Sum2(A, Bump(A))`. Compiled code evaluates the argument after the calls among the arguments beside it, so it reads
+what they left in the variable ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)).
 
 The interpreter runs any other such statement on its own: one that reads the variable as an operand and computes a `Single`, a `Double` or a `Date`, and
 one that reads the variable in an argument:
 
-- that also makes a call beside the read (`X = Sum2(F() + A, Bump(A))`). An operation of calls alone is compiled, whatever is beside it, and so are
-  the reads inside those calls' own arguments: `X = Sum2(Sum2(A, 1) + Sum2(A, 2), Bump(A))`;
+- that also makes a call beside the read (`X = Sum2(F() + A, Bump(A))`). An operation of calls that return numbers is compiled, and so are the reads
+  inside those calls' own arguments: `X = Sum2(Sum2(A, 1) + Sum2(A, 2), Bump(A))`. When the operation fails, the interpreter finishes the statement:
+  it evaluates the arguments to the right first, then the operation, and the first error found is the one raised;
 - of a member call bound late, or of a call on what a call returns (`X = Made(A).Sum(A)`);
 - written after an argument that makes an object with `New`, whose `Class_Initialize` may change the variable.
 
