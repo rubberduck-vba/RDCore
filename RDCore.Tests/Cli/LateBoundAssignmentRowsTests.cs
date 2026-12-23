@@ -37,7 +37,14 @@ public sealed class LateBoundAssignmentRowsTests
         ("ImplPlain", ClassModule("ImplPlain", "Option Explicit", "Implements Face",
             "Private Property Get Face_Value() As Long", "    Trail = Trail & \"face.get \"", "    Face_Value = 43", "End Property",
             "Private Property Let Face_Value(ByVal v As Long)", "    Trail = Trail & \"face.let \" & v", "End Property")),
-        ("FaceBox", ClassModule("FaceBox", "Option Explicit", "Public VI As Face")),
+        ("Taker", ClassModule("Taker", "Option Explicit",
+            "Public Property Get Item() As Object", "Attribute Item.VB_UserMemId = 0", "End Property",
+            "Public Property Let Item(ByVal v As Object)", "End Property")),
+        ("ImplTaker", ClassModule("ImplTaker", "Option Explicit", "Implements Taker",
+            "Public Property Get Value() As Long", Default, "    Trail = Trail & \"own.get \"", "    Value = 42", "End Property",
+            "Private Property Get Taker_Item() As Object", "    Trail = Trail & \"taker.get \"", "End Property",
+            "Private Property Let Taker_Item(ByVal v As Object)", "    Trail = Trail & \"taker.let \" & TypeName(v)", "End Property")),
+        ("FaceBox", ClassModule("FaceBox", "Option Explicit", "Public VI As Face", "Public VT As Taker")),
         ("Box", ClassModule("Box", "Option Explicit",
             "Public VO As Object",
             "Public Held As Object",
@@ -181,7 +188,21 @@ public sealed class LateBoundAssignmentRowsTests
             "    On Error Resume Next",
             $"    {statement}");
 
-    // the declared type decides, and not the class of the object: a control of the test above.
+    // inferred from the rows above: a value that is an error where the object's own default member takes none is given to the interface's Let, whose name is
+    // not the one of the object's own default member.
+    [TestMethod]
+    [DataRow("b.VT = Nothing", "0|taker.let Nothing", DisplayName = "early-bound, Nothing")]
+    [DataRow("b.VT = New Plain", "0|taker.let Plain", DisplayName = "early-bound, an object with no default member")]
+    [DataRow("o.VT = Nothing", "0|taker.let Nothing", DisplayName = "late-bound, Nothing")]
+    [DataRow("CallByName b, \"VT\", VbLet, New Plain", "0|taker.let Plain", DisplayName = "by name, an object with no default member")]
+    public Task ALetOfAnObject_ToWhatIsDeclaredAsAnInterfaceThatTakesOne_GivesItToTheInterfacesDefaultLet(string statement, string expected)
+        => AssertProgramInBothEngines(expected,
+            "    Dim b As New FaceBox, o As Object",
+            "    Set b.VT = New ImplTaker: Set o = b",
+            "    On Error Resume Next",
+            $"    {statement}");
+
+    // the declared type decides, and not the class of the object: a control of the interface rows.
     [TestMethod]
     [DataRow("h.VO = 5", DisplayName = "early-bound")]
     [DataRow("o.VO = 5", DisplayName = "late-bound")]
