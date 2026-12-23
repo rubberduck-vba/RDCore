@@ -18,6 +18,7 @@ public sealed class CompletionSiteTests
     [DataRow("Call Foo(1, Tw", "Tw", false, "Call Foo(1,")]
     [DataRow("10 If a Then b = Le", "Le", false, "b =")]
     [DataRow("x = [My Fi", "[My Fi", false, "x =", DisplayName = "a name in brackets is typed from its opening bracket")]
+    [DataRow("x = [My \"Fi", "[My \"Fi", false, "x =", DisplayName = "a quote in brackets is of the name")]
     [DataRow("x = [", "[", false, "x =", DisplayName = "an opening bracket alone")]
     [DataRow("    [My", "[My", true, "", DisplayName = "a name in brackets, where a statement starts")]
     [DataRow("x = [My Field] + Le", "Le", false, "x = [My Field] +", DisplayName = "a closed bracket ends the name")]

@@ -3,6 +3,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Formatting;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 
@@ -32,7 +33,7 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
         })];
     }
 
-    public async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, int line, CancellationToken token)
+    public async Task<IReadOnlyList<TextEdit>> OnLineBreakAsync(Uri documentUri, SourcePosition caret, CancellationToken token)
     {
         if (Module(documentUri) is not { } text)
         {
@@ -40,7 +41,7 @@ internal sealed class CodeFormattingService(IWorkspaceDocumentService documents,
         }
 
         var parse = await parsing.ParseDocumentAsync(documentUri, token);
-        return await ModuleBlocks.OnLineBreakAsync(parse.First ?? parse, text, line, options.Value.Formatting.ToOptions(),
+        return await ModuleBlocks.OnLineBreakAsync(parse.First ?? parse, text, caret, options.Value.Formatting.ToOptions(),
             (closed, cancel) => parsing.ParseFragmentAsync(documentUri, closed, cancel), token);
     }
 

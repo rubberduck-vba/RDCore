@@ -30,6 +30,10 @@ public sealed class ModuleBlocksTests
         return text;
     }
 
+    // the text once Enter is typed at the |, and the edits it brings are made.
+    private static Task<string> AfterEnterAsync(string typed)
+        => AfterLineBreakAsync(typed.Replace("|", "\r\n"), typed[..typed.IndexOf('|')].Count(character => character == '\n') + 1);
+
     private static int[] LineStarts(string text)
     {
         var starts = new List<int> { 0 };
@@ -60,6 +64,15 @@ public sealed class ModuleBlocksTests
     [DataRow("Option Explicit\r\nPrivate Type TPoint\r\n", 2, "Option Explicit\r\nPrivate Type TPoint\r\n    \r\nEnd Type", DisplayName = "a Type")]
     public async Task ALineBreakAfterAProcedureWithNoCloser_ClosesIt_OnTheLastLineOfTheModule(string text, int line, string expected)
         => Assert.AreEqual(expected, await AfterLineBreakAsync(text, line));
+
+    [TestMethod]
+    [DataRow("    x = \"abc|", "    x = \"abc\"\r\n    ", DisplayName = "an open string gets its closing quote")]
+    [DataRow("    Select Case \"abc|", "    Select Case \"abc\"\r\n    \r\n    End Select", DisplayName = "and the block of its line is closed")]
+    [DataRow("    x = \"abc|def\"", "    x = \"abc\" & _\r\n        \"def\"", DisplayName = "a closed string is split in two, the second under the first")]
+    [DataRow("    If x = \"a|b\" Then y = 1", "    If x = \"a\" & _\r\n       \"b\" Then y = 1", DisplayName = "in a condition, the rest of the line after it")]
+    [DataRow("10  x = \"a|b\"", "10  x = \"a\" & _\r\n        \"b\"", DisplayName = "on a numbered line")]
+    public async Task ALineBreakInAString_ClosesOrSplitsIt(string typed, string expected)
+        => Assert.AreEqual($"Sub A()\r\n{expected}\r\nEnd Sub", await AfterEnterAsync($"Sub A()\r\n{typed}\r\nEnd Sub"));
 
     [TestMethod]
     public async Task ABlockInABlock_IsClosedAtItsOwnLevel()

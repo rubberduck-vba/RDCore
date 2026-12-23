@@ -2,6 +2,7 @@ using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities;
 using OmniSharp.Extensions.LanguageServer.Protocol.Document;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Server;
 
 namespace RDCore.LanguageServer.Formatting;
@@ -54,12 +55,13 @@ internal sealed class DocumentRangeFormattingHandler(CodeFormattingService forma
 }
 
 /// <summary>
-/// <c>textDocument/onTypeFormatting</c> (<strong>LSP 3.17</strong> §Document on Type Formatting Request) for a line break: the new line indented, and the
-/// closer of the block the line before it opens (<c>If x Then</c> gets its <c>End If</c>) when the document has none.
+/// <c>textDocument/onTypeFormatting</c> (<strong>LSP 3.17</strong> §Document on Type Formatting Request) for a line break: the new line indented, the
+/// closer of the block the line before it opens (<c>If x Then</c> gets its <c>End If</c>) when the document has none, and the string literal the break is in
+/// closed, or split in two that are joined.
 /// </summary>
 /// <remarks>
 /// The server claims the line break, and no other character: a client gives Enter to the server that claims it, and does no indenting of its own then. The
-/// position of the request is on the new line, after the break. A change to the document that arrives meanwhile ends the request, answered
+/// position of the request is on the new line, after the break and the indentation the client gave the line. A change to the document that arrives meanwhile ends the request, answered
 /// <c>ContentModified</c>.
 /// </remarks>
 internal sealed class DocumentOnTypeFormattingHandler(CodeFormattingService formatting, TextDocumentSelector selector, IncomingDocumentChanges incoming)
@@ -75,7 +77,8 @@ internal sealed class DocumentOnTypeFormattingHandler(CodeFormattingService form
         }
 
         var document = request.TextDocument.Uri.ToUri();
-        var edits = await incoming.WhileCurrentAsync(document, cancellationToken, token => formatting.OnLineBreakAsync(document, request.Position.Line, token));
+        var caret = new SourcePosition(request.Position.Line, request.Position.Character);
+        var edits = await incoming.WhileCurrentAsync(document, cancellationToken, token => formatting.OnLineBreakAsync(document, caret, token));
         return new TextEditContainer(edits);
     }
 
