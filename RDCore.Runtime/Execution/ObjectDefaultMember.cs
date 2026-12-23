@@ -124,6 +124,22 @@ internal static class ObjectDefaultMember
     }
 
     /// <summary>
+    /// Whether a late-bound <c>Let</c> of a property with a <c>Property Get</c> and no <c>Property Let</c> runs the Get
+    /// (<strong>MS-VBAL §5.4.3.8</strong>), written in source or made by <c>CallByName</c>: not one that writes more arguments than the Get takes, which is
+    /// error 451 like a Get that returns no object.
+    /// </summary>
+    /// <remarks>
+    /// Otherwise the Get runs first, and what it raises is the assignment's error (MS-VBA, observed in Excel for a Get that takes no argument).
+    /// </remarks>
+    /// <param name="get">The <c>Property Get</c>.</param>
+    /// <param name="arguments">How many arguments the assignment gives the property, the value not among them.</param>
+    public static bool RunsBeforeALet(VBPropertyGetMemberSymbol get, int arguments)
+    {
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(get));
+        return arguments <= parameters.Length || parameters is [.., ParamArrayParameterSymbol];
+    }
+
+    /// <summary>
     /// The arguments the default member is called with: the object as its <c>Me</c>, and nothing for each of its own parameters.
     /// </summary>
     /// <remarks>

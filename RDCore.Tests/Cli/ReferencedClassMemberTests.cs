@@ -591,6 +591,7 @@ public sealed class ReferencedClassMemberTests
     [DataRow("Variant", "Set c.Post = New Collection", "TypeName(c.Post)", "0;Collection", DisplayName = "inferred: a Friend Set, through a Variant")]
     [DataRow("Object", "CallByName c, \"Desk\", VbSet, New Collection", "TypeName(c.Desk)", "0;Collection",
         DisplayName = "inferred: a Private Set, by CallByName")]
+    [DataRow("Object", "c.Age = 1", "\"end\"", "get;451;end", DisplayName = "a Let of a read-only property, which reads it")]
     [DataRow("Object", "CallByName c, \"Age\", VbLet, 1", "\"end\"", "get;451;end", DisplayName = "a VbLet of a read-only property, which reads it")]
     [DataRow("Object", "CallByName c, \"Age\", VbSet, New Collection", "\"end\"", "450;end", DisplayName = "inferred: a VbSet of a read-only property")]
     [DataRow("Object", "CallByName c, \"Age\", VbMethod", "\"end\"", "450;end", DisplayName = "inferred: a VbMethod of a read-only property")]

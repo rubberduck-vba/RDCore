@@ -228,6 +228,10 @@ public sealed class PropertyBindingByContextTests
         "Private Property Let G(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
         "Private Property Get H() As Long", "    Trail = Trail & \"get\"", "End Property",
         "Private Property Let H(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+        "Public Property Get T() As Long", "    Trail = Trail & \"get\"", "    T = 7", "End Property",
+        "Public Property Get I(ByVal n As Long) As Long", "    Trail = Trail & \"get\" & n", "End Property",
+        "Public Property Get E() As Long", "    Trail = Trail & \"get\"", "    Err.Raise 1000", "End Property",
+        "Public Property Get W(ParamArray a() As Variant) As Long", "    Trail = Trail & \"get\"", "End Property",
         "Public Sub ThroughMe()", "    Dim o As Object", "    Set o = Me", "    o.N = 5", "End Sub"));
 
     // what the lines raise, then the tags of the accessors that ran: b is a Mixed whose Kid holds another one, o and v are b in an Object and a Variant.
@@ -282,6 +286,39 @@ public sealed class PropertyBindingByContextTests
 
             Assert.AreNotEqual("0", told.Split('|')[0], engine.ToString());
             Assert.DoesNotContain("let", told, engine.ToString());
+        }
+    }
+
+    // RD-VBAL §5.4.3.8: a late-bound Let of a property that can only be read runs its Property Get, then is error 451 (MS-VBA, observed in Excel through an
+    // Object: json-objects R14, property-accessors-2 PA2-5 R). A Variant and the With blocks are late-bound the same way. A Set runs nothing: a control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("o.T = 5", "451|get", DisplayName = "through an Object")]
+    [DataRow("v.T = 5", "451|get", DisplayName = "through a Variant")]
+    [DataRow("With o|.T = 5|End With", "451|get", DisplayName = "a With block")]
+    [DataRow("With b|.Kid.T = 5|End With", "451|get", DisplayName = "a member of a With block that holds an object")]
+    [DataRow("Set o.T = New Collection", "450|", DisplayName = "control: a Set")]
+    public async Task ALateBoundLetOfAReadOnlyProperty_RunsItsGet_ThenIsError451(string lines, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual(expected, await RunMixedAsync(lines, engine), engine.ToString());
+        }
+    }
+
+    // inferred: MS-VBA was not asked. What the assignment does by CallByName, it does written in source. How often the Get runs is not pinned.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("o.I(1) = 5", "CallByName o, \"I\", VbLet, 1, 5", "451|get1", DisplayName = "a Get given its argument")]
+    [DataRow("o.I(1, 2) = 5", "CallByName o, \"I\", VbLet, 1, 2, 5", "451|", DisplayName = "a Get given an argument too many")]
+    [DataRow("o.W(1, 2) = 5", "CallByName o, \"W\", VbLet, 1, 2, 5", "451|get", DisplayName = "a Get that takes a ParamArray")]
+    [DataRow("o.E = 5", "CallByName o, \"E\", VbLet, 5", "1000|get", DisplayName = "a Get that raises an error")]
+    public async Task ALetOfAReadOnlyProperty_IsTheSame_LateBoundAndByCallByName(string lateBound, string byName, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            StringAssert.StartsWith(await RunMixedAsync(lateBound, engine), expected, engine.ToString());
+            StringAssert.StartsWith(await RunMixedAsync(byName, engine), expected, engine.ToString());
         }
     }
 

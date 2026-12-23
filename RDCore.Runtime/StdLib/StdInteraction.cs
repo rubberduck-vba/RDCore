@@ -420,11 +420,10 @@ public sealed class StdInteraction(
             return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportNamedArguments, $"'{get.Name}' was not given the value it is assigned.");
         }
 
-        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(get)).ToArray();
-        if (args.Length - 1 > parameters.Length && parameters.LastOrDefault() is not ParamArrayParameterSymbol)
+        if (!ObjectDefaultMember.RunsBeforeALet(get, args.Length - 1))
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
-                $"'{get.Name}' takes {parameters.Length} argument(s) before the value it is assigned.");
+                $"'{get.Name}' does not take {args.Length - 1} argument(s) before the value it is assigned.");
         }
 
         var read = CallNamed(owner, procName, VBCallType.VBGet, args[..^1], defaultMembersFollowed);

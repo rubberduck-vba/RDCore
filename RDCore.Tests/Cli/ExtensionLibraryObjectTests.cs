@@ -109,6 +109,20 @@ public sealed class ExtensionLibraryObjectTests
         CollectionAssert.AreEqual(new[] { "438", "True" }, output);
     }
 
+    // a library's class keeps its own answer to a late-bound Let of a property that can only be read: error 451, and its provider is not asked to read it.
+    [TestMethod]
+    public async Task ALateBoundLetOfAReadOnlyProperty_IsError451_AndDoesNotReadIt()
+    {
+        var output = await RunAsync([], Program(
+            "Dim box As Object",
+            "Set box = Shelf.Labelled(\"eggs\")",
+            "On Error Resume Next",
+            "box.Weight = 5",
+            "Debug.Print Err.Number"), new ShelfLibrary().Libraries);
+
+        CollectionAssert.AreEqual(new[] { "451" }, output);
+    }
+
     // a machine a host leaves after a break (the run's deadline) is disposed: what its program held, in a local of the activation the break left on the
     // stack or in a module variable, is let go of then, so that a library's object (a transaction, a connection) is given back. Before the dispose, the
     // break lets go of nothing: the session stays as the program made it.

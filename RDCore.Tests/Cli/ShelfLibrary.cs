@@ -49,6 +49,8 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 [
                     new MemberDescription { Name = "Label", Kind = MemberKind.PropertyGet, Type = "String" },
                     new MemberDescription { Name = "Content", Kind = MemberKind.PropertyGet, Type = "Variant" },
+                    // declared, and not answered by the provider: a read of it is error 438.
+                    new MemberDescription { Name = "Weight", Kind = MemberKind.PropertyGet, Type = "Long" },
                     new MemberDescription { Name = "Shake", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Run", Kind = MemberKind.Method, Parameters = [Sql] },
                 ],

@@ -871,6 +871,14 @@ public sealed class LetAssignmentEvaluator(
                         string.Format(Exceptions.VBMemberAssignment_OtherAccessorOnly_Verbose, name)));
             }
 
+            // late-bound, the Property Get runs before the 451, and what it raises is the statement's error (MS-VBA, observed in Excel: the Get runs).
+            if (!isSet && GetOfALateBoundLet(session, context, owner, memberAccess, indexArguments) is { } get
+                && expressions.InvokeOn(session, context, owner, get, indexArguments, RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context))
+                    is { IsSuccess: false } failed)
+            {
+                return Failed(failed);
+            }
+
             return RuntimeExecutionOutcome.Error(
                 isSet && HasPropertyGet(session, context, owner, memberAccess, returningAValueOnly: false)
                     ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, memberAccess.SourceLocation,
@@ -1231,6 +1239,17 @@ public sealed class LetAssignmentEvaluator(
         IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess, bool returningAValueOnly)
         => ReaderOf(session, context, owner, memberAccess) is VBPropertyGetMemberSymbol { ResolvedType: var type }
             && (!returningAValueOnly || type is not (VBClassType or VBObjectType or VBVariantType));
+
+    // the Property Get that a late-bound Let of a property with no Property Let runs, as CallByName's VbLet does (StdInteraction.LetThroughGet): null for an
+    // early-bound one, and for a member of a library's class, which keeps its own answers there too.
+    private static VBPropertyGetMemberSymbol? GetOfALateBoundLet(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner,
+        MemberAccessExpressionNode memberAccess, System.Collections.Immutable.ImmutableArray<ExpressionNode> indexArguments)
+        => ReaderOf(session, context, owner, memberAccess) is VBPropertyGetMemberSymbol get
+            && session.Symbols.TryGetInstance(owner.Value, out var instance) && !SymbolProperties.IsOfALibraryProject(instance.ClassModule)
+            && Execution.ObjectDefaultMember.RunsBeforeALet(get, indexArguments.Length)
+            && RuntimeExpressionEvaluator.IsReachedLate(session, context, RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context))
+                ? get
+                : null;
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target whose owner is a UDT. A UDT field is not an
     // addressable Symbol the way a variable is - it lives on the value, which is what makes it reachable at
