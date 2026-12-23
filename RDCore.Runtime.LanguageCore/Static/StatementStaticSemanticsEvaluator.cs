@@ -52,7 +52,8 @@ public static class StatementStaticSemanticsEvaluator
         var errors = Evaluate(resolved with { Facts = facts, ArgumentFacts = arguments }, block, options, kind);
         var expressions = facts.ToImmutable();
         var argumentFacts = arguments.ToImmutable();
-        var deferred = DeferredSymbolAnalysis.Of(block, expressions, argumentFacts, resolved.Scope);
+        var is64Bit = resolved.Environment?.Is64Bit ?? true;
+        var deferred = DeferredSymbolAnalysis.Of(block, expressions, argumentFacts, resolved.Scope, is64Bit);
         errors = DeferredSymbolAnalysis.OncePerName(errors, deferred);
         return new(procedure, errors)
         {
@@ -60,7 +61,7 @@ public static class StatementStaticSemanticsEvaluator
             IsFullyAnalyzed = errors.IsEmpty && ExpressionCoverage.IsCovered(block, options, facts),
             Arguments = argumentFacts,
             DeferredSymbols = deferred,
-            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts),
+            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts, is64Bit),
         };
     }
 

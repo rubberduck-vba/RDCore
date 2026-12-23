@@ -1,4 +1,6 @@
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Semantics;
+using RDCore.SDK.Semantics.Facts;
 using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Semantics;
@@ -10,10 +12,11 @@ namespace RDCore.Tests.Semantics;
 [TestClass]
 public sealed class LongPtrFactsTests
 {
-    private static async Task<ModuleSemanticsDto> ModelAsync(string program, bool is64Bit = true, (string, string)[]? classes = null)
+    private static async Task<ModuleSemanticsDto> ModelAsync(string program, bool is64Bit = true, (string, string)[]? classes = null,
+        (string, string)[]? modules = null)
     {
         string[] errors = [];
-        var payload = await ModuleWorkspace.SemanticsAsync(classes ?? [], program, environment: profile => profile with { Is64Bit = is64Bit },
+        var payload = await ModuleWorkspace.SemanticsAsync(classes ?? [], program, modules: modules, environment: profile => profile with { Is64Bit = is64Bit },
             loadErrors: found => errors = found);
 
         Assert.IsEmpty(errors, string.Join(" / ", errors));
@@ -100,5 +103,119 @@ public sealed class LongPtrFactsTests
             "End Sub"));
 
         Assert.AreEqual(expected, model.Declarations.Single(declaration => declaration.Name == "v").AssignedSubtypes?.HasLongPtr);
+    }
+
+    // the type LongPtr is an alias of in the environment (MS-VBAL §2.2).
+    private static string OwnTypeOf(bool is64Bit) => is64Bit ? "LongLong" : "Long";
+
+    [TestMethod]
+    [DataRow(true, true, DisplayName = "64-bit, the LongPtr first")]
+    [DataRow(true, false, DisplayName = "64-bit, the LongPtr last")]
+    [DataRow(false, true, DisplayName = "32-bit, the LongPtr first")]
+    [DataRow(false, false, DisplayName = "32-bit, the LongPtr last")]
+    public async Task AVariantGivenBothNamesOfOneType_IsReadAsLongPtr(bool is64Bit, bool longPtrFirst)
+    {
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+            "Public Sub Main()",
+            $"    Dim c As Boolean, p As LongPtr, own As {OwnTypeOf(is64Bit)}, v As Variant, d As Double",
+            longPtrFirst ? "    If c Then v = p Else v = own" : "    If c Then v = own Else v = p",
+            "    d = v",
+            "End Sub"), is64Bit);
+        var procedure = model.Procedures.Single();
+
+        Assert.AreEqual("LongPtr", procedure.VariantReads!.Value.Single().Subtypes.OnlySubtype);
+        var read = procedure.Runtime!.Conversions.Single(conversion => conversion is { Site: ConversionSite.Assignment, Destination: "Double" });
+        Assert.AreEqual(("LongPtr", (bool?)true), (read.Source, read.SourceIsLongPtr));
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task AVariantGivenNoLongPtr_IsNotReadAsOne(bool is64Bit)
+    {
+        var own = OwnTypeOf(is64Bit);
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+            "Public Sub Main()",
+            $"    Dim p As LongPtr, own As {own}, v As Variant, d As Double",
+            "    p = 1",
+            "    v = own",
+            "    d = v",
+            "End Sub"), is64Bit);
+
+        var read = model.Procedures.Single().Runtime!.Conversions
+            .Single(conversion => conversion is { Site: ConversionSite.Assignment, Destination: "Double" });
+        Assert.AreEqual((own, (bool?)false), (read.Source, read.SourceIsLongPtr));
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task ALateBoundCall_SaysWhatEachArgumentIsDeclaredAs(bool is64Bit)
+    {
+        var own = OwnTypeOf(is64Bit);
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+            "Public Sub Main()",
+            $"    Dim o As Object, p As LongPtr, many() As LongPtr, own As {own}, v As Variant, d As Double",
+            "    o.Report p, many, own, v",
+            "    d = o.Total(p)",
+            "    d = o.Count()",
+            "End Sub"), is64Bit);
+        DeclaredTypeFact[] ArgumentsOf(string member) => [.. model.Procedures.Single().DeferredMembers!.Value
+            .Single(fact => fact.Member == member).Uses.Single().ArgumentDeclaredTypes!.Value];
+
+        CollectionAssert.AreEqual(
+            new DeclaredTypeFact[] { new("LongPtr", false, true), new("LongPtr", true, true), new(own, false, false), new("Variant", false, false) },
+            ArgumentsOf("Report"));
+        CollectionAssert.AreEqual(new DeclaredTypeFact[] { new("LongPtr", false, true) }, ArgumentsOf("Total"));
+        Assert.IsEmpty(ArgumentsOf("Count"));
+    }
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task TheCandidatesOfWhatNothingDeclares_AreToldByTheirElements_AndLongPtr(bool is64Bit)
+    {
+        var own = OwnTypeOf(is64Bit);
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+            "Public Sub Main()",
+            $"    Dim o As Object, p As LongPtr, many() As LongPtr, own As {own}, others() As {own}, s As String",
+            "    undeclared = s",
+            "    undeclared = others",
+            "    undeclared = many",
+            "    undeclared = own",
+            "    undeclared = p",
+            "    o.Handle = own",
+            "    o.Handle = p",
+            "End Sub"), is64Bit);
+        var procedure = model.Procedures.Single();
+
+        CollectionAssert.AreEqual(
+            new DeclaredTypeFact[] { new("LongPtr", false, true), new("LongPtr", true, true), new("String", false, false) },
+            procedure.DeferredSymbols!.Value.Single().CandidateTypes!.Value.ToArray());
+        CollectionAssert.AreEqual(
+            new DeclaredTypeFact[] { new("LongPtr", false, true) }, procedure.DeferredMembers!.Value.Single().CandidateTypes!.Value.ToArray());
+    }
+
+    // a type of the project may have the name, and its parameter is no LongPtr.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task ANamePassedToALongPtrParameter_IsGivenLongPtr_AndNoneByAnEnumOfThatName(bool is64Bit)
+    {
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+            "Private Sub Take(ByVal given As LongPtr)",
+            "End Sub",
+            "Private Sub TakeEnum(ByVal given As Other.LongPtr)",
+            "End Sub",
+            "Public Sub Main()",
+            "    Take pointer",
+            "    TakeEnum choice",
+            "End Sub"), is64Bit, modules: [("Other", ModuleWorkspace.StandardModule("Other", "Public Enum LongPtr", "    None", "End Enum"))]);
+        DeferredSymbolFact SymbolNamed(string name)
+            => model.Procedures.SelectMany(procedure => procedure.DeferredSymbols ?? []).Single(symbol => symbol.Name == name);
+
+        CollectionAssert.AreEqual(new DeclaredTypeFact[] { new("LongPtr", false, true) }, SymbolNamed("pointer").CandidateTypes!.Value.ToArray());
+        Assert.AreEqual("LongPtr", SymbolNamed("pointer").Resolved);
+        Assert.IsEmpty(SymbolNamed("choice").Candidates);
     }
 }
