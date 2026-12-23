@@ -238,7 +238,8 @@ public sealed class LongPtrOnTheWireTests
         var declarations = payload.Modules.SelectMany(module => module.Declarations).ToArray();
         foreach (var name in new[]
         {
-            "ModuleConst", "moduleVar", "moduleFixed", "moduleGrown", "PropertyOf", "FunctionOf", "param", "OwnConst", "held", "own", "fixedOnes", "grown", "Kept", "Cell", "Cells", "More",
+            "ModuleConst", "moduleVar", "moduleFixed", "moduleGrown", "PropertyOf", "FunctionOf", "param", "OwnConst", "held", "own", "fixedOnes", "grown", "Kept",
+            "Cell", "Cells", "More",
         })
         {
             Assert.AreEqual((bool?)expected, declarations.Single(declaration => declaration.Name == name).IsLongPtr, name);

@@ -53,7 +53,8 @@ public sealed class RecordFieldFactTests
                 ("Nested", "Nested As Inner", DeclaredTypeKind.UserDefinedType, "Inner", false, false),
                 ("Grid", "Grid(1) As Integer", DeclaredTypeKind.Intrinsic, "Integer", true, true),
             },
-            fields.Select(field => (field.Name, lines[field.Location.Range.Start.Line].Trim(), field.TypeKind, field.DeclaredType!, field.IsArray, field.IsFixedSize)).ToArray());
+            fields.Select(field => (field.Name, lines[field.Location.Range.Start.Line].Trim(), field.TypeKind,
+                field.DeclaredType!, field.IsArray, field.IsFixedSize)).ToArray());
         Assert.IsTrue(fields.All(field => field.References is null && field.ReferencedFrom is null), "what reads a field is not counted");
         Assert.AreEqual(fields.Length, fields.Select(field => field.Symbol.AbsoluteUri).Distinct().Count(), "a fact is of one field, whatever its name");
         var variable = model.Declarations.Single(declaration => declaration is { Name: "Cell", Kind: DeclarationKind.Variable });
