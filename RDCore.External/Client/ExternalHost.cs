@@ -119,7 +119,9 @@ public sealed class ExternalHost : IDisposable
                         return new ExternalDoneResult();
                     });
 
-                var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(ExternalProtocol.AutomationStatus, new AutomationStatusParams());
+                // the answer depends on no call of this process, and nothing else is run meanwhile: a call that needed the external host would start another.
+                var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(
+                    ExternalProtocol.AutomationStatus, new AutomationStatusParams(), served: null);
                 incarnation.IsAutomationAvailable = status.IsAvailable;
                 incarnation.IsFormHostAvailable = status.IsFormHostAvailable;
                 incarnation.HostsVisualBasic6Forms = status.HostsVisualBasic6Forms;
@@ -297,7 +299,14 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
     /// <param name="request">What it is called with.</param>
     /// <exception cref="ExternalHostStoppedException">The process stopped before it answered.</exception>
     /// <exception cref="CallChannelException">The process failed to answer.</exception>
-    public TResult Send<TParams, TResult>(string method, TParams request)
+    /// <remarks>
+    /// The one place a thread waits for the external host. A thread others ask for calls (<see cref="ServedThread"/>) makes them meanwhile: the answer can
+    /// depend on one, when the process raises an event first whose handler reads a control.
+    /// </remarks>
+    public TResult Send<TParams, TResult>(string method, TParams request) => Send<TParams, TResult>(method, request, ServedThread.Current);
+
+    // served: how the calling thread is served while it waits; null when it waits and does nothing else.
+    internal TResult Send<TParams, TResult>(string method, TParams request, ServedThread? served)
     {
         if (IsLost || Calls is not { } calls)
         {
@@ -306,7 +315,18 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
 
         try
         {
-            return calls.Call<TParams, TResult>(method, request);
+            if (served is null)
+            {
+                return calls.Call<TParams, TResult>(method, request);
+            }
+
+            var answer = calls.CallAsync<TParams, TResult>(method, request);
+            served.WaitFor(((IAsyncResult)answer).AsyncWaitHandle);
+
+            // the answer came: its result is read, and not waited for.
+#pragma warning disable VSTHRD002
+            return answer.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         }
         catch (CallChannelException) when (calls.Closed.IsCompleted)
         {

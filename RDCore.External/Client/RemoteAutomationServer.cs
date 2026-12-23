@@ -56,6 +56,14 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     [ThreadStatic]
     private static long _handlingEvent;
 
+    // the event of the external host the calling thread runs a handler of, 0 for none: what the calls it makes are made for. A thread that makes a call for
+    // another takes it from that one.
+    internal static long HandlingEvent
+    {
+        get => _handlingEvent;
+        set => _handlingEvent = value;
+    }
+
     /// <summary>
     /// Reaches the machine's automation servers through <paramref name="host"/>, and handles the events they raise.
     /// </summary>

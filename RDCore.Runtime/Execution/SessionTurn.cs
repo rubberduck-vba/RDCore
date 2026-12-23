@@ -1,4 +1,5 @@
-﻿using RDCore.SDK.Runtime.Abstract.Execution;
+﻿using RDCore.External.Client;
+using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Runtime.Execution;
 
@@ -212,8 +213,13 @@ internal sealed class SessionTurn : ISessionTurn
         {
             Release();
 
-            // the events that waited take their turns, and each says it is done by no longer waiting.
-            SpinWait.SpinUntil(IsDone);
+            // the events that waited take their turns, and each says it is done by no longer waiting. A handler can need a call of this thread to be done.
+            var served = ServedThread.Current;
+            SpinWait.SpinUntil(() =>
+            {
+                served?.Serve();
+                return IsDone();
+            });
         }
         finally
         {
@@ -358,9 +364,22 @@ internal sealed class SessionTurn : ISessionTurn
         return new Scope(() => _role.Value = previous);
     }
 
+    // a thread others ask for calls makes them while it waits: who has the turn may be waiting for one. The turn is never queued for there, so a call made
+    // meanwhile can take it, and it is tried first each time the thread wakes: a thread that gives the turn up, and only then asks for a call, is after it.
     private void Take()
     {
-        _baton.Wait();
+        if (ServedThread.Current is { } served)
+        {
+            while (!_baton.Wait(0))
+            {
+                served.WaitFor(_baton.AvailableWaitHandle);
+            }
+        }
+        else
+        {
+            _baton.Wait();
+        }
+
         _held = true;
         _holder = Thread.CurrentThread;
     }
