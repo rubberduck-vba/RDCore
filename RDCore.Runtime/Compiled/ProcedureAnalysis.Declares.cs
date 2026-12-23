@@ -81,8 +81,8 @@ internal sealed partial class ProcedureAnalysis
     // an argument of a Declare as the function is given it, as DeclaredProcedureProvider.TryDescribe describes it, and the native type it is passed as (by its
     // address: a pointer): a number by value, let-coerced to its parameter's type, or of its own type for an As Any parameter; a number by reference,
     // a variable of the activation of the parameter's very type (of its own, for As Any), whose cell is the copy the function writes in and the variable is
-    // given back, or a value in a cell of its own; an element of an array variable whose elements are numbers, passed where it is in a copy of the array's
-    // elements, which the array is given back whole (NativeRecords.TryDescribeElements); and a String variable of variable length by value, an ANSI copy of
+    // given back, or a value in a cell of its own; an element of an array variable whose elements are numbers, passed where it is in the array
+    // (PinnedElement); and a String variable of variable length by value, an ANSI copy of
     // it, which the variable is given back. Anything else (a Variant, a String by reference or of an expression, a record, an object, an argument left out
     // or written ByVal) the interpreter passes.
     private (NativeSlot Slot, PayloadNode Value)? NativeArgumentOf(VBParameterSymbol parameter, BoundArgument argument)
@@ -98,7 +98,8 @@ internal sealed partial class ProcedureAnalysis
         var byReference = BoundArgument.IsByRef(parameter);
 
         // a String of variable length by value, named as it is: the variable is given back what the function left in its copy, as the interpreter gives a
-        // Declare's String parameter the variable (RuntimeExpressionEvaluator.BindArguments); one in parentheses is a value, which is the interpreter's.
+        // Declare's String parameter the variable (RuntimeExpressionEvaluator.BindArguments). One in parentheses, given back too (DeclareStringArgument), is
+        // the interpreter's to pass.
         if (!byReference && IsText(declared))
         {
             return argument.Expression is SimpleNameExpressionNode && given is BoundVariable text && TextSlotOf(text) is { } textSlot
@@ -171,6 +172,5 @@ internal sealed record class NativeReferenceNode(int Slot, ScalarKind Kind) : Pa
 internal sealed record class NativeTextNode(int Slot) : PayloadNode(default(ScalarKind));
 
 // the argument of a Declare's parameter passed by reference that is an element of an array variable whose elements are numbers held as bytes: the
-// function is given the address of the element in a copy of the array's elements, and the array is given back every element. Only an argument of a
-// NativeCallStep.
+// function is given the address of the element in the array. Only an argument of a NativeCallStep.
 internal sealed record class NativeElementNode(ElementNode Element) : PayloadNode(Element.Kind);

@@ -726,6 +726,10 @@
   href: rdc11055.md
 - name: "RDC11056: Argument of a constant-only parameter not constant"
   href: rdc11056.md
+- name: "RDC11059: Parentheses do not protect a Declare's String"
+  href: rdc11059.md
+- name: "RDC11060: ByVal String of a Declare is given back"
+  href: rdc11060.md
 - name: "RDC20001: Edit not applied to the waiting program"
   href: rdc20001.md
 - name: "RDC30001: No entry point"

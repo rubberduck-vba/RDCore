@@ -403,6 +403,29 @@ Places in one variable given to the same call are in the same memory: two fields
 element and a field of another. A copy between them overlaps as `memmove` does: `RtlMoveMemory a(1), a(0), 16` moves the first four elements of a
 `Long()` one place up.
 
+A `ByRef` parameter that was given an element or a field is that element or field to a `Declare`d procedure too, through any number of calls, whatever
+the type of the procedure's own parameter. With `first` a `ByRef` parameter given `a(0)`, `RtlMoveMemory first, src, 100` writes `a(0)` and the elements
+after it. The function is given the value alone, and nothing around it, for:
+
+- a field after a fixed-length `String` in its record;
+- a place in a record that holds an object or a resizable array;
+- a number or `String` field named through a `With` block (`.X`) where the procedure was called.
+
+An element of a fixed-size array field named through a `With` block there (`.A(0)`) is given among the elements of its array, without the fields of the
+record after it.
+
+An element of an array given to a function of a trusted library that runs in the process that runs the program is in the array itself while the function
+runs: code of the program that the function calls back reads and writes the same elements. This is so of an array of numbers, `Date`s or `Boolean`s, and of
+records made of these alone; a field of such a record is in the array too. A variable of such a record type, and a field of it, are given in the variable
+itself in the same way. The function gets the address of a copy, which the array is given back when the function returns, when the array is a fixed-size
+array field of a record, when its elements are any other records, and when the function runs in the external host. After the call, a `Boolean` element
+holds `True` (`-1`) for any value but 0.
+
+A `ByVal String` parameter of a `Declare`d procedure gives what the function wrote in its buffer back to a `String` variable, an element of a `String`
+array, a `String` field of a record, and a fixed-length `String`, which keeps its length. A `Variant` that holds a `String`, and an element of a `Variant`
+array, keep what they held, as in MS-VBA. So does an element of a `String` array that a `Variant` holds. Parentheses around the argument change none of
+this: `(s)` is given back as `s` is ([**RD-VBAL §5.2.3.5**](rd-vbal.5.2.3.module-declarations.md#5235-external-procedure-declaration)).
+
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,
 for the same reason; see [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md).

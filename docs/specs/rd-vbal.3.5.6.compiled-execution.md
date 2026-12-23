@@ -595,7 +595,7 @@ A call statement, or a `Function` whose whole result is assigned to a scalar var
 
 - a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter;
 - a variable of the procedure passed by reference, which the function can write, or a value passed by reference in a copy of its own;
-- an element of an array of numbers passed by reference, where the function is given a copy of the array's elements and the array is given them back;
+- an element of an array of numbers passed by reference, where the function is given the element's address in the array;
 - a `String` variable of variable length passed by value, as an ANSI copy of its text that the variable is given back.
 
 `Err.LastDllError` holds the system error code the function leaves, as it does after the interpreter's call. The interpreter makes any other call of a `Declare`d procedure, errors included: a call inside an expression, an argument of another kind (a `Variant`, a record, an object, an argument left out), a library the policy does not trust, and a session whose trusted libraries run in the external host.
@@ -642,6 +642,14 @@ A variable that such a statement gives an address, with `VarPtr` or as an argume
 address from then on. Bytes a debugger writes at that address while the program waits are the variable's, and compiled code reads them when it goes on. If
 compiled code cannot read a variable back from the frame, or write it there, the interpreter runs the rest of the activation, with the variables as the frame
 has them.
+
+In a program that gives native code the process's own addresses (address mode), compiled code holds a scalar variable of the procedure in its cell for the
+whole activation when it is given, by its name alone, to a call that the interpreter makes: the call may take its address (`VarPtr`). A `String`
+variable given to any call is assigned the joined text at each append and each `Mid` statement. Native memory is brought up to date before each call of a
+`Declare`d procedure, and what native code wrote is read back after it, whichever engine makes the call. Two kinds of body stay in the interpreter:
+
+- A function that gives its own result variable to such a call, as `VarPtr(F)` in the body of `F`.
+- An activation with a scalar `ByRef` parameter that was given an address, such as a field or an element an interpreted caller passed.
 
 A `Select Case` of a scalar selector evaluates the selector once, and compares it with the values of each `Case` in order, as the interpreter does
 ([**RD-VBAL §5.4.2.10**](rd-vbal.5.4.2.10.select-case-statement.md)): each value converted to the selector's type, except an integer compared with a `Single`

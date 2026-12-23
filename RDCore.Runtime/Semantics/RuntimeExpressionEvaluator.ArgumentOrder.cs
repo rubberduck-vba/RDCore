@@ -60,10 +60,10 @@ public sealed partial class RuntimeExpressionEvaluator
     // are given as they are bound with the call, or as they are written. Null when the arguments call nothing and the target nothing either, or reads
     // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. A call bound late is evaluated in the order
     // ArgumentOrder's remarks give (ArgumentOrder.InWrittenOrder); one in an expression whose arguments call nothing is ordered where it is bound
-    // (OrderOf).
+    // (OrderOf). ofAProcedure: the call is known to be of a procedure bound early (KnownExtended.IsEarlyBound).
     private ArgumentCalls? EvaluateArgumentsFirst(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode? target,
         ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, bool lateBound,
-        out RuntimeSemanticsEvaluationResult? error)
+        bool ofAProcedure, out RuntimeSemanticsEvaluationResult? error)
     {
         error = null;
         if (session.CallStack.Current is not CallStackFrame || given.IsDefault && written.IsDefaultOrEmpty || IsAnEvaluatedIndexList(written))
@@ -150,7 +150,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral
                     && (!ArgumentOrder.IsReference(node) || byValue && IsScalarVariable(node)))
             {
-                return calls.Know(this, session, node, context, whole: true);
+                return calls.Know(this, session, node, context, whole: true, ofAProcedure);
             }
 
             if (calls.KnowCallsIn(this, session, context, node) is { } callFailed)
@@ -333,16 +333,27 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
-        // argument gives the call what it evaluated to.
+        // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits (KnownExtended).
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
-            RuntimeEvaluationContext context, bool whole = false)
+            RuntimeEvaluationContext context, bool whole = false, bool ofAProcedure = false)
         {
             if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _) || known.TryGetObject(node.Expression, out _)))
             {
                 return null;
             }
 
-            var result = evaluator.EvaluateBoundNode(session, node, context);
+            KnownExtended? extended = null;
+            RuntimeSemanticsEvaluationResult result;
+            if (evaluator.IsWide(node))
+            {
+                result = evaluator.EvaluateStored(session, node, context, out var wide);
+                extended = new KnownExtended(wide, ofAProcedure);
+            }
+            else
+            {
+                result = evaluator.EvaluateBoundNode(session, node, context);
+            }
+
             if (!result.IsSuccess)
             {
                 return Unvalued(result);
@@ -355,7 +366,7 @@ public sealed partial class RuntimeExpressionEvaluator
                     Gives(value);
                 }
 
-                caller.Hoist(node.Expression, DataValues.Copy(value));
+                caller.Hoist(node.Expression, DataValues.Copy(value), extended);
                 _hoisted.Add(node.Expression);
             }
 

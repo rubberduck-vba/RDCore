@@ -103,6 +103,12 @@ public enum IneligibilityKind
     /// An object made with <c>New</c> (MS-VBAL §5.6.10.3): the interpreter makes it, and runs its <c>Class_Initialize</c>. Its detail is the class.
     /// </summary>
     New,
+
+    /// <summary>
+    /// A function that gives its own result variable to a call the interpreter makes, such as <c>VarPtr</c>, in a program whose addresses are the
+    /// process's own (address mode): compiled code holds the result where no address reaches it. Its detail is the function.
+    /// </summary>
+    ResultGivenToCall,
 }
 
 /// <summary>

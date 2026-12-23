@@ -823,6 +823,12 @@
   <data name="ArgumentOfAConstantOnlyParameterNotConstant_Message" xml:space="preserve">
     <value>The library runs '{0}' as a command, and this argument is not a constant expression: a value joined into the text can change what it runs. Write the text as a Const, and give each value as a parameter.</value>
   </data>
+  <data name="ParenthesesDoNotProtectADeclareString_Message" xml:space="preserve">
+    <value>The parentheses do not protect &apos;{0}&apos; in this call: anything the function writes in a ByVal String argument of a Declare is given back to the variable, as in MS-VBA. To keep what the variable holds, pass a copy: {0} &amp; &quot;&quot;</value>
+  </data>
+  <data name="ByValStringOfADeclareIsGivenBack_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; is ByVal, and the function may still write to a String variable given to it: anything it writes is given back to the variable, as in MS-VBA. A Variant, or a copy such as s &amp; &quot;&quot;, is never written to.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch).</value>
   </data>

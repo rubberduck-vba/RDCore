@@ -46,12 +46,8 @@ internal sealed class SymbolAddressTable(ISessionStorage storage)
             storage.TryDeallocate(previous);
         }
 
-        // a variable of a scalar type (or a Variant holding one) is held as a payload, as a local is (Frames.CallStackFrame.CellFor); one of a module, in
-        // address mode, in its slot (Memory.ModuleSlots).
-        var cell = storage is Memory.SessionStorage { ModuleSlots: { } slots } && slots.TryCellOf(symbol, value, out var slot)
-            ? slot!
-            : Frames.CallStackFrame.CellFor(value);
-        if (!storage.TryAllocate(value.Size, cell, out address))
+        // a variable of a scalar type (or a Variant holding one) is held as a payload, as a local is (Frames.CallStackFrame.CellFor).
+        if (!storage.TryAllocate(value.Size, Frames.CallStackFrame.CellFor(value), out address))
         {
             _addressBySymbol.Remove(symbol.SemanticId);
             return false;

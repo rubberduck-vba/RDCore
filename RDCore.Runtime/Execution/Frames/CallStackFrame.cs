@@ -59,7 +59,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         public List<Symbol>? RetiredLocals;
         public List<IBindingHandle>? RetiredCells;
         public List<MemoryAddress>? RetiredAddresses;
-        public SDK.Model.Values.Bindings.NativeSlab? Slab;
         public Dictionary<SemanticId, MemoryAddress>? ReferenceVariants;
     }
 
@@ -175,7 +174,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// </summary>
     /// <param name="call">The call expression.</param>
     /// <param name="value">What it returned.</param>
-    internal void Hoist(SyntaxNode call, VBTypedValue value)
+    /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
+    internal void Hoist(SyntaxNode call, VBTypedValue value, KnownExtended? extended = null)
     {
         if (Known is null)
         {
@@ -183,7 +183,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             _knowsHoistsOnly = true;
         }
 
-        Known!.Hoist(call, value);
+        Known!.Hoist(call, value, extended);
     }
 
     /// <summary>
@@ -1087,8 +1087,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         // the variable is a cell of the activation, which takes no session memory until something asks for its address: most
         // locals are never passed by reference, and an activation of them reserves nothing. One the layout has a slot for is held in it.
-        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, value.TypeInfo, value.IsIndeterminate ? null : value.RuntimeValue) : null) ?? CellFor(value),
-            value.Size, slot);
+        Hold(symbol, CellFor(value), value.Size, slot);
     }
 
     /// <summary>
@@ -1132,11 +1131,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// </summary>
     internal IBindingHandle? HoldArgument(Symbol symbol, VBType type, IRuntimeValue value, int slot)
     {
-        if (_inSlots && SlotCellFor(symbol, slot, type, value) is { } inSlot)
-        {
-            return Hold(symbol, inSlot, type.DefaultValue.Size, slot);
-        }
-
         if (UnboxedEvaluation.IsEnabled && ScalarCell.TryCreate(type, value, out var scalar))
         {
             return Hold(symbol, scalar!, type.DefaultValue.Size, slot);
@@ -1183,8 +1177,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return;
         }
 
-        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, payload.Type, payload.Box()) : null) ?? (IBindingHandle)ScalarCell.Of(payload),
-            payload.Type.DefaultValue.Size, slot);
+        Hold(symbol, ScalarCell.Of(payload), payload.Type.DefaultValue.Size, slot);
     }
 
     /// <summary>
@@ -1289,23 +1282,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         _layout = layout;
         _slots = layout.Count == 0 ? [] : new Slot[layout.Count];
-    }
-
-    // whether the session gives addresses of the process's own memory (address mode), decided when its program was composed: the activation's variables
-    // of a scalar type are then in its slab, which it frees when it ends (ReleaseAll).
-    private readonly bool _inSlots = Storage is Memory.SessionStorage { GivesProcessAddresses: true };
-
-    // the cell of a variable of a scalar type that has a slot, in the place of the activation's slab its slot number gives (SlotCell); null for any other.
-    private SlotCell? SlotCellFor(Symbol symbol, int slot, VBType type, IRuntimeValue? value)
-    {
-        if ((uint)slot >= (uint)_slots.Length && !TryGetOwnSlot(symbol, out slot))
-        {
-            return null;
-        }
-
-        var slots = _slots.Length;
-        return SlotCell.TryCreate(() => Occasionally.Slab ??= new SDK.Model.Values.Bindings.NativeSlab(slots * SlotCell.SlotWidth),
-            slot * SlotCell.SlotWidth, type, value, out var cell) ? cell : null;
     }
 
     // the slot of the activation's layout a variable of it is held in.
@@ -1885,12 +1861,5 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         }
 
         _cells = null;
-
-        // the slots of the activation's variables in address mode: no cell of them is read after the activation ends.
-        if (_occasional?.Slab is { } slab)
-        {
-            slab.Dispose();
-            _occasional.Slab = null;
-        }
     }
 }

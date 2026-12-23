@@ -63,7 +63,12 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     private int _types;
     private long _elapsedTicks;
 
-    private sealed record class Entry(ScopeTree Scopes, CompilationResult Result);
+    // what a procedure was compiled to, for the scopes and the mode of the session it was compiled in: address mode compiles a body otherwise
+    // (ProcedureAnalysis.Addresses.cs).
+    private sealed record class Entry(ScopeTree Scopes, bool GivesAddresses, CompilationResult Result)
+    {
+        public bool IsOf(ScopeTree scopes, bool givesAddresses) => ReferenceEquals(Scopes, scopes) && GivesAddresses == givesAddresses;
+    }
 
     // what every procedure is where values are held boxed, which is so for the whole process.
     private static readonly CompilationResult Boxed = new(null, [new Ineligibility(IneligibilityKind.BoxedEvaluation, "RDCORE_UNBOXED=0")], TimeSpan.Zero);
@@ -75,7 +80,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     public IEnumerable<(VBTypeMemberSymbol Procedure, CompilationResult Result)> Results => _results.Values;
 
     /// <summary>
-    /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, compiled now when it was not for the session's scopes.
+    /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, compiled now when it was not for the session's scopes and its
+    /// mode (<see cref="ProcedureAnalysis.GivesAddresses"/>).
     /// </summary>
     /// <param name="session">The session the procedure is called in.</param>
     /// <param name="evaluator">What binds the expressions of the body, and folds its constants.</param>
@@ -84,7 +90,8 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     public CompilationResult Compile(IRuntimeSession session, RuntimeExpressionEvaluator evaluator, VBTypeMemberSymbol procedure, InstructionList list)
     {
         var scopes = session.Symbols.Scopes;
-        if (_bodies.TryGetValue(list, out var known) && ReferenceEquals(known.Scopes, scopes))
+        var givesAddresses = ProcedureAnalysis.GivesAddresses(session);
+        if (_bodies.TryGetValue(list, out var known) && known.IsOf(scopes, givesAddresses))
         {
             return known.Result;
         }
@@ -93,14 +100,14 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         Exception? failure = null;
         lock (_compiling)
         {
-            if (_bodies.TryGetValue(list, out known) && ReferenceEquals(known.Scopes, scopes))
+            if (_bodies.TryGetValue(list, out known) && known.IsOf(scopes, givesAddresses))
             {
                 return known.Result;
             }
 
             // compiled code works on payloads: where the process holds its values boxed, no procedure is compiled, and each says why, once for its body.
             (result, failure) = UnboxedEvaluation.IsEnabled ? Make(session, evaluator, procedure, list) : (Boxed, null);
-            _bodies.AddOrUpdate(list, new Entry(scopes, result));
+            _bodies.AddOrUpdate(list, new Entry(scopes, givesAddresses, result));
             _results[procedure.SemanticId] = (procedure, result);
         }
 
