@@ -171,7 +171,13 @@ member written with arguments invoked, to assign the default member of what it r
 
 An arithmetic value of `Single`, `Double` or `Date` operands, let to a member declared a numeric type or `Date`, is converted once, from its 80 bits
 ([**RD-VBAL §5.6.9.3**](rd-vbal.5.6.9.3.arithmetic-operators.md)), whether or not it makes a call. The type is the member's, or that of the value
-parameter of a property that has only a `Property Let`.
+parameter of a property that has only a `Property Let`. A member reached late-bound is given the value stored in the type of its expression, and
+converted from that (observed in Excel).
+
+> [!NOTE]
+> **Not implemented.** MS-VBA converts the value and the arguments before it evaluates the object: a value past the member's type raises error 6
+> though the object is `Nothing`, where RD-VBA can raise 91, and an index past its parameter's type raises 6 with the object never evaluated. In a
+> `With` block of an object nested in another, MS-VBA converts the value once, and RD-VBA stores it in the type of its expression first.
 
 #### An object as the value of a property
 

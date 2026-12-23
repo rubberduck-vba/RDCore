@@ -4,8 +4,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// MS-VBAL §5.4.3.8: a value let to a member of an object is converted to the member's declared type once, before the accessor is called, and an error in
-/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. Rows marked MEOVF or MEOVF2 are Excel's
-/// (audit-2026-12-23); each prints the target's value, then the error.
+/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. Rows marked MEOVF to MEOVF5 are Excel's
+/// (audit-2026-12-23); most print the target's value, then the error.
 /// </summary>
 [TestClass]
 public sealed class MemberLetConversionTests
@@ -18,11 +18,16 @@ public sealed class MemberLetConversionTests
             "Public F As Single",
             "Public V As Variant",
             "Public N As Long",
+            "Public Child As Host",
+            "Public Hits As Long",
             "Private mQ As Long",
             "Private mAlone As Long",
             "Private mC As Currency",
             "Private mP As Double",
             "Private mCalls As Long",
+            "Public Property Let Di(ByVal i As Long, ByVal v As Double)",
+            "    Hits = Hits + 1",
+            "End Property",
             "Public Property Get Q() As Long",
             "    Q = mQ",
             "End Property",
@@ -69,12 +74,28 @@ public sealed class MemberLetConversionTests
         "End Type",
         "Public Total As Double",
         "Private Calls As Long",
+        "Private Trail As String",
         "Private Function First() As Long",
         "    Calls = Calls + 1",
         "    First = 1",
         "End Function",
+        "Private Function GX() As Single",
+        "    Trail = Trail & \"X\"",
+        "    GX = 1",
+        "End Function",
+        "Private Function GS() As Single",
+        "    GS = 1",
+        "End Function",
+        "Private Function GBig() As Single",
+        "    Trail = Trail & \"B\"",
+        "    GBig = 3E+38",
+        "End Function",
+        "Private Function GetH() As Host",
+        "    Trail = Trail & \"H\"",
+        "    Set GetH = New Host",
+        "End Function",
         "Public Sub Main()",
-        "    Dim h As Host, o As Object, r As Pair, s(1 To 2) As Single, d As Double, e As Double, x As Double, y As Double, z As Double",
+        "    Dim h As Host, n0 As Host, o As Object, r As Pair, s(1 To 2) As Single, d As Double, e As Double, x As Double, y As Double, z As Double",
         "    Set h = New Host",
         "    Set o = h",
         "    On Error Resume Next",
@@ -132,14 +153,46 @@ public sealed class MemberLetConversionTests
     // MEOVF
     [DataRow("", "h.D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = h.D * e: Debug.Print h.N & \"/\" & Err.Number", "3/0")]
     [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = d * e: Debug.Print h.N & \"/\" & Err.Number", "3/0")]
-    // no row of Excel's for these: a property with only a Property Let, and a Currency property, are given what a parameter of their type is given.
+    // MEOVF3: a property with only a Property Let, and a Currency property.
     [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
     [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
     [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.Alone = d * e: Debug.Print h.LastAlone() & \"/\" & Err.Number", "3/0")]
     [DataRow("", "x = 0.03125: y = 2 ^ -60: h.C = x + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0")]
     [DataRow("", "h.D = 0.03125: y = 2 ^ -60: h.C = h.D + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0")]
+    // MEOVF4: a Single quotient let to a Double.
+    [DataRow("F = 1: Me.D = 5: Me.D = Me.F / 3: Debug.Print D & \"/\" & Err.Number", "h.Go", "0.333333333333333/0")]
+    [DataRow("", "h.P = GS() / 3: Debug.Print h.P & \"/\" & Err.Number", "0.333333333333333/0")]
+    // no row of Excel's: the object of a With block that is Me.
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: With Me: .Alone = D * e: End With: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
     public Task AValueLetToAMember_IsRoundedOnce(string inside, string outside, string expected)
         => AssertPrintsAsync(inside, outside, expected);
+
+    // MEOVF3: a call bound late gives the member what was stored in the type of the expression.
+    [TestMethod]
+    public Task AValueLetToAMember_OfAnObject_IsRoundedFromWhatWasStored()
+        => AssertPrintsAsync(string.Empty, "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: o.N = d * e: Debug.Print h.N & \"/\" & Err.Number", "4/0");
+
+    // MEOVF5: the calls of the index and of the value are made, the index first, before the division raises its error, and the Property Let is not called.
+    [TestMethod]
+    public Task AnIndexedPropertyLet_WhoseIndexDividesByZero_IsNotCalled()
+        => AssertPrintsAsync(string.Empty, "h.Di(GX() / z) = GBig() * 10: Debug.Print Err.Number & \"/\" & Trail & \"/\" & h.Hits", "11/XB/0");
+
+    [TestMethod]
+    [Ignore("a With block of an object nested in another is not typed: the value is converted twice")]
+    public Task AValueLetToAMember_InANestedWithBlock_IsRoundedOnce()
+        => AssertPrintsAsync(string.Empty,
+            "Set h.Child = New Host: d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27\r\n    With h\r\n    With .Child\r\n    .N = d * e\r\n    End With\r\n"
+                + "    End With\r\n    Debug.Print h.Child.N & \"/\" & Err.Number", "3/0");
+
+    [TestMethod]
+    [Ignore("a value past the range of a member's type is converted after the object is found to be Nothing")]
+    public Task AValuePastTheMembersType_OfNothing_IsAnOverflow()
+        => AssertPrintsAsync(string.Empty, "n0.N = 1E+300: Debug.Print Err.Number", "6");
+
+    [TestMethod]
+    [Ignore("an index past the range of its parameter's type is converted after the object is evaluated")]
+    public Task AnIndexPastItsType_OfAPropertyLet_IsRaisedBeforeTheObjectIsEvaluated()
+        => AssertPrintsAsync(string.Empty, "GetH().Di(GBig() * 10) = 1: Debug.Print Err.Number & \"/\" & Trail", "6/B");
 
     [TestMethod]
     [Ignore("an assignment that overflows a Single element evaluates the subscripts of its target twice")]

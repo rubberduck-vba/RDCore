@@ -258,8 +258,10 @@ public sealed partial class RuntimeExpressionEvaluator
         return named is VBPropertyLetMemberSymbol { Parameters: [.., var value] } ? value.ResolvedType : null;
     }
 
+    // the object is typed in the scope the target is written in (DeclaredTypeOf), which types Me: DeclaredTypeOfOwner does not.
     private Symbol? PropertyLetOfTheObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access)
-        => DeclaredTypeOfOwner(session, context, access.Owner ?? context.EnclosingWithTargetExpression) is VBClassType { Symbol: var snapshot }
+        => (access.Owner ?? context.EnclosingWithTargetExpression) is { } owner
+            && DeclaredTypeOf(session, owner, context) is VBClassType { Symbol: var snapshot }
             ? PropertyBinding.Bind((VBProjectSymbol.ResolveClass(session.Symbols.Resolver, snapshot) ?? snapshot).DefaultInterfaceMembers
                 .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget)
             : null;
