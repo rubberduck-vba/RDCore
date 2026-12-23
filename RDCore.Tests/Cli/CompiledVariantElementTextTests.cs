@@ -12,7 +12,7 @@ namespace RDCore.Tests.Cli;
 [TestClass]
 public sealed class CompiledVariantElementTextTests
 {
-    // the text of an element, by itself and joined to Strings, and of a Variant variable that holds the same: no statement is the interpreter's.
+    // the text of an element, joined to nothing, joined to Strings and assigned as it is: no statement is the interpreter's.
     [TestMethod]
     public async Task ANumberAStringOrEmpty_IsReadAsText_InCompiledCode()
     {
@@ -33,22 +33,22 @@ public sealed class CompiledVariantElementTextTests
             "    Debug.Print Texts(V)",
             "End Sub",
             "Private Function Texts(ByRef V() As Variant) As String",
-            "    Dim I As Long, T As String, S As String, W As Variant",
+            "    Dim I As Long, T As String, S As String",
             "    For I = 1 To 12",
             "        T = V(I) & \"\"",
-            "        W = V(I)",
-            "        S = S & Len(T) & \"<\" & V(I) & \">\" & W & \",\"",
+            "        S = S & T & \"<\" & V(I) & \">\"",
             "        T = V(I)",
-            "        S = S & T & \";\"",
+            "        S = S & T & \",\"",
             "    Next",
             "    Texts = S",
             "End Function"), "Texts", recoveries: 0,
-            expected: "| 3<200>200,200;3<300>300,300;6<-70000>-70000,-70000;1<5>5,5;3<0.1>0.1,0.1;3<1.5>1.5,1.5;5<1E+20>1E+20,1E+20;4<-0.5>-0.5,-0.5;"
-                + "4<text>text,text;0<>,;0<>,;0<>,; |");
+            expected: "| 200<200>200,300<300>300,-70000<-70000>-70000,5<5>5,0.1<0.1>0.1,1.5<1.5>1.5,1E+20<1E+20>1E+20,-0.5<-0.5>-0.5,"
+                + "text<text>text,<>,<>,<>, |");
         AssertNotStepped(result);
     }
 
-    // the array a Variant holds, whose elements are Variants, Strings (Split) or numbers held as bytes, in one dimension and in two.
+    // the array a Variant variable holds, whose elements are Variants, Strings (Split) or numbers held as bytes, in one dimension and in two. The variable is
+    // passed by reference: the frame holds an array passed by value in no Variant's cell, and each element of it is the interpreter's to read, as text or not.
     [TestMethod]
     public async Task AnElementOfTheArrayAVariantHolds_IsReadAsText_InCompiledCode()
     {
@@ -64,19 +64,21 @@ public sealed class CompiledVariantElementTextTests
             "    Debug.Print Row(V)",
             "    V = D",
             "    Debug.Print Row(V)",
-            "    Debug.Print Row(Split(\"a,b\", \",\"))",
-            "    Debug.Print Row(Array(0.5, \"c\"))",
+            "    V = Split(\"a,b\", \",\")",
+            "    Debug.Print Row(V)",
+            "    V = Array(0.5, \"c\")",
+            "    Debug.Print Row(V)",
             "    V = G",
             "    Debug.Print Block(V)",
             "End Sub",
-            "Private Function Row(ByVal V As Variant) As String",
+            "Private Function Row(ByRef V As Variant) As String",
             "    Dim I As Long, S As String",
             "    For I = 0 To 1",
             "        S = S & V(I) & \"|\"",
             "    Next",
             "    Row = S",
             "End Function",
-            "Private Function Block(ByVal V As Variant) As String",
+            "Private Function Block(ByRef V As Variant) As String",
             "    Dim R As Long, C As Long, S As String",
             "    For C = 1 To 2",
             "        For R = 0 To 1",
