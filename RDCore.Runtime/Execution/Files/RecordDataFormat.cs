@@ -367,15 +367,24 @@ internal static class RecordDataFormat
         var rank = BitConverter.ToInt16(ReadBytes(stream, sizeof(short)));
         if (rank < 0)
         {
-            return false;
+            throw new InsufficientMemoryException($"a record that gives an array {rank} dimensions");
         }
 
         var dimensions = new (int, int)[rank];
+        var counts = new int[rank];
         for (var dimension = dimensions.Length - 1; dimension >= 0; dimension--)
         {
             var bounds = ReadBytes(stream, 2 * sizeof(int));
+            counts[dimension] = BitConverter.ToInt32(bounds, 0);
             var lowerBound = BitConverter.ToInt32(bounds, sizeof(int));
-            dimensions[dimension] = (lowerBound, lowerBound + BitConverter.ToInt32(bounds, 0) - 1);
+            dimensions[dimension] = (lowerBound, lowerBound + counts[dimension] - 1);
+        }
+
+        // the header is only what the file says: nothing is made for a negative count, or for more elements than an array holds. The counts say how many,
+        // not the bounds, which wrap around past the end of a Long.
+        if (counts.Any(count => count < 0) || VBArrayValue.LengthOf(counts.Select(count => (0, count - 1))) > VBArrayValue.MaximumLength)
+        {
+            throw new InsufficientMemoryException($"a record that gives an array of {string.Join(" by ", counts)} elements");
         }
 
         var cells = ElementCells.Of(itemType);
@@ -383,13 +392,21 @@ internal static class RecordDataFormat
             ? new VBResizableByteArrayValue(dimensions, cells)
             : new VBResizableArrayValue(dimensions, itemType, elementCell: cells);
         value = array;
-        return TryReadElements(stream, itemType, array, mode);
+        return TryReadElements(stream, itemType, array, mode, isNew: true);
     }
 
-    private static bool TryReadElements(Stream stream, VBType itemType, VBArrayValue array, VBFileMode mode)
+    private static bool TryReadElements(Stream stream, VBType itemType, VBArrayValue array, VBFileMode mode, bool isNew = false)
     {
+        var zeroWidth = isNew ? ZeroWidthOf(itemType) : null;
         for (var index = 0; index < (array.IsInitialized ? array.Length : 0); index++)
         {
+            // past the end of the file there is nothing but zeros to read, which a new array's elements already are: only the position moves on.
+            if (zeroWidth is { } width && stream.Position >= stream.Length)
+            {
+                stream.Seek((long)(array.Length - index) * width, SeekOrigin.Current);
+                break;
+            }
+
             var current = array.ElementAt(index);
             if (!TryReadMember(stream, itemType, current, mode, out var element)
                 || (!ReferenceEquals(element, current) && !array.TryLetElementAt(index, element!)))
@@ -400,6 +417,15 @@ internal static class RecordDataFormat
 
         return true;
     }
+
+    // how many bytes of zeros read as an element's default value, or null for an element that has to be read to know: a record, or a String * n.
+    private static int? ZeroWidthOf(VBType itemType) => itemType switch
+    {
+        VBFixedStringType => null,
+        VBStringType => StringLengthPrefixSize,
+        VBVariantType => DescriptorSize,
+        _ => SizeOf(itemType),
+    };
 
     private static int WriteValue(Stream stream, VBTypedValue value, VBFileMode mode) => value switch
     {
