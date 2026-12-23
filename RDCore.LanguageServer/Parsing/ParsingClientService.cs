@@ -534,7 +534,7 @@ internal sealed class ParsingClientService(
             var all = documents.GetAllDocuments().ToList();
 
             // two parses are in flight at once: the parser handles one request at a time, so one is being parsed and one is ready behind it, and the parser
-            // never waits for this server in between. More would gain nothing, and a document the client opens meanwhile waits behind one at most.
+            // never waits for this server in between. More would gain nothing, and a document the client opens meanwhile waits behind two at most.
             Task<ModuleParseResult>? ahead = null;
             for (var index = 0; index < all.Count; index++)
             {

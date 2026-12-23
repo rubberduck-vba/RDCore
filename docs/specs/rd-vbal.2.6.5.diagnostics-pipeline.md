@@ -73,4 +73,4 @@ Diagnostic results are staleness-gated:
 Loading the workspace asks no provider for the diagnostics of its modules. What happens once it is loaded depends on the client:
 
 - A client that pulls diagnostics is asked to pull them again, if it supports `workspace/diagnostic/refresh`.
-- A client that is pushed diagnostics is sent those of the documents it has open. If a provider declares `DiagnoseProjectModules`, each project is also analyzed once, and the diagnostics of every module with a finding from that analysis are published, whether the module is open or not.
+- A client that is pushed diagnostics is sent those of the documents it has open. If a provider declares `DiagnoseProjectModules`, each project is also analyzed once at each phase, and the diagnostics of every module with a finding from that analysis are published, whether the module is open or not.

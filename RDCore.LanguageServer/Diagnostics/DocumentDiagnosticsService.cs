@@ -98,7 +98,8 @@ internal interface IDocumentDiagnosticsService
 
     /// <summary>
     /// Has the analyzers that read every module of a project at once read each project of the workspace, once it is loaded, and publishes the findings of
-    /// each module they find something in, open or not. Only for a client that is pushed to: one that pulls has the projects analyzed by its first pull.
+    /// each module they find something in, open or not. Only for a client that is pushed to: one that pulls has a project
+    /// analyzed by its first pull of one of its modules.
     /// </summary>
     /// <param name="token">A token that ends the analysis, and the publications under way: the server is stopping.</param>
     Task TellProjectFindingsAsync(CancellationToken token);
