@@ -153,8 +153,7 @@ internal static class PlanExecutor
         return converted is not null;
     }
 
-    // a number, a Boolean or a date - or a String, where it is allowed - known, unwrapped from the Variant that holds it. A LongPtr is the value of what it
-    // is an alias of, which its coercion makes of it first: it is left to the coercion.
+    // a number, a Boolean or a date - or a String, where it is allowed - known, unwrapped from the Variant that holds it.
     private static bool TryGetPlainValue(VBTypedValue operand, [NotNullWhen(true)] out VBTypedValue? value, bool allowsString = false)
     {
         value = operand;
@@ -169,7 +168,7 @@ internal static class PlanExecutor
             value = variant.TypedValue;
         }
 
-        if (value.IsIndeterminate || value is VBLongPtrValue
+        if (value.IsIndeterminate
             || value is not (VBNumericTypedValue or VBBooleanValue or VBDateValue) && !(allowsString && value is VBStringValue))
         {
             value = null;

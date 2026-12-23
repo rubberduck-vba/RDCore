@@ -74,7 +74,6 @@ public sealed class LetCoercionGoldenMasterTests : LetCoercionRuntimeSemanticsTe
         new VBIntegerValue(0), new VBIntegerValue(-1), new VBIntegerValue(32767),
         new VBLongValue(7), new VBLongValue(70000),
         new VBLongLongValue(7), new VBLongLongValue(10000000000),
-        new VBLongPtrValue(7L),
         new VBSingleValue(2.5f),
         new VBDoubleValue(0), new VBDoubleValue(2.5), new VBDoubleValue(3.5), new VBDoubleValue(-1), new VBDoubleValue(1e10), new VBDoubleValue(double.NaN),
         new VBCurrencyValue(2.5m),
@@ -95,7 +94,7 @@ public sealed class LetCoercionGoldenMasterTests : LetCoercionRuntimeSemanticsTe
 
     private static VBType[] Destinations() =>
     [
-        VBByteType.TypeInfo, VBBooleanType.TypeInfo, VBIntegerType.TypeInfo, VBLongType.TypeInfo, VBLongLongType.TypeInfo, VBLongPtrType_x64.TypeInfo,
+        VBByteType.TypeInfo, VBBooleanType.TypeInfo, VBIntegerType.TypeInfo, VBLongType.TypeInfo, VBLongLongType.TypeInfo, VBLongLongType.LongPtr,
         VBSingleType.TypeInfo, VBDoubleType.TypeInfo, VBCurrencyType.TypeInfo, VBDecimalType.TypeInfo, VBDateType.TypeInfo,
         VBStringType.TypeInfo, new VBFixedStringType(3),
         VBVariantType.TypeInfo, VBObjectType.TypeInfo, VBErrorType.TypeInfo,
