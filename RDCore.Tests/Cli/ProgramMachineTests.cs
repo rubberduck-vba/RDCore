@@ -212,18 +212,22 @@ public sealed class ProgramMachineTests
             AssertReturned("\"3 False\"", await Invoke(machine, "Defaulted", """{"n":3,"v":null}"""));
         });
 
-    // the errors a call raises at its arguments, before the procedure runs: it does not run.
+    // the errors a call raises at its arguments, before the procedure runs: it does not run. The result names the parameter that is given nothing, or a value
+    // it does not take, as the procedure declares it, and none for an argument that names no parameter, or one that is named already.
     [TestMethod]
-    [DataRow("""{"A":1,"B":2,"C":3}""", VBRuntimeErrorId.NamedArgumentNotFound, DisplayName = "an argument no parameter has")]
-    [DataRow("""{"A":1}""", VBRuntimeErrorId.ArgumentNotOptional, DisplayName = "a parameter that is not Optional, given nothing")]
-    [DataRow("""{"A":"x","B":2}""", VBRuntimeErrorId.TypeMismatch, DisplayName = "a value of no parameter's type")]
-    [DataRow("""{"A":null,"B":2}""", VBRuntimeErrorId.InvalidUseOfNull, DisplayName = "null for a Long")]
-    [DataRow("""{"A":1,"a":2,"B":3}""", VBRuntimeErrorId.NamedArgumentNotFound, DisplayName = "one parameter named twice")]
-    public Task AnArgumentThatDoesNotBind_IsARunTimeError_RaisedBeforeTheProcedureRuns(string arguments, VBRuntimeErrorId expected)
+    [DataRow("""{"A":1,"B":2,"C":3}""", VBRuntimeErrorId.NamedArgumentNotFound, null, DisplayName = "an argument no parameter has")]
+    [DataRow("""{"A":1}""", VBRuntimeErrorId.ArgumentNotOptional, "B", DisplayName = "a parameter that is not Optional, given nothing")]
+    [DataRow("""{"a":"x","B":2}""", VBRuntimeErrorId.TypeMismatch, "A", DisplayName = "a value of no parameter's type")]
+    [DataRow("""{"A":null,"B":2}""", VBRuntimeErrorId.InvalidUseOfNull, "A", DisplayName = "null for a Long")]
+    [DataRow("""{"A":1,"a":2,"B":3}""", VBRuntimeErrorId.NamedArgumentNotFound, null, DisplayName = "one parameter named twice")]
+    public Task AnArgumentThatDoesNotBind_IsARunTimeError_RaisedBeforeTheProcedureRuns(string arguments, VBRuntimeErrorId expected, string? named)
         => WithMachineAsync(async machine =>
         {
             await Invoke(machine, "Bump");
-            AssertError(expected, await Invoke(machine, "Add", arguments));
+            var refused = await Invoke(machine, "Add", arguments);
+
+            AssertError(expected, refused);
+            Assert.AreEqual(named, refused.RefusedArgument);
 
             // an error at the arguments ends nothing: what the program did is still there.
             AssertReturned("1", await Invoke(machine, "Current"));
@@ -257,7 +261,10 @@ public sealed class ProgramMachineTests
         => WithMachineAsync(async machine =>
         {
             AssertReturned("""{"name":"x","items":[1,2]}""", await Invoke(machine, "Record"));
-            AssertError(VBRuntimeErrorId.TypeMismatch, await Invoke(machine, "Files"));
+            var files = await Invoke(machine, "Files");
+
+            AssertError(VBRuntimeErrorId.TypeMismatch, files);
+            Assert.IsNull(files.RefusedArgument, "the value returned is no argument");
         });
 
     // a procedure the module does not declare as one of its public procedures, or a module the program does not have.
@@ -338,8 +345,10 @@ public sealed class ProgramMachineTests
     public Task AnErrorTheClassInitializeLeavesUnhandled_IsARunTimeError_AndTheMemberDoesNotRun()
         => WithMachineAsync(async machine =>
         {
-            AssertError(VBRuntimeErrorId.InvalidProcedureCallOrArgument, await InvokeIn(machine, "Failing", "Touch"));
+            var failed = await InvokeIn(machine, "Failing", "Touch");
 
+            AssertError(VBRuntimeErrorId.InvalidProcedureCallOrArgument, failed);
+            Assert.IsNull(failed.RefusedArgument, "the error is the object's, and no argument's");
             var trail = await Invoke(machine, "TrailOf");
             Assert.AreEqual(ExecutionOutcome.Completed, trail.Outcome, trail.ErrorMessage);
             var said = trail.Value!.GetValue<string>();
@@ -351,16 +360,18 @@ public sealed class ProgramMachineTests
     // before the object is made; a value that does not convert, or none for a parameter that is not Optional, once it is made, and it is let go of. The
     // member runs in none of them.
     [TestMethod]
-    [DataRow("""{"Me":null,"By":1}""", VBRuntimeErrorId.NamedArgumentNotFound, "", DisplayName = "an argument named Me")]
-    [DataRow("""{"By":1,"Step":2}""", VBRuntimeErrorId.NamedArgumentNotFound, "", DisplayName = "an argument no parameter has")]
-    [DataRow("""{"By":"x"}""", VBRuntimeErrorId.TypeMismatch, "IT", DisplayName = "a value of no parameter's type")]
-    [DataRow("{}", VBRuntimeErrorId.ArgumentNotOptional, "IT", DisplayName = "a parameter that is not Optional, given nothing")]
+    [DataRow("""{"Me":null,"By":1}""", VBRuntimeErrorId.NamedArgumentNotFound, null, "", DisplayName = "an argument named Me")]
+    [DataRow("""{"By":1,"Step":2}""", VBRuntimeErrorId.NamedArgumentNotFound, null, "", DisplayName = "an argument no parameter has")]
+    [DataRow("""{"By":"x"}""", VBRuntimeErrorId.TypeMismatch, "By", "IT", DisplayName = "a value of no parameter's type")]
+    [DataRow("{}", VBRuntimeErrorId.ArgumentNotOptional, "By", "IT", DisplayName = "a parameter that is not Optional, given nothing")]
     public Task AnArgumentOfAMemberOfAClassThatDoesNotBind_IsARunTimeError_AndTheMemberDoesNotRun(
-        string arguments, VBRuntimeErrorId expected, string trail)
+        string arguments, VBRuntimeErrorId expected, string? named, string trail)
         => WithMachineAsync(async machine =>
         {
-            AssertError(expected, await InvokeIn(machine, "Counter", "Advance", arguments));
+            var refused = await InvokeIn(machine, "Counter", "Advance", arguments);
 
+            AssertError(expected, refused);
+            Assert.AreEqual(named, refused.RefusedArgument);
             AssertReturned($"\"{trail}\"", await Invoke(machine, "TrailOf"));
         });
 
@@ -389,6 +400,7 @@ public sealed class ProgramMachineTests
 
             AssertError(VBRuntimeErrorId.DivisionByZero, failed);
             Assert.IsFalse(string.IsNullOrEmpty(failed.ErrorCode), "the error has its diagnostic code");
+            Assert.IsNull(failed.RefusedArgument, "the error is the procedure's, and no argument's");
             Assert.AreEqual(ExecutionOutcome.Halted, ended.Outcome, ended.ErrorMessage);
         });
 
