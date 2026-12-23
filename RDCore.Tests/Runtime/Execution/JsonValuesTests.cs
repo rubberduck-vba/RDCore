@@ -169,6 +169,19 @@ public sealed class JsonValuesTests
         Assert.AreEqual("""{"a":2}""", ReadAndWritten(json));
     }
 
+    // a. the same for an object that a caller's own options parsed: deeper than a parser goes by default, or with keys that differ by case as one key.
+    [TestMethod]
+    public void AKeyGivenTwice_InAnObjectParsedDeeperThanTheDefault_HasItsLastValue()
+    {
+        var list = new string('[', 100) + new string(']', 100);
+
+        Assert.AreEqual($$"""{"a":{{list}}}""", ReadAndWritten(JsonNode.Parse($$"""{"a":1,"a":{{list}}}""", documentOptions: new() { MaxDepth = 200 })));
+    }
+
+    [TestMethod]
+    public void AKeyGivenTwice_InDifferentCases_InAnObjectThatIgnoresCase_HasItsLastValue()
+        => Assert.AreEqual("""{"a":2}""", ReadAndWritten(JsonNode.Parse("""{"a":1,"A":2}""", new JsonNodeOptions { PropertyNameCaseInsensitive = true })));
+
     // half of a surrogate pair is not text: no String holds it from JSON, and it is no key.
     [TestMethod]
     [DataRow("Variant", """ "\ud800" """, DisplayName = "a string")]

@@ -366,6 +366,9 @@
   <data name="JsonValues_NotIsoDate_Verbose" xml:space="preserve">
     <value>Le texte '{0}' n'est pas une date et heure ISO 8601 sans décalage.</value>
   </data>
+  <data name="JsonValues_DateTooEarly_Verbose" xml:space="preserve">
+    <value>La date {0} est antérieure au 1er janvier 100, le premier jour qu'une Date peut contenir.</value>
+  </data>
   <data name="JsonValues_ValueNotType_Verbose" xml:space="preserve">
     <value>La valeur JSON n'est pas un '{0}'.</value>
   </data>

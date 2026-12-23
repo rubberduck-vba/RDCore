@@ -32,8 +32,8 @@ namespace RDCore.Runtime.Execution.Hosting.Json;
 //                          Variant() from 0, and a nested one a Variant() in it. For a dynamic array of another element type, a JSON array is an
 //                          array of exactly that type from 0, each element converted to it. A fixed-size array, which is not a let target, and an
 //                          array of a UDT are 13.
-//   Date                   ISO 8601 text to the second, with no offset (2026-11-26T14:30:00); any other text, one with an offset or a zone
-//                          included, is 13. In a Variant, such text stays a String.
+//   Date                   ISO 8601 text to the second, with no offset (2026-11-26T14:30:00), 6 before the year 100; any other text, one with an
+//                          offset or a zone included, is 13. In a Variant, such text stays a String.
 //   Currency, Decimal      a number, every digit of it.
 //   LongPtr                a number, as the type it is an alias of (MS-VBAL §2.2): LongLong in a 64-bit environment, Long in a 32-bit one.
 //   Empty, Null, Nothing   null; null is Null in a Variant, Nothing in an object, 13 in an array or a UDT, 94 in any other type (MS-VBAL
@@ -428,8 +428,8 @@ internal sealed partial class JsonValues(
         float number when float.IsFinite(number) => new VBSingleValue(number),
         double number when double.IsFinite(number) => new VBDoubleValue(number),
         decimal number => new VBDecimalValue(number),
-        DateTime moment when moment.Year >= 100 => new VBDateValue(moment.ToOADate()),
-        DateTimeOffset moment when moment.UtcDateTime.Year >= 100 => new VBDateValue(moment.UtcDateTime.ToOADate()),
+        DateTime moment => DateOf(moment),
+        DateTimeOffset moment => DateOf(moment.UtcDateTime),
         TimeSpan time when time >= TimeSpan.Zero && time < TimeSpan.FromDays(1) => new VBDateValue(time.TotalDays),
         Guid id => new VBStringValue(id.ToString("D")),
         byte[] bytes => Bound(VBByteArrayCoercionHelpers.FromBytes(bytes)),
@@ -473,8 +473,16 @@ internal sealed partial class JsonValues(
     // ISO 8601 with no offset: a Date has no zone (MS-VBAL §2.1), and reading an offset would depend on the zone the program runs in.
     private static VBDateValue Date(string text)
         => DateTime.TryParseExact(text, Moment, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment)
-            ? new VBDateValue(moment.ToOADate())
+            ? DateOf(moment)
             : throw Mismatch(Verbose(Exceptions.JsonValues_NotIsoDate_Verbose, text));
+
+    // the Date a .NET date is, whichever JSON gives it: a Date starts on January 1, 100, and one before it is 6. .NET's first day is before it too: it would
+    // be read as a time with no day.
+    private static VBDateValue DateOf(DateTime moment)
+        => moment.Year >= 100
+            ? new VBDateValue(moment.ToOADate())
+            : throw new Refused(VBRuntimeErrorId.Overflow,
+                Verbose(Exceptions.JsonValues_DateTooEarly_Verbose, moment.ToString(Moment, CultureInfo.InvariantCulture)));
 
     private static VBTypedValue Coerced(ValueConversionResult conversion, VBType declared)
         => conversion.IsSuccess
