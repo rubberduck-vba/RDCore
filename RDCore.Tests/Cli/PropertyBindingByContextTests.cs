@@ -338,6 +338,20 @@ public sealed class PropertyBindingByContextTests
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
     }
 
+    // RD-VBAL §5.3.1.1: the same inside the class, where only the bare name reaches the Private Property Let (MS-VBA, observed in Excel).
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    [DataRow("Me.Value = 5", true, DisplayName = "through Me")]
+    [DataRow("other.Value = 5", true, DisplayName = "through another object of the class")]
+    [DataRow("Value = 5", false, DisplayName = "by its bare name, a control")]
+    public async Task ALetInsideTheClass_OfItsPrivatePropertyLet_IsMemberNotFoundThroughAnObject(string statement, bool isRefused)
+    {
+        var errors = await ErrorIdsOfAsync(LongValue(
+            "Private Property Let Value(ByVal v As Long)", "End Property", "Public Sub Go(ByVal other As Cell)", $"    {statement}", "End Sub"));
+
+        CollectionAssert.AreEqual(isRefused ? [(int)VBCompileErrorId.MethodOrDataMemberNotFound] : Array.Empty<int>(), errors);
+    }
+
     // MS-VBAL §5.4.3.8: a property with no Property Let is read-only, whatever Private Property Let the class has of another name. A control.
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
