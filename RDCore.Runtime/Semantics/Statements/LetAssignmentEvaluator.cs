@@ -911,7 +911,7 @@ public sealed class LetAssignmentEvaluator(
             // MS-VBAL §5.4.3.8: a value let to a variable of a class or Object is let to the default property of the object it holds.
             if (field.ResolvedType is VBClassType or VBObjectType)
             {
-                // a public variable of an object refuses in an order of its own; a plain variable does not (AssignDefaultMemberOf).
+                // a public variable of an object refuses in an order of its own; a plain variable goes to AssignDefaultMemberOf without it.
                 var read = expressions.ReadField(session, field, handle);
                 if (read is { IsSuccess: true, Result: VBObjectValue holder } && !holder.IsNothing()
                     && HeldObjectRefusal(session, context, memberAccess, holder, value) is { } refusal)
