@@ -138,16 +138,17 @@ internal sealed class LongPtrDependsOnBitnessAnalyzer : IModuleAnalyzer
                 return false;
             }
 
-            var (type, kind, isArray, isLongPtr) = target.LetValueType is { } letValue
-                ? (letValue, target.LetValueTypeKind, target.LetValueIsArray, target.LetValueIsLongPtr)
-                : (target.DeclaredType, target.TypeKind, target.IsArray, target.IsLongPtr);
-            return !isArray && isLongPtr == false
+            // an array is given arrays only, which are left out as values.
+            var (type, kind, isLongPtr) = target.LetValueType is { } letValue
+                ? (letValue, target.LetValueTypeKind, target.LetValueIsLongPtr)
+                : (target.DeclaredType, target.TypeKind, target.IsLongPtr);
+            return isLongPtr == false
                 && (kind == DeclaredTypeKind.Variant || kind == DeclaredTypeKind.Intrinsic && IsShownByAnIntegerType(type));
         }
 
         private bool IsShown(ArgumentFact argument)
         {
-            if (argument.ParameterIsLongPtr != false || argument is { ParameterIsArray: true, IsParamArray: false })
+            if (argument.ParameterIsLongPtr != false)
             {
                 return false;
             }

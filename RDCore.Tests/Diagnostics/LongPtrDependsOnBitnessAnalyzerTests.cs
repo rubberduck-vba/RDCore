@@ -80,7 +80,7 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
         "End Sub",
         $"Private Sub Body(ByVal param As {type})",
         "    Dim p As LongPtr, p2 As LongPtr, n As Long, m As LongLong, v As Variant, s As String, d As Double, cu As Currency",
-        $"    Dim a(1) As {type}, r As Row, o As Holder, k As Keeper, c As Collection",
+        $"    Dim a(1) As {type}, r As Row, o As Holder, k As Keeper, c As Collection, late As Object",
         "    Set o = New Holder",
         "    Set k = New Keeper",
         "    Set c = New Collection",
@@ -132,6 +132,8 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
     [DataRow("s = TypeName(FunctionOf())", 1, 1, true, true)]
     [DataRow("n = VarType(o.Handle)", 1, 1, true, true)]
     [DataRow("v = k", 1, 1, true, true)]
+    [DataRow("v = (k)", 1, 1, true, true)]
+    [DataRow("s = TypeName((k))", 1, 1, true, true)]
     [DataRow("v = o.Handle", 1, 1, true, true)]
     [DataRow("v = o.Kept", 1, 1, true, true)]
     [DataRow("With o|v = .Handle|End With", 1, 1, true, true)]
@@ -192,6 +194,7 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
     [DataRow("v = ArrayOf()", true)]
     [DataRow("v = ArrayOf()(1)", true)]
     [DataRow("v = EnumFunction()", true)]
+    [DataRow("late.Anything = FunctionOf()", true)]
     public async Task AValueWhoseTypeTheTextSays_OrThatShowsNoType_IsNotReported(string statements, bool compiles64)
     {
         Assert.AreEqual(0, await CountAsync("LongPtr", statements, is64Bit: true, compiles64), "64-bit");
@@ -241,6 +244,28 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
         Assert.AreEqual(
             string.Format(CultureInfo.CurrentUICulture, RDCoreDiagnosticsResources.LongPtrDependsOnBitness_Message, "FunctionOf", here, there, otherBitness),
             finding.Message);
+    }
+
+    // the error of the 64-bit program's `n = FunctionOf()`, moved over the value `v` is given.
+    [TestMethod]
+    public async Task AValueACompileErrorOverlaps_IsNotReported()
+    {
+        var (model, program, _) = await LoadAsync("LongPtr", "v = FunctionOf()|n = FunctionOf()", is64Bit: true);
+        var range = FindingsOf(program, Document, model).Single().Range;
+        var error = model.Procedures.SelectMany(procedure => procedure.CompileErrors).First();
+
+        var moved = model with
+        {
+            Procedures =
+            [
+                .. model.Procedures.Select(procedure => procedure with
+                {
+                    CompileErrors = [error with { Location = error.Location with { Range = range } }],
+                }),
+            ],
+        };
+
+        Assert.IsEmpty(FindingsOf(program, Document, moved));
     }
 
     [TestMethod]
