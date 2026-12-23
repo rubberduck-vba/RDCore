@@ -1715,7 +1715,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             coerced = letResult.Result!;
         }
 
-        IRuntimeValue[] callArguments = receiver is null ? [.. arguments, coerced.RuntimeValue] : [receiver, .. arguments, coerced.RuntimeValue];
+        // an assignment copies an array, and nothing has bound that copy yet: it is boxed around itself, as BindValue passes one (MS-VBA, observed in Excel).
+        var assignedValue = coerced is VBArrayValue ? SymbolAddressTable.BoxedValue(coerced) : coerced.RuntimeValue;
+        IRuntimeValue[] callArguments = receiver is null ? [.. arguments, assignedValue] : [receiver, .. arguments, assignedValue];
         return Bindings is { } bindings
             ? bindings.ForMember(accessor).Call(session.Symbols.Resolver, callArguments)
             : ProcedureInvoker.Invoke(accessor, session.Symbols.Resolver, callArguments);

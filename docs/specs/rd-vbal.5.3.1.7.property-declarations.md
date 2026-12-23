@@ -34,3 +34,5 @@ property. Two diagnostics report a property declaration that does not:
   See [**RD-VBAL §5.3.1.6** Subroutine and Function Declarations](rd-vbal.5.3.1.6.subroutine-and-function-declarations.md).
 - [VBVoidType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBVoidType.html) is the data type returned by
   `Property Let` and `Property Set` procedures.
+- A `Property Let` whose value parameter is an array is given a copy of the array assigned to it, early bound and late bound: what the procedure does to
+  its parameter does not reach the caller's array. **MS-VBA** gives the caller's own array to a `Property Let` that `CallByName` calls with `VbLet`.
