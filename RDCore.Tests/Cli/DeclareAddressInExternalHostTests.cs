@@ -155,20 +155,21 @@ public sealed class DeclareAddressInExternalHostTests
         CollectionAssert.AreEqual(new[] { "Ptr" }, called);
     }
 
-    // 65536, a common length, is no address: the session's addresses begin far above it. Every variable's address is taken, so that whichever one is
-    // first in the session's memory is among them. A number that is exactly an address the program took is still refused, whatever it was meant as.
+    // a common length or flag, 65536 say, is no address: a session's addresses begin far above the numbers a program passes, whatever it took the address
+    // of. A number that is exactly an address the program took is still refused, whatever it was meant as.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task ANumberThatIsNoAddress_ReachesTheFunction_WhateverAddressTheProgramTook(VBExecutionEngine engine)
+    public async Task ANumberThatIsNoAddress_ReachesTheFunction_AndIsFarBelowTheAddressesOfTheProgram(VBExecutionEngine engine)
     {
         var program = "Attribute VB_Name = \"Program\"\r\n" + Declares("Private")
-            + "\r\nPrivate Held As Long\r\nPublic Sub Main()\r\nDim x As Long, p As LongPtr\r\nOn Error Resume Next\r\n"
-            + "p = VarPtr(Held)\r\np = VarPtr(x)\r\np = VarPtr(p)\r\nPtr 65536\r\nDebug.Print Err.Number\r\nEnd Sub\r\n";
+            + "\r\nPrivate Held As Long\r\nPublic Sub Main()\r\nDim x As Long, a(1) As Long, s As String\r\ns = \"abc\"\r\nOn Error Resume Next\r\n"
+            + "Debug.Print VarPtr(Held) > &HFFFFFF And VarPtr(x) > &HFFFFFF And VarPtr(a(0)) > &HFFFFFF And StrPtr(s) > &HFFFFFF\r\n"
+            + "Ptr 65536\r\nDebug.Print Err.Number\r\nEnd Sub\r\n";
 
         var (output, called) = await RunAsync(program, engine);
 
-        CollectionAssert.AreEqual(new[] { "0" }, output);
+        CollectionAssert.AreEqual(new[] { "True", "0" }, output);
         CollectionAssert.AreEqual(new[] { "Ptr" }, called);
     }
 
