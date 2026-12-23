@@ -229,9 +229,13 @@ public sealed class CallByNameTests
             "Public Property Let GA(ByVal v As Long)", "    Trail = Trail & \"let \"", "End Property",
             "Public Property Get GO() As Object", "    Trail = Trail & \"get \"", "    Set GO = New Widget", "End Property",
             "Public Property Get GN() As Object", "    Trail = Trail & \"get \"", "End Property",
+            "Public Property Get GH() As Object", "    Set GH = VO", "End Property",
             "Public Property Get GS() As Object", "    Set GS = New Selfish", "End Property",
             "Public Function F() As Long", "    Trail = Trail & \"fun \"", "End Function",
             "Public Sub P()", "    Trail = Trail & \"sub \"", "End Sub")),
+        ("Cell", ClassModule("Cell", "Option Explicit", "Private mValue As Long",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = mValue", "End Property",
+            "Public Property Let Value(ByVal v As Long)", "    mValue = v", "End Property")),
         ("Selfish", ClassModule("Selfish", "Option Explicit",
             "Public Property Get Value() As Object", "Attribute Value.VB_UserMemId = 0", "    Set Value = Me", "End Property")),
     ];
@@ -313,6 +317,12 @@ public sealed class CallByNameTests
     [DataRow("CallByName h, \"GS\", VbLet, 5", "28", DisplayName = "VbLet through a default member that returns itself")]
     public Task ALetByNameThroughAPropertyGet_IsTheErrorOfWhatItReturns(string statement, string expected)
         => AssertInBothEngines("Widget", statement, expected, numberOnly: true);
+
+    // RD-VBA's answer for now, as MS-VBAL §5.4.3.8 has a Let of an object: MS-VBA was not asked what the object returned is let. How often the Get runs is not
+    // pinned.
+    [TestMethod]
+    public Task ALetByNameThroughAPropertyGet_AssignsTheDefaultMemberOfWhatItReturns()
+        => AssertInBothEngines("Cell", "CallByName h, \"GH\", VbLet, 5: Trail = h.VO.Value", "0|5");
 
     #endregion
 

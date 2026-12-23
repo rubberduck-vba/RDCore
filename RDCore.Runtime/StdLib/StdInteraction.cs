@@ -258,11 +258,8 @@ public sealed class StdInteraction(
             .Where(member => string.Equals(member.Name, procName.Value, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        // MS-VBA tells what kind of member a name lacks (450, or a Let through its Get). A library's class, and a class of a project the caller's references,
-        // keep their own answers.
-        var tellsTheKind = caller is null
-            ? !SymbolProperties.IsOfALibraryProject(instance.ClassModule)
-            : SymbolProperties.IsDefinedInProject(instance.ClassModule, caller);
+        // MS-VBA tells what kind of member a name lacks (450, or a Let through its Get). A library's class keeps its own answers.
+        var tellsTheKind = !SymbolProperties.IsOfALibraryProject(instance.ClassModule);
 
         if ((callType is VBCallType.VBGet || tellsTheKind && callType is LateRead)
             && candidates.FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable) is { } field)
@@ -280,35 +277,25 @@ public sealed class StdInteraction(
 
         if (MemberOf(candidates, callType, tellsTheKind) is not { } target)
         {
-            if (tellsTheKind)
+            if (tellsTheKind && callType is VBCallType.VBLet && PropertyBinding.Bind(candidates, PropertyUse.LetTarget) is VBPropertyGetMemberSymbol get)
             {
-                if (callType is VBCallType.VBLet && PropertyBinding.Bind(candidates, PropertyUse.LetTarget) is VBPropertyGetMemberSymbol get)
-                {
-                    return LetThroughGet(objectValue, procName, get, args, defaultMembersFollowed);
-                }
+                return LetThroughGet(objectValue, procName, get, args, defaultMembersFollowed);
+            }
 
-                // a property without the accessor asked for, or a Sub or a Function asked for as a property, is 450 (observed in Excel). A call type that
-                // names no one kind, and a name with no such member, are 438.
-                return callType is VBCallType.VBMethod or VBCallType.VBGet or VBCallType.VBLet or VBCallType.VBSet or LateRead
+            // a property without the accessor asked for, or a Sub or a Function asked for as a property, is 450, whatever the value (observed in Excel). A call
+            // type that names no one kind, and a name with no such member, are 438. A library's class says 450 of the other assignment's accessor and of a method.
+            var calledTheWrongWay = tellsTheKind
+                ? callType is VBCallType.VBMethod or VBCallType.VBGet or VBCallType.VBLet or VBCallType.VBSet or LateRead
                     && candidates.Any(member => IsAccessor(member) || callType is not VBCallType.VBMethod && IsMethod(member))
-                        ? Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
-                            $"'{procName.Value}' cannot be called as {callType}.")
-                        : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
-                            $"The object has no member '{procName.Value}' that can be called as {callType}.");
-            }
+                : callType is VBCallType.VBLet or VBCallType.VBSet
+                    && PropertyBinding.HasOnlyTheOtherAccessor(candidates, callType is VBCallType.VBSet ? PropertyUse.SetTarget : PropertyUse.LetTarget)
+                    || callType is not VBCallType.VBMethod && candidates.Any(IsMethod);
 
-            // a Sub or a Function asked for as a property, to get, to let or to set, is the member, called the wrong way, and so is a property let or set that
-            // has only the other assignment's accessor, whatever the value (MS-VBA: 450, observed in Excel). A name that is no member at all is 438.
-            if (callType is VBCallType.VBLet or VBCallType.VBSet
-                && PropertyBinding.HasOnlyTheOtherAccessor(candidates, callType is VBCallType.VBSet ? PropertyUse.SetTarget : PropertyUse.LetTarget))
-            {
-                return Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
-                    $"'{procName.Value}' has no accessor to {callType}.");
-            }
-
-            return callType is not VBCallType.VBMethod && candidates.Any(IsMethod)
-                ? Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, $"'{procName.Value}' is a method, and no property to {callType}.")
-                : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object has no member '{procName.Value}' that can be called as {callType}.");
+            return calledTheWrongWay
+                ? Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                    $"'{procName.Value}' cannot be called as {callType}.")
+                : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+                    $"The object has no member '{procName.Value}' that can be called as {callType}.");
         }
 
         var parameters = MemberParameters.WithoutMe(MemberParameters.Of(target)).ToArray();

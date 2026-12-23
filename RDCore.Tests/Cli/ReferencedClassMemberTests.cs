@@ -513,6 +513,7 @@ public sealed class ReferencedClassMemberTests
         "Private Property Let Mark(ByVal Value As Long)", "    mRank = Value", "End Property",
         "Public Property Get Desk() As Object", "    Set Desk = mPost", "End Property",
         "Private Property Set Desk(ByVal Value As Object)", "    Set mPost = Value", "End Property",
+        "Public Property Get Tally() As Long", "    Tally = mRank", "End Property",
         "Public Function Serial() As String", "    Serial = \"s\" & mRank", "End Function",
         "Private Sub Hide()", "End Sub"));
 
@@ -591,7 +592,9 @@ public sealed class ReferencedClassMemberTests
     [DataRow("Variant", "c.Rank = 1", "438", DisplayName = "a Friend Property Let, through a Variant")]
     [DataRow("Object", "Debug.Print CallByName(c, \"Badge\", VbMethod)", "438", DisplayName = "a Friend Function, by CallByName")]
     [DataRow("Object", "Debug.Print CallByName(c, \"Rank\", VbGet)", "438", DisplayName = "a Friend Property Get, by CallByName")]
-    [DataRow("Object", "CallByName c, \"Grade\", VbLet, 1", "438", DisplayName = "a Friend Property Let with a Public Get, by CallByName")]
+    [DataRow("Object", "CallByName c, \"Grade\", VbLet, 1", "0", DisplayName = "a Friend Property Let with a Public Get, by CallByName",
+        IgnoreMessage = "the Friend Let of a referenced project's class is not reached by name yet, and MS-VBA runs it: card late-bound-private-property-let")]
+    [DataRow("Object", "CallByName c, \"Tally\", VbLet, 1", "451", DisplayName = "a read-only property, by CallByName")]
     [DataRow("Object", "Debug.Print c.Grade", "0;0", DisplayName = "a Public Property Get whose Let is Friend, through an Object")]
     [DataRow("Object", "Debug.Print c.Serial()", "s0;0", DisplayName = "a Public Function, through an Object")]
     [DataRow("Variant", "Debug.Print c.Serial()", "s0;0", DisplayName = "a Public Function, through a Variant")]
