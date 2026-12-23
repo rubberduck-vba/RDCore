@@ -40,7 +40,11 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// <item>a <c>ByVal String</c> is a pointer to a copy of it in the ANSI code page of the environment, which the function may write to, and what it wrote is
 /// the variable's when it returns - that is what makes <c>GetWindowText hwnd, buffer, 255</c> work;</item>
 /// <item>a <c>ByRef String</c> is a pointer to a <c>BSTR</c> of ANSI characters, and a <c>String</c> a function returns is one;</item>
-/// <item>anything else <c>ByRef</c> is a pointer to the value, and what the function left there is the variable's;</item>
+/// <item>anything else <c>ByRef</c> is a pointer to the value, and what the function left there is the variable's; an element of an array is where it is in
+/// the array, among the elements around it: in the array itself when the call is made in the process that runs the program and the array holds its elements
+/// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. A variable of a record of numbers alone,
+/// and a field of it, are given in the variable itself when the call is made in that process; and a <c>ByRef</c> parameter of the program's own is the
+/// element or the field it was given;</item>
 /// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
 /// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
 /// copies the characters of an ANSI copy of the <c>String</c>, and <c>CopyMemory L, ByVal p, 4</c> the four bytes at the address <c>p</c>;</item>
@@ -74,6 +78,26 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
+        // the external host has no address in the memory of this process.
+        var libraries = LibrariesOf(request);
+        var pinned = ReferenceEquals(libraries, world.InProcessLibraries) ? new List<PinnedElement>() : null;
+        try
+        {
+            return MakeCall(request, resolver, libraries, pinned);
+        }
+        finally
+        {
+            foreach (var element in pinned ?? [])
+            {
+                element.Release();
+            }
+        }
+    }
+
+    // makes the call in the process libraries is; pinned takes each element of an array given where it is, none given so when it is null.
+    private RuntimeSemanticsEvaluationResult MakeCall(ExternalCallRequest request, IRuntimeSymbolResolver resolver, INativeLibraryHost libraries,
+        List<PinnedElement>? pinned)
+    {
         var member = request.Member;
         // as written: the binder looks the entry point up by its case.
         var entryPoint = ExecutionTarget.EntryPointOf(member) ?? member.Name;
@@ -83,10 +107,24 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         var takeBacks = new Action<ExternalValue>?[parameters.Length];
         var places = new List<(object Holder, int Offset)>?[parameters.Length];
         var pointerWidth = session.Environment.Is64Bit ? 8 : 4;
-        for (var index = 0; index < parameters.Length; index++)
+        var storage = session.Storage as Memory.SessionStorage;
+        if (!TryDescribeAll())
         {
-            var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
-            if (!TryDescribe(parameters[index], argument, resolver, pointerWidth, out arguments[index], out takeBacks[index], out places[index]))
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        // an array pinned for one argument can be in the copy of a record another one is given: a record's array field named through a With block (.A(0))
+        // does not say which record it is in. The copy given back would undo what the function wrote in the array, so both are given in copies.
+        if (pinned is { Count: > 0 } && IsPinnedAndCopied(pinned, places))
+        {
+            foreach (var element in pinned)
+            {
+                element.Release();
+            }
+
+            pinned.Clear();
+            pinned = null;
+            if (!TryDescribeAll())
             {
                 return RuntimeSemanticsEvaluationResult.InternalError();
             }
@@ -110,7 +148,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         NativeCallResult result;
         try
         {
-            result = LibrariesOf(request).Call(new NativeCallParams
+            result = libraries.Call(new NativeCallParams
             {
                 Library = request.Library!,
                 EntryPoint = entryPoint,
@@ -156,6 +194,42 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
         RuntimeSemanticsEvaluationResult Failed(VBRuntimeErrorId error, string verbose, params object[] parts)
             => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, string.Format(CultureInfo.CurrentCulture, verbose, parts)));
+
+        // describes each argument, in the array or the record it is a place in when pinned is not null.
+        bool TryDescribeAll()
+        {
+            for (var index = 0; index < parameters.Length; index++)
+            {
+                var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
+                if (!TryDescribe(parameters[index], argument, resolver, storage, pointerWidth, pinned, out arguments[index], out takeBacks[index],
+                    out places[index]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    // whether an array an element of which is pinned is also in the copy another argument is given.
+    private static bool IsPinnedAndCopied(List<PinnedElement> pinned, List<(object Holder, int Offset)>?[] places)
+    {
+        foreach (var copy in places)
+        {
+            foreach (var (holder, _) in copy ?? [])
+            {
+                foreach (var element in pinned)
+                {
+                    if (element.IsIn(holder))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     // whether a call of the Declare may be made in the process that runs the program, as far as what never changes in a session says: the host allows it, and
@@ -314,9 +388,11 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     }
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a
-    // place in an array's or a record's data, the records and arrays its copy holds.
-    private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, int pointerWidth,
-        out NativeArgument described, out Action<ExternalValue>? takeBack, out List<(object Holder, int Offset)>? places)
+    // place in an array's or a record's data, the records and arrays its copy holds. A place given where it is in its array or record is added to pinned,
+    // which is null for a call made in another process.
+    private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, Memory.SessionStorage? storage,
+        int pointerWidth, List<PinnedElement>? pinned, out NativeArgument described, out Action<ExternalValue>? takeBack,
+        out List<(object Holder, int Offset)>? places)
     {
         described = new NativeArgument();
         takeBack = null;
@@ -333,6 +409,8 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         VBArrayElementLocation? element = null;
         RecordFieldBinding? field = null;
         object? block = null;
+        VBUserDefinedTypeValue? inRecord = null;
+        var within = 0;
         while (argument is VBRuntimeReference reference && resolver.TryRead(reference, parameter.ResolvedType, out var cell))
         {
             if (cell is PlaceInVariableBinding inVariable)
@@ -345,7 +423,23 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             referenced ??= reference.DeclaredType;
             element ??= reference.Element;
             field ??= cell as RecordFieldBinding;
+
+            // a ByRef parameter of the program's own that was given an element or a field is bound at its address, which is all that says so.
+            if (byReference && element is null && inRecord is null && storage is not null
+                && storage.TryFindPlace(reference.Value, out var holder, out var flatIndex, out within))
+            {
+                inRecord = holder as VBUserDefinedTypeValue;
+                element = holder is VBArrayValue elements ? new VBArrayElementLocation(elements, NativeRecords.SubscriptsOf(elements, flatIndex)) : null;
+            }
+
             argument = cell.Value;
+        }
+
+        // a record a ByRef parameter names is a variable to the call, and can be an element of an array, or inside one: a field of it is in that array.
+        if ((block as VBUserDefinedTypeValue ?? (block is null && element is null ? field?.Record : null)) is { } named
+            && storage?.ArrayHeldIn(named.Block) is { } around)
+        {
+            block = around;
         }
 
         var declared = parameter.ResolvedType;
@@ -371,14 +465,36 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         // an element of an array is passed where it is in the array's data: the function is given its address, and what it writes there and after it is the
         // array's elements afterwards (MS-VBA, recorded in Excel: RtlMoveMemory buf(0), src(0), 4 fills all four). A Variant parameter takes the element as a
         // VARIANT of its own, and an array of strings, Variant values or objects passes its element as a variable of its own.
-        if (element is { } location && byReference && declared is not VBVariantType
+        // In the process that runs the program the address is in the array itself, and so is that of a field of an element: every place of one array one call is
+        // given is in the array, or every one is in one copy (ShareBlocks). The same goes for a record a variable holds, and the places in it.
+        if (pinned is not null && byReference && declared is not VBVariantType
+            && InPlace(element, inRecord, within, field, block, pointerWidth) is { } inPlace)
+        {
+            pinned.Add(inPlace);
+            described = new NativeArgument { Slot = NativeSlot.Pointer, Value = ExternalValues.ToWire(inPlace.Address, NoHandle) };
+            return true;
+        }
+
+        if (element is { } location && byReference && declared is not VBVariantType && IsAtInCopy(within, location.Array.ItemType)
             && NativeRecords.TryDescribeElements(location, pointerWidth, (subscripts, value) => WriteElement(resolver, location.Array, subscripts, value),
                 out var data, out var offset, out var takeData, out var elementPlaces))
         {
+            offset += within;
             InVariable(block, location.Array, resolver, pointerWidth, ref data, ref offset, ref takeData, ref elementPlaces);
             described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = data, Offset = offset, WritesBack = true };
             takeBack = takeData;
             places = elementPlaces;
+            return true;
+        }
+
+        // a place in a record a variable holds, or the whole of it, is passed where it is in the record, whatever number of ByRef parameters it was given to
+        // before.
+        if (inRecord is not null && byReference && declared is not VBVariantType && IsAtInCopy(within, inRecord.TypeInfo)
+            && NativeRecords.TryDescribe(inRecord, pointerWidth, out var whole, out var takeWhole, out var wholePlaces))
+        {
+            described = new NativeArgument { Slot = NativeSlot.Record, ByReference = true, Record = whole, Offset = within, WritesBack = true };
+            takeBack = takeWhole;
+            places = wholePlaces;
             return true;
         }
 
@@ -464,6 +580,81 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         takeBack = Into(typed.TypeInfo);
         return true;
     }
+
+    // whether a place so many bytes into a record of the type, as MS-VBA lays it out in memory, is as many into the copy of it a function is given. The two
+    // differ only by a fixed-length String, whose characters are 2 bytes each in memory and 1 in the copy: what comes after it is elsewhere.
+    private static bool IsAtInCopy(int within, VBType type)
+    {
+        return within == 0 || !HoldsFixedString(type);
+
+        static bool HoldsFixedString(VBType? type) => type switch
+        {
+            VBFixedStringType => true,
+            VBFixedSizeArrayType array => HoldsFixedString(array.ItemType),
+            VBUserDefinedType record => record.Fields().Any(field => HoldsFixedString(field.ResolvedType)),
+            _ => false,
+        };
+    }
+
+    // an element of an array, or a place in an element that is a record, pinned where it is in the bytes the array holds its elements as; or a place in a
+    // record a variable holds (inRecord, or the field's), in the record's. within: how far into the element or the record the place is. None when those are
+    // not the elements or the record as MS-VBA lays them out (Strings, Variants, objects, Decimals, records that hold one or an array), nor when the array
+    // is a field of a record a variable holds: MS-VBA has it inside the record, where the function can reach the record's other fields.
+    private static PinnedElement? InPlace(VBArrayElementLocation? element, VBUserDefinedTypeValue? inRecord, int within, RecordFieldBinding? field,
+        object? block, int pointerWidth)
+    {
+        if (element is { } location && block is null)
+        {
+            var array = location.Array;
+            var index = array.IndexOf(location.Subscripts);
+            if (array.ElementEncoding is not RecordFieldEncoding.None)
+            {
+                return RecordShape.WidthOf(array.ElementEncoding) == VBUserDefinedTypeLayout.WidthOf(array.ItemType, pointerWidth)
+                    && array.CellAt(index) is BlockBytesCell cell
+                        ? new PinnedElement(cell.Block, cell.Offset, cell.Encoding)
+                        : null;
+            }
+
+            return FirstRecordInPlace(array, pointerWidth) is { } start && array.TryGetRecordAt(index, out var record)
+                && ReferenceEquals(record.Block, start.Block)
+                ? new PinnedElement(record.Block, record.ByteOffset + within, RecordFieldEncoding.None, start.Shape)
+                : null;
+        }
+
+        if (inRecord is not null)
+        {
+            return InRecord(inRecord, within, pointerWidth);
+        }
+
+        if (field is not { Record: var holder })
+        {
+            return null;
+        }
+
+        var offset = holder.Shape.Fields[field.Index].Offset;
+        if (block is not VBArrayValue records)
+        {
+            return InRecord(holder, offset, pointerWidth);
+        }
+
+        return FirstRecordInPlace(records, pointerWidth) is { } first && ReferenceEquals(holder.Block, first.Block)
+            ? new PinnedElement(holder.Block, holder.ByteOffset + offset, RecordFieldEncoding.None, first.Shape)
+            : null;
+    }
+
+    // a place so many bytes into a record that a variable holds, or that is inside one: pinned when the bytes of the whole variable are the record as MS-VBA
+    // lays it out, so that every place in one variable is pinned or none is.
+    private static PinnedElement? InRecord(VBUserDefinedTypeValue record, int offset, int pointerWidth)
+        => record.Block.Shape is { } whole && whole.IsLaidOutAs(VBUserDefinedTypeLayout.Of(whole.Type, pointerWidth))
+            ? new PinnedElement(record.Block, record.ByteOffset + offset, RecordFieldEncoding.None, whole)
+            : null;
+
+    // the first element of an array of records whose block is its elements as MS-VBA lays them out, end to end; none of any other array.
+    private static VBUserDefinedTypeValue? FirstRecordInPlace(VBArrayValue array, int pointerWidth)
+        => array.TryGetRecordAt(0, out var first) && first.ByteOffset == 0 && first.Block.Bytes.Length == array.Length * first.Shape.ByteSize
+            && first.Shape.IsLaidOutAs(VBUserDefinedTypeLayout.Of(first, pointerWidth))
+                ? first
+                : null;
 
     // a place in a block (a record or an array a variable holds, or a resizable array's elements) is passed in the copy of the block, where the place is in it
     // (PlaceInVariableBinding): what the function writes past the place is the block's. A block that cannot be described (one that holds an object, or a

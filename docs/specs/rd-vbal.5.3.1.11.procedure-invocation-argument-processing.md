@@ -397,6 +397,28 @@ Places in one variable given to the same call are in the same memory: two fields
 element and a field of another. A copy between them overlaps as `memmove` does: `RtlMoveMemory a(1), a(0), 16` moves the first four elements of a
 `Long()` one place up.
 
+A `ByRef` parameter that was given an element or a field is that element or field to a `Declare`d procedure too, through any number of calls, when it
+is given by reference to an `As Any` parameter or to one of its type. With `first` a `ByRef` parameter given `a(0)`, `RtlMoveMemory first, src, 100`
+writes `a(0)` and the elements after it. Such a parameter gives the function its value alone, and nothing around it, when it was given:
+
+- a field, other than the first, of a record that holds a fixed-length `String`;
+- a place in a record that holds an object or a resizable array;
+- a number or `String` field named through a `With` block (`.X`).
+
+An element of a fixed-size array field named through a `With` block (`.A(0)`) and handed on in this way is given among the elements of its array,
+without the fields of the record after it.
+
+An element of an array given by reference to a function of a trusted library that runs in the process that runs the program, to a parameter other
+than a `Variant`, is in the array itself while the function runs: the function reads and writes the array's own elements. This is so of an array of
+numbers, `Date`s or `Boolean`s, and of records made of these alone; a field of such a record is in the array too. A variable of such a record type,
+and a field of it, are given in the variable itself in the same way. The function gets the address of a copy, which the array is given back when the
+function returns, when the array is a fixed-size array field of a record, when its elements are any other records, and when the function runs in the
+external host.
+
+> [!NOTE]
+> **Not implemented.** MS-VBA keeps a 1 that a function leaves in a `Boolean`. In RD-VBA, the `Boolean` element or field holds `True` (`-1`) after the
+> call, for any value but 0.
+
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,
 for the same reason; see [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md).

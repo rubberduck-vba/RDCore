@@ -178,6 +178,60 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
     }
 
     /// <summary>
+    /// The array or the record of a variable that <paramref name="address"/> falls in: what a reference parameter given an element or a field, by any number
+    /// of calls, is bound inside.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <param name="holder">The array (<see cref="SDK.Model.Values.Intrinsic.VBArrayValue"/>) or the record
+    /// (<see cref="SDK.Model.Values.Intrinsic.VBUserDefinedTypeValue"/>).</param>
+    /// <param name="index">The flat index of the element the address falls in; 0 in a record.</param>
+    /// <param name="within">How many bytes the address is from the start of that element, or of the record, as MS-VBA lays it out.</param>
+    /// <returns><see langword="false"/> when the address is of neither: a variable of another type, or a place lent an address of its own.</returns>
+    public bool TryFindPlace(MemoryAddress address, [NotNullWhen(true)] out object? holder, out int index, out int within)
+    {
+        (holder, index, within) = (null, 0, 0);
+        if (TryFindArrayBlock(address, out var block, out var offset))
+        {
+            if (block.TryGetArray(out var array) && offset / block.ElementWidth < array.Length)
+            {
+                (holder, index, within) = (array, offset / block.ElementWidth, offset % block.ElementWidth);
+            }
+        }
+        else if (allocator.TryFindBlock(address, out var found) && _handleByAddress.TryGetValue(found.Address, out var variable)
+            && RecordOf(variable) is { } record)
+        {
+            (holder, within) = (record, (int)(address.Value - found.Address.Value));
+        }
+
+        return holder is not null;
+    }
+
+    /// <summary>
+    /// The array of records whose elements are held in <paramref name="elements"/>: what a record a reference parameter names is in, when it is an element of
+    /// an array or a record inside one.
+    /// </summary>
+    /// <param name="elements">The block a record is a view of.</param>
+    /// <returns><see langword="null"/> when no address was given in such an array.</returns>
+    public SDK.Model.Values.Intrinsic.VBArrayValue? ArrayHeldIn(SDK.Model.Values.Intrinsic.ValueBlock elements)
+    {
+        // a block with a shape is one record.
+        if (elements.Shape is not null)
+        {
+            return null;
+        }
+
+        foreach (var block in _arrayBlocks.Values)
+        {
+            if (block.TryGetArray(out var array) && array.TryGetRecordAt(0, out var first) && ReferenceEquals(first.Block, elements))
+            {
+                return array;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// How many times what is bound at an address has changed: an allocation, a deallocation, a rebinding (a <c>POKE</c>). A binding read through an
     /// address is the binding there for as long as this has not changed.
     /// </summary>

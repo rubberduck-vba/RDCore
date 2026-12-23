@@ -335,13 +335,28 @@ public sealed class AddressModeCompiledTests
             Assert.AreNotSame(outside.Body, ran.Compiled("Run")?.Body);
         });
 
-    // outside address mode, a call of a Declare compiled code makes brings nothing up to date: twice as many calls allocate no more.
+    // an element of an array is given where it is: what the function writes through an address of another element, taken before, is there after the call.
     [TestMethod]
-    public async Task ANativeCallOutsideAddressMode_AllocatesNothing()
+    public async Task AnElementGivenByReference_IsWhereVarPtrSaysItIs()
+        => await CheckAsync(Program(
+        [
+            "Public Function Run() As String",
+            "    Dim a(0 To 4) As Long, p As LongPtr",
+            "    a(4) = 4", "    p = VarPtr(a(0))", "    Poke p, a(4), 4", "    Peek a(3), p, 4",
+            "    Run = CStr(a(0)) & \"|\" & CStr(a(3))",
+            "End Function",
+        ]), [("Run", "4|4")], ["Run"]);
+
+    // outside address mode, a call of a Declare compiled code makes brings nothing up to date: twice as many calls allocate no more, given variables or
+    // elements of an array.
+    [TestMethod]
+    [DataRow("        Copy y, i, 4")]
+    [DataRow("        a(1) = i\r\n        Copy a(3), a(1), 4\r\n        y = a(3)")]
+    public async Task ANativeCallOutsideAddressMode_AllocatesNothing(string copy)
         => await RunAsync(Program(
         [
             "Private Function Calls(ByVal n As Long) As Long",
-            "    Dim i As Long, y As Long, z As Long", "    For i = 1 To n", "        Copy y, i, 4", "        z = z + y", "    Next", "    Calls = z",
+            "    Dim i As Long, y As Long, z As Long, a(0 To 3) As Long", "    For i = 1 To n", copy, "        z = z + y", "    Next", "    Calls = z",
             "End Function",
             "Public Function Few() As String", "    Few = CStr(Calls(2000))", "End Function",
             "Public Function Many() As String", "    Many = CStr(Calls(4000))", "End Function",

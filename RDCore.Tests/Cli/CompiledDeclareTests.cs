@@ -14,7 +14,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A call of a procedure declared with <c>Declare</c> of a library the execution policy trusts, in a compiled procedure: compiled code makes it in the
 /// process that runs the program, with each argument as the function takes it, and what the function leaves in a variable passed by reference, in the ANSI
-/// copy of a <c>String</c> and in the copy of an array's elements is the variable's, as when the interpreter makes the call. Each row runs in both engines,
+/// copy of a <c>String</c> and in an array it is given an element of is the variable's, as when the interpreter makes the call. Each row runs in both engines,
 /// which print the same. A call the session makes in the external host, or that the policy refuses or audits, is the interpreter's. These call the C library
 /// and kernel32 of Windows.
 /// </summary>
@@ -248,9 +248,9 @@ public sealed class CompiledDeclareTests
             "End Function"),
             "| 1234 87 0 |", "LastErrors", calls: 2);
 
-    // an element of an array of numbers by reference is passed where it is in a copy of the array's elements, which the array is given back whole: two
-    // arrays, two elements of one array (one copy, so that the function moves within it), an element to a parameter of its type, a Boolean the function
-    // left 1 in (True), an element of two dimensions, an element of an array field of the module.
+    // an element of an array of numbers by reference is passed where it is in the array: two arrays, two elements of one array (the function moves within
+    // it), an element to a parameter of its type, a Boolean the function left 1 in (True), an element of two dimensions, an element of an array field of the
+    // module.
     [TestMethod]
     public async Task AnElementByReference_IsWhereItIsInTheArray_AndTheArrayIsWhatTheFunctionLeftInIt()
         => await AssertBothAsync(Program(
