@@ -3520,6 +3520,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         var declared = DeclaredTypeOf(session, argumentSymbol, typed.ResolvedType);
+
+        // a parameter the library only reads (StdLibByRefAttribute) is told what the variable is declared as: a Variant parameter bound to a variable of
+        // another type is a Variant to it, and is given by value, as compiled code gives it (CompiledActivation.VariantValueOf). An array stays the array it
+        // is, which IsMissing tells from a Variant that holds one.
+        if (typed.ResolvedType is VBVariantType && declared is not (VBVariantType or VBArrayType)
+            && parameter.GetProperty(StdLibSymbolProperties.ReadsByReference))
+        {
+            return false;
+        }
+
         if (anyByAddress)
         {
             HoldsPointer(session, address, declared);

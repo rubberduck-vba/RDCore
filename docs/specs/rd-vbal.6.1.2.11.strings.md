@@ -528,7 +528,7 @@ one function with two exceptions (strings and UDTs), rather than two functions.
 |A fixed-length `String`|Its declared length.|Twice its declared length.|
 |`Null`|`Null`|`Null`|
 |An `Error` value|Error `13`, as **MS-VBA** has it (recorded in Excel).|Error `13`.|
-|A number, a `Boolean` or a `Date` that a `Variant` holds, or that the default member of an object returns, the object in an `Object` variable or a `Variant`|Its text, as Let-coercion to `String` writes it, is measured as a `String`: `2` for the `Long` 42, as **MS-VBA** has it (recorded in Excel).|Twice that: `4` for the `Long` 42.|
+|A number, a `Boolean` or a `Date` that a `Variant` holds, that a `Variant` parameter passed by reference refers to, or that the default member of an object returns, the object in an `Object` variable or a `Variant`|Its text, as Let-coercion to `String` writes it, is measured as a `String`: `2` for the `Long` 42, as **MS-VBA** has it (recorded in Excel).|Twice that: `4` for the `Long` 42.|
 |Any other scalar|The bytes it occupies.|The same as `Len`: the bytes it occupies.|
 |A UDT|"the size as it will be written to the file": its members' memory widths, with no padding|"the in-memory size, including any implementation-specific padding between elements"|
 
