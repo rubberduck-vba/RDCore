@@ -5,7 +5,6 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
@@ -13,6 +12,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Flow;
@@ -480,46 +480,54 @@ public sealed record class FileStatementRuntimeSemantics(
             return failure;
         }
 
-        if (!Assignments.TryResolveTarget(session, context, record.Data, out var symbol))
+        var target = record.Data;
+        var declaredType = Assignments.DeclaredTypeOfTarget(session, context, target);
+
+        // a record, and an array of as many elements as its bounds give (a fixed-size array, and a resizable one of a Binary channel), are read into in
+        // place: the variable the program already has is filled, and nothing is assigned. A resizable array of a Random channel is sized to the bounds its
+        // record gives, and assigned (MS-VBA, recorded in Excel).
+        if (declaredType is VBUserDefinedType or VBFixedSizeArrayType || (declaredType is VBArrayType && record.Channel.Mode is VBFileMode.Binary))
         {
-            return RuntimeExecutionOutcome.InternalError;
+            var place = Expressions.Evaluate(session, target, context);
+            if (!place.IsSuccess)
+            {
+                return Unevaluated(place);
+            }
+
+            var isRead = place.Result switch
+            {
+                VBUserDefinedTypeValue udt => record.Channel.TryReadRecordInto(udt),
+                VBArrayValue array => record.Channel.TryReadRecordInto(array),
+                _ => false,
+            };
+            return isRead ? RuntimeExecutionOutcome.Next : PastEnd();
         }
 
-        var declaredType = symbol is ITypedSymbol { ResolvedType: var resolved } ? resolved : VBVariantType.TypeInfo;
-
-        // the name of the function the statement is in is its function result variable, which its frame holds (MS-VBAL §5.3.1): no symbol is bound to it.
-        var result = LetAssignmentEvaluator.ResultFrameOf(session, context, symbol!) is { } enclosing ? enclosing.ReturnValue : null;
-        var bound = result is null ? session.Symbols.Resolver.GetValue(symbol!) : null;
-
-        // a UDT variable has location identity, so the statement fills the variable the program already has
-        // instead of replacing it - which is also what lets this sidestep assigning a UDT, an assignment whose
-        // own coercion rules are a separate piece of work.
-        if (declaredType is VBUserDefinedType udtType)
+        // a Binary-mode String is as long as the variable already is, so the variable is read for its length, then assigned: its subscripts are
+        // evaluated once for both.
+        if (declaredType is VBStringType and not VBFixedStringType && record.Channel.Mode is VBFileMode.Binary)
         {
-            return (result ?? udtType.CreateValue(bound!)) is VBUserDefinedTypeValue udt && record.Channel.TryReadRecordInto(udt)
-                ? RuntimeExecutionOutcome.Next
-                : Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
+            return Assignments.AtPlace(session, context, target, uses: 2, () =>
+            {
+                var current = Expressions.Evaluate(session, target, context);
+                return current.IsSuccess
+                    ? ReadAndAssign(current.Result!.RuntimeValue.BoxedValue is string text ? text.Length : 0)
+                    : Unevaluated(current);
+            }, outcome => outcome);
         }
 
-        // an array is read into in place too, as many elements as its bounds give: a fixed-size array, and a resizable one of a Binary channel. A
-        // resizable array of a Random channel is sized to the bounds its record gives, and assigned (MS-VBA, recorded in Excel).
-        if (declaredType is VBFixedSizeArrayType || (declaredType is VBArrayType && record.Channel.Mode is VBFileMode.Binary))
-        {
-            return (result ?? declaredType.CreateValue(bound!)) is VBArrayValue array && record.Channel.TryReadRecordInto(array)
-                ? RuntimeExecutionOutcome.Next
-                : Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
-        }
+        return ReadAndAssign(0);
 
-        // a Binary-mode String is as long as the variable already is, so what it currently holds is part of
-        // deciding how much of the file to read.
-        var currentLength = (result?.RuntimeValue.BoxedValue ?? bound!.Value.BoxedValue) is string text ? text.Length : 0;
+        RuntimeExecutionOutcome ReadAndAssign(int currentLength)
+            => record.Channel.TryReadRecord(declaredType, currentLength, out var value)
+                ? Assignments.Assign(session, context, statement, target, target, value!)
+                : PastEnd();
 
-        if (!record.Channel.TryReadRecord(declaredType, currentLength, out var value))
-        {
-            return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
-        }
+        RuntimeExecutionOutcome PastEnd()
+            => Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into a {declaredType.Name} variable");
 
-        return Assignments.Assign(session, context, statement, symbol!, record.Data, record.Data, value!);
+        static RuntimeExecutionOutcome Unevaluated(RuntimeSemanticsEvaluationResult failed)
+            => failed.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(failed.ErrorInfo!);
     }
 
     // Put and Get share their whole preamble: the channel, then the position. "If no <record-number> is

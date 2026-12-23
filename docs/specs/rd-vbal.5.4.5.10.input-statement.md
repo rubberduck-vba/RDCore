@@ -17,17 +17,27 @@ See [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md).
 `#TRUE#`, `#NULL#`, `#ERROR n#` and `#yyyy-mm-dd hh:mm:ss#`. See
 [**RD-VBAL §5.4.5.9** Write Statement](rd-vbal.5.4.5.9.write-statement.md) for the format.
 
-The number of characters `Input #` reads depends on the declared type of the variable it reads into, so `Input #`
-resolves the target before it reads the target's field. For its target, `Input #`:
+A target is a variable (also named through its module), an array element or a record's field. `Input #` assigns it
+as a Let assignment does ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)). The number of
+characters `Input #` reads depends on the declared type of the target.
 
-1. Resolves the target variable, with the same target resolution the Let assignment statement uses
-   ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)).
+`Input #` first resolves every target, left to right: it evaluates the subscripts of each array element, and a subscript
+out of range is error 9 before anything is read. Then, for each target in turn, it:
+
+1. Takes the target's declared type.
 2. Reads the target's field from the file, through the channel's character input surface.
-3. Let-assigns what it read to the target, as **MS-VBAL §5.4.5.10** specifies.
+3. Let-assigns what it read to the target, at the subscripts it evaluated.
+
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** processes each variable of the list in turn. MS-VBA resolves
+every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of before the statement selects the element.
+
+**RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
+[`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
 
 ## Implementation
 
 |Name|Role|
 |---|---|
 |[IFileChannelInput](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IFileChannelInput.html)|The character input surface of a channel, shared with `Line Input #` ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).|
-|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the target: the same target resolution `Line Input #`, `Get` and the Let assignment statement use.|
+|`LetAssignmentEvaluator.ResolveTarget`|Evaluates the subscripts of a target before the first field is read.|
+|`LetAssignmentEvaluator.AssignResolved`|Let-assigns each field to its resolved target.|
