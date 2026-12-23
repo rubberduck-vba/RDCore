@@ -415,6 +415,10 @@ itself in the same way. The function gets the address of a copy, which the array
 array field of a record, when its elements are any other records, and when the function runs in the external host. After the call, a `Boolean` element
 holds `True` (`-1`) for any value but 0.
 
+A `ByVal String` parameter of a `Declare`d procedure gives what the function wrote in its buffer back to a variable, an element of a `String` array, a
+field, and a fixed-length `String`, which keeps its length. A `Variant` holding a `String` and an element of a `Variant` keep what they held, as in
+MS-VBA.
+
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,
 for the same reason; see [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md).

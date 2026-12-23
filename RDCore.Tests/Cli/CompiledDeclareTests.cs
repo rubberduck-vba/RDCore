@@ -155,6 +155,25 @@ public sealed class CompiledDeclareTests
             "End Function"),
             "| 200 -12345 -1234567 123456789012 1.5 -2.25 3.1416 37623.25 True | -1097262572 -1 5 -1234567 120275927297 |", "ByReference", calls: 14);
 
+    // in the process that runs the program too, an element of a String array and a fixed-length String given to a ByVal String are what the function left in
+    // its copy, as a plain String variable is, whose call alone compiled code makes itself.
+    [TestMethod]
+    public async Task AStringElementAndAFixedLengthString_ByValue_AreWhatTheFunctionLeftInThem()
+        => await AssertBothAsync(Program(
+            Declares("Private Declare PtrSafe Function CopyString Lib \"kernel32\" Alias \"lstrcpynA\" (ByVal D As String, ByVal S As String, ByVal N As Long) As LongPtr"),
+            "Public Sub Main()",
+            "    Debug.Print Buffers()",
+            "End Sub",
+            "Private Function Buffers() As String",
+            "    Dim S As String, T As String, A(0 To 1) As String, F As String * 8",
+            "    S = \"........\": A(1) = S: F = S: T = \"duck\"",
+            "    CopyString S, T, 5",
+            "    CopyString A(1), T, 5",
+            "    CopyString F, T, 5",
+            "    Buffers = Left$(S, 4) & \" \" & Left$(A(1), 4) & \" \" & Left$(F, 4) & \" \" & InStr(A(1), vbNullChar) & \" \" & Len(F)",
+            "End Function"),
+            "| duck duck duck 5 8 |", "Buffers", calls: 1);
+
     // a String by value is passed as the address of an ANSI copy of it, and the variable is what the function left there: one appended to before and after
     // the call, vbNullString (a null pointer), and one the code page does not hold whole, which is what of it the code page holds after the call.
     [TestMethod]

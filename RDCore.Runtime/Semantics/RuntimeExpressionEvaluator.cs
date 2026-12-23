@@ -2912,9 +2912,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 continue;
             }
 
-            // a fixed-length String given to a String reference parameter is passed as a String of its own, which the variable is let to when the call is
-            // over (FixedStringArgument).
-            if (aliased && evaluatedInstead is null && !external && !anyByAddress && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
+            // a fixed-length String given to a String reference parameter, or to a Declare's String parameter, is passed as a String of its own, which the
+            // variable is let to when the call is over (FixedStringArgument).
+            if (aliased && evaluatedInstead is null && (external || !anyByAddress && RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))
                 && parameter.ResolvedType is VBStringType and not VBFixedStringType
                 && TryPassFixedString(session, context, argumentNode, borrowed, out var fixedString, out evaluatedInstead))
             {
@@ -3404,8 +3404,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // an element of an array is a variable (MS-VBAL §5.6.13.1), passed by reference as one: MS-VBA writes what the callee assigns to the element, and the
         // array is locked for as long as the call runs (ICallStackFrame.LocksArray). A Declare is given the element where it is in the array: the reference
-        // says which one, and the marshaller passes the array's data from there (a String a Declare takes ByVal is a buffer, not this).
-        if (argument is IndexExpressionNode element && (!external || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)))
+        // says which one, and the marshaller passes the array's data from there. An element of a String array given to a Declare's ByVal String is bound the
+        // same way: the function is given a buffer, and the element is what it left there.
+        if (argument is IndexExpressionNode element
+            && (!external || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) || parameter.ResolvedType is VBStringType))
         {
             return TryResolveElementByRefArgument(session, context, element, parameter, borrowed, out reference, out evaluated, external || anyByAddress,
                 atItsAddress: anyByAddress && (parameter.ResolvedType is VBUnknownType || parameter.GetProperty(SymbolProperties.PassedByAddress)));
@@ -3777,6 +3779,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var callee = EvaluatePlace(session, element.Callee, context, out block, out _);
             held = callee.IsSuccess ? callee.Result : null;
+        }
+
+        // a Declare's ByVal String writes back into an element of a String array, not of one a Variant holds, which is passed as a value.
+        if (held is VBVariantValue && parameter.ResolvedType is VBStringType && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind))
+        {
+            return false;
         }
 
         while (held is VBVariantValue { TypedValue: var wrapped })
