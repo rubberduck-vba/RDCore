@@ -137,10 +137,12 @@ public sealed partial class RuntimeExpressionEvaluator
         => Bindings is RuntimeCallableBindingFactory { External: ExternalCallPipeline { HasOtherInterceptors: true } pipeline } ? pipeline : null;
 
     // what a call of a library function computed here, on an extended value, yields when an interceptor refuses or answers it, which is shown the argument as
-    // the function would be given it, stored in a Variant; null when the function is computed.
+    // the function would be given it, stored in a Variant; null when the function is computed. An argument whose own operations signalled an error
+    // (X / 0) raises it before any call: no interceptor is asked, and the function computed of it raises that error.
     private RuntimeSemanticsEvaluationResult? Intercepted(IRuntimeSession session, BoundCall call, WideValue argument)
     {
         if (InterceptedCalls is not { } pipeline || call.Procedure is not VBTypeMemberSymbol function
+            || ExtendedIntermediates.ErrorOf(argument.Pending) is not null
             || ExtendedIntermediates.Store(argument, out _) is not { } stored)
         {
             return null;
