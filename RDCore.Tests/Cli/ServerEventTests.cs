@@ -40,6 +40,7 @@ public sealed class ServerEventTests
                         Parameters = [new ParameterDescription { Name = "Item", Type = "Object", IsByVal = true }],
                     },
                     new MemberDescription { Name = "Ask", Kind = MemberKind.Method, Type = "String" },
+                    new MemberDescription { Name = "AskWithAList", Kind = MemberKind.Method, Type = "String" },
                 ],
                 Events =
                 [
@@ -87,6 +88,14 @@ public sealed class ServerEventTests
             var arguments = new object?[] { 1, null };
             Raise?.Invoke("Asked", arguments);
             return $"{arguments[0]}, {arguments[1] ?? "no text"}";
+        }
+
+        // raises the same event with an array in the Variant: the first element the server finds afterwards.
+        public string AskWithAList()
+        {
+            var arguments = new object?[] { new object?[] { 1 }, null };
+            Raise?.Invoke("Asked", arguments);
+            return $"{((object?[])arguments[0]!)[0]}";
         }
 
         public void Gate() => Gating?.Invoke();
@@ -278,6 +287,32 @@ public sealed class ServerEventTests
 
         Assert.AreEqual(expected, output[^1], string.Join(" | ", output));
         Assert.AreEqual(told, output.Any(line => line.Contains("'13'")), string.Join(" | ", output));
+    }
+
+    // the array a Variant holds is still the one the server gave after a handler writes an element of it: it is given back all the same.
+    [TestMethod]
+    public async Task AnElementAHandlerWritesInAnArrayInAVariant_IsWhatTheServerFinds()
+    {
+        (string, string)[] classes =
+        [
+            ("Watcher", ClassModule(
+                "Watcher",
+                "Private WithEvents Source As Rig.Valve",
+                "Public Sub Watch(ByVal valve As Rig.Valve)",
+                "    Set Source = valve",
+                "End Sub",
+                "Private Sub Source_Asked(Tag As Variant, Query As String)",
+                "    Tag(0) = 5",
+                "End Sub")),
+        ];
+
+        var output = await RunAsync(classes, Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.AskWithAList()"), Libraries(new FakeServer()));
+
+        CollectionAssert.AreEqual(new[] { "5" }, output);
     }
 
     // a late-bound object, which CreateObject gives: the WithEvents variable handles the events its class declares, which its server is asked for.

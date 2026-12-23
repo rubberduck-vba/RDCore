@@ -46,6 +46,14 @@ public sealed class EventByReferenceArgumentTests
             return this;
         }
 
+        // an argument passed by value: its value is in the VARIANT itself.
+        public ServerMemory PassByValue(int index, ushort kind, IntPtr value)
+        {
+            Marshal.WriteInt16(Argument(index), unchecked((short)kind));
+            Marshal.WriteIntPtr(Argument(index), 8, value);
+            return this;
+        }
+
         // raises the event, handled by `handler`, which is given the arguments as the session is.
         public int Raise(Action<object?[]> handler)
         {
@@ -165,6 +173,100 @@ public sealed class EventByReferenceArgumentTests
 
         Assert.AreEqual(0, status);
         Assert.AreEqual(left, memory.TakeText(0));
+    }
+
+    // the server's old text is freed, and the new one is the server's. A block of 4 MB is a region of memory of its own, which Windows takes back as it is freed:
+    // it is MEM_FREE unless something else is given the address first. The last old text is freed after every new text is made, so nothing the write allocates
+    // takes it, and no other test runs beside this one; one free address of the eight is enough.
+    [TestMethod]
+    [DoNotParallelize]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ATextWritten_FreesTheServersOldText_AndNotTheNewOne()
+    {
+        const int Texts = 8;
+        const int Length = 2 << 20;
+        var large = new string('b', Length);
+        using var memory = new ServerMemory(Texts);
+        var replaced = new IntPtr[Texts];
+        for (var index = 0; index < Texts; index++)
+        {
+            replaced[index] = Marshal.StringToBSTR(new string('a', Length));
+            Marshal.WriteIntPtr(memory.Location(index), replaced[index]);
+            _ = memory.Pass(index, Text);
+        }
+
+        Assert.IsFalse(replaced.Any(IsFree));
+
+        var status = memory.Raise(arguments =>
+        {
+            for (var index = 0; index < Texts; index++)
+            {
+                // the last is written last, and is as large as the old ones.
+                arguments[index] = index == Texts - 1 ? large : "short";
+            }
+        });
+
+        // asked before anything else is allocated here.
+        var freed = replaced.Count(IsFree);
+
+        Assert.AreEqual(0, status);
+        Assert.IsGreaterThan(0, freed, "none of the server's old texts was freed");
+        Assert.IsFalse(IsFree(Marshal.ReadIntPtr(memory.Location(Texts - 1))), "the server's new text was freed");
+        Assert.AreEqual(large, memory.TakeText(Texts - 1));
+        for (var index = 0; index < Texts - 1; index++)
+        {
+            Assert.AreEqual("short", memory.TakeText(index));
+        }
+    }
+
+    private static bool IsFree(IntPtr address)
+    {
+        const uint Free = 0x10000; // MEM_FREE
+        Assert.AreNotEqual(0, VirtualQuery(address, out var region, Marshal.SizeOf<MemoryRegion>()));
+        return region.State == Free;
+    }
+
+    // MEMORY_BASIC_INFORMATION.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryRegion
+    {
+        public IntPtr BaseAddress;
+        public IntPtr AllocationBase;
+        public uint AllocationProtect;
+        public IntPtr RegionSize;
+        public uint State;
+        public uint Protect;
+        public uint Type;
+    }
+
+    [DllImport("kernel32.dll")]
+    private static extern nint VirtualQuery(IntPtr address, out MemoryRegion region, nint length);
+
+    // an argument passed by value has no location: its value is not an address to write at, even when it could be one, as here, where it is memory of the test's.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AnArgumentPassedByValue_IsNeverWrittenThrough()
+    {
+        using var memory = new ServerMemory(1);
+        for (var offset = 0; offset < LocationSize; offset++)
+        {
+            Marshal.WriteByte(memory.Location(0), offset, 0xAA);
+        }
+
+        _ = memory.PassByValue(0, Long, memory.Location(0));
+        object? given = null;
+
+        // 5 is odd, which the low half of the address of an allocation is not: the value is changed.
+        var status = memory.Raise(arguments =>
+        {
+            given = arguments[0];
+            arguments[0] = 5;
+        });
+
+        Assert.AreEqual(0, status);
+        Assert.IsInstanceOfType<int>(given);
+        Assert.IsTrue(memory.Bytes(0).All(value => value == 0xAA), "the value of the argument was used as an address");
+        Assert.AreEqual(memory.Location(0), Marshal.ReadIntPtr(memory.Argument(0), 8));
     }
 
     // a library's Variant can be a location of a text to the server: the value is made a text, as Automation makes one.
