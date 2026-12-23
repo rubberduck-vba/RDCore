@@ -54,7 +54,9 @@ internal static partial class DirectiveStructureScanner
     /// </summary>
     /// <param name="content">The module's source, its line endings <c>\n</c>.</param>
     /// <param name="directives">Where each directive's logical line is in <paramref name="content"/>, in source order.</param>
-    /// <param name="ruleDepthCeiling">How many rules the parse of a directive's line may be inside at once: the module parser's own (<see cref="StackDepthGuardListener"/>).</param>
+    /// <param name="ruleDepthCeiling">
+    /// How many rules the parse of a directive's line may be inside at once: the module parser's own (<see cref="StackDepthGuardListener"/>).
+    /// </param>
     public static IReadOnlyList<Finding> Scan(string content, IEnumerable<(int Index, int Length)> directives, int ruleDepthCeiling)
     {
         var lineStarts = LineStarts(content);
