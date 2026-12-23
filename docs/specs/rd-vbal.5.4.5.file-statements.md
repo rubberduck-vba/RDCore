@@ -86,6 +86,9 @@ which `StatementStaticSemanticsEvaluator` asks. A declared type that breaks a ru
 Only an expression that is certainly not a variable is reported as one ([`VBC09333`](../diagnostics/vbc09333.md)): a literal, an operator's result, a constant (by its name,
 or qualified by its project, its module or the library `Enum` that declares it), a function of the library (`Line Input #1, Left$`).
 
+The variable of an `Input #` or a `Get` is a bound variable expression ([**RD-VBAL §5.6.16.6**](rd-vbal.5.6.16.constrained-expressions.md#56166-bound-variable-expressions)),
+so a member of an object written without arguments is `VBC09333` too (`Input #1, c.Field`), as in MS-VBA.
+
 ## Implementation
 
 |Name|Role|

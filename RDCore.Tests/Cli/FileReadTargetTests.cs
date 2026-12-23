@@ -1,4 +1,5 @@
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
@@ -6,8 +7,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// <c>Input #</c> and <c>Get</c> read into an element of an array, a field of a record and a variable named through its module
-/// (<strong>MS-VBAL §5.4.5.10</strong>, <strong>§5.4.5.12</strong>). Each program writes the file it reads, in the workspace's folder, and runs in the
-/// interpreter and in compiled code alike.
+/// (<strong>MS-VBAL §5.4.5.10</strong>, <strong>§5.4.5.12</strong>). Each program that runs writes the file it reads, in the workspace's folder, and runs in
+/// the interpreter and in compiled code alike. A member of an object is not a target, as MS-VBA has it (recorded in Excel).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.5.10 Input")]
@@ -225,6 +226,41 @@ public sealed class FileReadTargetTests
             "    Input #1, Total",
             "    Close #1",
             "End Function");
+
+    [TestMethod]
+    [DataRow("Input #1, c.Field", "the public variable Field of a class", DisplayName = "Input, a public variable")]
+    [DataRow("Input #1, c.Name", "the property Name", DisplayName = "Input, a property")]
+    [DataRow("Get #1, 1, c.Field", "the public variable Field of a class", DisplayName = "Get, a public variable")]
+    [DataRow("Get #1, 1, c.Name", "the property Name", DisplayName = "Get, a property")]
+    public async Task AMemberOfAnObjectAsATarget_IsVariableRequired(string statement, string what)
+    {
+        var model = await ModuleWorkspace.ModelAsync(Classes, Module("Dim c As New Class1", statement));
+
+        var error = model.CompileErrors.Single();
+        Assert.AreEqual((int)VBCompileErrorId.VariableRequired, error.ErrorId);
+        StringAssert.Contains(error.Verbose, $"and this is {what}");
+    }
+
+    [TestMethod]
+    [DataRow("Input #1, a(1), r.N, Program.MX", DisplayName = "Input")]
+    [DataRow("With r\r\nInput #1, .N\r\nEnd With", DisplayName = "Input, in a With block on a record")]
+    [DataRow("Get #1, 1, a(1)\r\nGet #1, , r.N\r\nGet #1, , Program.MX", DisplayName = "Get")]
+    [DataRow("With r\r\nGet #1, 1, .N\r\nEnd With", DisplayName = "Get, in a With block on a record")]
+    public async Task AnElement_AFieldAndAVariableByItsModulesName_AreTargets(string statements)
+        => Assert.IsEmpty((await ModuleWorkspace.ModelAsync(Classes, Module("Dim a(1 To 2) As Long, r As TRec", statements))).CompileErrors);
+
+    private static readonly (string, string)[] Classes =
+    [
+        ("Class1", ModuleWorkspace.ClassModule("Class1",
+            "Public Field As Long",
+            "Private mName As Long",
+            "Public Property Get Name() As Long", "    Name = mName", "End Property",
+            "Public Property Let Name(ByVal Value As Long)", "    mName = Value", "End Property")),
+    ];
+
+    private static string Module(params string[] body)
+        => ModuleWorkspace.StandardModule("Program",
+            ["Private Type TRec", "    N As Long", "End Type", "Public MX As Long", "Public Sub Main()", .. body, "End Sub"]);
 
     // the lines of a procedure that write text to the file the program reads.
     private static string WriteText(string text)

@@ -21,6 +21,9 @@ type says how much `Get` reads. `Get` fills a record, and an array as the table 
 to the target ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)), as **MS-VBAL §5.4.5.12**
 specifies. The subscripts of an array element are evaluated once.
 
+**RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
+[`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
+
 ### Record Format
 
 `Get` reads the record format `Put` writes:

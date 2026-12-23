@@ -25,6 +25,9 @@ characters `Input #` reads depends on the declared type of the target. For each 
 2. Reads the target's field from the file, through the channel's character input surface.
 3. Let-assigns what it read to the target, as **MS-VBAL §5.4.5.10** specifies.
 
+**RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
+[`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
+
 ## Implementation
 
 |Name|Role|
