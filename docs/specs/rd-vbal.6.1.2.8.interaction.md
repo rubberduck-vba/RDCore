@@ -53,8 +53,7 @@ number of the member they vary. `MacScript`, a hidden member of the module, reso
 |6.1.2.8.1.16|[Switch](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/7136c7fd-223c-4870-b2ba-9fe2cc9a2baa)|A `Null` expression is not `True`. No `True` expression returns `Null`; unpaired arguments are error 5.|
 
 > [!NOTE]
-> **Not implemented.** `CallByName` does not run a `Private` accessor, or from a referencing project a `Friend` one, of a property that has a
-> `Public` accessor, where MS-VBA runs it. On a library's class, it does not take `VbMethod Or VbGet`.
+> **Not implemented.** On a library's class, `CallByName` does not take `VbMethod Or VbGet`.
 
 
 ## 6.1.2.8.2 Public Subroutines
