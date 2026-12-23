@@ -75,19 +75,18 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         ExpressionNode expression,
         LetCoercionStackFrame frame) => builder.AddFlags(ConversionSemanticFlags.ArrayTarget);
 
-    // a Let takes an Enum element as the Long it is (MS-VBAL §5.2.3.4; observed in Excel). An argument keeps the two apart, as a ByRef parameter does:
-    // two Enums are one element type there, an Enum and Long are not.
+    // a Let takes an Enum element as the Long it is (MS-VBAL §5.2.3.4; observed in Excel). An argument's element type is taken as it is declared.
     private static VBType ElementTypeAt(ConversionSite site, VBType elementType)
         => site == ConversionSite.Argument ? elementType : VBEnumType.AsDeclaredType(elementType);
 
-    // a class or user-defined type element type is a reference to its declaration, and two of them are the same
+    // a class, user-defined type or Enum element type is a reference to its declaration, and two of them are the same
     // type when they are the same declaration: record equality would compare the symbols' uris, which ignore the
     // fragment that tells two declarations of one module apart.
     private static bool SameElementType(VBType source, VBType destination) => (source, destination) switch
     {
         (VBClassType s, VBClassType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
         (VBUserDefinedType s, VBUserDefinedType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
-        (VBEnumType, VBEnumType) => true,
+        (VBEnumType s, VBEnumType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
         _ => source.Equals(destination),
     };
 

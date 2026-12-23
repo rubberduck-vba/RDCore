@@ -59,6 +59,36 @@ public sealed class EnumArrayLetTests
                 "Public Sub Main()", "    Dim a() As E", "    Take = a", "End Sub"))),
             "Type mismatch: array or user-defined type expected");
 
+    // not recorded in Excel: a parameter is not given what would have to be copied into another Enum's array.
+    [TestMethod]
+    [DataRow("Take = a", DisplayName = "to a Property Let")]
+    [DataRow("Takes Make()", DisplayName = "a function's result")]
+    public async Task AnEnumArray_GivenToAParameterOfAnotherEnumsArray_IsACompileError(string statement)
+        => StringAssert.Contains(
+            string.Join(" | ", await LoadErrorsAsync([], StandardModule("Program",
+                "Public Enum E", "    eA = 1", "End Enum", "Public Enum F", "    fA = 1", "End Enum",
+                "Private Function Make() As E()", "End Function",
+                "Private Property Let Take(ByRef v() As F)", "End Property",
+                "Private Sub Takes(ByRef v() As F)", "End Sub",
+                "Public Sub Main()", "    Dim a() As E", "    " + statement, "End Sub"))),
+            "Type mismatch");
+
+    // not recorded in Excel.
+    [TestMethod]
+    public async Task AVariantHoldingAnEnumArray_GivenLateBoundToAnotherEnumsArray_IsATypeMismatch()
+    {
+        var filler = ClassModule("Filler", "Public Enum G", "    gA = 1", "End Enum", "Public Sub Fill(ByRef v() As G)", "End Sub");
+        var program = Program("Dim a() As E, v As Variant, o As Object ;; ReDim a(1) ;; v = a ;; Set o = New Filler ;; "
+            + "On Error Resume Next ;; o.Fill v ;; Debug.Print Err.Number");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([("Filler", filler)], program, engine);
+
+            Assert.AreEqual("13", string.Join(" ", printed), engine.ToString());
+        }
+    }
+
     [TestMethod]
     public async Task AnArrayOfAnEnum_LetToAnIntegerArray_IsATypeMismatch()
         => StringAssert.Contains(

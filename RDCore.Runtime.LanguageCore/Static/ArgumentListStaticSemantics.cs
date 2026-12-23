@@ -238,6 +238,9 @@ internal static class ArgumentListStaticSemantics
     }
 
 
+    // two Enums' arrays, which a Let takes for one another and what gives a value to a parameter does not.
+    internal static bool AreTwoEnums(VBType taken, VBType given) => taken is VBEnumType && given is VBEnumType && taken != given;
+
     private static string NameOf(ExpressionNode argument) => argument switch
     {
         SimpleNameExpressionNode name => name.IdentifierName,
@@ -271,6 +274,12 @@ internal static class ArgumentListStaticSemantics
             || given is VBUnknownType or VBVoidType or VBClassType or VBObjectType)
         {
             return null;
+        }
+
+        // an array that is no variable, a field's or a function's result, is not given to an array of another Enum (not recorded in Excel).
+        if (parameter.ResolvedType is VBArrayType { ItemType: var taken } && given is VBArrayType { ItemType: var item } && AreTwoEnums(taken, item))
+        {
+            return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, NameOf(argument));
         }
 
         var coerced = LetCoercionStaticSemantics.Instance.DetermineDeclaredType(context, argument, given, parameter.ResolvedType);

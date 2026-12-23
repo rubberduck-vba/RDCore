@@ -257,7 +257,8 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 > An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
 > `Enum`: the call is refused when the module loads, and so is such an assignment to a `Property Let`. A late-bound
 > call lends an array of an `Enum` to a `Long` array parameter, as MS-VBA does; an array of `Long` given to a
-> parameter that is an array of an `Enum` raises error 13, Type mismatch.
+> parameter that is an array of an `Enum` raises error 13, Type mismatch. A function's result, a record's field or a
+> `Property Let` value that is an array of one `Enum` is refused for a parameter that is an array of another.
 
 
 ## 5.2.3.5 External Procedure Declaration
