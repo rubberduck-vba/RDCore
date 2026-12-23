@@ -218,7 +218,10 @@ internal sealed class PortCommand(
         return listing;
     }
 
-    private bool IsAt(string folder, RDCoreFile listed, string path) => WorkspacePaths.Same(fileSystem.Path.Combine(folder, listed.RelativeUri), path);
+    // a listed path that leads to another machine is none of the files that are ported, and is not resolved.
+    private bool IsAt(string folder, RDCoreFile listed, string path)
+        => !ProjectFilePaths.LeavesTheMachine(fileSystem, folder, listed.RelativeUri)
+            && WorkspacePaths.Same(fileSystem.Path.Combine(folder, listed.RelativeUri), path);
 
     private void PutBack(string path, byte[]? content)
     {

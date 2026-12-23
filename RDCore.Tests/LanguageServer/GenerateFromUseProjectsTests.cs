@@ -84,7 +84,7 @@ public sealed class GenerateFromUseProjectsTests
             References = [.. new[] { "ProjA" }.Concat(projL is null ? [] : ["ProjL"]).Select(name => new RDCoreReference { Name = name, IsProject = true })],
         };
         primary.Project.Returns(new ProjectFile(RootA, infoA));
-        var projects = new WorkspaceProjects(primary);
+        var projects = new WorkspaceProjects(primary, new MockFileSystem());
         projects.Initialize(RootA, [RootA, RootB, RootL], []);
         projects.Add(new WorkspaceProject(RootB, new ProjectFile(RootB, infoB)));
         if (projL is not null)

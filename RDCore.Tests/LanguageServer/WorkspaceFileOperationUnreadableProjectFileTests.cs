@@ -59,7 +59,7 @@ public sealed class WorkspaceFileOperationUnreadableProjectFileTests
         _projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, _files.Path, _files.File, TestProjectFileLoader.Of(_files),
             () => SupportedLanguages.RDVBA);
         var documents = new WorkspaceDocumentService(documentStates, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
-        _projects = new WorkspaceProjects(_projectFiles);
+        _projects = new WorkspaceProjects(_projectFiles, _files);
         _workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _projectFiles, documents,
             documentStates, () => SupportedLanguages.RDVBA, _projects, TestProjectFileLoader.Of(_files));
         _reload = new WorkspaceReloadService(_state, _projectFiles, documents, _workspace, documentStates, parsing, Substitute.For<RDCore.LanguageServer.Symbols.ISymbolSyncService>(),

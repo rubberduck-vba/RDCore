@@ -56,6 +56,12 @@ public sealed class ProjectSymbolProvider(Uri workspaceRoot, RDCoreProject proje
         var parts = new List<(RDCoreModule File, DeclaredModule Module)>();
         foreach (var module in project.Modules)
         {
+            // a file that leads to another machine is no module of the project, and is not read: the language server refuses it, and tells the user.
+            if (known?.ContainsKey(module.RelativeUri) != true && ProjectFilePaths.LeavesTheMachine(fileSystem, workspaceRoot.LocalPath, module.RelativeUri))
+            {
+                continue;
+            }
+
             // a file of several modules declares each (ModuleKinds.ModulesOf): its own, which the project's word is about, then each block's.
             var declared = known is not null && known.TryGetValue(module.RelativeUri, out var given)
                 ? given

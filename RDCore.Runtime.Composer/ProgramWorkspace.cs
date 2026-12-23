@@ -145,7 +145,10 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     /// (<see cref="ModuleKinds.ModulesOf(RDCoreModule, string?, SdkWorkspaceOptions)"/>); the defaults when they are not given.
     /// </param>
     /// <exception cref="FileNotFoundException">There is no such file or folder.</exception>
-    /// <exception cref="InvalidOperationException">A reference of the project to a project names no project of the workspace, or more than one.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// A reference of the project to a project names no project of the workspace, or more than one; or a module of it leads to another machine
+    /// (<see cref="ProjectFilePaths"/>).
+    /// </exception>
     public static async Task<ProgramWorkspace> LoadAsync(IFileSystem fileSystem, IProjectFileLoader projects, string path, CancellationToken token = default,
         SupportedLanguage? language = null, int ansiCodePage = ModuleFileText.DefaultAnsiCodePage, bool inItsProject = false,
         SdkWorkspaceOptions? workspace = null)
@@ -200,7 +203,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
 
         // a folder with no .rdproj is a project of its own, with no references.
         var project = (await projects.LoadOrSynthesizeAsync(full, language ?? SupportedLanguages.RDVBA, token)).ProjectInfo;
-        return Compose(fileSystem, full, project, project.Modules, ansiCodePage, workspace) with
+        return Compose(fileSystem, full, project, ModulesOf(fileSystem, full, project), ansiCodePage, workspace) with
         {
             ReferencedProjects = projects.TryLocate(full, out _)
                 ? await ReferencedAsync(fileSystem, projects, full, project, ansiCodePage, workspace, token)
@@ -237,11 +240,18 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         return [.. (await WorkspaceProjects.ReferencedTreeAsync(fileSystem, projects, root, project, token)).Select(Workspace)];
 
         ReferencedProgramWorkspace Workspace(ReferencedNode node)
-            => new(node.Name, Compose(fileSystem, node.Root, node.Project, node.Project.Modules, ansiCodePage, options) with
+            => new(node.Name, Compose(fileSystem, node.Root, node.Project, ModulesOf(fileSystem, node.Root, node.Project), ansiCodePage, options) with
             {
                 ReferencedProjects = [.. node.References.Select(Workspace)],
             });
     }
+
+    // the modules the project lists: one that leads to another machine is not opened, and refuses the load as one that is not there does, for a program does not
+    // run without a module of it.
+    private static RDCoreModule[] ModulesOf(IFileSystem fileSystem, string root, RDCoreProject project)
+        => project.Modules.FirstOrDefault(module => ProjectFilePaths.LeavesTheMachine(fileSystem, root, module.RelativeUri)) is { } refused
+            ? throw new InvalidOperationException(ProjectFilePaths.RefusalOf(root, refused.RelativeUri))
+            : project.Modules;
 
     // the project lists the modules by where they are, and says which are document modules; the session reads the same files, in their own encoding, a form's
     // companion file with its module as the language server reads it, and the standard library is referenced first, as it always is.

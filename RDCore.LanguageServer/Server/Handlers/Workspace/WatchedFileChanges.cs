@@ -37,7 +37,8 @@ internal sealed class WatchedFileChanges(
     IWorkspaceReloadService reload,
     IWorkspaceDocumentService documents,
     ILogger<WatchedFileChanges> logger,
-    StagedFiles? staged = null) : IWatchedFileChanges
+    StagedFiles? staged = null,
+    IWorkspaceProjects? projects = null) : IWatchedFileChanges
 {
     private static StringComparison PathComparison => WorkspacePaths.Comparison;
 
@@ -67,9 +68,11 @@ internal sealed class WatchedFileChanges(
     {
         try
         {
+            var refusedBefore = projects?.Refused ?? [];
             if (await reloading() is { } step)
             {
                 _ = WorkspaceFileOperationFilters.ReportCompletedAsync(step.Completed, server, logger);
+                WorkspaceFolderChanges.TellRefused(server, (projects?.Refused ?? []).Except(refusedBefore));
             }
         }
         catch (InvalidDataException exception) when (projectFile)

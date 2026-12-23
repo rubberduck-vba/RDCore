@@ -731,8 +731,11 @@ internal sealed class WorkspaceReloadService(
         // project that is not the one reloaded keeps its own.
         documents.SetOtherFiles(workspace.OtherFilesOfTheProjects());
 
+        // a file the project's file now lists that leads to another machine is refused, as when the workspace is loaded.
+        workspace.RefuseWhatLeavesTheMachine();
+
         // and what it says its document modules are: a module whose Super changed is the kind it says now, when every module is defined again.
-        documents.SetDocumentModules(projectFiles.Project.Uri, projectFiles.Project.ProjectInfo.Modules.Where(module => module.Super is not null)
+        documents.SetDocumentModules(projectFiles.Project.Uri, Opened(projectFiles.Project).Modules.Where(module => module.Super is not null)
             .Select(module => KeyValuePair.Create(IdOf(projectFiles.Project.Uri, module.RelativeUri), module.Super!.Value)));
 
         var removed = before.Keys.Where(path => !after.ContainsKey(path)).ToList();
@@ -840,7 +843,7 @@ internal sealed class WorkspaceReloadService(
         var root = projectFiles.Project.Uri;
         var workspaceOptions = options.Value.Workspace;
         var known = new Dictionary<string, IReadOnlyList<DeclaredModule>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var module in projectFiles.Project.ProjectInfo.Modules)
+        foreach (var module in Opened(projectFiles.Project).Modules)
         {
             var id = IdOf(root, module.RelativeUri);
             if (documents.IsOpen(id) && documents.TryGetDocument(id.Uri.ToUri(), out var document))
@@ -852,16 +855,20 @@ internal sealed class WorkspaceReloadService(
         return known.Count == 0 ? null : known;
     }
 
+    // the project without the files that lead to another machine: no path of those is resolved, nor opened.
+    private RDCoreProject Opened(ProjectFile project) => ProjectFilePaths.WithoutRefused(ioPath.FileSystem, project.Uri, project.ProjectInfo);
+
     // what the project lists, by the path relative to the workspace root it is listed under, and whether it is a module (a source file) or another file.
-    private static Dictionary<string, bool> FilesOf(ProjectFile project)
+    private Dictionary<string, bool> FilesOf(ProjectFile project)
     {
+        var info = Opened(project);
         var files = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-        foreach (var module in project.ProjectInfo.Modules)
+        foreach (var module in info.Modules)
         {
             files[module.RelativeUri] = true;
         }
 
-        foreach (var file in project.ProjectInfo.OtherFiles)
+        foreach (var file in info.OtherFiles)
         {
             files.TryAdd(file.RelativeUri, false);
         }

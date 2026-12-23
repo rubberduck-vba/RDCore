@@ -182,6 +182,12 @@ internal sealed class WorkspaceFileOperationService(
     {
         (string Old, string Now, string Relative)? Moved(string relativeUri)
         {
+            // a path that leads to another machine is no file of the project: it stays as the project lists it, and is not resolved.
+            if (ProjectFilePaths.LeavesTheMachine(ioPath.FileSystem, root, relativeUri))
+            {
+                return null;
+            }
+
             var full = ioPath.GetFullPath(ioPath.Combine(root, relativeUri));
             if (!WorkspaceFolders.Holds(oldFull, full))
             {
@@ -319,7 +325,7 @@ internal sealed class WorkspaceFileOperationService(
             return project;
         }
 
-        var name = ModuleName.Resolve(ReadSource(ioPath.Combine(project.Uri, path)), path);
+        var name = ModuleName.Resolve(ReadSource(project, path), path);
         if (project.ProjectInfo.Modules.Any(module => string.Equals(NameOf(project, module), name, StringComparison.OrdinalIgnoreCase)))
         {
             notAdded.Add((path, name));
@@ -432,10 +438,17 @@ internal sealed class WorkspaceFileOperationService(
     }
 
     private string NameOf(ProjectFile project, RDCoreModule module)
-        => ModuleName.Resolve(ReadSource(ioPath.Combine(project.Uri, module.RelativeUri)), module.RelativeUri);
+        => ModuleName.Resolve(ReadSource(project, module.RelativeUri), module.RelativeUri);
 
-    private string? ReadSource(string path)
+    // a file that leads to another machine is not read, as one that is not there.
+    private string? ReadSource(ProjectFile project, string relativeUri)
     {
+        if (ProjectFilePaths.LeavesTheMachine(ioPath.FileSystem, project.Uri, relativeUri))
+        {
+            return null;
+        }
+
+        var path = ioPath.Combine(project.Uri, relativeUri);
         try
         {
             return ioFile.Exists(path)

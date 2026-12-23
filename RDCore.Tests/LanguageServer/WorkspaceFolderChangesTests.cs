@@ -74,7 +74,7 @@ public sealed class WorkspaceFolderChangesTests
             _state.State.Returns(ServerState.Initializing);
             ProjectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, files.Path, files.File, TestProjectFileLoader.Of(files), () => SupportedLanguages.RDVBA);
             Documents = new WorkspaceDocumentService(States, NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
-            Projects = new WorkspaceProjects(ProjectFiles);
+            Projects = new WorkspaceProjects(ProjectFiles, files);
             Loader = new WorkspaceService(
                 _state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, ProjectFiles, Documents, States,
                 () => SupportedLanguages.RDVBA, Projects, TestProjectFileLoader.Of(files));
@@ -226,7 +226,7 @@ public sealed class WorkspaceFolderChangesTests
     public async Task ASourceFolderAdded_HasTheFileAProjectListsInItLoaded_ThatWasRefused()
     {
         var workspace = await new Workspace(Files()).LoadAsync(Client, Client);
-        Assert.AreEqual((Client, UtilAsListed), workspace.Projects.Refused.Single(), "the premise: no folder held it");
+        Assert.AreEqual(new RefusedFile(Client, UtilAsListed), workspace.Projects.Refused.Single(), "the premise: no folder held it");
 
         await workspace.ChangeAsync([Shared], []);
 
@@ -285,7 +285,7 @@ public sealed class WorkspaceFolderChangesTests
 
         CollectionAssert.AreEqual(new[] { "Client" }, workspace.Names(Client));
         Assert.IsFalse(workspace.Documents.TryGetDocument(new Uri(Util), out _));
-        Assert.AreEqual((Client, UtilAsListed), workspace.Projects.Refused.Single());
+        Assert.AreEqual(new RefusedFile(Client, UtilAsListed), workspace.Projects.Refused.Single());
         Assert.HasCount(1, workspace.ToldTheClient);
         StringAssert.Contains(workspace.ToldTheClient[0], UtilAsListed);
 
