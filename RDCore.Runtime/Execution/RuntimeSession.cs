@@ -690,10 +690,11 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     /// <summary>
     /// Has the session give addresses of the process's own memory (address mode, <see cref="Memory.SessionStorage.GivesProcessAddresses"/>): the variables
-    /// of its modules of a scalar type, an enumeration, a <c>String</c>, a record or an array type move to its native memory
-    /// (<see cref="Memory.NativeImages"/>), whose addresses are the process's, holding what they hold; so do the <c>Static</c> locals of its standard modules' procedures, and the
-    /// arrays of both. They were made when they were defined, or by a program the session ran before; what such a program was given an address of (an
-    /// element of an array, a field of an object that lives on) is given another, in native memory, the next time one is asked for.
+    /// of its modules of a fixed-width intrinsic type, an <c>Enum</c>, a <c>String</c>, a record or an array type (not a <c>Variant</c> or an object reference)
+    /// move to its native memory (<see cref="Memory.NativeImages"/>), whose addresses are the process's, holding what they hold; so do the <c>Static</c> locals
+    /// of its standard modules' procedures, and the arrays of both. They were made when they were defined, or by a program the session ran before; what such a
+    /// program was given an address of (an element of an array, a field of an object that lives on) is given another, in native memory, the next time one is
+    /// asked for.
     /// </summary>
     internal void EnterAddressMode()
     {

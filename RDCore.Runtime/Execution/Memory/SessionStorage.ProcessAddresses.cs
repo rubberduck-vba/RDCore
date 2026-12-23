@@ -104,7 +104,7 @@ internal sealed partial class SessionStorage
         return found;
     }
 
-    // the pinned blocks an address in was given, none kept alive by it: native code writes their bytes where they are.
+    // the pinned blocks an address was given in, none kept alive by this table: native code writes their bytes where they are.
     private ConditionalWeakTable<ValueBlock, ValueBlock>? _givenBlocks;
 
     // a field's or an element's cell keeps the value it last read of its block: each reads again what native code may have written in the bytes.
