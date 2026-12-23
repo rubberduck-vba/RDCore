@@ -2421,7 +2421,8 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
 
     /// <summary>
     /// How many times the body's calls of a member of an object, or of the default member of one, looked up the member the object's class invokes for them
-    /// (<see cref="CompiledActivation.CanCallMember"/>): a call looks it up once for a class, and again only on an object of another class than at its last.
+    /// (<see cref="CompiledActivation.CanCallMember"/>), and its accesses of a public variable of an object the variable: each looks it up once for a class,
+    /// and again only on an object of another class than at its last.
     /// </summary>
     public long MembersLookedUp => Interlocked.Read(ref _membersLookedUp);
 

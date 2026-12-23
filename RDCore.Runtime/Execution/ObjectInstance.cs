@@ -192,6 +192,28 @@ public sealed class ObjectInstance : IObjectInstance
             : TryGetSlot(fields[field], out var slot) && TryResolveSlot(slot, out value);
     }
 
+    /// <summary>
+    /// The layout the object's fields are held by, when <paramref name="field"/> is one of them, and the number of its slot there: the same for every
+    /// object of the layout.
+    /// </summary>
+    /// <param name="field">The field.</param>
+    /// <param name="slot">The number of its slot.</param>
+    /// <returns><see langword="null"/> for a field declared on the object since it was made (<see cref="Push"/>), which no layout numbers.</returns>
+    internal ObjectLayout? LayoutHolding(Symbol field, out int slot) => _layout.TryGetSlot(field, out slot) ? _layout : null;
+
+    /// <summary>
+    /// The binding of the field in <paramref name="slot"/> of <paramref name="layout"/> (<see cref="LayoutHolding"/>), found with no lookup of the field.
+    /// </summary>
+    /// <param name="layout">The layout the slot is numbered in.</param>
+    /// <param name="slot">The number of the slot.</param>
+    /// <param name="value">The binding, as <see cref="TryResolve(Symbol, out IBindingHandle?)"/> finds it.</param>
+    /// <returns><see langword="false"/> when the object is of another layout, or was destroyed.</returns>
+    internal bool TryResolve(ObjectLayout layout, int slot, [NotNullWhen(true)][MaybeNullWhen(false)] out IBindingHandle? value)
+    {
+        value = null;
+        return ReferenceEquals(layout, _layout) && (uint)slot < (uint)_slots.Length && TryResolveSlot(slot, out value);
+    }
+
     /// <inheritdoc/>
     public bool TryGetBinding(Symbol field, [NotNullWhen(true)][MaybeNullWhen(false)] out IBindingHandle? value)
     {
