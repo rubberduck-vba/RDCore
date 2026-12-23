@@ -48,8 +48,9 @@ public sealed record class ArrayStatementRuntimeSemantics(
 
     // what a statement acts on: the symbol a simple name resolves to, or the expression that a member access or an index is, the type it is
     // declared as when that is known, and the value it holds now. A Variant reference parameter given a variable of another type is declared as that
-    // variable is (IsReferenced).
-    private readonly record struct Target(Symbol? Symbol, ExpressionNode? Expression, VBType? Declared, VBTypedValue? Current, bool IsReferenced = false);
+    // variable is (IsReferenced). An expression's subscripts are evaluated once for the statement (Place, LetAssignmentEvaluator.EvaluatePlace).
+    private readonly record struct Target(Symbol? Symbol, ExpressionNode? Expression, VBType? Declared, VBTypedValue? Current, bool IsReferenced = false,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? Place = null);
 
     /// <summary>
     /// Executes a <c>ReDim</c> statement (<strong>MS-VBAL §5.4.3.3</strong>).
@@ -342,15 +343,20 @@ public sealed record class ArrayStatementRuntimeSemantics(
         var qualified = expression is MemberAccessExpressionNode access ? Expressions.ResolveNamespaceQualified(session, context, access) : null;
         if (expression is not null && qualified is null)
         {
-            var evaluated = Expressions.Evaluate(session, expression, context);
+            if (Assignments.EvaluatePlace(session, context, expression, out var place) is { } unresolved)
+            {
+                failure = unresolved;
+                return false;
+            }
+
+            var evaluated = Assignments.EvaluateResolved(session, context, expression, place);
             if (!evaluated.IsSuccess)
             {
                 failure = evaluated.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(evaluated.ErrorInfo!);
                 return false;
             }
 
-            Assignments.TryGetDeclaredType(session, context, expression, out var declaredType);
-            target = new(null, expression, declaredType, evaluated.Result);
+            target = new(null, expression, DeclaredTypeAt(session, context, expression, place), evaluated.Result, Place: place);
             return true;
         }
 
@@ -370,6 +376,14 @@ public sealed record class ArrayStatementRuntimeSemantics(
         target = new(symbol, null, declared, current, isReferenced);
         return true;
     }
+
+    // the type a target that is an expression is declared as, which the owner it is read from says. A member of an object is not written back (StoreValue):
+    // its type decides nothing, and its owner, which can be a call, is not evaluated again for it.
+    private VBType? DeclaredTypeAt(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place)
+        => IsAMemberOfAnObject(session, context, expression)
+            ? null
+            : Assignments.AtPlace(place, uses: 1, () => Assignments.TryGetDeclaredType(session, context, expression, out var declared) ? declared : null);
 
     // "Each element in the array is reset to the default value for its data type" - in place, the array
     // itself keeping the identity and the bounds its declaration gave it.
@@ -470,7 +484,7 @@ public sealed record class ArrayStatementRuntimeSemantics(
         // a target that is an expression is written the way an assignment to it is: through the field of the record, or the element of the array.
         if (target.Expression is { } expression)
         {
-            return Assignments.Assign(session, context, statement, expression, expression, stored);
+            return Assignments.AssignResolved(session, context, statement, expression, target.Place, expression, stored);
         }
 
         // the elements the variable held are let go of, and the ones it holds now - kept by Preserve - are held by it (MS-VBAL §5.3.1.10).

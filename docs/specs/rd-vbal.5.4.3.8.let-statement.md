@@ -105,7 +105,7 @@ and elements of arrays of records (`LetAssignmentEvaluator.IndexListsOfARecordPa
 A target that is a call (a property, a public variable of an object, a default member given arguments, an element of an array a `Variant` holds)
 is assigned as the call statement of its accessor, the value its last argument. Its arguments and the value are evaluated as the arguments of a call
 statement are ([**RD-VBAL §5.3.1.11** Order of Evaluation](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)),
-and the target's object after them (`LetAssignmentEvaluator.IsAnAccessorCall`).
+and the target's object after them (`LetAssignmentEvaluator.IsAnAccessorCall`). The object is evaluated once: `GetBox().V(1) = 5` calls `GetBox` once.
 
 - `b.Item(i) = v` evaluates `i v`, then `b`; `Tg(t).Item(i) = v` evaluates `i v t`; `o(i).Item(j) = v` evaluates `j v i`.
 - `b.Kid(i).Item(j) = v` evaluates `j i v`, then `b.Kid(i)`: the calls in the arguments of a property the object is reached through come before the value.
@@ -277,6 +277,7 @@ floating-point operation, and RD-VBA follows MS-VBA. As text, an infinity is `in
 |`RDCore.Runtime.Semantics.Statements.LetAssignmentEvaluator.Assign`|Assigns an evaluated value to the target: the function result variable, a UDT field, or a variable through `"__let_op"`.|
 |`LetAssignmentEvaluator.IndexListsOfARecordPath`|The index lists of a target that is a path through records, the last first: evaluated before the path is navigated.|
 |`LetAssignmentEvaluator.IsAnAccessorCall`|Whether a target is a call of an accessor, whose arguments and value are evaluated before its object (`RuntimeExpressionEvaluator.WithAccessorArgumentsFirst`).|
+|`LetAssignmentEvaluator.EvaluatePlace`|The subscripts of a target that a statement reads and then writes (`ReDim`, `Erase`, `Mid`, `LSet`, `RSet`, `For`, `Get`), evaluated once for both.|
 |`LetAssignmentEvaluator.TryResolveTarget`|Resolves the symbol of a target that is a name.|
 |[OperatorSymbolNames](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.Operators.OperatorSymbolNames.html)`.BinaryAssignmentValueOp`|The name of the `"__let_op"` Let-assignment operator (**RDCore.SDK**).|
 |[ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.ReturnValue`|The function result variable.|

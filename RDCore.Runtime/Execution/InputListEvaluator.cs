@@ -81,7 +81,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         IReadOnlyList<ExpressionNode> variables, IFileChannelInput input)
     {
         // every target is resolved, left to right, before the first item is read (LetAssignmentEvaluator.ResolveTarget).
-        var resolved = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>[variables.Count];
+        var resolved = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>?[variables.Count];
         for (var i = 0; i < variables.Count; i++)
         {
             if (Assignments.ResolveTarget(session, context, variables[i], out resolved[i]) is { } unresolved)
@@ -114,7 +114,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                     $"{field.Text} is not a {declaredType.Name} field");
             }
 
-            var outcome = Assignments.AssignResolved(session, context, statement, variable, resolved[i], value!);
+            var outcome = Assignments.AssignResolved(session, context, statement, variable, resolved[i], variable, value!);
             if (outcome.Kind is not RuntimeExecutionOutcomeKind.Next)
             {
                 return outcome;
