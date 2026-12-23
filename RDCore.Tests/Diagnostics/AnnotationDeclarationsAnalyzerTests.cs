@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -18,8 +19,8 @@ namespace RDCore.Tests.Diagnostics;
 
 /// <summary>
 /// <c>RDC00419</c>: an annotation no installed extension declares; <c>RDC00404</c>, <c>RDC00420</c> to <c>RDC00423</c>: a core annotation written where its
-/// declaration does not allow it, twice, in a kind of module it does not apply to, or with too few or too many arguments; <c>RDC00425</c>: text left over
-/// after an annotation, which has no effect. Each program's lines are separated by <c>|</c>.
+/// declaration does not allow it, twice, in a kind of module it does not apply to, or with too few or too many arguments; <c>RDC00424</c>: an argument of the
+/// wrong kind; <c>RDC00425</c>: text left over after an annotation, which has no effect. Each program's lines are separated by <c>|</c>.
 /// </summary>
 [TestClass]
 public sealed class AnnotationDeclarationsAnalyzerTests
@@ -316,10 +317,54 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Assert.AreEqual(annotation.Length, finding.Range.End.Character);
     }
 
-    // an argument of the wrong kind is the SDK's mismatch to report where the editor says so (a card of its own), not a missing or superfluous argument.
+    // an argument of the wrong kind is one finding, at the argument, that says what its parameter takes: it is neither missing nor superfluous.
     [TestMethod]
-    [DataRow("'@Folder 5", DisplayName = "a number for a text")]
-    [DataRow("'@Folder Parent.Child", DisplayName = "a member access for a text")]
-    public void AnArgumentOfTheWrongKind_IsNeitherMissingNorSuperfluous(string annotation)
-        => Assert.IsEmpty(Findings(annotation + "|Option Explicit"));
+    [DataRow("'@Folder 5", "5", "Path", "a string or a name", DisplayName = "a number for a text")]
+    [DataRow("'@Folder Parent.Child", "Parent.Child", "Path", "a string or a name", DisplayName = "a member access for a text")]
+    [DataRow("'@Folder Tools - legacy", "Tools - legacy", "Path", "a string or a name", DisplayName = "a subtraction for a text")]
+    [DataRow("'@ModuleAttribute 5, 1", "5", "Attribute", "a name", DisplayName = "a number for a name")]
+    [DataRow("'@ModuleAttribute VB_Name, 1, a.b", "a.b", "Values", "a literal value", DisplayName = "a member access in a list of literals")]
+    public void AnArgumentOfTheWrongKind_IsReported_AtTheArgument(string annotation, string argument, string parameter, string takes)
+    {
+        var finding = Assert.ContainsSingle(InEnglish(() => Findings(annotation + "|Option Explicit")));
+
+        Assert.AreEqual(RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind, finding.Id);
+        Assert.AreEqual(DiagnosticSeverity.Warning, finding.Severity);
+        Assert.AreEqual(argument, annotation[finding.Range.Start.Character..finding.Range.End.Character]);
+        Assert.AreEqual($"{annotation[..annotation.IndexOf(' ')]}' takes {takes} for its parameter {parameter}.", finding.Message);
+    }
+
+    // an extension's annotation is written with the same syntax, so its arguments are read here too.
+    [TestMethod]
+    [DataRow(AnnotationArgumentKind.Literal, "a.b", "a literal value")]
+    [DataRow(AnnotationArgumentKind.Number, "\"x\"", "a number")]
+    [DataRow(AnnotationArgumentKind.ErrorNumber, "\"x\"", "the code or the number of a run-time error")]
+    [DataRow(AnnotationArgumentKind.Expression, "f(1)", "a constant expression")]
+    public void AnArgumentOfTheWrongKind_OfAnExtensionsAnnotation_IsReported(AnnotationArgumentKind takes, string argument, string expected)
+    {
+        var installed = Installed(Extension("Fixture.Web", Declared with { Parameters = [new AnnotationParameter { Name = "Path", Takes = takes }] }));
+
+        var finding = Assert.ContainsSingle(InEnglish(() => Findings($"'@{ExtensionAnnotation} {argument}|Sub Probe()|End Sub", installed: installed)));
+
+        Assert.AreEqual(RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind, finding.Id);
+        Assert.AreEqual($"'@{ExtensionAnnotation}' takes {expected} for its parameter Path.", finding.Message);
+    }
+
+    // RDC00418 tells it, of the codes an '@Ignore lists.
+    [TestMethod]
+    public void AnArgumentThatIsNoCode_IsNotReportedOfAnIgnoreAnnotation() => Assert.IsEmpty(Findings("'@Ignore 5|Option Explicit"));
+
+    private static AnalyzerFinding[] InEnglish(Func<AnalyzerFinding[]> findings)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        try
+        {
+            return findings();
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
 }

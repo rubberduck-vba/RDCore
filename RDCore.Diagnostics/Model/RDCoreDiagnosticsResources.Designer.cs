@@ -2659,5 +2659,68 @@ namespace RDCore.Diagnostics.Model {
                 return ResourceManager.GetString("TextAfterAnnotation_Fix", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; takes {2} for its parameter {1}..
+        /// </summary>
+        public static string AnnotationArgumentOfTheWrongKind_Message {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentOfTheWrongKind_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a string or a name.
+        /// </summary>
+        public static string AnnotationArgumentKind_Text {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Text", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a number.
+        /// </summary>
+        public static string AnnotationArgumentKind_Number {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Number", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a name.
+        /// </summary>
+        public static string AnnotationArgumentKind_Identifier {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Identifier", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a literal value.
+        /// </summary>
+        public static string AnnotationArgumentKind_Literal {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Literal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to the code or the number of a run-time error.
+        /// </summary>
+        public static string AnnotationArgumentKind_ErrorNumber {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_ErrorNumber", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a constant expression.
+        /// </summary>
+        public static string AnnotationArgumentKind_Expression {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Expression", resourceCulture);
+            }
+        }
     }
 }

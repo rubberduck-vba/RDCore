@@ -14,15 +14,16 @@ namespace RDCore.Diagnostics.Analyzers;
 
 /// <summary>
 /// The annotations of a module that no installed extension declares (<c>RDC00419</c>), the ones that have no effect because of the text left over after them
-/// (<c>RDC00425</c>, which its fix makes a comment), and the core annotations that their declarations do not allow where
+/// (<c>RDC00425</c>, which its fix makes a comment), the arguments of the wrong kind (<c>RDC00424</c>), and the core annotations that their declarations do
+/// not allow where
 /// they are written: <c>RDC00404</c> at a place they do not annotate, <c>RDC00420</c> written twice for one target, <c>RDC00421</c> in a kind of module
 /// they do not apply to, <c>RDC00422</c> and <c>RDC00423</c> with too few or too many arguments.
 /// </summary>
 /// <remarks>
 /// An annotation binds to the module when it is in its declarations section or above a block's header, to a procedure or a variable when it is on the lines
 /// right above it (<see cref="Annotations"/>), and to only one of them, as its declaration's targets say. An extension's annotation is the extension's
-/// to check: only whether one is declared at all, and whether text is left over after it, are this analyzer's, against the annotations of the extensions the
-/// platform loads (<paramref name="installed"/>). Nothing else is reported of an annotation that has no effect.
+/// to check: only whether one is declared at all, whether text is left over after it, and the kinds of its arguments are this analyzer's, against the
+/// annotations of the extensions the platform loads (<paramref name="installed"/>). Nothing else is reported of an annotation that has no effect.
 /// The kind of a module that is not a block's is the one the language server sends (<see cref="ModuleAnalysisContext.ModuleKind"/>).
 /// </remarks>
 /// <param name="installed">The annotations of the core and of every extension the platform loads.</param>
@@ -36,6 +37,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         RDCoreDiagnosticId.AnnotationInIncompatibleComponentType.ToCode(),
         RDCoreDiagnosticId.MissingAnnotationArgument.ToCode(),
         RDCoreDiagnosticId.SuperfluousAnnotationArgument.ToCode(),
+        RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind.ToCode(),
         RDCoreDiagnosticId.TextAfterAnnotation.ToCode(),
     ];
 
@@ -96,10 +98,16 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         {
             if (CoreAnnotations.Catalogue.Find(annotation.Name) is not { } declared)
             {
-                if (installed.Find(annotation.Name) is null)
+                if (installed.Bind(annotation) is not { } extensions)
                 {
                     yield return Finding(RDCoreDiagnosticId.UnrecognizedAnnotation, annotation.SourceLocation.Range,
                         AnalyzerMessages.Format(RDCoreDiagnosticsResources.UnrecognizedAnnotation_Message, annotation.Name));
+                    continue;
+                }
+
+                foreach (var finding in OfTheWrongKind(extensions))
+                {
+                    yield return finding;
                 }
 
                 continue;
@@ -192,11 +200,30 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
                 ? SyntaxEdits.Replace(SyntaxEdits.Following(start, 1), ":")
                 : SyntaxEdits.Insert(start, ": "));
 
-    // the arguments as the declaration reads them (AnnotationDeclaration.Bind): the first required one that is missing, and the superfluous ones as one range.
-    // One of the wrong kind is no finding of this analyzer's.
+    // each argument that is not what its parameter takes. RDC00418 tells it of the codes an '@Ignore lists.
+    private static IEnumerable<AnalyzerFinding> OfTheWrongKind(BoundAnnotation bound)
+    {
+        foreach (var mismatch in bound.Mismatches)
+        {
+            if (mismatch is { Kind: AnnotationArgumentMismatchKind.WrongKind, Parameter: { Takes: not AnnotationArgumentKind.DiagnosticCode } parameter })
+            {
+                yield return Finding(RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind, mismatch.Range, AnalyzerMessages.Format(
+                    RDCoreDiagnosticsResources.AnnotationArgumentOfTheWrongKind_Message, bound.Annotation.Name, parameter.Name, Word(parameter.Takes)));
+            }
+        }
+    }
+
+    // the arguments as the declaration reads them (AnnotationDeclaration.Bind): each one of the wrong kind, the first required one that is missing, and the
+    // superfluous ones as one range.
     private static IEnumerable<AnalyzerFinding> Arguments(AnnotationTriviaNode annotation, AnnotationDeclaration declared)
     {
-        var mismatches = declared.Bind(annotation).Mismatches;
+        var bound = declared.Bind(annotation);
+        foreach (var finding in OfTheWrongKind(bound))
+        {
+            yield return finding;
+        }
+
+        var mismatches = bound.Mismatches;
         if (mismatches.FirstOrDefault(mismatch => mismatch.Kind is AnnotationArgumentMismatchKind.Missing) is { Parameter: { } missing })
         {
             yield return Finding(RDCoreDiagnosticId.MissingAnnotationArgument, annotation.SourceLocation.Range,
@@ -230,5 +257,15 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         AnnotationModuleKinds.Form => RDCoreDiagnosticsResources.AnnotationModuleKind_Form,
         AnnotationModuleKinds.Document => RDCoreDiagnosticsResources.AnnotationModuleKind_Document,
         _ => RDCoreDiagnosticsResources.AnnotationModuleKind_Standard,
+    };
+
+    private static string Word(AnnotationArgumentKind kind) => kind switch
+    {
+        AnnotationArgumentKind.Text => RDCoreDiagnosticsResources.AnnotationArgumentKind_Text,
+        AnnotationArgumentKind.Number => RDCoreDiagnosticsResources.AnnotationArgumentKind_Number,
+        AnnotationArgumentKind.Identifier => RDCoreDiagnosticsResources.AnnotationArgumentKind_Identifier,
+        AnnotationArgumentKind.ErrorNumber => RDCoreDiagnosticsResources.AnnotationArgumentKind_ErrorNumber,
+        AnnotationArgumentKind.Expression => RDCoreDiagnosticsResources.AnnotationArgumentKind_Expression,
+        _ => RDCoreDiagnosticsResources.AnnotationArgumentKind_Literal,
     };
 }
