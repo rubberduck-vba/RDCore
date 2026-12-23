@@ -49,7 +49,7 @@ public sealed class StdLibSymbolProviderTests
         "VbFileAttribute.vbReadOnly", "VbFileAttribute.vbSystem", "VbFileAttribute.vbVolume",
         "VbFirstWeekOfYear.vbFirstFourDays", "VbFirstWeekOfYear.vbFirstFullWeek", "VbFirstWeekOfYear.vbFirstJan1", "VbFirstWeekOfYear.vbUseSystem",
         "VbIMEStatus.vbIMEAlphaDbl", "VbIMEStatus.vbIMEAlphaSng", "VbIMEStatus.vbIMEDisable", "VbIMEStatus.vbIMEHiragana", "VbIMEStatus.vbIMEKatakanaDbl",
-        "VbIMEStatus.vbIMEKatakanaSng", "VbIMEStatus.vbIMEModeAlpha", "VbIMEStatus.vbIMEModeAlphaFull", "VbIMEStatus.vbIMEModeHangul",
+        "VbIMEStatus.vbIMEKatakanaSng", "VbIMEStatus.vbIMEModeAlpha", "VbIMEStatus.vbIMEModeAlphaFull", "VbIMEStatus.vbIMEModeDisable", "VbIMEStatus.vbIMEModeHangul",
         "VbIMEStatus.vbIMEModeHangulFull", "VbIMEStatus.vbIMEModeHiragana", "VbIMEStatus.vbIMEModeKatakana", "VbIMEStatus.vbIMEModeKatakanaHalf",
         "VbIMEStatus.vbIMEModeNoControl", "VbIMEStatus.vbIMEModeOff", "VbIMEStatus.vbIMEModeOn", "VbIMEStatus.vbIMENoOp", "VbIMEStatus.vbIMEOff",
         "VbIMEStatus.vbIMEOn",
