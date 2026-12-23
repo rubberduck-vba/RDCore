@@ -489,9 +489,19 @@ A statement can read a variable that a call in it may change: one it also passes
 while it passes another `ByRef` parameter to a call, since the two may be the same variable of the caller; or a variable of a module, a `Static` (which
 has module extent, MS-VBAL §5.4.3.1, §2.3, so a call of its own procedure changes it), a field of a record, an element of an array or a public
 variable of an object, which any call may change. Compiled code runs such a statement when every operation in it is of type `Byte`, `Boolean`,
-`Integer`, `Long`, `LongLong` or `Currency`, and the variable is an operand, not an argument of a call. It reads the variable where it is written, as
-MS-VBA does ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)). The interpreter runs any other such statement
-on its own: one that computes a `Single`, a `Double` or a `Date`, and one that gives the variable to a call as an argument.
+`Integer`, `Long`, `LongLong` or `Currency`, and the variable is an operand outside the arguments of a call. It reads the variable where it is
+written, as MS-VBA does ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)).
+
+Compiled code also runs such a statement when it reads the variable in an argument that makes no call, whatever the types are: `E = Add(Add(E, A), K(I))`,
+`X = Sum2(A, Bump(A))`. It evaluates the argument after the calls among the arguments beside it, so it reads what they left in the variable
+([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)).
+
+The interpreter runs any other such statement on its own: one that reads the variable as an operand and computes a `Single`, a `Double` or a `Date`, and
+one that reads the variable in an argument:
+
+- that also makes a call beside the read (`X = Sum2(F() + A, Bump(A))`);
+- of a member call bound late, or of a call on what a call returns (`X = Made(A).Sum(A)`);
+- written after an argument that makes an object with `New`, whose `Class_Initialize` may change the variable.
 
 In a `Let` of a `String` and in a `Debug.Print`, compiled code also runs a statement that reads such a variable after every call in it, in the order
 the text is evaluated: the left of a `&` before its right, an item before the next. In `Debug.Print "a" & G.Size & "(" & Shots & ")"`, `Shots` is read

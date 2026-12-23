@@ -345,7 +345,6 @@ public sealed class CompiledNestedCallTests
     [DataRow("Date", "Double", "x = a + Bump(a)", "| 4 ; 2 |", DisplayName = "a Date")]
     [DataRow("Double", "Double", "x = (a) + Bump(a)", "| 4 ; 2 |", DisplayName = "in parentheses")]
     [DataRow("Double", "Double", "If a < Bump(a) Then x = 1 Else x = 2", "| 2 ; 2 |", DisplayName = "a condition")]
-    [DataRow("Double", "Double", "x = Sum2(a, Bump(a))", "| 22 ; 2 |", DisplayName = "an argument beside the call")]
     public async Task AnOperandOfAFloatingPointTypeOrDate_PassedByReferenceBesideIt_IsReadWhenItsOperationIsComputed(string type, string result, string statement,
         string printed)
         => StringAssert.Contains(await AssertSteppedAlikeAsync(Changing(type, statement, result, "CDbl(a)"), "a"), printed);
@@ -401,37 +400,176 @@ public sealed class CompiledNestedCallTests
         => StringAssert.Contains(await AssertInterpretedAlikeAsync(Ordering("Double", "Private Type TReal ;; X As Double ;; Y As Double ;; End Type",
             "Dim r As TReal, x As Double", "r.X = 1", "x = r.X + Bump(r.X)", "x ;; r.X")), "| 4 ; 2 |");
 
-    // an argument that is not a variable, beside a call given that variable by reference right of it.
+    // an argument that makes no call, beside a call given the variable it reads by reference: evaluated after the call, wherever it is written (RD-VBAL
+    // §5.3.1.11). Compiled code evaluates it, and makes both calls.
     [TestMethod]
-    [Ignore("measured in MS-VBA: an argument that makes no call takes its value after the arguments that do; the order arguments are evaluated in is its own ticket")]
-    [DataRow("x = Sum2(a + 0, Bump(a))", DisplayName = "an operation of it")]
-    [DataRow("x = Sum2((a), Bump(a))", DisplayName = "in parentheses")]
-    [DataRow("x = Sum2(a * 1, Bump(a)) + 0", DisplayName = "an operation of it, in an operation")]
-    public async Task AnArgumentReadingAVariable_BesideACallGivenItByReference_TakesItsValueAfterTheCall(string statement)
-        => StringAssert.Contains(await AssertInterpretedAlikeAsync(Changing("Long", statement)), "| 22 ; 2 |");
+    [DataRow("Long", "x = Sum2(a, Bump(a))", DisplayName = "a variable left of the call")]
+    [DataRow("Long", "x = Sum2(Bump(a), a)", DisplayName = "a variable right of the call")]
+    [DataRow("Double", "x = Sum2(a, Bump(a))", DisplayName = "a Double")]
+    [DataRow("Long", "x = Sum2(a + 0, Bump(a))", DisplayName = "an operation of it")]
+    [DataRow("Long", "x = Sum2((a), Bump(a))", DisplayName = "in parentheses")]
+    [DataRow("Long", "x = Sum2(a * 1, Bump(a)) + 0", DisplayName = "an operation of it, in an operation")]
+    public async Task AnArgumentReadingAVariable_BesideACallGivenItByReference_TakesItsValueAfterTheCall(string type, string statement)
+        => StringAssert.Contains(await AssertAlikeAsync(Changing(type, statement), "Outer", 2), "| 22 ; 2 |");
+
+    // the same of an element, a field and a variable of the module, which the call beside the argument changes: each is read as the call left it. Poke adds
+    // 1 to the element, then to its index, and returns 0; Lift adds 1 to the field, SetG to the module's variable and field, and they return 0.
+    [TestMethod]
+    [DataRow("Long", "x = Sum2(v(1), Poke(v, i))", 2, "| 20 ; 2 |", DisplayName = "an element left of the call")]
+    [DataRow("Long", "x = Sum2(Poke(v, i), v(1))", 2, "| 2 ; 2 |", DisplayName = "an element right of the call")]
+    [DataRow("Double", "x = Sum2(v(1), Poke(v, i))", 2, "| 20 ; 2 |", DisplayName = "an element of an array of Doubles")]
+    [DataRow("Long", "x = Sum2(v(i), Poke(v, i))", 2, "| 50 ; 2 |", DisplayName = "an element whose index the call changes")]
+    [DataRow("Long", "x = Sum2(Sum2(v(1), 0), Poke(v, i))", 3, "| 100 ; 2 |", DisplayName = "an argument of a call made before")]
+    [DataRow("Long", "x = v(1) + Sum2(v(1), Poke(v, i))", 2, "| 21 ; 2 |", DisplayName = "an operand, read where it is written, and an argument")]
+    [DataRow("Long", "x = Sum2(r.X, Lift(r))", 2, "| 20 ; 1 |", DisplayName = "a field of a record")]
+    [DataRow("Long", "x = Sum2(m.X + i, SetG())", 2, "| 30 ; 1 |", DisplayName = "a field of a record of the module, in an operation")]
+    [DataRow("Long", "x = Sum2(g, SetG())", 2, "| 20 ; 1 |", DisplayName = "a variable of the module")]
+    public async Task AnArgumentReadingWhatTheCallBesideItChanges_TakesItsValueAfterTheCall(string type, string statement, long calls, string expected)
+        => StringAssert.Contains(await AssertAlikeAsync(Ordering(type, string.Join(" ;; ",
+            "Private Type TPair", "X As Long", "Y As Long", "End Type", "Private m As TPair", "Private g As Long",
+            "Private Function Lift(ByRef p As TPair) As Long", "p.X = p.X + 1", "Lift = 0", "End Function",
+            "Private Function SetG() As Long", "g = g + 1", "m.X = m.X + 1", "SetG = 0", "End Function"),
+            $"Dim v(1 To 3) As {type}, r As TPair, i As Long, x As {type}", "v(1) = 1 : v(2) = 5 : i = 1 : r.X = 1 : m.X = 1 : g = 1", statement, "x ;; i"),
+            "Outer", calls), expected);
 
     // what MS-VBA may compute after the call, compiled code leaves to the interpreter.
     [TestMethod]
     [DataRow("Double", "x = a + 0 + Bump(a)", DisplayName = "an operation of a Double")]
     [DataRow("Double", "x = -a + Bump(a)", DisplayName = "a Double negated")]
-    [DataRow("Long", "x = Sum2(a + 0, Bump(a))", DisplayName = "an argument, an operation of it")]
-    [DataRow("Long", "x = Sum2((a), Bump(a))", DisplayName = "an argument in parentheses")]
     public async Task AnOperandMSVBAMayComputeAfterTheCall_IsLeftToTheInterpreter(string type, string statement)
         => await AssertSteppedAlikeAsync(Changing(type, statement, printed: "CDbl(a)"), "a");
 
-    // a variable given to a parameter passed by value, beside a call given it by reference: its value is the one it has when the call is made.
-    [TestMethod]
-    [DataRow("x = Sum2(a, Bump(a))", DisplayName = "left of the call")]
-    [DataRow("x = Sum2(Bump(a), a)", DisplayName = "right of the call")]
-    public async Task AVariableGivenByValue_BesideACallGivenItByReference_IsReadWhenTheCallIsMade(string statement)
-        => StringAssert.Contains(await AssertSteppedAlikeAsync(Changing("Long", statement), "a"), "| 22 ; 2 |");
-
-    // the same, the variable given to a String parameter by value: its text is taken when the call is made.
+    // a variable given to a String parameter by value, beside a call given it by reference: its text is taken when the call is made.
     [TestMethod]
     public async Task AVariableGivenByValueToAStringParameter_BesideACallGivenItByReference_IsReadWhenTheCallIsMade()
-        => StringAssert.Contains(await AssertSteppedAlikeAsync(Ordering("Long",
+        => StringAssert.Contains(await AssertAlikeAsync(Ordering("Long",
             "Private Function Joined(ByVal u As String, ByVal w As Long) As Long ;;     Joined = Val(u) * 10 + w ;; End Function",
-            "Dim a As Long, x As Long", "a = 1", "x = Joined(a, Bump(a))", "x ;; a"), "a"), "| 22 ; 2 |");
+            "Dim a As Long, x As Long", "a = 1", "x = Joined(a, Bump(a))", "x ;; a"), "Outer", 2), "| 22 ; 2 |");
+
+    // calls given what other calls return and elements of arrays, as a digest's rounds are written: compiled code makes every call.
+    [TestMethod]
+    [DataRow("Private", "", "e = Add(Add(Add(e, a), K(i And 3)), B(i And 3))", 18, "| 3384 |", DisplayName = "arrays of the module")]
+    [DataRow("", "Dim", "e = Add(Add(Add(e, a), K(i And 3)), B(i And 3))", 18, "| 3384 |", DisplayName = "arrays of the procedure")]
+    [DataRow("", "Static", "e = Add(Add(Add(e, a), K(i And 3)), B(i And 3))", 18, "| 3384 |", DisplayName = "Static arrays")]
+    [DataRow("Private", "", "e = Add(e, a) Xor Add(e Xor a, K(i And 3) Xor a)", 12, "| 23 |", DisplayName = "an element in an operation")]
+    public async Task ACallGivenElementsAndWhatOtherCallsReturn_IsCompiled(string ofTheModule, string ofTheProcedure, string statement, long calls, string printed)
+        => StringAssert.Contains(await AssertAlikeAsync(Mixing(ofTheModule, ofTheProcedure, statement), "Outer", calls), printed);
+
+    // Outer mixes the elements of two arrays, declared by the module or by itself, into e.
+    private static string Mixing(string ofTheModule, string ofTheProcedure, string statement)
+    {
+        const string arrays = "K(0 To 3) As Long, B(0 To 3) As Long";
+        return Program([
+            .. ofTheModule.Length > 0 ? [$"{ofTheModule} {arrays}"] : Array.Empty<string>(),
+            "Public Sub Main()",
+            "    Debug.Print Outer(5)",
+            "End Sub",
+            "Private Function Outer(ByVal n As Long) As Long",
+            .. ofTheProcedure.Length > 0 ? [$"    {ofTheProcedure} {arrays}"] : Array.Empty<string>(),
+            "    Dim i As Long, a As Long, e As Long",
+            "    For i = 0 To 3",
+            "        K(i) = i * 11 + 1",
+            "        B(i) = i * 5 + 2",
+            "    Next",
+            "    a = 7",
+            "    For i = 0 To n",
+            $"        {statement}",
+            "    Next",
+            "    Outer = e",
+            "End Function",
+            "Private Function Add(ByVal x As Long, ByVal y As Long) As Long",
+            "    Add = (x * 3 + y) Mod 10007",
+            "End Function"]);
+    }
+
+    // the fields of the record a With names, given to a call inside another.
+    [TestMethod]
+    public async Task ACallGivenFieldsOfTheRecordOfAWith_InsideAnother_IsCompiled()
+        => StringAssert.Contains(await AssertAlikeAsync(Program(
+            "Private Type TPair",
+            "    H1 As Long",
+            "    H2 As Long",
+            "End Type",
+            "Public Sub Main()",
+            "    Dim R As TPair",
+            "    R.H1 = 1",
+            "    R.H2 = 2",
+            "    Outer R",
+            "    Debug.Print R.H1 & \",\" & R.H2",
+            "End Sub",
+            "Private Sub Outer(ByRef R As TPair)",
+            "    Dim i As Long",
+            "    With R",
+            "        For i = 1 To 3",
+            "            .H1 = Add(Add(.H2, 4), i)",
+            "            .H2 = Add(.H1, Add(4, .H2))",
+            "        Next",
+            "    End With",
+            "End Sub",
+            "Private Function Add(ByVal x As Long, ByVal y As Long) As Long",
+            "    Add = (x * 3 + y) Mod 10007",
+            "End Function"), "Outer", 12), "| 7451,5401 |");
+
+    // a function that makes an object, given a sum with a field of the module's record, inside the call its object is given to.
+    [TestMethod]
+    public async Task ACallThatMakesAnObject_GivenASumWithAField_InsideAnother_IsCompiled()
+        => StringAssert.Contains(await AssertAlikeAsync(Program(
+            "Private Type TPair",
+            "    X As Long",
+            "    Y As Long",
+            "End Type",
+            "Private this As TPair",
+            "Public Sub Main()",
+            "    this.X = 1",
+            "    this.Y = 2",
+            "    Debug.Print Outer(3)",
+            "End Sub",
+            "Private Function Outer(ByVal a As Long) As Long",
+            "    Dim x As Long",
+            "    x = Shown(Create(this.X + a, this.Y))",
+            "    Outer = x",
+            "End Function",
+            "Private Function Create(ByVal X As Long, ByVal Y As Long) As Place",
+            "    Dim Made As Place",
+            "    Set Made = New Place",
+            "    Made.X = X",
+            "    Made.Y = Y",
+            "    Set Create = Made",
+            "End Function",
+            "Private Function Shown(ByVal P As Place) As Long",
+            "    Shown = P.X * 100 + P.Y",
+            "End Function"), "Outer", 2, classes: [("Place", ModuleWorkspace.ClassModule("Place", "Option Explicit", "Public X As Long", "Public Y As Long"))]),
+            "| 402 |");
+
+    // a subscript out of range in an argument that makes no call: the call beside it was made, once, wherever it is written, and the call given both is not
+    // (RD-VBAL §5.3.1.11). The interpreter raises the error, handed what compiled code evaluated.
+    [TestMethod]
+    [DataRow("x = Sum2(Counted(), v(9))", DisplayName = "right of the call")]
+    [DataRow("x = Sum2(v(9), Counted())", DisplayName = "left of the call")]
+    public async Task AnArgumentThatFails_BesideACall_FailsOnceTheCallIsMade(string statement)
+        => StringAssert.Contains(await AssertAlikeAsync(Ordering("Long",
+            "Private Calls As Long ;; Private Function Counted() As Long ;; Calls = Calls + 1 ;; Counted = 1 ;; End Function",
+            "Dim v(1 To 3) As Long, x As Long", "x = 5 : On Error Resume Next", statement, "Err.Number ;; x ;; Calls"), "Outer", 1), "| 9 ; 5 ; 1 |");
+
+    // a call on the object another call returns: that call is made after the arguments were read.
+    [TestMethod]
+    public async Task AnArgumentOfACallOnWhatACallReturns_RunsAsTheInterpreterRunsIt()
+        => await AssertInterpretedAlikeAsync(Ordering("Long",
+            "Private Function Made(ByRef y As Long) As Echo ;; y = y + 1 ;; Set Made = New Echo ;; End Function",
+            "Dim a As Long, x As Long", "a = 1", "x = Made(a).Same(a)", "x ;; a"),
+            [("Echo", ModuleWorkspace.ClassModule("Echo", "Option Explicit", "Public Function Same(ByVal N As Long) As Long", "    Same = N", "End Function"))]);
+
+    // an argument read beside one that makes an object whose Initialize changes what it reads.
+    [TestMethod]
+    public async Task AnArgumentRightOfANewWhoseInitializeChangesIt_RunsAsTheInterpreterRunsIt()
+        => await AssertInterpretedAlikeAsync(Ordering("Long",
+            "Public g As Long ;; Private Function Five() As Long ;; Five = 5 ;; End Function",
+            "Dim B As Box, x As Long", "Set B = New Box : g = 1", "x = B.Take3(New Marker, g, Five())", "x ;; g"),
+            [
+                ("Box", ModuleWorkspace.ClassModule("Box", "Option Explicit",
+                    "Public Function Take3(ByVal M As Marker, ByVal U As Long, ByVal W As Long) As Long", "    Take3 = U * 10 + W", "End Function")),
+                ("Marker", ModuleWorkspace.ClassModule("Marker", "Option Explicit", "Private Sub Class_Initialize()", "    g = g + 1", "End Sub")),
+            ]);
 
     // two parameters passed by reference, which may be the same variable of the caller: one read, the other passed by reference inside the same expression.
     // The one read is a Long, read where it is written.
@@ -464,10 +602,10 @@ public sealed class CompiledNestedCallTests
             "x ;; a"), "Outer", 1), "| 3 ; 1 |");
 
     // the program run both ways, alike, whatever runs it.
-    private static async Task<string> AssertInterpretedAlikeAsync(string program)
+    private static async Task<string> AssertInterpretedAlikeAsync(string program, IReadOnlyList<(string Name, string Source)>? classes = null)
     {
-        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter);
-        var compiled = await RunAsync(program, VBExecutionEngine.Compiled);
+        var interpreted = await RunAsync(program, VBExecutionEngine.Interpreter, classes);
+        var compiled = await RunAsync(program, VBExecutionEngine.Compiled, classes);
         Assert.AreEqual(interpreted.Observed, compiled.Observed);
         return compiled.Observed;
     }
@@ -624,6 +762,16 @@ public sealed class CompiledNestedCallTests
     [TestMethod]
     public async Task AnOperandReadBeforeTheCall_SetWhileItWaits_IsWhatItWasRead()
         => StringAssert.Contains(await AssertWaitedAlikeAsync(Summing(), null, "a = 100", "t = 1000"), "| 661 |");
+
+    // a variable given beside the call, that a debugger sets while the program waits in the callee: read after the call, it is what the debugger set.
+    [TestMethod]
+    public async Task AnArgumentReadAfterTheCall_SetWhileItWaits_IsWhatItWasSetTo()
+        => StringAssert.Contains(await AssertWaitedAlikeAsync(Summing("t = t + Pair(a, Inner(i))") + Pair, null, "a = 100"), "| 7060 |");
+
+    private static readonly string Pair = Program(
+        "Private Function Pair(ByVal u As Long, ByVal w As Long) As Long",
+        "    Pair = u * 10 + w",
+        "End Function");
 
     // the procedure edited while the program waits in the call: the instruction it waits in is as it was, and what follows it is as it was edited.
     [TestMethod]

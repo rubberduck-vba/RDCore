@@ -580,14 +580,15 @@ internal sealed partial class ProcedureAnalysis
         _ => false,
     };
 
-    // a variable compiled code reads as it is before a call that may change it - one given it by reference, or given a parameter passed by reference, which
-    // can be the same variable as one the procedure was given by reference, or any call, of a field - inside the same expression, where MS-VBA may read it
-    // after the call: in an argument of a call,
-    // whose value is taken when the call is made, or in an expression that computes anything of a type MS-VBA reads when its operation is computed. When it
-    // is read there is the interpreter's to say. A read a String Let or a Debug.Print makes after every call of the statement is not (ReadAfterEveryCall).
+    // a variable a call of the instruction may change - one given it by reference, or given a parameter passed by reference, which can be the same variable
+    // as one the procedure was given by reference, or any call, of a field - that compiled code may read at another time than MS-VBA: in an argument that
+    // also calls, or in an expression that computes anything of a type MS-VBA reads when its operation is computed. When it is read there is the
+    // interpreter's to say. A read an argument that makes no call makes is not (ReadAsTheirCallIsMade), nor one a String Let or a Debug.Print makes after
+    // every call of the statement (ReadAfterEveryCall).
     private KnownNode? ReadAndPassed(CompiledStep step)
     {
         var after = ReadAfterEveryCall(step);
+        after.UnionWith(ReadAsTheirCallIsMade(step));
         var nodes = Within(step).OfType<PayloadNode>().ToList();
         // the arguments of each call: of one inside the expression, and of the call of the statement itself - a call statement, a function whose result
         // is assigned whole. The elements of a ParamArray are passed as its arguments are.
@@ -608,6 +609,53 @@ internal sealed partial class ProcedureAnalysis
             // a field of a record, an element of an array, and a public variable of an object, which any call may change, as a field.
             || read.Value is FieldNode or ElementNode or MemberFieldNode && (!early || arguments.Contains(read))));
     }
+
+    // the reads made by the arguments that call nothing of the workspace, which compiled code evaluates where the interpreter does, in the order of their
+    // call (RD-VBAL §5.3.1.11, ArgumentOrder): after the calls among the arguments beside them, whatever those change, right to left. The reads of any other
+    // argument are left to the rule above:
+    // - of a call bound late, whose arguments are evaluated as written;
+    // - of a call on what a call returns, which is made after them;
+    // - of one evaluated before an argument left of it that runs code of the workspace at its own turn, no call to ArgumentOrder: a New, whose Initialize
+    //   may change what was read;
+    // - of one whose own calls are made ahead of the rest of it (ArgumentOrder.Hoists), which compiled code evaluates whole where they are made.
+    private HashSet<KnownNode> ReadAsTheirCallIsMade(CompiledStep step)
+    {
+        var reads = new HashSet<KnownNode>(ReferenceEqualityComparer.Instance);
+        foreach (var node in Within(step))
+        {
+            if (ArgumentsOf(node) is not { } arguments || CalleeOf(node) is not (var callee, null) || Callees[callee] is { Site.IsLateBound: true })
+            {
+                continue;
+            }
+
+            var order = Callees[callee].Order;
+            var runsLeft = false;
+            for (var i = 0; i < arguments.Count; i++)
+            {
+                var argument = arguments[i];
+                var calls = CallsTheWorkspace(argument);
+                if (!calls && !runsLeft && !order.Hoists(i))
+                {
+                    reads.UnionWith(Within(argument).OfType<KnownNode>());
+                }
+
+                runsLeft |= !order.IsCall(i) && !order.Hoists(i) && (calls || Within(argument).Any(static part => part is NewNode));
+            }
+        }
+
+        return reads;
+    }
+
+    // the callee of a call, and the call that returns the object it is made on, if one does; none for what is no call.
+    private static (int Callee, ObjectCallNode? ReceiverCall)? CalleeOf(object node) => node switch
+    {
+        CallStep call => (call.Callee, call.ReceiverCall),
+        CallNode call => (call.Callee, call.ReceiverCall),
+        ObjectCallNode call => (call.Callee, call.ReceiverCall),
+        TextCallNode call => (call.Callee, call.ReceiverCall),
+        CallValueNode call => (call.Callee, call.ReceiverCall),
+        _ => null,
+    };
 
     // the reads of a String Let or of the items of a Debug.Print that no call of the statement comes after, in the order the text is evaluated: the left of
     // a & before its right, an item before the next. MS-VBA reads such an operand when its operation is computed (RD-VBAL §5.6.9.2), after every call,
