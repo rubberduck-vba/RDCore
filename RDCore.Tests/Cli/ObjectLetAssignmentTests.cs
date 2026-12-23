@@ -72,6 +72,13 @@ public sealed class ObjectLetAssignmentTests
     [DataRow("o.PCol = col", "0 got PCol Collection is False", DisplayName = "late-bound, Collection parameter")]
     [DataRow("Set vn = Nothing: h.PObj = vn", "0 got PObj Nothing is False", DisplayName = "Object parameter, a Variant that holds Nothing")]
     [DataRow("vn = 5: h.PObj = vn", "424 got  is False", DisplayName = "Object parameter, a Variant that holds a number")]
+    [DataRow("vn = Null: h.PObj = vn", "424 got  is False", DisplayName = "Object parameter, a Variant that holds Null")]
+    [DataRow("h.PObj = vn", "424 got  is False", DisplayName = "Object parameter, a Variant that holds Empty")]
+    [DataRow("o.PObj = Null", "13 got  is False", DisplayName = "late-bound, Object parameter, Null")]
+    [DataRow("o.PDef = Null", "13 got  is False", DisplayName = "late-bound, class parameter, Null")]
+    [DataRow("o.PObj = Empty", "0 got PObj Nothing is False", DisplayName = "late-bound, Object parameter, Empty")]
+    [DataRow("o.PDef = Empty", "0 got PDef Nothing is False", DisplayName = "late-bound, class parameter, Empty")]
+    [DataRow("o.PDef = vn", "0 got PDef Nothing is False", DisplayName = "late-bound, class parameter, a Variant that holds Empty")]
     [DataRow("h.PCol = d", "13 got  is False", DisplayName = "Collection parameter, an object of another class")]
     [DataRow("o.PCol = d", "13 got  is False", DisplayName = "late-bound, Collection parameter, an object of another class")]
     public async Task ALetOfAnObject_GivesThePropertyLetTheObject(string statement, string expected)

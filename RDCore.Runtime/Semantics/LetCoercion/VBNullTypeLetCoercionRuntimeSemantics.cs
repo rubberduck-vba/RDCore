@@ -2,6 +2,7 @@
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
@@ -25,6 +26,10 @@ public record class VBNullTypeLetCoercionRuntimeSemantics(
             // MS-VBAL 5.5.1.2.10: Null -> a resizable array or UDT is Type mismatch (13), not Overflow.
             VBNullValue when frame.DestinationTypeDesc.GetTargetType() is VBUserDefinedType or VBResizableArrayType
                 => LetCoercionResult.Error(OnLetCoercionTypeMismatch(expression, frame)),
+
+            // MS-VBA says 424 of Null to a class or Object, as of any other value that is no object (observed in Excel), where MS-VBAL 5.5.1.2.10 says 94.
+            VBNullValue when frame.DestinationTypeDesc.GetTargetType() is VBObjectType or VBClassType
+                => LetCoercionResult.Error(OnLetCoercionObjectRequired(expression, frame)),
 
             VBNullValue when frame.DestinationTypeDesc.GetTargetType() is not VBNullType and not VBFixedSizeArrayType and not VBVariantType
                 => LetCoercionResult.Error(OnLetCoercionInvalidUseOfNull(expression, frame)),

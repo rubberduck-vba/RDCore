@@ -374,6 +374,9 @@ Some conversion functions read an `Error`'s code instead. `CStr(CVErr(5))` is `E
 |`Variant`|`Null`|
 |A number, `Boolean`, `Date`, `String` or fixed-length `String`|94 (Invalid use of Null)|
 |A resizable array, or a user-defined type|13 (Type mismatch)|
+|A class or `Object`|424 (Object required)|
+
+**MS-VBAL §5.5.1.2.10** has a class or `Object` as 94 too. RD-VBA raises 424, as MS-VBA does (observed in Excel).
 
 
 ## 5.5.1.2.11 Let-coercion from Empty
@@ -464,3 +467,6 @@ class or `Object`, it raises the error before the procedure is entered
 |---|---|
 |Directly, or through an expression declared as its class (`TakeThing v`, `t.TakeObj v`)|424|
 |Late bound, through an expression declared `Object` or `Variant` (`o.TakeObj v`)|13, as the `IDispatch` the call goes through raises it (observed in VB6)|
+
+A late-bound call gives the literal `Empty` as `Nothing` to a member of a class written in VBA (`o.TakeObj Empty`), and the procedure is entered. A
+variable that holds `Empty` is error 13 (observed in Excel).

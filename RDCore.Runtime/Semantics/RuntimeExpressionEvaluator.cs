@@ -1729,6 +1729,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             coerced = passed.Result!;
         }
+        else if (GivesNothing(session, context, valueParameter, value, reachedThrough, dispatchedThrough))
+        {
+            coerced = VBObjectValue.Nothing;
+        }
         else
         {
             var letResult = LetCoercionProvider.EvaluateLetCoercionSemantics(
@@ -1763,6 +1767,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             ? bindings.ForMember(accessor).Call(session.Symbols.Resolver, callArguments)
             : ProcedureInvoker.Invoke(accessor, session.Symbols.Resolver, callArguments);
     }
+
+    // whether a value is an Empty that a late-bound call or Let gives a parameter of a class or Object as Nothing, where an early-bound one is error 424
+    // (MS-VBA, observed in Excel). An argument that is a variable holding Empty is a type mismatch instead, which BindValue tells; a Let of one gives Nothing.
+    // The standard library's classes are not asked (dispatchedThrough): a library's class takes no Empty.
+    private static bool GivesNothing(IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter, VBTypedValue value,
+        ExpressionNode? reachedThrough, ExpressionNode? dispatchedThrough)
+        => parameter.ResolvedType is VBObjectType or VBClassType && !value.IsIndeterminate && UnwrappedOwner(value) is VBEmptyValue { IsIndeterminate: false }
+            && dispatchedThrough is null && IsLateBound(session, context, reachedThrough);
 
     // A late-bound Variant/Object member, and a call through a Property/Function/Sub member, are both
     // invocations, not reads - only a Field/Variable-kind member is readable this way.
@@ -3115,6 +3127,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
 
             return InTemporary(session, argumentNode.SourceLocation, passed, out bound);
+        }
+
+        if (GivesNothing(session, context, parameter, value, reachedThrough, dispatchedThrough) && !DenotesAVariable(session, context, argumentNode))
+        {
+            bound = VBObjectValue.Nothing.RuntimeValue;
+            return null;
         }
 
         // ByVal parameter passing Let-coerces the argument to the parameter's own declared type
