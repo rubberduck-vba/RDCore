@@ -39,6 +39,7 @@ public sealed class ServerEventTests
                         Name = "Offer", Kind = MemberKind.Method, Type = "String",
                         Parameters = [new ParameterDescription { Name = "Item", Type = "Object", IsByVal = true }],
                     },
+                    new MemberDescription { Name = "Ask", Kind = MemberKind.Method, Type = "String" },
                 ],
                 Events =
                 [
@@ -48,6 +49,11 @@ public sealed class ServerEventTests
                         Parameters = [new ParameterDescription { Name = "Amount", Type = "Long", IsByVal = true }, new ParameterDescription { Name = "Cancel", Type = "Boolean" }],
                     },
                     new EventDescription { Name = "Offered", Parameters = [new ParameterDescription { Name = "Item", Type = "Object" }] },
+                    new EventDescription
+                    {
+                        Name = "Asked",
+                        Parameters = [new ParameterDescription { Name = "Tag", Type = "Variant" }, new ParameterDescription { Name = "Query", Type = "String" }],
+                    },
                 ],
             },
         ],
@@ -73,6 +79,14 @@ public sealed class ServerEventTests
             var arguments = new object?[] { item };
             Raise?.Invoke("Offered", arguments);
             return ReferenceEquals(item, arguments[0]) ? "its own" : "another";
+        }
+
+        // raises an event whose arguments are a number and no text at all, a null string: what the server finds in them.
+        public string Ask()
+        {
+            var arguments = new object?[] { 1, null };
+            Raise?.Invoke("Asked", arguments);
+            return $"{arguments[0]}, {arguments[1] ?? "no text"}";
         }
 
         public void Gate() => Gating?.Invoke();
@@ -233,6 +247,37 @@ public sealed class ServerEventTests
             "Debug.Print valve.Offer(New Widget)"), Libraries(new FakeServer()));
 
         Assert.AreEqual(expected, output[^1]);
+    }
+
+    // a value the server cannot be given - an object of the platform's own - is told, and leaves its argument as the server passed it: the parameters after it
+    // are the server's to find all the same. A parameter no handler changed is the server's argument itself, not what the session read it as.
+    [TestMethod]
+    [DataRow("Query = \"SELECT 1\"", "1, SELECT 1", false)]
+    [DataRow("Tag = 2", "2, no text", false)]
+    [DataRow("Set Tag = CreateObject(\"Scripting.Dictionary\"): Query = \"SELECT 1\"", "1, SELECT 1", true)]
+    public async Task WhatAHandlerLeavesInEachParameter_IsWhatTheServerFinds_WhateverTheOthersHold(string handler, string expected, bool told)
+    {
+        (string, string)[] classes =
+        [
+            ("Watcher", ClassModule(
+                "Watcher",
+                "Private WithEvents Source As Rig.Valve",
+                "Public Sub Watch(ByVal valve As Rig.Valve)",
+                "    Set Source = valve",
+                "End Sub",
+                "Private Sub Source_Asked(Tag As Variant, Query As String)",
+                "    " + handler,
+                "End Sub")),
+        ];
+
+        var output = await RunAsync(classes, Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.Ask()"), Libraries(new FakeServer()));
+
+        Assert.AreEqual(expected, output[^1], string.Join(" | ", output));
+        Assert.AreEqual(told, output.Any(line => line.Contains("'13'")), string.Join(" | ", output));
     }
 
     // a late-bound object, which CreateObject gives: the WithEvents variable handles the events its class declares, which its server is asked for.
