@@ -181,7 +181,7 @@
     <value>La coercion Set (set-coercion) est statiquement invalide pour les intrants spécifiés pour cette expression.</value>
   </data>
   <data name="VBCompileError_TypeMismatch" xml:space="preserve">
-    <value>Type incompatible</value>
+    <value>Incompatibilité de type</value>
   </data>
   <data name="VBCompileError_NumericLiteralOverflow" xml:space="preserve">
     <value>Dépassement de littéral numérique</value>
@@ -202,19 +202,19 @@
     <value>Le type déclaré '{0}' est un module standard, pas un type.</value>
   </data>
   <data name="VBCompileError_InvalidUseOfObject" xml:space="preserve">
-    <value>Utilisation invalide d'un objet</value>
+    <value>Utilisation incorrecte de l'objet</value>
   </data>
   <data name="VBCompileError_VariableNotDefined" xml:space="preserve">
     <value>Variable non définie</value>
   </data>
   <data name="VBCompileError_InvalidParamArrayUse" xml:space="preserve">
-    <value>Usage invalide de ParamArray</value>
+    <value>Utilisation incorrecte de ParamArray</value>
   </data>
   <data name="VBCompileError_InvalidReDim" xml:space="preserve">
-    <value>ReDim invalide</value>
+    <value>ReDim incorrect</value>
   </data>
   <data name="VBCompileError_ExpectedArray" xml:space="preserve">
-    <value>Un tableau (array) est attendu</value>
+    <value>Tableau attendu</value>
   </data>
   <data name="VBCompileError_ExpectedArray_Verbose" xml:space="preserve">
     <value>Les bornes d'un tableau sont demandées à une expression déclarée comme un {0}, qui n'en contient jamais.</value>
@@ -226,10 +226,10 @@
     <value>Un identifiant est attendu</value>
   </data>
   <data name="VBCompileError_LabelNotDefined" xml:space="preserve">
-    <value>Libellé non défini</value>
+    <value>Étiquette non définie</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeNotDefined" xml:space="preserve">
-    <value>Type défini par l'utilisateur (UDT) non défini</value>
+    <value>Type défini par l'utilisateur non défini</value>
   </data>
   <data name="VBCompileError_ExitDoNotWithinDoLoop" xml:space="preserve">
     <value>Exit Do pas à l'intérieur d'une boucle Do...Loop</value>
@@ -238,10 +238,10 @@
     <value>Exit For pas à l'intérieur d'une boucle For...Next</value>
   </data>
   <data name="VBCompileError_ExitFunctionNotAllowedInSubOrProperty" xml:space="preserve">
-    <value>Exit Function non permis dans une procédure Sub ou une propriété (Let/Set)</value>
+    <value>Exit Function non permis dans une procédure Sub ou une propriété</value>
   </data>
   <data name="VBCompileError_ExitPropertyNotAllowedInSubOrFunction" xml:space="preserve">
-    <value>Exit Property non permis dans une procédure Sub ou Function</value>
+    <value>Exit Property non autorisé dans une fonction ou Sub</value>
   </data>
   <data name="VBCompileError_AmbiguousName" xml:space="preserve">
     <value>Nom ambigu détecté :</value>
@@ -250,19 +250,19 @@
     <value>Déclaration existante dans la portée en cours</value>
   </data>
   <data name="VBCompileError_MethodOrDataMemberNotFound" xml:space="preserve">
-    <value>Méthode ou membre de données introuvable</value>
+    <value>Membre de méthode ou de données introuvable</value>
   </data>
   <data name="VBCompileError_WithExpressionOutsideWithBlock" xml:space="preserve">
-    <value>Référence implicite hors d'un bloc With</value>
+    <value>Référence incorrecte ou non qualifiée</value>
   </data>
   <data name="VBCompileError_DuplicateLabelDefinition" xml:space="preserve">
     <value>Étiquette déjà définie dans cette procédure</value>
   </data>
   <data name="VBCompileError_InconsistentPropertyAccessors" xml:space="preserve">
-    <value>Les définitions des procédures de propriété pour une même propriété sont incohérentes, ou une procédure de propriété comporte un paramètre facultatif, un ParamArray, ou un paramètre final Set non valide</value>
+    <value>Les définitions des procédures de propriété pour la même propriété sont incohérentes ou contiennent un paramètre optionnel ou un ParamArray ou un paramètre final non valide dans Property Set</value>
   </data>
   <data name="VBCompileError_ArgumentRequiredForPropertyLetOrSet" xml:space="preserve">
-    <value>Argument requis pour Property Let ou Property Set</value>
+    <value>Argument requis pour la propriété Let ou la propriété Set</value>
   </data>
   <data name="VBCompileError_EventNotDefined" xml:space="preserve">
     <value>Événement non défini</value>
@@ -274,7 +274,7 @@
     <value>Type non valide pour la variable WithEvents</value>
   </data>
   <data name="VBCompileError_InvalidEventName" xml:space="preserve">
-    <value>Nom d'événement non valide</value>
+    <value>Nom d'événement incorrect</value>
   </data>
   <data name="VBCompileError_InvalidEventHandler" xml:space="preserve">
     <value>Gestionnaire d'événement non valide</value>
@@ -295,10 +295,10 @@
     <value>Sub ou Function non définie</value>
   </data>
   <data name="VBCompileError_ExitSubNotAllowedInFunctionOrProperty" xml:space="preserve">
-    <value>Exit Sub non permis dans une procédure Function ou une propriété</value>
+    <value>Exit Sub non permis dans une fonction ou une propriété</value>
   </data>
   <data name="VBCompileError_VariableRequired" xml:space="preserve">
-    <value>Variable requise - impossible d'assigner à cette expression</value>
+    <value>Variable requise. Impossible de l'affecter à cette expression</value>
   </data>
   <data name="VBCompileError_FileAccessNotValidForMode" xml:space="preserve">
     <value>Accès non valide pour le mode du fichier</value>
@@ -307,13 +307,13 @@
     <value>Le caractère de déclaration de type ne correspond pas au type de données déclaré</value>
   </data>
   <data name="VBCompileError_PrivateTypeInPublicMember" xml:space="preserve">
-    <value>Les Enum privés et les types définis par l'utilisateur ne peuvent pas être utilisés comme paramètres ou types de retour de procédures publiques, comme membres de données publics, ni comme champs de types définis par l'utilisateur publics</value>
+    <value>Les types Enum privés et définis par l'utilisateur ne peuvent être utilisés comme types renvoyés ou paramètres pour les procédures publiques, les membres de données publics ou les types publics définis par l'utilisateur</value>
   </data>
   <data name="VBCompileError_NotAllowedAsPublicMemberOfObjectModule" xml:space="preserve">
-    <value>Les constantes, les chaînes de longueur fixe, les tableaux, les types définis par l'utilisateur et les instructions Declare ne sont pas permis comme membres Public d'un module objet</value>
+    <value>Des constantes, chaînes de longueur fixe, tableaux, types définis par l'utilisateur et instructions Declare ne sont pas autorisés comme membres Public de modules d'objet</value>
   </data>
   <data name="VBCompileError_PublicUserDefinedTypeInObjectModule" xml:space="preserve">
-    <value>Impossible de définir un type défini par l'utilisateur Public dans un module objet</value>
+    <value>Impossible de définir un type Public défini par l'utilisateur à l'intérieur d'un module objet</value>
   </data>
   <data name="VBCompileError_ReDimOfAMemberOfAnObject_Verbose" xml:space="preserve">
     <value>'{0}' est un membre d'un objet, qu'un ReDim ne redimensionne pas : redimensionnez le tableau dans sa classe, ou une variable du code lui-même.</value>
@@ -361,22 +361,22 @@
     <value>Fonction ou variable attendue</value>
   </data>
   <data name="VBCompileError_CantAssignToReadOnlyProperty" xml:space="preserve">
-    <value>Impossible d'assigner une propriété en lecture seule</value>
+    <value>Impossible d'affecter à une propriété en lecture seule</value>
   </data>
   <data name="VBCompileError_WrongNumberOfArgumentsOrInvalidPropertyAssignment" xml:space="preserve">
     <value>Nombre d'arguments incorrect ou affectation de propriété incorrecte</value>
   </data>
   <data name="VBCompileError_LSetAllowedOnlyOnStringsAndUserDefinedTypes" xml:space="preserve">
-    <value>LSet n'est permis que sur les chaînes et les types définis par l'utilisateur</value>
+    <value>LSet autorisé seulement sur les chaînes et les types définis par l'utilisateur</value>
   </data>
   <data name="VBCompileError_RSetAllowedOnlyOnStrings" xml:space="preserve">
-    <value>RSet n'est permis que sur les chaînes</value>
+    <value>RSet permis seulement sur les chaînes</value>
   </data>
   <data name="VBCompileError_InvalidUseOfProperty" xml:space="preserve">
-    <value>Utilisation incorrecte de propriété</value>
+    <value>Utilisation incorrecte de la propriété</value>
   </data>
   <data name="VBCompileError_AssignmentToConstantNotPermitted" xml:space="preserve">
-    <value>Affectation à une constante non permise</value>
+    <value>Affectation à une constante non autorisée</value>
   </data>
   <data name="VBCompileError_ObjectRequired" xml:space="preserve">
     <value>Objet requis</value>
@@ -388,7 +388,7 @@
     <value>Argument nommé introuvable</value>
   </data>
   <data name="VBCompileError_ConstantExpressionRequired" xml:space="preserve">
-    <value>Expression constante requise</value>
+    <value>Constante requise</value>
   </data>
   <data name="VBCompileError_InvalidDataTypeForConstant" xml:space="preserve">
     <value>Type de données incorrect pour une constante</value>
@@ -403,7 +403,7 @@
     <value>Qualificateur incorrect</value>
   </data>
   <data name="VBCompileError_FunctionCallOnLeftHandSideMustReturnVariantOrObject" xml:space="preserve">
-    <value>L'appel de fonction du côté gauche de l'affectation doit retourner un Variant ou un Object</value>
+    <value>Un appel de fonction dans la partie gauche de l'affectation doit renvoyer Variant ou Object</value>
   </data>
   <data name="VBCompileError_WrongNumberOfDimensions" xml:space="preserve">
     <value>Nombre de dimensions incorrect</value>
@@ -415,10 +415,10 @@
     <value>Variable de contrôle For déjà utilisée</value>
   </data>
   <data name="VBCompileError_InvalidNextControlVariableReference" xml:space="preserve">
-    <value>Référence incorrecte à la variable de contrôle Next</value>
+    <value>Référence de variable de contrôle incorrecte dans Next</value>
   </data>
   <data name="VBCompileError_CantAssignToArray" xml:space="preserve">
-    <value>Impossible d'assigner à un tableau</value>
+    <value>Impossible d'affecter à un tableau</value>
   </data>
   <data name="VBCompileError_ByRefArgumentTypeMismatch" xml:space="preserve">
     <value>Type d'argument ByRef incompatible</value>
@@ -433,10 +433,10 @@
     <value>For sans Next</value>
   </data>
   <data name="VBCompileError_LoopWithoutDo" xml:space="preserve">
-    <value>Loop sans Do</value>
+    <value>Boucle sans Do</value>
   </data>
   <data name="VBCompileError_DoWithoutLoop" xml:space="preserve">
-    <value>Do sans Loop</value>
+    <value>Do sans boucle</value>
   </data>
   <data name="VBCompileError_EndIfWithoutBlockIf" xml:space="preserve">
     <value>End If sans bloc If</value>
@@ -472,28 +472,28 @@
     <value>Sub, Function ou Property attendue</value>
   </data>
   <data name="VBCompileError_RangeHasNoValues" xml:space="preserve">
-    <value>La plage ne contient aucune valeur</value>
+    <value>Les limites de la plage ne sont pas spécifiées</value>
   </data>
   <data name="VBCompileError_ModuleIsNotAValidType" xml:space="preserve">
     <value>Un module n'est pas un type valide</value>
   </data>
   <data name="VBCompileError_InvalidOutsideProcedure" xml:space="preserve">
-    <value>Incorrect hors d&apos;une procédure</value>
+    <value>Instruction incorrecte à l'extérieur d'une procédure</value>
   </data>
   <data name="VBCompileError_OnlyCommentsAfterEndProcedure" xml:space="preserve">
-    <value>Seuls des commentaires peuvent figurer après End Sub, End Function ou End Property</value>
+    <value>Seuls des commentaires peuvent apparaître après End Sub, End Function, ou End Property</value>
   </data>
   <data name="VBCompileError_DirectiveWithoutIf" xml:space="preserve">
-    <value>Un #ElseIf, #Else ou #EndIf doit être précédé d&apos;une clause #If</value>
+    <value>Un #ElseIf, #Else, ou #EndIf doit être précédé d'une clause #If</value>
   </data>
   <data name="VBCompileError_HashElseWithoutIf" xml:space="preserve">
     <value>Une clause #Else doit être précédée d&apos;un #If</value>
   </data>
   <data name="VBCompileError_ElseIfWithoutIf" xml:space="preserve">
-    <value>Un #ElseIf doit être précédé d&apos;un #If ou d&apos;un #ElseIf et suivi d&apos;un #Else ou d&apos;un #EndIf</value>
+    <value>Un #ElseIf doit être précédé d'un #If ou #ElseIf et suivi d'un #Else ou #EndIf</value>
   </data>
   <data name="VBCompileError_HashIfWithoutEndIf" xml:space="preserve">
-    <value>Vous devez terminer le bloc #If par un #EndIf</value>
+    <value>Le bloc #If doit se terminer par #EndIf</value>
   </data>
   <data name="VBCompileError_ExpressionNestedTooDeeply" xml:space="preserve">
     <value>Expression trop profondément imbriquée</value>
@@ -532,7 +532,7 @@
     <value>'{0}' est le code d'un document d'une application hôte, que seul son hôte crée : aucun programme n'en crée un. RD-VBA n'héberge aucun document; le code qui en manipule un le tient dans une variable de la classe de l'hôte, obtenu d'une application que le programme automatise.</value>
   </data>
   <data name="VBCompileError_CantChangeDataTypesOfArrayElements" xml:space="preserve">
-    <value>Impossible de modifier les types de données des éléments de tableau</value>
+    <value>Impossible de changer le type de données des éléments du tableau</value>
   </data>
   <data name="VBCompileError_CantChangeDataTypesOfArrayElements_Verbose" xml:space="preserve">
     <value>'{0}' est un tableau de {1} : un ReDim ne peut pas en faire des éléments {2}.</value>
@@ -541,13 +541,13 @@
     <value>Procédure attendue, et non une variable</value>
   </data>
   <data name="VBCompileError_ArrayArgumentMustBeByRef" xml:space="preserve">
-    <value>Un argument tableau doit être ByRef</value>
+    <value>L'argument du tableau doit être ByRef</value>
   </data>
   <data name="VBCompileError_ArrayArgumentMustBeByRef_Declaration_Verbose" xml:space="preserve">
     <value>'{0}' est déclaré ByVal et tableau : un paramètre tableau est toujours ByRef.</value>
   </data>
   <data name="VBCompileError_AutomationTypeNotSupported" xml:space="preserve">
-    <value>Type Automation non pris en charge par Visual Basic</value>
+    <value>Type ActiveX non géré dans Visual Basic</value>
   </data>
   <data name="VBCompileError_ExpectedUserDefinedTypeNotProject" xml:space="preserve">
     <value>Type défini par l'utilisateur attendu, et non un projet</value>
@@ -580,13 +580,13 @@
     <value>Variable ou procédure attendue, et non un projet</value>
   </data>
   <data name="VBCompileError_ExpectedVariableOrProcedureNotEnumType" xml:space="preserve">
-    <value>Variable ou procédure attendue, et non un type énumération</value>
+    <value>Variable ou procédure attendue, et non un type Enum</value>
   </data>
   <data name="VBCompileError_WithObjectMustBeUserDefinedTypeObjectOrVariant" xml:space="preserve">
-    <value>L'objet de With doit être de type défini par l'utilisateur, Object ou Variant</value>
+    <value>L'objet associé à With doit être de type défini par l'utilisateur, Object ou Variant</value>
   </data>
   <data name="VBCompileError_ForEachMayOnlyIterateOverACollectionObjectOrAnArray" xml:space="preserve">
-    <value>For Each ne peut parcourir qu'un objet collection ou un tableau</value>
+    <value>For Each ne peut itérer que sur un objet Collection ou un tableau</value>
   </data>
   <data name="VBCompileError_OutOfMemory" xml:space="preserve">
     <value>Mémoire insuffisante</value>
@@ -604,7 +604,7 @@
     <value>Le paramètre '{0}' est un enregistrement du type '{1}', qui est passé par référence : déclarez-le ByRef, ou sans ByVal.</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeNotCoercibleToVariant" xml:space="preserve">
-    <value>Seuls les types définis par l&apos;utilisateur dans des modules objet publics peuvent être convertis en Variant ou à partir d&apos;un Variant, ou passés à des fonctions à liaison tardive</value>
+    <value>Seuls les types définis par l'utilisateur et qui sont définis dans les modules d'objets publics peuvent être convertis depuis ou vers un variant, ou passés à des fonctions à liaison tardive</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeNotCoercibleToVariant_Verbose" xml:space="preserve">
     <value>Un enregistrement du type '{0}' est donné à un Variant, qui ne peut pas le contenir : donnez-le à une variable ou à un paramètre du type '{0}', ou copiez ses champs.</value>
@@ -616,22 +616,22 @@
     <value>'[{0}]' ne nomme rien qui soit déclaré, ce qui en fait une expression qu&apos;une application hôte doit évaluer.</value>
   </data>
   <data name="VBCompileError_OnlyValidInObjectModule" xml:space="preserve">
-    <value>Valide uniquement dans un module objet</value>
+    <value>Valide seulement dans un module objet</value>
   </data>
   <data name="VBCompileError_OnlyValidInObjectModule_Verbose" xml:space="preserve">
     <value>'{0}' est déclaré Friend, ce que seule une procédure d&apos;un module de classe peut être : déclarez-le Public ou Private.</value>
   </data>
   <data name="VBCompileError_NotALegalObjectName" xml:space="preserve">
-    <value>Nom d&apos;objet non valide</value>
+    <value>Nom d'objet incorrect</value>
   </data>
   <data name="VBCompileError_NameConflictsWithModuleProjectOrLibrary" xml:space="preserve">
-    <value>Ce nom est en conflit avec un module, un projet ou une bibliothèque d&apos;objets existant</value>
+    <value>Nom de module, de projet ou de bibliothèque d'objets déjà utilisé</value>
   </data>
   <data name="VBCompileError_NameConflictsWithModuleProjectOrLibrary_Verbose" xml:space="preserve">
     <value>'{0}' est une bibliothèque ou un projet auquel le projet fait référence : donnez un autre nom au module.</value>
   </data>
   <data name="VBCompileError_DuplicateOptionStatement" xml:space="preserve">
-    <value>Instruction Option en double</value>
+    <value>Instruction d'option dupliquée</value>
   </data>
   <data name="VBCompileError_DuplicateOptionStatement_Verbose" xml:space="preserve">
     <value>Le module énonce {0} plus d&apos;une fois : retirez cette instruction.</value>
@@ -712,7 +712,7 @@
     <value>Ce que {0} teste est un objet, écrit sans parenthèses : entre parenthèses, ce serait la valeur de son membre par défaut.</value>
   </data>
   <data name="VBCompileError_MemberAlreadyExistsInDesigner" xml:space="preserve">
-    <value>Le membre existe déjà dans un module objet dont ce module objet dérive</value>
+    <value>Le membre existe déjà dans un module objet dont le présent module est dérivé</value>
   </data>
   <data name="VBCompileError_MemberAlreadyExistsInDesigner_Verbose" xml:space="preserve">
     <value>&apos;{0}&apos; est le nom d&apos;un contrôle du formulaire, qui est déjà un membre de la classe du formulaire.</value>

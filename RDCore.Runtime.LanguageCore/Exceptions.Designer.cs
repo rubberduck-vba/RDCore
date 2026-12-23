@@ -106,7 +106,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Exit Function not allowed in Sub or Property (Let/Set).
+        ///   Looks up a localized string similar to Exit Function not allowed in Sub or Property.
         /// </summary>
         internal static string VBCompileError_ExitFunctionNotAllowedInSubOrProperty {
             get {
@@ -115,7 +115,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Exit Property not allowed in Sub or Function.
+        ///   Looks up a localized string similar to Exit Property not allowed in Function or Sub.
         /// </summary>
         internal static string VBCompileError_ExitPropertyNotAllowedInSubOrFunction {
             get {
@@ -223,7 +223,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Implicit With-reference outside a With block.
+        ///   Looks up a localized string similar to Invalid or unqualified reference.
         /// </summary>
         internal static string VBCompileError_WithExpressionOutsideWithBlock {
             get {
@@ -1660,7 +1660,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to User-defined type (UDT) not defined.
+        ///   Looks up a localized string similar to User-defined type not defined.
         /// </summary>
         internal static string VBCompileError_UserDefinedTypeNotDefined {
             get {
