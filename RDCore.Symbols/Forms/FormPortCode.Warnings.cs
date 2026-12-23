@@ -65,12 +65,12 @@ internal sealed partial class FormPortCode
         }
 
         var classes = of ?? string.Join('/', rows.Where(port => IsMissing(port, port.LegacyClass) == isMissing).Select(port => port.LegacyClass));
-        return of is not null && isKnown ? warning : OfAClass(warning, classes, isKnown);
+        return of is not null && isKnown ? warning : OfAClass(warning, classes) with { IsOfAnUnknownObject = !isKnown };
     }
 
     // what holds only if the object is of a class, or of one of several.
-    private static FormCodeWarning OfAClass(FormCodeWarning warning, string classes, bool isKnown)
-        => new(warning.Effect, "OfAClass", classes, FormPorter.Format(warning.Reason, warning.Arguments)) { IsOfAnUnknownObject = !isKnown };
+    private static FormCodeWarning OfAClass(FormCodeWarning warning, string classes)
+        => new(warning.Effect, "OfAClass", classes, FormPorter.Format(warning.Reason, warning.Arguments));
 
     // RDForms' class of the name has no such member, whatever its library declares: the map's row is of a member it does not have yet.
     private bool IsMissing(MemberPort port, string of)
@@ -87,12 +87,12 @@ internal sealed partial class FormPortCode
         return string.Join(", ", port.Values.Select(value => $"{Written(value.Key)} = {Written(value.Value)}"));
     }
 
-    // a control the code names for its value.
+    // a control the code names for its value. Where its object is not known the warning is still the ported form's own: a later port has no control of it.
     private FormCodeUse ValueUse(SyntaxNode node, string control, bool isKnown)
     {
         var port = _valued[control];
         var warning = new FormCodeWarning(FormCodeEffect.AnotherResult, "Values", control, ValuesOf(port.Value!));
-        return Use(node, control, [], isKnown ? warning : OfAClass(warning, port.LegacyClass, isKnown));
+        return Use(node, control, [], isKnown ? warning : OfAClass(warning, port.LegacyClass));
     }
 
     // a class of the library, written again where the port knows how, and otherwise as it is: no object of the ported form is of it.

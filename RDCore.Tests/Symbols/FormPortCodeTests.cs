@@ -291,6 +291,7 @@ public sealed class FormPortCodeTests
     [DataRow("n = ctl.Left", "AnotherResult LengthRead: n = ctl.Left")]
     [DataRow("ctl.Move 5, 6", "AnotherResult LengthGiven: ctl.Move 5, 6")]
     [DataRow("With ctl | .Left = 5 | End With", "AnotherResult LengthGiven: .Left = 5")]
+    [DataRow("With ctl | !cmdOK.Left = 5 | End With", "AnotherResult LengthGiven: !cmdOK.Left = 5")]
     [DataRow("Dim c As Object | Set c = cmdOK | Set c = ctl | c.Left = 5", "AnotherResult LengthGiven: c.Left = 5")]
     public async Task APositionOfWhatMayNotBeTheForms_StaysAsItIs_WithAWarning(string statements, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(Procedure(statements)))));
@@ -384,6 +385,7 @@ public sealed class FormPortCodeTests
     [DataRow("Me!Check1 = 1", "AnotherResult Values: Me!Check1 = 1")]
     [DataRow("Me.Controls(\"Check1\") = 1", "AnotherResult Values: Me.Controls(\"Check1\") = 1")]
     [DataRow("ctl.Value = 1", "AnotherResult OfAClass: ctl.Value = 1")]
+    [DataRow("With ctl | !Check1 = 1 | End With", "AnotherResult OfAClass: !Check1 = 1")]
     [DataRow("s = CStr(Check1)", "AnotherResult Values: s = CStr(Check1)")]
     [DataRow("Run Check1, n, s", "")]
     [DataRow("Image1.Stretch = True", "Fails RenamedValues: Image1.Stretch = True")]

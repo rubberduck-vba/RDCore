@@ -33,7 +33,8 @@ internal enum FormCodeEffect
 // what the reader is told about a line the port leaves: Reason is a key of FormPortMessages, and Arguments are what its text names.
 internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reason, params string[] Arguments)
 {
-    // what the code of a warning ends with where it holds only if an object, which the port of the form does not know, is the form's.
+    // what the code of a warning ends with where it holds only if an object, which the port of the form does not know, is the form's, and the port of the form
+    // the code is in finds the line again: not one of a control's name, which only the port of the control's own form knows.
     public const string UnknownObject = ".unknownObject";
 
     public bool IsOfAnUnknownObject { get; init; }
@@ -177,8 +178,8 @@ internal sealed partial class FormPortCode
 
                     break;
 
-                case DictionaryAccessExpressionNode access when IsPortedValue(access, access.Member.IdentifierName):
-                    yield return ValueUse(access.Member, access.Member.IdentifierName, IsTheForm(access.Owner));
+                case DictionaryAccessExpressionNode access when IsPortedValue(access, access.Member.IdentifierName, ReceiverOf(access)):
+                    yield return ValueUse(access.Member, access.Member.IdentifierName, IsTheForm(ReceiverOf(access)));
                     break;
 
                 // a VB6 ProgID names the RDForms class of its name to the form host: only Controls.Add's is written again, where it makes a control of the form.
@@ -311,9 +312,9 @@ internal sealed partial class FormPortCode
     }
 
     // the control is used for its value: named where its object is not what is asked for.
-    private bool IsPortedValue(ExpressionNode node, string name)
+    private bool IsPortedValue(ExpressionNode node, string name, ExpressionNode? receiver)
     {
-        if (!_valued.ContainsKey(name)
+        if (!_valued.ContainsKey(name) || !MayBeOfTheForm(receiver)
             || (SymbolOf(node) is { } symbol && !(symbol.GetProperty(SymbolProperties.DesignerControl) && IsOfTheForm(symbol))))
         {
             return false;
@@ -351,13 +352,12 @@ internal sealed partial class FormPortCode
         => GivenBy(argument) is LiteralExpressionNode { StaticValue: VBStringValue text } ? text.Value : null;
 
     // the object a member is of: what is before its dot, or the object of the With block it is in; none for the module's own.
-    private ExpressionNode? ReceiverOf(MemberAccessExpressionNode access)
-    {
-        if (access.Owner is { } owner)
-        {
-            return owner;
-        }
+    private ExpressionNode? ReceiverOf(MemberAccessExpressionNode access) => access.Owner ?? WithObjectOf(access);
 
+    private ExpressionNode? ReceiverOf(DictionaryAccessExpressionNode access) => access.Owner ?? WithObjectOf(access);
+
+    private ExpressionNode? WithObjectOf(ExpressionNode access)
+    {
         SyntaxNode within = access;
         while (_parents.TryGetValue(within, out var outer))
         {

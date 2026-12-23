@@ -51,7 +51,7 @@ internal sealed partial class FormPortCode
     {
         if (!IsPortedMember(node, name.IdentifierName, receiver))
         {
-            return IsPortedValue(node, name.IdentifierName)
+            return IsPortedValue(node, name.IdentifierName, receiver)
                 ? ValueUse(name, name.IdentifierName, isKnown: SymbolOf(node) is not null || (node is MemberAccessExpressionNode && IsTheForm(receiver)))
                 : null;
         }
@@ -150,7 +150,7 @@ internal sealed partial class FormPortCode
 
         if (receiver is DictionaryAccessExpressionNode keyed)
         {
-            return IsTheForm(keyed.Owner) && IsControlName(keyed.Member.IdentifierName) ? Placed.Control : Placed.Unknown;
+            return IsTheForm(ReceiverOf(keyed)) && IsControlName(keyed.Member.IdentifierName) ? Placed.Control : Placed.Unknown;
         }
 
         // Controls(0), and what Controls.Add gives.
