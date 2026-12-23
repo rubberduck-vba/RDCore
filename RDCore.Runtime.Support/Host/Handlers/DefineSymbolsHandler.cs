@@ -71,7 +71,7 @@ internal sealed class DefineSymbolsHandler(
         // a project that is analyzed and not run: no program runs in its session, and what is defined in it is defined at once.
         if (request.WorkspaceRoot is { } root && analyses.TryGet(root, out var analysis))
         {
-            return Task.FromResult(Define(new Target(analysis.Session, analysis.Image, IsRun: false), request));
+            return Task.FromResult(Define(new Target(analysis.Session, analysis.Image), request));
         }
 
         if (!sessionProvider.IsComposed)
@@ -86,7 +86,7 @@ internal sealed class DefineSymbolsHandler(
         // the order the requests came in, the latest of each module and phase.
         // only a request that carries the module's parse loads its code, and says what is wrong with it: one of symbols alone leaves a failure as it is.
         var session = sessionProvider.Session;
-        var target = new Target(session, sessionProvider.Image, IsRun: true);
+        var target = new Target(session, sessionProvider.Image);
         var loadsCode = !request.DeclareTypesOnly && request.ParseResultJson.Length > 0;
         // a referenced project's module of a name is another module than the session's own of that name, and none the project gains.
         // what is wrong with its code refuses a run as a module of the project does, named after its project.
@@ -122,11 +122,11 @@ internal sealed class DefineSymbolsHandler(
         Target target;
         if (request.WorkspaceRoot is { } root && analyses.TryGet(root, out var analysis))
         {
-            target = new Target(analysis.Session, analysis.Image, IsRun: false);
+            target = new Target(analysis.Session, analysis.Image);
         }
         else if (request.WorkspaceRoot is null && sessionProvider.IsComposed)
         {
-            target = new Target(sessionProvider.Session, sessionProvider.Image, IsRun: true);
+            target = new Target(sessionProvider.Session, sessionProvider.Image);
         }
         else
         {
@@ -145,8 +145,8 @@ internal sealed class DefineSymbolsHandler(
         };
     }
 
-    // the session a module is defined in, and its code; only the runtime session's program runs, and reaches outside the platform.
-    private sealed record class Target(IRuntimeSession Session, ProgramImage Image, bool IsRun);
+    // the session a module is defined in, and its code.
+    private sealed record class Target(IRuntimeSession Session, ProgramImage Image);
 
     private DefineSymbolsResult Define(Target target, DefineSymbolsParams request)
     {
@@ -207,14 +207,6 @@ internal sealed class DefineSymbolsHandler(
 
         // the module's procedures get their code now that everything they are keyed by is defined.
         var loadErrors = LoadCode(target, request);
-
-        // a module that declares a function of a native library can call it as soon as it runs, and what makes the call is got ready now - in an environment that
-        // lets a program make one at all.
-        if (target.IsRun && !session.Environment.ExecutionPolicy.LibraryImports.Refuses && !request.DeclareTypesOnly
-            && request.Symbols.Any(symbol => symbol.Kind is SymbolDescriptorKind.ExternalProcedure or SymbolDescriptorKind.ExternalFunction))
-        {
-            sessionProvider.Outside.Libraries.Prepare();
-        }
 
         if (logger.IsEnabled(LogLevel.Information))
         {
@@ -429,6 +421,7 @@ internal sealed class DefineSymbolsHandler(
         // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives
         // are read; what that defines is not defined again by the first phase.
         var definedEarly = new HashSet<Uri>();
+        var declarations = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module], request.LibraryPriority))
         {
             if (session.Symbols.TryDefine(name, name.ScopeKind))
@@ -462,6 +455,7 @@ internal sealed class DefineSymbolsHandler(
             var bindsTypes = !request.DeclareTypesOnly && ReferenceEquals(phase, types);
             foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module, .. members], request.LibraryPriority))
             {
+                declarations.Add(name.Uri.ToString());
                 if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.Uri))
                 {
                     continue;
@@ -484,6 +478,12 @@ internal sealed class DefineSymbolsHandler(
                     skipped.Add(name.Name);
                 }
             }
+        }
+
+        // what the module declares as its code reads, recorded as a module of the session's own project is (Define).
+        if (!request.DeclareTypesOnly)
+        {
+            target.Image.Declare(module.Uri, declarations);
         }
 
         // MS-VBAL §5.2.4.2: a class is composed from what is defined under it once its members are bound, as one of the session's own project is, so that

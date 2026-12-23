@@ -92,6 +92,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     private long _streamed;
     private bool _inTurn;
 
+    // whether a run of the session asked for what makes its calls to a library's objects, and to the functions it declares, to be started (PrepareOutside).
+    // Used only by the run that starts, which is one at a time.
+    private bool _automationPrepared;
+    private bool _librariesPrepared;
+
     // a statement or an expression runs alongside the program that waits, in its session and on its stack: nothing else resumes, moves, ends or runs beside the program
     // until it is done. Set and cleared with the lock held; the code itself runs with nothing locked (OffTheConnectionAsync).
     private bool _alongside;
@@ -394,12 +399,44 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
         // an edit made while it runs or waits takes no value from it (HeldDefinitions).
         HeldDefinitions.Hold(session);
+        PrepareOutside(session);
 
         return invoked is not null
             ? OffTheConnectionAsync(() => invoked(session))
             : ending is not null
                 ? RunUnderDebuggerAsync(session, pipeline, entryPoint, ending.Token, token)
                 : OffTheConnectionAsync(() => RunToTheEnd(session, pipeline, entryPoint, token, started));
+    }
+
+    // what makes the program's calls to the outside world is started as the program starts, in the background, and never before: a workspace that is only
+    // opened starts none. The program does not wait for it: a call made before it is up does. A project that references no library makes no call of an
+    // object of one, and a console application's user interface is its console: what makes such a call, which hosts its forms too, is started when the
+    // program first makes one.
+    // Each is asked for once a session, by the first run that may need it, which an edit can make a later one: where it cannot start, a host that runs a
+    // program for every request does not try again at each. A call that needs it starts it all the same. A failure here is not the program's, which runs.
+    private void PrepareOutside(IRuntimeSession session)
+    {
+        try
+        {
+            var world = provider.Outside;
+            if (!_automationPrepared && provider.Composed is { Libraries.Count: > 0 } composed && !session.Environment.ExecutionPolicy.Automation.Refuses
+                && !Build.ProgramDialogs.IsConsole(composed.Project.Build))
+            {
+                _automationPrepared = true;
+                world.Automation.Prepare();
+            }
+
+            if (!_librariesPrepared
+                && SessionTrustedLibraries.Of(session).DeclaresForTheExternalHost(session, provider.Image, world.InProcessLibraries is not null))
+            {
+                _librariesPrepared = true;
+                world.Libraries.Prepare();
+            }
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning(exception, "🔌 The external host could not be got ready for the program: the first call that needs it starts it.");
+        }
     }
 
     /// <summary>

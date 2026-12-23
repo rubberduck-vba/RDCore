@@ -40,7 +40,8 @@ connection that started the process carries nothing else.
 
 | Event | What happens |
 |---|---|
-| A session of the environment host is composed | The external host is started in the background, so it is up before the first call that needs it. |
+| A program starts, and declares a function that is called in the external host, or its project references a library and is not a console application | The external host is started in the background while the program runs. A call made before it is up waits for it. Later runs of the session do not start it ahead of a call, except after an edit that gives the program its first such `Declare`. |
+| A workspace is opened, and no program runs | No external host is started. |
 | A call needs the external host and none is running | The call starts one and waits for it to come up. Each process is a numbered _incarnation_, and a handle names the incarnation that holds its object. |
 | The environment host stops | It asks the external host to stop, and waits for it up to 5 seconds. |
 
