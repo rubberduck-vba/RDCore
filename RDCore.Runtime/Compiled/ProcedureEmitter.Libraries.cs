@@ -74,7 +74,7 @@ internal sealed partial class ProcedureEmitter
     // not call the member on gives the interpreter the call, as an error does.
     // For the Let of a Variant the call is the whole value of (assigned), the call is CompiledActivation.CallLibraryMemberForLet: what is no value of a
     // scalar type it assigns itself, and compiled code goes on at assigned.
-    // Elsewhere, the Item of a Collection given an expression of Strings is given the text, which no Variant is made of (CallLibraryMemberByKey).
+    // Elsewhere, the Item of a Collection given an expression of Strings is given the text, not a Variant holding it (CallLibraryMemberByKey).
     private void EmitLibraryMemberCall(LibraryMemberNode node, LocalBuilder result, Label failure, Label? assigned = null)
     {
         var offset = _knowingAt;

@@ -219,7 +219,7 @@ public sealed class CompiledCollectionDirectTests
         AssertNoneStepped(compiled, "Priced");
     }
 
-    // a read by a key makes no object for it: a thousand of them allocate what a thousand reads by position do, give or take less than one object each. The
+    // a read of a number by a key, inside an expression, makes no object for the key:a thousand of them allocate what a thousand reads by position do, give or take less than one object each. The
     // bytes are those of the thread that runs the program, which calls the probe on it. The first call of Reads makes what is made once.
     [TestMethod]
     public async Task ACollectionReadByKey_AllocatesNothingForTheKey()
