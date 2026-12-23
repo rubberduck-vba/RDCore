@@ -14,10 +14,10 @@ internal sealed class SessionMemory : ISessionMemoryAllocator
     private readonly int _segmentSize;
 
     /// <summary>
-    /// Where a session's address space begins, in both pointer widths. No variable's address is 0 - what a program compares a pointer with to say it
-    /// points nowhere (<c>StrPtr(vbNullString)</c>, <c>ObjPtr(Nothing)</c>) - and an address is unlikely to be mistaken for a number a program passes to a
-    /// <c>Declare</c> for something else: it is above common lengths, window handles and RGB colours, its low bits are no flag, and it is a multiple of 8.
-    /// It is below 2^31, so that a 32-bit <c>LongPtr</c> stays positive and 64-bit code that keeps an address in a <c>Long</c> still works.
+    /// Where a session's address space begins, in both pointer widths. No variable's address is 0, which is what a program compares a pointer with to say it
+    /// points nowhere (<c>StrPtr(vbNullString)</c>, <c>ObjPtr(Nothing)</c>). An address is also unlikely to be mistaken for a number a program passes to a
+    /// <c>Declare</c> for something else: it is above common lengths, common window handles and every RGB colour, its low bits are not flags, and it is a
+    /// multiple of 8. It is below 2^31, so that a 32-bit <c>LongPtr</c> stays positive and 64-bit code that keeps an address in a <c>Long</c> still works.
     /// </summary>
     public const int FirstAddress = 0x0A353A40;
 

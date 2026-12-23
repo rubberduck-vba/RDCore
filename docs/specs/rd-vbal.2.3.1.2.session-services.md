@@ -342,8 +342,8 @@ go of is freed the next time it is asked for, or when what holds it is freed - w
 
 What **MS-VBA** leaves to the memory it runs in, and RD-VBA decides:
 
-- **The addresses are the session's.** The address space begins at `0x0A353A40`, so that no address is `0`, and none is as small as the lengths, window handles and colours a program passes to a `Declare`; where in it a block is depends on
-  what was made and freed before it, as it does in **MS-VBA**, and a program that compares two addresses for anything but equality learns nothing it can rely on.
+- **The addresses are the session's.** The address space begins at `0x0A353A40`, so that no address is `0`, and none is as small as the common lengths, common window handles and colours
+  a program passes to a `Declare`; where in it a block is depends on what was made and freed before it, as it does in **MS-VBA**, and a program that compares two addresses for anything but equality learns nothing it can rely on.
 - **Native code does not share it.** An address given to a `Declare` is a number, not a pointer into memory the native code can read or write
   (🚧 *Ptr plan phase B: a mirror of the session's memory around a native call, and callbacks for `AddressOf`).
 - **What MS-VBA leaves as it was is zeros.** The bytes past what a block holds, an interface's table, a procedure's address, and the upper bytes of a
