@@ -34,6 +34,9 @@ internal interface IMarketplaceSignIn
     SignOutOutcome SignOut();
 }
 
+/// <summary>
+/// A code to sign in with, as it is shown to the person.
+/// </summary>
 /// <param name="Address">The page to type the code in.</param>
 /// <param name="Code">The code.</param>
 /// <param name="ExpiresOn">When the code stops working.</param>

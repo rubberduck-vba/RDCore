@@ -5,7 +5,7 @@ namespace RDCore.CLI.App.Marketplace;
 /// there is no marketplace to sign in to.
 /// </summary>
 /// <remarks>
-/// Only <c>platform-settings.json</c> sets them. A user's settings, a workspace's and the environment do not, so that none of them sends a sign-in elsewhere.
+/// Only <c>platform-settings.json</c> sets them. A user's settings and a workspace's do not, so that neither sends a sign-in elsewhere.
 /// </remarks>
 public class MarketplaceOptions
 {

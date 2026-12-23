@@ -1294,7 +1294,7 @@
     <value>L'autorisation que demande rdc login : les téléchargements de la place de marché. Seul le fichier de paramètres de la plateforme la définit.</value>
   </data>
   <data name="Login_Summary" xml:space="preserve">
-    <value>Ouvre une session dans la place de marché des extensions, avec votre navigateur.</value>
+    <value>Ouvre une session dans la place de marché des extensions (pas encore ouverte), avec votre navigateur.</value>
   </data>
   <data name="Login_Title" xml:space="preserve">
     <value>Ouvrir une session</value>
@@ -1306,7 +1306,7 @@
     <value>La place de marché des extensions n'est pas encore offerte : il n'y a pas de session à ouvrir.</value>
   </data>
   <data name="Login_NoStore" xml:space="preserve">
-    <value>Ce système n'a pas de trousseau ni d'autre stockage protégé que rdc peut utiliser. rdc ne garde jamais une session dans un simple fichier : celle-ci se terminera avec la commande.</value>
+    <value>Ce système n'a pas de trousseau ni d'autre stockage protégé que rdc puisse utiliser. rdc ne garde jamais une session dans un simple fichier : celle-ci se terminera avec la commande.</value>
   </data>
   <data name="Login_Opening" xml:space="preserve">
     <value>Votre navigateur s'ouvre. Ouvrez-y une session, puis revenez ici. Ctrl+C annule.</value>
@@ -1331,7 +1331,7 @@
     <value>Le navigateur n'a pas répondu à temps, ou a été fermé. Rien n'a changé : relancez rdc login.</value>
   </data>
   <data name="Login_NoBrowser" xml:space="preserve">
-    <value>rdc ne peut pas ouvrir de navigateur ici : la session n'a pas d'écran, aucun programme n'ouvre les pages Web, ou rdc est lancé avec sudo. Rien n'a changé.</value>
+    <value>rdc ne peut pas ouvrir de navigateur ici : il n'y a aucun affichage, aucun programme n'ouvre les pages Web, ou rdc est lancé avec sudo. Rien n'a changé.</value>
   </data>
   <data name="Login_Declined" xml:space="preserve">
     <value>L'ouverture de session a été refusée ou annulée dans le navigateur. Rien n'a changé.</value>
@@ -1353,7 +1353,7 @@
     <value>L'ouverture de session n'a pas fonctionné. Fermez cette page : rdc dit pourquoi.</value>
   </data>
   <data name="Logout_Summary" xml:space="preserve">
-    <value>Ferme la session de la place de marché des extensions sur cette machine.</value>
+    <value>Ferme la session de la place de marché des extensions (pas encore ouverte) sur cette machine.</value>
   </data>
   <data name="Logout_Title" xml:space="preserve">
     <value>Fermer la session</value>

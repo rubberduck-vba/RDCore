@@ -124,7 +124,7 @@ internal sealed class MsalMarketplaceSignIn(MarketplaceOptions options, ISignInS
         _ => new(SignInProblem.Other, exception.GetType().Name),
     };
 
-    // the identifier comes from the service's answer, or from whatever reached http://localhost in its place.
+    // the identifier comes from outside rdc: only one of a plain shape is shown.
     private static string IdentifierOf(string? code)
         => code is { Length: > 0 and <= 64 } && code.All(character => char.IsAsciiLetterOrDigit(character) || character is '_' or '-') ? code : "unknown_error";
 

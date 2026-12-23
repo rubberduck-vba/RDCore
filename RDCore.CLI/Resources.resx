@@ -1309,7 +1309,7 @@
     <value>The permission rdc login asks for: the downloads of the marketplace. Only the platform's settings file sets it.</value>
   </data>
   <data name="Login_Summary" xml:space="preserve">
-    <value>Signs in to the extension marketplace, through your browser.</value>
+    <value>Signs in to the extension marketplace (not open yet), through your browser.</value>
   </data>
   <data name="Login_Title" xml:space="preserve">
     <value>Sign in</value>
@@ -1368,7 +1368,7 @@
     <value>The sign-in did not work. Close this page: rdc says why.</value>
   </data>
   <data name="Logout_Summary" xml:space="preserve">
-    <value>Signs out of the extension marketplace on this machine.</value>
+    <value>Signs out of the extension marketplace (not open yet) on this machine.</value>
   </data>
   <data name="Logout_Title" xml:space="preserve">
     <value>Sign out</value>

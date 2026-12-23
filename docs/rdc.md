@@ -107,8 +107,8 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 |`rdc uninstall <title>`||Removes an installed extension from the platform `rdc` runs from. The extension the platform bundles is not removed.|
 |`rdc extensions`||Lists the extensions of the platform `rdc` runs from, each with its version and the RDCore.SDK it was built on, and whether the platform loads it.|
 |`rdc publish-ext <project> --title <Title>`||Publishes an extension's host project for one system and packs it into the package `rdc install` takes (below). It needs a .NET SDK on the machine.|
-|`rdc login`||Signs you in to the extension marketplace, through your browser (below). It arrives with the marketplace.|
-|`rdc logout`||Signs you out of the marketplace on this machine.|
+|`rdc login`||For the extension marketplace to come: signs you in through your browser (below).|
+|`rdc logout`||For the extension marketplace to come: signs you out on this machine.|
 |`rdc splash`|`s`|Writes the platform's splash as plain text, whether its output is a console or not. It takes no workspace.|
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
@@ -340,14 +340,17 @@ The sign-in is kept in the system's protected store, and never in a plain file:
 |---|---|
 |Windows|A file in `%LOCALAPPDATA%\RDCore\Marketplace` that only your Windows account can decrypt.|
 |macOS|Your Keychain.|
-|Linux|Your keyring, through `libsecret`. On a system with no keyring, nothing is kept: `rdc login` says so and exits with 1.|
+|Linux|Your keyring, through `libsecret`.|
+
+On a system with no protected store that works, such as a Linux system with no keyring, `rdc login` warns you and still takes you through the sign-in. It keeps
+nothing, and exits with 1.
 
 `rdc logout` removes it from this machine, with or without a network. Your browser can stay signed in to Microsoft.
 
 |Exit code|Meaning|
 |---|---|
 |`0`|You are signed in, or for `rdc logout`, nobody is on this machine.|
-|`1`|The sign-in failed, was cancelled, or could not be kept or removed. The message says which.|
+|`1`|There is no marketplace yet, or the sign-in failed, was cancelled, or could not be kept or removed. The message says which.|
 |`2`|The options are not valid.|
 
 ### Publishing an extension

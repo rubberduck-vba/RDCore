@@ -3178,7 +3178,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Signs in to the extension marketplace, through your browser.
+        ///   Looks up a localized string similar to Signs in to the extension marketplace (not open yet), through your browser.
         /// </summary>
         public static string Login_Summary {
             get {
@@ -3349,7 +3349,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Signs out of the extension marketplace on this machine.
+        ///   Looks up a localized string similar to Signs out of the extension marketplace (not open yet) on this machine.
         /// </summary>
         public static string Logout_Summary {
             get {
