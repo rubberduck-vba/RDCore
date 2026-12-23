@@ -222,8 +222,25 @@ public sealed partial class RuntimeExpressionEvaluator
     internal RuntimeSemanticsEvaluationResult EvaluateLetCoercedTo(IRuntimeSession session, ExpressionNode expression, VBType destination, RuntimeEvaluationContext context)
         => EvaluateLetCoercedTo(session, BoundTreeOf(session, expression, context), destination, context);
 
+    // a value evaluated ahead of the call it is an argument of (EvaluateAhead) is what it evaluated to, and not evaluated again.
     private RuntimeSemanticsEvaluationResult EvaluateLetCoercedTo(IRuntimeSession session, BoundNode node, VBType destination, RuntimeEvaluationContext context)
-        => IsWide(node) ? Unvalued(EvaluateConverted(session, node, destination, context)) : EvaluateBoundNode(session, node, context);
+        => IsWide(node) && !IsKnown(session, node) ? Unvalued(EvaluateConverted(session, node, destination, context)) : EvaluateBoundNode(session, node, context);
+
+    // an argument evaluated ahead of its call, to be known until the call is bound (ArgumentCalls.Know): an extended intermediate is converted to the type of
+    // its parameter, when there is one, from its 80 bits. One that type cannot hold is known as it is stored: binding it converts it, and raises the error
+    // where the errors of the other arguments are raised.
+    private RuntimeSemanticsEvaluationResult EvaluateAhead(IRuntimeSession session, BoundNode node, VBType? destination, RuntimeEvaluationContext context)
+    {
+        if (destination is null || !ExtendedIntermediates.ConvertsDirectly(destination) || !IsWide(node))
+        {
+            return EvaluateBoundNode(session, node, context);
+        }
+
+        var wide = EvaluateWide(session, node, context);
+        return wide.Failed ?? (TryStored(wide.Value, destination, out var converted)
+            ? ResultOf(converted, null, node)
+            : ResultOf(ExtendedIntermediates.Store(wide.Value, out var error), error, node));
+    }
 
     // an operation of another effective type, or a comparison, an operand of which is an extended intermediate: a comparison of a floating-point effective
     // type compares the extended values at its precision; any other operation is given each operand let-coerced to the type it coerces them to.

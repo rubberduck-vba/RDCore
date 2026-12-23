@@ -110,7 +110,7 @@ public sealed partial class RuntimeExpressionEvaluator
             }
             else if (given[step.Index] is { Value: { } bound } argument)
             {
-                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value);
+                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value, argument.Parameter.ResolvedType);
             }
             else
             {
@@ -143,14 +143,15 @@ public sealed partial class RuntimeExpressionEvaluator
         // a call, evaluated; the calls an argument that is none makes, ahead of the rest of it; or the rest of it, after the calls: evaluated where that
         // can be seen, which a reference passed as it is cannot be, but for the calls and the objects made with New in it - and before a target that makes
         // a call, a value read by an argument passed by value.
-        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue)
+        // destination is the type of the parameter the argument is given to, where that is known.
+        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue, VBType? destination = null)
         {
             if (evaluation is Evaluation.Whole
                 || evaluation is Evaluation.Rest && !ArgumentOrder.IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.ContainsNew(node))
                 || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral
                     && (!ArgumentOrder.IsReference(node) || byValue && IsScalarVariable(node)))
             {
-                return calls.Know(this, session, node, context, whole: true);
+                return calls.Know(this, session, node, context, whole: true, destination);
             }
 
             if (calls.KnowCallsIn(this, session, context, node) is { } callFailed)
@@ -333,16 +334,16 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
-        // argument gives the call what it evaluated to.
+        // argument gives the call what it evaluated to, converted to destination, the type of its parameter (EvaluateAhead).
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
-            RuntimeEvaluationContext context, bool whole = false)
+            RuntimeEvaluationContext context, bool whole = false, VBType? destination = null)
         {
             if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _) || known.TryGetObject(node.Expression, out _)))
             {
                 return null;
             }
 
-            var result = evaluator.EvaluateBoundNode(session, node, context);
+            var result = evaluator.EvaluateAhead(session, node, destination, context);
             if (!result.IsSuccess)
             {
                 return Unvalued(result);

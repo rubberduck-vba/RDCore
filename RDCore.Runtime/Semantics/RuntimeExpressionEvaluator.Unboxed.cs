@@ -485,10 +485,10 @@ public sealed partial class RuntimeExpressionEvaluator
     }
 
     // a node evaluated on payloads and let-coerced to destination: an extended intermediate converted to it from its 80 bits, when that is a numeric type,
-    // and anything else coerced from its payload.
+    // and anything else - one evaluated ahead of its call included (EvaluateAhead) - coerced from its payload.
     private bool TryEvaluatePayloadAs(IRuntimeSession session, BoundNode node, VBType destination, out ScalarPayload payload)
     {
-        if (IsWide(node) && ExtendedIntermediates.ConvertsDirectly(destination))
+        if (IsWide(node) && ExtendedIntermediates.ConvertsDirectly(destination) && !IsKnown(session, node))
         {
             payload = default;
             return TryEvaluateWide(session, node, out var wide) && TryStored(wide, destination, out payload);
