@@ -193,6 +193,36 @@ public sealed class SessionObjectTests
         CollectionAssert.AreEqual(new[] { ("object-1", 1) }, host.Releases.ToArray());
     }
 
+    // what the session leaves in an object argument the server passed by reference is what the server finds there: another object, or Nothing, whether the
+    // server's location is an interface pointer or a VARIANT. What it held is let go of, once.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow((ushort)9, true)]
+    [DataRow((ushort)9, false)]
+    [DataRow((ushort)12, true)]
+    [DataRow((ushort)12, false)]
+    public void WhatTheSessionLeavesInAnObjectArgumentPassedByReference_IsWhatTheServerFinds(ushort kind, bool another)
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        RecordingHost? host = null;
+        host = new RecordingHost(call =>
+        {
+            call.Arguments[0] = another ? new SessionObjectReference("object-2", host!) : new DispatchWrapper(null);
+            return null;
+        });
+        var dictionary = server.CreateObject("Scripting.Dictionary");
+        _ = server.Invoke(dictionary, "Add", AutomationInvocation.Method, ["k", new SessionObjectReference("object-1", host)], [false, false], CultureInfo.InvariantCulture);
+        var standIn = server.Invoke(dictionary, "Item", AutomationInvocation.Get, ["k"], [false], CultureInfo.InvariantCulture)!;
+
+        var (left, letGoOf) = PassByReference(standIn, standIn, kind);
+
+        Assert.AreEqual(another ? "object-2" : null, (left as ISessionObjectStandIn)?.SessionObject);
+        Assert.AreEqual(1, letGoOf, "what the location held is let go of once");
+        _ = server.Invoke(dictionary, "RemoveAll", AutomationInvocation.Method, [], [], CultureInfo.InvariantCulture);
+        server.Release(dictionary);
+    }
+
     // a frame of its own, as HoldAndCall's is. The call is kept by the host, which would keep the stand-in it was given.
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
     private static void HoldAndPass(ComAutomationServer server, RecordingHost host)

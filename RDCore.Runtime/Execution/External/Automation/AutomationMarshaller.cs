@@ -93,6 +93,9 @@ internal static class AutomationMarshaller
                     ? new DispatchWrapper(null)
 #pragma warning restore CA1416
                     : handleOf(reference.Value) ?? throw new AutomationException(TypeMismatch, "An object that is not a server's cannot be given to one.");
+            // an object declared of a class no referenced library has, which FromAutomation gave it.
+            case VBUnknownValue when ObjectIn(value) is { } instance:
+                return ToAutomation(new VBObjectValue(instance), handleOf, omitEmpty);
             case VBArrayValue array:
                 return ToAutomation(array, handleOf);
             default:
@@ -107,6 +110,7 @@ internal static class AutomationMarshaller
     {
         VBVariantValue variant => ObjectIn(variant.TypedValue),
         VBObjectValue reference => reference.Value,
+        VBUnknownValue { Handle: ValueBindingHandle { IsKnown: true, Value: VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var instance } } } => instance,
         _ => null,
     };
 

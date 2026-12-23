@@ -43,6 +43,72 @@ internal static class NativeVariant
     // into a VARIANT that holds nothing.
     public static void Write(object? value, IntPtr location) => Marshal.GetNativeVariantForObject(value, location);
 
+    /// <summary>
+    /// Puts <paramref name="value"/> in a VARIANT that is the server's, and lets go of what it held.
+    /// </summary>
+    public static void Replace(object? value, IntPtr location)
+    {
+        // written before what the VARIANT holds is let go of: that may be all that holds the value.
+        var written = Allocate(1);
+        try
+        {
+            Write(value, written);
+            Clear(location);
+            for (var offset = 0; offset < Size; offset += sizeof(int))
+            {
+                Marshal.WriteInt32(location, offset, Marshal.ReadInt32(written, offset));
+            }
+        }
+        finally
+        {
+            // what it holds is the location's now, or was never written.
+            Marshal.FreeCoTaskMem(written);
+        }
+    }
+
+    /// <summary>
+    /// Puts the object <paramref name="value"/> is in a location that holds an interface pointer (VT_DISPATCH or VT_UNKNOWN by reference), and lets go of the one it
+    /// held; a value that is no object leaves it as it is.
+    /// </summary>
+    public static void ReplaceObject(object? value, IntPtr location, Guid identifier)
+    {
+        var written = Allocate(1);
+        try
+        {
+            Write(value, written);
+            var pointer = IntPtr.Zero;
+            switch ((ushort)Marshal.ReadInt16(written))
+            {
+                case Empty:
+                    break;
+
+                case Dispatch or Unknown:
+                    var unknown = Marshal.ReadIntPtr(written, ValueOffset);
+                    if (unknown != IntPtr.Zero && Marshal.QueryInterface(unknown, in identifier, out pointer) < 0)
+                    {
+                        return;
+                    }
+
+                    break;
+
+                default:
+                    return;
+            }
+
+            var replaced = Marshal.ReadIntPtr(location);
+            Marshal.WriteIntPtr(location, pointer);
+            if (replaced != IntPtr.Zero)
+            {
+                _ = Marshal.Release(replaced);
+            }
+        }
+        finally
+        {
+            Clear(written);
+            Marshal.FreeCoTaskMem(written);
+        }
+    }
+
     public static object? Read(IntPtr location)
     {
         var kind = (ushort)Marshal.ReadInt16(location);

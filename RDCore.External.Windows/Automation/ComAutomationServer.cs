@@ -770,8 +770,14 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
                 case 5: // VT_R8
                     Marshal.WriteInt64(target, BitConverter.DoubleToInt64Bits(Convert.ToDouble(value, CultureInfo.InvariantCulture)));
                     break;
+                case 9: // VT_DISPATCH
+                    NativeVariant.ReplaceObject(value, target, Dispatch);
+                    break;
+                case 13: // VT_UNKNOWN
+                    NativeVariant.ReplaceObject(value, target, new Guid("00000000-0000-0000-C000-000000000046"));
+                    break;
                 case 12: // VT_VARIANT
-                    Marshal.GetNativeVariantForObject(value, target);
+                    NativeVariant.Replace(value, target);
                     break;
             }
         }
