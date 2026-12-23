@@ -87,44 +87,90 @@ public sealed class LetAssignmentEvaluator(
     // it is assigned, so nothing held goes stale when an earlier item changes what that variable holds. The element is read here for its error 9, which
     // then comes before anything is read from the file.
     internal RuntimeExecutionOutcome? ResolveTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
-        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts> subscripts)
+        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place)
     {
-        subscripts = [];
-        var lists = IndexListsOf(session, context, target, out _, throughVariants: true);
-        if (lists.IsEmpty)
+        place = null;
+        if (target is SimpleNameExpressionNode || PathOf(session, context, target).Lists is not { IsEmpty: false } lists)
         {
             return null;
         }
 
-        if (EvaluateIndexLists(session, context, lists, uses: 1, out subscripts) is { } failure)
+        if (EvaluateIndexLists(session, context, lists, out place) is { } failure)
         {
             return failure;
         }
 
-        var read = expressions.WithEvaluatedSubscripts([.. subscripts], () => expressions.Evaluate(session, target, context));
+        var read = EvaluateResolved(session, context, target, place);
         return read.IsSuccess ? null : Failed(read);
     }
 
-    // Let-assigns value to a target ResolveTarget resolved, at the subscripts it evaluated.
-    internal RuntimeExecutionOutcome AssignResolved(IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target,
-        List<RuntimeExpressionEvaluator.EvaluatedSubscripts> subscripts, VBTypedValue value)
-        => expressions.WithEvaluatedSubscripts(subscripts, () => Assign(session, context, statement, target, target, value));
-
-    // runs step, which evaluates target `uses` times, with the subscripts of a target that is an element of an array evaluated once for it; failed makes
-    // step's result of the error a subscript raised.
-    internal T AtPlace<T>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, int uses, Func<T> step,
-        Func<RuntimeExecutionOutcome, T> failed)
+    // the subscripts of a target, evaluated once for a statement that reads the target and then writes it (ReDim, Erase, Mid, LSet, RSet, a For): place is
+    // what they evaluated to, given to each navigation of the target (AtPlace), which finds the element of the array the variable holds then. It is null,
+    // and nothing is evaluated, for a target with no subscript, and for one whose arguments are given to a call: a function's, or an object's member's.
+    internal RuntimeExecutionOutcome? EvaluatePlace(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
+        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place)
     {
-        var lists = IndexListsOf(session, context, target, out _);
-        if (lists.IsEmpty)
+        place = null;
+        if (target is SimpleNameExpressionNode)
+        {
+            return null;
+        }
+
+        var path = PathOf(session, context, target);
+        return path.IsAPlace && (!path.IsThroughVariant || IsAnElementOfAVariantsArray(session, context, target))
+            ? EvaluateIndexLists(session, context, path.Lists, out place)
+            : null;
+    }
+
+    // `v(i)` of a Variant variable that holds an array: an element of it. Of a Variant that holds an object, it is a call of its default member.
+    private bool IsAnElementOfAVariantsArray(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+        => target is IndexExpressionNode { Callee: SimpleNameExpressionNode name } && expressions.BoundVariableOf(session, name, context) is not null
+            && expressions.EvaluateIndexed(session, name, context) is { IsSuccess: true } read && Held(read.Result) is VBArrayValue;
+
+    // runs step, which navigates a target `uses` times, with the subscripts the target was resolved with. What else the statement evaluates is evaluated
+    // outside of it: a call that runs the statement again evaluates the subscripts of its own.
+    internal T AtPlace<T>(List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place, int uses, Func<T> step)
+    {
+        if (place is null)
         {
             return step();
         }
 
-        return EvaluateIndexLists(session, context, lists, uses, out var evaluated) is { } failure
-            ? failed(failure)
-            : expressions.WithEvaluatedSubscripts(evaluated, step);
+        // each is removed when it is taken: the place is left as it is, for the next step.
+        var given = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>(place.Count * uses);
+        for (var use = 0; use < uses; use++)
+        {
+            given.AddRange(place);
+        }
+
+        return expressions.WithEvaluatedSubscripts(given, step);
     }
+
+    // what a target holds, read at the subscripts it was resolved with. One with no place is read as it is written, and makes no closure for it.
+    internal RuntimeSemanticsEvaluationResult EvaluateResolved(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place)
+        => place is null ? expressions.Evaluate(session, target, context) : EvaluateAt(session, context, target, place);
+
+    private RuntimeSemanticsEvaluationResult EvaluateAt(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts> place)
+        => AtPlace(place, uses: 1, () => expressions.Evaluate(session, target, context));
+
+    // Let-assigns value to a target, at the subscripts it was resolved with.
+    internal RuntimeExecutionOutcome AssignResolved(IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place, ExpressionNode source, VBTypedValue value)
+        => place is null
+            ? Assign(session, context, statement, target, source, value)
+            : AssignAt(session, context, statement, target, place, source, value);
+
+    private RuntimeExecutionOutcome AssignAt(IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts> place, ExpressionNode source, VBTypedValue value)
+        => AtPlace(place, uses: 1, () => Assign(session, context, statement, target, source, value));
+
+    // runs step, which evaluates target `uses` times, with the subscripts of the target evaluated once for it; failed makes step's result of the error a
+    // subscript raised.
+    internal T AtPlace<T>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, int uses, Func<T> step,
+        Func<RuntimeExecutionOutcome, T> failed)
+        => EvaluatePlace(session, context, target, out var place) is { } failure ? failed(failure) : AtPlace(place, uses, step);
 
     /// <summary>
     /// Let-assigns <paramref name="value"/> into <paramref name="target"/>.
@@ -205,7 +251,7 @@ public sealed class LetAssignmentEvaluator(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target, ExpressionNode source, VBTypedValue value,
         System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>> lists, bool isSet)
     {
-        if (EvaluateIndexLists(session, context, lists, uses: 1, out var evaluated) is { } failure)
+        if (EvaluateIndexLists(session, context, lists, out var evaluated) is { } failure)
         {
             return failure;
         }
@@ -215,13 +261,11 @@ public sealed class LetAssignmentEvaluator(
             : AssignTarget(session, context, statement, target, source, value));
     }
 
-    // the index lists evaluated in the order above, each given to what navigates the path (RuntimeExpressionEvaluator.WithEvaluatedSubscripts) as many
-    // times as it uses it: a For loop's Next reads its counter, assigns it and reads it again, at the one element its subscripts name.
-    internal RuntimeExecutionOutcome? EvaluateIndexLists(IRuntimeSession session, RuntimeEvaluationContext context,
-        System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>> lists, int uses,
-        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts> evaluated)
+    // the index lists evaluated in the order above, each given to what navigates the path (RuntimeExpressionEvaluator.WithEvaluatedSubscripts).
+    private RuntimeExecutionOutcome? EvaluateIndexLists(IRuntimeSession session, RuntimeEvaluationContext context,
+        ImmutableArray<ImmutableArray<ExpressionNode>> lists, out List<RuntimeExpressionEvaluator.EvaluatedSubscripts> evaluated)
     {
-        evaluated = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>(lists.Length * uses);
+        evaluated = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>(lists.Length);
         foreach (var list in lists)
         {
             if (expressions.EvaluateSubscripts(session, context, list, out var subscripts, out var isKnown) is { } failure)
@@ -229,10 +273,7 @@ public sealed class LetAssignmentEvaluator(
                 return failure.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(failure.ErrorInfo!);
             }
 
-            for (var use = 0; use < uses; use++)
-            {
-                evaluated.Add(new(list, subscripts, isKnown));
-            }
+            evaluated.Add(new(list, subscripts, isKnown));
         }
 
         return null;
@@ -250,30 +291,33 @@ public sealed class LetAssignmentEvaluator(
             return null;
         }
 
-        if (_recordPaths.TryGetValue(target, out var known))
-        {
-            return known.Lists;
-        }
-
-        var lists = IndexListsOf(session, context, target, out var root);
-        var path = new RecordPath(lists.Length > 1 && IsTheRootOfARecordPath(session, context, root) ? lists : null);
-        _recordPaths.AddOrUpdate(target, path);
-        return path.Lists;
+        return PathOf(session, context, target) is { IsARecordPath: true } path ? path.Lists : null;
     }
 
-    // the index lists of the elements of arrays a target is reached through, the last list first, and the expression they are reached from. With
-    // throughVariants, an element of what a Variant holds is one of them.
-    internal System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>> IndexListsOf(
-        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, out ExpressionNode root, bool throughVariants = false)
+    // how a target is reached, found once for each target.
+    private TargetPath PathOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
     {
-        var lists = System.Collections.Immutable.ImmutableArray.CreateBuilder<System.Collections.Immutable.ImmutableArray<ExpressionNode>>();
-        root = target;
+        if (!_paths.TryGetValue(target, out var path))
+        {
+            path = FindPathOf(session, context, target);
+            _paths.AddOrUpdate(target, path);
+        }
+
+        return path;
+    }
+
+    private TargetPath FindPathOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+    {
+        var lists = ImmutableArray.CreateBuilder<ImmutableArray<ExpressionNode>>();
+        var root = target;
+        var (isThroughVariant, isAPlace) = (false, true);
         while (true)
         {
-            if (root is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is { } indexed
-                && (indexed is VBArrayType || throughVariants && indexed is VBVariantType))
+            if (root is IndexExpressionNode index && expressions.DeclaredTypeOf(session, index.Callee, context) is (VBArrayType or VBVariantType) and var indexed)
             {
                 lists.Add(index.Arguments);
+                isThroughVariant |= indexed is VBVariantType;
+                isAPlace &= !IndexExpressionNode.IsEmptyArgumentList(index.Arguments) && !GivesItsArgumentsToACall(session, context, index);
                 root = index.Callee;
             }
             else if (root is MemberAccessExpressionNode { Owner: { } owner } && expressions.DeclaredTypeOf(session, owner, context) is VBUserDefinedType)
@@ -286,8 +330,14 @@ public sealed class LetAssignmentEvaluator(
             }
         }
 
-        return lists.ToImmutable();
+        return new(lists.ToImmutable(), isThroughVariant, isAPlace && lists.Count > 0,
+            lists.Count > 1 && !isThroughVariant && IsTheRootOfARecordPath(session, context, root));
     }
+
+    // whether the arguments of an index expression are those of a function or a property that takes some, or of a member of an object, and no subscripts.
+    private bool GivesItsArgumentsToACall(IRuntimeSession session, RuntimeEvaluationContext context, IndexExpressionNode index)
+        => CalleeOf(session, context, index) is (VBFunctionMemberSymbol or IVBPropertyMemberSymbol) and VBTypeMemberSymbol called && OwnParameterCount(called) > 0
+            || index.Callee is MemberAccessExpressionNode member && IsAMemberOfAnObject(session, context, member);
 
     // a variable, by its name or named through its module (`Module1.Records(i)`), or a field of the record a With block's target is (`.Kids(k)`).
     private bool IsTheRootOfARecordPath(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode node) => node switch
@@ -315,9 +365,11 @@ public sealed class LetAssignmentEvaluator(
         return count > 1;
     }
 
-    private sealed record class RecordPath(System.Collections.Immutable.ImmutableArray<System.Collections.Immutable.ImmutableArray<ExpressionNode>>? Lists);
+    // the index lists of the elements of arrays a target is reached through, the last list first; whether one of the arrays is what a Variant holds, if it
+    // holds one; whether every list is one of subscripts (EvaluatePlace); and whether the target is a path through records (IndexListsOfARecordPath).
+    private sealed record class TargetPath(ImmutableArray<ImmutableArray<ExpressionNode>> Lists, bool IsThroughVariant, bool IsAPlace, bool IsARecordPath);
 
-    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ExpressionNode, RecordPath> _recordPaths = [];
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ExpressionNode, TargetPath> _paths = [];
 
     private RuntimeExecutionOutcome AssignTarget(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target, ExpressionNode source, VBTypedValue value)
@@ -903,8 +955,9 @@ public sealed class LetAssignmentEvaluator(
                     return AssignThroughWhatItReturns(session, context, statement, memberAccess, reader, indexArguments, owner, source, value, isSet);
                 }
 
-                ExpressionNode called = indexArguments.IsEmpty ? memberAccess : CallOf(memberAccess, indexArguments);
-                return AssignThroughFunction(session, context, statement, called, source, value, isSet);
+                var call = indexArguments.IsEmpty ? null : CallOf(memberAccess, indexArguments);
+                return AssignThroughReturned(session, context, statement, (ExpressionNode?)call ?? memberAccess,
+                    expressions.EvaluateMemberOf(session, context, memberAccess, call, owner), source, value, isSet);
             }
 
             // a property the object can read and not assign - a Property Get, and no Property Let or Set - is error 451 for a Let of one that returns no
@@ -935,14 +988,24 @@ public sealed class LetAssignmentEvaluator(
             return RuntimeExecutionOutcome.InternalError;
         }
 
-        // a public variable is the storage of the object it is a variable of; an index on it is an element of what it holds.
-        if (!indexArguments.IsEmpty)
-        {
-            return AssignArrayElement(session, context, statement, memberAccess, indexArguments, source, value, isSet);
-        }
-
         var field = member.Field;
         var instance = member.Instance;
+
+        // a public variable is the storage of the object it is a variable of; an index on it is an element of what it holds, read from the object in hand:
+        // the owner, which can be a call, is not evaluated again.
+        if (!indexArguments.IsEmpty)
+        {
+            using var first = expressions.EvaluateSubscriptsFirst(session, context, memberAccess, indexArguments, default, out var subscriptFailure);
+            if (subscriptFailure is { } failed)
+            {
+                return Failed(failed);
+            }
+
+            var indexed = expressions.ReadField(session, field, instance.GetValue(field));
+            return indexed.IsSuccess
+                ? AssignElementOf(session, context, statement, indexed.Result, memberAccess, indexArguments, source, value, isSet)
+                : Failed(indexed);
+        }
 
         var handle = instance.GetValue(field);
         if (!isSet)
@@ -1680,11 +1743,15 @@ public sealed class LetAssignmentEvaluator(
     /// <param name="isSet">Whether it is a <c>Set</c> assignment.</param>
     public RuntimeExecutionOutcome AssignThroughFunction(
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement, ExpressionNode target, ExpressionNode source, VBTypedValue value, bool isSet)
+        => AssignThroughReturned(session, context, statement, target, expressions.Evaluate(session, target, context), source, value, isSet);
+
+    // what the function or the member target names returned, assigned through its default member.
+    private RuntimeExecutionOutcome AssignThroughReturned(IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement,
+        ExpressionNode target, RuntimeSemanticsEvaluationResult called, ExpressionNode source, VBTypedValue value, bool isSet)
     {
-        var called = expressions.Evaluate(session, target, context);
         if (!called.IsSuccess)
         {
-            return called.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(called.ErrorInfo!);
+            return Failed(called);
         }
 
         var returned = called.Result;

@@ -1166,6 +1166,21 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 : (returned, false);
     }
 
+    // what a member access, or the call of one, evaluates to on an owner already evaluated, which an assignment through what the member returns has in hand.
+    internal RuntimeSemanticsEvaluationResult EvaluateMemberOf(IRuntimeSession session, RuntimeEvaluationContext context,
+        MemberAccessExpressionNode memberAccess, IndexExpressionNode? call, VBTypedValue owner)
+    {
+        var assumedBefore = AssumedSoFar;
+        var name = memberAccess.Member.IdentifierName;
+        var (result, isCall) = call is null
+            ? (AccessMember(session, context, memberAccess, owner, name), true)
+            : CallMember(session, context, call, memberAccess, owner);
+        ObserveMemberAccess(session, context, memberAccess, Tokens.MemberAccess, memberAccess.Owner, owner, name,
+            MemberAccessOperationSemanticFlags.Explicit | (isCall && call is not null ? MemberAccessOperationSemanticFlags.ArgumentList : 0),
+            assumedBefore, result);
+        return isCall || call is null ? result : IndexValue(session, context, call, call, result);
+    }
+
     private RuntimeSemanticsEvaluationResult AccessMember(
         IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode memberAccess, VBTypedValue owner, string memberName)
     {

@@ -50,10 +50,16 @@ public sealed record class MidStatementRuntimeSemantics(
     /// <param name="mid">The statement.</param>
     public RuntimeExecutionOutcome Execute(IRuntimeSession session, RuntimeEvaluationContext context, MidStatementNode mid)
     {
-        if (!TryEvaluateString(session, context, mid, mid.Target, out var target, out var failure)
+        // the target is one place, read here and assigned below: its subscripts are evaluated once.
+        if (Assignments.EvaluatePlace(session, context, mid.Target, out var place) is { } unresolved)
+        {
+            return unresolved;
+        }
+
+        if (!TryEvaluateString(session, context, mid, mid.Target, place, out var target, out var failure)
             || !TryEvaluateLong(session, context, mid.Start, out var start, out failure)
             || !TryEvaluateOptionalLong(session, context, mid.Length, out var length, out failure)
-            || !TryEvaluateString(session, context, mid, mid.Value, out var value, out failure))
+            || !TryEvaluateString(session, context, mid, mid.Value, null, out var value, out failure))
         {
             return failure;
         }
@@ -75,7 +81,7 @@ public sealed record class MidStatementRuntimeSemantics(
         // the characters are written where they are: a String whose characters are in a BSTR (StrPtr) is in the same one once it is assigned.
         var storage = session.Storage as Execution.Memory.SessionStorage;
         var inPlace = storage?.BlockOf(target.RuntimeValue);
-        var assigned = Assignments.Assign(session, context, mid, mid.Target, mid.Value, replaced);
+        var assigned = Assignments.AssignResolved(session, context, mid, mid.Target, place, mid.Value, replaced);
         if (inPlace is not null)
         {
             storage!.KeepInPlace(inPlace);
@@ -145,10 +151,11 @@ public sealed record class MidStatementRuntimeSemantics(
     // "The data value of <string-argument> MUST be Let-coercible to String", and so must the value assigned into it.
     private bool TryEvaluateString(
         IRuntimeSession session, RuntimeEvaluationContext context, MidStatementNode mid, ExpressionNode expression,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place,
         [MaybeNullWhen(false)][NotNullWhen(true)] out VBStringValue? text, [MaybeNullWhen(false)][NotNullWhen(true)] out RuntimeExecutionOutcome failure)
     {
         text = null;
-        var evaluated = Expressions.Evaluate(session, expression, context);
+        var evaluated = Assignments.EvaluateResolved(session, context, expression, place);
         if (!evaluated.IsSuccess)
         {
             failure = ToFailure(evaluated);
