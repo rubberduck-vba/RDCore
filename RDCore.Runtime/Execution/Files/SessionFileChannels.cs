@@ -248,18 +248,9 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 return VBRuntimeErrorId.BadRecordNumber.ToCode();
             }
 
-            var offset = (position - 1) * PositionUnit;
-
-            // "If new file position is greater than the current size of the file ... the size of the file is
-            // extended such that its size is the value new file position. This does not occur for files whose
-            // currently-open <access> is Read." Seeking past the end of a Read channel leaves the file alone;
-            // the position still moves, and a read there finds nothing.
-            if (offset > Stream.Length && Access is not VBFileAccessMode.Read)
-            {
-                Stream.SetLength(offset);
-            }
-
-            Stream.Seek(offset, SeekOrigin.Begin);
+            // a position past the end of the file, from a Seek or a record number, does not lengthen it: a write there does, and fills the gap with zeros
+            // (MS-VBA, recorded in Excel; MS-VBAL §5.4.5.3 extends the file at once).
+            Stream.Seek((position - 1) * PositionUnit, SeekOrigin.Begin);
             _ahead = 0;
             return null;
         }

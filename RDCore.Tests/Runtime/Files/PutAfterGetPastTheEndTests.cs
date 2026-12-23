@@ -4,8 +4,8 @@ using System.IO.Abstractions.TestingHelpers;
 namespace RDCore.Tests.Runtime.Files;
 
 /// <summary>
-/// <strong>MS-VBAL §5.4.5.11</strong> where a <c>Put</c> writes after a <c>Get</c> past the end of the file, as observed in Excel, against a fake file
-/// system. In the expected files, <c>.</c> is a zero byte.
+/// <strong>MS-VBAL §5.4.5.11</strong> where a <c>Put</c> writes after a <c>Get</c> past the end of the file, and what a <c>Get</c> or a <c>Seek</c> past
+/// the end does to the file, as observed in Excel, against a fake file system. In the expected files, <c>.</c> is a zero byte.
 /// </summary>
 [TestCategory(TestCategories.Wide)]
 [TestClass]
@@ -115,18 +115,40 @@ public sealed class PutAfterGetPastTheEndTests
         Assert.AreEqual(expectedFile, file);
     }
 
-    // the start of the file alone: what follows it is as long as the Get made the file.
     [TestMethod]
     [DataRow("Put #1, 3, p", "0|3|4|", "aaaaaaaa........WX", DisplayName = "a record number")]
     [DataRow("Put #1, 5, p ;; Put #1, , q", "0|6|7|", "aaaaaaaa........................WX......YZ", DisplayName = "a record number further, then no number")]
     [DataRow("Seek #1, 3 ;; Put #1, , p", "0|3|4|", "aaaaaaaa........WX", DisplayName = "a Seek")]
     [DataRow("Seek #1, Seek(1) ;; Put #1, , p", "0|5|6|", "aaaaaaaa........................WX", DisplayName = "a Seek to where Seek already is")]
-    public void ARecordNumberOrASeek_AfterAGetPastTheEnd(string statements, string expected, string start)
+    public void ARecordNumberOrASeek_AfterAGetPastTheEnd(string statements, string expected, string expectedFile)
     {
         var (printed, file) = Run(8, Random8, $"Get #1, 4, g ;; {statements} ;; P Err.Number ;; P Loc(1) ;; P Seek(1)");
 
         Assert.AreEqual(expected, printed);
-        StringAssert.StartsWith(file, start);
+        Assert.AreEqual(expectedFile, file);
+    }
+
+    [TestMethod]
+    [DataRow(Random8, "Get #1, 2, g", "0|2|3|5|True|", DisplayName = "Random, the record after the end")]
+    [DataRow(Random8, "Get #1, 5, g", "0|5|6|5|True|", DisplayName = "Random, further")]
+    [DataRow(Binary, "Get #1, 20, g", "0|21|22|5|True|", DisplayName = "Binary")]
+    public void AGet_PastTheEnd_DoesNotLengthenTheFile(string open, string get, string expected)
+    {
+        var (printed, file) = Run(5, open, $"{get} ;; P Err.Number ;; P Loc(1) ;; P Seek(1) ;; P LOF(1) ;; P EOF(1)");
+
+        Assert.AreEqual(expected, printed);
+        Assert.AreEqual(A(5), file);
+    }
+
+    [TestMethod]
+    [DataRow(Random8, "Seek #1, 5", "0|4|5|5|", DisplayName = "Random")]
+    [DataRow(Binary, "Seek #1, 20", "0|19|20|5|", DisplayName = "Binary")]
+    public void ASeek_PastTheEnd_DoesNotLengthenTheFile(string open, string seek, string expected)
+    {
+        var (printed, file) = Run(5, open, $"{seek} ;; P Err.Number ;; P Loc(1) ;; P Seek(1) ;; P LOF(1)");
+
+        Assert.AreEqual(expected, printed);
+        Assert.AreEqual(A(5), file);
     }
 
     [TestMethod]
