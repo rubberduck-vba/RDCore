@@ -37,7 +37,7 @@ public sealed partial class CompiledActivation
         // a program that was stopped does not unwind (ProcedureExecutor.Run).
         if (outcome.Kind is not (RuntimeExecutionOutcomeKind.Break or RuntimeExecutionOutcomeKind.Halt))
         {
-            ObjectReferences.ReleaseTemporaries(_session, temporaries);
+            LetGoBefore(outcome.Kind is RuntimeExecutionOutcomeKind.Next ? pc + 1 : pc, temporaries);
         }
 
         if (outcome.Kind is RuntimeExecutionOutcomeKind.Next)
