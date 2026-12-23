@@ -40,6 +40,10 @@ made. The item is read as the targets are resolved, so the key is made even when
 the file. **MS-VBAL §5.4.5.10** makes such a target invalid. For a variable declared `Object` or as a class, it is
 [`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
 
+> [!NOTE]
+> **Not implemented.** An item reached through an array element (`a(0)("k")`) is not read and dropped as in MS-VBA. A
+> key that is not a number is error 13, and with a number as the key the item is assigned.
+
 An item ends with its closing `"` or `#`, or, written without either, before a comma or a line end. `Input #` reads
 what follows with the item:
 

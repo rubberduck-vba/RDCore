@@ -373,7 +373,7 @@ public sealed class FileReadTargetTests
     public async Task AnElement_AFieldAndAVariableByItsModulesName_AreTargets(string statements)
         => Assert.IsEmpty((await ModuleWorkspace.ModelAsync(Classes, Module("Dim a(1 To 2) As Long, r As TRec", statements))).CompileErrors);
 
-    // Excel 16.0.20625: an item of an object a Variant holds is read, which makes a Dictionary's missing key, and what is read from the file is dropped.
+    // recorded in Excel: an item of an object a Variant holds is read, which makes a Dictionary's missing key, and what is read from the file is dropped.
     [TestMethod]
     public async Task InputIntoAnItemOfADictionaryInAVariant_ReadsTheItemAndDropsTheField()
         => await AssertPrintsAsync("0 1 Empty; 0 1 old two; 0 2 two",
@@ -398,7 +398,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print r",
             "End Sub");
 
-    // Excel 16.0.20625
+    // recorded in Excel.
     [TestMethod]
     public async Task InputIntoAnItemOfACollectionInAVariant_KeepsTheItemAndReadsTheNextTarget()
         => await AssertPrintsAsync("0 first two",
@@ -436,7 +436,7 @@ public sealed class FileReadTargetTests
             "    Close #1",
             "End Sub");
 
-    // Excel 16.0.20625
+    // recorded in Excel.
     [TestMethod]
     public async Task LineInputIntoAnItemOfADictionary_ReadsTheLineAndStoresNothing()
         => await AssertPrintsAsync("0 1 Empty True",
@@ -451,7 +451,7 @@ public sealed class FileReadTargetTests
             "    Close #1",
             "End Sub");
 
-    // Excel 16.0.20625: the two bytes read for a Variant's record describe no type.
+    // recorded in Excel: the two bytes read for a Variant's record describe no type.
     [TestMethod]
     public async Task GetIntoAnItemOfADictionary_OfBytesThatDescribeNoType_IsError458()
         => await AssertPrintsAsync("458 1 Empty",
@@ -481,7 +481,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print v(1) & \" \" & d(\"k\")",
             "End Sub");
 
-    // Excel 16.0.20625: MS-VBA refuses, at the variable's name, an item of a variable declared Object or as a class.
+    // recorded in Excel: MS-VBA refuses, at the variable's name, an item of a variable declared Object or as a class.
     [TestMethod]
     [DataRow("Dim d As Object", "Input #1, d(\"k\")", DisplayName = "an Object")]
     [DataRow("Dim d As New Collection", "Input #1, d(1)", DisplayName = "a Collection")]
@@ -501,7 +501,7 @@ public sealed class FileReadTargetTests
     public async Task AnItemOfAVariantAndAnElement_AreInputTargets(string statement)
         => Assert.IsEmpty((await ModuleWorkspace.ModelAsync(Classes, Module("Dim v As Variant, a(1) As Long", statement))).CompileErrors);
 
-    // Excel 16.0.20625: the item is read before the file is, so its key is made when the read then runs past the end.
+    // recorded in Excel: the item is read before the file is, so its key is made when the read then runs past the end.
     [TestMethod]
     public async Task AnItemOfAnObject_IsReadBeforeTheFile_ByInputAndByLineInput()
         => await AssertPrintsAsync("62 1; 62 2",
@@ -523,7 +523,7 @@ public sealed class FileReadTargetTests
             "    Close #1",
             "End Sub");
 
-    // Excel 16.0.20625: the error of the read of the item is the statement's, and it comes before anything is read from the file.
+    // recorded in Excel: the error of the read of the item is the statement's, and it comes before anything is read from the file.
     [TestMethod]
     [DataRow("Set o = Nothing", "o(\"k\")", "91 -", DisplayName = "Nothing")]
     [DataRow("Set o = New Collection", "o(\"none\")", "5 -", DisplayName = "no such item")]
@@ -540,7 +540,7 @@ public sealed class FileReadTargetTests
             "    Close #1",
             "End Sub");
 
-    // Excel 16.0.20625: a record that can be read, and an item whose key is a number, are dropped with no error.
+    // recorded in Excel: a record that can be read, and an item whose key is a number, are dropped with no error.
     [TestMethod]
     public async Task ANumberAsTheKeyAndAGoodRecord_AreReadAndDropped()
         => await AssertPrintsAsync("0 old 5; 0 one y",
@@ -561,7 +561,7 @@ public sealed class FileReadTargetTests
             "    Close #1",
             "End Sub");
 
-    // Excel 16.0.20625: an item reached through an element is read and dropped as any other.
+    // recorded in Excel: an item reached through an element is read and dropped as any other.
     [TestMethod]
     [Ignore("not implemented: an item of an object reached through an index is still error 13")]
     public async Task InputIntoAnItemReachedThroughAnElement_ReadsTheItemAndDropsTheField()

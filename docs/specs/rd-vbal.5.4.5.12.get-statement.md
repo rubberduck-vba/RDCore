@@ -31,6 +31,10 @@ member. `Get` then reads a `Variant`'s record and drops it. The item keeps its v
 have is made. When the two bytes read as the type descriptor describe no type, it is error 458. **MS-VBAL §5.4.5.12**
 makes such a target invalid.
 
+> [!NOTE]
+> **Not implemented.** For a variable declared `Object`, MS-VBA refuses such a target (`Variable required`). RD-VBA
+> stores the value in the item. It also stores it in an item reached through an array element (`a(0)("k")`).
+
 ### Record Format
 
 `Get` reads the record format `Put` writes:

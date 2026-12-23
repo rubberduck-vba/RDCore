@@ -24,6 +24,10 @@ member, and the line read for it is dropped. The item keeps its value, and a key
 The item is read before the line, so the key is made when no line is left (error 62). **MS-VBAL §5.4.5.6** makes such a
 target invalid.
 
+> [!NOTE]
+> **Not implemented.** For a variable declared `Object`, MS-VBA refuses such a target (`Variable required`). RD-VBA
+> stores the line in the item. It also stores it in an item reached through an array element (`a(0)("k")`).
+
 A line ends at CR LF, at a CR alone or at a line feed alone.
 
 **RD-VBA differs from MS-VBA:** in MS-VBA (recorded in Excel) a line feed alone ends no line, and a file whose lines end

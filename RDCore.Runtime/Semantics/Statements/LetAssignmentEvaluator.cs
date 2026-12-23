@@ -104,7 +104,7 @@ public sealed class LetAssignmentEvaluator(
     }
 
     // what is indexed is a Variant variable - by its name or through its module, or a field of a record, reached through no index - that holds an object.
-    // Reading such a variable runs no code.
+    // Reading a variable runs no code; a function that returns the record is called here, and again when the item is read.
     private bool IsAnItemOfAnObject(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
     {
         if (target is not IndexExpressionNode index || IndexExpressionNode.IsEmptyArgumentList(index.Arguments))
