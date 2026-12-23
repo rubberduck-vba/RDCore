@@ -155,6 +155,23 @@ public sealed class DeclareAddressInExternalHostTests
         CollectionAssert.AreEqual(new[] { "Ptr" }, called);
     }
 
+    // 65536, a common length, is no address: the session's addresses begin far above it. Every variable's address is taken, so that whichever one is
+    // first in the session's memory is among them. A number that is exactly an address the program took is still refused, whatever it was meant as.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ANumberThatIsNoAddress_ReachesTheFunction_WhateverAddressTheProgramTook(VBExecutionEngine engine)
+    {
+        var program = "Attribute VB_Name = \"Program\"\r\n" + Declares("Private")
+            + "\r\nPrivate Held As Long\r\nPublic Sub Main()\r\nDim x As Long, p As LongPtr\r\nOn Error Resume Next\r\n"
+            + "p = VarPtr(Held)\r\np = VarPtr(x)\r\np = VarPtr(p)\r\nPtr 65536\r\nDebug.Print Err.Number\r\nEnd Sub\r\n";
+
+        var (output, called) = await RunAsync(program, engine);
+
+        CollectionAssert.AreEqual(new[] { "0" }, output);
+        CollectionAssert.AreEqual(new[] { "Ptr" }, called);
+    }
+
     // where pointers are 32 bits, a Long is as wide as one.
     [TestMethod]
     public async Task InA32BitProfile_AnAddressPassedAsALong_IsError50004()
