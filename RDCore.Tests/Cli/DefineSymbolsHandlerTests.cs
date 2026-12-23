@@ -270,6 +270,22 @@ public sealed class DefineSymbolsHandlerTests
             "the referenced project's procedure is not a member of the session's module");
     }
 
+    // the first request of a referenced project's module declares its types, which a module listed before it is then bound to.
+    [TestMethod]
+    public async Task TheFirstRequestOfAReferencedProjectsModule_DeclaresItsTypes()
+    {
+        var finish = new SymbolDescriptor
+        {
+            Name = "Finish", Kind = SymbolDescriptorKind.Enum, Scope = ScopeKind.Module, AccessModifier = AccessModifier.Public,
+            Members = [new SymbolDescriptor { Name = "Glossy", Kind = SymbolDescriptorKind.EnumMember, Scope = ScopeKind.Module }],
+        };
+
+        var declared = await NewHandler().Handle(
+            NavalLibRequest("Finishes", ModuleType.StdModule, ModuleDirectives.None, finish) with { DeclareTypesOnly = true }, CancellationToken.None);
+
+        Assert.AreEqual(4, declared.Defined, "the project, its module, its Enum and the constant of it");
+    }
+
     // the client's own module named as a module of a referenced project is the session's own module beside it, as the language server binds it: its members
     // and its directives are its own, and the referenced project's module is left as it was.
     [TestMethod]

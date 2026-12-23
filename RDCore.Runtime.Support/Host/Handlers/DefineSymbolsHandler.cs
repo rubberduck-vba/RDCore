@@ -453,14 +453,15 @@ internal sealed class DefineSymbolsHandler(
 
         // MS-VBAL §3.4.1: of a name declared in several #If branches, the one the module's own project makes live is defined.
         // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives
-        // are read; what that defines is not defined again by the first phase.
-        var definedEarly = new HashSet<Uri>();
+        // are read; what that defines is not defined again by the first phase. Told by identity, as two Uris that
+        // differ in their fragment only are equal: a type of the module would be taken for the module, and left out.
+        var definedEarly = new HashSet<SemanticId>();
         foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module], request.LibraryPriority))
         {
             if (session.Symbols.TryDefine(name, name.ScopeKind))
             {
                 defined++;
-                definedEarly.Add(name.Uri);
+                definedEarly.Add(name.SemanticId);
             }
         }
 
@@ -498,7 +499,7 @@ internal sealed class DefineSymbolsHandler(
             var bindsTypes = !request.DeclareTypesOnly && ReferenceEquals(phase, types);
             foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module, .. members], request.LibraryPriority))
             {
-                if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.Uri))
+                if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.SemanticId))
                 {
                     continue;
                 }
