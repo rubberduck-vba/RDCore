@@ -1,0 +1,96 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
+using static RDCore.Tests.Cli.ModuleWorkspace;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// MS-VBAL §5.3.1.11: MS-VBA refuses a number or a <c>String</c> given to a parameter declared as a class or as <c>Object</c> at compile time.
+/// </summary>
+/// <remarks>
+/// Each expected outcome is what MS-VBA reported, or did, for the same code in Excel (64-bit).
+/// </remarks>
+[TestClass]
+[TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
+public sealed class ObjectParameterValueErrorTests
+{
+    private static readonly (string Name, string Source)[] Classes =
+    [
+        ("Widget", ClassModule("Widget", "Option Explicit")),
+        ("Other", ClassModule("Other", "Option Explicit")),
+        ("Host", ClassModule("Host", "Option Explicit",
+            "Public Sub M(ByVal w As Widget)", "End Sub",
+            "Public Sub RO(ByRef x As Object)", "End Sub")),
+    ];
+
+    private static string Program(string body) => StandardModule("Program",
+        [
+            "Option Explicit",
+            "Private Sub ValThing(ByVal x As Widget)", "End Sub",
+            "Private Sub ValObj(ByVal x As Object)", "End Sub",
+            "Private Sub RefThing(ByRef x As Widget)", "End Sub",
+            "Private Sub RefObj(ByRef x As Object)", "End Sub",
+            "Private Sub MayThing(Optional ByVal x As Widget)", "End Sub",
+            "Private Function Ask(ByVal x As Object) As Long", "End Function",
+            "Private Function VarFive() As Variant", "    VarFive = 5", "End Function",
+            "Public Sub Main()",
+            "    " + string.Join("\r\n    ", body.Split(" ;; ")),
+            "End Sub",
+        ]);
+
+    [TestMethod]
+    [DataRow("ValThing 5", DisplayName = "a number, ByVal, a class")]
+    [DataRow("ValThing \"x\"", DisplayName = "a String, ByVal, a class")]
+    [DataRow("ValObj 5", DisplayName = "a number, ByVal, Object")]
+    [DataRow("ValObj \"x\"", DisplayName = "a String, ByVal, Object")]
+    [DataRow("Dim n As Long ;; ValThing n", DisplayName = "a Long variable, ByVal, a class")]
+    [DataRow("Dim n As Long ;; ValObj n", DisplayName = "a Long variable, ByVal, Object")]
+    [DataRow("RefThing 5", DisplayName = "a number, ByRef, a class")]
+    [DataRow("RefObj \"x\"", DisplayName = "a String, ByRef, Object")]
+    [DataRow("MayThing 5", DisplayName = "an Optional parameter")]
+    [DataRow("ValThing x:=5", DisplayName = "a named argument")]
+    [DataRow("Debug.Print Ask(5)", DisplayName = "a Function in an expression")]
+    [DataRow("Dim h As New Host ;; h.M 5", DisplayName = "a method through a class variable")]
+    public async Task ANumberOrAString_GivenToAnObjectParameter_IsATypeMismatch(string body)
+        => StringAssert.Contains(string.Join(" / ", await LoadErrorsAsync(Classes, Program(body))), "Type mismatch");
+
+    [TestMethod]
+    [DataRow("Dim n As Long ;; RefThing n", DisplayName = "a Long variable, a class")]
+    [DataRow("Dim n As Long ;; RefObj n", DisplayName = "a Long variable, Object")]
+    [DataRow("Dim v As Variant ;; RefObj v", DisplayName = "a Variant variable, Object")]
+    [DataRow("Dim h As New Host, v As Variant ;; h.RO v", DisplayName = "a Variant variable, a method through a class variable")]
+    public async Task AVariableThatIsNoObject_GivenByRefToAnObjectParameter_IsAByRefArgumentTypeMismatch(string body)
+        => StringAssert.Contains(string.Join(" / ", await LoadErrorsAsync(Classes, Program(body))), "ByRef argument type mismatch");
+
+    [TestMethod]
+    [DataRow("ValObj Empty ;; ValThing Null ;; RefObj Empty ;; RefThing Null", DisplayName = "Empty and Null")]
+    [DataRow("RefObj Nothing ;; RefThing Nothing ;; MayThing", DisplayName = "Nothing, and an argument left out")]
+    [DataRow("ValThing VarFive() ;; RefObj VarFive()", DisplayName = "what a function returns as Variant")]
+    [DataRow("RefThing New Widget ;; ValThing New Other ;; RefObj New Other", DisplayName = "an object, of the class or of another")]
+    [DataRow("Dim v As Variant ;; ValThing v ;; ValObj v", DisplayName = "a Variant variable, ByVal")]
+    [DataRow("Dim v As Variant ;; RefThing (v) ;; RefObj (v)", DisplayName = "a Variant variable in parentheses")]
+    [DataRow("Dim a(1) As Variant ;; RefThing a(0) ;; RefObj a(0)", DisplayName = "an element of a Variant array")]
+    [DataRow("Dim w As Widget, o As Object ;; RefObj w ;; RefThing o", DisplayName = "a class variable to Object, an Object variable to a class")]
+    [DataRow("Dim o As Object ;; Set o = New Host ;; o.M 5", DisplayName = "a method called late")]
+    public async Task WhatMsVbaCompiles_Compiles(string body)
+    {
+        var errors = await LoadErrorsAsync(Classes, Program(body));
+
+        Assert.IsEmpty(errors, string.Join(" | ", errors));
+    }
+
+    [TestMethod]
+    public async Task WhatCompiles_AndIsNoObjectOfTheParameter_IsAnErrorWhenTheCallRuns()
+    {
+        var program = Program("Dim v As Variant, o As Object ;; v = 5 ;; On Error Resume Next"
+            + " ;; ValThing v ;; Debug.Print Err.Number ;; Err.Clear"
+            + " ;; ValObj VarFive() ;; Debug.Print Err.Number ;; Err.Clear"
+            + " ;; ValThing New Other ;; Debug.Print Err.Number ;; Err.Clear"
+            + " ;; Set o = New Host ;; o.M 5 ;; Debug.Print Err.Number");
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync(Classes, program, engine);
+
+            Assert.AreEqual("424 424 13 13", string.Join(" ", output.Select(line => line.Trim())), engine.ToString());
+        }
+    }
+}
