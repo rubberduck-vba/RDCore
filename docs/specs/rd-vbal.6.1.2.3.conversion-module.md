@@ -66,7 +66,7 @@ that ends the specification's sentence (MS-VBA, recorded in Excel).
 > This section describes the implementation of [**MS-VBAL §6.1.2.3.1.10** CLngPtr](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/39e8676c-5beb-4f2f-b7ac-8f4e832c5d62).
 
 `CLngPtr` needs the one thing a standard-library declaration cannot state: its `LongPtr` return type depends on the
-pointer width. `LongPtr` is a different type in each pointer width
+pointer width. `LongPtr` is an alias of `LongLong` or of `Long`
 ([**RD-VBAL §2.4.1** Intrinsic Types](rd-vbal.2.4.1.intrinsic-types.md)).
 
 The pointer width belongs to the environment, and is passed to

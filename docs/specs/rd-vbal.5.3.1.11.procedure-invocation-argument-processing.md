@@ -276,6 +276,12 @@ array of an `Enum` does not match an array parameter of `Long`, nor an array of 
 type is not mapped. An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile error; see
 [Array parameters](#array-parameters).
 
+A `LongPtr` is the type it is an alias of ([**RD-VBAL §2.4.1**](rd-vbal.2.4.1.intrinsic-types.md#longptr)): `LongLong` in a
+64-bit environment, `Long` in a 32-bit one. A variable declared as either name exactly matches a parameter declared as the
+other, and each name reads and writes the one variable as a value of the aliased type. A variable of any other intrinsic
+type is a compile error ([VBC09361](../diagnostics/vbc09361.md)): in a 64-bit environment, a `Long` variable given to a
+`LongPtr` parameter is one.
+
 An array's declared type is an array of its element type, whether it was declared with fixed bounds or none: a
 fixed-size array (`Dim V(1 To 3) As Long`) passed to a parameter `A() As Long` is bound by reference, as a resizable
 one is, and what the callee assigns to its elements is the caller's. The callee can't resize it: a `ReDim` of it is
