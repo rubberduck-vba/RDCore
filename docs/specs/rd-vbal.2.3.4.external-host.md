@@ -68,8 +68,12 @@ from outside its process, so ending the run ends the external host that makes th
 - Only the external host is ended. An application that has its own process, such as an Excel the program started with `CreateObject`, is left running.
   It loses its references without being told to quit, and one with no window may stay open.
 
-A run that a host makes of a program's procedures (a test run, a request to a composed program) ends no call when it is cancelled. It ends once the call
-returns. Neither does a call to a [trusted library](#trusted-libraries) that runs in process end before the function returns.
+These calls are not ended, and the run ends once they return:
+
+- A call that shows a form or acts on its window (the `forms` methods of the channel). A member call on a form object is a call to an object, and is ended.
+- A call to a function of a [trusted library](#trusted-libraries) that runs in process.
+- A call made by a watch, or by a statement typed at a stop.
+- A call made by a run that a host makes of a program's procedures (a test run, a request to a composed program), when that run is cancelled.
 
 ## When it stops or cannot start
 

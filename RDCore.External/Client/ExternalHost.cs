@@ -18,7 +18,8 @@ namespace RDCore.External.Client;
 /// external host starts another one - an <em>incarnation</em> of its own, whose objects are never mistaken for the last one's.
 /// </para>
 /// <para>
-/// A run that is stopped while the external host makes its call ends the process, after <see cref="StopGrace"/> (<see cref="RunCalls"/>). Only the external
+/// A run that is stopped while the external host makes its automation or <c>Declare</c> call ends the process, after <see cref="StopGrace"/>
+/// (<see cref="RunCalls"/>); a call that shows a form or acts on its window is not ended. Only the external
 /// host's own process is ended: a server that runs in a process of its own, such as an Excel the program created, is not.
 /// </para>
 /// </remarks>
@@ -450,6 +451,7 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
     /// <summary>
     /// Sends a request without waiting for the answer, which nobody reads.
     /// </summary>
+    /// <typeparam name="TParams">What the method is called with.</typeparam>
     /// <param name="method">The method the request calls.</param>
     /// <param name="request">What it is called with.</param>
     public void Post<TParams>(string method, TParams request)

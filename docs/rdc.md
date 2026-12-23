@@ -75,8 +75,17 @@ returned: when a debugger ends the program (Stop in VS Code), or at a `Ctrl+C` i
 runs. The process that makes the calls is stopped with the call, and the next call starts another. Every object that process held is lost: a variable of
 another session that holds one gets error 462 at its next use. A call another session has in progress fails at once, with error 462, or 49 for a
 `Declare`d procedure. An application the program started with `CreateObject` that runs in its own process, such
-as Excel, is left running, and may stay open with no window. `Ctrl+C` in the shell is a break and ends no call: the program stops once the call returns.
-A test run that is cancelled ends no call either.
+as Excel, is left running, and may stay open with no window.
+
+A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
+Some calls are not ended, and the program stops once they return:
+
+- A call that shows a form or acts on its window. A modal form returns when it is hidden.
+- A call to a `Declare`d procedure of a [trusted library](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries) that runs in process.
+- A call made by a watch, or by a statement typed at a stop.
+- A call made by a test run that is cancelled.
+
+`Ctrl+C` in the shell is a break and ends no call either.
 
 A line typed at the prompt runs under the debugger as `RUN` does: a `Stop`, a breakpoint or an error in the code it calls stops it there, and `STACK`
 shows the line's own procedure under the one that stopped. A stop in a module of a workspace lists the module's lines around it as `LIST` lists the

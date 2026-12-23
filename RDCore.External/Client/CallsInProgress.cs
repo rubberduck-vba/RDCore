@@ -50,6 +50,7 @@ internal sealed class CallsInProgress
     /// <summary>
     /// Adds a call that is about to be sent.
     /// </summary>
+    /// <typeparam name="TParams">What the method is called with.</typeparam>
     /// <param name="method">The method it calls.</param>
     /// <param name="request">What it is called with.</param>
     /// <param name="run">The run that makes it, if one does.</param>

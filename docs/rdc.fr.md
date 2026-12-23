@@ -80,8 +80,18 @@ arrêté sans erreur, et aucun de ses gestionnaires d'erreurs ne s'exécute. Le 
 démarre un autre. Tous les objets de ce processus sont perdus : une variable d'une autre session qui en contient un obtient l'erreur 462 à sa prochaine
 utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'erreur 462, ou 49 pour une procédure `Declare`. Une
 application que le programme a démarrée avec `CreateObject` et qui a son propre processus, comme Excel, reste en cours d'exécution, et peut rester ouverte
-sans fenêtre. `Ctrl+C` dans le _shell_ est une interruption et ne met fin à aucun appel : le programme s'arrête quand l'appel est
-terminé. Annuler une exécution de tests ne met fin à aucun appel non plus.
+sans fenêtre.
+
+Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
+l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
+
+- Un appel qui affiche un formulaire ou qui agit sur sa fenêtre. Un formulaire modal rend la main quand il est masqué.
+- Un appel à une procédure `Declare` d'une [bibliothèque approuvée](specs/rd-vbal.2.3.4.external-host.html#trusted-libraries) qui s'exécute dans le
+  processus.
+- Un appel fait par un espion, ou par une instruction tapée lors d'un arrêt.
+- Un appel fait par une exécution de tests qu'on annule.
+
+`Ctrl+C` dans le _shell_ est une interruption et ne met fin à aucun appel non plus.
 
 Une ligne tapée à l'invite s'exécute sous le débogueur comme avec `RUN` : un `Stop`, un point d'arrêt ou une erreur dans le code qu'elle appelle
 l'arrête là, et `STACK` montre la procédure propre à la ligne sous celle qui s'est arrêtée. Un arrêt dans un module d'un espace de travail liste les
