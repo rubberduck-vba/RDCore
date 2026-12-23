@@ -162,9 +162,6 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
             : members;
     }
 
-    // what each module declared when it was last defined, by the module's identity: another instance once a module is defined again.
-    internal ImmutableDictionary<string, ImmutableHashSet<string>> Declared => _declared;
-
     // whether the code of a member's module, as it was last defined, declares the member: one that only an earlier definition declared stays defined in the
     // session (Declare).
     internal bool Declares(Symbol member)

@@ -25,7 +25,7 @@ internal sealed class SessionTrustedLibraries
     private string? _givenBy;
     private (TrustedDeclareHostReason Reason, string? Detail)? _why;
     private bool _decided;
-    private (object Scopes, object Bodies, object Declared)? _asked;
+    private (object Scopes, object Bodies)? _asked;
     private bool _declaresForTheExternalHost;
 
     public static SessionTrustedLibraries Of(IRuntimeSession session) => Sessions.GetValue(session, _ => new SessionTrustedLibraries());
@@ -62,14 +62,13 @@ internal sealed class SessionTrustedLibraries
     // call then starts the host itself.
     public bool DeclaresForTheExternalHost(IRuntimeSession session, ProgramImage image, bool librariesInProcess)
     {
-        var (scopes, bodies, declared) = (session.Symbols.Scopes, image.Procedures, image.Declared);
+        var (scopes, bodies) = (session.Symbols.Scopes, image.Procedures);
         lock (_noticed)
         {
-            if (_asked is not { } asked || !ReferenceEquals(asked.Scopes, scopes) || !ReferenceEquals(asked.Bodies, bodies)
-                || !ReferenceEquals(asked.Declared, declared))
+            if (_asked is not { } asked || !ReferenceEquals(asked.Scopes, scopes) || !ReferenceEquals(asked.Bodies, bodies))
             {
                 _declaresForTheExternalHost = FindDeclareForTheExternalHost(session, image, bodies, librariesInProcess);
-                _asked = (scopes, bodies, declared);
+                _asked = (scopes, bodies);
             }
 
             return _declaresForTheExternalHost;

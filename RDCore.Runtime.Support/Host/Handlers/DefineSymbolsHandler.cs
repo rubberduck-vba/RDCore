@@ -421,6 +421,7 @@ internal sealed class DefineSymbolsHandler(
         // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives
         // are read; what that defines is not defined again by the first phase.
         var definedEarly = new HashSet<Uri>();
+        var declarations = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module], request.LibraryPriority))
         {
             if (session.Symbols.TryDefine(name, name.ScopeKind))
@@ -454,6 +455,7 @@ internal sealed class DefineSymbolsHandler(
             var bindsTypes = !request.DeclareTypesOnly && ReferenceEquals(phase, types);
             foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module, .. members], request.LibraryPriority))
             {
+                declarations.Add(name.Uri.ToString());
                 if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.Uri))
                 {
                     continue;
@@ -476,6 +478,12 @@ internal sealed class DefineSymbolsHandler(
                     skipped.Add(name.Name);
                 }
             }
+        }
+
+        // what the module declares as its code reads, recorded as a module of the session's own project is (Define).
+        if (!request.DeclareTypesOnly)
+        {
+            target.Image.Declare(module.Uri, declarations);
         }
 
         // MS-VBAL §5.2.4.2: a class is composed from what is defined under it once its members are bound, as one of the session's own project is, so that

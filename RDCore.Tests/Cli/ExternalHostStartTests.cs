@@ -4,9 +4,11 @@ using RDCore.External;
 using RDCore.External.Automation;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
+using RDCore.Parsing;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
+using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -16,6 +18,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Hosting;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
+using RDCore.Symbols;
 using RDCore.Tests.Platform;
 using RDCore.Tests.Runtime.Libraries;
 using System.Collections.Concurrent;
@@ -39,7 +42,17 @@ public sealed class ExternalHostStartTests
     {
         public ConcurrentQueue<string> Asked { get; } = [];
 
-        public void Prepare() => Asked.Enqueue("prepare");
+        // whether getting them ready fails.
+        public bool Fails { get; init; }
+
+        public void Prepare()
+        {
+            Asked.Enqueue("prepare");
+            if (Fails)
+            {
+                throw new InvalidOperationException("The start failed.");
+            }
+        }
 
         public NativeCallResult Call(NativeCallParams call)
         {
@@ -61,12 +74,21 @@ public sealed class ExternalHostStartTests
     // blocked, and "theirs" is neither.
     private sealed class Workspace : IDisposable
     {
+        // the project the workspace's own references, which holds nothing until a module of it is defined.
+        private const string ReferencedProjectName = "NavalLib";
+
         private readonly EnvironmentSessionProvider _provider;
 
         public Workspace(
             bool inProcess = false, bool otherBitness = false, bool importsBlocked = false, bool automationBlocked = false, bool library = false,
-            ProjectOutputType output = ProjectOutputType.Application)
+            bool fails = false, ProjectOutputType output = ProjectOutputType.Application)
         {
+            External = new RecordedLibraries { Fails = fails };
+            if (fails)
+            {
+                Automation.When(servers => servers.Prepare()).Do(_ => throw new InvalidOperationException("The start failed."));
+            }
+
             var policy = new SdkExecutionPolicyOptions
             {
                 LibraryImports = new SdkLibraryImportsRuleOptions
@@ -91,13 +113,17 @@ public sealed class ExternalHostStartTests
                 {
                     Name = "Project1",
                     Modules = [new RDCoreModule { RelativeUri = "Program.bas" }, new RDCoreModule { RelativeUri = "Other.bas" }],
-                    References = library ? [new RDCoreReference { Name = "Widgets" }] : [],
+                    References =
+                    [
+                        new RDCoreReference { Name = ReferencedProjectName, IsProject = true },
+                        .. library ? new[] { new RDCoreReference { Name = "Widgets" } } : [],
+                    ],
                     Build = new ProjectBuild { OutputType = output },
                 },
-                Wire.FileUri(ModuleWorkspace.Root));
+                Wire.FileUri(ModuleWorkspace.Root), [new ReferencedProject(ReferencedProjectName, new RDCoreProject { Name = ReferencedProjectName })]);
         }
 
-        public RecordedLibraries External { get; } = new();
+        public RecordedLibraries External { get; }
 
         public RecordedLibraries InProcess { get; } = new();
 
@@ -107,6 +133,32 @@ public sealed class ExternalHostStartTests
         public async Task DefineAsync(string program, string other, params string[] only)
             => Assert.IsEmpty(await ModuleWorkspace.ReloadOnlyAsync(
                 _provider, only, ("Program", ModuleType.StdModule, program), ("Other", ModuleType.StdModule, other)));
+
+        // defines the one module of the referenced project, as it reads now.
+        public async Task DefineReferencedAsync(string source)
+        {
+            var root = Wire.FileUri(Path.Combine(ModuleWorkspace.Root, ReferencedProjectName) + Path.DirectorySeparatorChar);
+            var module = SymbolUri.Member(root, "Lib1");
+            var parse = new ModuleParser().Parse(new Uri(root, "Lib1.bas"), source);
+            Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+            var resolver = WorkspaceSymbolResolver.Compose(root, [(module, ModuleType.StdModule, parse)], new IntrinsicSymbolResolver(), true);
+            var symbols = new SyntaxTreeSymbolProvider(root, module, ModuleType.StdModule, parse, resolver).ProvideSymbols();
+            var handler = new DefineSymbolsHandler(_provider, Substitute.For<IProjectAnalysisSessions>(), Substitute.For<IErrorDetailsRecorder>(),
+                NullLogger<DefineSymbolsHandler>.Instance);
+            await handler.Handle(Wire.RoundTrip(new DefineSymbolsParams
+            {
+                WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root),
+                ModuleUri = module,
+                ModuleName = "Lib1",
+                Library = ReferencedProjectName,
+                LibraryPriority = 1,
+                ModuleType = ModuleType.StdModule,
+                Symbols = SymbolDescriptorProjector.Project(symbols, module),
+                Replace = true,
+            }), CancellationToken.None);
+        }
+
+        public ProgramState State => _provider.Execution.State;
 
         public async Task RunAsync(Start start = Start.Invocation)
         {
@@ -225,24 +277,90 @@ public sealed class ExternalHostStartTests
         Assert.IsEmpty(workspace.External.Asked);
     }
 
-    // each run asks it of the program as it reads then: the module that is edited holds nothing but its Declare.
+    // a host that runs a program for every request, where the external host cannot start, does not try again at each.
     [TestMethod]
-    public async Task ARunAfterAnEdit_GetsTheExternalHostReady_ForWhatTheProgramDeclaresThen()
+    public async Task ASessionThatRunsItsProgramAgain_HasTheExternalHostGotReadyOnce()
     {
-        var (program, declaring) = (Calling([]), ModuleWorkspace.StandardModule("Other", Declare("theirs")));
-        using var workspace = new Workspace(inProcess: true);
-        await workspace.DefineAsync(program, Empty, "Program", "Other");
+        using var workspace = new Workspace(library: true);
+        await workspace.DefineAsync(Calling(["theirs"]), Empty, "Program", "Other");
 
+        await workspace.RunAsync();
+        await workspace.RunAsync();
+        await workspace.RunAsync();
+
+        CollectionAssert.AreEqual(new[] { "prepare", "call", "call", "call" }, workspace.External.Asked.ToArray());
+        workspace.Automation.Received(1).Prepare();
+    }
+
+    // the module that is edited holds nothing but its Declare. The run before the edit got the servers of the library ready, and not the native libraries.
+    [TestMethod]
+    public async Task ARunAfterAnEdit_GetsTheExternalHostReady_ForTheFirstDeclareTheProgramGains()
+    {
+        var program = Calling([]);
+        using var workspace = new Workspace(inProcess: true, library: true);
+        await workspace.DefineAsync(program, Empty, "Program", "Other");
         await workspace.RunAsync();
         Assert.IsEmpty(workspace.External.Asked, "it declares nothing");
 
-        await workspace.DefineAsync(program, declaring, "Other");
+        await workspace.DefineAsync(program, ModuleWorkspace.StandardModule("Other", Declare("theirs")), "Other");
         await workspace.RunAsync();
-        Assert.HasCount(1, workspace.External.Asked, "it declares a function called there");
 
-        await workspace.DefineAsync(program, Empty, "Other");
+        CollectionAssert.AreEqual(new[] { "prepare" }, workspace.External.Asked.ToArray(), "it declares a function called there");
+    }
+
+    // a name an earlier definition of a module declared stays defined in the session, and is not a declaration of the program: edited out before a run asks.
+    [TestMethod]
+    [DataRow(false, 1, DisplayName = "a Declare")]
+    [DataRow(true, 0, DisplayName = "a Declare that was edited out")]
+    public async Task ADeclareOfAModule_CountsWhileTheModuleHasIt(bool editedOut, int expected)
+    {
+        var program = Calling([]);
+        using var workspace = new Workspace();
+        await workspace.DefineAsync(program, ModuleWorkspace.StandardModule("Other", Declare("theirs")), "Program", "Other");
+        if (editedOut)
+        {
+            await workspace.DefineAsync(program, Empty, "Other");
+        }
+
         await workspace.RunAsync();
-        Assert.HasCount(1, workspace.External.Asked, "it declares nothing again");
+
+        Assert.HasCount(expected, workspace.External.Asked);
+    }
+
+    [TestMethod]
+    [DataRow(false, 1, DisplayName = "a Declare")]
+    [DataRow(true, 0, DisplayName = "a Declare that was edited out")]
+    public async Task ADeclareOfAReferencedProject_CountsWhileItsModuleHasIt(bool editedOut, int expected)
+    {
+        const string Kept = "Public Sub Kept()\r\nEnd Sub\r\n";
+        using var workspace = new Workspace();
+        await workspace.DefineAsync(Calling([]), Empty, "Program", "Other");
+        await workspace.DefineReferencedAsync($"{Declare("theirs")}\r\n{Kept}");
+        if (editedOut)
+        {
+            await workspace.DefineReferencedAsync(Kept);
+        }
+
+        await workspace.RunAsync();
+
+        Assert.HasCount(expected, workspace.External.Asked);
+    }
+
+    // getting ready is a head start: the program runs without it, and the session runs the next one.
+    [TestMethod]
+    public async Task AFailureToGetReady_IsNotTheProgramsOwn()
+    {
+        using var workspace = new Workspace(library: true, fails: true);
+        await workspace.DefineAsync(Calling(["theirs"]), Empty, "Program", "Other");
+
+        await workspace.RunAsync();
+        Assert.AreEqual(ProgramState.Idle, workspace.State);
+        await workspace.RunAsync();
+
+        Assert.AreEqual(ProgramState.Idle, workspace.State);
+        Assert.AreEqual(2, workspace.External.Asked.Count(asked => asked == "call"), "each run made its call");
+        Assert.AreEqual(1, workspace.External.Asked.Count(asked => asked == "prepare"), "the native libraries failed to get ready");
+        workspace.Automation.Received(1).Prepare();
     }
 
     // what makes the calls to a library's objects hosts the program's forms too: a console application's user interface is its console.
