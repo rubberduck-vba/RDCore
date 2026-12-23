@@ -82,29 +82,6 @@ public sealed class LetAssignmentEvaluator(
     internal VBType DeclaredTypeOfTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
         => expressions.DeclaredTypeOf(session, target, context) ?? VBVariantType.TypeInfo;
 
-    // Input # resolves every target before it reads the first item (MS-VBA, observed in Excel: `Input #1, i, a(i)` stores into the element that the `i`
-    // of before the statement selects). What is kept of a target is what its subscripts evaluated to: the path to it is navigated from its variable when
-    // it is assigned, so nothing held goes stale when an earlier item changes what that variable holds. The element is read here for its error 9, which
-    // then comes before anything is read from the file.
-    internal RuntimeExecutionOutcome? ResolveTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
-        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts> subscripts)
-    {
-        subscripts = [];
-        var lists = IndexListsOf(session, context, target, out _, throughVariants: true);
-        if (lists.IsEmpty)
-        {
-            return null;
-        }
-
-        if (EvaluateIndexLists(session, context, lists, uses: 1, out subscripts) is { } failure)
-        {
-            return failure;
-        }
-
-        var read = expressions.WithEvaluatedSubscripts([.. subscripts], () => expressions.Evaluate(session, target, context));
-        return read.IsSuccess ? null : Failed(read);
-    }
-
     // `d("k")`, where the Variant variable d holds an object, is no variable a file statement can read into (MS-VBAL §5.4.5.6, .10, .12). MS-VBA reads
     // the item by the object's default member, reads the file into the temporary that gives, and drops it (observed in Excel): a Dictionary's missing
     // key is made, and nothing is stored. True when the target is such an item, which has then been read; failure is the error of that read.
@@ -156,6 +133,29 @@ public sealed class LetAssignmentEvaluator(
             && expressions.DeclaredTypeOf(session, index.Callee, context) is VBVariantType
             && expressions.EvaluateIndexed(session, index.Callee, context) is { IsSuccess: true } held
             && Held(held.Result) is VBObjectValue;
+    }
+
+    // Input # resolves every target before it reads the first item (MS-VBA, observed in Excel: `Input #1, i, a(i)` stores into the element that the `i`
+    // of before the statement selects). What is kept of a target is what its subscripts evaluated to: the path to it is navigated from its variable when
+    // it is assigned, so nothing held goes stale when an earlier item changes what that variable holds. The element is read here for its error 9, which
+    // then comes before anything is read from the file.
+    internal RuntimeExecutionOutcome? ResolveTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
+        out List<RuntimeExpressionEvaluator.EvaluatedSubscripts> subscripts)
+    {
+        subscripts = [];
+        var lists = IndexListsOf(session, context, target, out _, throughVariants: true);
+        if (lists.IsEmpty)
+        {
+            return null;
+        }
+
+        if (EvaluateIndexLists(session, context, lists, uses: 1, out subscripts) is { } failure)
+        {
+            return failure;
+        }
+
+        var read = expressions.WithEvaluatedSubscripts([.. subscripts], () => expressions.Evaluate(session, target, context));
+        return read.IsSuccess ? null : Failed(read);
     }
 
     // Let-assigns value to a target ResolveTarget resolved, at the subscripts it evaluated.
