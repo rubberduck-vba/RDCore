@@ -183,10 +183,10 @@ A library the platform implements itself is in no `Automation` rule: its calls a
 |[`VBR00455`](../diagnostics/vbr00455.md)|Code resource lock error|
 |[`VBR00457`](../diagnostics/vbr00457.md)|This key is already associated with an element of this collection|
 |[`VBR00458`](../diagnostics/vbr00458.md)|Variable uses an Automation type not supported in Visual Basic|
-|[`VBR00459`](../diagnostics/vbr00459.md)|Object or class does not support the set of events.|
+|[`VBR00459`](../diagnostics/vbr00459.md)|Object or class does not support the set of events|
 |[`VBR00460`](../diagnostics/vbr00460.md)|Invalid clipboard format|
 |[`VBR00461`](../diagnostics/vbr00461.md)|Method or data member not found|
-|[`VBR00462`](../diagnostics/vbr00462.md)|The remote machine does not exist or is unavailable|
+|[`VBR00462`](../diagnostics/vbr00462.md)|The remote server machine does not exist or is unavailable|
 |[`VBR00463`](../diagnostics/vbr00463.md)|Class not registered on local machine|
 |[`VBR00481`](../diagnostics/vbr00481.md)|Invalid picture|
 |[`VBR00482`](../diagnostics/vbr00482.md)|Printer error|
