@@ -17,7 +17,7 @@ public sealed class VariantSubtypeAnalysisTests
     private static VBType ReadOfV(string first, string second)
     {
         var analyzed = FlowFixture.Analyze($"""
-            Dim c As Boolean, p As LongPtr, own As LongLong, pointers() As LongPtr, others() As LongLong, v As Variant, w As Variant
+            Dim c As Boolean, p As LongPtr, own As LongLong, pointers() As LongPtr, others() As LongLong, numbers() As Integer, v As Variant, w As Variant
             If c Then v = {first} Else v = {second}
             w = v
             """);
@@ -32,6 +32,11 @@ public sealed class VariantSubtypeAnalysisTests
     [DataRow("others", "pointers", DisplayName = "an array of LongLong, then one of LongPtr")]
     public void ALongPtrAndTheTypeItIsAnAliasOf_AreReadAsLongPtr(string first, string second)
         => Assert.AreEqual((bool?)true, DeclaredTypeKinds.IsLongPtr(ReadOfV(first, second)));
+
+    // two arrays have one name whatever their elements are: the first does not become an array of LongPtr by the second.
+    [TestMethod]
+    public void AnArrayOfAnotherType_IsNotReadAsAnArrayOfLongPtr()
+        => Assert.AreNotEqual((bool?)true, DeclaredTypeKinds.IsLongPtr(ReadOfV("numbers", "pointers")));
 
     [TestMethod]
     public void ALongLongAlone_IsReadAsLongLong()
