@@ -448,7 +448,7 @@ internal static class NativeRecords
     };
 
     // the subscripts of the element at a flat index: the first dimension varies fastest, as the array's own store does.
-    private static int[] SubscriptsOf(VBArrayValue array, int flatIndex)
+    internal static int[] SubscriptsOf(VBArrayValue array, int flatIndex)
     {
         var subscripts = new int[array.Rank];
         for (var dimension = 0; dimension < array.Rank; dimension++)
