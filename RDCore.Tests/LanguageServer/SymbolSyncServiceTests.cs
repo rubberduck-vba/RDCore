@@ -554,8 +554,8 @@ public sealed class SymbolSyncServiceTests
     }
 
     // a workspace of Backup.bas, whose text is given, and Other.bas: what each is parsed to now is the text the test last gave it, and what the server has of
-    // it at the moment (a document being parsed again has nothing). What the host is sent is recorded: each definition (C for a code load) and each discard.
-    // The workspace allows blocks in a module file.
+    // it at the moment (a document being parsed again has nothing). What the host is sent is recorded: each definition (C for a code load) and each discard;
+    // a request that declares types alone does not define its module, and is left out. The workspace allows blocks in a module file.
     private sealed class BlocksWorkspace
     {
         public readonly Dictionary<string, string?> Texts = new(StringComparer.OrdinalIgnoreCase)
@@ -578,7 +578,11 @@ public sealed class SymbolSyncServiceTests
                 .Returns(call =>
                 {
                     var request = call.Arg<DefineSymbolsParams>();
-                    Sent.Add(request.CodeOnly ? $"C {request.ModuleName}" : request.ModuleName);
+                    if (!request.DeclareTypesOnly)
+                    {
+                        Sent.Add(request.CodeOnly ? $"C {request.ModuleName}" : request.ModuleName);
+                    }
+
                     return Task.FromResult(new DefineSymbolsResult { Defined = 1 });
                 });
             host.SendRequestAsync<HostDiscardParams, DiscardResult>(Arg.Any<HostDiscardParams>(), Arg.Any<CancellationToken>())
@@ -944,6 +948,48 @@ public sealed class SymbolSyncServiceTests
             Arg.Is<DefineSymbolsParams>(p => p.ModuleName == "Mod1" && !p.CodeOnly && p.Symbols.Any(symbol => symbol.Name == "Hello"
                 && symbol.Scope == RDCore.SDK.Model.Symbols.Abstract.ScopeKind.Instance)),
             Arg.Any<CancellationToken>());
+    }
+
+    // ---- a module is of the kind its text says ----
+
+    private const string ClassHeader = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\n";
+
+    [TestMethod]
+    [DataRow(ClassHeader, ModuleType.ClassModule, DisplayName = "a class header")]
+    [DataRow("", ModuleType.StdModule, DisplayName = "no header")]
+    public async Task AModuleTheClientSupplies_IsSentAsWhatItsTextSaysItIs(string header, ModuleType kind)
+    {
+        var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"));
+        var supplied = new ModuleParser().Parse(
+            new Uri(Path.Combine(Root, "Supplied.bas")), header + "Attribute VB_Name = \"Supplied\"\r\nPublic Sub Go()\r\nEnd Sub\r\n");
+
+        await sut.SyncModuleAsync("Supplied", supplied, CancellationToken.None);
+        await sut.LoadModuleCodeAsync("Supplied", supplied, CancellationToken.None);
+
+        foreach (var codeOnly in new[] { false, true })
+        {
+            await host.Received().SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(
+                Arg.Is<DefineSymbolsParams>(p => p.ModuleName == "Supplied" && p.CodeOnly == codeOnly && p.ModuleType == kind), Arg.Any<CancellationToken>());
+        }
+    }
+
+    // a declaration is bound to a class the module it names has just become: what every module is, is sent before any of them is bound, whether or not it
+    // declares a type.
+    [TestMethod]
+    public void AWorkspaceDefinedAgain_SaysTheKindOfEveryModule_BeforeAnyIsBound()
+    {
+        var root = new Uri("file:///c:/ws/");
+        ParsedModule[] modules =
+        [
+            new(SDK.Model.Symbols.SymbolUri.Module(root, "Program"), "Program", ModuleType.StdModule, Parse("Public Sub Main()\r\nEnd Sub\r\n")),
+            new(SDK.Model.Symbols.SymbolUri.Module(root, "Foo"), "Foo", ModuleType.ClassModule, Parse(ClassHeader + "Public Sub Go()\r\nEnd Sub\r\n")),
+        ];
+
+        var requests = SessionDefinitions.Of(root, modules, new IntrinsicSymbolResolver(), ImplicitDeclarationScope.Procedure, replace: true)
+            .Select(definition => definition.ToRequest()).OfType<DefineSymbolsParams>()
+            .TakeWhile(request => request.DeclareTypesOnly).Select(request => (request.ModuleName, request.ModuleType)).ToArray();
+
+        CollectionAssert.AreEqual(new[] { ("Program", ModuleType.StdModule), ("Foo", ModuleType.ClassModule) }, requests);
     }
 
     // ---- a shell's program is a module of the project ----

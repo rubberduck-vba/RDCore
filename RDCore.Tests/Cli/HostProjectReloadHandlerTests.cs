@@ -79,6 +79,7 @@ public sealed class HostProjectReloadHandlerTests
                 WorkspaceRoot = workspaceRoot,
                 ModuleUri = module.Uri,
                 ModuleName = module.Name,
+                ModuleType = module.Type,
                 Symbols = SymbolDescriptorProjector.Project(symbols, module.Uri),
                 Directives = module.Parse.SyntaxTree.GetModuleDirectives(),
                 ParseResultJson = module.Name == "Program" ? string.Empty : PlatformJson.Serialize(module.Parse),

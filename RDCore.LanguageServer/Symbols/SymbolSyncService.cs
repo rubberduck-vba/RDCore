@@ -246,7 +246,7 @@ internal sealed class SymbolSyncService(
         // Sub of a module of the workspace, qualified or not, and a name of one is no variable the program declares by naming it. What the project has of a
         // module of the same name is the module as it was: this is the one that is synchronized.
         var (_, others) = CollectModules(token);
-        var module = new ParsedModule(moduleUri, moduleName, ModuleType.StdModule, parseResult);
+        var module = new ParsedModule(moduleUri, moduleName, KindOf(parseResult), parseResult);
         var workspaceResolver = referencedProjects.Compose(
             workspaceRoot, documents.WorkspaceRoot,
             [
@@ -905,10 +905,14 @@ internal sealed class SymbolSyncService(
         return result;
     }
 
+    // a module the client supplies is what its text says it is, as a module of the workspace is: a shell's program has no header, and is a standard module.
+    private static ModuleType KindOf(ModuleParseResult parseResult)
+        => ModuleKinds.Of(parseResult, parseResult.SyntaxTree?.SourceLocation.Uri.AbsolutePath);
+
     public Task LoadModuleCodeAsync(string moduleName, ModuleParseResult parseResult, CancellationToken token)
     {
         var workspaceRoot = SymbolUri.Root(documents.WorkspaceRoot);
-        var module = new ParsedModule(SymbolUri.Module(workspaceRoot, moduleName), moduleName, ModuleType.StdModule, parseResult);
+        var module = new ParsedModule(SymbolUri.Module(workspaceRoot, moduleName), moduleName, KindOf(parseResult), parseResult);
         return SendModuleCodeAsync(new SessionDefinition(SessionDefinitionPhase.Code, workspaceRoot, module, resolver, ImplicitScope, Replace: false), token,
             fromShell: true);
     }
