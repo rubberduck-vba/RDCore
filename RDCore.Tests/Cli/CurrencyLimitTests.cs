@@ -13,7 +13,7 @@ namespace RDCore.Tests.Cli;
 public sealed class CurrencyLimitTests
 {
     // the program of a case: P writes what it is given, as a Variant, and what was written is printed at the end.
-    private static async Task<string> Run(string body, VBExecutionEngine engine = VBExecutionEngine.Interpreter)
+    private static async Task<string> Run(string body, VBExecutionEngine? engine = null)
     {
         string[] lines =
         [
@@ -27,7 +27,8 @@ public sealed class CurrencyLimitTests
             "    Debug.Print acc",
             "End Sub",
         ];
-        return string.Join("/", await RunAsync([], string.Join("\r\n", lines) + "\r\n", engine));
+        var program = string.Join("\r\n", lines) + "\r\n";
+        return string.Join("/", engine is { } asked ? await RunAsync([], program, asked) : await RunAsync([], program));
     }
 
     [TestMethod]
