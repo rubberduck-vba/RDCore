@@ -709,8 +709,8 @@ public static class StatementStaticSemanticsEvaluator
     }
 
     // what a For Each loop over an object or a Variant gives each element to is a Variant or an object variable: a number, a String, a Boolean or a Date is a
-    // compile error (MS-VBA, observed in Excel over a Collection), where MS-VBAL §5.4.2.4 asks it of an array's only. An Enum, and any variable over a
-    // declared array, are not measured, and are left to run.
+    // compile error, where MS-VBAL §5.4.2.4 asks it of an array's only. MS-VBA is observed to refuse a String, a Long and a Double over a Collection; the
+    // other types, and over a Variant or an Object, are not measured. An Enum, and any variable over a declared array, are not measured and are left to run.
     private static VBCompileErrorInfo? ForEachControlError(StaticEvaluationContext context, ForEachStatementNode forEach)
     {
         var unmarked = context with { Facts = null, Bindings = null };

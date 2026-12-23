@@ -5,7 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// What MS-VBA rejects at compile time, and what it raises at run time, for the member accesses, indexes, special forms and statement targets the bound
-/// tree evaluates: each case observed in Excel, compiled with Debug > Compile, then run with its errors trapped one statement at a time.
+/// tree evaluates: each case observed in Excel, compiled with Debug > Compile, then run with its errors trapped one statement at a time. A case that was not
+/// observed says so in a comment.
 /// </summary>
 [TestClass]
 public sealed class MsVbaErrorParityTests
@@ -143,9 +144,11 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim i As Long, j As Long ;; For i = 1 To 2 ;; Next j", "Invalid Next control variable reference", DisplayName = "a Next of another variable")]
     [DataRow("Dim i As Long, j As Long ;; For i = 1 To 2 ;; For j = 1 To 2 ;; Next i, j", "Invalid Next control variable reference", DisplayName = "a Next of two loops, in the wrong order")]
     [DataRow("Dim i As Long, x As Variant, c As New Collection ;; For Each x In c ;; Next i", "Invalid Next control variable reference", DisplayName = "a Next of another variable, of a For Each loop")]
+    // observed in Excel: a String, a Long and a Double over a Collection.
     [DataRow("Dim c As New Collection, s As String ;; For Each s In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a String over a Collection")]
     [DataRow("Dim c As New Collection, n As Long ;; For Each n In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Long over a Collection")]
     [DataRow("Dim c As New Collection, d As Double ;; For Each d In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Double over a Collection")]
+    // not observed: a Boolean, a Date or a LongPtr, and any typed control variable over a Variant or an Object.
     [DataRow("Dim v As Variant, b As Boolean ;; For Each b In v ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Boolean over a Variant")]
     [DataRow("Dim o As Object, d As Date ;; For Each d In o ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a Date over an Object")]
     [DataRow("Dim c As New Collection, p As LongPtr ;; For Each p In c ;; Next", "For Each control variable must be Variant or Object", DisplayName = "a For Each of a LongPtr over a Collection")]

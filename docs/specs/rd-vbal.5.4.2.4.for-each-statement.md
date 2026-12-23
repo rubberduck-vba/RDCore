@@ -126,8 +126,9 @@ out ([**RD-VBAL §2.6.4** Rubberduck Core Diagnostics](rd-vbal.2.6.4.rubberduck-
 ### The type of the control variable
 
 `For Each s In c`, with `s` a `String` and `c` a `Collection`, is the compile error
-[VBC09392](../diagnostics/vbc09392.md) _For Each control variable must be Variant or Object_, as in MS-VBA. So is a
-number, a `Boolean` or a `Date`, over any object or `Variant`. A variable of a class is an object variable, and is
+[VBC09392](../diagnostics/vbc09392.md) _For Each control variable must be Variant or Object_, as in MS-VBA, where it
+is observed for a `String`, a `Long` and a `Double` over a `Collection`. In RD-VBA a number, a `String`, a `Boolean` or a
+`Date` is the error over any object or `Variant`. A variable of a class is an object variable, and is
 valid. MS-VBAL asks for a `Variant` only when the collection is declared as an array.
 
 RD-VBA accepts a control variable of an `Enum` type, and one of any type over a collection declared as an array.
