@@ -373,7 +373,7 @@
     <value>RSet n'est permis que sur les chaînes</value>
   </data>
   <data name="VBCompileError_InvalidUseOfProperty" xml:space="preserve">
-    <value>Utilisation incorrecte de propriété</value>
+    <value>Utilisation incorrecte de la propriété</value>
   </data>
   <data name="VBCompileError_AssignmentToConstantNotPermitted" xml:space="preserve">
     <value>Affectation à une constante non permise</value>

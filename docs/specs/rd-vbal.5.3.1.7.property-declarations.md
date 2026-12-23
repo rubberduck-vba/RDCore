@@ -34,7 +34,8 @@ property. Two diagnostics report a property declaration that does not:
   See [**RD-VBAL §5.3.1.6** Subroutine and Function Declarations](rd-vbal.5.3.1.6.subroutine-and-function-declarations.md).
 - A `Property Let` and a `Property Set` have no function result variable. Inside one, the property's bare name is the
   property: `X = 0` calls the `Property Let` again, and `Set O = Me` the `Property Set`, whether the property has a `Property Get`
-  or not (observed in Excel). See [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md) and
+  or not (observed in Excel). With no `Property Get`, giving the name to a `Variant` inside the `Property Let` (`w = X`) is
+  [VBC09345](../diagnostics/vbc09345.md), as in MS-VBA (recorded in Excel). See [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md) and
   [**RD-VBAL §5.4.3.9** Set Statement](rd-vbal.5.4.3.9.set-statement.md).
 - [VBVoidType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.Complex.VBVoidType.html) is the data type returned by
   `Property Let` and `Property Set` procedures.
