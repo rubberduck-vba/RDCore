@@ -1,5 +1,6 @@
 ﻿using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
@@ -175,7 +176,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// </summary>
     /// <param name="call">The call expression.</param>
     /// <param name="value">What it returned.</param>
-    internal void Hoist(SyntaxNode call, VBTypedValue value)
+    /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
+    internal void Hoist(SyntaxNode call, VBTypedValue value, WideValue? extended = null)
     {
         if (Known is null)
         {
@@ -183,7 +185,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             _knowsHoistsOnly = true;
         }
 
-        Known!.Hoist(call, value);
+        Known!.Hoist(call, value, extended);
     }
 
     /// <summary>

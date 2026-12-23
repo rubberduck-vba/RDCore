@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -26,6 +27,9 @@ internal sealed class KnownOperands
     // Strings calls returned inside a text are known here too, as they are.
     private Dictionary<SyntaxNode, VBTypedValue>? _objects;
 
+    // the 80 bits of the arguments that are extended intermediates (ExtendedIntermediates), each known in _values as what it is stored as.
+    private Dictionary<SyntaxNode, WideValue>? _extended;
+
     private KnownOperands(Dictionary<SyntaxNode, ScalarPayload> values, Dictionary<SyntaxNode, VBTypedValue>? objects)
         => (_values, _objects) = (values, objects);
 
@@ -41,8 +45,14 @@ internal sealed class KnownOperands
     /// </summary>
     /// <param name="call">The call expression.</param>
     /// <param name="value">What it returned, which the statement's temporaries hold when it holds an object: a copy, which shares no cell with it.</param>
-    public void Hoist(SyntaxNode call, VBTypedValue value)
+    /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
+    public void Hoist(SyntaxNode call, VBTypedValue value, WideValue? extended = null)
     {
+        if (extended is { } wide)
+        {
+            (_extended ??= new(ReferenceEqualityComparer.Instance))[call] = wide;
+        }
+
         // a number is known as its payload, which evaluating on payloads finds too.
         if (value is not VBVariantValue && ScalarPayload.IsScalar(value.TypeInfo)
             && ScalarPayload.TryOf(value.TypeInfo, value.RuntimeValue, out var payload))
@@ -63,7 +73,17 @@ internal sealed class KnownOperands
     {
         _values.Remove(call);
         _objects?.Remove(call);
+        _extended?.Remove(call);
         return _values.Count == 0 && _objects is null or { Count: 0 };
+    }
+
+    /// <summary>
+    /// The 80 bits of <paramref name="argument"/>, an extended intermediate evaluated ahead of the call it is given to (<see cref="Hoist"/>).
+    /// </summary>
+    public bool TryGetWide(SyntaxNode argument, out WideValue extended)
+    {
+        extended = default;
+        return _extended is { } known && known.TryGetValue(argument, out extended);
     }
 
     /// <summary>

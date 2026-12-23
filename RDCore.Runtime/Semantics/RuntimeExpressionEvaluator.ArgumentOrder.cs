@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -110,7 +111,7 @@ public sealed partial class RuntimeExpressionEvaluator
             }
             else if (given[step.Index] is { Value: { } bound } argument)
             {
-                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value, argument.Parameter.ResolvedType);
+                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value);
             }
             else
             {
@@ -143,15 +144,14 @@ public sealed partial class RuntimeExpressionEvaluator
         // a call, evaluated; the calls an argument that is none makes, ahead of the rest of it; or the rest of it, after the calls: evaluated where that
         // can be seen, which a reference passed as it is cannot be, but for the calls and the objects made with New in it - and before a target that makes
         // a call, a value read by an argument passed by value.
-        // destination is the type of the parameter the argument is given to, where that is known.
-        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue, VBType? destination = null)
+        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue)
         {
             if (evaluation is Evaluation.Whole
                 || evaluation is Evaluation.Rest && !ArgumentOrder.IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.ContainsNew(node))
                 || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral
                     && (!ArgumentOrder.IsReference(node) || byValue && IsScalarVariable(node)))
             {
-                return calls.Know(this, session, node, context, whole: true, destination);
+                return calls.Know(this, session, node, context, whole: true);
             }
 
             if (calls.KnowCallsIn(this, session, context, node) is { } callFailed)
@@ -334,16 +334,27 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
-        // argument gives the call what it evaluated to, converted to destination, the type of its parameter (EvaluateAhead).
+        // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits, which its parameter's type is converted from.
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
-            RuntimeEvaluationContext context, bool whole = false, VBType? destination = null)
+            RuntimeEvaluationContext context, bool whole = false)
         {
             if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _) || known.TryGetObject(node.Expression, out _)))
             {
                 return null;
             }
 
-            var result = evaluator.EvaluateAhead(session, node, destination, context);
+            WideValue? extended = null;
+            RuntimeSemanticsEvaluationResult result;
+            if (evaluator.IsWide(node))
+            {
+                result = evaluator.EvaluateStored(session, node, context, out var wide);
+                extended = wide;
+            }
+            else
+            {
+                result = evaluator.EvaluateBoundNode(session, node, context);
+            }
+
             if (!result.IsSuccess)
             {
                 return Unvalued(result);
@@ -356,7 +367,7 @@ public sealed partial class RuntimeExpressionEvaluator
                     Gives(value);
                 }
 
-                caller.Hoist(node.Expression, DataValues.Copy(value));
+                caller.Hoist(node.Expression, DataValues.Copy(value), extended);
                 _hoisted.Add(node.Expression);
             }
 
