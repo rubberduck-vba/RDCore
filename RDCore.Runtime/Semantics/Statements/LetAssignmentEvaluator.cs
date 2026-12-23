@@ -82,7 +82,7 @@ public sealed class LetAssignmentEvaluator(
     internal VBType DeclaredTypeOfTarget(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
         => expressions.DeclaredTypeOf(session, target, context) ?? VBVariantType.TypeInfo;
 
-    // `d("k")`, where the Variant variable d holds an object, is no variable a file statement can read into (MS-VBAL §5.4.5.6, .10, .12). MS-VBA reads
+    // `d("k")`, where the Variant variable d holds an object, is not a variable a file statement can read into (MS-VBAL §5.4.5.6, .10, .12). MS-VBA reads
     // the item by the object's default member, reads the file into the temporary that gives, and drops it (observed in Excel): a Dictionary's missing
     // key is made, and nothing is stored. True when the target is such an item, which has then been read; failure is the error of that read.
     internal bool TryReadAnItemOfAnObject(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
