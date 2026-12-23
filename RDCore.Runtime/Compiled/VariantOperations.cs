@@ -207,8 +207,8 @@ public static class VariantOperations
 
     /// <summary>
     /// The text the Variant held in <paramref name="cell"/> is let-coerced to as a <c>String</c>, as the interpreter's let-coercion writes it
-    /// (<see cref="TextOf"/>), when it holds no payload: a payload is read first (<see cref="Read"/>), and written by the activation
-    /// (<see cref="CompiledActivation.VariantText"/>).
+    /// (<see cref="TextOf"/>). A <c>Single</c> or a <c>Double</c> is written by the activation (<see cref="CompiledActivation.VariantText"/>), which reads
+    /// the payload first (<see cref="Read"/>).
     /// </summary>
     /// <param name="cell">The cell of the Variant; <see langword="null"/> when its frame holds it in no Variant's cell.</param>
     /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>

@@ -2026,8 +2026,8 @@ internal sealed partial class ProcedureAnalysis
             case BoundBinary { Operation.Token: Tokens.CompareIsOp }:
                 return Payload(node) is { } compared ? new VariantOfNode(compared) : null;
 
-            // MS-VBAL §5.6.9.5: what an & of a Variant makes, compared with a String: two Strings, compared as Payload compares two (CompareText). & is no
-            // operation of payloads, so its result is no operand of a Variant operation.
+            // MS-VBAL §5.6.9.5: what an & of a Variant makes, compared with a String: two Strings, compared as Payload compares two (CompareText). & is not an
+            // operation on payloads, so its result is not an operand of a Variant operation.
             case BoundBinary { Plan: { IsDeferred: true } } joined when ComparesJoinedText(joined):
                 return CompareText(joined) is { } textComparison ? new VariantOfNode(textComparison) : null;
 

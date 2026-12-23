@@ -6,8 +6,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// An element of an array of <c>Variant</c>s let-coerced to <c>String</c> (<c>T = V(R, C) &amp; ""</c>), read where the array holds it by compiled code, as a
-/// <c>Variant</c> variable is: the text the interpreter's let-coercion writes of a number, a <c>String</c> or <c>Empty</c> (MS-VBAL §5.5.1.2.4,
-/// §5.5.1.2.11). What compiled code writes no text of is the interpreter's, once. A program runs the same either way.
+/// <c>Variant</c> variable is: the text the interpreter's let-coercion writes of a whole number, a <c>Single</c>, a <c>Double</c>, a <c>String</c>
+/// or <c>Empty</c> (MS-VBAL §5.5.1.2.4, §5.5.1.2.11). What compiled code writes no text of is the interpreter's, once. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledVariantElementTextTests

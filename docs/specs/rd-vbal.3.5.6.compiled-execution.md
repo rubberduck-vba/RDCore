@@ -84,8 +84,8 @@ keeps it. `Mid` on such a field and a field given by reference stay the interpre
 while the procedure runs, so compiled code keeps nothing of one across a call. A fixed-length `String`, which pads or truncates what it is assigned,
 stays in its frame, and so does a fixed-length `String` field. A `Let` of a literal, of another `String` variable,
 or of `String`s joined by `&` (or by `+`, of two `String`s) assigns the text it is (MS-VBAL §5.6.9.4, §5.6.5), and two such `String`s are
-compared under the module's `Option Compare` (MS-VBAL §5.6.9.5), as the interpreter compares them. So is a `Variant` joined by `&` (`If V & "" = "" Then`)
-compared with such a `String` or with another `Variant` joined by `&`.
+compared under the module's `Option Compare` (MS-VBAL §5.6.9.5), as the interpreter compares them. So is the text of a `Variant` variable or element joined
+by `&` (`If V(I) & "" = "" Then`), compared with such a `String` or with another such text (see below for what the `Variant` can hold).
 A `String` constant is the text it holds (MS-VBAL §5.2.3.2). `vbNullString` reads as the zero-length string, and a copy of it is still `vbNullString`.
 Compiled code also reads, as such `String`s, `Err.Description` and `Err.Source` (MS-VBAL §6.1.3.2.2.1, §6.1.3.2.2.6), where the session keeps the
 error, a `String` public variable of an object (see Objects, below), and an element of an array of `String`s (see Arrays, below). A `String` that ends
