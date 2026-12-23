@@ -114,7 +114,7 @@ public sealed class StopEndsExternalCallsTests
             await external.Clock.Armed.Task.WaitAsync(AnswerGuard);
             external.Clock.PassTheGrace();
             Assert.AreEqual(ExecutionOutcome.Halted, (await running.WaitAsync(AnswerGuard)).Outcome);
-            _ = await ending.WaitAsync(AnswerGuard);
+            await ending.WaitAsync(AnswerGuard);
 
             external.Holds = false;
             Assert.AreEqual("before 1|after", OutputOf(await runAgain().WaitAsync(AnswerGuard)));
@@ -138,7 +138,7 @@ public sealed class StopEndsExternalCallsTests
             external.Let.Set();
 
             var result = await running.WaitAsync(AnswerGuard);
-            _ = await ending.WaitAsync(AnswerGuard);
+            await ending.WaitAsync(AnswerGuard);
             external.Clock.PassTheGrace();
             Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
             Assert.AreEqual("before 2", OutputOf(result));
@@ -164,7 +164,7 @@ public sealed class StopEndsExternalCallsTests
             external.Let.Set();
             Assert.AreEqual(ExecutionOutcome.Suspended, (await running.WaitAsync(AnswerGuard)).Outcome);
             Assert.AreEqual(1, external.Host.Running?.Number);
-            _ = await EndAsync(provider).WaitAsync(AnswerGuard);
+            await EndAsync(provider).WaitAsync(AnswerGuard);
         }, debug: true, libraries: LibrariesOf(external), engine: VBExecutionEngine.Interpreter);
     }
 
