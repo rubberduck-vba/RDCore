@@ -267,7 +267,6 @@ public sealed class LenAndLenBTests
 
     // Excel: a variable declared as one of these types is measured by its size, which a Variant of the same value is not.
     [TestMethod]
-    [Ignore("a Boolean is 16 bytes in the referenced SDK, and 2 in Excel")]
     public void LenAndLenB_OfADeclaredBoolean_AreItsSize()
     {
         var output = Run([("B", VBBooleanType.TypeInfo)], "B = True", "Debug.Print Len(B)", "Debug.Print LenB(B)");
