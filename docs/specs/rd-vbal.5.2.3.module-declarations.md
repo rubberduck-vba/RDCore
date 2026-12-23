@@ -40,7 +40,7 @@ A `WithEvents` variable is a variable of a class module whose declared type is a
 
 Assigning the variable with `Set` attaches its handlers to the object it is given, and detaches them from the object it held ([**RD-VBAL §5.4.3.9**](rd-vbal.5.4.3.9.set-statement.md)).
 
-A `WithEvents` variable, written by its name alone, is not the control variable of a `For Each` statement ([**RD-VBAL §5.4.2.4**](rd-vbal.5.4.2.4.for-each-statement.md)): [VBC09333](../diagnostics/vbc09333.md) _Variable required_.
+A `WithEvents` variable, written by its name alone, can't be the control variable of a `For Each` statement ([**RD-VBAL §5.4.2.4**](rd-vbal.5.4.2.4.for-each-statement.md)): [VBC09333](../diagnostics/vbc09333.md) _Variable required_.
 
 The declared type must be a specific class with at least one event, and must not be the class of the module containing the
 declaration; `ClassModuleEventSemantics` reports one
