@@ -240,7 +240,8 @@ that index what it returns. Such a member is called, with the arguments written 
 a function of a module is. A `Property Get` declared another type is error 451. Late-bound, through an `Object` or a `Variant`, it runs before that
 error is raised, as in MS-VBA (observed in Excel from a project that references the class's), and an error it raises is the statement's. It does not
 run when it takes arguments and is given more than that. Nor does it run on an object of a library's class, unless it takes no argument and is given
-some. `c(1) = 5` and `c.Item(1) = 5`, with `Dim c As Collection` holding a number, are error 424; an item that is an object is assigned its own default member, and one that takes an argument is error 438.
+some. `c(1) = 5` and `c.Item(1) = 5`, with `Dim c As Collection` holding a number, are error 424;
+an item that is an object is assigned its own default member, and one that takes an argument is error 438.
 
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.3.8** raises error 451 for a `Property Get` declared `Variant`, and error 450 for a function
 declared `Variant`, whatever they return. RD-VBA calls the member and assigns through what it returns, as MS-VBA does (observed in Excel): a `Variant`
