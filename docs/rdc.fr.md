@@ -286,8 +286,9 @@ n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et r
 de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
 
 Le portage ne réécrit une ligne que là où il sait que l'objet est le formulaire ou l'un de ses contrôles. Il laisse telle quelle toute autre ligne que RDForms
-traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Les numéros de ligne sont ceux des fichiers portés.
-Les premiers mots d'un avertissement disent ce que fait la ligne :
+traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Le numéro de ligne est celui du fichier porté.
+Un avertissement sur la description du formulaire donne une ligne du `.frm`, tel qu'il était avant le portage. Les premiers mots d'un avertissement sur le code
+disent ce que fait la ligne :
 
 |Avertissement|Exemple|
 |---|---|
