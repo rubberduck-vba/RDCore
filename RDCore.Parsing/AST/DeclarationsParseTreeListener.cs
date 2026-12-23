@@ -20,6 +20,7 @@ using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using RDCore.Runtime.LanguageCore.Errors;
+using IntrinsicVBTypes = RDCore.SDK.Model.Types.IntrinsicVBTypes;
 using VBTypeNames = RDCore.SDK.Model.Types.VBTypeNames;
 
 namespace RDCore.Parsing.AST;
@@ -1588,15 +1589,14 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             FixedLength: length));
     }
 
-    // MS-VBAL §3.3.5.3, §5.6.16.7: a type named in brackets after As is the type, `[Long]` for Long. Only the reserved type identifiers, and Object, are read
-    // that way here: the node holds any other bracketed or qualified name as written.
+    // MS-VBAL §3.3.5.3, §5.6.16.7: an intrinsic type named in brackets after As is that name, `[Long]` for Long. Decimal is left as written: it is no reserved
+    // type identifier (§3.3.5.2), so `[Decimal]` stays an unknown type and must not start to compile. The node holds any other bracketed or qualified name as
+    // written.
     private static string BareTypeName(string name, string? qualifier)
-        => qualifier is null && name is ['[', .., ']'] && BracketedTypeNames.Contains(name[1..^1]) ? name[1..^1] : name;
-
-    private static readonly ImmutableHashSet<string> BracketedTypeNames = ImmutableHashSet.Create(StringComparer.OrdinalIgnoreCase,
-        VBTypeNames.VBBoolean, VBTypeNames.VBByte, VBTypeNames.VBCurrency, VBTypeNames.VBDate, VBTypeNames.VBDouble, VBTypeNames.VBInteger,
-        VBTypeNames.VBLong, VBTypeNames.VBLongLong, VBTypeNames.VBLongPtr, VBTypeNames.VBObject, VBTypeNames.VBSingle, VBTypeNames.VBString,
-        VBTypeNames.VBVariant);
+        => qualifier is null && name is ['[', .., ']'] && name[1..^1] is var bare && IntrinsicVBTypes.IsIntrinsic(bare)
+            && !string.Equals(bare, VBTypeNames.VBDecimal, StringComparison.OrdinalIgnoreCase)
+                ? bare
+                : name;
 
     public override void ExitSimpleNameExpr([NotNull] VBAParser.SimpleNameExprContext context)
     {

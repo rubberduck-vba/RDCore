@@ -34,6 +34,7 @@ public sealed class AsTypeClauseShapeTests
     [DataRow("Private n As [Long]", "n", "Long", null, DisplayName = "an intrinsic type in brackets is the type")]
     [DataRow("Private n As [longptr]", "n", "longptr", null, DisplayName = "LongPtr in brackets, in any case")]
     [DataRow("Private o As [Object]", "o", "Object", null, DisplayName = "Object in brackets")]
+    [DataRow("Private d As [Decimal]", "d", "[Decimal]", null, DisplayName = "Decimal in brackets is kept as written")]
     [DataRow("Private s As [String] * 3", "s", "String", null, DisplayName = "a fixed-length String in brackets")]
     [DataRow("Public Sub Run(a() As [Byte])\r\nEnd Sub", "a", "Byte", null, DisplayName = "an array parameter of an intrinsic type in brackets")]
     public void TheTypeOfAnAsClause_IsTheClauseAlone(string source, string name, string typeName, string? qualifier)
