@@ -14,9 +14,9 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A <c>LongPtr</c> in compiled code: the integer type it is an alias of (MS-VBAL §2.2), a <c>LongLong</c> in a 64-bit environment and a <c>Long</c> in a
-/// 32-bit one, which the session's environment decides, never the process the runtime runs in. A variable declared as one is held in a cell of its declared
-/// type, so that what reads it as a value (<c>VarType</c>, <c>LenB</c>, a <c>Declare</c>) sees a <c>LongPtr</c>; a <c>Variant</c> holds one as the type it is
-/// an alias of. Each row runs in both environments, and a program runs the same either way.
+/// 32-bit one, which the session's environment decides, never the process the runtime runs in. A variable declared as one, and a <c>Variant</c> assigned
+/// one, hold a value of the type it is an alias of: <c>VarType</c>, <c>LenB</c> and a <c>Declare</c> see that. Each row runs in both environments, and a
+/// program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledLongPtrTests
@@ -106,7 +106,7 @@ public sealed class CompiledLongPtrTests
                 "End Function"])),
         ];
 
-    // a LongPtr field of the record of Me's state, read and written by compiled code, holds a LongPtr: its VarType and its size are a pointer's in the
+    // a LongPtr field of the record of Me's state, read and written by compiled code, holds what a LongPtr is an alias of: its VarType and its size are a pointer's in the
     // environment.
     [TestMethod]
     [DataRow(true, "| 4104  20  8 |", DisplayName = "64-bit")]
