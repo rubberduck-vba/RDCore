@@ -52,8 +52,8 @@ public sealed class LenOfAReferenceParameterTests
         "Dim l As Long ;; l = 12345 ;; P l", "5|10", DisplayName = "handed on to another Variant parameter")]
     [DataRow("Private Sub S(z As Variant) ;; Debug.Print Len(Expression:=z) & \"|\" & VBA.Len(z) ;; End Sub",
         "Dim l As Long ;; l = 12345 ;; S l", "5|5", DisplayName = "Expression:= and VBA.Len")]
-    [DataRow("Private Sub S(z As Variant) ;; z = 7 ;; Debug.Print Len(z) & \"|\" & LenB(z) ;; End Sub",
-        "Dim l As Long ;; l = 12345 ;; S l ;; Debug.Print l", "1|2|7", DisplayName = "assigned first: still the caller's variable")]
+    [DataRow("Private Sub P(z As Variant) ;; S z ;; End Sub ;; Private Sub S(z As Variant) ;; z = 7 ;; Debug.Print Len(z) & \"|\" & LenB(z) ;; End Sub",
+        "Dim l As Long ;; l = 12345 ;; P l ;; Debug.Print l", "1|2|7", DisplayName = "handed on and assigned: still the caller's variable")]
     public async Task HoweverTheVariableReachedTheParameter_ItIsMeasuredAsAVariant(string procedures, string body, string expected)
         => await AssertPrintedInEitherEngineAsync(procedures, body, expected);
 
