@@ -11,6 +11,17 @@ the source project or a referenced library, is a
 [VBProjectSymbol](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.VBProjectSymbol.html)
 (see [**RD-VBAL §2.4.2.4** Projects](rd-vbal.2.4.2.non-intrinsic-types.md#2424-projects)).
 
+## Modules
+
+A module of a project (**MS-VBAL §4.2**) is a procedural module or a class module.
+
+|Of a module|Described in|
+|---|---|
+|Its name: the `VB_Name` attribute, or else its file name|[**RD-VBAL §3.1.1.1** VB_Name](rd-vbal.3.1.1.attributes.md#3111-vb_name)|
+|Its header attributes and their defaults|[**RD-VBAL §3.1.1** Attributes](rd-vbal.3.1.1.attributes.md)|
+|A name that is a reserved identifier, which is [VBC09385](../diagnostics/vbc09385.md)|[**RD-VBAL §2.6.2** Semantic Compilation Errors](rd-vbal.2.6.2.semantic-compilation-errors.md)|
+|Its body|[**RD-VBAL §5.1** Module Body Structure](rd-vbal.5.1.module-body-structure.md)|
+
 ## Static Execution Context
 
 In _design mode_ ([**RD-VBAL §2.3.2** Mode / State](rd-vbal.2.3.2.mode-state.md)), the _host environment_ maintains

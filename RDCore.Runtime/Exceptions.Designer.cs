@@ -955,6 +955,24 @@ namespace RDCore.Runtime {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The date {0} is before January 1, 100, the first day a Date holds..
+        /// </summary>
+        internal static string JsonValues_DateTooEarly_Verbose {
+            get {
+                return ResourceManager.GetString("JsonValues_DateTooEarly_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The JSON has a string or a key that is not valid Unicode text..
+        /// </summary>
+        internal static string JsonValues_NotUnicodeText_Verbose {
+            get {
+                return ResourceManager.GetString("JsonValues_NotUnicodeText_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} is not a JsonMemberHandling value..
         /// </summary>
         internal static string JsonValues_NotAHandling_Verbose {
