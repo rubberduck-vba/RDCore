@@ -336,9 +336,9 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
-        // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits too, which a call bound early converts - and by
-        // those alone when it was computed with no error, is past what its type holds, and keeps says what takes it may convert them: the call is bound
-        // early, and its parameter converts directly from them or is not known here. Everywhere else its error is raised at once.
+        // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits too, which a call bound early converts. It is known
+        // by those alone when it was computed with no error but is past what its type holds, and keeps says that what takes it may convert from them: the call
+        // is bound early, and its parameter converts directly from them or is not known here. Everywhere else its error is raised at once.
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
             RuntimeEvaluationContext context, bool whole = false, bool keeps = false)
         {
