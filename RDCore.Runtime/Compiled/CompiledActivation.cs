@@ -1105,9 +1105,13 @@ public sealed partial class CompiledActivation : ILightActivation
                 continue;
             }
 
-            arguments[first + i] = i < _references.Length && _references[i] is { } cell
-                ? new CellReference(Unsafe.As<ScalarCell>(cell))
-                : new ScalarPayload(ScalarKinds.TypeOf(kind), _arguments[i].Integral, _arguments[i].Floating).Box();
+            // a variable given by reference to a member of a library or of a server is given by its address (SetScalarReference).
+            arguments[first + i] = (i < _references.Length ? _references[i] : null) switch
+            {
+                null => new ScalarPayload(ScalarKinds.TypeOf(kind), _arguments[i].Integral, _arguments[i].Floating).Box(),
+                IRuntimeValue address => address,
+                var cell => new CellReference(Unsafe.As<ScalarCell>(cell)),
+            };
         }
 
         ForgetReferences(called);

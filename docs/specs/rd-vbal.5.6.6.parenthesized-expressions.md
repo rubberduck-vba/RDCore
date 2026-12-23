@@ -23,6 +23,8 @@ Excel):
 |`TypeName((o))`, `Set x = (o)`|`TypeName(p)`, `Set x = p`|
 |`((o))`|`p`'s default member in turn - `Argument not optional` when `p` is a `Collection`, whose `Item` takes the key|
 
+A `Variant` that holds `Empty`, `Null` or an `Error` value evaluates to the value it holds: `Foo (v)` passes it as it is.
+
 An object with no default member has no simple data value, which raises error 438 when the parentheses are evaluated
 (MS-VBAL §5.6.2.2, as MS-VBA has it). `TypeOf` tests an object as it is written: `TypeOf (o) Is T` is a syntax error.
 

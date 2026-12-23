@@ -24,7 +24,8 @@ namespace RDCore.External.Windows.Automation;
 /// <c>DISPATCH_METHOD | DISPATCH_PROPERTYGET</c> a call written without knowing which it is asks for. It is made through <c>IDispatch::Invoke</c> itself, so
 /// that what the server returns is read as MS-VBA reads it: an <c>Error</c> stays an <c>Error</c>, where the runtime's binder
 /// (<see cref="Type.InvokeMember(string, BindingFlags, Binder, object, object[], ParameterModifier[], CultureInfo, string[])"/>) makes it a number. The
-/// environment variable <c>RDCORE_OWN_INVOKE=0</c> makes the call through the binder.
+/// environment variable <c>RDCORE_OWN_INVOKE=0</c> makes the call through the binder, where a <c>Currency</c> that a server returns in a <c>Variant</c> is
+/// a <c>Decimal</c>.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
@@ -437,7 +438,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
 
         void Raise(string name, object?[] arguments, int? dispatchId)
             => sink.OnEvent(new AutomationEvent(name, arguments, _apartment.IsInCall, _apartment.Serve) { DispatchId = dispatchId });
-        var receiver = new EventReceiver(declaring, events, (name, dispatchId, arguments) => Raise(name, arguments, dispatchId));
+        var receiver = new EventReceiver(declaring, events, (name, dispatchId, arguments) => Raise(name, arguments, dispatchId), ToServer);
         point.Advise(receiver, out var cookie);
         _connections[source] = new Connection(point, cookie, receiver, (name, arguments) => Raise(name, arguments, null));
         return null;
@@ -634,7 +635,9 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
 
     [ComVisible(true)]
     [ClassInterface(ClassInterfaceType.None)]
-    private sealed class EventReceiver(Guid declaring, IReadOnlyDictionary<int, string> events, Action<string, int, object?[]> raise) : IEventDispatch, ICustomQueryInterface
+    private sealed class EventReceiver(
+        Guid declaring, IReadOnlyDictionary<int, string> events, Action<string, int, object?[]> raise, Func<object?, object?> toServer)
+        : IEventDispatch, ICustomQueryInterface
     {
         // A server asks a sink for the interface its events are declared by, not for IDispatch, and refuses one that does not have it. That interface is a dispinterface, which
         // is nothing but IDispatch with the names a type library gives it: the sink is IDispatch, and says so for that identifier.
@@ -718,36 +721,23 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             }
 
             // what the handlers left in an argument that was passed by reference is what the server reads when this returns.
-            for (var index = 0; index < count; index++)
-            {
-                if (!Equals(sent[index], arguments[index]))
-                {
-                    WriteBack(locations[index], arguments[index], ByReference);
-                }
-            }
-
+            WriteBackChanged(locations, sent, arguments, toServer);
             return 0;
         }
 
         public static Exception? LastFailure { get; private set; }
 
-        // an argument as the server passed it. The runtime's own conversion makes VT_ERROR a number, the same as a VT_I4, so an Error is read here as what it is:
-        // its HRESULT, whole. DISP_E_PARAMNOTFOUND is how a server leaves an argument out, and is an argument left out.
+        // an argument as the server passed it. The runtime's own conversion makes VT_ERROR a number, the same as a VT_I4, so an Error is read here as what it is,
+        // in an array of Variants too: its HRESULT, whole. DISP_E_PARAMNOTFOUND is how a server leaves an argument out, and is an argument left out.
         internal static object? ArgumentAt(IntPtr location)
         {
             const ushort Error = 10;
-            const ushort Variant = 12;
             const int ParameterNotFound = unchecked((int)0x80020004);
 
             var kind = (ushort)Marshal.ReadInt16(location);
-            if (kind == (Variant | ByReference))
-            {
-                return ArgumentAt(Marshal.ReadIntPtr(location, 8));
-            }
-
             if ((kind & ~ByReference) != Error)
             {
-                return Marshal.GetObjectForNativeVariant(location);
+                return NativeVariant.Convert(location, ArgumentAt);
             }
 
             var code = (kind & ByReference) != 0 ? Marshal.ReadInt32(Marshal.ReadIntPtr(location, 8)) : Marshal.ReadInt32(location, 8);
@@ -780,12 +770,47 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
                 case 5: // VT_R8
                     Marshal.WriteInt64(target, BitConverter.DoubleToInt64Bits(Convert.ToDouble(value, CultureInfo.InvariantCulture)));
                     break;
+                case 9: // VT_DISPATCH
+                    NativeVariant.ReplaceObject(value, target, Dispatch);
+                    break;
+                case 13: // VT_UNKNOWN
+                    NativeVariant.ReplaceObject(value, target, new Guid("00000000-0000-0000-C000-000000000046"));
+                    break;
                 case 12: // VT_VARIANT
-                    Marshal.GetNativeVariantForObject(value, target);
+                    NativeVariant.Replace(value, target);
                     break;
             }
         }
     }
+
+    // the arguments of an event or of a call of the program's, written back into the server's where they are not what it passed. The session counted an object
+    // it left there as handed over, so it is given to the server (toServer), which counts it too, even where the server passed no reference to write it
+    // through: its stand-in is let go of then, which lets go of the object. One the server passed was not handed over again, and is not counted again.
+    private static void WriteBackChanged(IntPtr[] locations, object?[] sent, object?[] arguments, Func<object?, object?> toServer)
+    {
+        const ushort ByReference = 0x4000;
+        for (var index = 0; index < locations.Length; index++)
+        {
+            if (!IsSame(sent[index], arguments[index]))
+            {
+                EventReceiver.WriteBack(locations[index], toServer(arguments[index]), ByReference);
+            }
+        }
+    }
+
+    // whether an argument is what the server passed: an object of the session's is, whichever side's value of it came back.
+    private static bool IsSame(object? sent, object? left) => (sent, left) switch
+    {
+        (ISessionObjectStandIn passed, ISessionObjectStandIn returned) => passed.SessionObject == returned.SessionObject,
+        (Array passed, Array returned) => passed.Rank == returned.Rank
+            && Enumerable.Range(0, passed.Rank).All(dimension
+                => passed.GetLowerBound(dimension) == returned.GetLowerBound(dimension) && passed.GetLength(dimension) == returned.GetLength(dimension))
+            && passed.Cast<object?>().Zip(returned.Cast<object?>()).All(pair => IsSame(pair.First, pair.Second)),
+        // an element of an array of objects (NativeVariant.Convert), which comes back as an object of the session's call gives it.
+        (UnknownWrapper passed, UnknownWrapper returned) => IsSame(passed.WrappedObject, returned.WrappedObject),
+        (UnknownWrapper passed, _) => IsSame(passed.WrappedObject, left is DispatchWrapper { WrappedObject: null } ? null : left),
+        _ => Equals(sent, left),
+    };
 
     // the stand-ins of the session's objects, by identity: one object is one stand-in for as long as anything holds it, which is what the server compares
     // (`d.Exists(o)`, `d(k) Is o`). Read and written on the apartment.
@@ -854,7 +879,6 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
         : IEventDispatch, ICustomQueryInterface, ISessionObjectStandIn
     {
         private static readonly Guid Dispatch = new("00020400-0000-0000-C000-000000000046");
-        private const ushort ByReference = 0x4000;
         private const ushort PropertyPut = 4;
         private const ushort PropertyPutReference = 8;
         private const ushort Method = 1;
@@ -965,14 +989,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
                 _handlingEvent = outer;
             }
 
-            for (var index = 0; index < count; index++)
-            {
-                if (!Equals(sent[index], arguments[index]))
-                {
-                    EventReceiver.WriteBack(locations[index], toServer(arguments[index]), ByReference);
-                }
-            }
-
+            WriteBackChanged(locations, sent, arguments, toServer);
             if (result != IntPtr.Zero)
             {
                 Marshal.GetNativeVariantForObject(toServer(returned), result);

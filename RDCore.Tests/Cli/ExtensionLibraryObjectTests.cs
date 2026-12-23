@@ -235,6 +235,33 @@ public sealed class ExtensionLibraryObjectTests
         }, cancelWhen: _ => shelf.Spun.Task, libraries: shelf.Libraries, engine: engine);
     }
 
+    // a run that is not under a debugger, cancelled while it is in a library's call: the program is interrupted, whatever the library answers once cancelled,
+    // and what it made of the session stays, as after any break. An error the library raises for the cancellation is not the program's.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Returns)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.RaisesAnError)]
+    [DataRow(VBExecutionEngine.Interpreter, WaitEnd.Throws)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Returns)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.RaisesAnError)]
+    [DataRow(VBExecutionEngine.Compiled, WaitEnd.Throws)]
+    public Task ALibrarysCallInProgress_WhenTheRunIsCancelled_InterruptsTheProgram(VBExecutionEngine engine, WaitEnd cancelled)
+    {
+        var shelf = new ShelfLibrary { OnCancelled = cancelled, Holds = true };
+        var program = StandardModule("Program", ["Option Explicit", "Public Runs As Long", "Public Sub Main()", "Runs = Runs + 1",
+            "Debug.Print Runs & \"|\" & Err.Number", "Shelf.Wait", "Debug.Print \"after\"", "End Sub"]);
+        return InspectAsync([], program, async (_, first, runAgain) =>
+        {
+            Assert.IsTrue(shelf.WaitCancelled, "the call was ended by its cancellation");
+            Assert.AreEqual(ExecutionOutcome.Interrupted, first.Outcome, first.ErrorMessage);
+            Assert.AreEqual("1|0", string.Join(";", first.Output.Select(line => line.Trim())));
+
+            shelf.Holds = false;
+            var again = await runAgain().WaitAsync(AnswerGuard);
+            Assert.AreEqual(ExecutionOutcome.Completed, again.Outcome, again.ErrorMessage);
+            Assert.AreEqual("2|0;after", string.Join(";", again.Output.Select(line => line.Trim())));
+        }, cancelWhen: _ => shelf.Waiting.Task, libraries: shelf.Libraries, engine: engine);
+    }
+
     // a program run under a debugger with the run's cancellation (a host's deadline) breaks there and waits; resumed, it goes on, and the calls it makes
     // from then on are given no cancellation: the one they had is cancelled, and would end each of them at once.
     [TestMethod]
@@ -381,23 +408,22 @@ public sealed class ExtensionLibraryObjectTests
 
     // a program the debugger ends or pauses while it is in a library's call stops before the instruction after the call, as the interpreter stops it.
     [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter, true)]
-    [DataRow(VBExecutionEngine.Interpreter, false)]
-    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesTheProgram_NothingAfterItRuns(VBExecutionEngine engine, bool end)
-        => NothingAfterTheCallRunsAsync(engine, end);
-
-    // compiled code looks at a pause or an end asked while it was in a call outside it only at its next poll, a loop's back edge: it runs the lines up to it.
-    [TestMethod]
-    [Ignore("not implemented: compiled code polls no pause or end after a call outside the program returns (card compiled-polls-after-outside-call)")]
-    [DataRow(VBExecutionEngine.Compiled, true)]
-    [DataRow(VBExecutionEngine.Compiled, false)]
-    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesCompiledCode_NothingAfterItRuns(VBExecutionEngine engine, bool end)
-        => NothingAfterTheCallRunsAsync(engine, end);
-
-    private static Task NothingAfterTheCallRunsAsync(VBExecutionEngine engine, bool end)
+    [DataRow(VBExecutionEngine.Interpreter, true, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Interpreter, false, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Compiled, true, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Compiled, false, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Interpreter, false, "done = Shelf.Waited()")]
+    [DataRow(VBExecutionEngine.Compiled, true, "done = Shelf.Waited()")]
+    [DataRow(VBExecutionEngine.Compiled, false, "done = Shelf.Waited()")]
+    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesTheProgram_NothingAfterItRuns(VBExecutionEngine engine, bool end, string call)
     {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
         var shelf = new ShelfLibrary();
-        return InspectAsync([], Program("Debug.Print \"before\"", "Shelf.Wait", "Debug.Print \"after\""), async (provider, first, runAgain) =>
+        return InspectAsync([], Program("Dim done As Boolean", "Debug.Print \"before\"", call, "Debug.Print \"after\""), async (provider, first, runAgain) =>
         {
             Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
             shelf.Holds = true;

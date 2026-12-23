@@ -35,6 +35,13 @@ internal sealed partial class ProcedureEmitter
         _called = true;
         _known.Add(new KnownLocal(node.Syntax, node.Kind, returned));
 
+        // a function of an extension's library runs outside the program, for as long as it takes: after it, what follows a call of the workspace.
+        if (_analysis.Libraries[node.Library].IsExtension)
+        {
+            EmitAfterNestedCall(offset);
+            return new Operand(returned, 0, 0);
+        }
+
         // under the random walk-back, after the call too: the instruction is the interpreter's from the middle of it, given what the call returned.
         if (CompiledExecution.WalksBackAtRandom)
         {
@@ -48,13 +55,14 @@ internal sealed partial class ProcedureEmitter
 
     // a call statement of a procedure of an extension's library: its arguments evaluated as EmitLibraryCall evaluates them, one that fails giving the
     // interpreter the statement before anything is called; then the call (CompiledActivation.CallLibraryStatement), whose error goes to the handler and which
-    // is never made again.
+    // is never made again. A pause or an end asked for while it ran is answered before the next instruction, as the interpreter answers it.
     private void EmitLibraryStatement(LibraryCallStep step)
     {
         var (payloads, values) = EmitLibraryArguments(step.Library, step.Arguments, FailureAt(step.Offset));
         LoadLibraryArguments(step.Offset, step.Library, payloads, values);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryStatement))!);
         _il.Emit(OpCodes.Brfalse, CallFailedAt(step.Offset));
+        EmitReadBack(step.Offset + 1, spilled: false);
     }
 
     // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Empty, a String) gives

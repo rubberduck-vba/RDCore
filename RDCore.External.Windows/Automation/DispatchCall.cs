@@ -144,7 +144,7 @@ internal static class DispatchCall
             {
                 if (references[position] != IntPtr.Zero)
                 {
-                    arguments[order[position]] = NativeVariant.Read(references[position]);
+                    arguments[order[position]] = NativeVariant.ReadBack(references[position]);
                 }
             }
 
@@ -180,7 +180,8 @@ internal static class DispatchCall
             return [known];
         }
 
-        var key = names.Count == 0 ? member : $"{member}({string.Join(",", names)})";
+        // a call with named arguments is kept apart from any name: a NUL first, which ends the name an object is asked for, so no member has such a one.
+        var key = names.Count == 0 ? member : $"\0{member}\0{string.Join('\0', names)}";
         var identifiers = ByObject.GetValue(target, static _ => new(StringComparer.OrdinalIgnoreCase));
         if (identifiers.TryGetValue(key, out var kept))
         {

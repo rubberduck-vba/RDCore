@@ -723,6 +723,7 @@ internal sealed partial class ProcedureEmitter
 
             case NativeCallStep native:
                 EmitNativeCall(native);
+                EmitGoOnAt(native.Offset + 1);
                 break;
 
             case WithStep with:
@@ -1249,6 +1250,19 @@ internal sealed partial class ProcedureEmitter
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
+
+            // a scalar variable given by reference to a member of an object: its cell, or its address, which is what a library's member is given. One
+            // compiled code cannot give is the interpreter's, which makes the call.
+            if (call.IsOfAMember && call.Arguments[i] is ReferenceNode scalar)
+            {
+                Load(arguments[i], scalar.Kind);
+                _il.Emit(OpCodes.Ldc_I4, call.Callee);
+                _il.Emit(OpCodes.Ldc_I4, scalar.Slot);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetScalarReference))!);
+                _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
+                continue;
+            }
+
             if (call.Arguments[i] is ReferenceNode or ElementReferenceNode)
             {
                 Load(arguments[i], call.Arguments[i].Kind);

@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Headless;
 using Avalonia.Threading;
 using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.Forms.Avalonia;
 using RDCore.Forms.Avalonia.Rendering;
 using RDCore.SDK.Platform;
@@ -55,8 +56,8 @@ internal static class RDFormsUI
     private static int _holders;
     private static volatile bool _holding;
 
-    // wakes the held UI thread for a call, or for the end of the hold.
-    private static readonly SemaphoreSlim Arrived = new(0);
+    // wakes the UI thread, where it waits for a call rather than for the windows' messages (a hold, Served), for a call or for the end of the hold.
+    private static readonly AutoResetEvent Arrived = new(false);
 
     // whether the UI thread is in its hold, and whether a hold asked for during a call waits for that call to be answered. Touched on the UI thread only.
     private static bool _inHold;
@@ -112,7 +113,13 @@ internal static class RDFormsUI
                 {
                     BuilderFor(platform, applicationName).SetupWithoutStarting();
                     var own = Dispatcher.UIThread;
-                    return own.CheckAccess() ? own : throw new InvalidOperationException("Avalonia's UI thread was set up on another thread of this process.");
+                    if (!own.CheckAccess())
+                    {
+                        throw new InvalidOperationException("Avalonia's UI thread was set up on another thread of this process.");
+                    }
+
+                    ServedThread.Current = new Served();
+                    return own;
                 }, (own, token) => own.MainLoop(token));
             }
             catch (Exception failure)
@@ -172,11 +179,22 @@ internal static class RDFormsUI
             return Make(program, call);
         }
 
-        var operation = dispatcher.InvokeAsync(() => Make(program, call), DispatcherPriority.Send);
-        if (_holding)
+        // the call is made for the event of the external host its thread handles, if any: what a handler of the form calls there is too.
+        var raised = RemoteAutomationServer.HandlingEvent;
+        var operation = dispatcher.InvokeAsync(() =>
         {
-            _ = Arrived.Release();
-        }
+            var outer = RemoteAutomationServer.HandlingEvent;
+            RemoteAutomationServer.HandlingEvent = raised;
+            try
+            {
+                return Make(program, call);
+            }
+            finally
+            {
+                RemoteAutomationServer.HandlingEvent = outer;
+            }
+        }, DispatcherPriority.Send);
+        _ = Arrived.Set();
 
         // the call completes on the UI thread, which is never the thread that waits for it.
 #pragma warning disable VSTHRD002
@@ -212,6 +230,26 @@ internal static class RDFormsUI
         }
     }
 
+    // the UI thread as the threads that ask it for calls see it, while it waits for something else than them. Only their calls are made, and none of the
+    // windows' messages: a window raises nothing in the middle of a handler that waits.
+    private sealed class Served : ServedThread
+    {
+        public override void Serve() => Dispatcher.RunJobs(DispatcherPriority.Send);
+
+        public override void WaitFor(WaitHandle done)
+        {
+            WaitHandle[] either = [done, Arrived];
+            while (!done.WaitOne(0))
+            {
+                Dispatcher.RunJobs(DispatcherPriority.Send);
+                if (WaitHandle.WaitAny(either) == 0)
+                {
+                    return;
+                }
+            }
+        }
+    }
+
     // does the work that waits on the UI thread, held or not: what a DoEvents dispatches.
     public static void Pump() => Dispatcher.RunJobs(null);
 
@@ -237,7 +275,7 @@ internal static class RDFormsUI
             }
             else
             {
-                _ = Arrived.Release();
+                _ = Arrived.Set();
             }
         }
     }
@@ -265,7 +303,7 @@ internal static class RDFormsUI
                 Dispatcher.RunJobs(DispatcherPriority.Send);
                 if (_holding)
                 {
-                    Arrived.Wait();
+                    _ = Arrived.WaitOne();
                 }
             }
         }
