@@ -388,7 +388,7 @@ public sealed class FileStatementTests
         Assert.AreEqual(" 1  2 \r\n", fileSystem.File.ReadAllText($"{Root}/out.txt"));
     }
 
-    // recorded in Excel (2026-12-23): the file number and three numbers, the last a Double by its #, are no date literal, which has three values at most.
+    // recorded in Excel (2026-12-23): the file number and three numbers, the last a Double by its #, are not a date literal: a date has three values at most.
     [TestMethod]
     public void Print_ANumberSignAfterTheLastItem_IsItsTypeAndNotTheEndOfADate()
     {

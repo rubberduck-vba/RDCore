@@ -113,9 +113,8 @@ See [**RD-VBAL §5.6.11** Instance Expressions](rd-vbal.5.6.11.instance-expressi
 
 ## 3.2.0.3 Date Literals
 
-A date literal is a `Date`. Its text is read by the grammar of
-**MS-VBAL §3.3.3** Date Tokens,
-in code and in a directive (`#Const`, `#If`). Each value below is what **MS-VBA** gives (recorded in Excel).
+A date literal is a `Date`. Its text is read by the grammar of **MS-VBAL §3.3.3** Date Tokens, in code and in a
+directive (`#Const`, `#If`). Each value below is what **MS-VBA** gives (recorded in Excel).
 
 |Rule|Literal|Value|
 |---|---|---|
@@ -136,7 +135,6 @@ read by the same grammar, but its two-digit years follow the session's regional 
 > A day of a month with no year, such as `#1/2#`, is a syntax error in RD-VBA. The **VBA editor** writes the current year in it as it is typed, so
 > the code of a VBA project always has the year. **MS-VBAL §3.3.3** gives such a date "an implementation-defined default year".
 
-> [!NOTE]
-> **MS-VBAL §3.3.3** puts the two-digit years from 30 to 99 in the 1900s. RD-VBA does what MS-VBA does.
+**MS-VBAL §3.3.3** puts the two-digit years from 30 to 99 in the 1900s. RD-VBA does what MS-VBA does.
 
 `#1, 2#` is one date literal too, so `Print #1, 2#` is a compile error, as in MS-VBA. Write `Print #1, 2`.
