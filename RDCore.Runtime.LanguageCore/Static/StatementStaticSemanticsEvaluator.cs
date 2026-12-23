@@ -735,6 +735,11 @@ public static class StatementStaticSemanticsEvaluator
     // take indexes the object it returns, on its default member (MS-VBAL §5.6.13), which is what the statement calls.
     private static VBCompileErrorInfo? PropertyCalledError(StaticEvaluationContext context, CallStatementNode call)
     {
+        if (DefaultPropertyCalledBy(context, call) is { } defaultProperty)
+        {
+            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, call.Callee.SourceLocation, defaultProperty.Name);
+        }
+
         var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
         var callee = indexed?.Callee ?? call.Callee;
         if (PropertyNamedBy(context, callee) is not { } property
@@ -745,6 +750,32 @@ public static class StatementStaticSemanticsEvaluator
         }
 
         return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, callee.SourceLocation, property.Name);
+    }
+
+    // MS-VBAL §5.4.2.1: without Call, a statement with arguments on a variable of an object calls the default member of its class, and a property is refused
+    // there as it is by its name (recorded in Excel). A library's class is left to run.
+    private static VBTypeMemberSymbol? DefaultPropertyCalledBy(StaticEvaluationContext context, CallStatementNode call)
+    {
+        if (call.IsExplicitCall || call.Arguments.IsEmpty)
+        {
+            return null;
+        }
+
+        Symbol? symbol = call.Callee switch
+        {
+            SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol,
+            MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier
+                => context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol,
+            _ => null,
+        };
+
+        return symbol is ITypedSymbol { ResolvedType: VBClassType type }
+            && symbol is not (VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol
+                or VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
+            && !SymbolProperties.IsOfALibraryProject(type.Symbol)
+            && CurrentTypes.Of(context.Resolver, type) is { DefaultMember: VBPropertyGetMemberSymbol property }
+                ? property
+                : null;
     }
 
     private static VBTypeMemberSymbol? PropertyNamedBy(StaticEvaluationContext context, ExpressionNode callee)

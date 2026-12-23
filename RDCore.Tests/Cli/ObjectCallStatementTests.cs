@@ -37,6 +37,11 @@ public sealed class ObjectCallStatementTests
         ("Maker", ModuleWorkspace.ClassModule("Maker",
             "Public Function Make(ByVal a As Variant) As Noisy", "Attribute Make.VB_UserMemId = 0", "Set Make = New Noisy", "End Function")),
         ("Plain", ModuleWorkspace.ClassModule("Plain", "Public Count As Long")),
+        ("Keeper", ModuleWorkspace.ClassModule("Keeper",
+            "Public Reads As Long",
+            "Public Property Get Item(ByVal i As Long) As Long", "Attribute Item.VB_UserMemId = 0", "Reads = Reads + 1", "Item = i", "End Property")),
+        ("Bump", ModuleWorkspace.ClassModule("Bump",
+            "Public Sub Take(ByRef a As Long)", "Attribute Take.VB_UserMemId = 0", "a = a + 1", "End Sub")),
     ];
 
     private static readonly (string, string)[] Modules =
@@ -125,6 +130,33 @@ public sealed class ObjectCallStatementTests
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task AnObjectTheDefaultMemberReturns_IsReleasedWhenTheStatementEnds(VBExecutionEngine engine)
         => Assert.AreEqual("gone|after", await Run(engine, "Dim m As New Maker ;; m 1 ;; Debug.Print \"after\""));
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AByRefParameterOfTheDefaultMember_WritesTheVariable_ButNotOneInParentheses(VBExecutionEngine engine)
+        => Assert.AreEqual("8|8", await Run(engine,
+            "Dim b As New Bump, n As Long ;; n = 7 ;; b n ;; Debug.Print n ;; b (n) ;; Debug.Print n"));
+
+    [TestMethod]
+    [DataRow("h (1)", DisplayName = "in parentheses")]
+    [DataRow("h 1", DisplayName = "without parentheses")]
+    public async Task ADefaultPropertyNamedAsAStatement_IsAnInvalidUseOfProperty(string statement)
+    {
+        // the default method, and the property read in an expression, are valid: the one error is the statement's.
+        var model = await ModuleWorkspace.ModelAsync(Classes,
+            Program($"Dim b As New Bag ;; b (1) ;; Dim h As New Keeper ;; Dim x As Long ;; x = h(1) ;; {statement}"));
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ADefaultPropertyBoundLate_IsRunTimeError450_AndIsNotRead(VBExecutionEngine engine)
+        => Assert.AreEqual("e450|0|e0 1", await Run(engine,
+            "On Error Resume Next ;; Dim o As Object ;; Set o = New Keeper ;; o (1) ;; Debug.Print \"e\" & Err.Number ;; Debug.Print o.Reads" +
+            " ;; Err.Clear ;; Set o = New Bag ;; o (1) ;; Debug.Print \"e\" & Err.Number & \" \" & o.Count"));
 
     [TestMethod]
     [DataRow("Dim v As Variant ;; v (1)", DisplayName = "a Variant")]
