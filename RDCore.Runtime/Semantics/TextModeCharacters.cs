@@ -101,12 +101,13 @@ public static class TextModeCharacters
     /// <param name="text">The text.</param>
     /// <param name="textInfo">The casing of the regional settings.</param>
     /// <param name="keepsAshAndThorn">Whether <c>æ</c> and <c>þ</c> are letters of their own (<see cref="Expansion"/>).</param>
-    public static string ComparisonLetters(ReadOnlySpan<char> text, TextInfo textInfo, bool keepsAshAndThorn = false)
+    /// <param name="keepsLigaturesAndDigraphs">Whether a ligature or a digraph is read as itself, as a <c>Scripting.Dictionary</c>'s keys read it.</param>
+    public static string ComparisonLetters(ReadOnlySpan<char> text, TextInfo textInfo, bool keepsAshAndThorn = false, bool keepsLigaturesAndDigraphs = false)
     {
         var letters = new StringBuilder(text.Length + 4);
         foreach (var c in text)
         {
-            if (ComparisonExtra(c) is { } extra)
+            if (!(keepsLigaturesAndDigraphs && IsLigatureOrDigraph(c)) && ComparisonExtra(c) is { } extra)
             {
                 foreach (var letter in extra)
                 {
@@ -137,11 +138,15 @@ public static class TextModeCharacters
     {
         'ẞ' => "ß",
         'ﬅ' => "ſt",
-        (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') or (>= 'ﬀ' and <= 'ﬆ')
-            or (>= 'Ĳ' and <= 'ĳ') or (>= 'Ǆ' and <= 'ǌ') or (>= 'Ǳ' and <= 'ǳ') => c.ToString().Normalize(NormalizationForm.FormKC),
+        (>= '！' and <= '～') or (>= '｡' and <= 'ﾟ') => c.ToString().Normalize(NormalizationForm.FormKC),
+        _ when IsLigatureOrDigraph(c) => c.ToString().Normalize(NormalizationForm.FormKC),
         (>= 'ぁ' and <= 'ゖ') or 'ゝ' or 'ゞ' => ((char)(c + 0x60)).ToString(),
         _ => null,
     };
+
+    // the ligatures and digraphs, which the comparison operators read as their letters and a Scripting.Dictionary's keys do not (observed in Excel).
+    private static bool IsLigatureOrDigraph(char c)
+        => c is (>= 'ﬀ' and <= 'ﬆ') or (>= 'Ĳ' and <= 'ĳ') or (>= 'Ǆ' and <= 'ǌ') or (>= 'Ǳ' and <= 'ǳ');
 
     // a character as its letters: folded, and as the two letters it expands to when it is one that is.
     private static void AppendFolded(StringBuilder letters, char c, TextInfo textInfo, bool keepsAshAndThorn)

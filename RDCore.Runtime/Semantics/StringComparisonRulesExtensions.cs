@@ -97,6 +97,9 @@ public static class StringComparisonRulesExtensions
         /// </remarks>
         public StringComparer Comparer => rules.IgnoresCase ? new TextComparer(rules) : BinaryComparer.Instance;
 
+        // a Scripting.Dictionary's keys: the Comparer, except that in text mode a ligature or a digraph is not its letters (observed in Excel).
+        internal StringComparer DictionaryKeyComparer => rules.IgnoresCase ? new TextComparer(rules, keepsLigaturesAndDigraphs: true) : BinaryComparer.Instance;
+
         /// <summary>
         /// Compares two strings of whole characters the way the relational operators do, as <c>StrComp</c> reports it.
         /// </summary>
@@ -233,7 +236,8 @@ public static class StringComparisonRulesExtensions
     // text mode compares the comparison letters of the two texts (observed in Excel), which the collation of the culture then orders: texts
     // whose letters are the same are equal, and a pair the table folds is ordered as the one text it folds to. A text of ASCII letters in the environment's
     // own comparison has nothing to fold but case, which the collation ignores: it is compared as it is.
-    private static int CompareCharacters(StringComparisonRules rules, ReadOnlySpan<char> left, ReadOnlySpan<char> right)
+    private static int CompareCharacters(
+        StringComparisonRules rules, ReadOnlySpan<char> left, ReadOnlySpan<char> right, bool keepsLigaturesAndDigraphs = false)
     {
         if (!rules.IgnoresCase)
         {
@@ -250,7 +254,8 @@ public static class StringComparisonRulesExtensions
         // the letters are folded, so the collation ignores no more case: the long s of U+FB05 is not an s (observed in Excel), where ICU's case folding
         // would make it one. The collation ignores a soft hyphen and a NUL, as MS-VBA's comparison does.
         return Math.Sign(compareInfo.Compare(
-            TextModeCharacters.ComparisonLetters(left, casing, keeps), TextModeCharacters.ComparisonLetters(right, casing, keeps), CompareOptions.None));
+            TextModeCharacters.ComparisonLetters(left, casing, keeps, keepsLigaturesAndDigraphs),
+            TextModeCharacters.ComparisonLetters(right, casing, keeps, keepsLigaturesAndDigraphs), CompareOptions.None));
     }
 
     private static IEnumerable<(int Index, int Length)> FindEvery(StringComparisonRules rules, string source, string value)
@@ -343,9 +348,10 @@ public static class StringComparisonRulesExtensions
     /// The text mode of the <c>Comparer</c>: <see cref="CompareCharacters"/> over each string, <c>null</c> read as the zero-length string, and a hash of the
     /// letters that are compared, so that strings that are equal hash alike.
     /// </summary>
-    private sealed class TextComparer(StringComparisonRules rules) : StringComparer
+    private sealed class TextComparer(StringComparisonRules rules, bool keepsLigaturesAndDigraphs = false) : StringComparer
     {
-        public override int Compare(string? x, string? y) => CompareCharacters(rules, (x ?? string.Empty).AsSpan(), (y ?? string.Empty).AsSpan());
+        public override int Compare(string? x, string? y) => CompareCharacters(
+            rules, (x ?? string.Empty).AsSpan(), (y ?? string.Empty).AsSpan(), keepsLigaturesAndDigraphs);
 
         public override bool Equals(string? x, string? y) => Compare(x, y) == 0;
 
@@ -359,7 +365,7 @@ public static class StringComparisonRulesExtensions
             }
 
             var (casing, keeps) = SearchLetters(rules);
-            return compareInfo.GetHashCode(TextModeCharacters.ComparisonLetters(obj, casing, keeps), TextOptions);
+            return compareInfo.GetHashCode(TextModeCharacters.ComparisonLetters(obj, casing, keeps, keepsLigaturesAndDigraphs), TextOptions);
         }
     }
 

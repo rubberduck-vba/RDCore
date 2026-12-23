@@ -252,6 +252,7 @@ does (recorded in Excel), and the operators, `StrComp` and a `Collection`'s keys
 Where the regional settings' alphabet has `æ` and `þ` as letters of their own, they are not expanded
 ([**RD-VBAL §6.1.2.11**](rd-vbal.6.1.2.11.strings.md)). A text-mode search (`InStr`, `InStrRev`, `Replace`, `Split`, `Filter`) and `Like` read
 case and the four expanded letters only: a width, a kana type, a ligature, a digraph, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
+A `Scripting.Dictionary`'s text-mode keys do not read a ligature or a digraph as its letters.
 
 `Like` matches characters against a pattern of characters, and a trailing byte is not one
 ([**RD-VBAL §5.6.9.6** Like Operator](rd-vbal.5.6.9.6.like-operator.md)).

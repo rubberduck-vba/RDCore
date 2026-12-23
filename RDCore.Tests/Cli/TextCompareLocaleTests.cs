@@ -85,7 +85,7 @@ public sealed class TextCompareLocaleTests
     [DataRow("P31", "FB06", "73 74", Folds, DisplayName = "P31 st ligature = st")]
     [DataRow("P32", "61 AD 62", "61 62", Folds, DisplayName = "P32 a soft hyphen b = ab")]
     [DataRow("P33", "61 0 62", "61 62", Folds, DisplayName = "P33 a NUL b = ab")]
-    // Digraphs: what = answers is observed in Excel. The StrComp and Collection key answers of these rows are not yet: they wait for an Excel row (QA23).
+    // Digraphs, observed in Excel: the comparison group takes each for its letters, and the search group does not.
     [DataRow("E02a", "133", "69 6A", Folds, DisplayName = "E02a ij digraph = ij")]
     [DataRow("E02b", "132", "69 6A", Folds, DisplayName = "E02b capital IJ digraph = ij")]
     [DataRow("E03a", "1C6", "64 17E", Folds, DisplayName = "E03a dz caron digraph = d, z caron")]
