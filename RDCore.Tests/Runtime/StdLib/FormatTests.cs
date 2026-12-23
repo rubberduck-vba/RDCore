@@ -150,12 +150,29 @@ public sealed class FormatTests
     [DataRow(5d, "0.0 hours", "5.0 hours")]
     [DataRow(5d, "0 m", "5 m")]
     [DataRow(5d, "0 pcs", "5 pcs")]
-    public void DateLetters_InANumberFormat_AreLettersInEverySection(double number, string format, string expected)
+    [DataRow(0d, "0;-0;n 0", "n 0")]
+    [DataRow(0d, "0;-0;hh:nn", "hh:nn")]
+    [DataRow(0d, "0;-0;yyyy", "yyyy")]
+    [DataRow(0d, "0;-0;AM/PM", "AM/PM")]
+    [DataRow(0d, "0;-0;@", "@")]
+    [DataRow(0d, "0;-0;>abc", ">abc")]
+    [DataRow(0d, "\"a\";-0;none", "non")]
+    [DataRow(-5d, "0;hh:nn", "hh:nn")]
+    [DataRow(-5d, "0;d 0", "d 5")]
+    [DataRow(-5d, "0;@@@", "@@@")]
+    public void DateAndTextSymbols_AfterANumberOrLiteralsSection_ArePlainText(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
     [TestMethod]
     public void AfterAFirstSectionOfLiterals_TheFourthSectionsLettersAreStillLetters()
         => Assert.AreEqual("n", Formatted(VNull, "\\a;;;n"));
+
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    [DataRow("0;-0;z;null", "null")]
+    [DataRow("0;-0;z;hh:nn", "hh:nn")]
+    public void ANull_IsWrittenByAFourthSectionOfDateLetters_AsText(string format, string expected)
+        => Assert.AreEqual(expected, Formatted(VNull, format));
 
     // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
     [TestMethod]
@@ -201,6 +218,7 @@ public sealed class FormatTests
     [DataRow("0;-0;z", "", "")]
     [DataRow("0;-0;z;n", "n", "")]
     [DataRow("0;-0;;n", "n", "")]
+    [DataRow("0;-0;z;none", "non", "")]
     [DataRow("0;-0;z;", "", "")]
     [DataRow("\\a\\b\\c", "", "")]
     [DataRow("yyyy", "", "")]

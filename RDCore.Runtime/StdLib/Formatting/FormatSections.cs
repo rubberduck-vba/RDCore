@@ -93,25 +93,13 @@ internal static class FormatSections
         return count;
     }
 
-    // the first section says what the format is, so a later section is read after it.
+    // the first section says what the format is: after a number, or literals only, every later section is a number section, whose date and text
+    // symbols are plain text (MS-VBA, observed in Excel).
     private static void Add(ReadOnlySpan<char> format, int start, int end, Span<FormatSection> sections, ref int count)
     {
-        var kind = KindOf(format[start..end]);
-        if (count > 0)
-        {
-            if (sections[0].Kind is FormatSectionKind.Number && kind is not FormatSectionKind.Text)
-            {
-                // a number format's later sections have no date symbols: "none" is its letters (MS-VBA, observed in Excel).
-                // 👉 one of literals only is a number section too, so a lone "e" that ends the format is not written.
-                kind = FormatSectionKind.Number;
-            }
-            else if (sections[0].Kind is FormatSectionKind.Literal && count == Most - 1 && kind is FormatSectionKind.Date)
-            {
-                // after a first section of literals too, the fourth writes Null and Empty, its letters being literals.
-                kind = FormatSectionKind.Literal;
-            }
-        }
-
+        var kind = count > 0 && sections[0].Kind is FormatSectionKind.Number or FormatSectionKind.Literal
+            ? FormatSectionKind.Number
+            : KindOf(format[start..end]);
         sections[count++] = new(start, end - start, kind);
     }
 

@@ -355,10 +355,10 @@ the character after a `\`). What a section formats is read from the characters i
 placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number
 format whose letters are literals, as in MS-VBA (recorded in Excel).
 
-When the first section is a number format, no later section is a date format: the date and time symbols there are plain
-letters, so `Format(0, "0;-0;zero")` is `zero` and `Format(-5, "0;minus")` is `minus`. A later section that is not a string
-section is a number section, even one of letters only, so an `e` that ends the format is not written there either:
-`Format(0, "0;-0;none")` is `non`, as in MS-VBA (recorded in Excel).
+When the first section is a number format, or has only literals, every later section is a number section. The date and
+time symbols there are plain text, and so are `@`, `&`, `<`, `>` and `!`: `Format(0, "0;-0;zero")` is `zero`,
+`Format(-5, "0;minus")` is `minus` and `Format(0, "0;-0;@")` is `@`. An `e` that ends the format is not written there
+either: `Format(0, "0;-0;none")` is `non`, as in MS-VBA (recorded in Excel).
 
 - A **number section** writes `Expression`'s magnitude rounded half away from zero on its decimal digits: a whole number,
   a `Currency` and a `Decimal` exactly, a `Single` to 7 significant digits and a `Double` to 15, as a Let-coercion to
