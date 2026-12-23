@@ -254,8 +254,7 @@ public sealed class CompiledLateBoundCallTests
 
     // a variable given after an argument that calls is read when the member runs, after the call: given by reference, it is the variable itself (MS-VBAL
     // §5.3.1.11), and given by value, it is read after the calls, as a call bound early reads it (ArgumentOrder). Bumped makes N 12 and returns 1, so Swap
-    // is 1 * 100 + 12 = 112, and it makes N 13; Bumped makes it 23, so Pair is 1 * 10 + 23 = 33. Read before the call, they would be 102 and 23. Compiled
-    // code calls Bumped and Swap; the statement that reads N and passes it by reference is the interpreter's (OperandPassedByReference): 1 recovery.
+    // is 1 * 100 + 12 = 112, and it makes N 13; Bumped makes it 23, so Pair is 1 * 10 + 23 = 33. Read before the call, they would be 102 and 23.
     [TestMethod]
     public async Task AVariableGivenAfterACall_IsWhatTheCallLeftIt()
     {
@@ -276,8 +275,32 @@ public sealed class CompiledLateBoundCallTests
             "Private Function Bumped(ByRef X As Long) As Long",
             "    X = X + 10",
             "    Bumped = 1",
-            "End Function"), "Referred", 1, classes: Classes, expected: "| 1121333 |");
-        AssertCalled(result, "Referred", 2);
+            "End Function"), "Referred", 0, classes: Classes, expected: "| 1121333 |");
+        AssertCalled(result, "Referred", 4);
+    }
+
+    // an operation given before an argument that calls is computed before the call: the arguments of a call bound late are evaluated as they are written
+    // (RD-VBAL §5.3.1.11). N + 0 is 2 and Bumped returns 1, so Pair is 21; Bumped makes N 12. Computed after the call, Pair would be 121.
+    [TestMethod]
+    public async Task AnOperationGivenBeforeACall_IsComputedBeforeTheCall()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Operated()",
+            "End Sub",
+            "Private Function Operated() As Long",
+            "    Dim O As Object",
+            "    Dim N As Long, V As Long",
+            "    Set O = New Tally",
+            "    N = 2",
+            "    V = O.Pair(N + 0, Bumped(N))",
+            "    Operated = V * 100 + N",
+            "End Function",
+            "Private Function Bumped(ByRef X As Long) As Long",
+            "    X = X + 10",
+            "    Bumped = 1",
+            "End Function"), "Operated", 0, classes: Classes, expected: "| 2112 |");
+        AssertCalled(result, "Operated", 2);
     }
 
     // a value of another type is let-coerced to the parameter's, as the member coerces it: a Double to a Long rounds half to even (MS-VBAL §5.5.1.2.1),

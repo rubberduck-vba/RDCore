@@ -960,8 +960,8 @@ internal sealed partial class ProcedureEmitter
         // the arguments, each held where it is - a variable, a constant - or in a local of its own; one that fails fails the instruction before anything is called.
         // A String compiled code reads nothing of - one that ends with a lone byte, or is held in no cell of its own - is the interpreter's: the instruction
         // is run by it alone, as a Let of one is. They are evaluated in the order of the call (CompiledCallee.Order): of one bound early, the calls first, left
-        // to right, then the others, right to left, an argument that is no call, whose calls no call follows, evaluated whole with the calls; of one bound
-        // late, left to right as written.
+        // to right, those inside an argument too (EmitCallAhead), then the others, right to left, the rest of that argument among them; of one bound late, left
+        // to right as written.
         var arguments = new Operand[call.Arguments.Count];
         var order = _analysis.Callees[call.Callee].Order;
         Debug.Assert(order.Count == arguments.Length, "the analysis orders every argument of the call");
@@ -975,21 +975,36 @@ internal sealed partial class ProcedureEmitter
             EmitSettling(nameof(CompiledActivation.BeginSettling), call.Callee);
         }
 
+        List<object>? kept = null;
         foreach (var step in order)
         {
-            if (step.CallsOnly || !order.Hoists(step.Index))
+            var argument = call.Arguments[step.Index];
+            if (settles)
             {
-                if (settles)
-                {
-                    var gives = call.Arguments[step.Index] is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null };
-                    EmitSettling(nameof(CompiledActivation.OpenPiece), call.Callee, (step.Index, gives));
-                }
+                var gives = argument is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null };
+                EmitSettling(nameof(CompiledActivation.OpenPiece), call.Callee, (step.Index, gives));
+            }
 
-                arguments[step.Index] = EmitArgument(call.Arguments[step.Index],
-                    call.Arguments[step.Index] is TextArgumentNode or TextReferenceNode ? Fail(RecoverAt(call.Offset)) : failure);
+            var failing = argument is TextArgumentNode or TextReferenceNode ? Fail(RecoverAt(call.Offset)) : failure;
+            if (!step.CallsOnly)
+            {
+                arguments[step.Index] = EmitArgument(argument, failing);
+                continue;
+            }
+
+            // a call already kept was made ahead for the call this one is an argument of (the default member of an element, `a(i)(F() + 1, 2)`, which
+            // ArgumentOrder counts as no call): it is not made again.
+            foreach (var made in _analysis.Callees[call.Callee].CallsAhead[step.Index]!)
+            {
+                if (!_ahead.ContainsKey(made.Node))
+                {
+                    EmitCallAhead(made, failing);
+                    (kept ??= []).Add(made.Node);
+                }
             }
         }
 
+        kept?.ForEach(node => _ahead.Remove(node));
         EmitElementChecks(call, failure);
 
         // a member of what a call returns: that call made after the arguments, as the interpreter evaluates the target of a member call.
@@ -2208,6 +2223,11 @@ internal sealed partial class ProcedureEmitter
     // evaluates a payload into a local - or names the local or the constant it is - leaving nothing on the stack, so that a failure branches from an empty one.
     private Operand EmitPayload(PayloadNode node, Label failure)
     {
+        if (_ahead.TryGetValue(node, out var made))
+        {
+            return (Operand)made;
+        }
+
         switch (node)
         {
             // a variable held in a cell is read where it is: a cell that holds no payload - what the interpreter wrote into it, of another representation - is
@@ -2708,6 +2728,13 @@ internal sealed partial class ProcedureEmitter
     // declines going to failure.
     private void EmitVariantInto(VariantNode node, LocalBuilder result, Label failure)
     {
+        if (_ahead.TryGetValue(node, out var made))
+        {
+            _il.Emit(OpCodes.Ldloc, (LocalBuilder)made);
+            _il.Emit(OpCodes.Stloc, result);
+            return;
+        }
+
         switch (node)
         {
             case VariantSlotNode slot:

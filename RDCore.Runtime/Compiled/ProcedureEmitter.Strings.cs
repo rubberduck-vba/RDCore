@@ -172,6 +172,11 @@ internal sealed partial class ProcedureEmitter
     // stack, and given what was evaluated before it when a call inside the statement was made (Fail).
     private LocalBuilder EmitTextInto(TextNode node, Label failure)
     {
+        if (_ahead.TryGetValue(node, out var made))
+        {
+            return (LocalBuilder)made;
+        }
+
         var text = _il.DeclareLocal(typeof(string));
         switch (node)
         {
