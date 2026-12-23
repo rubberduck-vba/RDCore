@@ -1,8 +1,6 @@
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Symbols.Abstract;
-using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -26,28 +24,6 @@ internal static class ArrayMemory
         }
 
         LetGo(array);
-        return true;
-    }
-
-    // the module-level arrays of the program, reserved as it starts. A program that is not given its memory does not start.
-    public static bool TryReserveModuleVariables(IRuntimeSession session)
-    {
-        if ((session.Symbols as SessionSymbols)?.Table is not { } table)
-        {
-            return true;
-        }
-
-        var resolver = session.Symbols.Resolver;
-        foreach (var variable in table.ModuleLevelSymbols)
-        {
-            if (variable is ITypedSymbol { ResolvedType: VBFixedSizeArrayType type }
-                && resolver.TryGetAddress(variable, out var address) && resolver.TryRead(address, out var handle)
-                && !TryReserve(session, type.CreateValue(handle!)))
-            {
-                return false;
-            }
-        }
-
         return true;
     }
 

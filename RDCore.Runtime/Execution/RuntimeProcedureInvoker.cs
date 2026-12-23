@@ -677,7 +677,10 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     internal static bool HoistLocals(IRuntimeSession session, CallStackFrame frame, ImmutableArray<BoundTypedSymbol> locals, bool numbered = true)
     {
         // the locals of the procedure the frame is laid out as are in its slots by number.
-        var slots = numbered && frame.Layout is { LocalSlots: var slotted } && slotted.Length == locals.Length ? slotted : default;
+        var layout = numbered && frame.Layout is { } own && own.LocalSlots.Length == locals.Length ? own : null;
+        var slots = layout?.LocalSlots ?? default;
+        // the layout says once for every activation that no local is an array to reserve memory for.
+        var reserves = layout?.DeclaresFixedSizeArray ?? true;
         var hasRoom = true;
         for (var i = 0; i < locals.Length; i++)
         {
@@ -718,7 +721,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             bool TryMake(out VBTypedValue initial)
             {
                 initial = DefaultValueOf(session, variable);
-                var isMade = ArrayMemory.TryReserve(session, initial);
+                var isMade = !reserves || ArrayMemory.TryReserve(session, initial);
                 hasRoom &= isMade;
                 return isMade;
             }

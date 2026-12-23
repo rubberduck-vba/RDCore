@@ -853,8 +853,67 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             && symbol is ITypedSymbol
             && symbol.Kind is SymbolKindExt.Field or SymbolKindExt.Variable)
         {
-            _ = SessionBindings.TryAllocate(symbol, DefaultValueOf(symbol), out _);
+            AllocateInitial(symbol);
         }
+    }
+
+    // gives a variable the storage it starts with, as it was defined.
+    private void AllocateInitial(Symbol variable)
+    {
+        var initial = DefaultValueOf(variable);
+        _ = SessionBindings.TryAllocate(variable, initial, out _);
+        StartsAs(variable, initial);
+    }
+
+    // the variables given a large array since a run last reserved the memory of them all, by their identity: nearly every program has none.
+    private ImmutableDictionary<SemanticId, Symbol> _largeArrays = ImmutableDictionary<SemanticId, Symbol>.Empty;
+
+    /// <summary>
+    /// Remembers a variable of the session's storage that was given a large array to start as (<see cref="VBArrayValue.IsLarge"/>), whose memory the next run
+    /// reserves (<see cref="TryReserveLargeArrays"/>): so a run looks for none among the variables of the program.
+    /// </summary>
+    internal void StartsAs(Symbol variable, VBTypedValue initial)
+    {
+        if (initial is VBArrayValue { IsLarge: true })
+        {
+            lock (_resetLock)
+            {
+                _largeArrays = _largeArrays.SetItem(variable.SemanticId, variable);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Reserves the memory of the large arrays the variables of the modules were given since the last run that did (<see cref="ArrayMemory"/>).
+    /// </summary>
+    /// <returns><see langword="false"/> when there is none for one of them: the program does not start, and the next run tries again.</returns>
+    internal bool TryReserveLargeArrays(IRuntimeSession session)
+    {
+        var arrays = _largeArrays;
+        if (arrays.IsEmpty)
+        {
+            return true;
+        }
+
+        foreach (var variable in arrays.Values)
+        {
+            if (TryGetSessionCell(variable, out var cell) && cell.Value is VBRuntimeValue<VBRuntimeArrayValue> { StoredValue.Array: var array }
+                && !ArrayMemory.TryReserve(session, array))
+            {
+                return false;
+            }
+        }
+
+        lock (_resetLock)
+        {
+            // one that was given its array meanwhile is the next run's.
+            if (ReferenceEquals(_largeArrays, arrays))
+            {
+                _largeArrays = _largeArrays.Clear();
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -1187,7 +1246,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         foreach (var variable in variables)
         {
             SessionBindings.TryDeallocate(variable);
-            _ = SessionBindings.TryAllocate(variable, DefaultValueOf(variable), out _);
+            AllocateInitial(variable);
         }
 
         // a Static local is allocated by its procedure's first call, and so starts from nothing: the call that comes next allocates it again. It is no symbol of
@@ -1236,7 +1295,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             SessionBindings.TryDeallocate(variable);
             if (variable is not VBLocalVariableSymbol)
             {
-                _ = SessionBindings.TryAllocate(variable, DefaultValueOf(variable), out _);
+                AllocateInitial(variable);
             }
 
             ObjectReferences.Release(session, held);

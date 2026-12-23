@@ -387,6 +387,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                     && type.CreateValue(handle!) is VBArrayValue { IsInitialized: false }
                     && defaults.DefaultValueOf(member) is VBArrayValue { IsInitialized: true } sized:
                     handle!.SetValue(session.Symbols.Resolver, SymbolAddressTable.BoxedValue(sized));
+                    (session.Symbols as SessionSymbols)?.StartsAs(member, sized);
                     break;
 
                 // a record whose fixed-size array field is still without its elements is given the fields it starts with: nothing has run that
