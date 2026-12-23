@@ -172,7 +172,7 @@ public sealed class DeclareAddressInExternalHostTests
             "Attribute VB_Name = \"Program\"\r\n" + Declares("Private") + "\r\nPublic Sub Main()\r\nDim x As Long\r\nOn Error Resume Next\r\n"
             + "Ptr VarPtr(x)\r\nDebug.Print Err.Description\r\nEnd Sub\r\n", VBExecutionEngine.Interpreter);
 
-        CollectionAssert.AreEqual(new[] { "Address given to a library in another process" }, output);
+        CollectionAssert.AreEqual(new[] { "Argument that a library in another process can't use" }, output);
     }
 
     // a library called in the process that runs the program can read the address: nothing is refused there. No program gets there today (one that takes an

@@ -97,7 +97,7 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             // the program's own addresses mean nothing to a library in another process: it would read its own memory there.
             if (elsewhere && byValueNumber is { } number && SessionTrustedLibraries.Of(session).WasGiven(number))
             {
-                return Failed(VBRuntimeErrorId.AddressGivenToExternalHost, Exceptions.VBDeclare_AddressInExternalHost_Verbose,
+                return Failed(VBRuntimeErrorId.ArgumentNotForExternalHost, Exceptions.VBDeclare_AddressInExternalHost_Verbose,
                     request.Describe(), request.Library!, parameters[index].Name);
             }
         }
