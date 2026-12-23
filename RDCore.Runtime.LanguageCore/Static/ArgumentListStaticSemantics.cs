@@ -276,7 +276,7 @@ internal static class ArgumentListStaticSemantics
             return null;
         }
 
-        // an array that is no variable, a field's or a function's result, is not given to an array of another Enum (not recorded in Excel).
+        // an array that is not a variable, a field's or a function's result, is not given to an array of another Enum (not recorded in Excel).
         if (parameter.ResolvedType is VBArrayType { ItemType: var taken } && given is VBArrayType { ItemType: var item } && AreTwoEnums(taken, item))
         {
             return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, NameOf(argument));
