@@ -102,7 +102,8 @@ public sealed class FileSystemModuleTests
     [DataRow("", "Err.Clear ;; P LOF(9) ;; P Err.Number ;; Err.Clear ;; P Loc(9) ;; P Err.Number ;; Err.Clear ;; P Seek(9) ;; P Err.Number", "52|52|52|", DisplayName = "not open")]
     public void LocAndSeek_AreThePosition(string files, string body, string expected) => AssertPrinted(expected, files, body);
 
-    // QJ02, QJ07: where Input # leaves the file after an item, and what the next Line Input # reads.
+    // where Input # leaves the file after an item, and what the next Line Input # reads.
+    // The rows with a line feed alone are RDCore's own rule: MS-VBA ends no line there.
     [TestMethod]
     [DataRow("a.txt=ab\r\ncd", "s", "ab|5|[cd]|", DisplayName = "CR LF")]
     [DataRow("a.txt=\"ab\"\r\ncd", "s", "ab|7|[cd]|", DisplayName = "quoted")]
@@ -120,20 +121,20 @@ public sealed class FileSystemModuleTests
         => AssertPrinted(expected, files, $"Dim s As String, v As Variant, l As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Input #1, {(printed == "s" ? "s" : "v")}"
             + $" ;; P {printed} ;; P Seek(1) ;; Line Input #1, l ;; P \"[\" & l & \"]\"");
 
-    // QJ02 4, QJ07 3: the CR alone, and the position after it.
+    // the CR alone, and the position after it.
     [TestMethod]
     [DataRow("a.txt=ab\rcd", "ab|4|cd|", DisplayName = "text")]
     [DataRow("a.txt=7\rcd", "7|3|cd|", DisplayName = "a number")]
     public void Input_TakesACarriageReturnAlone(string files, string expected)
         => AssertPrinted(expected, files, "Dim s As String, l As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Input #1, s ;; P s ;; P Seek(1) ;; Line Input #1, l ;; P l");
 
-    // QJ07 11: a comma ends the item, and the line end after it stays.
+    // a comma ends the item, and the line end after it stays.
     [TestMethod]
     public void Input_AfterAComma_TakesNoLineEnd()
         => AssertPrinted("7|3|[]|", "", "Dim s As String, l As String ;; Open \"/ws/c.txt\" For Output As #1 ;; Print #1, \"7,\" ;; Print #1, \"cd\" ;; Close #1"
             + " ;; Open \"/ws/c.txt\" For Input As #1 ;; Input #1, s ;; P s ;; P Seek(1) ;; Line Input #1, l ;; P \"[\" & l & \"]\"");
 
-    // QJ03: EOF after the last item.
+    // EOF after the last item.
     [TestMethod]
     [DataRow("a.txt=7", "True|", DisplayName = "no line end")]
     [DataRow("a.txt=7 \r\n", "True|", DisplayName = "a space, the line end")]
@@ -141,7 +142,7 @@ public sealed class FileSystemModuleTests
     public void EOF_AfterInput(string files, string expected)
         => AssertPrinted(expected, files, "Dim s As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Input #1, s ;; P EOF(1)");
 
-    // QJ08: an empty line is an empty item, in the middle and at the end.
+    // an empty line is an empty item, in the middle and at the end. The rows with a line feed alone are RDCore's own rule.
     [TestMethod]
     [DataRow("a.txt=a\r\n\r\nb\r\n", "[a]|4|[]|6|[b]|9|0|", DisplayName = "in the middle")]
     [DataRow("a.txt=a\r\nb\r\n\r\n", "[a]|4|[b]|7|[]|9|0|", DisplayName = "at the end")]
@@ -153,7 +154,7 @@ public sealed class FileSystemModuleTests
         => AssertPrinted(expected, files, "Dim s As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Do While Not EOF(1) ;; s = \"-\" ;; Input #1, s"
             + " ;; P \"[\" & s & \"]\" ;; P Seek(1) ;; Loop ;; P Err.Number");
 
-    // QJ13: Input # on a Binary file; the Get after it reads the byte that follows the line end.
+    // Input # on a Binary file; the Get after it reads the byte that follows the line end. A line feed alone is RDCore's own rule.
     [TestMethod]
     [DataRow("a.txt=ab\r\ncd", "ab|5|99|", DisplayName = "CR LF")]
     [DataRow("a.txt=ab\rcd", "ab|4|99|", DisplayName = "CR alone")]
@@ -161,14 +162,14 @@ public sealed class FileSystemModuleTests
     public void Input_OfABinaryFile_TakesTheLineEnd(string files, string expected)
         => AssertPrinted(expected, files, "Dim s As String, b As Byte ;; Open \"/ws/a.txt\" For Binary As #1 ;; Input #1, s ;; P s ;; P Seek(1) ;; Get #1, , b ;; P b");
 
-    // Q01: an Input file's Loc is the 128-byte blocks read, the first one read when it is opened.
+    // an Input file's Loc is the 128-byte blocks read, the first one read when it is opened.
     [TestMethod]
     public void TheLocOfAnInputFile_IsTheBlocksRead()
         => AssertPrinted("440|1|133|2|287|3|441|4|True|", "a.txt=" + string.Concat(Enumerable.Repeat("123456789\r\n", 40)),
             "Dim s As String, i As Long ;; Open \"/ws/a.txt\" For Input As #1 ;; P LOF(1) ;; P Loc(1) ;; For i = 1 To 12: Line Input #1, s: Next ;; P Seek(1) ;; P Loc(1)"
             + " ;; For i = 1 To 14: Line Input #1, s: Next ;; P Seek(1) ;; P Loc(1) ;; For i = 1 To 14: Line Input #1, s: Next ;; P Seek(1) ;; P Loc(1) ;; P EOF(1)");
 
-    // Q03: an Append file's Seek and Loc count from where the appending began.
+    // an Append file's Seek and Loc count from where the appending began.
     [TestMethod]
     public void TheSeekOfAnAppendFile_CountsFromWhereItBegan()
         => AssertPrinted("1|0|2|0|201|", "a.txt=" + new string('a', 200), "Open \"/ws/a.txt\" For Append As #1 ;; P Seek(1) ;; P Loc(1) ;; Print #1, \"x\"; ;; P Seek(1) ;; P Loc(1) ;; P LOF(1)");

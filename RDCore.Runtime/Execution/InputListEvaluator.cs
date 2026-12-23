@@ -143,8 +143,8 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     }
 
     // "Characters are read using the file number value until a non-whitespace character is encountered. These
-    // whitespace characters are discarded" - a record separator counts as whitespace here, so a list spanning
-    // several records reads as one sequence of fields. A line end isn't discarded here: an item that starts at one is empty.
+    // whitespace characters are discarded" - except a line end, which ends an empty item, as in MS-VBA. A list still
+    // spans several records, because each item takes the line end after it (EndItem).
     private static bool TryReadField(IFileChannelInput input, VBType declaredType, out Field field)
     {
         field = default;

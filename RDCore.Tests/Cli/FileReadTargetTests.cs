@@ -65,7 +65,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print first & \" \" & Module1.X",
             "End Sub");
 
-    // QJ01: an item takes the line end after it, so EOF is True after the last one.
+    // an item takes the line end after it, so EOF is True after the last one.
     [TestMethod]
     public async Task InputTakesTheLineEndWithTheItem_SoTheLoopStopsAtTheLastLine()
         => await AssertPrintsAsync("one 1 False 8; two 2 True 15;",
@@ -81,7 +81,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print RTrim(r)",
             "End Sub");
 
-    // QJ08: a file Write # wrote.
+    // a file Write # wrote.
     [TestMethod]
     public async Task InputReadsBackWhatWriteWroteInALoopUntilEOF()
         => await AssertPrintsAsync("one 1 37634 23; two 2 37635 45;",
@@ -97,7 +97,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print RTrim(r)",
             "End Sub");
 
-    // QJ03, QJ04: whatever the last item is and is read into, EOF is True after it.
+    // whatever the last item is and is read into, EOF is True after it.
     [TestMethod]
     public async Task EOFIsTrueAfterTheLastItemOfEachKind()
         => await AssertPrintsAsync("True True True True True True True True True",
@@ -124,7 +124,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print RTrim(r)",
             "End Sub");
 
-    // QJ02 1, QJ09: what follows the item's line end is what the next reader gets.
+    // what follows the item's line end is what the next reader gets.
     [TestMethod]
     public async Task LineInputAndInputDollarAfterInput_StartOnTheNextLine()
         => await AssertPrintsAsync("cd cd",
@@ -136,7 +136,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print l & \" \" & t",
             "End Sub");
 
-    // QJ11: an empty line is an empty item for a Long, a Date and a Variant too, and so is what follows a comma at the end of a line.
+    // an empty line is an empty item for a Long, a Date and a Variant too, and so is what follows a comma at the end of a line.
     [TestMethod]
     public async Task InputOfAnEmptyLine_GivesTheTypesDefault()
         => await AssertPrintsAsync("0 6; 0 6; Empty [] 6; [a][] 5 b",
@@ -154,7 +154,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print r",
             "End Sub");
 
-    // QJ08, QJ11: a file of numbers that ends with an empty line is read to its end, the last item being 0.
+    // a file of numbers that ends with an empty line is read to its end, the last item being 0.
     [TestMethod]
     public async Task InputOfNumbersEndingWithAnEmptyLine_ReadsAZeroAndStops()
         => await AssertPrintsAsync("1;2;0;",
@@ -169,7 +169,7 @@ public sealed class FileReadTargetTests
             "    Debug.Print r",
             "End Sub");
 
-    // QJ12: a space before the comma, after a quoted item and after a bare one.
+    // a space before the comma, after a quoted item and after a bare one.
     [TestMethod]
     public async Task InputDropsASpaceBeforeTheComma()
         => await AssertPrintsAsync("[a][b] 11; [a][b] 7",
