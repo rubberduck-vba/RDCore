@@ -85,11 +85,12 @@ public sealed class StdMath(IRuntimeSession session) : IStdMathModule
             // "If Number is of a numeric value type, returns a value of the same value type": so the absolute value of the smallest value of a type is an
             // overflow, there being no value of that type that is its absolute value: the least Long too, which a variable holds (observed in Excel).
             // Abs of the least Long in a constant expression is that Long, which MS-VBA evaluates as it compiles the code: the call's
-            // (RuntimeExpressionEvaluator.AbsOfAConstantExpression).
+            // (RuntimeExpressionEvaluator.AbsOfTheLeast), which is given the argument with the error so it does not evaluate it again.
             case VBNumericTypedValue when source.TypeInfo is IIntegralNumericType && ValueConversions.WholeValueOf(source) is { } whole:
                 return TryAbsOfWhole(whole, LeastOf(source.TypeInfo), out var absolute)
                     ? InVariant(ValueConversions.FromWhole(absolute, (VBNumericType)source.TypeInfo), source)
-                    : Fail<VBVariantValue>(VBRuntimeErrorId.Overflow, $"The smallest {source.TypeInfo.Name} has no absolute value of its own type.");
+                    : Fail<VBVariantValue>(VBRuntimeErrorId.Overflow, $"The smallest {source.TypeInfo.Name} has no absolute value of its own type.")
+                        with { Result = Number };
 
             case VBCurrencyValue currency:
                 return InVariant(ValueConversions.ToNumeric(new VBDecimalValue(Math.Abs(CurrencyValueOf(currency))), VBCurrencyType.TypeInfo), source);
