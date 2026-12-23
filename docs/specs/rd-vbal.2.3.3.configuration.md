@@ -10,10 +10,11 @@ defaults they share, the extensions the platform loads among them
 
 A `platform-settings.json` that is there is refused as a whole in two cases:
 
-- it can't be read: it can't be opened, or it is not JSON. A program that is saving the file may hold it for a moment, so it is tried five times over 0.4 seconds;
-- it says something of the execution policy, or of its `AllowDllImports` and `AllowAutomation` switches, that can't be used: a name or a value they do not
-  have, a section or a list of the wrong shape (`"TrustedLibraries": "mylib"`) or at the wrong level, a value set twice, or a stricter rule that would be ignored
-  ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
+- it can't be read: it can't be opened, it is not JSON, or it does not hold a JSON object. A program that is saving the file may hold it for a moment, so it is
+  tried five times over 0.4 seconds;
+- something of the execution policy, or of its `AllowDllImports` and `AllowAutomation` switches, can't be used: a name or a value that is not one of theirs,
+  a section or a list of the wrong shape (`"TrustedLibraries": "mylib"`), one of their names at the wrong level, a value set twice, or a stricter
+  rule that would be ignored ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
 None of the values of a refused file apply, and no code runs: no program, no procedure a test runner or the assistant asks for, and no statement typed in the shell
 ([`ExecutionPolicy.RefusedSettings`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.ExecutionPolicy.html)). No other settings file,
@@ -24,10 +25,9 @@ environment variable or argument changes that.
   may be one of an extension the file allows, which did not load.
 - A built program does the same for the file of its own folder.
 
-Code runs when any other setting is of the wrong type, such as `"Lcid": "0x0409"`, or is set twice: it keeps its default. A name of the execution policy with
-nothing written in it, such as `"kernel32": {}`, sets nothing. Each is reported with the name of the file and of the setting: as a warning in the platform's
-log, and on the error output of a built program. A misspelt `ExecutionPolicy`, `AllowDllImports` or `AllowAutomation` is not noticed, and what it says does not
-apply.
+Code runs when any other setting is of the wrong type, such as `"Lcid": "0x0409"`, or is set twice: it keeps its default. Something in the execution policy that
+can't be used but has nothing written in it (`null`, `{}` or `[]`), such as `"kernel32": {}`, sets nothing. Each is reported with the name of the file and of the
+setting: as a warning in the platform's log, and on the error output of a built program.
 
 A component reads the file when it starts, and keeps what it read until it ends, whatever becomes of the file. Once a refused file is corrected, code runs when
 the platform is started again. A platform with no such file has the settings' defaults.
