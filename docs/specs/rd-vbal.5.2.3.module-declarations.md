@@ -160,16 +160,17 @@ object.
 
 This section corresponds to [**MS-VBAL §5.2.3.1.5** Implicit Type Determination](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/6df70c22-dc30-45d0-b8a7-9a0fb4f068b3).
 
-A declaration with no `As` clause and no type character has the type of the `Def<Type>` directive that covers its first letter, and is a
-`Variant` when none does ([**RD-VBAL §5.2.2** Implicit Definition Directives](rd-vbal.5.2.2.implicit-definition-directives.md)).
+A variable, a parameter, or the result of a `Function` or a `Property Get`, declared with no `As` clause and no type character, has the
+type of the `Def<Type>` directive that covers the first letter of its name, and is a `Variant` when none does
+([**RD-VBAL §5.2.2** Implicit Definition Directives](rd-vbal.5.2.2.implicit-definition-directives.md)).
 
 
 ## 5.2.3.2 Const Declarations
 
 This section corresponds to [**MS-VBAL §5.2.3.2** Const Declarations](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/ffa99fa9-28da-4512-85eb-db376cab0711).
 
-A constant's value is a constant expression, reduced when the module is compiled. A constant can name other constants, of the module or of
-the procedure. A constant with no `As` clause has the type of its value.
+A constant's value is a constant expression, reduced when the module is compiled. A constant can name other constants.
+A constant with no `As` clause has the type of its value.
 
 |Value|Compile error|
 |---|---|

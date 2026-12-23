@@ -13,7 +13,10 @@ A public member declared with a private type is [VBC09336](../diagnostics/vbc093
 |Module|Private `Enum`|Private user-defined type|
 |---|---|---|
 |Class module|Error|Error|
-|Procedural module|Error|Valid, except as a field of a public `Type`|
+|Procedural module|Error|Valid|
+
+A field of a public `Type` can be of a private `Enum` or user-defined type. A public variable of a class module that is a user-defined type
+is [VBC09337](../diagnostics/vbc09337.md) instead.
 
 **RD-VBA differs from MS-VBAL:** MS-VBAL also refuses a private user-defined type in a procedural module. **MS-VBA** accepts it, and so does
 RD-VBA.

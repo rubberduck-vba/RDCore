@@ -30,7 +30,6 @@ A directive lists single letters and letter ranges, such as `DefInt A-C, X, M-P`
 
 - A range can be written in either direction: `DefInt N-I` covers the same names as `DefInt I-N`.
 - Letters are matched without regard to case.
-- A name that no directive covers is a `Variant`.
 
-The type applies to a declaration that states none: a variable, a parameter, or the return type of a `Function`. A declared type is not
-overridden.
+Which declarations take the type is described in
+[**RD-VBAL §5.2.3.1.5** Implicit Type Determination](rd-vbal.5.2.3.module-declarations.md#52315-implicit-type-determination).

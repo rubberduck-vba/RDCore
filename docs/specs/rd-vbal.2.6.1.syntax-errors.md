@@ -25,7 +25,7 @@ A module that has a syntax error does not run, and neither does the rest of its 
 
 A syntax error in an excluded branch of a `#If` does not refuse the run: the branch is not compiled (**MS-VBAL §3.4**). The language server still reports it.
 
-This includes a module the run does not use. The refusal gives each syntax error of such a module after the module's name, the modules in the order of
+A module the run does not use refuses it too. The refusal gives each syntax error of such a module after the module's name, the modules in the order of
 their names, before the errors of the module being run. A module edited to a syntax error while a program waits at a stop keeps the program from going
 on, and what a debugger evaluates or runs at the stop is refused with the same errors. A module removed from the project does not refuse a run.
 
@@ -44,7 +44,7 @@ Conditional compilation applies to lines, before the syntax (**MS-VBAL §3.4**).
 |---|---|
 |A block opened once in each branch, with one end|The live branch's block.|
 |A block whose end is written once in each branch|The live end closes the block.|
-|A block that an excluded branch opens and does not close|No part of the module's code: the module runs.|
+|A block that an excluded branch opens and no live line closes|No part of the module's code: the module runs.|
 |A live block whose end is excluded|The error of an unclosed block, such as "Block If without End If".|
 |A live end whose opening statement is excluded|The error of a stray end, such as "Next without For".|
 
@@ -201,7 +201,6 @@ The host evaluates the directives with the session's constants (`PrecompilerLive
 > **Not implemented.**
 > - "Expected End Sub", which **MS-VBA** reports of a live header of another kind than its closing statement, is not reported yet.
 > - The language server's own analysis - completion, diagnostics, navigation - still reads a fused symbol as its first branch declares it.
-
 
 ## Published Codes
 

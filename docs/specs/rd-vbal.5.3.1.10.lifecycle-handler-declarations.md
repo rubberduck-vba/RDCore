@@ -40,7 +40,8 @@ A reference is held by the variable, array element or `Variant` that stores it. 
 - when a `Collection` is destroyed: it lets go of its members.
 
 A module-level variable and a `Static` variable of a procedural module live for the program: an object that only they hold is not terminated
-before the session ends. An object that no variable ever held is not terminated either.
+before the session ends. An object that nothing keeps, such as one made by `New` for an argument that the callee does not store, is let go of
+when its statement is over.
 
 ## Automatic instantiation
 
