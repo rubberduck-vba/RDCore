@@ -4,8 +4,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// MS-VBAL §5.4.3.8: a value let to a member of an object is converted to the member's declared type once, before the accessor is called, and an error in
-/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. Rows marked MEOVF to MEOVF5 are Excel's
-/// (audit-2026-12-23); most print the target's value, then the error.
+/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. A row whose display name starts with MEOVF is
+/// Excel's; most rows print the target's value, then the error.
 /// </summary>
 [TestClass]
 public sealed class MemberLetConversionTests
@@ -28,6 +28,9 @@ public sealed class MemberLetConversionTests
             "Public Property Let Di(ByVal i As Long, ByVal v As Double)",
             "    Hits = Hits + 1",
             "End Property",
+            "Public Sub TakeLong(ByVal x As Long)",
+            "    Hits = Hits + 1",
+            "End Sub",
             "Public Property Get Q() As Long",
             "    Q = mQ",
             "End Property",
@@ -107,31 +110,27 @@ public sealed class MemberLetConversionTests
         => AssertAlikeAsync(ProgramOf(outside), Host(inside), $"Completed | {expected} |");
 
     [TestMethod]
-    // MEOVF
-    [DataRow("F = 3E+38: Me.F = Me.F * 10: Debug.Print F & \"/\" & Err.Number", "3E+38/6")]
-    [DataRow("F = 3E+38: Me.F = F * 10: Debug.Print F & \"/\" & Err.Number", "3E+38/6")]
-    // MEOVF2
-    [DataRow("D = 1E+308: Me.D = D / z: Debug.Print D & \"/\" & Err.Number", "1E+308/11")]
-    [DataRow("D = 1E+39: F = 5: Me.F = D: Debug.Print F & \"/\" & Err.Number", "5/6")]
-    [DataRow("D = 1E+308: mP = 5: Me.P = D * 10: Debug.Print mCalls & \"/\" & mP & \"/\" & Err.Number", "0/5/6")]
-    [DataRow("D = 1E+308: mP = 5: P = D * 10: Debug.Print mCalls & \"/\" & mP & \"/\" & Err.Number", "0/5/6")]
-    [DataRow("D = 1E+308: a(1) = 5: V = a: V(1) = D * 10: Debug.Print V(1) & \"/\" & Err.Number", "5/6")]
-    [DataRow("D = 1E+308: a(1) = 5: V = a: Me.V(1) = D * 10: Debug.Print V(1) & \"/\" & Err.Number", "5/6")]
-    [DataRow("D = 1E+308: a(1) = 5: w = a: w(1) = D * 10: Debug.Print w(1) & \"/\" & Err.Number", "5/6")]
+    [DataRow("F = 3E+38: Me.F = Me.F * 10: Debug.Print F & \"/\" & Err.Number", "3E+38/6", DisplayName = "MEOVF row 1")]
+    [DataRow("F = 3E+38: Me.F = F * 10: Debug.Print F & \"/\" & Err.Number", "3E+38/6", DisplayName = "MEOVF row 2")]
+    [DataRow("D = 1E+308: Me.D = D / z: Debug.Print D & \"/\" & Err.Number", "1E+308/11", DisplayName = "MEOVF2 row 1")]
+    [DataRow("D = 1E+39: F = 5: Me.F = D: Debug.Print F & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF2 row 2")]
+    [DataRow("D = 1E+308: mP = 5: Me.P = D * 10: Debug.Print mCalls & \"/\" & mP & \"/\" & Err.Number", "0/5/6", DisplayName = "MEOVF2 row 3")]
+    [DataRow("D = 1E+308: mP = 5: P = D * 10: Debug.Print mCalls & \"/\" & mP & \"/\" & Err.Number", "0/5/6", DisplayName = "MEOVF2 row 4")]
+    [DataRow("D = 1E+308: a(1) = 5: V = a: V(1) = D * 10: Debug.Print V(1) & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF2 row 5")]
+    [DataRow("D = 1E+308: a(1) = 5: V = a: Me.V(1) = D * 10: Debug.Print V(1) & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF2 row 6")]
+    [DataRow("D = 1E+308: a(1) = 5: w = a: w(1) = D * 10: Debug.Print w(1) & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF2 row 7")]
     public Task AMemberNamedInItsClass_LetAValueThatOverflows_IsAsInExcel(string inside, string expected)
         => AssertPrintsAsync(inside, "h.Go", expected);
 
     [TestMethod]
-    // MEOVF
-    [DataRow("h.D = 1E+308: h.D = h.D * 10: Debug.Print h.D & \"/\" & Err.Number", "1E+308/6")]
-    [DataRow("d = 1E+308: h.D = 5: h.D = d * 10: Debug.Print h.D & \"/\" & Err.Number", "5/6")]
-    [DataRow("h.D = 1E+308: d = h.D * 10: Debug.Print d & \"/\" & Err.Number", "inf/6")]
-    [DataRow("h.F = 3E+38: h.F = h.F * 10: Debug.Print h.F & \"/\" & Err.Number", "3E+38/6")]
-    // MEOVF2
-    [DataRow("d = 1E+308: h.D = 5: o.D = d * 10: Debug.Print h.D & \"/\" & Err.Number", "5/6")]
-    [DataRow("d = 1E+308: h.D = 5: With h: .D = d * 10: End With: Debug.Print h.D & \"/\" & Err.Number", "5/6")]
-    [DataRow("d = 1E+308: h.D = 5: h.D = d / z: Debug.Print h.D & \"/\" & Err.Number", "5/11")]
-    [DataRow("d = 1E+39: h.F = 5: h.F = d: Debug.Print h.F & \"/\" & Err.Number", "5/6")]
+    [DataRow("h.D = 1E+308: h.D = h.D * 10: Debug.Print h.D & \"/\" & Err.Number", "1E+308/6", DisplayName = "MEOVF row 1")]
+    [DataRow("d = 1E+308: h.D = 5: h.D = d * 10: Debug.Print h.D & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF row 2")]
+    [DataRow("h.D = 1E+308: d = h.D * 10: Debug.Print d & \"/\" & Err.Number", "inf/6", DisplayName = "MEOVF row 3")]
+    [DataRow("h.F = 3E+38: h.F = h.F * 10: Debug.Print h.F & \"/\" & Err.Number", "3E+38/6", DisplayName = "MEOVF row 4")]
+    [DataRow("d = 1E+308: h.D = 5: o.D = d * 10: Debug.Print h.D & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF2 row 1")]
+    [DataRow("d = 1E+308: h.D = 5: With h: .D = d * 10: End With: Debug.Print h.D & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF2 row 2")]
+    [DataRow("d = 1E+308: h.D = 5: h.D = d / z: Debug.Print h.D & \"/\" & Err.Number", "5/11", DisplayName = "MEOVF2 row 3")]
+    [DataRow("d = 1E+39: h.F = 5: h.F = d: Debug.Print h.F & \"/\" & Err.Number", "5/6", DisplayName = "MEOVF2 row 4")]
     public Task AMemberOfAnObject_LetAValueThatOverflows_IsAsInExcel(string outside, string expected)
         => AssertPrintsAsync(string.Empty, outside, expected);
 
@@ -147,35 +146,35 @@ public sealed class MemberLetConversionTests
 
     // 3.5 - 3.5 * 2 ^ -27 times 1 + 2 ^ -27 is a little less than 3.5 in the extended format, and 3.5 as a Double: a Long let the one is 3, the other 4.
     [TestMethod]
-    // MEOVF2
-    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Q = Me.D * e: Debug.Print Q & \"/\" & Err.Number", "h.Go", "3/0")]
-    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Q = D * e: Debug.Print Q & \"/\" & Err.Number", "h.Go", "3/0")]
-    // MEOVF
-    [DataRow("", "h.D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = h.D * e: Debug.Print h.N & \"/\" & Err.Number", "3/0")]
-    [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = d * e: Debug.Print h.N & \"/\" & Err.Number", "3/0")]
-    // MEOVF3: a property with only a Property Let, and a Currency property.
-    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
-    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
-    [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.Alone = d * e: Debug.Print h.LastAlone() & \"/\" & Err.Number", "3/0")]
-    [DataRow("", "x = 0.03125: y = 2 ^ -60: h.C = x + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0")]
-    [DataRow("", "h.D = 0.03125: y = 2 ^ -60: h.C = h.D + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0")]
-    // MEOVF4: a Single quotient let to a Double.
-    [DataRow("F = 1: Me.D = 5: Me.D = Me.F / 3: Debug.Print D & \"/\" & Err.Number", "h.Go", "0.333333333333333/0")]
-    [DataRow("", "h.P = GS() / 3: Debug.Print h.P & \"/\" & Err.Number", "0.333333333333333/0")]
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Q = Me.D * e: Debug.Print Q & \"/\" & Err.Number", "h.Go", "3/0", DisplayName = "MEOVF2 row 1")]
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Q = D * e: Debug.Print Q & \"/\" & Err.Number", "h.Go", "3/0", DisplayName = "MEOVF2 row 2")]
+    [DataRow("", "h.D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = h.D * e: Debug.Print h.N & \"/\" & Err.Number", "3/0", DisplayName = "MEOVF row 1")]
+    [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.N = d * e: Debug.Print h.N & \"/\" & Err.Number", "3/0", DisplayName = "MEOVF row 2")]
+    // a property with only a Property Let, and a Currency property.
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Me.Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0", DisplayName = "MEOVF3 row 1")]
+    [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: Alone = D * e: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0", DisplayName = "MEOVF3 row 2")]
+    [DataRow("", "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: h.Alone = d * e: Debug.Print h.LastAlone() & \"/\" & Err.Number", "3/0", DisplayName = "MEOVF3 row 3")]
+    [DataRow("", "x = 0.03125: y = 2 ^ -60: h.C = x + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0", DisplayName = "MEOVF3 row 4")]
+    [DataRow("", "h.D = 0.03125: y = 2 ^ -60: h.C = h.D + y: Debug.Print h.C & \"/\" & Err.Number", "0.0313/0", DisplayName = "MEOVF3 row 5")]
+    // a Single quotient let to a Double.
+    [DataRow("F = 1: Me.D = 5: Me.D = Me.F / 3: Debug.Print D & \"/\" & Err.Number", "h.Go", "0.333333333333333/0", DisplayName = "MEOVF4 row 1")]
+    [DataRow("", "h.P = GS() / 3: Debug.Print h.P & \"/\" & Err.Number", "0.333333333333333/0", DisplayName = "MEOVF4 row 2")]
     // no row of Excel's: the object of a With block that is Me.
     [DataRow("D = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: With Me: .Alone = D * e: End With: Debug.Print LastAlone() & \"/\" & Err.Number", "h.Go", "3/0")]
     public Task AValueLetToAMember_IsRoundedOnce(string inside, string outside, string expected)
         => AssertPrintsAsync(inside, outside, expected);
 
-    // MEOVF3: a call bound late gives the member what was stored in the type of the expression.
+    // a call bound late gives the member what was stored in the type of the expression.
     [TestMethod]
-    public Task AValueLetToAMember_OfAnObject_IsRoundedFromWhatWasStored()
-        => AssertPrintsAsync(string.Empty, "d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: o.N = d * e: Debug.Print h.N & \"/\" & Err.Number", "4/0");
+    [DataRow("d = 1 + 2 ^ -27: e = 3.5 - 3.5 * 2 ^ -27: o.N = d * e: Debug.Print h.N & \"/\" & Err.Number", "4/0", DisplayName = "MEOVF3 late bound")]
+    public Task AValueLetToAMember_OfAnObject_IsRoundedFromWhatWasStored(string outside, string expected)
+        => AssertPrintsAsync(string.Empty, outside, expected);
 
-    // MEOVF5: the calls of the index and of the value are made, the index first, before the division raises its error, and the Property Let is not called.
+    // the calls of the index and of the value are made, the index first, before the division raises its error, and the Property Let is not called.
     [TestMethod]
-    public Task AnIndexedPropertyLet_WhoseIndexDividesByZero_IsNotCalled()
-        => AssertPrintsAsync(string.Empty, "h.Di(GX() / z) = GBig() * 10: Debug.Print Err.Number & \"/\" & Trail & \"/\" & h.Hits", "11/XB/0");
+    [DataRow("h.Di(GX() / z) = GBig() * 10: Debug.Print Err.Number & \"/\" & Trail & \"/\" & h.Hits", "11/XB/0", DisplayName = "MEOVF5 index divides by zero")]
+    public Task AnIndexedPropertyLet_WhoseIndexDividesByZero_IsNotCalled(string outside, string expected)
+        => AssertPrintsAsync(string.Empty, outside, expected);
 
     [TestMethod]
     [Ignore("a With block of an object nested in another is not typed: the value is converted twice")]
@@ -189,10 +188,15 @@ public sealed class MemberLetConversionTests
     public Task AValuePastTheMembersType_OfNothing_IsAnOverflow()
         => AssertPrintsAsync(string.Empty, "n0.N = 1E+300: Debug.Print Err.Number", "6");
 
+    // an index or an argument is converted to its parameter's type before the object is evaluated: the function that gives the object is not called, and an
+    // object that is Nothing is not found to be. No row of Excel's for Nothing.
     [TestMethod]
-    [Ignore("an index past the range of its parameter's type is converted after the object is evaluated")]
-    public Task AnIndexPastItsType_OfAPropertyLet_IsRaisedBeforeTheObjectIsEvaluated()
-        => AssertPrintsAsync(string.Empty, "GetH().Di(GBig() * 10) = 1: Debug.Print Err.Number & \"/\" & Trail", "6/B");
+    [DataRow("GetH().Di(GBig() * 10) = 1", DisplayName = "MEOVF5 an index, the object a call returns")]
+    [DataRow("GetH().TakeLong GBig() * 10", DisplayName = "an argument, the object a call returns")]
+    [DataRow("n0.Di(GBig() * 10) = 1", DisplayName = "an index, of Nothing")]
+    [DataRow("n0.TakeLong GBig() * 10", DisplayName = "an argument, of Nothing")]
+    public Task AnArgumentPastItsType_IsRaisedBeforeTheObjectIsEvaluated(string statement)
+        => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", "6/B");
 
     [TestMethod]
     [Ignore("an assignment that overflows a Single element evaluates the subscripts of its target twice")]

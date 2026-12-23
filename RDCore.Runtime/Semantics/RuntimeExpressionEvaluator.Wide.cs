@@ -251,7 +251,7 @@ public sealed partial class RuntimeExpressionEvaluator
         var named = target switch
         {
             SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
-            MemberAccessExpressionNode access => ResolveNamespaceQualified(session, context, access) ?? PropertyLetOfTheObject(session, context, access),
+            MemberAccessExpressionNode access => ResolveNamespaceQualified(session, context, access) ?? MemberOfTheObject(session, context, access, PropertyUse.LetTarget),
             _ => null,
         };
 
@@ -259,11 +259,11 @@ public sealed partial class RuntimeExpressionEvaluator
     }
 
     // the object is typed in the scope the target is written in (DeclaredTypeOf), which types Me: DeclaredTypeOfOwner does not.
-    private Symbol? PropertyLetOfTheObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access)
+    private Symbol? MemberOfTheObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, PropertyUse use)
         => (access.Owner ?? context.EnclosingWithTargetExpression) is { } owner
             && DeclaredTypeOf(session, owner, context) is VBClassType { Symbol: var snapshot }
             ? PropertyBinding.Bind((VBProjectSymbol.ResolveClass(session.Symbols.Resolver, snapshot) ?? snapshot).DefaultInterfaceMembers
-                .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget)
+                .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), use)
             : null;
 
     /// <summary>

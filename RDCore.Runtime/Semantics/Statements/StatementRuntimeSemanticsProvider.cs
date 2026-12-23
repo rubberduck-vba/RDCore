@@ -390,6 +390,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         }
 
         return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, assignment.Target, owner, arguments, assignment.Value,
+            isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget,
             (Provider: this, session, context, assignment, isSet),
             static (state, failed) => failed is { } error
                 ? error.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(error.ErrorInfo!)

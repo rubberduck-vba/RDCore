@@ -187,7 +187,7 @@ public sealed class ArgumentEvaluatedOnceTests
         DisplayName = "LBSC an expression and a bare variable, late bound")]
     [DataRow("x = 2: Holder.Take2 ValueAfterSetting(x), x * 1.5: Debug.Print \"[\" & Holder.Last2 & \"]\";", "[15]<0>",
         DisplayName = "LBS16 an argument after a call that changes its variable")]
-    // Excel, row LBSD: an expression given to a Function and to a Property Let bound late, and a variable in parentheses, are read before the target runs.
+    // Excel: an expression given to a Function and to a Property Let bound late, and a variable in parentheses, are read before the target runs.
     [DataRow("x = 2: s = DefaultAfterSettingObject(x).F2(x * 1.5, 1): Debug.Print \"[\" & s & \"]\";", "[3]<0>",
         DisplayName = "LBS17 a Function in an expression, late bound")]
     [DataRow("x = 2: DefaultAfterSettingObject(x).P(x * 1.5) = 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[3]<0>",

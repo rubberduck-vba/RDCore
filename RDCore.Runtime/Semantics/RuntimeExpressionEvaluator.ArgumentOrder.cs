@@ -2,15 +2,20 @@ using System.Runtime.InteropServices;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Runtime.Shared;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Semantics;
 
@@ -61,10 +66,11 @@ public sealed partial class RuntimeExpressionEvaluator
     // are given as they are bound with the call, or as they are written. Null when the arguments call nothing and the target nothing either, or reads
     // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. A call bound late is evaluated in the order
     // ArgumentOrder's remarks give (ArgumentOrder.InWrittenOrder); one in an expression whose arguments call nothing is ordered where it is bound
-    // (OrderOf).
+    // (OrderOf). access and use: the member of an object the call or the assignment names, whose parameters' types its arguments are converted to as they are
+    // evaluated (ArgumentTypesOf).
     private ArgumentCalls? EvaluateArgumentsFirst(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode? target,
         ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, bool lateBound,
-        out RuntimeSemanticsEvaluationResult? error)
+        MemberAccessExpressionNode? access, PropertyUse use, out RuntimeSemanticsEvaluationResult? error)
     {
         error = null;
         if (session.CallStack.Current is not CallStackFrame || given.IsDefault && written.IsDefaultOrEmpty || IsAnEvaluatedIndexList(written))
@@ -89,6 +95,17 @@ public sealed partial class RuntimeExpressionEvaluator
             return null;
         }
 
+        // the value an assignment gives its accessor is converted where the accessor takes it, after the indexes (observed in Excel).
+        var indexes = !given.IsDefault || lateBound || access is null ? 0 : use is PropertyUse.Read ? values.Length : values.Length - 1;
+        VBType?[]? types = null;
+        for (var i = 0; types is null && i < indexes; i++)
+        {
+            if (values[i] is { } wide && IsWide(wide))
+            {
+                types = ArgumentTypesOf(session, context, access!, use, written);
+            }
+        }
+
         var calls = ArgumentCalls.Begin(session);
         var targetHoisted = !statement || target is null;
         foreach (var step in order)
@@ -107,12 +124,12 @@ public sealed partial class RuntimeExpressionEvaluator
             var evaluation = step.CallsOnly ? Evaluation.CallsOnly : order.IsCall(step.Index) ? Evaluation.Whole : Evaluation.Rest;
             if (given.IsDefault)
             {
-                error = values[step.Index] is { } value ? Evaluated(value, evaluation, byValue: false, keeps: !lateBound) : null;
+                error = values[step.Index] is { } value ? Evaluated(value, evaluation, byValue: false, keeps: !lateBound, types?[step.Index]) : null;
             }
             else if (given[step.Index] is { Value: { } bound } argument)
             {
                 error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value,
-                    keeps: !lateBound && ExtendedIntermediates.ConvertsDirectly(argument.Parameter.ResolvedType));
+                    keeps: !lateBound, argument.Parameter.ResolvedType);
             }
             else
             {
@@ -120,7 +137,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 foreach (var element in given[step.Index].Elements)
                 {
                     var alone = ArgumentOrder.IsCall(element) ? Evaluation.Whole : Evaluation.Rest;
-                    if ((error = Evaluated(element, alone, byValue: true, keeps: false)) is not null)
+                    if ((error = Evaluated(element, alone, byValue: true, keeps: false, type: null)) is not null)
                     {
                         break;
                     }
@@ -146,14 +163,14 @@ public sealed partial class RuntimeExpressionEvaluator
         // a call, evaluated; the calls an argument that is none makes, ahead of the rest of it; or the rest of it, after the calls: evaluated where that
         // can be seen, which a reference passed as it is cannot be, but for the calls and the objects made with New in it - and before a target that makes
         // a call, a value read by an argument passed by value.
-        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue, bool keeps)
+        RuntimeSemanticsEvaluationResult? Evaluated(BoundNode node, Evaluation evaluation, bool byValue, bool keeps, VBType? type)
         {
             if (evaluation is Evaluation.Whole
                 || evaluation is Evaluation.Rest && !ArgumentOrder.IsReference(node) && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.ContainsNew(node))
                 || evaluation is Evaluation.Rest && targetCalls && node is not BoundLiteral
                     && (!ArgumentOrder.IsReference(node) || byValue && IsScalarVariable(node)))
             {
-                return calls.Know(this, session, node, context, whole: true, keeps);
+                return calls.Know(this, session, node, context, whole: true, keeps, type);
             }
 
             if (calls.KnowCallsIn(this, session, context, node) is { } callFailed)
@@ -200,6 +217,51 @@ public sealed partial class RuntimeExpressionEvaluator
             return null;
         }
     }
+
+    // the type each argument is converted to as it is evaluated: the declared type of the parameter it is given to, of the member the object's declared class
+    // has for the use. None where there is no such type: no class, or an argument no parameter takes. written ends with the value of an assignment, which
+    // has none here. Kept for the expression that names the member, whose declared types do not change.
+    private VBType?[] ArgumentTypesOf(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, PropertyUse use,
+        ImmutableArray<ExpressionNode> written)
+    {
+        if (_argumentTypes.TryGetValue(access, out var kept))
+        {
+            return kept;
+        }
+
+        var types = new VBType?[written.Length];
+        if (MemberOfTheObject(session, context, access, use) is VBTypeMemberSymbol member)
+        {
+            var parameters = MemberParameters.WithoutMe(MemberParameters.Of(member));
+            var indexes = written;
+            if (use is not PropertyUse.Read)
+            {
+                indexes = written[..^1];
+                if (member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && !parameters.IsEmpty)
+                {
+                    parameters = parameters[..^1];
+                }
+            }
+
+            var map = ArgumentMapping.Map(parameters, indexes);
+            if (map.Mapped is { } mapped)
+            {
+                for (var i = 0; i < indexes.Length; i++)
+                {
+                    var argument = indexes[i] is NamedArgumentNode named ? named.Value : indexes[i];
+                    var parameter = Array.FindIndex(mapped, candidate => ReferenceEquals(candidate, argument));
+                    types[i] = parameter >= 0 ? parameters[parameter].ResolvedType
+                        : map.ParamArrayArguments.Contains(indexes[i]) ? VBVariantType.TypeInfo
+                        : null;
+                }
+            }
+        }
+
+        _argumentTypes.AddOrUpdate(access, types);
+        return types;
+    }
+
+    private readonly ConditionalWeakTable<MemberAccessExpressionNode, VBType?[]> _argumentTypes = [];
 
     // the arguments of a member call of a target, left to right, as they are bound with it or as they are written.
     private IEnumerable<BoundNode> ArgumentsOf(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode member)
@@ -338,9 +400,10 @@ public sealed partial class RuntimeExpressionEvaluator
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
         // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits too, which a call bound early converts. It is known
         // by those alone when it was computed with no error but is past what its type holds, and keeps says that what takes it may convert from them: the call
-        // is bound early, and its parameter converts directly from them or is not known here. Everywhere else its error is raised at once.
+        // is bound early, and its parameter converts directly from them or is not known here. Everywhere else its error is raised at once. Where the parameter's
+        // type is known (type), the 80 bits are converted to it here to raise its error before the object is evaluated (observed in Excel).
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
-            RuntimeEvaluationContext context, bool whole = false, bool keeps = false)
+            RuntimeEvaluationContext context, bool whole = false, bool keeps = false, VBType? type = null)
         {
             if (_caller is not { } caller || caller.Known is { } known && (known.TryGet(node.Expression, out _)
                 || known.TryGetObject(node.Expression, out _) || known.TryGetExtended(node.Expression, out _)))
@@ -348,6 +411,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 return null;
             }
 
+            keeps &= type is null || ExtendedIntermediates.ConvertsDirectly(type);
             WideValue? extended = null;
             RuntimeSemanticsEvaluationResult result;
             if (evaluator.IsWide(node))
@@ -361,11 +425,19 @@ public sealed partial class RuntimeExpressionEvaluator
             }
 
             // the value of 80 bits is the default one when computing it failed, which has no type.
-            if (!result.IsSuccess && keeps && extended is { Type: not null } computed && ExtendedIntermediates.ErrorOf(computed.Pending) is null)
+            if (keeps && extended is { Type: not null } computed && ExtendedIntermediates.ErrorOf(computed.Pending) is null)
             {
-                caller.Hoist(node.Expression, null, computed);
-                _hoisted.Add(node.Expression);
-                return null;
+                if (type is not null && ResultOf(ExtendedIntermediates.Convert(computed, type, out var refused), refused, node) is { IsSuccess: false } failed)
+                {
+                    return Unvalued(failed);
+                }
+
+                if (!result.IsSuccess)
+                {
+                    caller.Hoist(node.Expression, null, computed);
+                    _hoisted.Add(node.Expression);
+                    return null;
+                }
             }
 
             if (!result.IsSuccess)
