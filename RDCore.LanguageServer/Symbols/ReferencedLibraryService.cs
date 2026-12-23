@@ -70,9 +70,9 @@ internal interface IReferencedLibraryService
 
 /// <inheritdoc cref="IReferencedLibraryService"/>
 /// <remarks>
-/// The libraries are read when they are first asked for, and again when the references of the project are not the ones they were read for: the files that
-/// describe them are the platform's, and do not change while it runs. A library that cannot be loaded is said once, in the log and to the client, each time
-/// the references change.
+/// The libraries are read when they are first asked for, and again when the references of the project are not the ones they were read for. A library that
+/// cannot be loaded is said once, in the log and to the client, each time the references change. The symbols asked for last are kept, a list for each root
+/// and each reading of the libraries (<see cref="ReferencedLibraryService.ListsKept"/>): roots asked for in turn each get their own list again.
 /// </remarks>
 internal sealed class ReferencedLibraryService(
     IProjectFileService project,
@@ -80,13 +80,19 @@ internal sealed class ReferencedLibraryService(
     IOptions<SdkAppOptions> options,
     ILogger<ReferencedLibraryService> logger) : IReferencedLibraryService
 {
+    /// <summary>
+    /// How many lists of symbols are kept: those asked for last.
+    /// </summary>
+    internal const int ListsKept = 8;
+
     private readonly object _loading = new();
     private ILanguageServerFacade? _server;
     private (string Key, ReferencedLibraries Libraries)? _loaded;
-    private (Uri Root, IReadOnlyList<Symbol> Symbols)? _symbols;
     private readonly Dictionary<(string Root, string Library), IReadOnlyList<Symbol>> _described = [];
-    private readonly Dictionary<(string Root, string References), IReadOnlyList<Symbol>> _others = [];
     private readonly Dictionary<string, ReferencedLibraries> _othersLoaded = [];
+
+    // the one asked for last first.
+    private readonly LinkedList<(string Root, ReferencedLibraries Libraries, IReadOnlyList<Symbol> Symbols)> _symbols = new();
 
     public string? ProjectName => project.Project?.ProjectInfo?.Name is { Length: > 0 } name ? name : null;
 
@@ -110,7 +116,6 @@ internal sealed class ReferencedLibraryService(
 
                     TellProblems(info, libraries);
                     _loaded = loaded = (key, libraries);
-                    _symbols = null;
                 }
 
                 return loaded.Libraries;
@@ -138,29 +143,32 @@ internal sealed class ReferencedLibraryService(
         });
     }
 
-    public IReadOnlyList<Symbol> SymbolsUnder(Uri workspaceRoot)
+    public IReadOnlyList<Symbol> SymbolsUnder(Uri workspaceRoot) => KeptSymbolsOf(workspaceRoot, Libraries);
+
+    public IReadOnlyList<Symbol> SymbolsOf(Uri workspaceRoot, RDCoreProject project) => KeptSymbolsOf(workspaceRoot, LibrariesOf(project));
+
+    // the list made before for this root of these very libraries: libraries that were loaded again may describe other things, and have their symbols made
+    // again.
+    private IReadOnlyList<Symbol> KeptSymbolsOf(Uri workspaceRoot, ReferencedLibraries libraries)
     {
-        var libraries = Libraries;
+        var root = workspaceRoot.AbsoluteUri;
         lock (_loading)
         {
-            if (_symbols is not { } cached || cached.Root != workspaceRoot)
+            for (var node = _symbols.First; node is not null; node = node.Next)
             {
-                _symbols = cached = (workspaceRoot, [.. new LibrarySymbolProvider(workspaceRoot, libraries, options.Value.Environment.Is64Bit).ProvideSymbols()]);
+                if (node.Value.Root == root && ReferenceEquals(node.Value.Libraries, libraries))
+                {
+                    _symbols.Remove(node);
+                    _symbols.AddFirst(node);
+                    return node.Value.Symbols;
+                }
             }
 
-            return cached.Symbols;
-        }
-    }
-
-    public IReadOnlyList<Symbol> SymbolsOf(Uri workspaceRoot, RDCoreProject project)
-    {
-        var libraries = LibrariesOf(project);
-        var key = (workspaceRoot.AbsoluteUri, KeyOf(project));
-        lock (_loading)
-        {
-            if (!_others.TryGetValue(key, out var symbols))
+            IReadOnlyList<Symbol> symbols = [.. new LibrarySymbolProvider(workspaceRoot, libraries, options.Value.Environment.Is64Bit).ProvideSymbols()];
+            _symbols.AddFirst((root, libraries, symbols));
+            if (_symbols.Count > ListsKept)
             {
-                _others[key] = symbols = [.. new LibrarySymbolProvider(workspaceRoot, libraries, options.Value.Environment.Is64Bit).ProvideSymbols()];
+                _symbols.RemoveLast();
             }
 
             return symbols;
