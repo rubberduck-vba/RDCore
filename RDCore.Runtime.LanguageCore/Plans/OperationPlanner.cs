@@ -143,9 +143,14 @@ public static class OperationPlanner
         _ => null,
     };
 
-    // MS-VBAL 5.6.9.3.2: two strings are concatenated.
-    private static VBType? AdditionEffectiveType(VBType left, VBType right)
-        => left is VBStringType && right is VBStringType ? VBStringType.TypeInfo : null;
+    // MS-VBAL 5.6.9.3.2: two strings are concatenated. So are a string and Empty, which is the zero-length string: MS-VBA makes "abc" of Empty + "abc", and
+    // the String 5 of Empty + "5" (observed in Excel), where the specification adds them as Doubles.
+    private static VBType? AdditionEffectiveType(VBType left, VBType right) => left switch
+    {
+        VBStringType when right is VBStringType or VBEmptyType => VBStringType.TypeInfo,
+        VBEmptyType when right is VBStringType => VBStringType.TypeInfo,
+        _ => null,
+    };
 
     // MS-VBAL 5.6.9.3.3: the difference of two dates is the number of days between them, a Double - not a date.
     private static VBType? SubtractionEffectiveType(VBType left, VBType right)
