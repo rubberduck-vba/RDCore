@@ -40,14 +40,63 @@ public sealed class ExponentTextTests
         => Assert.AreEqual(bits, DoubleBitsOf(text));
 
     [TestMethod]
-    [DataRow("0e999")]
     [DataRow("1e999")]
+    [DataRow("0.001e312")]
     public void ANumberWithAnExponentPastTheRangeOfADouble_IsAnOverflow(string text)
     {
         Assert.AreEqual(VBRuntimeErrorId.Overflow, Converted(text, VBDoubleType.TypeInfo).Error);
         Assert.AreEqual(VBRuntimeErrorId.Overflow, Converted(text, VBCurrencyType.TypeInfo).Error);
         Assert.IsFalse(ValueConversions.IsNumber(text, RegionalSettings.Default));
     }
+
+    // a zero is zero in every type, whatever its exponent. MS-VBA is not consistent (recorded in Excel, 64-bit), and RD-VBA differs from it: the row's name says
+    // what Excel gives where it is not 0.
+    [TestMethod]
+    [DataRow("0E-40")]
+    [DataRow("0E20", DisplayName = "0E20: Excel raises 6 to a Long, a LongLong and a Currency")]
+    [DataRow("0.0E29", DisplayName = "0.0E29: Excel raises 6 to a Long, a LongLong and a Currency")]
+    [DataRow("0E29", DisplayName = "0E29: Excel raises 6 to a Decimal too")]
+    [DataRow("0E308", DisplayName = "0E308: Excel gives the Double 1.28822975391943E-231, and raises 6 to a Decimal")]
+    [DataRow("0E309", DisplayName = "0E309: Excel raises 6 to every type")]
+    [DataRow("0E400", DisplayName = "0E400: Excel raises 6 to every type")]
+    [DataRow("0E99999999999", DisplayName = "0E99999999999: an exponent no Long holds, not recorded in Excel")]
+    [DataRow("($0,0.00 e +400)", DisplayName = "($0,0.00 e +400): with what may be around it, not recorded in Excel")]
+    public void AZeroWithAnExponent_IsZeroInEveryType(string text)
+    {
+        VBNumericType[] destinations = [VBByteType.TypeInfo, VBIntegerType.TypeInfo, VBLongType.TypeInfo, VBLongLongType.TypeInfo, VBSingleType.TypeInfo,
+            VBDoubleType.TypeInfo, VBCurrencyType.TypeInfo, VBDecimalType.TypeInfo];
+        foreach (var destination in destinations)
+        {
+            var result = Converted(text, destination);
+            Assert.IsTrue(result.IsSuccess, $"{destination.Name}: {result.Error}");
+            Assert.AreEqual(0d, ((VBNumericTypedValue)result.Value!).AsDouble, destination.Name);
+        }
+
+        Assert.IsTrue(ValueConversions.IsNumber(text, RegionalSettings.Default));
+    }
+
+    [TestMethod]
+    public async Task AProgramReadsAZeroWithAnExponent_AsZero()
+        => await Cli.CompiledErrorHandlingTests.AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Typed(\"0E400\")",
+            "    Debug.Print Held(\"0E400\")",
+            "End Sub",
+            "Private Function Typed(ByVal S As String) As String",
+            "    Dim D As Double, L As Long, M As Currency",
+            "    Typed = CDbl(S) & \" \" & CSng(S) & \" \" & CDec(S) & \" \" & CCur(S) & \" \" & CLng(S) & \" \" & CLngLng(S) & \" \" & CInt(S) & \" \" & CByte(S)",
+            "    D = 1: L = 1: M = 1",
+            "    D = S: L = S: M = S",
+            "    Typed = Typed & \" \" & D & \" \" & L & \" \" & M",
+            "End Function",
+            "Private Function Held(ByVal S As Variant) As String",
+            "    Dim D As Double, L As Long, M As Currency",
+            "    Held = CDbl(S) & \" \" & CSng(S) & \" \" & CDec(S) & \" \" & CCur(S) & \" \" & CLng(S) & \" \" & CLngLng(S) & \" \" & CInt(S) & \" \" & CByte(S)",
+            "    D = 1: L = 1: M = 1",
+            "    D = S: L = S: M = S",
+            "    Held = Held & \" \" & D & \" \" & L & \" \" & M",
+            "End Function"),
+            expected: "0 0 0 0 0 0 0 0 0 0 0 ; 0 0 0 0 0 0 0 0 0 0 0");
 
     // what may be around the exponent: a sign after the number, white space, a plus sign, leading zeros, the letter d, grouping and a currency symbol.
     [TestMethod]
@@ -126,7 +175,6 @@ public sealed class ExponentTextTests
     [DataRow("1.5E-28", "0.0000000000000000000000000002", DisplayName = "a tie of the 28th decimal, to the even one above")]
     [DataRow("2.5E-28", "0.0000000000000000000000000002", DisplayName = "a tie of the 28th decimal, to the even one below")]
     [DataRow("1E-30", "0")]
-    [DataRow("0E40", "Overflow", DisplayName = "a zero whose power of ten no Decimal holds")]
     [DataRow("4.35e2", "435")]
     public void ANumberWithAnExponent_IsEveryDigitOfItAsADecimal(string text, string expected)
     {

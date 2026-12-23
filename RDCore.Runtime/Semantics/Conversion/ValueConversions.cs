@@ -395,10 +395,6 @@ public static partial class ValueConversions
 
     private const NumberStyles ExponentStyles = DigitStyles | NumberStyles.AllowExponent;
 
-    // the greatest powers of ten a Double and a Decimal hold.
-    private const int DoubleMaxPower = 308;
-    private const int DecimalMaxPower = 28;
-
     // for a caller that does not want the value (IsNumber), a number of at most 28 characters with no exponent is written without being read: a Decimal
     // holds it and a Double reads it, whatever its digits are.
     private static NumberRead ReadNumber(string? text, VBNumericType destination, RegionalSettings regional, out ulong bits, out int radixDigits,
@@ -425,9 +421,9 @@ public static partial class ValueConversions
         }
 
         var digits = buffer[reading.Digits];
-        if (reading.Exponent is { } exponent)
+        if (reading.Exponent is not null)
         {
-            return ReadWithExponent(digits, exponent, destination, out writtenValue, out scaledValue);
+            return ReadWithExponent(digits, destination, out writtenValue, out scaledValue);
         }
 
         if (!wantsValue && digits.Length <= 28)
@@ -444,20 +440,13 @@ public static partial class ValueConversions
     }
 
     // a number written with an exponent, read once with it (observed in Excel): to a Single or a Double, the Double nearest it ("4.35e2" is 435); to any other
-    // type, every digit of it when a Decimal holds it ("1.2345678901234567890123E5"). A zero whose power of ten is itself past the range of a Double, or of the
-    // Decimal it is converted to, is an overflow ("0e999"; "0E40" to a Decimal), which a NaN says.
-    private static NumberRead ReadWithExponent(ReadOnlySpan<char> digits, int exponent, VBNumericType destination, out decimal writtenValue, out double scaledValue)
+    // type, every digit of it when a Decimal holds it ("1.2345678901234567890123E5"). A zero has no exponent (NumberGrammar).
+    private static NumberRead ReadWithExponent(ReadOnlySpan<char> digits, VBNumericType destination, out decimal writtenValue, out double scaledValue)
     {
         writtenValue = 0;
         if (!double.TryParse(digits, ExponentStyles, CultureInfo.InvariantCulture, out scaledValue))
         {
             return NumberRead.None;
-        }
-
-        if (scaledValue == 0 && exponent > (destination is VBDecimalType ? DecimalMaxPower : DoubleMaxPower))
-        {
-            scaledValue = double.NaN;
-            return NumberRead.Scaled;
         }
 
         return destination is not IFloatingPointNumericType && decimal.TryParse(digits, ExponentStyles, CultureInfo.InvariantCulture, out writtenValue)

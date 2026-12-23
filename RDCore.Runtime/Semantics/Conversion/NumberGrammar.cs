@@ -27,7 +27,8 @@ internal static class NumberGrammar
     /// 16 an <c>Integer</c>), a negative one when the high bit is set; more than that is the <c>LongLong</c> they are, two's complement.</param>
     /// <param name="Digits">Where the digits of a decimal number are in the buffer given to <see cref="TryRead"/>, with <c>.</c> before its fraction, its sign
     /// in front and its exponent, when it is written with one, after an <c>E</c>: what <see cref="decimal"/> and <see cref="double"/> read invariantly.</param>
-    /// <param name="Exponent">The power of ten the number is multiplied by, when it is written with one; <paramref name="Digits"/> has it too.</param>
+    /// <param name="Exponent">The power of ten the number is multiplied by, when it is written with one and a digit of it is not zero;
+    /// <paramref name="Digits"/> has it too. A zero is the zero its digits write, whatever its exponent.</param>
     /// <param name="Overflows">Whether the text is a hexadecimal literal of more than 64 bits, which no number holds.</param>
     /// <param name="RadixDigits">The count of digits of a <c>&amp;H</c> or <c>&amp;O</c> literal, leading zeros not counted. MS-VBA decides how wide a literal is by
     /// its digits, whatever its value (<c>&amp;O77777777777</c> is 11 digits and a <c>Long</c> overflows it, <c>&amp;O100000000000</c> is 12 and it is a
@@ -144,7 +145,7 @@ internal static class NumberGrammar
             return false;
         }
 
-        if (!TryReadExponent(text, ref at, out var exponent))
+        if (!TryReadExponent(text, ref at, digits.Slice(1, written), out var exponent))
         {
             return false;
         }
@@ -227,8 +228,9 @@ internal static class NumberGrammar
         return seenDigit;
     }
 
-    // ("e" / "d") [sign] digits, with white space around its parts.
-    private static bool TryReadExponent(ReadOnlySpan<char> text, ref int at, out int? exponent)
+    // ("e" / "d") [sign] digits, with white space around its parts. A mantissa whose digits are all zero is zero whatever the exponent, however large, and has
+    // none: MS-VBA raises an overflow for some of them, by the type, and reads "0E308" as 1.28822975391943E-231 (observed in Excel).
+    private static bool TryReadExponent(ReadOnlySpan<char> text, ref int at, ReadOnlySpan<char> mantissa, out int? exponent)
     {
         exponent = null;
         var start = at;
@@ -250,7 +252,17 @@ internal static class NumberGrammar
             at++;
         }
 
-        if (at == digitsStart || !int.TryParse(text[digitsStart..at], NumberStyles.None, CultureInfo.InvariantCulture, out var power))
+        if (at == digitsStart)
+        {
+            return false;
+        }
+
+        if (!mantissa.ContainsAnyExcept('0', '.'))
+        {
+            return true;
+        }
+
+        if (!int.TryParse(text[digitsStart..at], NumberStyles.None, CultureInfo.InvariantCulture, out var power))
         {
             return false;
         }

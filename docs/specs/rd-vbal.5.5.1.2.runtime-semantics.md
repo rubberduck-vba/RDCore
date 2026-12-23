@@ -267,6 +267,16 @@ What is read is what MS-VBA reads (recorded in Excel), which is more than §5.5.
 - a date and a time are read by the grammar of a date literal, `date-or-time` (**MS-VBAL §3.3.3**), without its `#` delimiters: which number is the month
   is decided by which can be, a comma is a date separator, a dot a time separator (`1.5` is 1:05), and a date that says no year is in the current one.
 
+**RD-VBA differs from MS-VBA:** a number whose digits are all zero is 0 in every numeric type, whatever its exponent. MS-VBA depends on the type and the
+exponent (observed in Excel):
+
+|Text|RD-VBA|MS-VBA|
+|---|---|---|
+|`"0E20"`|0|0 to a `Single`, a `Double` or a `Decimal`; Overflow (6) to a `Long`, a `LongLong` or a `Currency`|
+|`"0E29"`|0|0 to a `Single` or a `Double`; Overflow to a `Long`, a `LongLong`, a `Currency` or a `Decimal`|
+|`"0E308"`|0|0 to a `Single`; 1.28822975391943E-231 to a `Double`; Overflow to a `Long`, a `LongLong`, a `Currency` or a `Decimal`|
+|`"0E309"`|0|Overflow to all of them|
+
 > [!NOTE]
 > **Not implemented.** A date is read by the rules of `date-or-time` whatever `ShortDatePattern` says: month first, with
 > `/`, `-` or `,` between its parts. Under regional settings whose Short Date is `dd.MM.yyyy`, `CStr` writes
