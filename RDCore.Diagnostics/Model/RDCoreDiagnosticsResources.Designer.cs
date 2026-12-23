@@ -183,6 +183,15 @@ namespace RDCore.Diagnostics.Model {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to MS-VBA gives the library the type number of the Variant &apos;{0}&apos; here (3 for a Long, 8 for a String), not its value. RD-VBA gives the value. CLng({0}), CLngPtr or CStr, whichever fits, gives the value in both..
+        /// </summary>
+        public static string ByValVariantGivenToAsAny_Message {
+            get {
+                return ResourceManager.GetString("ByValVariantGivenToAsAny_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to &apos;{0}&apos; begins with a prefix that states its type. The type is declared: the name should say what the thing is, not what it is made of..
         /// </summary>
         public static string HungarianNotation_Message {

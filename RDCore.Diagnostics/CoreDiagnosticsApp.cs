@@ -184,6 +184,7 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, UnresolvedLateBoundMemberAccessAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, MemberNotOnDeclaredInterfaceAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ConstantOnlyArgumentAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, ByValVariantToAsAnyAnalyzer>();
 
         // what the host vouches for about a member, and the names a module chooses.
         services.AddSingleton<IModuleAnalyzer, ImplementationsShouldBePrivateAnalyzer>();
