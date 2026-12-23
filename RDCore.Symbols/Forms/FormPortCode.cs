@@ -125,7 +125,8 @@ internal sealed partial class FormPortCode
         FormPortCode[] readers = [];
         // any module may set the scale: they are read for it once, when the first length that depends on it is.
         var scale = new Lazy<FormScale>(() => designed != FormScale.Other && readers.Any(reader => reader.ChangesTheScale()) ? FormScale.Other : designed);
-        readers = [.. context.Modules.Select(module => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false)))];
+        readers = [.. context.Modules.Select(module
+            => new FormPortCode(map, described, context, module, form, designer, text, scale, suppresses ?? ((_, _) => false)))];
         var moves = readers.FirstOrDefault(reader => reader._isForm)?.MovesOfHandlers() ?? HandlerMoves.None;
         var uses = readers.SelectMany(reader => reader.Uses(moves)).ToList();
         var order = context.Modules.Select(module => module.Document.AbsoluteUri).ToList();

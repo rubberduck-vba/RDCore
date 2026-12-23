@@ -65,8 +65,8 @@ internal sealed partial class FormPortCode
             return isKnown ? warning : warning with { Reason = "RenamedIf", IsOfAnUnknownObject = true };
         }
 
-        return of is not null && isKnown ? warning
-            : OfAClass(warning, of ?? string.Join('/', rows.Where(port => IsMissing(port, port.LegacyClass) == isMissing).Select(port => port.LegacyClass)), isKnown);
+        var classes = of ?? string.Join('/', rows.Where(port => IsMissing(port, port.LegacyClass) == isMissing).Select(port => port.LegacyClass));
+        return of is not null && isKnown ? warning : OfAClass(warning, classes, isKnown);
     }
 
     // what holds only if the object is of a class, or of one of several.

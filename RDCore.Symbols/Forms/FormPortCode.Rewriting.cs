@@ -105,7 +105,8 @@ internal sealed partial class FormPortCode
 
         return _parents[node] switch
         {
-            AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } let when ReferenceEquals(let.Target, node) => Given(let.Value, of),
+            AssignmentStatementNode { Kind: AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet } let when ReferenceEquals(let.Target, node)
+                => Given(let.Value, of),
             AssignmentStatementNode assignment when ReferenceEquals(assignment.Target, node) => null,
             _ => _copied.Contains(node) ? [] : [FormLengths.Read(node.SourceLocation)],
         };
