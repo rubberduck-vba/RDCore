@@ -227,7 +227,7 @@ public sealed partial class RuntimeExpressionEvaluator
     /// <summary>
     /// Evaluates <paramref name="expression"/>, the value of a Let-assignment to <paramref name="target"/>: an extended intermediate is converted to the
     /// declared type of the target, or of the value parameter of a <c>Property Let</c> declared alone, once, from its 80 bits
-    /// (<see cref="ExtendedIntermediates"/>) - and what raises an error in a <c>Single</c> or <c>Double</c> carries the value it rounds to.
+    /// (<see cref="ExtendedIntermediates"/>). What raises an error in a <c>Single</c> or <c>Double</c> carries the value it rounds to.
     /// </summary>
     internal RuntimeSemanticsEvaluationResult EvaluateAssigned(IRuntimeSession session, ExpressionNode target, ExpressionNode expression, RuntimeEvaluationContext context)
     {
