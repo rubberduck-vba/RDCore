@@ -211,7 +211,7 @@ public sealed class CallByNameTests
 
     #endregion
 
-    #region the wrong accessor, and a public variable of an object (MS-VBA, observed in Excel)
+    #region the wrong accessor, and a public variable of an object (MS-VBA, observed in Excel: callbyname-class-check C169-C252, V001-V252)
 
     private static readonly (string Name, string Source)[] Accessors =
     [
