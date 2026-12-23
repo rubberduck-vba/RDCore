@@ -116,9 +116,9 @@ internal sealed partial class ProcedureAnalysis
         => TextSlotOf(variable) ?? (FieldSlotOf(variable) is { } field && _textFieldSlots.Contains(field) ? field : null);
 
     // TryEvaluateText, case for case: a String literal, a String variable of the activation, a String field of one of its records or a String element of one
-    // of its arrays, parentheses, and two of them joined by & (or by +, of two Strings); and a whole number, a Variant variable, the library's Chr$ of a
-    // whole number, the typed form of a function of the library and & of a Variant, which TryEvaluateText leaves to the let-coercion, the call and the
-    // Variant operation. Strings joined that are all literals are the text they make, joined once.
+    // of its arrays, parentheses, and two of them joined by & (or by +, of two Strings); and a number, a Variant variable, an element of an array of
+    // Variants, the library's Chr$ of a whole number, the typed form of a function of the library and & of a Variant, which TryEvaluateText leaves to the
+    // let-coercion, the call and the Variant operation. Strings joined that are all literals are the text they make, joined once.
     private TextNode? Text(BoundNode node)
     {
         switch (node)
@@ -148,6 +148,10 @@ internal sealed partial class ProcedureAnalysis
 
             case BoundIndex or BoundMember when IsTextElement(node):
                 return TextElement(ElementOf(node)!);
+
+            // an element of an array of Variants, where a Variant variable is read, and for the same reason.
+            case BoundIndex or BoundMember when _nesting is null && IsVariantElement(node):
+                return VariantElement(ElementOf(node)!) is VariantElementNode variantElement ? new VariantElementTextNode(variantElement) : null;
 
             case BoundMember member when ErrTextOf(member) is { } errText:
                 return errText;

@@ -1,0 +1,174 @@
+using RDCore.Runtime.Compiled;
+using static RDCore.Tests.Cli.CompiledDirectCallTests;
+using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
+
+namespace RDCore.Tests.Cli;
+
+/// <summary>
+/// An element of an array of <c>Variant</c>s let-coerced to <c>String</c> (<c>T = V(R, C) &amp; ""</c>), read where the array holds it by compiled code, as a
+/// <c>Variant</c> variable is: the text the interpreter's let-coercion writes of a number, a <c>String</c> or <c>Empty</c> (MS-VBAL §5.5.1.2.4,
+/// §5.5.1.2.11). What compiled code writes no text of is the interpreter's, once. A program runs the same either way.
+/// </summary>
+[TestClass]
+public sealed class CompiledVariantElementTextTests
+{
+    // the text of an element, by itself and joined to Strings, and of a Variant variable that holds the same: no statement is the interpreter's.
+    [TestMethod]
+    public async Task ANumberAStringOrEmpty_IsReadAsText_InCompiledCode()
+    {
+        var result = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim V(1 To 12) As Variant",
+            "    V(1) = CByte(200)",
+            "    V(2) = 300",
+            "    V(3) = -70000",
+            "    V(4) = 5^",
+            "    V(5) = 0.1!",
+            "    V(6) = 1.5",
+            "    V(7) = 1E+20",
+            "    V(8) = -0.5",
+            "    V(9) = \"text\"",
+            "    V(10) = \"\"",
+            "    V(11) = vbNullString",
+            "    Debug.Print Texts(V)",
+            "End Sub",
+            "Private Function Texts(ByRef V() As Variant) As String",
+            "    Dim I As Long, T As String, S As String, W As Variant",
+            "    For I = 1 To 12",
+            "        T = V(I) & \"\"",
+            "        W = V(I)",
+            "        S = S & Len(T) & \"<\" & V(I) & \">\" & W & \",\"",
+            "        T = V(I)",
+            "        S = S & T & \";\"",
+            "    Next",
+            "    Texts = S",
+            "End Function"), "Texts", recoveries: 0,
+            expected: "| 3<200>200,200;3<300>300,300;6<-70000>-70000,-70000;1<5>5,5;3<0.1>0.1,0.1;3<1.5>1.5,1.5;5<1E+20>1E+20,1E+20;4<-0.5>-0.5,-0.5;"
+                + "4<text>text,text;0<>,;0<>,;0<>,; |");
+        AssertNotStepped(result);
+    }
+
+    // the array a Variant holds, whose elements are Variants, Strings (Split) or numbers held as bytes, in one dimension and in two.
+    [TestMethod]
+    public async Task AnElementOfTheArrayAVariantHolds_IsReadAsText_InCompiledCode()
+    {
+        var program = Program(
+            "Public Sub Main()",
+            "    Dim L(0 To 1) As Long, D(0 To 1) As Double, G(0 To 1, 1 To 2) As Variant, V As Variant",
+            "    L(1) = -7",
+            "    D(1) = 2.25",
+            "    G(0, 1) = 1.5",
+            "    G(1, 1) = \"b\"",
+            "    G(0, 2) = 3",
+            "    V = L",
+            "    Debug.Print Row(V)",
+            "    V = D",
+            "    Debug.Print Row(V)",
+            "    Debug.Print Row(Split(\"a,b\", \",\"))",
+            "    Debug.Print Row(Array(0.5, \"c\"))",
+            "    V = G",
+            "    Debug.Print Block(V)",
+            "End Sub",
+            "Private Function Row(ByVal V As Variant) As String",
+            "    Dim I As Long, S As String",
+            "    For I = 0 To 1",
+            "        S = S & V(I) & \"|\"",
+            "    Next",
+            "    Row = S",
+            "End Function",
+            "Private Function Block(ByVal V As Variant) As String",
+            "    Dim R As Long, C As Long, S As String",
+            "    For C = 1 To 2",
+            "        For R = 0 To 1",
+            "            S = S & V(R, C) & \"|\"",
+            "        Next",
+            "    Next",
+            "    Block = S",
+            "End Function");
+        foreach (var procedure in new[] { "Row", "Block" })
+        {
+            AssertNotStepped(await AssertAlikeAsync(program, procedure, recoveries: 0, expected: "| 0|-7| ; 0|2.25| ; a|b| ; 0.5|c| ; 1.5|b|3|| |"));
+        }
+    }
+
+    // an element of a ParamArray is the caller's variable, whatever its type (MS-VBAL §5.3.1.5).
+    [TestMethod]
+    public async Task AnElementOfAParamArray_IsTheTextOfTheCallersVariable()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim L As Long, D As Double, S As String, W As Variant",
+            "    L = 12",
+            "    D = 2.5",
+            "    S = \"s\"",
+            "    W = \"w\"",
+            "    Debug.Print Listed(L, D, S, W, 1.5, \"x\")",
+            "End Sub",
+            "Private Function Listed(ParamArray P() As Variant) As String",
+            "    Dim I As Long, T As String",
+            "    For I = 0 To 5",
+            "        T = T & P(I) & \"|\"",
+            "    Next",
+            "    Listed = T",
+            "End Function"), expected: "| 12|2.5|s|w|1.5|x| |");
+
+    // what compiled code writes no text of is let-coerced once, by the interpreter, which raises its error once; the next element is compiled code's again.
+    // Null joined to a String is the String (MS-VBAL §5.6.9.4). An element outside the array is error 9.
+    [TestMethod]
+    public async Task AnyOtherElement_IsTheInterpretersToRead()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim V(1 To 9) As Variant",
+            "    V(1) = 1.5@",
+            "    V(2) = #1/2/2003#",
+            "    V(3) = True",
+            "    V(4) = Null",
+            "    Set V(5) = New Valued",
+            "    V(6) = Array(1, 2)",
+            "    V(7) = 5",
+            "    Set V(8) = Nothing",
+            "    Texts V",
+            "End Sub",
+            "Private Sub Texts(ByRef V() As Variant)",
+            "    Dim I As Long, T As String",
+            "    On Error Resume Next",
+            "    For I = 1 To 10",
+            "        T = \"?\"",
+            "        T = V(I) & \"\"",
+            "        Debug.Print T & \" \" & Err.Number",
+            "        Err.Clear",
+            "    Next",
+            "End Sub"),
+            classes: [("Valued", ModuleWorkspace.ClassModule("Valued",
+                "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Debug.Print \"read\"", "    Value = 7", "End Property"))],
+            expected: "| 1.5 0 ; 1/2/2003 0 ; True 0 ; 0 ; read ; 7 0 ; ? 13 ; 5 0 ; ? 91 ; 0 ; ? 9 |");
+
+    // a condition that compares the text of a Date gives the interpreter that one test: the activation, with no error handler, is not handed over for good.
+    [TestMethod]
+    public async Task AConditionThatReadsTheTextOfADate_LeavesTheActivationCompiled()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Dim V(1 To 3) As Variant",
+            "    V(1) = 11",
+            "    V(2) = #1/2/2003#",
+            "    V(3) = \"1\"",
+            "    Debug.Print Blanks(V)",
+            "End Sub",
+            "Private Function Blanks(ByRef V() As Variant) As Long",
+            "    Dim I As Long",
+            "    For I = 1 To 3",
+            "        If Replace(V(I) & \"\", \"1\", \"\") = \"\" Then Blanks = Blanks + I",
+            "    Next",
+            "End Function"), expected: "| 4 |");
+        var body = compiled["Blanks"].Body;
+        Assert.IsNotNull(body, "Blanks is compiled");
+        AssertNotStepped(compiled["Blanks"]);
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.AreEqual(0, body.WalkBacks, "Blanks' walk-backs");
+        }
+    }
+
+    private static void AssertNotStepped(CompilationResult result)
+        => Assert.IsEmpty(result.Stepped, $"stepped: {string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail} {reason.Location}"))}");
+}
