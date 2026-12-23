@@ -24,7 +24,7 @@ internal static partial class GenerateFromUsePlanner
         // the type a name is where the use is written: an intrinsic type; an object, for a class of the project or a library, or a class nothing declares;
         // the Long an Enum holds. Null for a Type (a record), which a property of a module the code has, or creates, is not written as.
         public VBType? TypeNamed(string name)
-            => IntrinsicVBTypes.TryResolve(name, out var intrinsic) ? intrinsic
+            => IntrinsicVBTypes.TryResolve(name, context.Environment?.Is64Bit ?? true, out var intrinsic) ? intrinsic
                 : TypeIn(context, source.Module, name) switch
                 {
                     VBUserDefinedTypeMemberSymbol => null,
