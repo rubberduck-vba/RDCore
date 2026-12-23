@@ -291,8 +291,8 @@ public sealed class ExpressionNestingTests
         Assert.IsEmpty(result.PrecompilerTrivia);
     }
 
-    // a line that does not fit its rule is read as text by the directive pass, and parsed again by the rule to say what is wrong with it (DirectiveStructureScanner),
-    // which recurses as far into it.
+    // a line that does not fit its rule is read as text by the directive pass, and parsed again by the rule to say what is wrong with it
+    // (DirectiveStructureScanner), which recurses as far into it.
     [TestMethod]
     [DataRow("#Const X = ", "(")]
     [DataRow("#If ", "-")]

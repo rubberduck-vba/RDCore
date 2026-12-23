@@ -140,7 +140,8 @@ public class BlankRunLexingTests
 
     // a parse that fails after the directive pass (a module nested deeper than the parse reads) holds its directives to the expression limit, as a module
     // that was read does: a #Const past it is an error node, and VBC00060, beside the error that says the module is nested too deeply to be read. The parse
-    // stops at a ceiling of 3,000 rules, which a parenthesis a rule reaches and the #Const is under; at the ceiling of its own, it would read 32,000 levels first.
+    // stops at a ceiling of 3,000 rules, which a parenthesis a rule reaches and the #Const is under; at the ceiling of its own, it would read 32,000 levels
+    // first.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public void AFailedParse_PrunesItsDirectives()
