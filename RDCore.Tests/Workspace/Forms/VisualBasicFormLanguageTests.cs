@@ -498,7 +498,7 @@ public sealed class VisualBasicFormLanguageTests
     {
         using var running = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
         var form = Form(
-            "Public Sub Work()", "Debug.Print ScrollTop", "ScrollTop = 8", "ScrollLeft 5", "Debug.Print ScrollWidth", "Debug.Print ScrollBars",
+            "Public Sub Work()", "Debug.Print ScrollTop", "ScrollTop = 8", "Debug.Print Program.ScrollTop", "ScrollLeft 5", "Debug.Print ScrollWidth", "Debug.Print ScrollBars",
             "Me.ScrollTop = 30", "Debug.Print Me.ScrollTop", "End Sub");
         var program = string.Join("\r\n",
             "Attribute VB_Name = \"Program\"", "Public Enum Parts", "ScrollBars = 4", "End Enum", "Public ScrollTop As Long",
@@ -509,7 +509,7 @@ public sealed class VisualBasicFormLanguageTests
         var printed = await ModuleWorkspace.RunAsync(
             [], program, Libraries() with { Outside = RDFormsWorld() }, [FormModule(form)], SupportedLanguages.VB6);
 
-        CollectionAssert.AreEqual(new[] { "7", "Left 5", "6", "4", "30", "8" }, printed, string.Join(" | ", printed));
+        CollectionAssert.AreEqual(new[] { "7", "8", "Left 5", "6", "4", "30", "8" }, printed, string.Join(" | ", printed));
     }
 
     [TestMethod]
