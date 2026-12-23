@@ -492,8 +492,10 @@ public sealed class CompiledNestedCallTests
     public async Task AnOperationOfCalls_BesideACallThatChangesWhatTheyAreGiven_IsOfWhatTheyWereGiven(string statement, long calls, string expected)
         => StringAssert.Contains(await AssertAlikeAsync(Ordering("Long", "", "Dim a As Long, x As Long", "a = 4", statement, "x ;; a"), "Outer", calls), expected);
 
-    // what an operation of a call reads outside the call, it reads after the call beside it, whatever runs it (RD-VBAL §5.3.1.11).
+    // what an operation of a call reads outside the call, it reads after the calls among the arguments, its own included, whatever runs it (RD-VBAL
+    // §5.3.1.11).
     [TestMethod]
+    [DataRow("x = Sum2(a + Bump(a), 0)", "| 40 ; 2 |", DisplayName = "beside the call that changes it")]
     [DataRow("x = Sum2(Sqr(a) + a, Bump(a))", "| 32 ; 2 |", DisplayName = "beside a function of the standard library")]
     [DataRow("x = Sum2(Sum2(1, 1) + a, Bump(a))", "| 132 ; 2 |", DisplayName = "beside a function of the module")]
     public async Task AVariableReadBesideACallInAnArgument_TakesItsValueAfterTheCallThatChangesIt(string statement, string expected)
