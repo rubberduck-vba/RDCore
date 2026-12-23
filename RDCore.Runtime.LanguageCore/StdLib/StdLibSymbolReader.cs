@@ -623,12 +623,10 @@ public sealed class StdLibSymbolReader
             return classType;
         }
 
-        // LongPtr is the one intrinsic IntrinsicVBTypes deliberately does not resolve, because it is a
-        // different type in each pointer width — and the width is the environment's, not the
-        // declaration's, which is why the reader is told it rather than reading it off a signature.
+        // LongPtr names LongLong or Long by the bitness of the environment (MS-VBAL §2.2), which a signature does not say: the reader is told it.
         if (declared == typeof(VBLongPtrValue))
         {
-            return _is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo;
+            return IntrinsicVBTypes.LongPtrOf(_is64Bit);
         }
 
         if (IntrinsicVBTypes.TryResolveValueType(Nullable.GetUnderlyingType(declared) ?? declared, out var intrinsic))

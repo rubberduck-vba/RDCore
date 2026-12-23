@@ -189,9 +189,11 @@ public sealed record class ArrayStatementRuntimeSemantics(
         return target.Declared is VBArrayType ? null : ClauseTypeOf(session, context, redim);
     }
 
-    // the same declared type, as a declaration states it: an enumeration is the declared type Long (MS-VBAL §5.2.3.4).
+    // the same declared type, as a declaration states it: an enumeration is the declared type Long (MS-VBAL §5.2.3.4), and a LongPtr is equal to the type
+    // it is an alias of (§2.2).
     private static bool IsSameType(VBType declared, VBType stated)
-        => string.Equals(VBEnumType.AsDeclaredType(declared).Name, VBEnumType.AsDeclaredType(stated).Name, StringComparison.OrdinalIgnoreCase);
+        => VBEnumType.AsDeclaredType(declared).Equals(VBEnumType.AsDeclaredType(stated))
+            || string.Equals(VBEnumType.AsDeclaredType(declared).Name, VBEnumType.AsDeclaredType(stated).Name, StringComparison.OrdinalIgnoreCase);
 
     // the type the As clause or the type character of a ReDim states; null when it states none.
     private static VBType? ClauseTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, RedimDeclarationNode redim)

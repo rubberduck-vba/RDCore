@@ -33,7 +33,7 @@ internal sealed class ArgumentTypedArithmeticAnalyzer : IModuleAnalyzer
     private static readonly HashSet<string> Numeric = new(StringComparer.OrdinalIgnoreCase)
     {
         VBTypeNames.VBByte, VBTypeNames.VBInteger, VBTypeNames.VBLong, VBTypeNames.VBLongLong, VBTypeNames.VBSingle, VBTypeNames.VBDouble,
-        VBTypeNames.VBCurrency, VBTypeNames.VBDecimal,
+        VBTypeNames.VBCurrency, VBTypeNames.VBDecimal, VBTypeNames.VBLongPtr,
     };
 
     public IEnumerable<AnalyzerFinding> Analyze(ModuleAnalysisContext context)

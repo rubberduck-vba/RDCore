@@ -52,7 +52,7 @@ internal static class ScalarKinds
     /// The kind of <paramref name="type"/>, when it is a scalar type. An enumeration is a <c>Long</c> (<strong>MS-VBAL §5.2.3.4</strong>): what a variable
     /// declared as one holds is a <c>Long</c>, held in a cell of the <c>Long</c> type (<see cref="VBEnumType.AsDeclaredType"/>). A <c>LongPtr</c> is the kind
     /// of the type it is an alias of (<strong>MS-VBAL §2.2</strong>): a <c>LongLong</c> in a 64-bit environment and a <c>Long</c> in a 32-bit one, as the
-    /// declaration was resolved for the session's environment; a variable declared as one holds it in a cell of its declared type.
+    /// declaration was resolved for the session's environment; a variable declared as one holds it in a cell of that type (<see cref="SharedOf"/>).
     /// </summary>
     /// <remarks>
     /// The shared instance of each type is tested first, by reference (<see cref="OfShared"/>): it is the type of nearly every payload. Then the sealed
@@ -78,6 +78,13 @@ internal static class ScalarKinds
             : ReferenceEquals(type, _single) ? ScalarKind.Single
             : ReferenceEquals(type, _date) ? ScalarKind.Date
             : null;
+
+    /// <summary>
+    /// The shared instance of the type a value of <paramref name="type"/> is of: what <see cref="IntrinsicVBTypes.AliasedTypeOf"/> gives, and
+    /// <paramref name="type"/> itself, told by reference, when it is a shared instance already.
+    /// </summary>
+    /// <param name="type">The type, an <c>Enum</c> being itself.</param>
+    public static VBType SharedOf(VBType type) => OfShared(type) is null ? IntrinsicVBTypes.AliasedTypeOf(type) : type;
 
     // the shared instances, read once: each TypeInfo is a lazy value, which costs a call each time it is read.
     private static readonly VBType _byte = VBByteType.TypeInfo;

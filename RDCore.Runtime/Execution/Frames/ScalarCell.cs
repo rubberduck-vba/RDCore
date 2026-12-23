@@ -31,7 +31,7 @@ internal sealed class ScalarCell : ICopyableBinding, IAddressedCell
     private ScalarPayload _payload;
     private bool _hasPayload;
 
-    private ScalarCell(VBType type) => Type = type;
+    private ScalarCell(VBType type) => Type = ScalarKinds.SharedOf(type);
 
     /// <summary>
     /// A cell for <paramref name="value"/>, if its type is one a payload holds.
@@ -53,12 +53,12 @@ internal sealed class ScalarCell : ICopyableBinding, IAddressedCell
     }
 
     /// <summary>
-    /// A cell holding <paramref name="payload"/>, of the payload's type: a known value, boxed when it is first read as one.
+    /// A cell holding <paramref name="payload"/>, of the type of its value (<see cref="Type"/>): a known value, boxed when it is first read as one.
     /// </summary>
     public static ScalarCell Of(ScalarPayload payload)
     {
         var cell = new ScalarCell(payload.Type);
-        cell.Write(payload);
+        cell.Write(payload with { Type = cell.Type });
         return cell;
     }
 
@@ -66,7 +66,10 @@ internal sealed class ScalarCell : ICopyableBinding, IAddressedCell
     public IBindingHandle Copy()
         => new ScalarCell(Type) { _boxed = _boxed, _payload = _payload, _hasPayload = _hasPayload, IsKnown = IsKnown };
 
-    /// <summary>The declared type of the variable, which its payload is of.</summary>
+    /// <summary>
+    /// The type of the values the variable holds, which its payload is of: its declared type, or, of a variable declared <c>As LongPtr</c>, the type that is
+    /// an alias of (<strong>MS-VBAL §2.2</strong>, <see cref="ScalarKinds.SharedOf"/>).
+    /// </summary>
     public VBType Type { get; }
 
     /// <summary>
@@ -168,10 +171,9 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
     /// the type a <c>LongPtr</c> is an alias of (MS-VBAL §2.2).
     /// </summary>
     /// <remarks>
-    /// Only a payload of a <c>Long</c> or a <c>LongLong</c> kind can be of a <c>LongPtr</c>: any other is held as it is, and is not tested against either
-    /// <c>LongPtr</c> type, which is not sealed (<see cref="ScalarKinds.Of"/>).
+    /// A payload of the shared instance of a type is held as it is, which nearly every one is: only another is looked at any further.
     /// </remarks>
-    public ScalarPayload HeldByAVariant() => Kind is ScalarKind.Long or ScalarKind.LongLong && Type is not (VBLongType or VBLongLongType)
+    public ScalarPayload HeldByAVariant() => ScalarKinds.OfShared(Type) is null && Kind is (ScalarKind.Long or ScalarKind.LongLong)
         ? this with { Type = IntrinsicVBTypes.AliasedTypeOf(Type) }
         : this;
 
@@ -194,10 +196,11 @@ internal readonly record struct ScalarPayload(VBType Type, long Integral, double
 
     /// <summary>
     /// The type of the payload of an element of <paramref name="array"/> held as bytes (<see cref="VBArrayValue.ElementEncoding"/>): the element type, an
-    /// enumeration's being <c>Long</c> (MS-VBAL §5.2.3.4); <see langword="null"/> when the elements are held in cells.
+    /// enumeration's being <c>Long</c> (MS-VBAL §5.2.3.4) and a <c>LongPtr</c>'s the type it is an alias of (§2.2); <see langword="null"/> when the
+    /// elements are held in cells.
     /// </summary>
     public static VBType? ElementTypeOf(VBArrayValue array)
-        => array.ElementEncoding == RecordFieldEncoding.None ? null : VBEnumType.AsDeclaredType(array.ItemType);
+        => array.ElementEncoding == RecordFieldEncoding.None ? null : ScalarKinds.SharedOf(VBEnumType.AsDeclaredType(array.ItemType));
 
     /// <summary>
     /// The payload of the element at <paramref name="flatIndex"/> of <paramref name="array"/>, held as bytes, read where the array holds it: no cell is

@@ -82,6 +82,20 @@ public class InlineCallTests
         StringAssert.Contains(module, "a = a + 10");
     }
 
+    // MS-VBAL §2.2: a LongLong variable is of the declared type of a 64-bit LongPtr parameter, which stands for it.
+    [TestMethod]
+    [DataRow("LongLong", "LongPtr")]
+    [DataRow("LongPtr", "LongLong")]
+    public void AByRefParameter_GivenAVariableOfTheOtherNameOfItsType_IsTheVariable(string variable, string parameter)
+    {
+        var (_, after, refusal) = Inlined(
+            $"Dim a As {variable}\r\na = n\r\nAddTen a\r\nDebug.Print a",
+            $"Private Sub AddTen(ByRef v As {parameter})\r\n    v = v + 10\r\nEnd Sub",
+            "AddTen a");
+        Assert.IsNull(refusal, $"refused: {refusal}");
+        StringAssert.Contains(after!, "a = a + 10");
+    }
+
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task ALocal_WhoseNameTheCallerHas_IsRenamed()

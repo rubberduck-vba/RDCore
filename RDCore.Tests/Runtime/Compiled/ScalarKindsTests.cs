@@ -2,6 +2,8 @@ using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 
 namespace RDCore.Tests.Runtime.Compiled;
 
@@ -32,6 +34,8 @@ public sealed class ScalarKindsTests
         .. OwnTypes,
         [VBLongPtrType_x64.TypeInfo, ScalarKind.LongLong],
         [VBLongPtrType_x86.TypeInfo, ScalarKind.Long],
+        [VBLongLongType.LongPtr, ScalarKind.LongLong],
+        [VBLongType.LongPtr, ScalarKind.Long],
     ];
 
     [TestMethod]
@@ -71,6 +75,30 @@ public sealed class ScalarKindsTests
         Assert.AreSame(VBLongType.TypeInfo, narrow.Type);
         Assert.AreEqual(ScalarKind.Long, narrow.Kind);
         Assert.AreEqual(7L, narrow.Integral);
+    }
+
+    // the declared type of a variable is its cell's by the type it is an alias of, whatever the cell is made from; and so is an element's.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public void WhatIsDeclaredAsLongPtr_HoldsPayloadsOfTheTypeItIsAnAliasOf(bool is64Bit)
+    {
+        var declared = IntrinsicVBTypes.LongPtrOf(is64Bit);
+        VBType expected = is64Bit ? VBLongLongType.TypeInfo : VBLongType.TypeInfo;
+        IRuntimeValue seven = is64Bit ? new VBRuntimeValue<long>(7) : new VBRuntimeValue<int>(7);
+
+        Assert.IsTrue(ScalarCell.TryCreate(declared, seven, out var variable));
+        Assert.IsTrue(variable!.TryRead(out var read));
+        var given = ScalarCell.Of(new ScalarPayload(declared, 7, 0));
+        Assert.IsTrue(given.TryRead(out var written));
+
+        Assert.AreSame(expected, variable.Type);
+        Assert.AreSame(expected, read.Type);
+        Assert.AreSame(expected, given.Type);
+        Assert.AreSame(expected, written.Type);
+        Assert.AreEqual(7L, written.Integral);
+        Assert.AreSame(expected, new ScalarPayload(declared, 7, 0).HeldByAVariant().Type);
+        Assert.AreSame(expected, ScalarPayload.ElementTypeOf(new VBResizableArrayValue([(0, 1)], declared)));
     }
 
     [TestMethod]

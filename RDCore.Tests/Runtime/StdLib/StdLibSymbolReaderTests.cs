@@ -477,17 +477,16 @@ public sealed class StdLibSymbolReaderTests
     [TestMethod]
     public void CLngPtrsReturnType_FollowsThePointerWidthOfTheEnvironment()
     {
-        // MS-VBAL 3.3.2: LongPtr is a different type in each pointer width, so its width is the one thing
-        // about a declaration that its signature cannot state - it belongs to the environment, not to the
-        // library.
+        // MS-VBAL 2.2: LongPtr is an alias of LongLong or of Long, by the pointer width of the environment, which is the one thing about a declaration
+        // that its signature cannot state.
         static VBType ReturnTypeOfCLngPtr(bool is64Bit)
             => ((VBFunctionMemberSymbol)new StdLibSymbolReader(Root, null, is64Bit)
                 .Read([typeof(IStdConversionModule)])
                 .OfType<VBFunctionMemberSymbol>()
                 .Single(member => member.Name == "CLngPtr")).ResolvedType;
 
-        Assert.AreEqual(VBLongPtrType_x64.TypeInfo, ReturnTypeOfCLngPtr(is64Bit: true));
-        Assert.AreEqual(VBLongPtrType_x86.TypeInfo, ReturnTypeOfCLngPtr(is64Bit: false));
+        Assert.AreSame(VBLongLongType.LongPtr, ReturnTypeOfCLngPtr(is64Bit: true));
+        Assert.AreSame(VBLongType.LongPtr, ReturnTypeOfCLngPtr(is64Bit: false));
     }
 
     [TestMethod]
