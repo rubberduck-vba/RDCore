@@ -92,7 +92,8 @@ public sealed class RefusedSettingsTests
         var commands = Substitute.For<ICliCommandProvider>();
         commands.GetCommands().Returns([]);
 
-        var exit = await new CliCommandDispatcher([commands], writer, Refused(RuntimeEnvironmentProfile.Default), error).DispatchAsync("test", [], CancellationToken.None);
+        var exit = await new CliCommandDispatcher([commands], writer, Refused(RuntimeEnvironmentProfile.Default), error)
+            .DispatchAsync("test", [], CancellationToken.None);
 
         Assert.AreEqual(2, exit);
         Assert.AreEqual(Refusal.Message, error.ToString().TrimEnd());
