@@ -125,11 +125,11 @@ internal static class ObjectDefaultMember
 
     /// <summary>
     /// Whether a late-bound <c>Let</c> of a property with a <c>Property Get</c> and no <c>Property Let</c> runs the Get
-    /// (<strong>MS-VBAL §5.4.3.8</strong>), written in source or made by <c>CallByName</c>: not one that writes more arguments than the Get takes, which is
-    /// error 451 like a Get that returns no object.
+    /// (<strong>MS-VBAL §5.4.3.8</strong>), written in source or made by <c>CallByName</c>: not when it gives more arguments than the Get takes, which is
+    /// error 451. Written in source, arguments given to a Get that takes none index what it returns (<strong>MS-VBAL §5.6.13</strong>), so that Get runs.
     /// </summary>
     /// <remarks>
-    /// Otherwise the Get runs first, and what it raises is the assignment's error (MS-VBA, observed in Excel for a Get that takes no argument).
+    /// Otherwise the Get runs first (MS-VBA, observed in Excel for a Get that takes no argument), and what it raises is the assignment's error.
     /// </remarks>
     /// <param name="get">The <c>Property Get</c>.</param>
     /// <param name="arguments">How many arguments the assignment gives the property, the value not among them.</param>
