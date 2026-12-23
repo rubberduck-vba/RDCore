@@ -136,6 +136,9 @@ public sealed class CompiledMeVariableTests
         Assert.IsTrue(compiled.TryGetValue(procedure, out var result), $"{procedure} was not called");
         var body = result.Body ?? throw new AssertFailedException($"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
 
+        // the variable is reached where its bare name is, and is not looked up on the object at each access, as a variable of another object is.
+        Assert.IsEmpty(body.MemberFields, $"{procedure} looks up {body.MemberFields.Count} variables on an object");
+
         // under the random walk-back any activation may be handed to the interpreter, which is what that run is for.
         if (!CompiledExecution.HandsOverAtRandom)
         {
