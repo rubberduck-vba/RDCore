@@ -308,12 +308,12 @@ public sealed class CallByNameTests
     [DataRow("CallByName h, \"L\", VbGet", "450|", DisplayName = "VbGet of a Let-only property")]
     [DataRow("CallByName h, \"L\", VbMethod", "450|", DisplayName = "VbMethod of a Let-only property")]
     [DataRow("CallByName h, \"GL\", VbMethod", "450|", DisplayName = "VbMethod of a Get-only property")]
-    [DataRow("CallByName h, \"GL\", VbLet, 5", "451|get ", DisplayName = "VbLet of a Get-only property As Long")]
-    [DataRow("CallByName h, \"GV\", VbLet, 5", "451|get ", DisplayName = "VbLet of a Get-only Variant holding a number")]
-    [DataRow("CallByName h, \"F\", VbMethod Or VbGet", "0|fun ", DisplayName = "a Function, as a method or a get")]
-    [DataRow("CallByName h, \"GL\", VbMethod Or VbGet", "0|get ", DisplayName = "a Property Get, as a method or a get")]
+    [DataRow("CallByName h, \"GL\", VbLet, 5", "451|get", DisplayName = "VbLet of a Get-only property As Long")]
+    [DataRow("CallByName h, \"GV\", VbLet, 5", "451|get", DisplayName = "VbLet of a Get-only Variant holding a number")]
+    [DataRow("CallByName h, \"F\", VbMethod Or VbGet", "0|fun", DisplayName = "a Function, as a method or a get")]
+    [DataRow("CallByName h, \"GL\", VbMethod Or VbGet", "0|get", DisplayName = "a Property Get, as a method or a get")]
     [DataRow("CallByName h, \"F\", 0", "438|", DisplayName = "no call type, of a Function")]
-    [DataRow("CallByName h, \"P\", VbMethod", "0|sub ", DisplayName = "control: a Sub as a method")]
+    [DataRow("CallByName h, \"P\", VbMethod", "0|sub", DisplayName = "control: a Sub as a method")]
     [DataRow("Dim c As New Collection: Trail = CallByName(c, \"Count\", VbMethod)", "0|0", DisplayName = "control: a library's Count as a method")]
     public Task ACallByNameOfAKindTheMemberLacks_IsTheErrorMSVBARaises(string statement, string expected)
         => AssertInBothEngines("Widget", statement, expected);
