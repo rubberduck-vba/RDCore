@@ -1,8 +1,6 @@
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Source;
-using RDCore.SDK.Model.Symbols.Abstract;
-using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
@@ -25,13 +23,9 @@ public sealed partial class RuntimeExpressionEvaluator
         ExpressionNode? owner, ImmutableArray<ExpressionNode> arguments, ExpressionNode value, TState state,
         Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
     {
-        // an accessor of an object declared as a class is bound early: the member named (but not a public variable, whose value is what is indexed), or the
-        // default member of a variable declared as a class.
         var bound = BoundTreeOf(session, target, context);
-        var ofAProcedure = bound is BoundMember { IsLateBound: false, Member: null or { Kind: not (SymbolKindExt.Field or SymbolKindExt.Variable) } }
-            or BoundIndex { Callee: BoundVariable { Variable: ITypedSymbol { ResolvedType: VBClassType } } };
         var calls = EvaluateArgumentsFirst(session, context, owner is null ? null : BoundTreeOf(session, owner, context), default, arguments.Add(value),
-            statement: true, lateBound: bound is BoundMember { IsLateBound: true }, ofAProcedure, out var error);
+            statement: true, lateBound: bound is BoundMember { IsLateBound: true }, out var error);
         if (calls is null)
         {
             return assign(state, error);

@@ -115,6 +115,8 @@ in place of steps 1 and 3, whether any of them is a call or none is, and the fir
 assignment to such a member is the call statement of its accessor, so its arguments are evaluated before its value. A variable, an
 element or a field given as an argument is passed as itself, so a call among the arguments after it changes what the member reads.
 So does a call the target makes. An expression of numeric variables is read before such a call, as by a member bound early.
+An arithmetic argument is stored in the type of its expression before it is let-coerced to the parameter's type
+([**RD-VBAL §5.6.9.3** Arithmetic Operators](rd-vbal.5.6.9.3.arithmetic-operators.md#extended-intermediates)).
 With `O` declared `Object`, `B` declared as the class, and `X` at `0`:
 
 |Code|Late bound (`O`)|Early bound (`B`)|

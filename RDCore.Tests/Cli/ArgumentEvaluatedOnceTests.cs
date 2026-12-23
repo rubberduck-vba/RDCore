@@ -72,6 +72,7 @@ public sealed class ArgumentEvaluatedOnceTests
         "Public Function DefaultAfterSettingObject(ByRef x As Double) As Object", "    x = 10", "    Set DefaultAfterSettingObject = Holder",
         "End Function",
         "Public Function ValueAfterSetting(ByRef x As Double) As Double", "    x = 10", "    ValueAfterSetting = 1", "End Function",
+        "Public Function Huge() As Single", "    Huge = 3E+38", "End Function",
         "Private Sub Take(ByVal x As Double)", "End Sub",
         "Public Sub Main()",
         "    Dim h As Holder",
@@ -154,12 +155,6 @@ public sealed class ArgumentEvaluatedOnceTests
         DisplayName = "a sum just over 2.5, given to a Long, is 3")]
     [DataRow("On Error Resume Next: h.TakeL G() * 10000000000#: Debug.Print \"[\" & Err.Number & \"]\";", "[6]<1>",
         DisplayName = "a product past the range of a Long overflows")]
-    [DataRow("s = 1: DefaultTaker().Take s / 3: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
-        DisplayName = "a Single quotient, given to a Double through an interface a call returns")]
-    [DataRow("s = 16777216: DefaultTaker().Take s + 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[16777217]<0>",
-        DisplayName = "a Single sum, given to a Double through an interface a call returns")]
-    [DataRow("s = 1: DefaultHolder().P(s / 3) = 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
-        DisplayName = "a Single quotient, the index of a Property Let of what a call returns")]
     [DataRow("t.Take Big() + 1: Debug.Print \"[\" & h.Last & \"]\";", "[16777217]<1>",
         DisplayName = "a Single sum that makes a call, given to a Double through an interface")]
     [DataRow("For i = 1 To 2: h.Take G() * i: Debug.Print \"[\" & h.Last & \"]\";: Next", "[2][4]<2>",
@@ -195,19 +190,40 @@ public sealed class ArgumentEvaluatedOnceTests
     public Task AnArgumentOfAVariableACallChanges_IsReadWhenExcelReadsIt(string statement, string expected)
         => AssertPrintsAsync(statement, expected);
 
-    // what the interpreter gives a late-bound call. Whether Excel gives the same is not known: nothing was observed in Excel of a Single expression given
-    // late-bound to a Double parameter. The rows pin that evaluating the argument once leaves these values as they are.
+    // Excel, rows LBSA and LBSB: a call bound early converts an argument to its parameter's type from the 80 bits; a call bound late stores it in the type of its
+    // expression first, and the member is not entered when that overflows.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
-    [DataRow("s = 1: o.Take s / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333333333333]<0>", DisplayName = "one argument")]
-    [DataRow("s = 1: o.Take2 s / 3, 10: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333333333333]<0>", DisplayName = "two arguments")]
-    [DataRow("s = 1: x = o.F2(s / 3, 10): Debug.Print \"[\" & x & \"]\";", "[0.333333333333333]<0>", DisplayName = "a function in an expression")]
-    [DataRow("o.Take GS() / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.666666686534882]<1>", DisplayName = "an argument that makes a call")]
-    public async Task ASingleExpressionGivenToALateBoundCall_IsWhatTheInterpreterGaveBefore(string statement, string expected)
-    {
-        CompiledExecutionTests.RequirePayloads();
-        StringAssert.Contains(await RunAsync(ProgramOf(statement), VBExecutionEngine.Interpreter), expected);
-    }
+    [DataRow("s = 1: h.Take s / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "LBS01 early bound")]
+    [DataRow("s = 1: o.Take s / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333343267441]<0>",
+        DisplayName = "LBS02 late bound")]
+    [DataRow("s = 1: o.Take2 s / 3, 10: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333343267441]<0>",
+        DisplayName = "LBS03 late bound, two arguments")]
+    [DataRow("s = 1: x = o.F2(s / 3, 10): Debug.Print \"[\" & x & \"]\";", "[0.333333343267441]<0>",
+        DisplayName = "LBS04 late bound, a Function in an expression")]
+    [DataRow("s = 1: DefaultHolder().Take s / 3: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "LBS05 early bound, a target that makes a call")]
+    [DataRow("s = 1: DefaultTaker().Take s / 3: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "LBS06 through an interface")]
+    [DataRow("s = 16777216: DefaultTaker().Take s + 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[16777217]<0>",
+        DisplayName = "LBS07 a sum through an interface")]
+    [DataRow("s = 1: DefaultHolder().P(s / 3) = 1: Debug.Print \"[\" & Holder.Last & \"]\";", "[0.333333333333333]<0>",
+        DisplayName = "LBS08 the index of a Property Let, early bound")]
+    [DataRow("s = 1: o.P(s / 3) = 1: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333343267441]<0>",
+        DisplayName = "LBS09 the index of a Property Let, late bound")]
+    [DataRow("s = 1: CallByName o, \"Take\", VbMethod, s / 3: Debug.Print \"[\" & h.Last & \"]\";", "[0.333333343267441]<0>",
+        DisplayName = "LBS10 CallByName")]
+    [DataRow("h.Last = -1: On Error Resume Next: o.Take Huge() * 10: Debug.Print \"[\" & Err.Number & \" \" & h.Last & \"]\";", "[6 -1]<0>",
+        DisplayName = "LBS12 late bound, past a Single")]
+    public Task AFloatingPointExpression_IsConvertedFromWhatTheCallTakes(string statement, string expected)
+        => AssertPrintsAsync(statement, expected);
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.11 Procedure Invocation Argument Processing")]
+    [Ignore("An early-bound argument evaluated ahead of its call raises 6 as its type overflows, where MS-VBA converts its 80 bits (card single-argument-product-overflows-as-single)")]
+    public Task LBS11_AProductPastASingle_GivenEarlyBoundToADouble()
+        => AssertPrintsAsync("h.Take Huge() * 10: Debug.Print \"[\" & h.Last & \"]\";", "[3.00000000549776E+39]<0>");
 
     private static async Task AssertPrintsAsync(string statement, string expected)
     {

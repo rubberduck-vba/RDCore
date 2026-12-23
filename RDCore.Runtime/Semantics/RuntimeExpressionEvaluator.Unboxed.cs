@@ -853,9 +853,11 @@ public sealed partial class RuntimeExpressionEvaluator
     /// it as it is, of its own type (§5.5.1.2.12); and a String to a <c>String</c>, as it is.
     /// </summary>
     /// <param name="bound">The argument's node, bound with the call; <see langword="null"/> binds <paramref name="argument"/> here.</param>
+    /// <param name="takenThrough">The expression the object called was reached through, for a member of an object with no bound arguments.</param>
     /// <returns><see langword="false"/> when the argument is not evaluated here, and is to be evaluated the way it always is.</returns>
     internal bool TryEvaluateArgumentUnboxed(
-        IRuntimeSession session, ExpressionNode argument, BoundNode? bound, VBType parameterType, RuntimeEvaluationContext context, out IRuntimeValue value)
+        IRuntimeSession session, ExpressionNode argument, BoundNode? bound, VBType parameterType, RuntimeEvaluationContext context, out IRuntimeValue value,
+        ExpressionNode? takenThrough = null)
     {
         value = null!;
         var isVariant = parameterType is VBVariantType;
@@ -889,13 +891,24 @@ public sealed partial class RuntimeExpressionEvaluator
             return true;
         }
 
-        // an extended intermediate evaluated ahead of its call (ArgumentCalls.Know) is not evaluated again, as the target or an argument may since have
-        // changed what it reads: its 80 bits are converted to the type of the parameter. Of a call not of a procedure bound early, that is one computed on
-        // payloads, computed here only to tell: any other is given below what it was stored as.
-        if (TryKnownExtended(session, node, out var known) && ExtendedIntermediates.ConvertsDirectly(parameterType)
-            && (known.IsEarlyBound || TryEvaluateWide(session, node, out _)))
+        // a call bound late is given an argument as a Variant holds it: stored in the type of its expression - or what that was stored as ahead of the call -
+        // and converted from that, never from the 80 bits (observed in Excel).
+        if (takenThrough is not null && IsWide(node) && IsTakenLate(session, context, argument, takenThrough))
         {
-            if (!TryStored(known.Value, parameterType, out var kept))
+            if (!TryEvaluatePayload(session, node, out var stored) || !TryConvertPayload(stored, parameterType, out var taken))
+            {
+                return false;
+            }
+
+            value = taken.Box();
+            return true;
+        }
+
+        // an extended intermediate evaluated ahead of the call of a procedure bound early (ArgumentCalls.Know) is not evaluated again: its 80 bits are
+        // converted to the type of the parameter.
+        if (TryKnownExtended(session, node, out var known) && ExtendedIntermediates.ConvertsDirectly(parameterType))
+        {
+            if (!TryStored(known, parameterType, out var kept))
             {
                 return false;
             }
@@ -912,6 +925,12 @@ public sealed partial class RuntimeExpressionEvaluator
         value = converted.Box();
         return true;
     }
+
+    // whether the call an argument is written in is bound late, asked once for each argument.
+    private readonly ConcurrentDictionary<ExpressionNode, bool> _takenLate = new(ReferenceEqualityComparer.Instance);
+
+    private bool IsTakenLate(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument, ExpressionNode takenThrough)
+        => _takenLate.TryGetValue(argument, out var late) ? late : _takenLate[argument] = IsLateBound(session, context, takenThrough);
 
     /// <summary>
     /// Evaluates a condition on payloads - of <c>If</c>, a loop, <c>Debug.Assert</c> - when it is an expression evaluated on them: its value let-coerced to a
