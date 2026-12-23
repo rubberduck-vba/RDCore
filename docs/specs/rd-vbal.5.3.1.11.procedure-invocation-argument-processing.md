@@ -70,6 +70,8 @@ though the member's parameters are not known. Each row was recorded in Excel (64
 |`o.Fill (p)`: a value, of which the member is given a copy|Runs|
 |`o.One p(0)`: an element|Runs|
 
+The arguments of an assignment's target, `o.Item(p) = 1`, are not checked: what MS-VBA does there is not recorded yet.
+
 ## Runtime Semantics
 
 A procedure invocation runs these steps:
