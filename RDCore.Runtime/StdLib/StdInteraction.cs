@@ -5,6 +5,7 @@ using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Runtime.Semantics.Conversion;
+using RDCore.Runtime.Semantics.SetCoercion;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
@@ -486,8 +487,7 @@ public sealed class StdInteraction(
                 return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"What is Set into '{variable.Name}' is no object.");
             }
 
-            if (declared is VBClassType { Symbol: var classModule } && !assignedObject.IsNothing()
-                && (!session.Symbols.TryGetInstance(assignedObject.Value, out var assignedInstance) || !IsOrImplements(assignedInstance!.ClassModule, classModule, [])))
+            if (!SetCoercionRuntimeSemantics.IsObjectOf(session, assignedObject.Value, declared))
             {
                 return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"'{variable.Name}' is a {declared.Name}, and the object Set into it is not one.");
             }
@@ -553,11 +553,6 @@ public sealed class StdInteraction(
 
         return Succeed(new VBVariantValue(VBEmptyValue.Empty));
     }
-
-    // whether a class is, or implements, another.
-    private static bool IsOrImplements(VBClassModuleSymbol classModule, VBClassModuleSymbol target, HashSet<string> visited)
-        => classModule.Uri.AbsoluteUri == target.Uri.AbsoluteUri
-            || visited.Add(classModule.Uri.AbsoluteUri) && classModule.ImplementedInterfaces.Any(implemented => IsOrImplements(implemented, target, visited));
 
     private static VBTypeMemberSymbol? MemberOf(IReadOnlyList<VBTypeMemberSymbol> candidates, VBCallType callType, bool tellsTheKind)
     {
