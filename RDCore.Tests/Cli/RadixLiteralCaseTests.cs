@@ -72,7 +72,7 @@ public sealed class RadixLiteralCaseTests
         var source = Module(
             "Public Sub Main()",
             "Dim s$, hdc&",
-            "Debug.Print s &hdc",
+            "s = s &hdc",
             "End Sub");
 
         Assert.IsFalse(new ModuleParser().Parse(new Uri("file:///c:/ws/Program.bas"), source).IsSuccess);
