@@ -72,6 +72,20 @@ public sealed class ReDimSizeLimitTests
         Assert.StartsWith("Out of memory", errors[0]);
     }
 
+    // the type of the elements is one the program declares: the limit is that type's, not the one of a type that isn't resolved.
+    [TestMethod]
+    [DataRow("Dim r(20000000) As TSmall", DisplayName = "of records")]
+    [DataRow("Dim c(20000000) As Class1", DisplayName = "of objects of a class")]
+    public async Task AFixedSizeArrayOfADeclaredTypeOfMoreElementsThanRDVBAHolds_IsOutOfMemory_WhenItIsCompiled(string declaration)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([("Class1", ModuleWorkspace.ClassModule("Class1", "Option Explicit"))],
+            "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPrivate Type TSmall\r\n    X As Integer\r\nEnd Type\r\n"
+            + $"Public Sub Main()\r\n    {declaration}\r\nEnd Sub\r\n");
+
+        Assert.HasCount(1, errors, string.Join(" | ", errors));
+        Assert.StartsWith("Out of memory", errors[0]);
+    }
+
     [TestMethod]
     [DataRow("Private b(2147483647) As Byte", DisplayName = "of the module")]
     [DataRow("Private b(16777216) As Object", DisplayName = "of the module, of objects")]
