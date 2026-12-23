@@ -24,7 +24,8 @@ namespace RDCore.External.Windows.Automation;
 /// <c>DISPATCH_METHOD | DISPATCH_PROPERTYGET</c> a call written without knowing which it is asks for. It is made through <c>IDispatch::Invoke</c> itself, so
 /// that what the server returns is read as MS-VBA reads it: an <c>Error</c> stays an <c>Error</c>, where the runtime's binder
 /// (<see cref="Type.InvokeMember(string, BindingFlags, Binder, object, object[], ParameterModifier[], CultureInfo, string[])"/>) makes it a number. The
-/// environment variable <c>RDCORE_OWN_INVOKE=0</c> makes the call through the binder.
+/// environment variable <c>RDCORE_OWN_INVOKE=0</c> makes the call through the binder, where a <c>Currency</c> that a server returns in a <c>Variant</c> is
+/// a <c>Decimal</c>.
 /// </para>
 /// </remarks>
 [SupportedOSPlatform("windows")]
@@ -731,23 +732,17 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
 
         public static Exception? LastFailure { get; private set; }
 
-        // an argument as the server passed it. The runtime's own conversion makes VT_ERROR a number, the same as a VT_I4, so an Error is read here as what it is:
-        // its HRESULT, whole. DISP_E_PARAMNOTFOUND is how a server leaves an argument out, and is an argument left out.
+        // an argument as the server passed it. The runtime's own conversion makes VT_ERROR a number, the same as a VT_I4, so an Error is read here as what it is,
+        // in an array of Variants too: its HRESULT, whole. DISP_E_PARAMNOTFOUND is how a server leaves an argument out, and is an argument left out.
         internal static object? ArgumentAt(IntPtr location)
         {
             const ushort Error = 10;
-            const ushort Variant = 12;
             const int ParameterNotFound = unchecked((int)0x80020004);
 
             var kind = (ushort)Marshal.ReadInt16(location);
-            if (kind == (Variant | ByReference))
-            {
-                return ArgumentAt(Marshal.ReadIntPtr(location, 8));
-            }
-
             if ((kind & ~ByReference) != Error)
             {
-                return Marshal.GetObjectForNativeVariant(location);
+                return NativeVariant.Convert(location, ArgumentAt);
             }
 
             var code = (kind & ByReference) != 0 ? Marshal.ReadInt32(Marshal.ReadIntPtr(location, 8)) : Marshal.ReadInt32(location, 8);

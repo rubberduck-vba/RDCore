@@ -170,7 +170,7 @@ internal static class RDFormsValues
 #pragma warning disable CS0618
     public static object? Unwrapped(object? value) => value is CurrencyWrapper currency ? currency.WrappedObject : value;
 
-    private static object CurrencyOf(decimal value) => new CurrencyWrapper(value);
+    public static object CurrencyOf(decimal value) => new CurrencyWrapper(value);
 #pragma warning restore CS0618
 
     // what an event is raised with, as the session's side of it is given it.

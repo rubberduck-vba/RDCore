@@ -27,6 +27,9 @@ member declares. An `Integer` property read through a `Variant` is a `Variant` h
 the `Long` 35000 where an `Integer` product would overflow, as **MS-VBA** has it (recorded in Excel). Early-bound, through a variable declared as the class,
 the same product overflows (error 6). An object, an array and a record a late-bound member returns are what they are.
 
+A `Variant` that a member of a library's object returns has the type the library gave it. A `Decimal` is a `Decimal` even when a `Currency` could hold the
+number, as **MS-VBA** has it (observed in Excel), and a `Currency` is a `Currency`.
+
 A UDT field is reachable from source code in both directions, read and write:
 
 |Direction|Source|Effect|

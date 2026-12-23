@@ -182,6 +182,35 @@ public sealed class SessionObjectTests
         Assert.AreEqual(5, arguments[2]);
     }
 
+    // the runtime's own conversion makes a decimal of a Currency, the same as of a Decimal, and a number of an Error: alone, or in an array of Variants.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ACurrencyAServerPassesTheProgram_IsACurrency_AloneAndInAnArray()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        var host = new RecordingHost(_ => null);
+
+        // CS0618: a Currency is a CurrencyWrapper, as the automation servers' values have one.
+#pragma warning disable CS0618
+        var dictionary = server.CreateObject("Scripting.Dictionary");
+        _ = server.Invoke(dictionary, "Add", AutomationInvocation.Method, ["k", new SessionObjectReference("object-1", host)], [false, false], CultureInfo.InvariantCulture);
+        var standIn = server.Invoke(dictionary, "Item", AutomationInvocation.Get, ["k"], [false], CultureInfo.InvariantCulture);
+        var array = new object[] { new CurrencyWrapper(12.5m), 12.5m, new ErrorWrapper(unchecked((int)0x800A07D7)) };
+        Assert.AreEqual(0, CallThroughDispatch(standIn!, "Take", 0, new CurrencyWrapper(12.5m), 12.5m, array).Status);
+        _ = server.Invoke(dictionary, "RemoveAll", AutomationInvocation.Method, [], [], CultureInfo.InvariantCulture);
+        server.Release(dictionary);
+
+        var arguments = host.Calls.Single().Arguments;
+        Assert.AreEqual(12.5m, Assert.IsInstanceOfType<CurrencyWrapper>(arguments[0]).WrappedObject);
+        Assert.AreEqual(12.5m, arguments[1]);
+        var elements = Assert.IsInstanceOfType<object?[]>(arguments[2]);
+        Assert.AreEqual(12.5m, Assert.IsInstanceOfType<CurrencyWrapper>(elements[0]).WrappedObject);
+        Assert.AreEqual(12.5m, elements[1]);
+        Assert.AreEqual(unchecked((int)0x800A07D7), Assert.IsInstanceOfType<ErrorWrapper>(elements[2]).ErrorCode);
+#pragma warning restore CS0618
+    }
+
     // a server that holds what it is given and gives it back: WMI's named values, which every Windows machine has. The Scripting library's Dictionary is the
     // platform's own, which no server holds.
     [TestMethod]

@@ -21,9 +21,8 @@ namespace RDCore.Runtime.Execution.External.Automation;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The language's types and a server's do not correspond one to one, and the declared type of a member is what settles the ambiguities: a server's
-/// <c>VT_CY</c> and <c>VT_DECIMAL</c> both arrive as a <see cref="decimal"/>, and a <c>Date</c> and a <c>Double</c> are both a <see cref="double"/> to the
-/// language. A result is made the type the member was declared to return; only a <c>Variant</c> is left to what the server sent.
+/// A result is made the type the member was declared to return; only a <c>Variant</c> is left to what the server sent. There a <c>Currency</c> is a
+/// <see cref="CurrencyWrapper"/> and a <c>Decimal</c> a <see cref="decimal"/>, whatever number either holds (<see cref="IAutomationServer"/>).
 /// </para>
 /// <para>
 /// A value that cannot cross - a user-defined type, an object that is not a server's - is reported as the failure VBA reports it as, a type mismatch,
@@ -37,10 +36,6 @@ internal static class AutomationMarshaller
 
     // VBA's own facility: error 5, Invalid procedure call or argument (AutomationErrors).
     private const int InvalidProcedureCall = unchecked((int)0x800A0005);
-
-    // a Currency has four decimal places and a Decimal up to twenty-eight, and both arrive as a decimal: a value with no more than four is
-    // what a Currency is, and one that has more cannot have been one.
-    private const int CurrencyScale = 4;
 
     /// <summary>
     /// Makes <paramref name="value"/> what a server is given.
@@ -172,6 +167,15 @@ internal static class AutomationMarshaller
     /// <exception cref="AutomationException">The value is not one of the declared type.</exception>
     public static VBTypedValue FromAutomation(object? value, VBType declared, Func<object, VBType, VBTypedValue> wrap)
     {
+        // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal. To a declared type it is the number it holds; only a
+        // Variant, and an array of them, keeps the type.
+#pragma warning disable CS0618
+        if (value is CurrencyWrapper currency && declared is not VBVariantType)
+        {
+            value = currency.WrappedObject;
+        }
+#pragma warning restore CS0618
+
         try
         {
             return declared switch
@@ -248,7 +252,11 @@ internal static class AutomationMarshaller
         long longLong => new VBLongLongValue(longLong),
         float single => new VBSingleValue(single),
         double @double => new VBDoubleValue(@double),
-        decimal @decimal => @decimal == decimal.Round(@decimal, CurrencyScale) ? new VBCurrencyValue(@decimal) : new VBDecimalValue(@decimal),
+        // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
+#pragma warning disable CS0618
+        CurrencyWrapper currency => new VBCurrencyValue((decimal)currency.WrappedObject),
+#pragma warning restore CS0618
+        decimal @decimal => new VBDecimalValue(@decimal),
         string text => new VBStringValue(text),
         DateTime date => new VBDateValue(date.ToOADate()),
         ErrorWrapper error => new VBErrorValue(AutomationErrors.ErrorOfHResult(error.ErrorCode)),
