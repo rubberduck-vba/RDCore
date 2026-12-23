@@ -19,9 +19,8 @@ opened under ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statement
 The statement/mode/access table of **MS-VBAL §5.4.5.1** is held once, for every file statement; see
 [**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md).
 
-**MS-VBAL §5.4.5.1** constrains the `Len` clause but does not say what an absent `Len` clause means. A `Random`
-channel whose `Open` statement declared no `Len` clause counts positions in 128-byte records, MS-VBA's own
-default record length; see [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md).
+A `Random` channel whose `Open` statement declares no `Len` clause counts positions in 128-byte records
+(**MS-VBAL §5.4.5.1**); see [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md).
 
 ## Implementation
 
@@ -34,5 +33,18 @@ default record length; see [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.
 
 This section corresponds to [**MS-VBAL §5.4.5.1.1** File Numbers](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/38cf0628-c62b-4cb5-be3e-865600a9bc59).
 
-> [!NOTE]
-> Reserved. This section has no content yet.
+A file number is the expression that names a channel in a file statement.
+
+### Static Semantics
+
+Its declared type must be scalar
+([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md#static-semantics)).
+
+### Runtime Semantics
+
+The value is Let-coerced to `Integer`. [Run-time error 52](../diagnostics/vbr00052.md), _Bad file name or number_,
+is raised when:
+
+- the value cannot be coerced,
+- the number is outside 1 to 511,
+- the statement is neither `Open` nor `Close` and no file is open under the number.
