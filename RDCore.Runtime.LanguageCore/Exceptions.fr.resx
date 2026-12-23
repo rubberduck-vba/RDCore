@@ -622,7 +622,7 @@
     <value>'{0}' est déclaré Friend, ce que seule une procédure d&apos;un module de classe peut être : déclarez-le Public ou Private.</value>
   </data>
   <data name="VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose" xml:space="preserve">
-    <value>'{0}' est déclaré WithEvents, ce que seule une variable d&apos;un module de classe peut être : déclarez-la dans un module de classe.</value>
+    <value>'{0}' est déclarée WithEvents, ce que seule une variable d&apos;un module de classe peut être : déclarez-la dans un module de classe.</value>
   </data>
   <data name="VBCompileError_OnlyValidInObjectModule_Implements_Verbose" xml:space="preserve">
     <value>Implements nomme une interface d&apos;une classe, et ce module n&apos;est pas un module de classe : écrivez-le dans un module de classe.</value>
