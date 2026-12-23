@@ -6,8 +6,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// A public variable of the procedure's own class named through <c>Me</c> (MS-VBAL §5.6.11, §5.6.12): compiled code reads and writes a scalar or a
 /// <c>String</c> one where it reads and writes the variable named alone, and calls the <c>Property Let</c> or <c>Property Set</c> a <c>Let</c> or a
-/// <c>Set</c> of a property of <c>Me</c> names. A program prints what the interpreter prints, and given to a parameter passed by reference, <c>Me.N</c> is a
-/// copy where <c>N</c> is the variable.
+/// <c>Set</c> of a property of <c>Me</c> names. Given to a parameter passed by reference, <c>Me.N</c> is a copy where <c>N</c> is the variable.
 /// </summary>
 [TestClass]
 public sealed class CompiledMeVariableTests

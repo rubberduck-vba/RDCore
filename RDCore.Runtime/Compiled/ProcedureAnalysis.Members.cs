@@ -20,7 +20,7 @@ namespace RDCore.Runtime.Compiled;
 /// A <c>Let</c> of a member of an object declared as a class (an object variable compiled code holds, <c>Me</c>, or the object of the enclosing
 /// <c>With</c> block) is assigned as the interpreter assigns it (<c>CompiledActivation.LetMember</c>): the value is evaluated by compiled code, and the
 /// member found on the object and assigned by the interpreter's own assignment, a field or a <c>Property Let</c>. A scalar public variable is written by
-/// compiled code, and so is a <c>String</c> one of <c>Me</c>'s own class (<see cref="MemberFieldLetOf"/>). A <c>Property Let</c> or <c>Property Set</c> of
+/// compiled code, and so is a <c>String</c> one named through <c>Me</c> (<see cref="MemberFieldLetOf"/>). A <c>Property Let</c> or <c>Property Set</c> of
 /// an object variable compiled code holds, of <c>Me</c>, of the object an object field of one of its records holds, or of the object of the enclosing
 /// <c>With</c> block, is called by compiled code, as a member is (<see cref="AccessorCallOf"/>). A member of the object of a <c>With</c> block
 /// is called as a member of an object variable is, the object the one the interpreter holds for the block: the <c>With</c> statement is the
