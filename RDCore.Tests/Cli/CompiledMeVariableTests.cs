@@ -117,12 +117,12 @@ public sealed class CompiledMeVariableTests
         ])),
     ];
 
-    private static string Main(params string[] lines)
+    private static string MainOf(params string[] lines)
         => "Public Held As Gauge\r\nPublic Sub Main()\r\n" + string.Concat(lines.Select(static line => $"    {line}\r\n")) + "End Sub\r\n";
 
     // the statements of Work, one to a line of the row, run on a Gauge made for them.
     private static Task<IReadOnlyDictionary<string, CompilationResult>> AssertWorkAsync(string work, string? expected)
-        => AssertAlikeAsync(Main("Dim G As Gauge", "Set G = New Gauge", "G.Work"), Gauge(work.Split('\n')), expected);
+        => AssertAlikeAsync(MainOf("Dim G As Gauge", "Set G = New Gauge", "G.Work"), Gauge(work.Split('\n')), expected);
 
     // the interpreter runs no statement of the procedure, neither on its own nor as a support call.
     [TestMethod]
@@ -131,7 +131,7 @@ public sealed class CompiledMeVariableTests
     [DataRow("Lets", "G.Lets 3: Debug.Print G.P & \"/\" & (G.O Is Nothing)", "6/True")]
     public async Task AMemberOfMe_IsReadAndAssignedByCompiledCodeAlone(string procedure, string line, string expected)
     {
-        var compiled = await AssertAlikeAsync(Main("Dim G As Gauge", "Set G = New Gauge", line), Gauge(), expected);
+        var compiled = await AssertAlikeAsync(MainOf("Dim G As Gauge", "Set G = New Gauge", line), Gauge(), expected);
 
         Assert.IsTrue(compiled.TryGetValue(procedure, out var result), $"{procedure} was not called");
         var body = result.Body ?? throw new AssertFailedException($"{procedure}: {string.Join("; ", result.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}"))}");
@@ -180,7 +180,7 @@ public sealed class CompiledMeVariableTests
 
     [TestMethod]
     public async Task GivenToAnEvent_MeNIsWhatTheInterpreterGives()
-        => await AssertAlikeAsync(Main("Dim G As Gauge, L As Listener", "Set G = New Gauge", "Set L = New Listener", "L.Hear G", "G.Work"),
+        => await AssertAlikeAsync(MainOf("Dim G As Gauge, L As Listener", "Set G = New Gauge", "Set L = New Listener", "L.Hear G", "G.Work"),
         [
             .. Gauge("RaiseEvent Growing(Me.N)", "Debug.Print \"v\" & N"),
             ("Listener", ModuleWorkspace.ClassModule("Listener",
@@ -195,8 +195,7 @@ public sealed class CompiledMeVariableTests
                 "End Sub")),
         ], expected: "heard120 ; v");
 
-    // the property is called once, with the object as its Me: one that raises an error, one that assigns itself, one that lets go of the variable the object
-    // was called through, and one that is given an object.
+    // the property is called once, with the object as its Me: one that raises an error, one that assigns itself, and one that is given an object.
     [TestMethod]
     [DataRow("Me.P = 4\nDebug.Print Me.P & P", "44")]
     [DataRow("On Error Resume Next\nMe.Bad = 1\nDebug.Print \"e\" & Err.Number", "e5")]
@@ -208,7 +207,7 @@ public sealed class CompiledMeVariableTests
 
     [TestMethod]
     public async Task APropertyOfMe_ThatLetsGoOfTheLastVariableHoldingTheObject_RunsToItsEnd()
-        => await AssertAlikeAsync(Main("Set Held = New Gauge", "Held.Work", "Debug.Print Held Is Nothing"),
+        => await AssertAlikeAsync(MainOf("Set Held = New Gauge", "Held.Work", "Debug.Print Held Is Nothing"),
             Gauge("Me.Dropped = 5", "Debug.Print \"v\" & Me.N"), "Completed | v25 ; gone25i ; True |");
 
     // MS-VBAL §5.4.3.8: a value the variable's type does not hold leaves the variable as it was.
@@ -246,11 +245,11 @@ public sealed class CompiledMeVariableTests
 
     [TestMethod]
     public async Task TheVariableNamedThroughMe_IsTheOneOfTheObjectCalled()
-        => await AssertAlikeAsync(Main("Dim A As Gauge, B As Gauge", "Set A = New Gauge", "Set B = New Gauge", "A.Writes 2", "B.Writes 5", "A.Work",
+        => await AssertAlikeAsync(MainOf("Dim A As Gauge, B As Gauge", "Set A = New Gauge", "Set B = New Gauge", "A.Writes 2", "B.Writes 5", "A.Work",
             "Debug.Print A.N & \"/\" & B.N", "Set A = Nothing", "Debug.Print \"after\""), Gauge("Me.N = Me.N + 1"), "3/5 ; gone3i12 ; after");
 
     // MS-VBAL §5.2.4.1.2: the default instance of the class is one object, which each call is a call on.
     [TestMethod]
     public async Task TheVariableNamedThroughMe_InTheDefaultInstance_KeepsItsValueBetweenCalls()
-        => await AssertAlikeAsync(Main("Gauge.Work", "Gauge.Work", "Debug.Print \"v\" & Gauge.N"), Gauge("Me.N = Me.N + 1"), "v22");
+        => await AssertAlikeAsync(MainOf("Gauge.Work", "Gauge.Work", "Debug.Print \"v\" & Gauge.N"), Gauge("Me.N = Me.N + 1"), "v22");
 }
