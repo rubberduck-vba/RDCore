@@ -162,7 +162,8 @@ A reference to a project (`IsProject`) names the one project of the workspace wh
 |Procedural module without `Option Private Module` (**MS-VBAL §5.2.1.4**)|The module, and its `Public` or `Global` variables, constants, procedures, `Enum`s and user-defined types (**MS-VBAL §5.2.3**, and **MS-VBAL §5.3.1** for procedures).|
 |Any other module|None.|
 
-A `Friend` member is a name of its own project only. The names of what the referenced project references are not names of the project that references it. Projects that reference one another in a circle, directly or through other projects, are a circular reference of projects (`RDC31001`); the reference that closes the circle gives no names.
+The members of a referenced project's global class module are not names of the referencing project: they are called through an object
+([**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md#class-members-are-not-global-names)). A `Friend` member is a name of its own project only. The names of what the referenced project references are not names of the project that references it. Projects that reference one another in a circle, directly or through other projects, are a circular reference of projects (`RDC31001`); the reference that closes the circle gives no names.
 
 The language server binds the names a referenced project gives in every project of the workspace: for completion, hover, go to definition, references,
 rename, and the types that declarations name. The environment host defines them in the referencing project's session, beside the session's own modules:
@@ -177,9 +178,7 @@ The members of an exposed class bind in the referencing project's code as the me
 The default instance of an exposed class whose `VB_PredeclaredId` is `True` (**MS-VBAL §5.2.4.1.2**) is a name of the referencing project too, named as the class: `Board.Reset` names `Reset` on the default instance of the referenced project's `Board` (`ReferencedProjectSymbols.DefaultInstanceOf`, at the address [`SymbolUri.DefaultInstance`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolUri.html) gives it). This is an RD-VBA addition: among a referenced project's names, **MS-VBAL §5.6.10** lists the members of a global class module's default instance, and no default instance itself. The session's own default instance of the same name keeps the name. The environment host defines the referenced instance once and keeps the object it holds, until the class is sent again without `VB_PredeclaredId`, which removes it. The default instance of a class that is not exposed is a name of its own project's code only.
 
 > [!NOTE]
-> **Not implemented.**
-> - A referenced module that is edited while a session runs is defined again in its own project's session only: the referencing session keeps the module as it was loaded.
-> - The members of a referenced project's global class module (`VB_GlobalNamespace = True`) are not names of the referencing project.
+> **Not implemented.** A referenced module that is edited while a session runs is defined again in its own project's session only: the referencing session keeps the module as it was loaded.
 
 A reference with a `Guid` is resolved against the library descriptions that ship with the platform, without the Windows registry: each description states the identifier and version of the type library it was made from. A reference whose identifier and version match no description cannot be resolved, and the library of its name is not used in its place ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md#the-library-a-reference-is)).
 
