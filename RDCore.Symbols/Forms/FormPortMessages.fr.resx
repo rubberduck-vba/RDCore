@@ -30,6 +30,9 @@
   <data name="NotChecked" xml:space="preserve">
     <value>{0} n'est pas porté : le module {1} a une erreur de syntaxe, et le code qui utilise le formulaire ne peut pas être vérifié.</value>
   </data>
+  <data name="MissingCompanion" xml:space="preserve">
+    <value>{0} est introuvable, donc le formulaire porté n'a aucun contrôle. Pour le porter de nouveau, restaurez {1} et {0}, listez {1} dans le .rdproj à la place de {2}, et supprimez {2} et {3}.</value>
+  </data>
   <data name="EffectDoesNotCompile" xml:space="preserve">
     <value>Ne compile pas : {0}</value>
   </data>

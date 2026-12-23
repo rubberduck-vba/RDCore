@@ -155,6 +155,30 @@ public sealed class PortCommandTests
         Assert.AreEqual((MessageKind.Information, Done(ported: 2, forms: 2, warnings: 2)), written[^1]);
     }
 
+    // a UserForm's controls are in its .frx: without it the form is ported with none, and one warning says so, which does as it says.
+    [TestMethod]
+    public async Task AUserFormWithoutItsFrx_IsPorted_WithOneWarning_AndIsPortedAgainAsTheWarningSays()
+    {
+        var project = Project("\"ExampleView.frm\"").Replace("\"VB\"", "\"MSForms\"");
+        var frm = UnattendedRunTests.ExampleView().Source;
+        var fileSystem = Files((".rdproj", project), ("ExampleView.frm", frm));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        StringAssert.Contains(Assert.ContainsSingle(Of(written, MessageKind.Warning)), "ExampleView.frx");
+        Assert.AreEqual((MessageKind.Information, Done(ported: 1, forms: 1, warnings: 1)), written[^1]);
+
+        fileSystem.File.Delete(Path.Combine(Root, "ExampleView.rdform"));
+        fileSystem.File.Delete(Path.Combine(Root, "ExampleView.xaml"));
+        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), project);
+        fileSystem.File.WriteAllText(Path.Combine(Root, "ExampleView.frm"), frm);
+        fileSystem.File.WriteAllBytes(Path.Combine(Root, "ExampleView.frx"), UnattendedRunTests.Fixture("ExampleView.frx"));
+
+        Assert.AreEqual(0, (await PortAsync(fileSystem, string.Empty)).ExitCode);
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "ExampleView.xaml")), "Name=\"TextBox1\"");
+    }
+
     // Board's port does not know what a variable of Options' module is, and Options' own port does: it writes the class and the length again, and neither
     // line has a warning left. What Options does to Board stays, with its warning.
     [TestMethod]

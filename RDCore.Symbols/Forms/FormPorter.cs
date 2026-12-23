@@ -201,7 +201,12 @@ public static class FormPorter
         };
         changes.AddRange(code.Where(file => file.Key != request.Form.AbsoluteUri).Select(file => EditOf(new Uri(file.Key), file.Value)));
 
-        var notices = findings.ToList();
+        // a UserForm's controls are in its .frx alone: the read says that they are lost, and this how to have them.
+        var notices = kind == FormDesignerKind.MSForms && companion is { } absent && request.Companion is null
+            ? [Note(nameof(MSFormsImportDiagnosticKind.MissingCompanion), Path.GetFileName(absent.LocalPath), name, Path.GetFileName(rdform.LocalPath),
+                Path.GetFileName(xaml.LocalPath)),
+                .. findings.Where(finding => finding.Code != Code(nameof(MSFormsImportDiagnosticKind.MissingCompanion)))]
+            : findings.ToList();
         var notes = new List<RefactorNotice>();
         if (uses.Where(use => use.Edits.Count > 0).ToList() is { Count: > 0 } rewritten)
         {

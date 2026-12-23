@@ -295,6 +295,8 @@ and about members and classes that have another name in RDForms.
 A handler stays as it is, with a warning, when the module already uses its new name. A string that names a renamed handler, as in
 `CallByName Me, "Check1_Click", VbMethod`, stays too.
 
+A UserForm whose `.frx` is missing is ported with no controls, and a warning says how to port it again.
+
 A form is refused, and nothing of it changes, when a module of its project has a syntax error, when a `.rdform` or a `.xaml` of its name exists, or when the
 form cannot be read. An `MDIForm`, a `UserControl` and a `PropertyPage` are not ported.
 

@@ -17,7 +17,7 @@ namespace RDCore.Tests.Symbols;
 /// <summary>
 /// The code that has another meaning once a form is ported to RDForms (<see cref="FormPorter"/>): a member, a type, a ProgID or an event handler that the port
 /// map has another name, value or unit for, however the code reaches it, in the form's module or in another that may use the form. It is rewritten where what it
-/// is of is shown to be the form's, and stays with a warning, or refuses the form, elsewhere. The same names stand when they are bound to something else.
+/// is of is shown to be the form's, and stays with a warning elsewhere. The same names stand when they are bound to something else.
 /// </summary>
 [TestClass]
 public sealed class FormPortCodeTests

@@ -220,8 +220,28 @@ public sealed class FormPorterTests
 
         Assert.IsFalse(port.IsRefused);
         Assert.IsTrue(files.File.Exists(PathOf("ExampleView.xaml")));
-        Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.missingCompanion"));
+        var warning = Assert.ContainsSingle(port.Findings);
+        Assert.AreEqual("portForm.missingCompanion", warning.Code);
+        foreach (var file in new[] { "ExampleView.frx", "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml" })
+        {
+            StringAssert.Contains(warning.Message, file);
+        }
+
         Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
+    }
+
+    [TestMethod]
+    public async Task AUserFormPortedWithoutItsFrx_IsNotPortedAgain_WhileItsRdformIsThere()
+    {
+        var files = Files(("ExampleView.frm", UserForm));
+        await ApplyAsync(files, Port(files, "ExampleView"));
+        files.AddFile(PathOf("ExampleView.frm"), new MockFileData(UserForm));
+        files.AddFile(PathOf("ExampleView.frx"), new MockFileData(UnattendedRunTests.Fixture("ExampleView.frx")));
+
+        var port = Port(files, "ExampleView");
+
+        AssertRefused(port, "portForm.targetExists");
+        StringAssert.Contains(port.Refusal!.Message, "ExampleView.rdform");
     }
 
     // without the .frx the names of the controls are not known, and neither is whose event a procedure handles: what is said of the file stands for them. The

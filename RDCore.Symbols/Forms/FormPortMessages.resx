@@ -30,6 +30,9 @@
   <data name="NotChecked" xml:space="preserve">
     <value>{0} is not ported: the module {1} has a syntax error, so the code that uses the form cannot be checked.</value>
   </data>
+  <data name="MissingCompanion" xml:space="preserve">
+    <value>{0} is missing, so the ported form has no controls. To port it again, restore {1} and {0}, list {1} in the .rdproj in place of {2}, and delete {2} and {3}.</value>
+  </data>
   <data name="EffectDoesNotCompile" xml:space="preserve">
     <value>Does not compile: {0}</value>
   </data>

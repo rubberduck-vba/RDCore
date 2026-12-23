@@ -310,6 +310,8 @@ pour ceux du clavier et de la souris, et pour les membres et les classes qui ont
 Un gestionnaire reste tel quel, avec un avertissement, quand le module utilise déjà son nouveau nom. Une chaîne qui nomme un gestionnaire renommé, comme dans
 `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle.
 
+Un UserForm dont le `.frx` est introuvable est porté sans aucun contrôle, et un avertissement dit comment le porter de nouveau.
+
 Un formulaire est refusé, et rien n'y change, quand un module de son projet a une erreur de syntaxe, quand un `.rdform` ou un `.xaml` de son nom existe, ou
 quand le formulaire ne peut pas être lu. Un `MDIForm`, un `UserControl` et une `PropertyPage` ne sont pas portés.
 
