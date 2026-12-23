@@ -29,6 +29,11 @@ public sealed class CompiledFoundMemberLetTests
             "Public Property Get Pattern() As RegExp",
             "    Set Pattern = mPattern",
             "End Property",
+            "Public Property Get Self() As Box",
+            "    Set Self = Me",
+            "End Property",
+            "Public Property Get Nobody() As Box",
+            "End Property",
             "Public Property Get Kid(ByVal Index As Long) As Box",
             "Attribute Kid.VB_UserMemId = 0",
             "    Set Kid = mChild",
@@ -39,6 +44,17 @@ public sealed class CompiledFoundMemberLetTests
             "Public Property Let Value(ByVal NewValue As Long)",
             "    Debug.Print \"let\" & NewValue",
             "    mValue = NewValue",
+            "End Property",
+            "Public Property Let Kept(ByVal NewValue As Long)",
+            "    mValue = NewValue",
+            "    Err.Raise 5",
+            "End Property",
+            "Public Property Let Deep(ByVal NewValue As Long)",
+            "    mValue = mValue + NewValue",
+            "    If NewValue > 0 Then Self.Deep = NewValue - 1",
+            "End Property",
+            "Public Property Get Sealed() As Long",
+            "    Sealed = 1",
             "End Property")),
     ];
 
@@ -110,8 +126,13 @@ public sealed class CompiledFoundMemberLetTests
     public async Task AMemberOfAnObjectFoundByTheStatement_IsAssignedByOneSupportCall(string statement, string expected)
         => await AssertAssignedAsync(statement, $"Completed | {expected} |");
 
+    [TestMethod]
+    public async Task AMemberOfAMember_InAWithBlock_IsAssigned()
+        => await AssertWorkAsync("With B\n.Child.Value = K\nEnd With", times: 3, "Completed | let1 ; let2 ; let3 ; t6/0 ; end0/3/False |");
+
     // MS-VBA calls the function that returns the object once the value is evaluated, then the property (observed in Excel).
     [TestMethod]
+    [DataRow("BoxOf(\"t\").Value = K", "t ; let1 ; t1/0 ; end1/0/False")]
     [DataRow("BoxOf(\"t\").Value = Told(\"v\", 5)", "v ; t ; let5 ; t1/0 ; end5/0/False")]
     public async Task TheObjectAFunctionReturns_IsFoundAfterTheValue(string statement, string expected)
         => await AssertWorkAsync(statement, times: 1, $"Completed | {expected} |");
@@ -136,4 +157,30 @@ public sealed class CompiledFoundMemberLetTests
 
         Assert.HasCount(1, result.Stepped, string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
     }
+
+    // an owner that is Nothing, a value the property's type does not hold, and an error the property raises once it is assigned: the handler is given the
+    // error, and the property holds what it held, or what it was given before the error.
+    [TestMethod]
+    [DataRow("B.Nobody.Value = K", "91/0")]
+    [DataRow("B.Child.Value = 4\nD = 3000000000#\nB.Child.Value = D", "let4 ; 6/4")]
+    [DataRow("Dim V As Variant\nV = \"x\"\nB.Child.Value = 4\nB.Child.Value = V", "let4 ; 13/4")]
+    [DataRow("B.Child.Kept = 7", "5/7")]
+    public async Task AnErrorOfTheAssignment_IsGivenToTheHandler(string statements, string expected)
+        => await AssertWorkAsync($"On Error Resume Next\n{statements}\nDebug.Print Err.Number & \"/\" & B.Child.Value", times: 1,
+            $"Completed | {expected} ; t1/0 ;");
+
+    // the error names the same line, and the same procedures on the stack, in both runs.
+    [TestMethod]
+    public async Task AnErrorNothingHandles_IsRaisedAtItsStatement()
+        => await AssertWorkAsync("B.Nobody.Value = K", times: 1, " | 91 ");
+
+    // a property of an Object that has no Property Let is an error of the statement as it runs.
+    [TestMethod]
+    public async Task APropertyWithNoPropertyLet_IsWhatTheInterpreterSays()
+        => await AssertWorkAsync("On Error Resume Next\nO.Sealed = K\nDebug.Print \"e\" & Err.Number", times: 1, expected: null);
+
+    // a Property Let that assigns itself on the object a property returns: 3 + 2 + 1 + 0.
+    [TestMethod]
+    public async Task APropertyLetThatAssignsItself_IsCalledAgain()
+        => await AssertWorkAsync("B.Child.Deep = 3", times: 1, "Completed | t1/0 ; end0/6/False |");
 }

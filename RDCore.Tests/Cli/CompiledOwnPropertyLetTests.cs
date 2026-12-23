@@ -51,6 +51,27 @@ public sealed class CompiledOwnPropertyLetTests
             "    Debug.Print \"let\" & Value",
             "    mSize = Value",
             "End Property",
+            "Public Property Get Kept() As Long",
+            "    Kept = mSize",
+            "End Property",
+            "Public Property Let Kept(ByVal Value As Long)",
+            "    mSize = Value",
+            "    Err.Raise 5",
+            "End Property",
+            "Public Property Get Depth() As Long",
+            "    Depth = 40",
+            "    Depth = Depth + mSize",
+            "End Property",
+            "Public Property Let Depth(ByVal Value As Long)",
+            "    mSize = mSize + Value",
+            "    If Value > 0 Then Depth = Value - 1",
+            "End Property",
+            "Public Property Get Sealed() As Variant",
+            "    Sealed = 1",
+            "End Property",
+            "Public Property Let WriteOnly(ByVal Value As Long)",
+            "    Debug.Print \"wrote\" & Value",
+            "End Property",
             "Public Function Counted() As Long",
             "    mCalls = mCalls + 1",
             "    Debug.Print \"value\" & mCalls",
@@ -113,4 +134,43 @@ public sealed class CompiledOwnPropertyLetTests
         await AssertWorkAsync(work.Replace("~", ""), $"Completed | {expected} |");
         await AssertWorkAsync(work.Replace("~", "Me."), $"Completed | {expected} |");
     }
+
+    // the property holds what it was given before the error, and a value its parameter does not hold is not given to it.
+    [TestMethod]
+    [DataRow("On Error Resume Next\nKept = 7\nDebug.Print Err.Number & \"/\" & Size", "5/7")]
+    [DataRow("Dim L As Double\nL = 3000000000#\nSize = 4\nOn Error Resume Next\nSize = L\nDebug.Print Err.Number & \"/\" & Size", "6/4")]
+    [DataRow("Dim T As String\nT = \"x\"\nSize = 4\nOn Error Resume Next\nSize = T\nDebug.Print Err.Number & \"/\" & Size", "13/4")]
+    public async Task AnErrorOfTheAssignment_IsGivenToTheHandler(string work, string expected)
+        => await AssertWorkAsync(work, $"Completed | {expected} |");
+
+    // the error names the same line, and the same procedures on the stack, in both runs.
+    [TestMethod]
+    public async Task AnErrorNothingHandles_IsRaisedAtItsStatement()
+        => await AssertWorkAsync("Size = 1\nKept = 2\nSize = 3", " | 5 ");
+
+    // a property of the Variant type with no Property Let is an error of the statement as it runs, where one of a scalar type is refused as it compiles.
+    [TestMethod]
+    public async Task APropertyWithNoPropertyLet_IsWhatTheInterpreterSays()
+        => await AssertWorkAsync("On Error Resume Next\nSealed = 3\nDebug.Print \"e\" & Err.Number", expected: null);
+
+    // the name of the property inside its own Property Let is the property, called again: 40 + 3 + 2 + 1 + 0.
+    [TestMethod]
+    public async Task APropertyLetThatAssignsItsOwnProperty_CallsItself()
+        => await AssertWorkAsync("Depth = 3\nDebug.Print \"v\" & Depth", "Completed | v46 |");
+
+    // MS-VBAL §5.3.1.1: a Private property is reached by its name alone, from the class's own code.
+    [TestMethod]
+    public async Task APrivateProperty_IsAssigned()
+        => await AssertWorkAsync("Hidden = 3\nDebug.Print \"v\" & Hidden", "Completed | v30 |");
+
+    // MS-VBAL §5.6.10: a local variable of the property's name is the variable, and the property is not called.
+    [TestMethod]
+    public async Task ALocalOfThePropertysName_IsTheVariable()
+        => await AssertWorkAsync("Dim Loud As Long\nLoud = 3\nDebug.Print \"v\" & Loud & \"/\" & Size", "Completed | v3/0 |");
+
+    // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: given to a property that has no Property Get, whose name has no type
+    // to convert it to, it is what the interpreter makes of it.
+    [TestMethod]
+    public async Task AProductGivenToAPropertyThatCannotBeRead_IsRoundedAsTheInterpreterRoundsIt()
+        => await AssertWorkAsync("Dim D As Double, E As Double\nD = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\nWriteOnly = D * E", expected: null);
 }
