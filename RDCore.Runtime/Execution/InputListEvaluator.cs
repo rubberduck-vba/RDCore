@@ -180,22 +180,20 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         return text.ToString().Trim();
     }
 
-    // what belongs to the item just read rather than to the next: a comma and nothing after it; otherwise the spaces and tabs, and then the line
+    // what belongs to the item just read rather than to the next: the spaces and tabs, then either a comma, and nothing after it, or the line
     // end: CR LF, CR or LF.
     private static void EndItem(IFileChannelInput input)
     {
-        if (input.Peek() == Separator)
-        {
-            input.Read();
-            return;
-        }
-
         while (input.Peek() is ' ' or '\t')
         {
             input.Read();
         }
 
-        if (input.Peek() is '\r' or '\n')
+        if (input.Peek() == Separator)
+        {
+            input.Read();
+        }
+        else if (input.Peek() is '\r' or '\n')
         {
             input.ReadLine();
         }

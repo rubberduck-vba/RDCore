@@ -169,6 +169,19 @@ public sealed class FileReadTargetTests
             "    Debug.Print r",
             "End Sub");
 
+    // QJ12: a space before the comma, after a quoted item and after a bare one.
+    [TestMethod]
+    public async Task InputDropsASpaceBeforeTheComma()
+        => await AssertPrintsAsync("[a][b] 11; [a][b] 7",
+            "Public Sub Main()",
+            "    Dim s As String, u As String, r As String",
+            WriteText("\"a\" ,\"b\""),
+            "    Open P For Input As #1: Input #1, s, u: r = \"[\" & s & \"][\" & u & \"] \" & Seek(1): Close #1",
+            WriteText("a ,b"),
+            "    Open P For Input As #1: Input #1, s, u: r = r & \"; [\" & s & \"][\" & u & \"] \" & Seek(1): Close #1",
+            "    Debug.Print r",
+            "End Sub");
+
     // MS-VBA's answer for `Input #1, i, a(i)` (recorded in Excel); the calls and the Variant follow from it.
     [TestMethod]
     public async Task InputResolvesEveryTargetBeforeItReadsTheFirstItem()

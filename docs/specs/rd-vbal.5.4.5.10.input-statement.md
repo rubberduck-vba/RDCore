@@ -37,9 +37,9 @@ every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of be
 An item ends with its closing `"` or `#`, or, written without either, before a comma or a line end. `Input #` reads
 what follows with the item:
 
-- a comma, and nothing after it;
-- otherwise the spaces after the item and, if one follows, the line end (CR LF, a CR alone or a line feed alone). `EOF`
-  is then `True` after the last item of an Input file.
+- the spaces after the item;
+- then a comma, and nothing after it, or the line end (CR LF, a CR alone or a line feed alone). `EOF` is `True` after the
+  last item of an Input file and its line end.
 
 **RD-VBA differs from MS-VBA:** in MS-VBA (recorded in Excel) a line feed alone ends no line: `ab`, a line feed and `cd`
 are one item. RD-VBA ends the line there, on purpose: the line feed ends the item and is read with it, and an empty line
