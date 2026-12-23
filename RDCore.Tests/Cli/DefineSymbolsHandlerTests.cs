@@ -547,6 +547,21 @@ public sealed class DefineSymbolsHandlerTests
         Assert.AreEqual($"Node.Kids: {of}", FieldsOf(VariableIn(provider, "Mod1").ResolvedType).First());
     }
 
+    // a shell's own program is defined by one request, which no request for its types alone comes before: its Types have their fields at any depth the first
+    // time, declared before the Types and the Enum they name.
+    [TestMethod]
+    public async Task TheTypesOfAShellsProgram_AreBound_TheFirstTimeItIsDefined()
+    {
+        var (provider, handler) = WithOwnModules();
+        var program = RequestsOf(("Mod1", Module("Mod1", "Public Type Outer", "    M As Middle", "End Type", "Public Type Middle", "    I As Inner", "End Type",
+            "Public Type Inner", "    K As Kind", "End Type", "Public Enum Kind", "    A = 1", "End Enum", "Public R As Outer")))
+            .Single(request => !request.DeclareTypesOnly && !request.CodeOnly);
+
+        _ = await handler.Handle(program with { SessionModule = true }, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Outer.M: Middle", "Middle.I: Inner", "Inner.K: Kind" }, FieldsOf(VariableIn(provider, "Mod1").ResolvedType).ToArray());
+    }
+
     // a variable declared as it was keeps its storage, and with it what it holds, whichever module its Type's fields are of.
     [TestMethod]
     public async Task ModulesSentAgainAsTheyWere_ReplaceNoStorage()
