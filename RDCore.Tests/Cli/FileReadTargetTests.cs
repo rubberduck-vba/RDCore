@@ -501,6 +501,66 @@ public sealed class FileReadTargetTests
     public async Task AnItemOfAVariantAndAnElement_AreInputTargets(string statement)
         => Assert.IsEmpty((await ModuleWorkspace.ModelAsync(Classes, Module("Dim v As Variant, a(1) As Long", statement))).CompileErrors);
 
+    // not measured: follows from the rule that every target of Input # is resolved, an item of an object by reading it, before the file is read.
+    [TestMethod]
+    public async Task AnItemOfAnObject_IsReadByInputBeforeTheFile_AndByLineInputAfterIt()
+        => await AssertPrintsAsync("62 1; 62 1",
+            "Public Sub Main()",
+            "    Dim d As Variant, s As String, r As String",
+            "    On Error Resume Next",
+            "    Set d = CreateObject(\"Scripting.Dictionary\")",
+            WriteText("one"),
+            "    Open P For Input As #1",
+            "    Input #1, s",
+            "    Input #1, d(\"k\")",
+            "    r = Err.Number & \" \" & d.Count",
+            "    Err.Clear",
+            "    Close #1",
+            "    Open P For Input As #1",
+            "    Line Input #1, s",
+            "    Line Input #1, d(\"m\")",
+            "    Debug.Print r & \"; \" & Err.Number & \" \" & d.Count",
+            "    Close #1",
+            "End Sub");
+
+    // not measured: the error of the read of the item is the statement's, and it comes before anything is read from the file.
+    [TestMethod]
+    [DataRow("Set o = Nothing", "o(\"k\")", "91 -", DisplayName = "Nothing")]
+    [DataRow("Set o = New Collection", "o(\"none\")", "5 -", DisplayName = "no such item")]
+    public async Task AnItemThatCantBeRead_IsTheStatementsError(string set, string item, string printed)
+        => await AssertPrintsAsync(printed,
+            "Public Sub Main()",
+            "    Dim o As Variant, s As String",
+            "    On Error Resume Next",
+            "    " + set,
+            WriteText("one,two"),
+            "    Open P For Input As #1",
+            "    s = \"-\": Input #1, s, " + item,
+            "    Debug.Print Err.Number & \" \" & s",
+            "    Close #1",
+            "End Sub");
+
+    // not measured: a number as the key is a key like any other, and a record that can be read is dropped with no error.
+    [TestMethod]
+    public async Task ANumberAsTheKeyAndAGoodRecord_AreReadAndDropped()
+        => await AssertPrintsAsync("0 old 5; 0 one y",
+            "Public Sub Main()",
+            "    Dim d As Variant, v As Variant, s As String, r As String",
+            "    On Error Resume Next",
+            "    Set d = CreateObject(\"Scripting.Dictionary\")",
+            "    d(\"k\") = \"old\": d(1) = \"one\"",
+            "    Open P For Binary As #1",
+            "    v = 7: Put #1, 1, v",
+            "    Get #1, 1, d(\"k\")",
+            "    r = Err.Number & \" \" & d(\"k\") & \" \" & Seek(1)",
+            "    Close #1",
+            WriteText("x,y"),
+            "    Open P For Input As #1",
+            "    Input #1, d(1), s",
+            "    Debug.Print r & \"; \" & Err.Number & \" \" & d(1) & \" \" & s",
+            "    Close #1",
+            "End Sub");
+
     private static readonly (string, string)[] Classes =
     [
         ("Class1", ModuleWorkspace.ClassModule("Class1",
