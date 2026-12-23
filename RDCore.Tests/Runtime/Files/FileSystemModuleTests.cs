@@ -116,10 +116,12 @@ public sealed class FileSystemModuleTests
         => AssertPrinted(expected, files, $"Dim s As String, v As Variant, l As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Input #1, {(printed == "s" ? "s" : "v")}"
             + $" ;; P {printed} ;; P Seek(1) ;; Line Input #1, l ;; P \"[\" & l & \"]\"");
 
-    // QJ02 4: the CR alone. Seek is not looked at.
+    // QJ02 4, QJ07 3: the CR alone, and the position after it.
     [TestMethod]
-    public void Input_TakesACarriageReturnAlone()
-        => AssertPrinted("ab|cd|", "a.txt=ab\rcd", "Dim s As String, l As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Input #1, s ;; P s ;; Line Input #1, l ;; P l");
+    [DataRow("a.txt=ab\rcd", "ab|4|cd|", DisplayName = "text")]
+    [DataRow("a.txt=7\rcd", "7|3|cd|", DisplayName = "a number")]
+    public void Input_TakesACarriageReturnAlone(string files, string expected)
+        => AssertPrinted(expected, files, "Dim s As String, l As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Input #1, s ;; P s ;; P Seek(1) ;; Line Input #1, l ;; P l");
 
     // QJ07 11: a comma ends the item, and the line end after it stays.
     [TestMethod]
@@ -144,10 +146,12 @@ public sealed class FileSystemModuleTests
         => AssertPrinted(expected, files, "Dim s As String ;; Open \"/ws/a.txt\" For Input As #1 ;; Do While Not EOF(1) ;; s = \"-\" ;; Input #1, s"
             + " ;; P \"[\" & s & \"]\" ;; P Seek(1) ;; Loop ;; P Err.Number");
 
-    // QJ13: Input # on a Binary file.
+    // QJ13: Input # on a Binary file; the Get after it reads the byte that follows the line end.
     [TestMethod]
-    public void Input_OfABinaryFile_TakesTheLineEnd()
-        => AssertPrinted("ab|5|99|", "a.txt=ab\r\ncd", "Dim s As String, b As Byte ;; Open \"/ws/a.txt\" For Binary As #1 ;; Input #1, s ;; P s ;; P Seek(1) ;; Get #1, , b ;; P b");
+    [DataRow("a.txt=ab\r\ncd", "ab|5|99|", DisplayName = "CR LF")]
+    [DataRow("a.txt=ab\rcd", "ab|4|99|", DisplayName = "CR alone")]
+    public void Input_OfABinaryFile_TakesTheLineEnd(string files, string expected)
+        => AssertPrinted(expected, files, "Dim s As String, b As Byte ;; Open \"/ws/a.txt\" For Binary As #1 ;; Input #1, s ;; P s ;; P Seek(1) ;; Get #1, , b ;; P b");
 
     // Q01: an Input file's Loc is the 128-byte blocks read, the first one read when it is opened.
     [TestMethod]
