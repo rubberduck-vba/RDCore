@@ -31,6 +31,7 @@ The record format follows MS-VBA's, so that a file RD-VBA writes is a file MS-VB
 |`String`, in `Random` mode|Carries a two-byte length prefix.|
 |`String`, in `Binary` mode|Carries no length prefix. A `String` that a `Variant` holds, an array element and a UDT field carry one.|
 |`Variant`|Preceded by its two-byte type descriptor.|
+|A `LongPtr`: a variable, a field or an array element|As a `LongLong`, eight bytes, in a 64-bit environment; as a `Long`, four bytes, in a 32-bit one (**MS-VBAL §2.2**). A `Variant` that holds one, or an array of them, has the descriptor of that type.|
 |A `Variant` that holds a `Byte`|The descriptor `vbByte` (`11 00`), then the one byte.|
 |An array variable, in `Binary` mode|Its elements, the first subscript varying fastest. A `String` element carries a two-byte length prefix; a `Variant` element, its descriptor. An array that was never sized writes nothing.|
 |A resizable array variable, in `Random` mode|Its number of dimensions (two bytes), then the element count and lower bound of each dimension (four bytes each), the last dimension first, then its elements.|
