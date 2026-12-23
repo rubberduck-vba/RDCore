@@ -606,7 +606,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    private struct DispatchParameters
+    internal struct DispatchParameters
     {
         public IntPtr Arguments;
         public IntPtr NamedArgumentIds;
@@ -635,7 +635,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
 
     [ComVisible(true)]
     [ClassInterface(ClassInterfaceType.None)]
-    private sealed class EventReceiver(
+    internal sealed class EventReceiver(
         Guid declaring, IReadOnlyDictionary<int, string> events, Action<string, int, object?[]> raise, Func<object?, object?> toServer)
         : IEventDispatch, ICustomQueryInterface
     {
@@ -658,7 +658,6 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
 
         private const int NotImplemented = unchecked((int)0x80004001);
         private const int MemberNotFound = unchecked((int)0x80020003);
-        private const ushort ByReference = 0x4000;
 
         public int GetTypeInfoCount(out int count)
         {
@@ -725,14 +724,22 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             return 0;
         }
 
-        public static Exception? LastFailure { get; private set; }
+        // what an event last failed with, for a debugger: the server that raised it is only told that its call failed, or finds an argument as it was.
+        public static Exception? LastFailure { get; internal set; }
 
         // an argument as the server passed it. The runtime's own conversion makes VT_ERROR a number, the same as a VT_I4, so an Error is read here as what it is,
-        // in an array of Variants too: its HRESULT, whole. DISP_E_PARAMNOTFOUND is how a server leaves an argument out, and is an argument left out.
+        // in an array of Variants too: its HRESULT, whole. DISP_E_PARAMNOTFOUND is how a server leaves an argument out, and is an argument left out. So is one
+        // passed by a null address, which has nothing to read.
         internal static object? ArgumentAt(IntPtr location)
         {
             const ushort Error = 10;
+            const ushort ByReference = 0x4000;
             const int ParameterNotFound = unchecked((int)0x80020004);
+
+            if (ByReferenceArgument.HasNoLocation(location))
+            {
+                return Missing.Value;
+            }
 
             var kind = (ushort)Marshal.ReadInt16(location);
             if ((kind & ~ByReference) != Error)
@@ -743,65 +750,41 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             var code = (kind & ByReference) != 0 ? Marshal.ReadInt32(Marshal.ReadIntPtr(location, 8)) : Marshal.ReadInt32(location, 8);
             return code == ParameterNotFound ? Missing.Value : new ErrorWrapper(code);
         }
-
-        internal static void WriteBack(IntPtr location, object? value, ushort byReference)
-        {
-            var kind = (ushort)Marshal.ReadInt16(location);
-            if ((kind & byReference) == 0)
-            {
-                return;
-            }
-
-            var target = Marshal.ReadIntPtr(location, 8);
-            switch (kind & ~byReference)
-            {
-                case 11: // VT_BOOL
-                    Marshal.WriteInt16(target, (short)(Convert.ToBoolean(value, CultureInfo.InvariantCulture) ? -1 : 0));
-                    break;
-                case 2: // VT_I2
-                    Marshal.WriteInt16(target, Convert.ToInt16(value, CultureInfo.InvariantCulture));
-                    break;
-                case 3: // VT_I4
-                    Marshal.WriteInt32(target, Convert.ToInt32(value, CultureInfo.InvariantCulture));
-                    break;
-                case 20: // VT_I8
-                    Marshal.WriteInt64(target, Convert.ToInt64(value, CultureInfo.InvariantCulture));
-                    break;
-                case 5: // VT_R8
-                    Marshal.WriteInt64(target, BitConverter.DoubleToInt64Bits(Convert.ToDouble(value, CultureInfo.InvariantCulture)));
-                    break;
-                case 9: // VT_DISPATCH
-                    NativeVariant.ReplaceObject(value, target, Dispatch);
-                    break;
-                case 13: // VT_UNKNOWN
-                    NativeVariant.ReplaceObject(value, target, new Guid("00000000-0000-0000-C000-000000000046"));
-                    break;
-                case 12: // VT_VARIANT
-                    NativeVariant.Replace(value, target);
-                    break;
-            }
-        }
     }
 
     // the arguments of an event or of a call of the program's, written back into the server's where they are not what it passed. The session counted an object
     // it left there as handed over, so it is given to the server (toServer), which counts it too, even where the server passed no reference to write it
     // through: its stand-in is let go of then, which lets go of the object. One the server passed was not handed over again, and is not counted again.
+    // An argument that cannot be written is left as the server passed it, and the others are written: no exception crosses into the server.
     private static void WriteBackChanged(IntPtr[] locations, object?[] sent, object?[] arguments, Func<object?, object?> toServer)
     {
-        const ushort ByReference = 0x4000;
         for (var index = 0; index < locations.Length; index++)
         {
-            if (!IsSame(sent[index], arguments[index]))
+            if (IsSame(sent[index], arguments[index]))
             {
-                EventReceiver.WriteBack(locations[index], toServer(arguments[index]), ByReference);
+                continue;
+            }
+
+            try
+            {
+                ByReferenceArgument.Write(toServer(arguments[index]), locations[index]);
+            }
+            catch (Exception failure)
+            {
+                EventReceiver.LastFailure = failure;
             }
         }
     }
 
-    // whether an argument is what the server passed: an object of the session's is, whichever side's value of it came back.
+    // whether an argument is what the server passed: an object of the session's is, whichever side's value of it came back, and so is a Currency or an Error
+    // that crossed to another process and back, in another wrapper.
+    // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
+#pragma warning disable CS0618
     private static bool IsSame(object? sent, object? left) => (sent, left) switch
     {
         (ISessionObjectStandIn passed, ISessionObjectStandIn returned) => passed.SessionObject == returned.SessionObject,
+        (CurrencyWrapper passed, CurrencyWrapper returned) => Equals(passed.WrappedObject, returned.WrappedObject),
+        (ErrorWrapper passed, ErrorWrapper returned) => passed.ErrorCode == returned.ErrorCode,
         (Array passed, Array returned) => passed.Rank == returned.Rank
             && Enumerable.Range(0, passed.Rank).All(dimension
                 => passed.GetLowerBound(dimension) == returned.GetLowerBound(dimension) && passed.GetLength(dimension) == returned.GetLength(dimension))
@@ -811,6 +794,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
         (UnknownWrapper passed, _) => IsSame(passed.WrappedObject, left is DispatchWrapper { WrappedObject: null } ? null : left),
         _ => Equals(sent, left),
     };
+#pragma warning restore CS0618
 
     // the stand-ins of the session's objects, by identity: one object is one stand-in for as long as anything holds it, which is what the server compares
     // (`d.Exists(o)`, `d(k) Is o`). Read and written on the apartment.

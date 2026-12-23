@@ -252,19 +252,27 @@ internal sealed class ServerEventRouter(
                 }
             }
 
-            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with. The object it
-            // passed, left there, is the server's argument as it is: it is not handed to the server again, which would count it as held once more.
+            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with. A value that is
+            // the one it passed is the server's argument as it is: an object is not handed to the server again, which would count it as held once more. One that
+            // cannot cross leaves its argument as the server passed it, and the others are the server's to find.
             foreach (var (index, address) in temporaries)
             {
                 if (resolver.TryRead(address, out var cell))
                 {
                     var left = parameters[index].ResolvedType.CreateValue(new ValueBindingHandle(cell.Value));
-                    if (AutomationMarshaller.ObjectIn(left) is { } instance && AutomationMarshaller.ObjectIn(given[index]) == instance)
+                    if (IsAsGiven(given[index], left))
                     {
                         continue;
                     }
 
-                    arguments[index] = AutomationMarshaller.ToAutomation(left, _objects.ToServer);
+                    try
+                    {
+                        arguments[index] = AutomationMarshaller.ToAutomation(left, _objects.ToServer);
+                    }
+                    catch (AutomationException failure)
+                    {
+                        NotGivenBack(parameters[index], failure);
+                    }
                 }
             }
 
@@ -272,7 +280,7 @@ internal sealed class ServerEventRouter(
         }
         catch (AutomationException)
         {
-            // a value that crossed one way and cannot cross the other is one the server gets back as it passed it.
+            // an argument that cannot be read as its parameter's type: the server gets its arguments back as it passed them.
             return true;
         }
         finally
@@ -281,6 +289,21 @@ internal sealed class ServerEventRouter(
             {
                 Free(address);
             }
+        }
+    }
+
+    // whether what the handlers left in a parameter is what the server gave it. An array is not compared: its elements can have changed.
+    private static bool IsAsGiven(VBTypedValue given, VBTypedValue left)
+        => AutomationMarshaller.ObjectIn(left) is { } instance
+            ? AutomationMarshaller.ObjectIn(given) == instance
+            : left.Unwrapped is not VBArrayValue && left.Unwrapped.Equals(given.Unwrapped);
+
+    // a value the server cannot be given is told as a handler that fails is, but ends no program: the handlers did what they were written to do.
+    private void NotGivenBack(VBParameterSymbol parameter, AutomationException failure)
+    {
+        if (session.Halt.Pending is not RuntimeHaltKind.End)
+        {
+            Report(RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, default, $"Giving '{parameter.Name}' back to the server")));
         }
     }
 

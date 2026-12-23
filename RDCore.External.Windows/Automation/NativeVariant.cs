@@ -1,3 +1,4 @@
+using RDCore.External.Automation;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -15,7 +16,7 @@ internal static class NativeVariant
 {
     // the size of a VARIANT, and of the union of its value, which is where its value starts.
     public static readonly int Size = IntPtr.Size == 8 ? 24 : 16;
-    private const int ValueOffset = 8;
+    public const int ValueOffset = 8;
 
     private const ushort Empty = 0;
     private const ushort Currency = 6;
@@ -28,6 +29,7 @@ internal static class NativeVariant
     private const ushort ByReference = 0x4000;
 
     private const int ParameterNotFound = unchecked((int)0x80020004);
+    private const int TypeMismatch = unchecked((int)0x80020005);
 
     // count VARIANTs, each VT_EMPTY.
     public static IntPtr Allocate(int count)
@@ -69,8 +71,12 @@ internal static class NativeVariant
 
     /// <summary>
     /// Puts the object <paramref name="value"/> is in a location that holds an interface pointer (VT_DISPATCH or VT_UNKNOWN by reference), and lets go of the one it
-    /// held; a value that is no object leaves it as it is.
+    /// held.
     /// </summary>
+    /// <param name="value">The value to leave: an object, <c>Nothing</c> or <c>Empty</c>.</param>
+    /// <param name="location">The location that holds the interface pointer.</param>
+    /// <param name="identifier">The interface the location's pointer is to.</param>
+    /// <exception cref="AutomationException">The value is not an object, or is one without the interface: the location is as it was.</exception>
     public static void ReplaceObject(object? value, IntPtr location, Guid identifier)
     {
         var written = Allocate(1);
@@ -85,15 +91,15 @@ internal static class NativeVariant
 
                 case Dispatch or Unknown:
                     var unknown = Marshal.ReadIntPtr(written, ValueOffset);
-                    if (unknown != IntPtr.Zero && Marshal.QueryInterface(unknown, in identifier, out pointer) < 0)
+                    if (unknown != IntPtr.Zero && Marshal.QueryInterface(unknown, in identifier, out pointer) is < 0 and var refused)
                     {
-                        return;
+                        throw new AutomationException(refused, "The object does not have the interface the argument is passed as.");
                     }
 
                     break;
 
                 default:
-                    return;
+                    throw new AutomationException(TypeMismatch, "A value that is no object cannot be left in an argument that is one.");
             }
 
             var replaced = Marshal.ReadIntPtr(location);
@@ -107,6 +113,24 @@ internal static class NativeVariant
         {
             Clear(written);
             Marshal.FreeCoTaskMem(written);
+        }
+    }
+
+    /// <summary>
+    /// Makes what a VARIANT of this side's holds a value of the type <paramref name="kind"/>, as Automation converts one, in English (United States).
+    /// </summary>
+    /// <param name="location">The VARIANT, which is converted in place.</param>
+    /// <param name="kind">The VARENUM type to convert to.</param>
+    /// <exception cref="AutomationException">It cannot be made one: the VARIANT is as it was.</exception>
+    public static void ChangeType(IntPtr location, ushort kind)
+    {
+        // an object is not asked for its default member (VARIANT_NOVALUEPROP), and a Boolean's text is a word (VARIANT_ALPHABOOL).
+        const ushort Flags = 0x01 | 0x02;
+        const uint EnglishUnitedStates = 0x0409;
+
+        if ((ushort)Marshal.ReadInt16(location) != kind && VariantChangeTypeEx(location, location, EnglishUnitedStates, Flags, kind) is < 0 and var refused)
+        {
+            throw new AutomationException(refused, "The value cannot be made one of the type the argument is passed as.");
         }
     }
 
@@ -256,6 +280,9 @@ internal static class NativeVariant
 
     [DllImport("oleaut32.dll")]
     private static extern int VariantClear(IntPtr variant);
+
+    [DllImport("oleaut32.dll")]
+    private static extern int VariantChangeTypeEx(IntPtr destination, IntPtr source, uint locale, ushort flags, ushort kind);
 
     [DllImport("oleaut32.dll")]
     private static extern uint SafeArrayGetDim(IntPtr array);
