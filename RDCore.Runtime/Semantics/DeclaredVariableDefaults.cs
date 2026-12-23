@@ -131,6 +131,12 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
         return make();
     };
 
+    // the dimensions the declaration gives a variable now, with no activation to read an Option Base off: the declaring module's, a Static local's included.
+    internal (int, int)[]? DimensionsOf(Symbol variable)
+        => DimensionsOf(session, bounds, variable, variable is VBUserDefinedTypeFieldSymbol
+            ? 0
+            : Execution.RuntimeProcedureInvoker.DeclaringModuleDirectives(session.Symbols, variable).Base);
+
     /// <summary>
     /// The dimensions of a fixed-size array variable, each bound its declaration gives reduced (MS-VBAL §5.2.3.1.3), and an omitted lower bound
     /// <paramref name="optionBase"/>: what the variable is made with, and what a fixed-size array's bounds stay, since no <c>ReDim</c> changes them and

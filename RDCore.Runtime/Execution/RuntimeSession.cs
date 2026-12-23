@@ -1223,6 +1223,146 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             => HashCode.Combine(RuntimeHelpers.GetHashCode(pair.Item1), RuntimeHelpers.GetHashCode(pair.Item2));
     }
 
+    // a declared fixed-size array, by what says what its declaration is now (CurrentOf): Owner is a Static's procedure or a field's Type, and Dimensions what
+    // the declaration gave it when it was last looked at.
+    private readonly record struct SizedArray(Symbol Declared, Symbol? Owner, (int, int)[] Dimensions);
+
+    private readonly Dictionary<SemanticId, SizedArray> _sizedArrays = [];
+
+    // the version of the table the declarations were last compared at (ApplyEditedSizes).
+    private int _sizesComparedAt = -1;
+
+    /// <summary>
+    /// Notes the fixed-size arrays a loaded module declares: its variables, its <c>Static</c> locals, and the fields of its class and of its <c>Type</c>s.
+    /// </summary>
+    /// <param name="members">The members of the module.</param>
+    /// <remarks>
+    /// One already noted keeps the dimensions it was noted with: what its storage was made with.
+    /// </remarks>
+    internal void NoteSizes(IReadOnlyList<VBTypeMemberSymbol> members)
+    {
+        if (Defaults is not Semantics.DeclaredVariableDefaults defaults)
+        {
+            return;
+        }
+
+        foreach (var member in members)
+        {
+            if (member is VBUserDefinedTypeMemberSymbol type)
+            {
+                foreach (var field in type.Members)
+                {
+                    Note(defaults, field, type);
+                }
+
+                continue;
+            }
+
+            if (member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable)
+            {
+                Note(defaults, member, null);
+            }
+
+            foreach (var local in StaticsOf(member))
+            {
+                Note(defaults, local, member);
+            }
+        }
+    }
+
+    private void Note(Semantics.DeclaredVariableDefaults defaults, Symbol array, Symbol? owner)
+    {
+        if (array is ITypedSymbol { ResolvedType: VBFixedSizeArrayType } && !_sizedArrays.ContainsKey(array.SemanticId)
+            && defaults.DimensionsOf(array) is { } dimensions)
+        {
+            _sizedArrays.Add(array.SemanticId, new SizedArray(array, owner, dimensions));
+        }
+    }
+
+    /// <summary>
+    /// Gives each fixed-size array the bounds its declaration has now (<strong>MS-VBAL §5.2.3.1.3</strong>), where an edit, a constant or an
+    /// <c>Option Base</c> changed them: a variable or a <c>Static</c> is allocated again, and a changed field of a <c>Type</c>, or of a class that has a
+    /// living object, resets the session (<see cref="SessionWipe.End"/>).
+    /// </summary>
+    /// <param name="session">The session these are the symbols of, with no program in progress in it.</param>
+    internal void ApplyEditedSizes(IRuntimeSession session)
+    {
+        // nothing was defined since the last comparison: no declaration, constant or option differs.
+        if (_sizesComparedAt == table.Version || Defaults is not Semantics.DeclaredVariableDefaults defaults)
+        {
+            return;
+        }
+
+        var reset = false;
+        foreach (var (identity, sized) in _sizedArrays.ToList())
+        {
+            // a bound that cannot be reduced is a compile error of its module, which does not run.
+            if (CurrentOf(sized) is not { } current || defaults.DimensionsOf(current) is not { } dimensions)
+            {
+                continue;
+            }
+
+            if (current is VBUserDefinedTypeFieldSymbol)
+            {
+                // values of the Type may be anywhere in the session's storage, laid out by the bounds it had.
+                reset |= !sized.Dimensions.SequenceEqual(dimensions);
+            }
+            else if (current.ScopeKind is ScopeKind.Instance)
+            {
+                reset |= !sized.Dimensions.SequenceEqual(dimensions)
+                    && _instances.Values.Any(instance => instance.ClassModule.Uri.AbsoluteUri == current.ParentUri.AbsoluteUri);
+            }
+            else if (current is VBLocalVariableSymbol local)
+            {
+                // what the storage holds is compared, for a Static and a variable: it may have been allocated since the declaration was noted.
+                if (TryGetSessionCell(local, out var held) && IsSizedOtherwise(local, held, dimensions)
+                    || _instances.Values.Any(instance => instance.HoldsStatic(local) && instance.TryResolve(local, out var own)
+                        && IsSizedOtherwise(local, own, dimensions)))
+                {
+                    Retired(local);
+                }
+            }
+            else if (TryGetSessionCell(current, out var cell) && IsSizedOtherwise(current, cell, dimensions))
+            {
+                _ = Replaced(current, current, current.ScopeKind);
+            }
+
+            _sizedArrays[identity] = sized with { Dimensions = dimensions };
+        }
+
+        if (reset)
+        {
+            SessionWipe.End(session);
+        }
+
+        _sizesComparedAt = table.Version;
+    }
+
+    // the declaration as the table has it now; null when it declares no fixed-size array any more.
+    private Symbol? CurrentOf(SizedArray sized)
+    {
+        Symbol? current = null;
+        if (sized.Owner is null)
+        {
+            _ = table.TryGet(sized.Declared, sized.Declared.ScopeKind, out current);
+        }
+        else if (table.TryGet(sized.Owner, sized.Owner.ScopeKind, out var owner))
+        {
+            current = owner switch
+            {
+                VBUserDefinedTypeMemberSymbol type => type.Members.FirstOrDefault(field => field.SemanticId == sized.Declared.SemanticId),
+                VBTypeMemberSymbol procedure => StaticsOf(procedure).FirstOrDefault(local => local.SemanticId == sized.Declared.SemanticId),
+                _ => null,
+            };
+        }
+
+        return current is ITypedSymbol { ResolvedType: VBFixedSizeArrayType } ? current : null;
+    }
+
+    private static bool IsSizedOtherwise(Symbol array, IBindingHandle cell, (int, int)[] dimensions)
+        => ((ITypedSymbol)array).ResolvedType.CreateValue(cell) is VBArrayValue held
+            && !held.Dimensions.Select(dimension => (dimension.LowerBound, dimension.UpperBound)).SequenceEqual(dimensions);
+
     public void ResetStorage()
     {
         // an object goes with the program that made it: nothing of that program is left to run a Terminate.
