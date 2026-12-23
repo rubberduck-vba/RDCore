@@ -428,6 +428,10 @@ public static class ExpressionStaticSemanticsEvaluator
         {
             IsConstantOnly = constantOnly,
             IsConstantExpression = constantOnly && ConstantExpressionStaticSemantics.IsConstantExpression(context.Resolver, context.Scope.Uri, argument),
+            ParameterDeclaredType = DeclaredTypeKinds.NameOf(parameter.ResolvedType),
+            // a parameter declared As Any, or of a type that did not resolve, is not known to be an array or not.
+            ParameterIsArray = DeclaredTypeKinds.Of(parameter.ResolvedType) is { Kind: null, IsArray: false } ? null : parameter.ResolvedType is VBArrayType,
+            ParameterIsLongPtr = DeclaredTypeKinds.IsLongPtr(parameter.ResolvedType),
         };
     }
 
@@ -737,8 +741,11 @@ public static class ExpressionStaticSemanticsEvaluator
             operand = value.Result!;
         }
 
+        // MS-VBAL §5.6.6: "the declared type of a parenthesized expression is that of the enclosed expression": LongPtr is not replaced with what it is an
+        // alias of, as it is for an operator that has a table of types.
+        var keepsLongPtr = operand.IsLongPtr && unaryOperator.Token is OperatorSymbolNames.UnaryLetCoerceOp or OperatorSymbolNames.UnaryArithmeticPrecedenceOp;
         return ResolveUnaryOperatorRule(unaryOperator.Token) is { } rule
-            ? rule.DetermineDeclaredType(context, expression, AsOperand(operand))
+            ? rule.DetermineDeclaredType(context, expression, keepsLongPtr ? operand : AsOperand(operand))
             : StaticSemanticsEvaluationResult.Success(VBUnknownType.TypeInfo);
     }
 

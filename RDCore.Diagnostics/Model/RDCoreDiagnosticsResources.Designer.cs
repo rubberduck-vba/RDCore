@@ -1478,6 +1478,15 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; gives a LongPtr, which is {1} here, and {2} in a {3}-bit environment..
+        /// </summary>
+        public static string LongPtrDependsOnBitness_Message {
+            get {
+                return ResourceManager.GetString("LongPtrDependsOnBitness_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to &apos;{0}&apos; is 1 on a 64-bit Mac too, as in Excel for Mac. Test Is64BitEnv for a 64-bit environment, or Win32 And Is64BitEnv for 64-bit Windows..
         /// </summary>
         public static string Win64IsABitnessTest_Message {

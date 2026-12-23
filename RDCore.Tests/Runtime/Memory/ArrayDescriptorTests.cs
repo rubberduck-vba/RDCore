@@ -124,7 +124,7 @@ public sealed class ArrayDescriptorTests
     [DataRow("LongLong", 128, 8)]
     public void TheFeaturesAndTheWidth_SayWhatTheElementsAre(string typeName, int features, int width)
     {
-        Assert.IsTrue(IntrinsicVBTypes.TryResolve(typeName, out var type));
+        Assert.IsTrue(IntrinsicVBTypes.TryResolve(typeName, is64Bit: true, out var type));
         var (storage, record, address) = WithDynamicField(type!);
         Assert.IsTrue(record.TrySetFieldAt(0, new VBResizableArrayValue([(0, 1)], type)));
 

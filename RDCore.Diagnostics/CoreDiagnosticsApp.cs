@@ -207,6 +207,8 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, TrustedLibraryCalledInTheExternalHostAnalyzer>();
         // what a directive's constants are: Win64 on a Mac, and a name nothing defines.
         services.AddSingleton<IModuleAnalyzer, Win64IsABitnessTestAnalyzer>();
+        // a returned LongPtr that has another type in the other bitness.
+        services.AddSingleton<IModuleAnalyzer, LongPtrDependsOnBitnessAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UndefinedConditionalConstantAnalyzer>();
 
         // what has nothing in it: a block, a procedure, a module.

@@ -192,6 +192,7 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.WriteOnlyProperty, 1017),
         (RDCoreDiagnosticId.CodeLeftOutByConditionalCompilation, 1026),
         (RDCoreDiagnosticId.TrustedLibraryCalledInTheExternalHost, 1027),
+        (RDCoreDiagnosticId.LongPtrDependsOnBitness, 1029),
         (RDCoreDiagnosticId.SetThroughACallFails, 11012),
         (RDCoreDiagnosticId.ArgumentTypedArithmeticOverflow, 11018),
         (RDCoreDiagnosticId.IgnoredTypeCharacter, 11019),

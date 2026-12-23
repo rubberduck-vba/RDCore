@@ -141,6 +141,7 @@ public enum RDCoreDiagnosticId
     ProcedureNotUsed = 1025, // a procedure or a property no code calls, its own calls aside
     CodeLeftOutByConditionalCompilation = 1026, // #If DEBUGMODE Then, DEBUGMODE 0: the branch's lines; the language server tells it from the dead branches
     TrustedLibraryCalledInTheExternalHost = 1027, // a Declare of a trusted library that a program run in process calls in the external host all the same
+    LongPtrDependsOnBitness = 1029, // v = ObjPtr(o): a returned LongPtr given to a Long, a LongLong or a Variant: another type in the other bitness
 
     // execution pass diagnostics [00000]
     UnintendedConstantExpression = 11001,
