@@ -314,6 +314,13 @@ public sealed class StdInteraction(
                     $"The object has no member '{procName.Value}' that can be called as {callType}.");
         }
 
+        return CallMember(callables, objectValue, target, callType, args);
+    }
+
+    // the member called on the object with the arguments, each converted to the type of its parameter.
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> CallMember(
+        ICallableBindingFactory callables, VBObjectValue objectValue, VBTypeMemberSymbol target, VBCallType callType, VBVariantValue[] args)
+    {
         var parameters = MemberParameters.WithoutMe(MemberParameters.Of(target)).ToArray();
 
         // VbLet and VbSet assign the last argument, which is the property's last parameter - its value - whatever index parameters come before it, Optional ones
@@ -321,7 +328,8 @@ public sealed class StdInteraction(
         var assignsValue = callType is VBCallType.VBLet or VBCallType.VBSet && parameters.Length > 0;
         if (assignsValue && args.Length == 0)
         {
-            return Fail<VBVariantValue>(VBRuntimeErrorId.ArgumentNotOptional, $"'{target.Name}' was not given the value it is assigned.");
+            // MS-VBA, observed in Excel, for a Property Let and a Property Set.
+            return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportNamedArguments, $"'{target.Name}' was not given the value it is assigned.");
         }
 
         // MS-VBAL §5.3.1.11: a ParamArray, the last parameter, collects the arguments from its position on, none included.
@@ -418,7 +426,9 @@ public sealed class StdInteraction(
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.InternalError();
 
     // VbLet of a property with a Property Get and no Property Let: the Get is given the arguments before the value, and the value goes to the default member of
-    // the object it returns. A result that isn't an object is 451, and Nothing, or an object with no default member, 438 (observed in Excel); no value is 446.
+    // the object it returns. A result that isn't an object is 451 (ObjectDefaultMember.LetErrorThrough), and Nothing, or an object with no default member, 438,
+    // for which the Get runs a second time. Too few arguments are 450, and no value is 446 (all observed in Excel). Arguments given to a Get that takes none go
+    // to the default member of the object it returns (MS-VBAL §5.6.13).
     private RuntimeSemanticsEvaluationResult<VBVariantValue> LetThroughGet(
         VBObjectValue owner, VBStringValue procName, VBPropertyGetMemberSymbol get, VBVariantValue[] args, int defaultMembersFollowed)
     {
@@ -427,41 +437,58 @@ public sealed class StdInteraction(
             return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportNamedArguments, $"'{get.Name}' was not given the value it is assigned.");
         }
 
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(get));
+        if (args.Length - 1 < parameters.Count(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                $"'{get.Name}' was not given all its arguments before the value it is assigned.");
+        }
+
         if (!ObjectDefaultMember.RunsBeforeALet(get, args.Length - 1))
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
                 $"'{get.Name}' does not take {args.Length - 1} argument(s) before the value it is assigned.");
         }
 
-        var read = CallNamed(owner, procName, VBCallType.VBGet, args[..^1], defaultMembersFollowed);
+        var (given, assigned) = parameters.IsEmpty ? (Array.Empty<VBVariantValue>(), args) : (args[..^1], args[^1..]);
+        var read = CallNamed(owner, procName, VBCallType.VBGet, given, defaultMembersFollowed);
         if (!read.IsSuccess)
         {
             return read;
         }
 
-        if (Unwrapped(read.Result!) is not VBObjectValue returned)
+        var refused = ObjectDefaultMember.LetErrorThrough(read.Result!);
+        if (refused is VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject || Unwrapped(read.Result!) is not VBObjectValue returned)
         {
             return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, $"'{get.Name}' returned no object to assign.");
         }
 
-        if (!session.Symbols.TryGetInstance(returned.Value, out var instance)
-            || !ObjectDefaultMember.TryFind(instance!.ClassModule, out var defaultMember))
+        if (refused is not null || DefaultMemberAssigned(returned, assigned.Length - 1) is not { } defaultMember)
         {
-            return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
-                $"What '{get.Name}' returned has no default member to assign.");
+            var again = CallNamed(owner, procName, VBCallType.VBGet, given, defaultMembersFollowed);
+            return again.IsSuccess
+                ? Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"What '{get.Name}' returned has no default member to assign.")
+                : again;
         }
 
         // a default Property Get that returns its own object would be followed for ever.
         return defaultMembersFollowed == ObjectDefaultMember.DeepestDefaultMember
             ? Fail<VBVariantValue>(VBRuntimeErrorId.OutOfStackSpace,
                 $"The default member of what '{get.Name}' returned leads on to another object without end.")
-            : CallNamed(returned, new VBStringValue(defaultMember.Name), VBCallType.VBLet, [args[^1]], defaultMembersFollowed + 1);
+            : CallNamed(returned, new VBStringValue(defaultMember.Name), VBCallType.VBLet, assigned, defaultMembersFollowed + 1);
     }
+
+    // the default member that a Let giving that many arguments before the value assigns: given none, it is one that can be called with none.
+    private VBTypeMemberSymbol? DefaultMemberAssigned(VBObjectValue returned, int arguments)
+        => !session.Symbols.TryGetInstance(returned.Value, out var instance) ? null
+            : arguments > 0 ? ObjectDefaultMember.Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Let)
+            : ObjectDefaultMember.TryFind(instance.ClassModule, out var member) ? member
+            : null;
 
     // VbLet and VbSet of a public variable of the object assign it, as `obj.Name = value` and `Set obj.Name = value` do: the value is the one argument (MS-VBA,
     // observed in Excel). None is error 446 and more than one 451, as MS-VBA has it; a Let of an object
-    // is a Let of its default member's value; a Let into a variable of an object assigns the object's default member, of which Nothing has none (91) and which
-    // the held object may refuse (ObjectDefaultMember.LetRefusal); a Set
+    // is a Let of its default member's value; a Let into a variable of an object assigns the object's default member, of which Nothing has none (91), and some
+    // values are errors where that object can take none (ObjectDefaultMember.LetRefusal); a Set
     // into a variable that holds no object is 451, and of what is no object, or an object of another class, 13.
     private RuntimeSemanticsEvaluationResult<VBVariantValue> AssignVariable(
         VBObjectValue owner, IObjectInstance instance, VBTypeMemberSymbol variable, bool isSet, VBVariantValue[] args, Uri? caller)
@@ -504,12 +531,19 @@ public sealed class StdInteraction(
                 return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, $"'{variable.Name}' holds Nothing, which has no default member to assign.");
             }
 
-            if (ObjectDefaultMember.LetRefusal(session, held, value, caller) is { } refusal)
+            if (ObjectDefaultMember.LetRefusal(session, held, declared, value, caller) is { } refusal)
             {
                 return Fail<VBVariantValue>(refusal, $"The object '{variable.Name}' holds cannot be assigned this value through its default member.");
             }
 
-            return session.Symbols.TryGetInstance(held.Value, out var heldInstance) && ObjectDefaultMember.TryFind(heldInstance!.ClassModule, out var defaultMember)
+            // an object held as an interface class is assigned through that class's default member (MS-VBAL §5.3.1.9; MS-VBA, observed in Excel).
+            if (session.Symbols.TryGetInstance(held.Value, out var heldInstance) && session.Callables is { } callables
+                && ObjectDefaultMember.LetOfTheInterface(heldInstance.ClassModule, declared) is { } interfaceLet)
+            {
+                return CallMember(callables, held, interfaceLet.Implementation, VBCallType.VBLet, args);
+            }
+
+            return heldInstance is not null && ObjectDefaultMember.TryFind(heldInstance.ClassModule, out var defaultMember)
                 ? CallByName(held, new VBStringValue(defaultMember.Name), VBCallType.VBLet, args)
                 : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object '{variable.Name}' holds has no default member to assign.");
         }
