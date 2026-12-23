@@ -600,30 +600,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
             return RuntimeExecutionOutcome.InternalError;
         }
 
-        // a value is a view of its handle, which is about to be written to: what the variable held is its object's
-        // identity as of now.
-        var previous = declared.CreateValue(handle) is VBObjectValue held ? new VBObjectValue(held.Value) : null;
-
-        // MS-VBAL §5.4.3.9: a WithEvents variable's handlers are detached from the object it holds before the
-        // assignment, and attached to the object it is given after it.
-        var variable = (Symbol)target;
-        var withEvents = variable.GetProperty(SymbolProperties.WithEvents);
-        if (withEvents)
-        {
-            EventAttachments.Detach(session, context, variable, previous);
-        }
-
-        var before = ObjectReferences.HeldIn(session, handle);
-        handle.Store(session.Symbols.Resolver, coercionResult.Result!);
-
-        // MS-VBAL §5.3.1.10: the object the variable held loses a reference, and Terminate runs when it was the last.
-        // The variable already holds the new one by now, so a handler that reads it sees what the program wrote.
-        ObjectReferences.Rebind(session, handle, before);
-
-        if (withEvents)
-        {
-            EventAttachments.Attach(session, context, variable, coercionResult.Result as VBObjectValue);
-        }
+        ObjectReferences.SetVariable(session, context, (Symbol)target, declared, handle, coercionResult.Result!);
 
         return RuntimeExecutionOutcome.Next;
     }
