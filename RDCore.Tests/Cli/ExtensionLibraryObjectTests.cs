@@ -381,23 +381,22 @@ public sealed class ExtensionLibraryObjectTests
 
     // a program the debugger ends or pauses while it is in a library's call stops before the instruction after the call, as the interpreter stops it.
     [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter, true)]
-    [DataRow(VBExecutionEngine.Interpreter, false)]
-    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesTheProgram_NothingAfterItRuns(VBExecutionEngine engine, bool end)
-        => NothingAfterTheCallRunsAsync(engine, end);
-
-    // compiled code looks at a pause or an end asked while it was in a call outside it only at its next poll, a loop's back edge: it runs the lines up to it.
-    [TestMethod]
-    [Ignore("not implemented: compiled code polls no pause or end after a call outside the program returns (card compiled-polls-after-outside-call)")]
-    [DataRow(VBExecutionEngine.Compiled, true)]
-    [DataRow(VBExecutionEngine.Compiled, false)]
-    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesCompiledCode_NothingAfterItRuns(VBExecutionEngine engine, bool end)
-        => NothingAfterTheCallRunsAsync(engine, end);
-
-    private static Task NothingAfterTheCallRunsAsync(VBExecutionEngine engine, bool end)
+    [DataRow(VBExecutionEngine.Interpreter, true, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Interpreter, false, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Compiled, true, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Compiled, false, "Shelf.Wait")]
+    [DataRow(VBExecutionEngine.Interpreter, false, "done = Shelf.Waited()")]
+    [DataRow(VBExecutionEngine.Compiled, true, "done = Shelf.Waited()")]
+    [DataRow(VBExecutionEngine.Compiled, false, "done = Shelf.Waited()")]
+    public Task ALibrarysCallInProgress_WhenTheDebuggerEndsOrPausesTheProgram_NothingAfterItRuns(VBExecutionEngine engine, bool end, string call)
     {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
         var shelf = new ShelfLibrary();
-        return InspectAsync([], Program("Debug.Print \"before\"", "Shelf.Wait", "Debug.Print \"after\""), async (provider, first, runAgain) =>
+        return InspectAsync([], Program("Dim done As Boolean", "Debug.Print \"before\"", call, "Debug.Print \"after\""), async (provider, first, runAgain) =>
         {
             Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
             shelf.Holds = true;

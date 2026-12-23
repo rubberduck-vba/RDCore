@@ -715,6 +715,7 @@ internal sealed partial class ProcedureEmitter
 
             case NativeCallStep native:
                 EmitNativeCall(native);
+                EmitGoOnAt(native.Offset + 1);
                 break;
 
             case WithStep with:

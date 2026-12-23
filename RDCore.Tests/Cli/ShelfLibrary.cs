@@ -75,6 +75,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Break", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Spin", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription { Name = "Wait", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Waited", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription
                     {
                         Name = "AsText", Kind = MemberKind.Method, Type = "String", Parameters = [new() { Name = "Json", Type = "String", IsByVal = true }],
@@ -179,6 +180,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Break") => Break(call),
                 ("Shelf", "Spin") => Spin(request),
                 ("Shelf", "Wait") => Wait(call, request),
+                ("Shelf", "Waited") => Wait(call, request) is { IsSuccess: false } failed ? failed : Success(VBBooleanValue.True),
                 ("Shelf", "AsText")
                     => runtime.Json.FromJson(System.Text.Json.Nodes.JsonNode.Parse(Text(call, 0)), VBStringType.TypeInfo, request.CallSite),
                 ("Shelf", "Fail") => runtime.Error(Number(call, 0), Optional(call, 1), Optional(call, 2), request.CallSite, "the shelf failed"),
