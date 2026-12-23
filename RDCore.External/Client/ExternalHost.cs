@@ -82,7 +82,11 @@ public sealed class ExternalHost : IDisposable
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_disposed)
+            {
+                throw new ExternalHostUnavailableException(new ObjectDisposedException(nameof(ExternalHost)));
+            }
+
             if (_current is { IsLost: false } running)
             {
                 return running;

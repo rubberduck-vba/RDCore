@@ -264,6 +264,58 @@ public sealed class ServerEventTests
     }
 
     [TestMethod]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    public async Task DoEventsInTheHandlerOfAnEventThatNoCallRaised_Returns()
+    {
+        var server = new FakeServer();
+        var raising = Task.Run(async () =>
+        {
+            try
+            {
+                await server.Gated.Task;
+                server.RaiseAsynchronously(server.Created.Single(), "Spilled", [7, false]);
+            }
+            finally
+            {
+                server.Delivered.Set();
+            }
+        });
+
+        (string, string)[] classes =
+        [
+            ("Watcher", ClassModule(
+                "Watcher",
+                "Private WithEvents Source As Rig.Valve",
+                "Public Sub Watch(ByVal valve As Rig.Valve)",
+                "    Set Source = valve",
+                "End Sub",
+                "Private Sub Source_Spilled(ByVal Amount As Long, Cancel As Boolean)",
+                "    DoEvents",
+                "    Debug.Print \"event \" & Amount",
+                "End Sub")),
+        ];
+
+        // a DoEvents that never returned would hold the call, and the program with it: the minute is a cap on that hang, not a budget.
+        string[] output;
+        try
+        {
+            output = await Task.Run(() => RunAsync(classes, Program(
+                "Dim valve As New Rig.Valve",
+                "Dim watcher As New Watcher",
+                "watcher.Watch valve",
+                "valve.Gate",
+                "Debug.Print \"called\""), Libraries(server))).WaitAsync(TimeSpan.FromMinutes(1));
+        }
+        finally
+        {
+            _ = server.Gated.TrySetCanceled();
+        }
+
+        CollectionAssert.AreEqual(new[] { "event 7", "called" }, output);
+        await raising;
+    }
+
+    [TestMethod]
     public async Task AnEventThatArrivesWhenNothingRuns_IsHandledAsItArrives_AndWhatItPrintsIsSaidByTheHost()
     {
         var server = new FakeServer();
