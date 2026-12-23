@@ -162,6 +162,24 @@ public sealed class ReferencedClassMemberTests
         CollectionAssert.AreEqual(new[] { "True", "False", "GridCoord", "2" }, run.Output.Select(line => line.Trim()).ToArray());
     }
 
+    // MS-VBAL §5.2.3.3: a Type of the referenced project has a field of an Enum of a module its project lists after: an element's field is written by the
+    // procedure it is given to.
+    [TestMethod]
+    public async Task ATypeOfAReferencedProject_HasAFieldOfAnEnumOfAModuleListedAfter()
+    {
+        var kits = new Source("Kits", ModuleType.StdModule, ModuleWorkspace.StandardModule("Kits", "Option Explicit",
+            "Public Type Kit", "    K As Finish", "End Type", "Private Sub SetK(ByRef k As Finish)", "    k = Glossy", "End Sub",
+            "Public Function Painted() As String", "    Dim a(0 To 1) As Kit", "    SetK a(0).K", "    Painted = a(0).K & a(1).K", "End Function"));
+        var finishes = new Source("Finishes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Finishes", "Option Explicit",
+            "Public Enum Finish", "    Glossy = 2", "End Enum"));
+
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, kits, finishes] }], run: true, "Debug.Print Painted()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "20" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
     // MS-VBAL §5.6.10: the referenced project's code binds a name in its own project first, then in the libraries it references; the project's code, in
     // the standard library before the referenced project.
     [TestMethod]

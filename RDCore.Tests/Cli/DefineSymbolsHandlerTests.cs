@@ -9,7 +9,12 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
@@ -438,6 +443,19 @@ public sealed class DefineSymbolsHandlerTests
     // the modules, whose texts are given, defined again in the session and their code loaded, as the language server does it: what their code failed with.
     private static async Task<string[]> DefineAgainAsync(DefineSymbolsHandler handler, bool sessionModules, params (string Name, string Source)[] modules)
     {
+        var errors = new List<string>();
+        foreach (var request in RequestsOf(modules))
+        {
+            var defined = await handler.Handle(request with { SessionModule = sessionModules }, CancellationToken.None);
+            errors.AddRange(defined.CodeErrors.Select(error => $"{request.ModuleName}: {error}"));
+        }
+
+        return [.. errors];
+    }
+
+    // what the language server sends to define the modules again, in the order it sends it.
+    private static IReadOnlyList<DefineSymbolsParams> RequestsOf(params (string Name, string Source)[] modules)
+    {
         ParsedModule[] parsed = [.. modules.Select(module =>
         {
             var parse = new RDCore.Parsing.ModuleParser().Parse(new Uri(WorkspaceRoot, $"src/{module.Name}.bas"), module.Source);
@@ -447,21 +465,135 @@ public sealed class DefineSymbolsHandlerTests
         var resolver = WorkspaceSymbolResolver.Compose(
             WorkspaceRoot, parsed.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(), true);
 
-        var errors = new List<string>();
-        foreach (var definition in SessionDefinitions.Of(WorkspaceRoot, parsed, resolver, ImplicitDeclarationScope.Procedure, replace: true))
-        {
-            if (definition.ToRequest() is { } request)
-            {
-                var defined = await handler.Handle(request with { SessionModule = sessionModules }, CancellationToken.None);
-                errors.AddRange(defined.CodeErrors.Select(error => $"{definition.Module.Name}: {error}"));
-            }
-        }
-
-        return [.. errors];
+        return [.. SessionDefinitions.Of(WorkspaceRoot, parsed, resolver, ImplicitDeclarationScope.Procedure, replace: true)
+            .Select(definition => definition.ToRequest()).OfType<DefineSymbolsParams>()];
     }
 
     private static VBModuleSymbol ModuleAt(EnvironmentSessionProvider provider, Uri uri)
         => provider.Session.Symbols.TryGetModule(uri, out var module) ? module : throw new AssertFailedException($"no module at {uri}");
+
+    private static (EnvironmentSessionProvider Provider, DefineSymbolsHandler Handler) WithStandardModules(params string[] names)
+        => WithOwnModules([.. names.Select(name => ($"src/{name}.bas", name, ModuleType.StdModule))]);
+
+    private static string Module(string name, params string[] lines) => ModuleWorkspace.StandardModule(name, lines);
+
+    // the type the session has a Type of a module declared as.
+    private static VBUserDefinedTypeMemberSymbol TypeIn(EnvironmentSessionProvider provider, string module, string name)
+        => provider.Session.Symbols.DeclaredIn(SymbolUri.Module(WorkspaceRoot, module)).OfType<VBUserDefinedTypeMemberSymbol>().Single(type => type.Name == name);
+
+    private static VBModuleFieldVariableMemberSymbol VariableIn(EnvironmentSessionProvider provider, string module)
+        => provider.Session.Symbols.DeclaredIn(SymbolUri.Module(WorkspaceRoot, module)).OfType<VBModuleFieldVariableMemberSymbol>().Single();
+
+    // every field a type has, at any depth, as Record.Field: the name of its type, or of its elements'.
+    private static IEnumerable<string> FieldsOf(VBType type) => type switch
+    {
+        VBArrayType array => FieldsOf(array.ItemType),
+        VBUserDefinedType record => record.Fields().SelectMany(field =>
+            FieldsOf(field.ResolvedType).Prepend($"{record.Name}.{field.Name}: {TypeNameOf(field.ResolvedType)}")),
+        _ => [],
+    };
+
+    private static string TypeNameOf(VBType type) => type switch
+    {
+        VBArrayType array => TypeNameOf(array.ItemType),
+        VBUnresolvedType => "unresolved",
+        _ => type.Name,
+    };
+
+    // the types of every module are bound with the first module's declarations: its variable has the fields of its Type at any depth, and a Private Enum is the
+    // one of the module that declares the Type. A name that is no type's is reported by its own module.
+    [TestMethod]
+    public async Task TheTypesOfEveryModule_AreBound_BeforeTheVariablesOfTheFirst()
+    {
+        var (provider, handler) = WithStandardModules("Mod1", "Shapes", "Points");
+        var requests = RequestsOf(
+            ("Mod1", Module("Mod1", "Private Enum Kind", "    A = 1", "End Enum", "Public R() As Item")),
+            ("Shapes", Module("Shapes", "Public Type Item", "    P(0 To 1) As Point", "    K As Kind", "End Type", "Public Type Lost", "    M As Missing", "End Type",
+                "Private Enum Kind", "    B = 1", "End Enum")),
+            ("Points", Module("Points", "Public Type Point", "    K As Kind", "End Type", "Private Enum Kind", "    C = 1", "End Enum")));
+        foreach (var request in requests.Where(request => request.DeclareTypesOnly))
+        {
+            _ = await handler.Handle(request, CancellationToken.None);
+        }
+
+        var first = await handler.Handle(requests.Single(request => !request.DeclareTypesOnly && !request.CodeOnly && request.ModuleName == "Mod1"), CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Item.P: Point", "Point.K: Kind", "Item.K: Kind" }, FieldsOf(VariableIn(provider, "Mod1").ResolvedType).ToArray());
+        foreach (var (module, name) in new[] { ("Shapes", "Item"), ("Points", "Point") })
+        {
+            var kind = (VBEnumType)TypeIn(provider, module, name).Members.Single(field => field.Name == "K").ResolvedType;
+            Assert.AreEqual(SymbolUri.Module(WorkspaceRoot, module).AbsoluteUri, kind.Symbol.ParentUri.AbsoluteUri, $"the Kind of {name} is its module's");
+        }
+
+        Assert.IsEmpty(first.UnresolvedTypeNames, "Missing is a name of another module");
+        var shapes = await handler.Handle(requests.Single(request => !request.DeclareTypesOnly && !request.CodeOnly && request.ModuleName == "Shapes"), CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "Missing" }, shapes.UnresolvedTypeNames.ToArray());
+    }
+
+    // a Type that contains itself through an array, on its own or by way of a Type of another module: binding it ends, and its field is of the Type it names.
+    [TestMethod]
+    [DataRow("Kids() As Node", "Node", DisplayName = "directly")]
+    [DataRow("Kids() As Branch", "Branch", DisplayName = "through a Type of another module")]
+    public async Task ATypeThatContainsItselfThroughAnArray_IsBound(string field, string of)
+    {
+        var (provider, handler) = WithStandardModules("Mod1", "Nodes", "Branches");
+
+        var errors = await DefineAgainAsync(handler, sessionModules: false,
+            ("Mod1", Module("Mod1", "Public Root As Node")),
+            ("Nodes", Module("Nodes", "Public Type Node", $"    {field}", "End Type")),
+            ("Branches", Module("Branches", "Public Type Branch", "    Nodes() As Node", "End Type")));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual($"Node.Kids: {of}", FieldsOf(VariableIn(provider, "Mod1").ResolvedType).First());
+    }
+
+    // a variable declared as it was keeps its storage, and with it what it holds, whichever module its Type's fields are of.
+    [TestMethod]
+    public async Task ModulesSentAgainAsTheyWere_ReplaceNoStorage()
+    {
+        (string, string)[] modules =
+        [
+            ("Mod1", Module("Mod1", "Public R As Item")),
+            ("Shapes", Module("Shapes", "Public Type Item", "    P As Point", "    Ps(0 To 1) As Point", "End Type")),
+            ("Points", Module("Points", "Public Type Point", "    X As Long", "End Type")),
+        ];
+        var (provider, handler) = WithStandardModules("Mod1", "Shapes", "Points");
+        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
+        var symbols = (RDCore.Runtime.Execution.SessionSymbols)provider.Session.Symbols;
+        Assert.IsTrue(symbols.TryGetSessionCell(VariableIn(provider, "Mod1"), out var before), "premise: the variable has storage");
+
+        _ = await DefineAgainAsync(handler, sessionModules: false, modules);
+
+        Assert.IsTrue(symbols.TryGetSessionCell(VariableIn(provider, "Mod1"), out var after));
+        Assert.AreSame(before, after);
+        Assert.IsEmpty(symbols.ValuesReset);
+    }
+
+    // an edit of a Type, whose module alone is sent again, is one of the Types of other modules that have a field of it, listed before it or after.
+    [TestMethod]
+    [DataRow("Shapes", "Points", DisplayName = "listed after the Type that names it")]
+    [DataRow("Points", "Shapes", DisplayName = "listed before the Type that names it")]
+    public async Task ATypeGivenAnotherField_HasIt_InATypeOfAModuleThatIsNotSentAgain(string first, string second)
+    {
+        (string Name, string Source)[] Modules(params string[] added) =>
+        [
+            .. new[]
+            {
+                ("Shapes", Module("Shapes", "Public Type Item", "    P As Point", "End Type")),
+                ("Points", Module("Points", ["Public Type Point", "    X As Long", .. added, "End Type"])),
+            }.OrderBy(module => module.Item1 == first ? 0 : 1),
+        ];
+        var (provider, handler) = WithStandardModules(first, second);
+        _ = await DefineAgainAsync(handler, sessionModules: false, Modules());
+
+        foreach (var request in RequestsOf(Modules("    Y As Long")).Where(request => request.ModuleName == "Points"))
+        {
+            _ = await handler.Handle(request, CancellationToken.None);
+        }
+
+        CollectionAssert.AreEqual(new[] { "Item.P: Point", "Point.X: Long", "Point.Y: Long" },
+            FieldsOf(DeclaredTypes.Of(TypeIn(provider, "Shapes", "Item"))!).ToArray());
+    }
 
     // a file opened empty is a standard module; pasted a class into, it is a class: its code names Me, and the code of another module, which is defined
     // before it, names it as a type and makes an object of it.
