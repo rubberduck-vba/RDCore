@@ -919,7 +919,8 @@ A literal that nothing after the caret closes gets its closing quote where the l
 The blanks before the position of the request are the indentation the client gave the new line, and are replaced; what is after it is the user's text.
 
 > [!NOTE]
-> `&` binds less tightly than an arithmetic operator, and a literal is split without parentheses: `1 + "23"`, split after the `2`, 
+> `&` binds less tightly than an arithmetic operator, and a literal is split without parentheses: `1 + "23"`, split after the `2`, is `1 + "2" & "3"`, another value.
+
 On a `"` typed after a backslash, right before the quote that closes the string literal, the closing one is deleted: an editor that reads the backslash as an escape writes a second quote there, and `"C:\"` would end with two.
 
 A `.rdc` program is given no edit.
