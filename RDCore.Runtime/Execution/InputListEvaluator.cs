@@ -125,12 +125,12 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     }
 
     // "Characters are read using the file number value until a non-whitespace character is encountered. These
-    // whitespace characters are discarded" - a record separator counts as whitespace here, so a list spanning
-    // several records reads as one sequence of fields.
+    // whitespace characters are discarded" - except a line end, which ends an empty item, as in MS-VBA. A list still
+    // spans several records, because each item takes the line end after it (EndItem).
     private static bool TryReadField(IFileChannelInput input, VBType declaredType, out Field field)
     {
         field = default;
-        while (input.Peek() is var peeked && peeked >= 0 && char.IsWhiteSpace((char)peeked))
+        while (input.Peek() is var peeked && peeked >= 0 && peeked is not ('\r' or '\n') && char.IsWhiteSpace((char)peeked))
         {
             input.Read();
         }
@@ -149,11 +149,11 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             _ => new(FieldKind.Bare, ReadBare(input)),
         };
 
+        EndItem(input);
         return true;
     }
 
-    // consumes the opening delimiter, the characters up to the closing one, and the closing one - then the
-    // separator after it, which belongs to this field rather than to the next.
+    // consumes the opening delimiter, the characters up to the closing one, and the closing one.
     private static string ReadUntil(IFileChannelInput input, char delimiter)
     {
         input.Read();
@@ -163,7 +163,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             text.Append((char)next);
         }
 
-        SkipSeparator(input);
         return text.ToString();
     }
 
@@ -178,15 +177,25 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             text.Append((char)input.Read());
         }
 
-        SkipSeparator(input);
         return text.ToString().Trim();
     }
 
-    private static void SkipSeparator(IFileChannelInput input)
+    // what belongs to the item just read rather than to the next: the spaces and tabs, then either a comma, and nothing after it, or the line
+    // end: CR LF, CR or LF.
+    private static void EndItem(IFileChannelInput input)
     {
+        while (input.Peek() is ' ' or '\t')
+        {
+            input.Read();
+        }
+
         if (input.Peek() == Separator)
         {
             input.Read();
+        }
+        else if (input.Peek() is '\r' or '\n')
+        {
+            input.ReadLine();
         }
     }
 
@@ -201,6 +210,13 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         {
             // a String variable is assigned the characters, whatever they look like.
             value = new VBStringValue(field.Text);
+            return true;
+        }
+
+        // an empty item gives every other type its default value, a Date included.
+        if (field is { Kind: FieldKind.Bare, Text.Length: 0 })
+        {
+            value = declaredType.DefaultValue;
             return true;
         }
 
@@ -242,7 +258,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // "If the sequence of characters are all numbers or characters which are valid in a VBA number
             // then the characters are concatenated together into a string and Let-coerced into the declared
             // type" - which is what assigning the String below does, for a numeric field and for any other.
-            _ when field.Text.Length == 0 => declaredType.DefaultValue,
             _ => new VBStringValue(field.Text),
         };
 

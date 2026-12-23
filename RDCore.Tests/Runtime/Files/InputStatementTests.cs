@@ -96,8 +96,7 @@ public sealed class InputStatementTests
     [TestMethod]
     public void Input_FieldsOnSuccessiveRecords_ReadAsSuccessiveFields()
     {
-        // "Characters are read... until a non-whitespace character is encountered. These whitespace characters
-        // are discarded" - and a line terminator is whitespace, so one Input # can span records.
+        // the line end after an item is read with the item, so one Input # can span records.
         var (outcome, values) = Run("\"a\"\r\n\"b\"\r\n", [("A", VBStringType.TypeInfo), ("B", VBStringType.TypeInfo)],
             $"Open \"{Path}\" For Input As #1",
             "Input #1, A, B");

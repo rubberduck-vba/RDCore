@@ -321,37 +321,30 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
         private readonly Decoder _decoder = encoding.GetDecoder();
 
-        // a character Peek decoded but Read has not taken yet. The stream is already past its bytes, so
-        // holding the character here is what keeps Peek from consuming - a stream is not seekable in general
-        // (a Byte-order-marked or shared one especially), so rewinding it is not an option.
-        private int _peeked = -1;
+        private readonly byte[] _byte = new byte[1];
+        private readonly char[] _chars = new char[2];
 
-        public bool IsEndOfFile => _peeked < 0 && stream.Position >= stream.Length;
+        public bool IsEndOfFile => stream.Position >= stream.Length;
 
-        public int Peek() => _peeked >= 0 ? _peeked : _peeked = Decode();
-
-        public int Read()
+        // the character is decoded and the position put back, so that Seek, Get and Put see the position a Peek found: the next Read decodes it
+        // again. Where no character is left to decode (bytes that end in the middle of one), the position stays at the end, and IsEndOfFile is true.
+        public int Peek()
         {
-            if (_peeked < 0)
+            var position = stream.Position;
+            var next = Decode();
+            if (next >= 0)
             {
-                return Decode();
+                stream.Position = position;
             }
 
-            var peeked = _peeked;
-            _peeked = -1;
-            return peeked;
+            _decoder.Reset();
+            return next;
         }
+
+        public int Read() => Decode();
 
         public int ReadByte()
         {
-            // a character Peek decoded has its bytes behind the stream's position already: the byte to read is its first. A file's stream is seekable,
-            // which is what makes stepping back over them possible; the decoder starts again from there.
-            if (_peeked >= 0 && stream.CanSeek)
-            {
-                stream.Position -= encoding.GetByteCount([(char)_peeked]);
-                _peeked = -1;
-            }
-
             _decoder.Reset();
             return stream.ReadByte();
         }
@@ -381,7 +374,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 {
                     // CrLf is one termination sequence and not two, so the LineFeed goes with it. A lone Cr
                     // and a lone Lf each terminate a line too: the sequence is "implementation dependent"
-                    // (MS-VBAL 5.4.5) and a file this reads was as likely written somewhere else as here.
+                    // (MS-VBAL 5.4.5). For the lone Lf, RD-VBA differs from MS-VBA on purpose: MS-VBA ends no line there,
+                    // and RDCore runs on Linux, where text files end their lines that way.
                     if (Peek() == LineFeed)
                     {
                         Read();
@@ -405,13 +399,11 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         // encoding-dependent number of bytes, and nothing here knows how many until the decoder says so.
         private int Decode()
         {
-            var input = new byte[1];
-            var output = new char[2];
-            while (stream.Read(input, 0, 1) == 1)
+            while (stream.Read(_byte, 0, 1) == 1)
             {
-                if (_decoder.GetChars(input, 0, 1, output, 0) > 0)
+                if (_decoder.GetChars(_byte, 0, 1, _chars, 0) > 0)
                 {
-                    return output[0];
+                    return _chars[0];
                 }
             }
 

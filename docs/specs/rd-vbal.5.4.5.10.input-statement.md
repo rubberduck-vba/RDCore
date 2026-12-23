@@ -34,6 +34,25 @@ every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of be
 **RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
 [`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
 
+An item ends with its closing `"` or `#`, or, written without either, before a comma or a line end. `Input #` reads
+what follows with the item:
+
+- the spaces after the item;
+- then a comma, and nothing after it, or the line end (CR LF, a CR alone or a line feed alone). `EOF` is `True` after the
+  last item of an Input file and its line end.
+
+**RD-VBA differs from MS-VBA:** in MS-VBA (recorded in Excel) a line feed alone ends no line: `ab`, a line feed and `cd`
+are one item. RD-VBA ends the line there, on purpose: the line feed ends the item and is read with it, and an empty line
+that ends with one is an empty item. RD-VBA runs on Linux, where text files end their lines that way.
+
+An empty line is an empty item, whatever the type of its target, and so is what follows a comma at the end of a line. The
+target is assigned the default value of its declared type: `""` for a `String`, `0` for a number, day `0` for a `Date`,
+`Empty` for a `Variant`.
+
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** doesn't say that the line end after an item is read, has no
+empty item for an empty line, and gives error 6 for every `Date` item that doesn't start with `#`. RD-VBA follows
+MS-VBA: it reads the line end with the item, and an empty line gives a `Date` day `0`.
+
 ## Implementation
 
 |Name|Role|

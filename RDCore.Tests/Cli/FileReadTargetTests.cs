@@ -65,6 +65,123 @@ public sealed class FileReadTargetTests
             "    Debug.Print first & \" \" & Module1.X",
             "End Sub");
 
+    // an item takes the line end after it, so EOF is True after the last one.
+    [TestMethod]
+    public async Task InputTakesTheLineEndWithTheItem_SoTheLoopStopsAtTheLastLine()
+        => await AssertPrintsAsync("one 1 False 8; two 2 True 15;",
+            "Public Sub Main()",
+            "    Dim s As String, n As Long, r As String",
+            "    Open P For Output As #1: Print #1, \"one,1\": Print #1, \"two,2\": Close #1",
+            "    Open P For Input As #1",
+            "    Do While Not EOF(1)",
+            "        Input #1, s, n",
+            "        r = r & s & \" \" & n & \" \" & EOF(1) & \" \" & Seek(1) & \"; \"",
+            "    Loop",
+            "    Close #1",
+            "    Debug.Print RTrim(r)",
+            "End Sub");
+
+    // a file Write # wrote.
+    [TestMethod]
+    public async Task InputReadsBackWhatWriteWroteInALoopUntilEOF()
+        => await AssertPrintsAsync("one 1 37634 23; two 2 37635 45;",
+            "Public Sub Main()",
+            "    Dim s As String, n As Long, d As Date, r As String",
+            "    Open P For Output As #1: Write #1, \"one\", 1, #1/13/2003#: Write #1, \"two\", 2, #1/14/2003#: Close #1",
+            "    Open P For Input As #1",
+            "    Do While Not EOF(1)",
+            "        Input #1, s, n, d",
+            "        r = r & s & \" \" & n & \" \" & CDbl(d) & \" \" & Seek(1) & \"; \"",
+            "    Loop",
+            "    Close #1",
+            "    Debug.Print RTrim(r)",
+            "End Sub");
+
+    // whatever the last item is and is read into, EOF is True after it.
+    [TestMethod]
+    public async Task EOFIsTrueAfterTheLastItemOfEachKind()
+        => await AssertPrintsAsync("True True True True True True True True True",
+            "Private r As String",
+            "Private Sub Note()",
+            "    r = r & EOF(1) & \" \": Close #1",
+            "End Sub",
+            "Public Sub Main()",
+            "    Dim s As String, n As Long, v As Variant",
+            WriteText("7"),
+            "    Open P For Input As #1: Input #1, s: Note",
+            "    Open P For Input As #1: Input #1, n: Note",
+            "    Open P For Input As #1: Input #1, v: Note",
+            WriteText("\"7\""),
+            "    Open P For Input As #1: Input #1, s: Note",
+            "    Open P For Input As #1: Input #1, n: Note",
+            "    Open P For Input As #1: Input #1, v: Note",
+            WriteText("#TRUE#"),
+            "    Open P For Input As #1: Input #1, v: Note",
+            WriteText("#NULL#"),
+            "    Open P For Input As #1: Input #1, v: Note",
+            WriteText("#2003-01-13#"),
+            "    Open P For Input As #1: Input #1, v: Note",
+            "    Debug.Print RTrim(r)",
+            "End Sub");
+
+    // what follows the item's line end is what the next reader gets.
+    [TestMethod]
+    public async Task LineInputAndInputDollarAfterInput_StartOnTheNextLine()
+        => await AssertPrintsAsync("cd cd",
+            "Public Sub Main()",
+            "    Dim s As String, l As String, t As String",
+            "    Open P For Output As #1: Print #1, \"ab\": Print #1, \"cd\": Close #1",
+            "    Open P For Input As #1: Input #1, s: Line Input #1, l: Close #1",
+            "    Open P For Input As #1: Input #1, s: t = Input$(2, #1): Close #1",
+            "    Debug.Print l & \" \" & t",
+            "End Sub");
+
+    // an empty line is an empty item for a Long, a Date and a Variant too, and so is what follows a comma at the end of a line.
+    [TestMethod]
+    public async Task InputOfAnEmptyLine_GivesTheTypesDefault()
+        => await AssertPrintsAsync("0 6; 0 6; Empty [] 6; [a][] 5 b",
+            "Public Sub Main()",
+            "    Dim n As Long, d As Date, v As Variant, s As String, u As String, r As String",
+            "    Open P For Output As #1: Print #1, \"1\": Print #1, \"\": Print #1, \"2\": Close #1",
+            "    Open P For Input As #1: Input #1, n: n = -1: Input #1, n: r = n & \" \" & Seek(1): Close #1",
+            "    Open P For Input As #1: Input #1, n: d = 5: Input #1, d: r = r & \"; \" & CDbl(d) & \" \" & Seek(1): Close #1",
+            "    Open P For Input As #1: Input #1, n: v = 5: Input #1, v: r = r & \"; \" & TypeName(v) & \" [\" & v & \"] \" & Seek(1): Close #1",
+            "    Open P For Output As #1: Print #1, \"a,\": Print #1, \"b\": Close #1",
+            "    Open P For Input As #1",
+            "    Input #1, s, u: r = r & \"; [\" & s & \"][\" & u & \"] \" & Seek(1)",
+            "    Input #1, s: r = r & \" \" & s",
+            "    Close #1",
+            "    Debug.Print r",
+            "End Sub");
+
+    // a file of numbers that ends with an empty line is read to its end, the last item being 0.
+    [TestMethod]
+    public async Task InputOfNumbersEndingWithAnEmptyLine_ReadsAZeroAndStops()
+        => await AssertPrintsAsync("1;2;0;",
+            "Public Sub Main()",
+            "    Dim n As Long, r As String",
+            "    Open P For Output As #1: Print #1, \"1\": Print #1, \"2\": Print #1, \"\": Close #1",
+            "    Open P For Input As #1",
+            "    Do While Not EOF(1)",
+            "        n = -1: Input #1, n: r = r & n & \";\"",
+            "    Loop",
+            "    Close #1",
+            "    Debug.Print r",
+            "End Sub");
+
+    // a space before the comma, after a quoted item and after a bare one.
+    [TestMethod]
+    public async Task InputDropsASpaceBeforeTheComma()
+        => await AssertPrintsAsync("[a][b] 11; [a][b] 7",
+            "Public Sub Main()",
+            "    Dim s As String, u As String, r As String",
+            WriteText("\"a\" ,\"b\""),
+            "    Open P For Input As #1: Input #1, s, u: r = \"[\" & s & \"][\" & u & \"] \" & Seek(1): Close #1",
+            WriteText("a ,b"),
+            "    Open P For Input As #1: Input #1, s, u: r = r & \"; [\" & s & \"][\" & u & \"] \" & Seek(1): Close #1",
+            "    Debug.Print r",
+            "End Sub");
+
     // MS-VBA's answer for `Input #1, i, a(i)` (recorded in Excel); the calls and the Variant follow from it.
     [TestMethod]
     public async Task InputResolvesEveryTargetBeforeItReadsTheFirstItem()
