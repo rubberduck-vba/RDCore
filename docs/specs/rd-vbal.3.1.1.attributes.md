@@ -38,6 +38,9 @@ attribute semantics according to their original VB6 intent, because nothing in R
 |3.1.1.7|`VB_Description`, `VB_VarDescription`|A short documentation string for IDE tooltips; `VB_VarDescription` for a module variable.|
 |3.1.1.8|`VB_Extensible`|Whether a class module is an extensible ("document") module, whose members a host extends.|
 
+A module that does not write `VB_Creatable`, `VB_Exposed`, `VB_PredeclaredId` or `VB_Extensible` has `False` for it
+(**MS-VBAL §4.2**).
+
 Members of a class can also carry a `VB_UserMemId` attribute, which can specify a number of flags that modify the
 behavior of the member. A class can have exactly one member with a `VB_UserMemId` attribute value of `0`: that member
 is the class type's _default member_
@@ -50,26 +53,7 @@ of an `RDCoreModule` is always supplied by a `VB_Name` attribute: on a mismatch 
 value of the attribute, the attribute value always takes precedence
 ([**RD-VBAL §2.2.3** ProjectFile](rd-vbal.2.2.3.projectfile.md#2233-rdcoremodule)).
 
-If `VB_Name` is omitted, the _environment host_ may inject a `VB_Name` attribute whose value matches the _file name_
-of the module, stripped of spaces and of any other characters that would be illegal in a valid _identifier name_.
-If no module name can be inferred from the file, the module is named as follows:
-
-|The module header|Module name|
-|---|---|
-|Contains no other attributes|`Module` followed by as many digits as necessary to make a unique module name: `Module1`, then `Module2`, and so on until a unique name is determined.|
-|Contains any other attributes|`Class` followed by as many digits as necessary to make a unique module name: `Class1`, then `Class2`, and so on until a unique name is determined.|
-
-The environment host **must** inject any missing attributes _before_ requesting the parsing of that module. It
-injects them only if the module file is not currently owned by any IDE or _editor client_.
-
-If a module is missing a `VB_Name` attribute and is currently opened in an IDE or editor client, the language
-server may send a `WorkspaceEdit` notification, to have the editor-owned file modified by the editor.
-[LSP 3.17 § WorkspaceEdit](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#workspaceEdit)
-describes commanding client-side _workspace edits_ from the _language server_.
-
-An implementation that commands client-side workspace edits must ensure that the LSP client supports the
-capabilities required for the requested edits
-([**RD-VBAL §2.0.2** Client/Server Capabilities](rd-vbal.2.0.2.client-server-capabilities.md)).
+A module with no `VB_Name` attribute is named by its file name, without the directory and the extension, as written.
 
 ## 3.1.1.2 VB_Creatable
 
