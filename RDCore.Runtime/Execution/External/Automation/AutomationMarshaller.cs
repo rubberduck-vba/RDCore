@@ -108,6 +108,12 @@ internal static class AutomationMarshaller
     // a SAFEARRAY has the bounds the array has, and the element type its elements are declared: a Variant array is an array of objects.
     private static Array ToAutomation(VBArrayValue array, Func<VBRuntimeObjectId, object?> handleOf)
     {
+        // an array that has no dimensions yet is one of no elements.
+        if (!array.IsInitialized)
+        {
+            return Array.CreateInstance(ElementType(array.ItemType), 0);
+        }
+
         var lengths = array.Dimensions.Select(dimension => dimension.Length).ToArray();
         var lowerBounds = array.Dimensions.Select(dimension => dimension.LowerBound).ToArray();
         var result = Array.CreateInstance(ElementType(array.ItemType), lengths, lowerBounds);

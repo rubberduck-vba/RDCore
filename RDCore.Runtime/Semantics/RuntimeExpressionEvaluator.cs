@@ -707,8 +707,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return known;
         }
 
+        // an array can be changed by whoever is given it: each call is given its own.
         var omitted = EvaluateOmittedArgument(session, parameter);
-        if (omitted.IsSuccess)
+        if (omitted.IsSuccess && omitted.Result is not VBArrayValue)
         {
             _omittedArguments[parameter] = omitted;
         }

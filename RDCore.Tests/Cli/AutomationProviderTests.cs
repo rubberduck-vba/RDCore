@@ -1,4 +1,12 @@
 ﻿using RDCore.External.Automation;
+using RDCore.Runtime.Execution;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
@@ -52,6 +60,21 @@ public sealed class AutomationProviderTests
                         Name = "Mix", Kind = MemberKind.Method, Type = "String",
                         Parameters = [new ParameterDescription { Name = "Parts", Type = "Variant", IsParamArray = true }],
                     },
+                    new MemberDescription
+                    {
+                        Name = "Take", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Amounts", Type = "Long()", IsOptional = true }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "TakeCopy", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Amounts", Type = "Long()", IsByVal = true, IsOptional = true }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "TakeAny", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Amounts", Type = "Variant()", IsOptional = true }],
+                    },
                     new MemberDescription { Name = "Contents", Kind = MemberKind.PropertyGet, Type = "Variant" },
                     new MemberDescription { Name = "Boom", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Measure", Kind = MemberKind.Method, Type = "Object" },
@@ -97,6 +120,12 @@ public sealed class AutomationProviderTests
         public string Pour(object? into) => into is Omitted ? "nowhere" : $"into {into}";
 
         public string Mix(params object[] parts) => string.Join("+", parts);
+
+        public string Take(int[] amounts) => $"{amounts.GetType().Name} {amounts.Length}";
+
+        public string TakeCopy(int[] amounts) => Take(amounts);
+
+        public string TakeAny(object[] amounts) => $"{amounts.GetType().Name} {amounts.Length}";
 
         public object Contents => new object[] { "a", 2, true };
 
@@ -255,6 +284,46 @@ public sealed class AutomationProviderTests
             "Dim b As New Lab.Beaker",
             "Debug.Print b.Pour()",
             "Debug.Print b.Pour(7)"));
+
+    // MS-VBAL §5.3.1.11: an optional parameter with no declared default is given its type's, and an array's is one with no elements.
+    [TestMethod]
+    [DataRow("b.Take()", "Int32[] 0", DisplayName = "left out")]
+    [DataRow("b.TakeCopy()", "Int32[] 0", DisplayName = "left out, by value")]
+    [DataRow("b.TakeAny()", "Object[] 0", DisplayName = "left out, of Variants")]
+    [DataRow("b.Take(none)", "Int32[] 0", DisplayName = "a variable with no elements")]
+    [DataRow("b.Take(two)", "Int32[] 2", DisplayName = "a variable with elements")]
+    public async Task AnArrayParameter_IsGivenAnArray_WithNoElementsWhenItIsLeftOut(string call, string given)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync([], StandardModule("Program",
+                "Public Sub Main()",
+                "    Dim b As New Lab.Beaker",
+                "    Dim none() As Long, two() As Long",
+                "    ReDim two(0 To 1)",
+                $"    Debug.Print {call}",
+                "End Sub"), new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer()), engine);
+            CollectionAssert.AreEqual(new[] { given }, output, $"{engine}: {string.Join("; ", output)}");
+        }
+    }
+
+    // whoever is given an array can change it, so one call's is never the next one's.
+    [TestMethod]
+    public async Task AnArrayLeftOut_IsAnotherArrayForEachCall()
+        => await InspectAsync([], StandardModule("Program", "Public Sub Main()", "End Sub"), (provider, _, _) =>
+        {
+            var root = new Uri("file:///workspace");
+            var parameter = new VBParameterSymbol(root, root, "amounts", SourceRange.Empty, SourceRange.Empty,
+                ParameterKind.ExplicitByRef, VBResizableArrayType.Of(VBLongType.TypeInfo), IsOptional: true);
+
+            var first = RuntimeProcedureInvoker.OmittedArgument(provider.Session, parameter).Result!.RuntimeValue;
+            var second = RuntimeProcedureInvoker.OmittedArgument(provider.Session, parameter).Result!.RuntimeValue;
+
+            Assert.AreNotSame(ArrayIn(first), ArrayIn(second));
+            return Task.CompletedTask;
+        });
+
+    private static VBArrayValue ArrayIn(IRuntimeValue value) => Assert.IsInstanceOfType<VBRuntimeValue<VBRuntimeArrayValue>>(value).StoredValue.Array;
 
     [TestMethod]
     public async Task TheArgumentsOfAParamArray_AreTheRestOfTheCall()
