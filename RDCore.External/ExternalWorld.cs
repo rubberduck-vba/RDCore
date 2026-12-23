@@ -92,7 +92,8 @@ public sealed record class ExternalWorld(IAutomationServer Automation, INativeLi
     /// </summary>
     /// <remarks>
     /// Every pipeline that runs code of the session has them, the one a debugger evaluates an expression with included. A program with any runs in the
-    /// interpreter, whatever engine the session runs with (<strong>RD-VBAL §3.5.6</strong>).
+    /// interpreter, whatever engine the session runs with (<strong>RD-VBAL §3.5.6</strong>). A mathematical or conversion function whose argument raises an
+    /// error, such as <c>Abs(X / 0)</c>, isn't called, so no interceptor sees it. Nor does an interceptor see such a function given a date out of range.
     /// </remarks>
     public IReadOnlyList<RDCore.SDK.Runtime.Abstract.Execution.IExternalCallInterceptor> Interceptors { get; init; } = [];
 

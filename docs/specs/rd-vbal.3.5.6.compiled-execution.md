@@ -8,7 +8,7 @@ A procedure can run as IL instead of in the interpreter ([**RD-VBAL §3.5.4** Ex
 - `Interpreter` runs every procedure in the interpreter.
 
 A program whose external calls are seen by an interceptor other than the execution policy runs in the interpreter, whatever the setting: compiled code works
-out many functions of the standard library without a call, and an interceptor sees every call
+out many functions of the standard library without a call, which no interceptor would see
 ([**RD-VBAL §5.4.2.1** Call Statement](rd-vbal.5.4.2.1.call-statement.md#external-calls-and-interceptors)).
 
 A program does the same thing in either engine: what it prints, the errors it raises, and where it raises them.

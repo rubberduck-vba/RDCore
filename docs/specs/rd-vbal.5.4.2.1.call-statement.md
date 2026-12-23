@@ -67,6 +67,9 @@ is made: a member of the standard library or of a referenced library, a `Declare
 or answer it decides: the ones after it don't see the call. The host gives the others with the session's outside world
 (`ExternalWorld.Interceptors`), so the code a debugger evaluates while the program waits passes them too.
 
+A mathematical or conversion function whose argument raises an error, such as `Abs(X / 0)`, isn't called, so no interceptor sees it. Nor does an
+interceptor see such a function given a date out of range.
+
 An answered call is not made. In its place:
 
 1. The arguments the answer names are written: the variable, the array element or the field given to a `ByRef` parameter, or the `String` variable given
