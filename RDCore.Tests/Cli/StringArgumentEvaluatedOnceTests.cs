@@ -3,9 +3,9 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A function called in the target of an argument given to a <c>String</c> parameter runs once, whatever the parameter and whatever the argument turns out to
-/// be (<strong>MS-VBAL §5.3.1.11</strong>): a field of a record that is an element, an element of an array field of one, and a public variable of an object
-/// that is an element.
+/// A function called in the target of an argument given to a <c>String</c> parameter runs once (<strong>MS-VBAL §5.3.1.11</strong>): for a <c>String</c> or
+/// fixed-length field of a record that is an element, an element of an array field of one, and a public variable of an object that is an element. For a
+/// <c>Declare</c>'s <c>ByVal String</c>, a <c>Long</c> field and an element of a <c>Variant</c> field are covered too.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
