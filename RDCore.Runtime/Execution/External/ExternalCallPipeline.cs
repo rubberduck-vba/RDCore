@@ -1,3 +1,4 @@
+using RDCore.External.Client;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols.Abstract;
@@ -62,6 +63,9 @@ public sealed record class ExternalCallPipeline(
     // the program whose calls this makes, which gives each the run's cancellation (ProcedureExecutor.CallCancellation); none for a pipeline that runs
     // no program.
     internal ProcedureExecutor? Run { get; init; }
+
+    // the calls the program makes to the external host, which end with its run; none when its outside world has no external host.
+    internal RunCalls? Calls { get; init; }
 
     // whether anything but the platform's own policy sees the calls: it may answer any of them, so nothing may make a call, or work out what one returns,
     // without asking it.
@@ -144,10 +148,19 @@ public sealed record class ExternalCallPipeline(
             request = request with { Cancellation = cancellation };
         }
 
+        // the thread of an event's handler makes calls of the run too, and is not the one the run started on.
         RuntimeSemanticsEvaluationResult result;
         using (platform.Answering(request))
+        using (RunCalls.OnThisThread(Calls))
         {
             result = provider.Dispatch(request, resolver);
+        }
+
+        // the run was stopped, and the call it waited for ended with it: what it failed with is not the program's error, which no handler of the program sees.
+        if (Calls is { IsCut: true } && Session.Halt.Pending is not RuntimeHaltKind.End)
+        {
+            Session.Halt.Request(RuntimeHaltKind.Break, request.CallSite);
+            return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
         return Returned(result);

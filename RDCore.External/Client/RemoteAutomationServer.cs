@@ -562,7 +562,14 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return;
         }
 
-        _ = Send<AutomationUnadviseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationUnadvise, new AutomationUnadviseParams { Source = remote.Handle, HandlingEvent = _handlingEvent });
+        var request = new AutomationUnadviseParams { Source = remote.Handle, HandlingEvent = _handlingEvent };
+        if (RunCalls.LetsGoWithoutWaiting)
+        {
+            remote.Incarnation.Post(ExternalProtocol.AutomationUnadvise, request);
+            return;
+        }
+
+        _ = Send<AutomationUnadviseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationUnadvise, request);
     }
 
     // an object whose external host stopped is gone already: there is nothing left to let go of.
@@ -582,9 +589,17 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return;
         }
 
+        // a stopped run waits for nothing, and another session's call may be in the way: its objects are let go of in their turn.
+        var request = new AutomationReleaseParams { Handle = remote.Handle, HandlingEvent = _handlingEvent };
+        if (RunCalls.LetsGoWithoutWaiting)
+        {
+            remote.Incarnation.Post(ExternalProtocol.AutomationRelease, request);
+            return;
+        }
+
         try
         {
-            _ = Send<AutomationReleaseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationRelease, new AutomationReleaseParams { Handle = remote.Handle, HandlingEvent = _handlingEvent });
+            _ = Send<AutomationReleaseParams, ExternalDoneResult>(remote.Incarnation, ExternalProtocol.AutomationRelease, request);
         }
         catch (AutomationException)
         {

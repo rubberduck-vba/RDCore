@@ -20,6 +20,12 @@ namespace RDCore.External;
 public sealed record class ExternalWorld(IAutomationServer Automation, INativeLibraryHost Libraries)
 {
     /// <summary>
+    /// The external host that <see cref="Automation"/> and <see cref="Libraries"/> make their calls in, where stopping a run ends the call it waits for
+    /// (<see cref="Client.RunCalls"/>): <see langword="null"/>, so that it ends none, when they make them elsewhere.
+    /// </summary>
+    public Client.ExternalHost? Host { get; init; }
+
+    /// <summary>
     /// What calls the functions of the native libraries the execution policy trusts in the process that runs the program, rather than in
     /// <see cref="Libraries"/>'s: <see langword="null"/>, so every library keeps <see cref="Libraries"/>, unless the host allows it when it brings the
     /// runtime up. A host sets it in code, and never from configuration.
