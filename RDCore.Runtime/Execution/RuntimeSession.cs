@@ -1116,8 +1116,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         return true;
     }
 
-    // a record type is the type it was only if its fields are of the types they were: one whose field was of a type not resolved yet when the variable was first
-    // defined - a record of another record of the module, defined in a later pass (DefineSymbolsHandler) - is another, and the variable is given a record of it.
+    // a record type is the type it was only if its fields are of the types they were: one with a field of another type than when the variable was defined, as
+    // after an edit of a Type, is another, and the variable is given a record of it.
     // A pair of record types met again on the way down is taken as the same: a type that contains itself, which no compile check stops yet, ends there.
     internal static bool IsSameType(VBType? before, VBType? after, HashSet<(VBUserDefinedType, VBUserDefinedType)>? comparing = null)
     {

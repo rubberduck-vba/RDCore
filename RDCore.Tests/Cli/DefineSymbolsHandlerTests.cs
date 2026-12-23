@@ -501,7 +501,7 @@ public sealed class DefineSymbolsHandlerTests
     };
 
     // the types of every module are bound with the first module's declarations: its variable has the fields of its Type at any depth, and a Private Enum is the
-    // one of the module that declares the Type. A name that is no type's is reported by its own module.
+    // one of the module that declares the Type. A name that is not a type's is reported by its own module.
     [TestMethod]
     public async Task TheTypesOfEveryModule_AreBound_BeforeTheVariablesOfTheFirst()
     {
@@ -612,8 +612,8 @@ public sealed class DefineSymbolsHandlerTests
         CollectionAssert.AreEqual(new[] { "Point.X: Long", "Point.Y: Long" }, FieldsOf(field.ResolvedType).ToArray(), "the field's own symbol");
     }
 
-    // while a program waits, a module sent again, for an edit of its code, is no edit of the Types of the others: none is held, which would
-    // refuse to resume the program.
+    // while a program waits, a module sent again, for an edit of its code, is not an edit of the Types of the others: none of them is held, and a held one
+    // would refuse to resume the program.
     [TestMethod]
     public async Task WhileAProgramIsInProgress_AModuleSentAgain_IsNoEditOfTheTypesOfTheOthers()
     {

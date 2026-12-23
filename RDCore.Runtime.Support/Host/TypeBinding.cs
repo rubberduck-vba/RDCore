@@ -21,7 +21,10 @@ internal static class TypeBinding
     // the sessions that types were declared in since their fields were last bound.
     private static readonly ConditionalWeakTable<IRuntimeSession, object> Declared = new();
 
-    /// <summary>Types were declared in the session: <see cref="Bind"/> has something to do.</summary>
+    /// <summary>
+    /// Types were declared in the session: <see cref="Bind"/> has something to do.
+    /// </summary>
+    /// <param name="session">The session.</param>
     public static void TypesDeclared(IRuntimeSession session) => Declared.AddOrUpdate(session, Declared);
 
     /// <summary>
