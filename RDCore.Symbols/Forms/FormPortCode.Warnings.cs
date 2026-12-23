@@ -70,7 +70,7 @@ internal sealed partial class FormPortCode
 
     // what holds only if the object is of a class, or of one of several.
     private static FormCodeWarning OfAClass(FormCodeWarning warning, string classes)
-        => new(warning.Effect, "OfAClass", classes, FormPorter.Format(warning.Reason, warning.Arguments));
+        => new(warning.Effect, "OfAClass", classes, warning.Text);
 
     // RDForms' class of the name has no such member, whatever its library declares: the map's row is of a member it does not have yet.
     private bool IsMissing(MemberPort port, string of)

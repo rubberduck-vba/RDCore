@@ -39,6 +39,11 @@ internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reaso
 
     public bool IsOfAnUnknownObject { get; init; }
 
+    // the key of a text that is said after the reason's, where two things hold of the line.
+    public string? Also { get; init; }
+
+    public string Text => FormPorter.Format(Reason, Arguments) + (Also is { } also ? " " + FormPorter.Format(also) : string.Empty);
+
     public string Code => FormPorter.Code(Reason) + (IsOfAnUnknownObject ? UnknownObject : string.Empty);
 }
 

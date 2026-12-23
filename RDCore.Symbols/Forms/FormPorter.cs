@@ -238,7 +238,7 @@ public static class FormPorter
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
         {
             Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,
-            Message = Format($"Effect{use.Warning.Effect}", Format(use.Warning.Reason, use.Warning.Arguments)),
+            Message = Format($"Effect{use.Warning.Effect}", use.Warning.Text),
             Location = port.LocationAfter(new SourceLocation(use.Document, use.Range)),
         }));
         return port;

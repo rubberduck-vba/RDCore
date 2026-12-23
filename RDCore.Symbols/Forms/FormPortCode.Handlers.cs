@@ -136,8 +136,8 @@ internal sealed partial class FormPortCode
         var name = handled?.RDFormsName ?? raised;
         var isOfTheClass = name.Equals("Initialize", StringComparison.OrdinalIgnoreCase) || name.Equals("Terminate", StringComparison.OrdinalIgnoreCase);
         return isOfTheClass || ParametersOf(RDFormsLibraries.VB, form, name) is not null
-            ? new(FormCodeEffect.NeverRuns, "HandlerOfTheForm",
-                HeaderOf($"{form}_{name}", isArray: false, (handled?.Parameters ?? []).Take(ParametersOf(RDFormsLibraries.VB, form, name) ?? 0)))
+            ? WithCoordinates(handled, new(FormCodeEffect.NeverRuns, "HandlerOfTheForm",
+                HeaderOf($"{form}_{name}", isArray: false, (handled?.Parameters ?? []).Take(ParametersOf(RDFormsLibraries.VB, form, name) ?? 0))))
             : new(FormCodeEffect.NeverRuns, "HandlerNoEvent", $"{FormClass}_{raised}");
     }
 
@@ -161,10 +161,15 @@ internal sealed partial class FormPortCode
             return new(FormCodeEffect.NeverRuns, "HandlerNoEvent", procedure.Name);
         }
 
-        return handled.Parameters.Any(IsWrittenAgain) ? new(FormCodeEffect.Fails, "HandlerParameters", HeaderOf(name, source.IsArray, handled.Parameters))
+        return handled.Parameters.Any(IsWrittenAgain)
+            ? WithCoordinates(handled, new(FormCodeEffect.Fails, "HandlerParameters", HeaderOf(name, source.IsArray, handled.Parameters)))
             : handled.CoordinatesInLegacyUnit ? new(FormCodeEffect.AnotherResult, "HandlerCoordinates")
             : null;
     }
+
+    // a handler that is written again as the warning says gets X and Y in another unit too, where the event has them.
+    private static FormCodeWarning WithCoordinates(EventPort? handled, FormCodeWarning warning)
+        => handled is { CoordinatesInLegacyUnit: true } ? warning with { Also = "HandlerCoordinates" } : warning;
 
     // the number of parameters of an event, as the class of a library declares it; none where it does not.
     private static int? ParametersOf(string library, string ofClass, string raised)

@@ -536,6 +536,30 @@ public sealed class FormPortCodeTests
         }
     }
 
+    // the handler that the warning says to write gets X and Y in twips, where the code expects points: the warning says that too, where the event has them.
+    [TestMethod]
+    [DataRow("UserForm_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
+        "NeverRuns HandlerOfTheForm", "Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single).", true)]
+    [DataRow("UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
+        "NeverRuns HandlerOfTheForm", "Private Sub Form_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single).", true)]
+    [DataRow("UserForm_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
+        "NeverRuns HandlerOfTheForm", "Private Sub Form_KeyPress(KeyAscii As Integer).", false)]
+    [DataRow("TextBox1_BeforeDragOver(ByVal Cancel As MSForms.ReturnBoolean, ByVal Data As MSForms.DataObject, ByVal X As Single, ByVal Y As Single, "
+        + "ByVal DragState As MSForms.fmDragState, ByVal Effect As MSForms.ReturnEffect, ByVal Shift As Integer)",
+        "Fails HandlerParameters", "Private Sub TextBox1_BeforeDragOver(Cancel As Boolean, ", true)]
+    [DataRow("TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
+        "Fails HandlerParameters", "Private Sub TextBox1_KeyPress(KeyAscii As Integer).", false)]
+    public async Task AWarningOfAHandlerToWrite_SaysThatXAndYChangeUnit_WhereItHasThem(string header, string warned, string written, bool hasCoordinates)
+    {
+        var form = ExampleView($"Private Sub {header} | End Sub");
+        var (port, _) = await Ported("ExampleView", [form]);
+
+        Assert.AreEqual($"{warned}: Private Sub {header}", await WarnedFor("ExampleView", [form]));
+        var message = port.Findings.Single(finding => EffectOf(finding) is not null).Message;
+        StringAssert.Contains(message, written);
+        Assert.AreEqual(hasCoordinates, message.Contains("X / 20", StringComparison.Ordinal), message);
+    }
+
     // a UserForm's lengths are in points, and its classes, ProgIDs and members are MSForms'. What names no control of the form stands.
     [TestMethod]
     [DataRow("Set x = New MSForms.DataObject", "")]
