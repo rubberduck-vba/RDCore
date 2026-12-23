@@ -350,6 +350,40 @@ public sealed class DeclareTests
         throw new InvalidOperationException($"{module} does not export {export}.");
     }
 
+    // a Variant given to As Any is its VARIANT: the type is its first two bytes (3, a Long), which a program reads there.
+    [TestMethod]
+    public async Task AVariantGivenToAsAny_IsItsVariant_WhichBeginsWithItsType()
+        => CollectionAssert.AreEqual(new[] { "3 14 8" }, await Run(CopyMemory,
+            "Dim v(0 To 2) As Variant, vt(0 To 2) As Integer, i As Long",
+            "v(0) = 70000: v(1) = CDec(1.5): v(2) = \"abc\"",
+            "For i = 0 To 2",
+            "CopyMemory vt(i), v(i), 2",
+            "Next",
+            "Debug.Print vt(0) & \" \" & vt(1) & \" \" & vt(2)"));
+
+    // one VARIANT copied over another is the value it held, and the variable it was copied from keeps its own.
+    [TestMethod]
+    [DataRow("70000", "Long 70000", DisplayName = "Long")]
+    [DataRow("CDec(1.5)", "Decimal 1.5", DisplayName = "Decimal")]
+    [DataRow("\"abc\"", "String abc", DisplayName = "String")]
+    public async Task AVariantCopiedOverAnother_IsTheValueItHeld(string value, string expected)
+        => CollectionAssert.AreEqual(new[] { $"{expected} {expected}" }, await Run(CopyMemory,
+            "Dim v(0 To 1) As Variant",
+            $"v(1) = {value}",
+            "v(0) = \"before\"",
+            "CopyMemory v(0), v(1), 16",
+            "Debug.Print TypeName(v(0)) & \" \" & v(0) & \" \" & TypeName(v(1)) & \" \" & v(1)"));
+
+    // a string moved from one Variant to another, as programs do: copied, then the first is cleared.
+    [TestMethod]
+    public async Task AVariantMovedToAnother_IsReadable_AndTheOneClearedIsEmpty()
+        => CollectionAssert.AreEqual(new[] { "abc Empty" }, await Run(CopyMemory,
+            "Dim a As Variant, b As Variant, zeros(0 To 23) As Byte",
+            "a = \"abc\"",
+            "CopyMemory b, a, 16",
+            "CopyMemory a, zeros(0), 16",
+            "Debug.Print b & \" \" & TypeName(a)"));
+
     [TestMethod]
     public async Task ALibraryThatIsNotThere_IsFileNotFound_AndAFunctionItDoesNotExport_IsNoEntryPoint()
         => CollectionAssert.AreEqual(new[] { "53", "453" }, await Run(

@@ -21,6 +21,124 @@ public sealed class NativeCallServiceTests
     private static NativeArgument Pass(NativeSlot slot, object? value, bool byReference = false, bool writesBack = false)
         => new() { Slot = slot, ByReference = byReference, Value = ExternalValues.ToWire(value, _ => 0), WritesBack = writesBack };
 
+    // the VARIANT of a string, or an Empty for none; and what records the strings a call makes and frees.
+    private static NativeArgument Image(string? text)
+    {
+        var bytes = new byte[16];
+        bytes[0] = (byte)(text is null ? 0 : 8);
+        return new() { Slot = NativeSlot.VariantImage, ByReference = true, Value = new ExternalValue { Bytes = bytes, Text = text }, WritesBack = true };
+    }
+
+    private sealed class RecordingPlatform : INativePlatform
+    {
+        public Dictionary<IntPtr, string> Made { get; } = [];
+        public List<IntPtr> Freed { get; } = [];
+        public int Cleared { get; private set; }
+
+        // the characters of each string freed, in no particular order.
+        public string[] FreedTexts => [.. Freed.Select(text => Made[text]).Order(StringComparer.Ordinal)];
+
+        // a string a call frees is recorded, and stays allocated: a second free is recorded too, and harms nothing.
+        public IntPtr AllocateText(string text)
+        {
+            var made = Marshal.StringToBSTR(text);
+            Made.Add(made, text);
+            return made;
+        }
+
+        public void FreeText(IntPtr text) => Freed.Add(text);
+        public void FreeString(IntPtr bstr) => Freed.Add(bstr);
+        public void ClearVariant(IntPtr variant) => Cleared++;
+        public void WriteVariant(object? value, IntPtr variant) { }
+        public object? ReadVariant(IntPtr variant) => null;
+        public bool HasAutomationTypes => true;
+        public int VariantSize => IntPtr.Size == 8 ? 24 : 16;
+        public bool TryGetOrdinal(IntPtr library, int ordinal, out IntPtr function) => UnsupportedNativePlatform.Instance.TryGetOrdinal(library, ordinal, out function);
+        public IntPtr AllocateByteString(byte[] bytes) => throw new NotSupportedException();
+        public byte[] ReadByteString(IntPtr bstr) => throw new NotSupportedException();
+    }
+
+    // memmove(first, second, 16), with what is given after them: a VARIANT written over another.
+    private static NativeCallResult MoveVariant(INativePlatform platform, params NativeArgument[] arguments)
+        => new NativeCallService(platform).Call(new NativeCallParams
+        {
+            Library = CLibrary, EntryPoint = "memmove", Returns = NativeSlot.Pointer,
+            Arguments = [arguments[0], arguments[1], Pass(NativeSlot.Pointer, 16L), .. arguments[2..]], AnsiCodePage = 1252,
+        });
+
+    [TestMethod]
+    public void AVariantTheFunctionOnlyReads_IsSaidToBeUnchanged_AndItsStringIsFreedOnce()
+    {
+        var platform = new RecordingPlatform();
+
+        var result = MoveVariant(platform, Image(null), Image("read"));
+
+        Assert.AreEqual(NativeLookup.Found, result.Lookup);
+        Assert.AreEqual("read", result.Written[0].Text);
+        Assert.IsNull(result.Written[1].Bytes);
+        CollectionAssert.AreEqual(new[] { "read" }, platform.FreedTexts);
+    }
+
+    // both hold one string after the call: it is read through both, and freed once, by the argument it was made for.
+    [TestMethod]
+    public void AVariantCopiedOverAnother_IsReadInBoth_AndTheStringTheyShareIsFreedOnce()
+    {
+        var platform = new RecordingPlatform();
+
+        var result = MoveVariant(platform, Image("over"), Image("shared"));
+
+        Assert.AreEqual("shared", result.Written[0].Text);
+        CollectionAssert.AreEqual(new[] { "shared" }, platform.FreedTexts);
+    }
+
+    // a VARIANT the function cleared holds no string any more: it freed it, or moved it.
+    [TestMethod]
+    public void AVariantTheFunctionCleared_IsEmpty_AndItsStringIsNotFreedAgain()
+    {
+        var platform = new RecordingPlatform();
+
+        var result = MoveVariant(platform, Image("moved"), Image(null));
+
+        CollectionAssert.AreEqual(new byte[16], result.Written[0].Bytes);
+        Assert.IsEmpty(platform.Freed);
+    }
+
+    // a parameter declared As Variant is cleared when the call is over, which would free the string a second time.
+    [TestMethod]
+    public void AStringCopiedToAParameterDeclaredVariant_IsFreedByTheArgumentItWasMadeForOnly()
+    {
+        var platform = new RecordingPlatform();
+
+        MoveVariant(platform, Pass(NativeSlot.Variant, null, byReference: true), Image("shared"));
+
+        Assert.AreEqual(0, platform.Cleared);
+        CollectionAssert.AreEqual(new[] { "shared" }, platform.FreedTexts);
+    }
+
+    [TestMethod]
+    public void AnArgumentThatCannotBePassed_FreesTheStringOfTheOneBeforeIt_Once()
+    {
+        var platform = new RecordingPlatform();
+
+        var result = MoveVariant(platform, Image("before"), new NativeArgument { Slot = NativeSlot.VariantImage, ByReference = true });
+
+        Assert.AreEqual(NativeLookup.Unsupported, result.Lookup);
+        CollectionAssert.AreEqual(new[] { "before" }, platform.FreedTexts);
+    }
+
+    // more VARIANTs than the memory a call keeps for its arguments holds: the memory of the others is there until each string is let go of.
+    [TestMethod]
+    public void ManyVariants_AreEachFreedOnce()
+    {
+        var platform = new RecordingPlatform();
+        var texts = Enumerable.Range(10, 20).Select(index => $"text {index}").ToArray();
+
+        var result = MoveVariant(platform, [Image(null), Image("first"), .. texts.Select(Image)]);
+
+        Assert.AreEqual(NativeLookup.Found, result.Lookup);
+        CollectionAssert.AreEqual(new[] { "first", .. texts }, platform.FreedTexts);
+    }
+
     [TestMethod]
     public void AStringByValue_IsPassedAsAnAnsiCopy_AndWhatTheFunctionReturnsIsItsNumber()
     {

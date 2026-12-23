@@ -280,10 +280,10 @@ public sealed class DeclareElementAddressTests
             apart: -4, "0 5 7 0");
 
     // what an array does not hold as the bytes MS-VBA has is passed in a copy: an element of an array inside a record, a String, a record that holds one, and a
-    // Variant's value.
+    // Variant.
     [TestMethod]
     [DataRow("R.A(1), S(0)", NativeSlot.Record, NativeSlot.AnsiBstr)]
-    [DataRow("N(0), V(0)", NativeSlot.Record, NativeSlot.Int32)]
+    [DataRow("N(0), V(0)", NativeSlot.Record, NativeSlot.VariantImage)]
     public async Task AnElementNotHeldAsMsVbaHoldsIt_IsPassedInACopy(string arguments, NativeSlot first, NativeSlot second)
     {
         CompiledExecutionTests.RequirePayloads();
