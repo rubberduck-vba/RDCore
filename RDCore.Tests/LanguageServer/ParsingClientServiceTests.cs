@@ -407,6 +407,59 @@ public sealed class ParsingClientServiceTests
         }
     }
 
+    // the parser handles one request at a time: the next document is asked for while the first is parsed, and no more than that one.
+    [TestMethod]
+    public async Task ParseWorkspaceAsync_HasTwoParsesInFlight_AndAsksForTheThirdOnceTheFirstIsAnswered()
+    {
+        var (sut, parser, documents) = Build();
+        var requests = HeldAnswers(parser);
+        WorkspaceDocument[] modules = [new("src/Mod1.bas", Root, "x"), new("src/Mod2.bas", Root, "y"), new("src/Mod3.bas", Root, "z")];
+        var asked = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        documents.GetAllDocuments().Returns(modules);
+        foreach (var module in modules)
+        {
+            documents.TryGetDocument(module.Id.Uri.ToUri(), out Arg.Any<WorkspaceDocument>())
+                .Returns(call => { asked.Enqueue(module.Name); call[1] = module; return true; });
+        }
+
+        // a document is looked up as its parse is asked for, before the call returns.
+        var loading = sut.ParseWorkspaceAsync(CancellationToken.None);
+        var whileTheFirstIsParsed = asked.Distinct().ToArray();
+
+        CollectionAssert.AreEqual(new[] { "Mod1", "Mod2" }, whileTheFirstIsParsed);
+        await WhenAsked(requests, 2);
+        requests[0].Answer.SetResult(SampleEnvelope);
+        requests[1].Answer.SetResult(SampleEnvelope);
+        await WhenAsked(requests, 3);
+        requests[2].Answer.SetResult(SampleEnvelope);
+        await loading.WaitAsync(SafetyCap);
+
+        CollectionAssert.AreEqual(new[] { "Mod1", "Mod2", "Mod3" }, asked.Distinct().ToArray());
+    }
+
+    // a parse that was asked for ahead and fails is the failure of its own document alone: the fourth is not asked for before it fails, and still is after.
+    [TestMethod]
+    public async Task ParseWorkspaceAsync_ParsesTheOtherDocuments_WhenTheParseAskedForAheadFails()
+    {
+        var (sut, parser, documents) = Build();
+        WorkspaceDocument[] modules =
+            [new("src/Mod1.bas", Root, "x"), new("src/Mod2.bas", Root, "y"), new("src/Mod3.bas", Root, "z"), new("src/Mod4.bas", Root, "w")];
+        documents.GetAllDocuments().Returns(modules);
+        foreach (var module in modules)
+        {
+            StubDocument(documents, module.Id.Uri.ToUri(), module);
+        }
+
+        parser.SendRequestAsync<ParseDocumentParams, PlatformJsonEnvelope>(default!, default).ReturnsForAnyArgs(call =>
+            call.ArgAt<ParseDocumentParams>(0).Fragment == "y"
+                ? Task.FromException<PlatformJsonEnvelope>(new InvalidOperationException("boom"))
+                : Task.FromResult(SampleEnvelope));
+
+        await sut.ParseWorkspaceAsync(CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { true, false, true, true }, modules.Select(module => sut.TryGetCached(module.Id.Uri.ToUri(), out _)).ToArray());
+    }
+
     [TestMethod]
     public async Task ParseDocumentAsync_OfAVersionAlreadyBeingParsed_WaitsForThatParse_AndAsksNoOther()
     {
