@@ -22,6 +22,10 @@ public sealed class InputNumberTests
             ("007", "Integer 7 0"), ("5.", "Integer 5 0"), ("1.0", "Integer 1 0"), ("-32768", "Integer -32768 0"),
             ("32768", "Long 32768 0"), ("-32769", "Long -32769 0"), ("40000", "Long 40000 0"),
             ("2147483648", "Double 2147483648 0"), ("-2147483649", "Double -2147483649 0"), ("999999999999999", "Double 999999999999999 0"),
+            ("100000000000000", "Double 100000000000000 0"), ("1000000000000000", "Decimal 1000000000000000 0"),
+            ("10000000000000000000", "Decimal 10000000000000000000 0"), ("1000000000000000.0", "Decimal 1000000000000000 0"),
+            ("0000000000000000007", "Integer 7 0"), ("1.000000", "Integer 1 0"), ("1.0000000000000000000000000000001", "Integer 1 0"),
+            ("79228162514264337593543950335", "Decimal 79228162514264337593543950335 0"),
             ("1234567890123456", "Decimal 1234567890123456 0"), ("9007199254740993", "Decimal 9007199254740993 0"),
             ("9223372036854775808", "Decimal 9223372036854775808 0"), ("99999999999999999999", "Decimal 99999999999999999999 0"),
             ("79228162514264337593543950336", "Double 7.92281625142643E+28 0"));
@@ -32,19 +36,65 @@ public sealed class InputNumberTests
             ("1.5", "Currency 1.5 0"), ("1.50", "Currency 1.5 0"), (".5", "Currency 0.5 0"), ("-1.5", "Currency -1.5 0"), ("1.2345", "Currency 1.2345 0"),
             ("123456789012345.67", "Currency 123456789012345.67 0"), ("922337203685477.5", "Currency 922337203685477.5 0"),
             ("922337203685478.5", "Decimal 922337203685478.5 0"), ("1.23456", "Decimal 1.23456 0"), ("0.00001", "Decimal 0.00001 0"),
-            ("3.14159265358979", "Decimal 3.14159265358979 0"), ("0.1234567890123456789012", "Decimal 0.1234567890123456789012 0"));
+            ("3.14159265358979", "Decimal 3.14159265358979 0"), ("0.1234567890123456789012", "Decimal 0.1234567890123456789012 0"),
+            ("1.50000", "Currency 1.5 0"), ("-922337203685477.5808", "Currency -922337203685477.5808 0"),
+            ("922337203685477.5808", "Decimal 922337203685477.5808 0"), ("1000000000000000.5", "Decimal 1000000000000000.5 0"),
+            ("12345678901234567890.5", "Decimal 12345678901234567890.5 0"),
+            ("0.12345678901234567890123456789012", "Decimal 0.1234567890123456789012345679 0"));
 
     [TestMethod]
     public async Task AVariantGetsANumberWithAnExponentAsADouble_AndOneNoDoubleHoldsAsText()
         => await AssertReadsAsync("Variant", "\"-\"",
-            ("1e3", "Double 1000 0"), ("1d2", "Double 100 0"), ("1.5e0", "Double 1.5 0"), ("1e-2", "Double 0.01 0"), ("1e400", "String 1e400 0"));
+            ("1e3", "Double 1000 0"), ("1d2", "Double 100 0"), ("1.5e0", "Double 1.5 0"), ("1e-2", "Double 0.01 0"), ("1e0", "Double 1 0"), ("0e5", "Double 0 0"),
+            ("1.5d0", "Double 1.5 0"), ("1e-400", "Double 0 0"), ("1e400", "String 1e400 0"));
 
-    // &HFFFFFFFF is an Integer too: its value is.
+    // a suffix whose type doesn't hold the number, or not exactly, leaves it text; what follows a suffix is ignored.
     [TestMethod]
-    public async Task AVariantGetsTheTypeASuffixOrARadixSays()
+    public async Task AVariantGetsTheTypeASuffixSays()
         => await AssertReadsAsync("Variant", "\"-\"",
             ("5%", "Integer 5 0"), ("5&", "Long 5 0"), ("5!", "Single 5 0"), ("5#", "Double 5 0"), ("5@", "Currency 5 0"), ("5^", "LongLong 5 0"),
-            ("&H1F", "Integer 31 0"), ("&O17", "Integer 15 0"), ("&HFFFF", "Integer -1 0"), ("&HFFFFFFFF", "Integer -1 0"), ("&HFFFF&", "Long 65535 0"));
+            ("1.5!", "Single 1.5 0"), ("1e3!", "Single 1000 0"), ("1e3&", "Long 1000 0"), ("5%%", "Integer 5 0"), ("5&7", "Long 5 0"),
+            ("40000%", "String 40000% 0"), ("3000000000&", "String 3000000000& 0"), ("1.5%", "String 1.5% 0"), ("1.5&", "String 1.5& 0"),
+            ("1.5^", "String 1.5^ 0"), ("1.23456@", "String 1.23456@ 0"));
+
+    // &HFFFFFFFF is an Integer, as its value is, and &H123456789 the Integer of its low 16 bits.
+    [TestMethod]
+    public async Task AVariantGetsAHexadecimalOrOctalNumber_AsAnIntegerOrALong()
+        => await AssertReadsAsync("Variant", "\"-\"",
+            ("&H1F", "Integer 31 0"), ("&hff", "Integer 255 0"), ("&O17", "Integer 15 0"), ("&HFFFF", "Integer -1 0"), ("&HFFFFFFFF", "Integer -1 0"),
+            ("&H12345", "Long 74565 0"), ("&H80000000", "Long -2147483648 0"), ("&H123456789", "Integer 26505 0"),
+            ("&HFFFFFFFFFFFFFFFFF", "String &HFFFFFFFFFFFFFFFFF 0"), ("&HFG", "Integer 15 0"), ("&O18", "Integer 1 0"), ("-&H1F", "String -&H1F 0"),
+            ("&H1F%", "Integer 31 0"), ("&HFFFF%", "Integer -1 0"), ("&HFFFF&", "Long 65535 0"), ("&HFFFF!", "Single 65535 0"),
+            ("&HFFFF^", "LongLong 65535 0"));
+
+    // error 13 when the suffix's type doesn't hold the number exactly, and 6 when it is out of its range.
+    [TestMethod]
+    public async Task ALongGetsTheNumberOfTheSuffixsType_Converted()
+        => await AssertReadsAsync("Long", "-5",
+            ("40000%", "Long -5 6"), ("3000000000&", "Long -5 6"), ("1.5%", "Long -5 13"), ("1.5&", "Long -5 13"), ("1.5^", "Long -5 13"),
+            ("1.23456@", "Long -5 13"), ("1.5!", "Long 2 0"), ("1e3&", "Long 1000 0"), ("1e3!", "Long 1000 0"), ("5%%", "Long 5 0"), ("5&7", "Long 5 0"));
+
+    // &HFFFF is the Integer -1 and &HFFFF& the Long 65535, as in code.
+    [TestMethod]
+    public async Task ALongGetsAHexadecimalOrOctalNumber_AsValReadsIt()
+        => await AssertReadsAsync("Long", "-5",
+            ("&HFFFF", "Long -1 0"), ("&HFFFF%", "Long -1 0"), ("&H1F%", "Long 31 0"), ("&HFFFF!", "Long 65535 0"), ("&HFFFF^", "Long 65535 0"),
+            ("&H12345", "Long 74565 0"), ("&H80000000", "Long -2147483648 0"), ("&H123456789", "Long 591751049 0"),
+            ("&HFFFFFFFFFFFFFFFFF", "Long -5 6"), ("&HFG", "Long 15 0"), ("&O18", "Long 1 0"), ("&hff", "Long 255 0"), ("-&H1F", "Long 0 0"),
+            ("&H", "Long 0 0"));
+
+    // the number is the one CDbl and CSng make of the text.
+    [TestMethod]
+    public async Task ADoubleAndASingleGetTheNumberTheConversionFunctionsMake()
+        => await AssertPrintsAsync(string.Concat(Enumerable.Repeat("True True 0;", 12)),
+            "    Dim d As Double, f As Single, k As Variant, r As String",
+            "    For Each k In Array(\"0.1\", \"1.23456\", \"3.14159265358979\", \"0.30000000000000004\", \"1.7976931348623157\", \"9007199254740993\","
+                + " \"1234567890.12345678\", \"4.35e2\", \"3e-1\", \"1.005\", \"16777217\", \"0.1234567890123456789\")",
+            "        Open P For Output As #1: Print #1, k: Print #1, k: Close #1",
+            "        Open P For Input As #1: Input #1, d, f: Close #1",
+            "        r = r & (d = CDbl(k)) & \" \" & (f = CSng(k)) & \" \" & (d - CDbl(k)) & \";\"",
+            "    Next",
+            "    Debug.Print r");
 
     [TestMethod]
     public async Task AVariantGetsTheNumberItsTextStartsWith_AndAllOfATextThatStartsWithNone()
@@ -55,12 +105,24 @@ public sealed class InputNumberTests
             ("abc", "String abc 0"), ("True", "String True 0"), ("$5", "String $5 0"), ("(5)", "String (5) 0"), ("&H", "String &H 0"), (".", "String . 0"),
             ("+", "String + 0"), ("-", "String - 0"), ("..5", "String ..5 0"), ("- 5", "String - 5 0"), ("e5,7", "String e5 0"), ("\"7\"", "String 7 0"));
 
-    // a space ends the number and the next item starts after it; any other text after the number is dropped, up to the comma or the line end.
+    // a blank ends the item of a numeric variable, and the next item starts after it; other text after the number is dropped.
     [TestMethod]
-    public async Task ANumberEndsAtASpace_AndOtherTextAfterItIsDropped()
-        => await AssertLeavesAsync("Double",
+    public async Task ANumericVariablesItemEndsAtABlank()
+    {
+        await AssertLeavesAsync("Double",
             ("1 2", "1 [2]"), ("12abc,7", "12 [7]"), ("1e3 5", "1000 [5]"), ("1d2 5", "100 [5]"), ("-5-6", "-5 nothing"), ("+5 6", "5 [6]"),
             ("1.2.3", "1.2 nothing"), ("- 5", "0 [5]"), ("e5,7", "0 [7]"), ("&H1F 5", "31 [5]"), ("5% 6", "5 [6]"));
+        await AssertLeavesAsync("Long",
+            ("abc def,9", "0 [def,9]"), ("12abc def,9", "12 [def,9]"), ("5 %,9", "5 [%,9]"), ("7\t8,9", "7 [8,9]"), ("- 5,9", "0 [5,9]"),
+            ("1e400 5,9", "-9 6 [5,9]"), ("$5 6,9", "0 [6,9]"), ("7 ,9", "7 [9]"), ("abc ,9", "0 [9]"));
+    }
+
+    // so does the item of a Variant that starts with a number; one that doesn't goes on to its comma.
+    [TestMethod]
+    public async Task AVariantsItemEndsAtABlankWhenItStartsWithANumber_AndAtItsCommaOtherwise()
+        => await AssertLeavesAsync("Variant",
+            ("abc def,9", "abc def [9]"), ("12abc def,9", "12 [def,9]"), ("5 %,9", "5 [%,9]"), ("7\t8,9", "7 [8,9]"), ("- 5,9", "- 5 [9]"),
+            ("1e400 5,9", "1e400 5 [9]"), ("$5 6,9", "$5 6 [9]"), ("7 ,9", "7 [9]"), ("abc ,9", "abc [9]"));
 
     [TestMethod]
     public async Task NumbersSeparatedBySpaces_AreSuccessiveItems()
@@ -113,21 +175,10 @@ public sealed class InputNumberTests
             "    Open P For Input As #1: Input #1, d, v: Close #1",
             "    Debug.Print (d = 3 / 2) & \" \" & TypeName(v) & \" \" & (v = 3 / 2)");
 
-    // not recorded in Excel: these stay as they were, text to a Variant and the usual conversion of a String to a number.
+    // of more than 32 bits with no suffix, only a Long and a Variant were recorded in Excel: to another type it is what the digits convert to.
     [TestMethod]
-    public async Task ANumberWhoseReadingWasNotRecorded_IsStillText()
-    {
-        await AssertReadsAsync("Variant", "\"-\"",
-            ("1000000000000000", "String 1000000000000000 0"), ("1.50000", "String 1.50000 0"),
-            ("0.12345678901234567890123456789012", "String 0.12345678901234567890123456789012 0"), ("1e-400", "String 1e-400 0"),
-            ("40000%", "String 40000% 0"), ("1.5!", "String 1.5! 0"), ("5%%", "String 5%% 0"), ("&H12345", "String &H12345 0"), ("&hff", "String &hff 0"));
-        await AssertReadsAsync("Long", "-5", ("40000%", "Long -5 13"), ("&HFFFF", "Long 65535 0"), ("&H", "Long -5 13"));
-    }
-
-    // what is left was not recorded in Excel after a tab, nor after other text that has a space: all of the item is still read, up to its comma.
-    [TestMethod]
-    public async Task TextWithASpaceOrATabInIt_IsStillReadToItsComma()
-        => await AssertLeavesAsync("Long", ("abc def,9", "0 [9]"), ("12abc def,9", "12 [9]"), ("7\t8,9", "7 [9]"));
+    public async Task AHexadecimalNumberOfMoreThan32Bits_IsAllOfItsDigitsToALongLong()
+        => await AssertReadsAsync("LongLong", "-5", ("&H123456789", "LongLong 4886718345 0"));
 
     // each text, on a line of its own file, read into a variable of the type that holds the initial value: the type and the value it has then, and the error.
     private static Task AssertReadsAsync(string type, string initial, params (string Text, string Expected)[] rows)
@@ -142,20 +193,23 @@ public sealed class InputNumberTests
             "    Next",
             "    Debug.Print r");
 
-    // the same, and what is left of the line for the next statement that reads the file.
+    // the value, the error when there is one, and what is left of the line for the next statement that reads the file.
     private static Task AssertLeavesAsync(string type, params (string Text, string Expected)[] rows)
         => AssertPrintsAsync(string.Concat(rows.Select(row => $"{{{Shown(row.Text)}}} {row.Expected};")),
-            $"    Dim t As {type}, k As Variant, l As String, r As String",
+            $"    Dim t As {type}, k As Variant, e As String, l As String, r As String",
+            "    On Error Resume Next",
             $"    For Each k In Array({string.Join(", ", rows.Select(row => Literal(row.Text)))})",
             "        Open P For Output As #1: Print #1, k: Close #1",
-            "        t = -9: Open P For Input As #1: Input #1, t",
+            "        t = -9: e = \"\": Err.Clear",
+            "        Open P For Input As #1: Input #1, t",
+            "        If Err.Number <> 0 Then e = \" \" & Err.Number",
             "        If EOF(1) Then",
             "            l = \"nothing\"",
             "        Else",
             "            Line Input #1, l: l = \"[\" & l & \"]\"",
             "        End If",
             "        Close #1",
-            "        r = r & \"{\" & Replace(k, vbTab, \"<TAB>\") & \"} \" & t & \" \" & l & \";\"",
+            "        r = r & \"{\" & Replace(k, vbTab, \"<TAB>\") & \"} \" & t & e & \" \" & l & \";\"",
             "    Next",
             "    Debug.Print r");
 

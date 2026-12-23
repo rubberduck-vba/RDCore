@@ -1,3 +1,4 @@
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.Semantics.Conversion;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Types;
@@ -10,59 +11,27 @@ using System.Globalization;
 namespace RDCore.Runtime.Execution;
 
 /// <summary>
-/// What the start of an item that <c>Input #</c> reads, neither quoted nor between two <c>#</c>, is as a number.
-/// </summary>
-internal enum InputNumberKind
-{
-    /// <summary>
-    /// It starts with no number.
-    /// </summary>
-    None,
-
-    /// <summary>
-    /// It starts with a number: <see cref="InputNumber.Value"/>.
-    /// </summary>
-    Number,
-
-    /// <summary>
-    /// It starts with a number that the numeric type it is read into does not hold.
-    /// </summary>
-    TooLarge,
-
-    /// <summary>
-    /// It is written as a number, and what MS-VBA reads it as was not recorded: it stays the text it is.
-    /// </summary>
-    Unrecorded,
-}
-
-/// <summary>
 /// The number an item of <c>Input #</c> starts with (<strong>MS-VBAL §5.4.5.10</strong>), as MS-VBA reads it (recorded in Excel): with a point, whatever
-/// the regional settings, and as far as the text is a number.
+/// the regional settings, and as far as the text is a number. What follows the number is ignored.
 /// </summary>
-/// <param name="Kind">What the text starts with.</param>
-/// <param name="Length">The length of the number in the text; a sign with no number after it is 1.</param>
-/// <param name="Value">The number, when there is one.</param>
-internal readonly record struct InputNumber(InputNumberKind Kind, int Length, VBTypedValue? Value)
+internal static class InputNumber
 {
-    // the digits up to which a whole number is a Double in a Variant, and past which it is a Decimal.
-    private const int DoubleDigits = 15;
+    // the digits up to which a whole number that no Long holds is a Double in a Variant: from 10^15 it is a Decimal.
+    private const decimal DoubleLimit = 1_000_000_000_000_000m;
 
     // the decimal places of a Currency.
     private const int CurrencyPlaces = 4;
-
-    private const string ExponentLetters = "eEdD";
-
-    private static InputNumber Unrecorded => new(InputNumberKind.Unrecorded, 0, null);
 
     /// <summary>
     /// Reads the number <paramref name="text"/> starts with.
     /// </summary>
     /// <param name="text">The item, up to its first space, tab, comma or line end.</param>
     /// <param name="target">The numeric type it is read into; <see langword="null"/> for a <c>Variant</c>, which takes the type the text says.</param>
-    public static InputNumber Read(string text, VBNumericType? target)
+    /// <returns><see langword="null"/> when the text starts with no number; otherwise the number, which the assignment converts to the target's type, or the
+    /// error it is to a numeric type.</returns>
+    public static ValueConversionResult? Read(string text, VBNumericType? target)
     {
-        var sign = text is ['+' or '-', ..] ? 1 : 0;
-        if (text.AsSpan(sign) is ['&', 'H' or 'h' or 'O' or 'o', ..])
+        if (text is ['&', 'H' or 'h' or 'O' or 'o', ..])
         {
             return ReadRadix(text, target);
         }
@@ -70,97 +39,100 @@ internal readonly record struct InputNumber(InputNumberKind Kind, int Length, VB
         var length = StdConversion.LeadingNumberLength(text);
         if (length == 0)
         {
-            return new(InputNumberKind.None, sign, null);
+            return null;
         }
 
         var number = text[..length];
-        if (length < text.Length && IntrinsicVBTypes.TryResolveTypeHint(text[length].ToString(), out var hinted) && hinted is VBNumericType suffix)
+        if (SuffixAt(text, length) is { } suffix)
         {
-            // recorded for a whole number that its suffix's type holds, with nothing after it: 5% 5& 5! 5# 5@ 5^.
-            return length + 1 == text.Length && !number.AsSpan(sign).ContainsAnyExceptInRange('0', '9') && Converted(number, suffix) is { } typed
-                ? new(InputNumberKind.Number, length + 1, typed)
-                : Unrecorded;
+            // % & ^ and @ take a number they hold exactly: 1e3& is 1000, and 1.5% a Type mismatch.
+            var places = suffix is IIntegralNumericType ? 0 : CurrencyPlaces;
+            return suffix is not IFloatingPointNumericType && ValueInAVariant(number) is { } value && !IsWithin(value, places)
+                ? ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch)
+                : Converted(number, suffix);
         }
 
-        if (target is not null)
-        {
-            var converted = Converted(number, target);
-            return new(converted is null ? InputNumberKind.TooLarge : InputNumberKind.Number, length, converted);
-        }
-
-        return ValueInAVariant(number) is { } value ? new(InputNumberKind.Number, length, value) : Unrecorded;
+        return target is not null ? Converted(number, target)
+            : ValueInAVariant(number) is { } typed ? ValueConversionResult.Success(typed)
+            : ValueConversionResult.Failure(VBRuntimeErrorId.Overflow);
     }
 
-    // &H and &O, with no suffix or with &. In a Variant, the Integer the low 16 bits are, or the Integer the Long is: &HFFFF and &HFFFFFFFF are both -1.
-    // &HFFFF& is the Long 65535. Any other spelling, and a number that is no Integer, wasn't recorded in a Variant.
-    private static InputNumber ReadRadix(string text, VBNumericType? target)
+    // &H and &O. With a suffix, a number of its type. Without one, a Variant gets an Integer when the digits convert to one (&HFFFF and &HFFFFFFFF are -1,
+    // and &H123456789 the 26505 of its low 16 bits) and a Long otherwise; a numeric type gets the number Val reads (&HFFFF is -1). Recorded into a Long:
+    // of more than 32 bits, any other type gets what the digits convert to.
+    private static ValueConversionResult? ReadRadix(string text, VBNumericType? target)
     {
-        var isLong = text[^1] == '&';
-        var digits = isLong ? text[..^1] : text;
-        if (target is null && digits.Any(char.IsAsciiLetterLower) || Converted(digits, VBLongType.TypeInfo) is not { } asLong)
+        var isHex = text[1] is 'H' or 'h';
+        var length = 2;
+        while (length < text.Length && (isHex ? char.IsAsciiHexDigit(text[length]) : text[length] is >= '0' and <= '7'))
         {
-            return Unrecorded;
+            length++;
         }
 
-        var value = isLong ? asLong : Converted(digits, target ?? VBIntegerType.TypeInfo);
-        return value is null ? Unrecorded : new(InputNumberKind.Number, text.Length, value);
+        if (length == 2)
+        {
+            return null;
+        }
+
+        var digits = text[..length];
+        if (SuffixAt(text, length) is { } suffix)
+        {
+            return Converted(digits, suffix);
+        }
+
+        if (target is null)
+        {
+            var integer = Converted(digits, VBIntegerType.TypeInfo);
+            return integer.IsSuccess ? integer : Converted(digits, VBLongType.TypeInfo);
+        }
+
+        var is32Bits = Converted(digits, VBLongLongType.TypeInfo).Value is VBLongLongValue { Value: >= 0 and <= uint.MaxValue };
+        if (!is32Bits && target is not VBLongType)
+        {
+            return Converted(digits, target);
+        }
+
+        return StdConversion.ValueOf(digits, out var number)
+            ? ValueConversionResult.Success(new VBDoubleValue(number))
+            : ValueConversionResult.Failure(VBRuntimeErrorId.Overflow);
     }
 
-    // a decimal number of the type MS-VBA gives a Variant: a Double when it has an exponent or is too large for a Decimal; a whole number, the smallest of
-    // Integer, Long, Double (up to 15 digits) and Decimal; a fraction, a Currency when it is exactly one, and a Decimal otherwise. Null for 1e400, which
-    // MS-VBA reads as text, and for a number whose type wasn't recorded.
+    // the numeric type that the type-declaration character at index says; null when there is none.
+    private static VBNumericType? SuffixAt(string text, int index)
+        => index < text.Length && IntrinsicVBTypes.TryResolveTypeHint(text[index].ToString(), out var hinted) ? hinted as VBNumericType : null;
+
+    // a decimal number of the type MS-VBA gives a Variant, by its value: a Double when it has an exponent or is too large for a Decimal; a whole number, the
+    // first of Integer, Long, Double (up to 15 digits) and Decimal that holds it; a fraction, a Currency when it is exactly one, and a Decimal otherwise. A
+    // Decimal rounds the digits it doesn't hold. Null for a number that no Double holds.
     private static VBTypedValue? ValueInAVariant(string number)
     {
-        if (number.AsSpan().IndexOfAny(ExponentLetters) is var exponent && exponent >= 0)
+        if (number.AsSpan().IndexOfAny("eEdD") >= 0
+            || !decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var value))
         {
-            var scaled = double.Parse(number.Replace('d', 'e').Replace('D', 'e'), NumberStyles.Float, CultureInfo.InvariantCulture);
-            var vanishes = scaled == 0 && number.AsSpan(0, exponent).ContainsAnyInRange('1', '9');
-            return double.IsInfinity(scaled) || vanishes ? null : new VBDoubleValue(scaled);
+            var floating = double.Parse(number.Replace('d', 'e').Replace('D', 'e'), NumberStyles.Float, CultureInfo.InvariantCulture);
+            return double.IsInfinity(floating) ? null : new VBDoubleValue(floating);
         }
 
-        var digits = number.TrimStart('+', '-');
-        var point = digits.IndexOf('.');
-        var writtenWhole = point < 0 ? digits : digits[..point];
-        var writtenFraction = point < 0 ? string.Empty : digits[(point + 1)..];
-        var whole = writtenWhole.TrimStart('0');
-        var fraction = writtenFraction.TrimEnd('0');
-
-        // whether zeros at either end count as digits wasn't recorded where it would decide the type: 1000000000000000, 1.50000.
-        if (writtenWhole.Length > DoubleDigits && (writtenWhole + fraction).Trim('0').Length <= DoubleDigits
-            || writtenFraction.Length > CurrencyPlaces && fraction.Length <= CurrencyPlaces)
-        {
-            return null;
-        }
-
-        var text = (whole.Length == 0 ? "0" : whole) + (fraction.Length == 0 ? string.Empty : "." + fraction);
-        if (!decimal.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var magnitude))
-        {
-            var large = double.Parse(number, NumberStyles.Float, CultureInfo.InvariantCulture);
-            return fraction.Length > 0 || double.IsInfinity(large) ? null : new VBDoubleValue(large);
-        }
-
-        // more digits than a Decimal holds: not recorded.
-        if (magnitude.ToString(CultureInfo.InvariantCulture) != text)
-        {
-            return null;
-        }
-
-        var value = number[0] == '-' ? -magnitude : magnitude;
-        if (fraction.Length > 0)
+        if (value != decimal.Truncate(value))
         {
             var exact = new VBDecimalValue(value);
-            return fraction.Length <= CurrencyPlaces && ValueConversions.ToNumeric(exact, VBCurrencyType.TypeInfo).Value is { } currency ? currency : exact;
+            return IsWithin(exact, CurrencyPlaces) && ValueConversions.ToNumeric(exact, VBCurrencyType.TypeInfo).Value is { } currency ? currency : exact;
         }
 
         return value switch
         {
             >= short.MinValue and <= short.MaxValue => new VBIntegerValue((short)value),
             >= int.MinValue and <= int.MaxValue => new VBLongValue((int)value),
-            _ => whole.Length <= DoubleDigits ? new VBDoubleValue((double)value) : new VBDecimalValue(value),
+            > -DoubleLimit and < DoubleLimit => new VBDoubleValue((double)value),
+            _ => new VBDecimalValue(value),
         };
     }
 
-    // null when the text is no number, or one that the type does not hold.
-    private static VBTypedValue? Converted(string text, VBNumericType type)
-        => ValueConversions.ToNumeric(new VBStringValue(text), type, RegionalSettings.Default).Value;
+    // whether the number has no more decimal places than these.
+    private static bool IsWithin(VBTypedValue number, int places)
+        => ValueConversions.FixedValueOf(number) is { } fixedPoint ? decimal.Round(fixedPoint, places) == fixedPoint
+            : number is not VBDoubleValue floating || Math.Round(floating.Value, places) == floating.Value;
+
+    private static ValueConversionResult Converted(string text, VBNumericType type)
+        => ValueConversions.ToNumeric(new VBStringValue(text), type, RegionalSettings.Default);
 }

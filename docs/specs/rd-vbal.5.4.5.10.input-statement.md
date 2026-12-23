@@ -59,55 +59,62 @@ An item written without quotes or `#`, read into a numeric variable or a `Varian
 The decimal sign is a point, whatever the regional settings. `e` and `d` start an exponent, `&H` and `&O` a hexadecimal or
 octal number, and a type-declaration character may end the number.
 
-A space right after the number ends the item, and the next item starts after the space. Any other text after the
-number is dropped, up to the comma or the line end.
+An item that starts with a number ends at its first space, tab, comma or line end. What follows the number up to there is
+dropped, and the next item starts after the blank:
 
 |Item|Number read|What the next item starts at|
 |---|---|---|
 |`1 2`|`1`|`2`|
 |`12abc,7`|`12`|`7`|
+|`12abc def`|`12`|`def`|
 |`1.2.3`|`1.2`|the next line|
 |`12/31/1999`|`12`|the next line|
 |`1e`, `1-`|`1`|the next line|
 
-A numeric variable is assigned the number converted to its type: `1.5` and `2.5` are `2` in an `Integer`. A number that is too
-large is error 6 (`Overflow`), and the variable keeps its value. An item that starts with no number (`abc`, `$5`, `(5)`) is `0`,
-with no error. A sign followed by a space is such an item, and the space ends it: `- 5` is `0`, then `5`.
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** makes a number of digits and the characters `.`, `e`, `E`, `+` and `-`, and
+let-coerces their text to the declared type, so that a `Variant` would hold a `String`. The next item starts at the first
+other character. It says nothing of an item that starts with no number. RD-VBA follows MS-VBA (recorded in Excel): a `Variant` holds a
+number, the text after a number is dropped up to a blank or a comma, `d`, `&H`, `&O` and a type-declaration character are part of a
+number, and an item with no number is `0` in a numeric variable.
 
-A `Variant` is assigned a number of the type its text gives it:
+#### Into a numeric variable
+
+The variable is assigned the number converted to its type: `1.5` and `2.5` are `2` in an `Integer`. A number that is too large is
+error 6 (`Overflow`), and the variable keeps its value. An item that starts with no number (`abc`, `$5`, `(5)`, `&H`) is `0`,
+with no error, and ends at its first blank too: `- 5` is `0`, then `5`.
+
+A hexadecimal or octal number is the one `Val` reads
+([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md)): `&HFFFF` is `-1`, and `&H123456789` in a `Long`
+is its low 32 bits. In any other type, a number of more than 32 bits is converted as a `String` is.
+
+#### Into a Variant
+
+The `Variant` is assigned a number of the type its text gives it. The type goes by the number's value, so zeros
+before it or at the end of its decimals don't count.
 
 |Number|Type|
 |---|---|
 |Whole (`7`, `007`, `1.0`)|The first of `Integer`, `Long`, `Double` (up to 15 digits) and `Decimal` that holds it; a `Double` when it is too large for a `Decimal`.|
-|With a fraction (`1.5`, `1.23456`)|`Currency` when it has up to four decimals and is in the range of one, otherwise `Decimal`.|
-|With an exponent (`1e3`, `1d2`)|`Double`. A number too large for one (`1e400`) is a `String`.|
-|`&H` or `&O`|`Integer`: `&HFFFF` and `&HFFFFFFFF` are both `-1`. With `&` after it, `Long`: `&HFFFF&` is `65535`.|
-|Whole, with `%`, `&`, `!`, `#`, `@` or `^`|The type of the character: `5&` is a `Long`.|
+|With a fraction (`1.5`, `1.23456`)|`Currency` when it has up to four decimals and is in the range of one, otherwise `Decimal`, rounded to the digits it holds.|
+|With an exponent (`1e3`, `1d2`)|`Double`.|
+|`&H` or `&O`|`Integer` when it converts to one, otherwise `Long`: `&HFFFF` and `&HFFFFFFFF` are both the `Integer` `-1`, `&H12345` is a `Long`, and `&H123456789` is the `Integer` of its low 16 bits.|
 
-An item that starts with no number is a `String` in a `Variant`: all of its text up to the comma or the line end, spaces included
-(`- 5`).
+An item that starts with no number is a `String`: all of its text up to the comma or the line end, spaces included (`- 5`). So is a
+number that no type holds, such as `1e400`.
+
+#### Type-declaration characters
+
+A number followed by `%`, `&`, `^`, `!`, `#` or `@` has the type of the character: `5&` is a `Long`, and `1.5!` a `Single`. A number that
+the type doesn't hold is a `String` in a `Variant`, and an error in a numeric variable, whatever the variable's type:
+
+|Number|Error|
+|---|---|
+|Out of the type's range (`40000%`)|6 (`Overflow`)|
+|With decimals that `%`, `&`, `^` or `@` doesn't hold (`1.5%`, `1.23456@`)|13 (`Type mismatch`)|
+
+#### Into a Boolean
 
 A `Boolean` is `True` for `#TRUE#` and `False` for any other text. A number, `1` and `0` included, is error 6.
-
-> [!NOTE]
-> **Not implemented.** A `Variant` is assigned these numbers as a `String`, and a numeric variable the last two as a `String`
-> converted to its type:
->
-> - a whole number written with more than 15 digits, of which no more than 15 are left without the zeros at either end
->   (`1000000000000000`);
-> - a fraction written with more than four decimals, of which no more than four are left without the last zeros (`1.50000`), or
->   with more digits than a `Decimal` holds;
-> - a number whose exponent makes it too small for a `Double` (`1e-400`);
-> - an `&H` or `&O` number that no `Integer` holds (`&H12345`), has lowercase letters, or is followed by other text or a type-declaration
->   character other than `&`;
-> - a number whose type-declaration character names a type that doesn't hold it (`40000%`), or that follows a fraction or an
->   exponent (`1.5!`), or is followed by other text (`5%%`).
-
-**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** makes a number of digits and the characters `.`, `e`, `E`, `+` and `-`, and
-let-coerces their text to the declared type, so that a `Variant` would hold a `String`. The next item starts at the first
-other character. It says nothing of an item that starts with no number. RD-VBA follows MS-VBA (recorded in Excel): a `Variant` holds a
-number, the text after a number is dropped up to a comma, `d`, `&H`, `&O` and a type-declaration character are part of a
-number, and an item with no number is `0` in a numeric variable.
 
 ## Implementation
 
