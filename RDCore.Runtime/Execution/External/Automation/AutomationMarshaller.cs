@@ -71,6 +71,9 @@ internal static class AutomationMarshaller
                 return @long.Value;
             case VBLongLongValue longLong:
                 return longLong.Value;
+            // MS-VBAL §2.2: a LongPtr is a LongLong where a pointer has 64 bits, and a Long where it has 32: a server has no other type of one.
+            case VBLongPtrValue pointer:
+                return pointer.Is64Bit ? (object)pointer.Value : (int)pointer.Value;
             case VBSingleValue single:
                 return single.Value;
             case VBDoubleValue @double:
@@ -133,7 +136,8 @@ internal static class AutomationMarshaller
         VBByteType => typeof(byte),
         VBIntegerType => typeof(short),
         VBLongType => typeof(int),
-        VBLongLongType => typeof(long),
+        VBLongLongType or VBLongPtrType_x64 => typeof(long),
+        VBLongPtrType_x86 => typeof(int),
         VBSingleType => typeof(float),
         VBDoubleType => typeof(double),
         VBBooleanType => typeof(bool),
@@ -189,6 +193,8 @@ internal static class AutomationMarshaller
                 VBIntegerType => new VBIntegerValue(Convert.ToInt16(Present(value), CultureInfo.InvariantCulture)),
                 VBLongType or VBEnumType => new VBLongValue(Convert.ToInt32(Present(value), CultureInfo.InvariantCulture)),
                 VBLongLongType => new VBLongLongValue(Convert.ToInt64(Present(value), CultureInfo.InvariantCulture)),
+                VBLongPtrType_x64 => new VBLongPtrValue(Convert.ToInt64(Present(value), CultureInfo.InvariantCulture)),
+                VBLongPtrType_x86 => new VBLongPtrValue(Convert.ToInt32(Present(value), CultureInfo.InvariantCulture)),
                 VBSingleType => new VBSingleValue(Convert.ToSingle(Present(value), CultureInfo.InvariantCulture)),
                 VBDoubleType => new VBDoubleValue(Convert.ToDouble(Present(value), CultureInfo.InvariantCulture)),
                 VBCurrencyType => CurrencyOf(Present(value)),

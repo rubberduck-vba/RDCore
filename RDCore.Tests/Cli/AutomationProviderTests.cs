@@ -1,5 +1,6 @@
 ﻿using RDCore.External.Automation;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -115,7 +116,12 @@ public sealed class AutomationProviderTests
         public void Fill(double amount, ref int spill) => spill = (int)Math.Ceiling(amount);
 
         // says what it was given, by writing back something of another type.
-        public void Level(ref object? amount) => amount = amount is int whole ? whole * 2.5 : $"({amount?.GetType().Name})";
+        public void Level(ref object? amount) => amount = amount switch
+        {
+            int whole => whole * 2.5,
+            long pointer => pointer + 1,
+            _ => $"({amount?.GetType().Name})",
+        };
 
         public string Pour(object? into) => into is Omitted ? "nowhere" : $"into {into}";
 
@@ -277,6 +283,31 @@ public sealed class AutomationProviderTests
             "v = CLng(3)",
             "b.Level v",
             "Debug.Print v"));
+
+    // a LongPtr is the integer of a pointer's width (MS-VBAL §2.2), which is what the server is given and what it writes back.
+    [TestMethod]
+    public async Task ALongPtrVariablePassedToAVariantByReference_IsGivenAsTheIntegerItIs_AndWrittenBack()
+        => CollectionAssert.AreEqual(new[] { "into 5", "6" }, await Run(
+            "Dim b As New Lab.Beaker",
+            "Dim p As LongPtr",
+            "p = 5",
+            "Debug.Print b.Pour(p)",
+            "b.Level p",
+            "Debug.Print p"));
+
+    [TestMethod]
+    public void ALongPtr_IsALongLongOfA64BitEnvironment_AndALongOfA32BitOne()
+    {
+        foreach (var (pointer, crossed) in new (VBLongPtrValue, object)[] { (new VBLongPtrValue(5L), 5L), (new VBLongPtrValue(5), 5) })
+        {
+            var given = AutomationMarshaller.ToAutomation(pointer, _ => null);
+            Assert.AreEqual(crossed, given);
+
+            var back = AutomationMarshaller.FromAutomation(given, pointer.TypeInfo, (_, _) => VBObjectValue.Nothing);
+            Assert.AreEqual(pointer.Is64Bit, Assert.IsInstanceOfType<VBLongPtrValue>(back).Is64Bit);
+            Assert.AreEqual(5L, ((VBLongPtrValue)back).Value);
+        }
+    }
 
     [TestMethod]
     public async Task AnOptionalArgumentThatIsLeftOut_IsLeftOutForTheServer_AndOneThatIsGiven_IsGiven()
