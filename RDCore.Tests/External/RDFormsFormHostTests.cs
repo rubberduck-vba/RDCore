@@ -242,8 +242,9 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // a headless window has no frame: its size is its client area's.
     [TestMethod]
-    public void AVisualBasicFormsOwnSize_IsItsClientArea_InTwips_WhateverItsScale()
+    public void AVisualBasicFormsOwnSize_IsItsWindows_InTwips_WhateverItsScale()
     {
         var host = Host();
         var form = host.Create(VisualBasicForm());
@@ -253,6 +254,74 @@ public sealed class RDFormsFormHostTests
 
             Assert.AreEqual(4680d, Get(host, form, "Width"));
             Assert.AreEqual(3195d, Get(host, form, "Height"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // where the form's window is on the screen, in pixels.
+    private static string PlaceOf(object form)
+    {
+        var hosted = ((RDFormsObject)form).Form;
+        return RDFormsUI.Run(hosted.Program, () => $"{hosted.Window.Position.X} {hosted.Window.Position.Y}");
+    }
+
+    [TestMethod]
+    [DataRow(true, "40 60", DisplayName = "a VB6 form, in twips")]
+    [DataRow(false, "600 900", DisplayName = "an RDForms form, in pixels")]
+    public void AFormsLeftAndTop_MoveItsWindow(bool visualBasic, string place)
+    {
+        var host = Host();
+        var form = host.Create(visualBasic ? VisualBasicForm() : PortedForm());
+        try
+        {
+            Let(host, form, "Left", 600);
+            Let(host, form, "Top", 900);
+
+            Assert.AreEqual(place, PlaceOf(form));
+            Assert.AreEqual(600d, Get(host, form, "Left"));
+            Assert.AreEqual(900d, Get(host, form, "Top"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a VB6 form whose StartUpPosition is Manual opens at the ClientLeft and ClientTop of its file, 15 twips to a pixel.
+    [TestMethod]
+    [DataRow(0, "4 23", DisplayName = "Manual")]
+    [DataRow(3, "0 0", DisplayName = "Windows Default: the window system places it")]
+    public void AVisualBasicForm_OpensWhereItsFileSays_WhenItIsManual(int startUpPosition, string place)
+    {
+        const string Height = "   ClientHeight    =   3195\r\n";
+        var host = Host();
+        var form = host.Create(VisualBasicForm(Designer.Replace(Height,
+            $"   ClientLeft      =   60\r\n   ClientTop       =   345\r\n{Height}   StartUpPosition =   {startUpPosition}\r\n", StringComparison.Ordinal)));
+        try
+        {
+            Assert.AreEqual(place, PlaceOf(form));
+            host.Show(form, modal: false);
+            Assert.AreEqual(place, PlaceOf(form));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    [TestMethod]
+    public void AnRDFormsForm_IsNotPlacedByItsDocument()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(Document.Replace("Caption=\"Ported\"", "Caption=\"Ported\" Left=\"100\" Top=\"50\"", StringComparison.Ordinal)));
+        try
+        {
+            host.Show(form, modal: false);
+
+            Assert.AreEqual("0 0", PlaceOf(form));
         }
         finally
         {

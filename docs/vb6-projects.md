@@ -80,6 +80,10 @@ A form and a PictureBox draw with `Cls`, `Line`, `Circle`, `PSet`, `Point`, `Pai
 `PaintPicture` draws a picture of the program's, such as one `LoadPicture` gives, or another control's `Picture`. It raises what VB6 raises: 91 for
 `Nothing`, and, given late bound, 13 for a value that is not an object and 481 for an object that is not a picture.
 
+A form's `Left`, `Top`, `Width` and `Height` are its whole window's, in twips, with its title bar, borders and menu bar, and setting one moves or sizes
+the window; `ScaleWidth` and `ScaleHeight` are the inside. A form whose `StartUpPosition` is Manual opens where its file says. On Linux, the window
+manager has the last word on where a window goes.
+
 A control's `Container` is the form, Frame or PictureBox that holds it. `Set Command1.Container = Frame1` moves the control, with what it holds, into
 another container of the same form. It keeps its place in pixels, and its `Left` and `Top` read in the new container's scale. `Nothing`, a control that
 holds no others (a TextBox), the control itself, a control it holds, and another form or its controls raise 425. A Timer has no `Container` (438),
