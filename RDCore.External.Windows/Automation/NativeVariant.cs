@@ -133,9 +133,10 @@ internal static class NativeVariant
     }
 
     /// <summary>
-    /// Reads what a server left in a VARIANT it was given by reference: a reference to no object is <c>Nothing</c>, an empty <see cref="DispatchWrapper"/>,
-    /// which a variable that held <c>Empty</c> then holds.
+    /// Reads what a server left in a VARIANT it was given by reference. A reference to no object is <c>Nothing</c>, returned as an empty
+    /// <see cref="DispatchWrapper"/>; anything else is as <see cref="Read"/> reads it.
     /// </summary>
+    /// <param name="location">The VARIANT the server was given a reference to.</param>
     public static object? ReadBack(IntPtr location)
         => (ushort)Marshal.ReadInt16(location) is Dispatch or Unknown && Marshal.ReadIntPtr(location, ValueOffset) == IntPtr.Zero
             ? new DispatchWrapper(null)

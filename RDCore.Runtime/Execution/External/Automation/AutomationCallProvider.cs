@@ -290,8 +290,8 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
             var named = parameter.ParameterKind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef ? addressed : null;
 
             var typed = TypedAs(declared, argument);
-            // an object of the session is given as MS-VBA gives one: the server holds a stand-in for it (SessionObjectHost). A variable is never an argument
-            // left out because it is Empty: the server is given the variable, which it can write to. One that holds a Missing argument is still left out.
+            // an object of the session is given as MS-VBA gives one: the server holds a stand-in for it (SessionObjectHost). A variable given by reference is never
+            // an argument left out because it is Empty: the server is given the variable, which it can write to. One that holds a Missing argument is still left out.
             var converted = AutomationMarshaller.ToAutomation(
                 typed, _objects.ToServer, omitEmpty: named is null && parameter.IsOptional && parameter.ResolvedType is VBVariantType);
             passed.Add(converted, declared, named);

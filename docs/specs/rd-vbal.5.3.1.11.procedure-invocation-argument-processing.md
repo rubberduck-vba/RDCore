@@ -268,6 +268,8 @@ A variable given to a by-reference parameter of a class a library declares is pa
 |A variable that holds an array or `Nothing`|By value|The variable is unchanged.|
 |A literal, an expression, `(v)`, a property's result, a public variable of an object (`o.V`)|By value|There is no variable to write.|
 
+An argument that is left out, or a variable that holds a missing argument, is still left out for the server.
+
 > [!NOTE]
 > **Not implemented.** What a server writes into an array variable, or into a variable that holds `Nothing`, does not reach the variable.
 
