@@ -9,6 +9,7 @@ using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols.Completion;
 using RDCore.SDK.Workspace;
+using System.Collections.Immutable;
 
 namespace RDCore.Diagnostics.Analyzers;
 
@@ -83,7 +84,7 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
         }
 
         var withoutEffect = new HashSet<AnnotationTriviaNode>();
-        foreach (var line in Lines(parse))
+        foreach (var line in parse.GetAnnotationLines())
         {
             BoundAnnotation[] ineffective = [.. line.Select(annotation => Declared(annotation.Name)?.Bind(annotation)).OfType<BoundAnnotation>()
                 .Where(annotation => TextAfter(annotation) is not null)];
@@ -146,59 +147,32 @@ internal sealed class AnnotationDeclarationsAnalyzer(AnnotationCatalogue install
 
     private AnnotationDeclaration? Declared(string name) => CoreAnnotations.Catalogue.Find(name) ?? installed.Find(name);
 
-    // the annotations of each comment, which the trivia have right after it.
-    private static IEnumerable<IReadOnlyList<AnnotationTriviaNode>> Lines(ModuleParseResult parse)
-    {
-        var line = new List<AnnotationTriviaNode>();
-        foreach (var node in parse.Trivia)
-        {
-            if (node is AnnotationTriviaNode annotation)
-            {
-                line.Add(annotation);
-            }
-            else if (node is CommentTriviaNode && line.Count > 0)
-            {
-                yield return line;
-                line = [];
-            }
-        }
-
-        if (line.Count > 0)
-        {
-            yield return line;
-        }
-    }
-
     // where the text is that leaves the annotation without effect.
     private static SourceRange? TextAfter(BoundAnnotation annotation)
         => annotation.Errors.FirstOrDefault(error => error.Kind is AnnotationArgumentMismatchKind.LeftoverText)?.Range;
 
     // one finding for the line, at the text, which starts at the argument of an annotation that takes none: some words of '@Exposed @NoIndent some words.
-    private static AnalyzerFinding TextAfterAnnotations(IReadOnlyList<AnnotationTriviaNode> line, BoundAnnotation[] ineffective)
+    private static AnalyzerFinding TextAfterAnnotations(ImmutableArray<AnnotationTriviaNode> line, BoundAnnotation[] ineffective)
     {
         SourceRange[] texts = [.. ineffective.Select(TextAfter).OfType<SourceRange>()];
         var range = new SourceRange(texts.Min(text => text.Start), line[0].Leftover?.Range.End ?? texts.Max(text => text.End));
+        var first = ineffective.First(annotation => TextAfter(annotation)?.Start == range.Start);
         var message = AnalyzerMessages.Format(ineffective.Length == 1
             ? RDCoreDiagnosticsResources.TextAfterAnnotation_Message
             : RDCoreDiagnosticsResources.TextAfterAnnotation_SeveralMessage, string.Join(", ", ineffective.Select(annotation => $"'@{annotation.Annotation.Name}'")));
         return Finding(RDCoreDiagnosticId.TextAfterAnnotation, range, message) with
         {
-            Fixes = IsAComment(line, ineffective, range.Start) ? new DiagnosticFixes { Edits = [WithAColon(ineffective[0].Annotation, range.Start)] } : null,
+            Fixes = IsAComment(line, ineffective, range.Start) && AnnotationEdits.CommentLeftover(first) is { } edit
+                ? new DiagnosticFixes { Edits = [SyntaxEdits.Fix(RDCoreDiagnosticsResources.TextAfterAnnotation_Fix, edit)] }
+                : null,
         };
     }
 
     // whether a colon before the text makes the line right. It doesn't when an annotation has another error; and it would hide an annotation the text names,
     // or one written after the text: an endpoint that '@Authorize was meant for would be open.
-    private static bool IsAComment(IReadOnlyList<AnnotationTriviaNode> line, BoundAnnotation[] ineffective, SourcePosition start)
+    private static bool IsAComment(ImmutableArray<AnnotationTriviaNode> line, BoundAnnotation[] ineffective, SourcePosition start)
         => ineffective.All(annotation => annotation.Errors.Length == 1 && annotation.Annotation.Leftover is null or { Names.IsEmpty: true })
             && line.All(annotation => annotation.SourceLocation.Range.Start < start);
-
-    // the colon takes the place of the apostrophe that starts the text, if one does.
-    private static EditFix WithAColon(AnnotationTriviaNode annotation, SourcePosition start)
-        => SyntaxEdits.Fix(RDCoreDiagnosticsResources.TextAfterAnnotation_Fix,
-            annotation.Leftover is { StartsWithApostrophe: true } leftover && leftover.Range.Start == start
-                ? SyntaxEdits.Replace(SyntaxEdits.Following(start, 1), ":")
-                : SyntaxEdits.Insert(start, ": "));
 
     // each argument that is not what its parameter takes. RDC00418 tells it of the codes an '@Ignore lists.
     private static IEnumerable<AnalyzerFinding> OfTheWrongKind(BoundAnnotation bound)

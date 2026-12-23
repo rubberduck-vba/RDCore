@@ -274,6 +274,7 @@ public sealed class AnnotationDeclarationsAnalyzerTests
     [DataRow("'@NoIndent some words", "'@NoIndent : some words", DisplayName = "after an annotation that takes no argument")]
     [DataRow("'@NoIndent some ' words", "'@NoIndent : some ' words", DisplayName = "an apostrophe later in the text")]
     [DataRow("'@Folder \"A\" @NoIndent some words", "'@Folder \"A\" @NoIndent : some words", DisplayName = "after two annotations")]
+    [DataRow("' a note|    '@Ignore RDC01001 legacy code", "' a note|    '@Ignore RDC01001 : legacy code", DisplayName = "on the second line, indented")]
     public void TheFix_StartsTheCommentWithAColon(string annotation, string expected)
     {
         var fix = Assert.ContainsSingle(Findings(annotation + "|Option Explicit")).Fixes?.Edits.SingleOrDefault();
