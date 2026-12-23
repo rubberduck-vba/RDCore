@@ -104,6 +104,17 @@ public sealed class EndInTerminateTests
             "Private Sub Counted(ByVal n As Long)", "    Dim i As Long, e As Ender", "    For i = 1 To n", "        Set e = New Ender",
             "        Set e = Nothing", "        Debug.Print i", "    Next", "End Sub"), "before0", "terminating");
 
+    // nothing follows in the body to stop at: the loop does not go round again. The Caller's End is in a procedure its handler calls.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Ender")]
+    [DataRow(VBExecutionEngine.Compiled, "Ender")]
+    [DataRow(VBExecutionEngine.Interpreter, "Caller")]
+    [DataRow(VBExecutionEngine.Compiled, "Caller")]
+    public async Task ObjectLetGoOfAtTheEndOfALoopsBody_EndsTheProgram(VBExecutionEngine engine, string className)
+        => AssertEnded(await RunMainAsync(engine, ["    Counted 3"],
+            "Private Sub Counted(ByVal n As Long)", $"    Dim i As Long, e As {className}", "    For i = 1 To n", "        Debug.Print i",
+            $"        Set e = New {className}", "        Set e = Nothing", "    Next", "End Sub"), "before0", "1", "terminating");
+
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
