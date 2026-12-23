@@ -57,6 +57,21 @@ internal sealed class ImportProjectCommand(
         var (uri, text, overwrite) = Read(arguments?.FirstOrDefault());
         var vbp = await ProjectFileOfAsync(uri, context, token);
 
+        // the project file the import would write, and the .vbp when it is read, are not opened when they lead to another machine.
+        var folder = fileSystem.Path.GetDirectoryName(vbp)!;
+        try
+        {
+            ProjectFilePaths.ThrowIfRefused(fileSystem, folder, ProjectFile.FileName);
+            if (text is null)
+            {
+                ProjectFilePaths.ThrowIfRefused(fileSystem, folder, fileSystem.Path.GetFileName(vbp));
+            }
+        }
+        catch (ProjectFileRefusedException exception)
+        {
+            throw Refused(exception.Message, exception);
+        }
+
         if (text is null)
         {
             if (!fileSystem.File.Exists(vbp))
@@ -75,7 +90,6 @@ internal sealed class ImportProjectCommand(
             }
         }
 
-        var folder = fileSystem.Path.GetDirectoryName(vbp)!;
         var import = VbpProjectImporter.Import(text, fileSystem.Path.GetFileName(vbp), libraries, fileSystem.Path.GetFullPath(folder));
         var rdproj = fileSystem.Path.Combine(folder, ProjectFile.FileName);
 

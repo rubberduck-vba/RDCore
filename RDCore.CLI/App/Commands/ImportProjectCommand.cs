@@ -56,13 +56,25 @@ internal sealed class ImportProjectCommand(
             path = projects[0];
         }
 
+        // the .vbp, and the project file the import would write, are not opened when they lead to another machine.
+        var folder = fileSystem.Path.GetDirectoryName(path)!;
+        try
+        {
+            ProjectFilePaths.ThrowIfRefused(fileSystem, folder, fileSystem.Path.GetFileName(path));
+            ProjectFilePaths.ThrowIfRefused(fileSystem, folder, ProjectFile.FileName);
+        }
+        catch (ProjectFileRefusedException refused)
+        {
+            writer.Message(MessageKind.Error, Title, refused.Message, string.Empty);
+            return 1;
+        }
+
         if (!fileSystem.File.Exists(path))
         {
             writer.Message(MessageKind.Error, Title, string.Format(Resources.ImportProject_NotFound, path), string.Empty);
             return 1;
         }
 
-        var folder = fileSystem.Path.GetDirectoryName(path)!;
         var rdproj = fileSystem.Path.Combine(folder, ProjectFile.FileName);
         if (fileSystem.File.Exists(rdproj) && !args.Force)
         {

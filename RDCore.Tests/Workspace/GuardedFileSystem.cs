@@ -98,6 +98,36 @@ internal sealed class GuardedFileSystem(params (string Path, string Target)[] li
             return base.ReadAllText(path);
         }
 
+        public override FileSystemStream OpenRead(string path)
+        {
+            files.Note(path, follows: true);
+            return base.OpenRead(path);
+        }
+
+        public override FileSystemStream Open(string path, FileMode mode)
+        {
+            files.Note(path, follows: true);
+            return base.Open(path, mode);
+        }
+
+        public override FileSystemStream Open(string path, FileMode mode, FileAccess access)
+        {
+            files.Note(path, follows: true);
+            return base.Open(path, mode, access);
+        }
+
+        public override FileSystemStream Open(string path, FileMode mode, FileAccess access, FileShare share)
+        {
+            files.Note(path, follows: true);
+            return base.Open(path, mode, access, share);
+        }
+
+        public override void WriteAllText(string path, string? contents)
+        {
+            files.Note(path, follows: true);
+            base.WriteAllText(path, contents);
+        }
+
         public override FileAttributes GetAttributes(string path)
         {
             files.Note(path, follows: false);

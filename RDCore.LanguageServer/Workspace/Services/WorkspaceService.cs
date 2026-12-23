@@ -333,7 +333,7 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
     private static LogMessageParams NoteOf(MessageType type, string format, string? version)
         => new() { Type = type, Message = string.Format(System.Globalization.CultureInfo.CurrentCulture, format, version, ProjectFile.SchemaVersion) };
 
-    private bool HoldsAProject(string folder) => ioFile.Exists(ioPath.Combine(folder, ProjectFile.FileName));
+    private bool HoldsAProject(string folder) => projectFileLoader.TryLocate(folder, out _);
 
     // the other folders of the workspace that are project folders, in the order the client gave them: whether a folder is one depends on what the projects before it list.
     // a folder that has its project already keeps it; one that was a folder of the workspace before (known) was said to be no project then.
