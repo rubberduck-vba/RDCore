@@ -2556,9 +2556,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // whether a member of an object is reached through an expression declared Object or Variant, whatever its object is: MS-VBA's late-bound call, through
     // the object's IDispatch. Asked of an error, as AsDispatched asks, and once for the order of a call site with no bound arguments (OrderOf), so that a
-    // call that binds pays for the static evaluation at most once for its call site.
+    // call that binds pays for the static evaluation at most once for its call site. The owner is typed in a With
+    // block of a class as in one of a record (StaticContextOf).
     private static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
-        => reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
+        => reachedThrough is not null && ExpressionStaticSemanticsEvaluator.Evaluate(
+            StaticContextOf(session, new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []), context), reachedThrough).Result
+            is VBObjectType or VBVariantType;
 
     // MS-VBA calls a member of an object of the standard library that is reached late-bound - through an expression declared Object or Variant - by the
     // object's IDispatch, which is given each argument as a Variant and converts it to the type of the parameter with VariantChangeType: Null converts to
@@ -2953,7 +2956,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             // an argument is evaluated once: what binding it by reference already evaluated is what is passed, and not evaluated again. A Single, Double or
             // Date expression is converted to the parameter's type from the extended format it is computed in (MS-VBAL §5.6.9.3).
             var argumentResult = evaluatedInstead
-                ?? (value is null ? EvaluateIndexArgument(session, argumentNode, context)
+                ?? (value is null ? EvaluateUnboundArgument(session, argumentNode, parameter.ResolvedType, context, takenThrough)
                     : IsWide(value) ? EvaluateLetCoercedTo(session, value, parameter.ResolvedType, context)
                     : EvaluateBoundArgument(session, value, context));
             if (argumentResult is { } evaluated && !evaluated.IsSuccess)
@@ -4186,6 +4189,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // type - which is the variable it hands on when it is passed by reference again.
     private static VBType DeclaredTypeOf(IRuntimeSession session, Symbol symbol, VBType declared)
         => session.CallStack.Current is { } current && current.TryGetReferencedType(symbol, out var referenced) ? referenced : declared;
+
+    // an argument not bound with the call is converted as one that was is: from its 80 bits by a call bound early, from what it stores by one bound late.
+    private RuntimeSemanticsEvaluationResult? EvaluateUnboundArgument(
+        IRuntimeSession session, ExpressionNode argument, VBType destination, RuntimeEvaluationContext context, ExpressionNode? takenThrough)
+    {
+        var written = argument is NamedArgumentNode named ? named.Value : argument;
+        return written is not (MissingArgumentNode or AddressOfExpressionNode) && BoundTreeOf(session, written, context) is var node && IsWide(node)
+            && !(takenThrough is not null && IsTakenLate(session, context, argument, takenThrough))
+                ? EvaluateLetCoercedTo(session, node, destination, context)
+                : EvaluateIndexArgument(session, argument, context);
+    }
 
     // MissingArgumentNode is a placeholder, not a value - element access needs every subscript, so it
     // reports as unresolved rather than being silently skipped the way the static evaluator's own

@@ -27,7 +27,8 @@ internal sealed class KnownOperands
     // Strings calls returned inside a text are known here too, as they are.
     private Dictionary<SyntaxNode, VBTypedValue>? _objects;
 
-    // the 80 bits of the arguments that are extended intermediates (ExtendedIntermediates), each known in _values as what it is stored as.
+    // the 80 bits of the arguments that are extended intermediates (ExtendedIntermediates), each known in _values as what it is stored as, when its type
+    // holds it.
     private Dictionary<SyntaxNode, WideValue>? _extended;
 
     private KnownOperands(Dictionary<SyntaxNode, ScalarPayload> values, Dictionary<SyntaxNode, VBTypedValue>? objects)
@@ -44,13 +45,19 @@ internal sealed class KnownOperands
     /// (<see cref="LanguageCore.Binding.ArgumentOrder"/>), which is not made again when the rest is evaluated.
     /// </summary>
     /// <param name="call">The call expression.</param>
-    /// <param name="value">What it returned, which the statement's temporaries hold when it holds an object: a copy, which shares no cell with it.</param>
+    /// <param name="value">What it returned, which the statement's temporaries hold when it holds an object: a copy, which shares no cell with it.
+    /// <see langword="null"/> for an extended intermediate its type does not hold, known by its 80 bits alone.</param>
     /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
-    public void Hoist(SyntaxNode call, VBTypedValue value, WideValue? extended = null)
+    public void Hoist(SyntaxNode call, VBTypedValue? value, WideValue? extended = null)
     {
         if (extended is { } wide)
         {
             (_extended ??= new(ReferenceEqualityComparer.Instance))[call] = wide;
+        }
+
+        if (value is null)
+        {
+            return;
         }
 
         // a number is known as its payload, which evaluating on payloads finds too.
@@ -74,7 +81,7 @@ internal sealed class KnownOperands
         _values.Remove(call);
         _objects?.Remove(call);
         _extended?.Remove(call);
-        return _values.Count == 0 && _objects is null or { Count: 0 };
+        return _values.Count == 0 && _objects is null or { Count: 0 } && _extended is null or { Count: 0 };
     }
 
     /// <summary>
