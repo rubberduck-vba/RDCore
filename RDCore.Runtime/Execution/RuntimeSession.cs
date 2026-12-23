@@ -1280,6 +1280,22 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     }
 
     /// <summary>
+    /// Forgets the arrays an unloaded module declared: nothing it held is left, and what a module of its name declares next is no edit of them.
+    /// </summary>
+    /// <param name="undefined">What the module declared.</param>
+    internal void ForgetSizes(IReadOnlyList<Symbol> undefined)
+    {
+        var gone = undefined.Select(symbol => symbol.SemanticId).ToHashSet();
+        foreach (var (identity, sized) in _sizedArrays.ToList())
+        {
+            if (gone.Contains((sized.Owner ?? sized.Declared).SemanticId))
+            {
+                _ = _sizedArrays.Remove(identity);
+            }
+        }
+    }
+
+    /// <summary>
     /// Gives each fixed-size array the bounds its declaration has now (<strong>MS-VBAL §5.2.3.1.3</strong>), where an edit, a constant or an
     /// <c>Option Base</c> changed them: a variable or a <c>Static</c> is allocated again, and a changed field of a <c>Type</c>, or of a class that has a
     /// living object, resets the session (<see cref="SessionWipe.End"/>).

@@ -1154,6 +1154,38 @@ public sealed class EditAndContinueTests
         CollectionAssert.AreEqual(new[] { "4 10 1" }, again);
     }
 
+    // the shell's NEW, then another program: the Type of the program that is gone was not edited, and no other module loses its values.
+    [TestMethod]
+    public async Task ATypeOfAModuleUnloadedBetweenTwoRuns_DeclaredWithOtherBounds_ResetsNothing()
+    {
+        static string Sizes(int upper) => ModuleWorkspace.StandardModule("Sizes",
+            "Option Explicit",
+            "Private Type R",
+            $"    V(1 To {upper}) As Long",
+            "End Type",
+            "Private X As R");
+        var program = Lines(
+            "Option Explicit",
+            "Private Kept As Long",
+            "Public Sub Main()",
+            "    Kept = Kept + 1",
+            "    Debug.Print Kept",
+            "End Sub");
+        ExecuteResult? again = null;
+        await ModuleWorkspace.InspectAsync([], program, async (provider, ran, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, ran.Outcome, ran.ErrorMessage);
+            await provider.Image.Semantics.WhenAllEvaluatedAsync();
+            var module = provider.Image.Semantics.All.Single(model => SDK.Model.Symbols.SymbolUri.ModuleNameOf(model.Module) == "Sizes").Module;
+            Assert.AreNotEqual(0, new RDCore.Runtime.Execution.ModuleUnloader(provider.Session, provider.Image).Unload(module));
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Sizes"], ("Program", ModuleType.StdModule, program), ("Sizes", ModuleType.StdModule, Sizes(4)));
+            again = await RunWithAsync(provider, program);
+        }, debug: true, modules: [("Sizes", Sizes(2))]);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, again!.Outcome, again.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "2" }, Output(again));
+    }
+
     // an object made before the edit has the array it was made with: the session is reset. With no object left, nothing is.
     [TestMethod]
     [DataRow("", "4 1", DisplayName = "an object lives")]
