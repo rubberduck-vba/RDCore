@@ -134,7 +134,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             FreeStringBlocksIn(at, block.Size);
             FreeDescriptorsIn(at, block.Size);
             _arrayBlocks.Remove(at);
-            allocator.TryDeallocate(at, out _);
+            TryFree(at);
         }
 
         _blockOfArray.Clear();
@@ -150,7 +150,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             FreeStringBlocksIn(at, block.Size);
             FreeDescriptorsIn(at, block.Size);
             _arrayBlocks.Remove(at);
-            allocator.TryDeallocate(at, out _);
+            TryFree(at);
             Generation++;
         }
 
@@ -205,7 +205,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
         {
             size = SDK.Model.Types.VBUserDefinedTypeLayout.WidthOf(SDK.Model.Types.VBBooleanType.TypeInfo, pointerSize);
         }
-        else if (handle is ValueBindingHandle { Value: VBRuntimeValue<VBRuntimeObjectId> })
+        else if (handle is ValueBindingHandle { Value: VBRuntimeValue<VBRuntimeObjectId> } || IsArrayPointer(handle))
         {
             size = pointerSize;
         }
@@ -305,13 +305,19 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
 
         _stringVariables.Remove(address);
         _objectVariables.Remove(address);
+        Unbind(address);
+        return (_handleByAddress.Remove(address) || _bytesByAddress.Remove(address) || _arrayBlocks.Remove(address)) && TryFree(address);
+    }
+
+    // frees the block that starts at an address, with its image: the memory is the next block's allocated there, which is written only if it is imaged itself.
+    private bool TryFree(MemoryAddress start)
+    {
         if (_native is not null)
         {
-            _images.Remove(address);
+            _images.Remove(start);
         }
 
-        Unbind(address);
-        return (_handleByAddress.Remove(address) || _bytesByAddress.Remove(address) || _arrayBlocks.Remove(address)) && allocator.TryDeallocate(address, out _);
+        return allocator.TryDeallocate(start, out _);
     }
 
     // what is bound at an address is made to hold another value: a variable's cell is written where it is - whatever else holds the cell, the slot of its
@@ -513,9 +519,9 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             return false;
         }
 
-        // a String variable is the address of its characters, an object variable its interface's, a Variant its VARIANT; a record its fields, those of these
-        // types laid out as they are.
-        if (_stringVariables.Contains(block) || _objectVariables.ContainsKey(block) || handle.Value is VBRuntimeVariantValue)
+        // a String variable is the address of its characters, an object variable its interface's, a dynamic array its descriptor's, a Variant its VARIANT; a
+        // record its fields, those of these types laid out as they are.
+        if (_stringVariables.Contains(block) || _objectVariables.ContainsKey(block) || handle.Value is VBRuntimeVariantValue || IsArrayPointer(handle))
         {
             image = HostBytesAt(block) ?? [];
             return true;
