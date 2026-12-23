@@ -296,9 +296,11 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
         try
         {
-            _ = outside.Automation.Invoke(handle, unload ? FormControlArrayMembers.Unload : FormControlArrayMembers.Load, AutomationInvocation.Method,
-                [Dereferenced(index, VBLongType.TypeInfo, resolver).BoxedValue], [false], session.Environment.Culture);
-            return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+            // the turn is given up, as for any call of the forms' host: an element that is unloaded with the focus loses it, which is an event.
+            var element = Dereferenced(index, VBLongType.TypeInfo, resolver).BoxedValue;
+            var member = unload ? FormControlArrayMembers.Unload : FormControlArrayMembers.Load;
+            return Hosted(element, given =>
+                _ = outside.Automation.Invoke(handle, member, AutomationInvocation.Method, [given], [false], session.Environment.Culture));
         }
         catch (AutomationException failure)
         {
