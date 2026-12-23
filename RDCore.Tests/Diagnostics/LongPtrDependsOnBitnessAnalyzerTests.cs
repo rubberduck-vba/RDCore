@@ -28,6 +28,10 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
             "End Property",
             "Public Property Let PtrProperty(ByVal value As LongPtr)",
             "End Property",
+            $"Public Property Let Both(ByVal value As {type})",
+            "End Property",
+            $"Public Property Get Both() As {type}",
+            "End Property",
             "Public Sub Work()",
             "    Dim v As Variant",
             "    v = Me.Kept",
@@ -136,6 +140,8 @@ public sealed class LongPtrDependsOnBitnessAnalyzerTests
     [DataRow("v = o.Kept", 1, 1, true, true)]
     [DataRow("With o|v = .Handle|End With", 1, 1, true, true)]
     [DataRow("With o|v = .Kept|End With", 1, 1, true, true)]
+    [DataRow("With late|With o|v = .Kept|End With|End With", 1, 1, true, true)]
+    [DataRow("v = o.Both", 1, 1, true, true)]
     [DataRow("TakeLong AddressOf Main", 0, 1, false, false)]
     [DataRow("ApiLong AddressOf Main", 0, 1, false, true)]
     [DataRow("ApiLong FunctionOf()", 0, 1, true, true)]
