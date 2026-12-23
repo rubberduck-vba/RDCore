@@ -27,8 +27,8 @@ and a call statement written on one is a compile error, with `Call` or without, 
 |A variable or a constant of a module, bare or qualified|`Count (1)`, `Globals.Count (1)`, `Call Count`|[`VBC09370`](../diagnostics/vbc09370.md) _Expected procedure, not variable_|
 |A property of an object of a known class, of the target of a `With` block, or of a module|`t.Value`, `Call t.Value()`, `t.Item 1`, `Call t.Item(1)`, `.Value`, `Here`|[`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_|
 |A variable of an object, without `Call`|`Dim c As New Collection` … `c (1)`|Valid: the statement calls the object's default member.|
-|A variable of an object whose default member is a `Property Get`, given arguments|`h (1)`, `Call h(1)`|[`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_|
-|A field of an object, given arguments without `Call`, whose class's default member is a `Property Get`|`x.Child 1`|[`VBC09370`](../diagnostics/vbc09370.md) _Expected procedure, not variable_|
+|A variable of a class of the workspace whose default member is a `Property Get`, given arguments|`h (1)`, `Call h(1)`|[`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_|
+|A field of an object, given arguments without `Call`, of a class of the workspace whose default member is a `Property Get`|`x.Child 1`|[`VBC09370`](../diagnostics/vbc09370.md) _Expected procedure, not variable_|
 |With `Call`, an argument list that a `Property Get` with no parameters cannot take|`Call t.Bags(1)`, where `Bags` returns an object|Valid: the arguments index the object it returns, and the statement calls that object's default member ([**RD-VBAL §5.6.13**](rd-vbal.5.6.13.index-expressions.md)).|
 
 A `Variant` is no object: a call statement on one is the error, whatever it holds. A variable hides a procedure of the same name in the procedure that
@@ -52,8 +52,8 @@ same way: a member of an object, of a module (`Strings.LenB`) or of a project (`
 A statement with arguments on a variable of an object (`c (1)`, `c 1`) calls the object's default member with them, and discards what it returns. On
 `Nothing` it is run-time error [`VBR00091`](../diagnostics/vbr00091.md), and on an object with no default member
 [`VBR00438`](../diagnostics/vbr00438.md).
-A default member that is a `Property Get` is not called, as in **MS-VBA**: in the forms of Static Semantics the statement is a compile error,
-and otherwise, an object bound late included, it is run-time error [`VBR00450`](../diagnostics/vbr00450.md).
+A default member that is a `Property Get` of a class of the workspace is not called, as in **MS-VBA**: in the forms of Static Semantics the statement is a
+compile error. Any other statement without `Call`, on an object bound late included, is run-time error [`VBR00450`](../diagnostics/vbr00450.md).
 
 A property named on an object bound late (`Dim o As Object` … `o.Value`, `Call o.Value`, `o.Item 1`) is run-time error
 [`VBR00450`](../diagnostics/vbr00450.md) _Wrong number of arguments or invalid property assignment_, and its `Property Get` is not called, as in **MS-VBA**.
