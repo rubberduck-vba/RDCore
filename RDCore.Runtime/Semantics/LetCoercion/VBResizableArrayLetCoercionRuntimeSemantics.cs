@@ -26,8 +26,9 @@ namespace RDCore.Runtime.Semantics.LetCoercion;
 /// that holds an object is Set-assigned, and refers to the same object as the source's element.
 /// <para>
 /// An array of any other element type, and a numeric, Boolean, Date or String source, is a Type mismatch (runtime error
-/// 13), except that an array of objects is copied into one of objects of another class, or of <c>Object</c>, as MS-VBA
-/// copies it (RD-VBAL §5.5.1.2.7). The Byte() rows are <see cref="VBResizableByteArrayLetCoercionRuntimeSemantics"/>'s.
+/// 13), except that an array of objects is copied into one of objects of another class, or of <c>Object</c>, and an array
+/// of an <c>Enum</c> into a <c>Long()</c>, as MS-VBA copies them (RD-VBAL §5.5.1.2.7). The Byte() rows are
+/// <see cref="VBResizableByteArrayLetCoercionRuntimeSemantics"/>'s.
 /// </para>
 /// </remarks>
 public record class VBResizableArrayLetCoercionRuntimeSemantics(
@@ -81,6 +82,8 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         (VBClassType s, VBClassType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
         (VBUserDefinedType s, VBUserDefinedType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
         (VBEnumType s, VBEnumType d) => s.Symbol.SemanticId == d.Symbol.SemanticId,
+        // a Long() takes an array of an Enum as well, whose elements are the Long they are (observed in Excel).
+        (VBEnumType, VBLongType) => true,
         _ => source.Equals(destination),
     };
 
