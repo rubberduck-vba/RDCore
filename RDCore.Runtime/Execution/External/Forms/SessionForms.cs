@@ -310,9 +310,10 @@ internal sealed class SessionForms
     /// <remarks>
     /// The wait is over when no VB6 form is loaded and no handler is running, when a handler ends or stops the program (<see cref="ISessionHalt.Pending"/>),
     /// when a handler fails with an error nothing catches while a form is loaded (<see cref="TryFail"/>), or when <paramref name="end"/> is cancelled. When
-    /// <paramref name="end"/> is cancelled, the program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. Such an error
-    /// ends the program with that error, and the forms are hidden as that handler's event ends, the same way. A program run unattended
-    /// (<see cref="IRuntimeSession.RunsUnattended"/>) waits for its handlers only: nobody is there to unload a form they leave loaded, which is an error.
+    /// <paramref name="end"/> is cancelled, the program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. A handler's
+    /// error that ends the wait ends the program with that error, and the forms are hidden as that handler's event ends, the same way. A program run
+    /// unattended (<see cref="IRuntimeSession.RunsUnattended"/>) waits for its handlers only: nobody is there to unload a form
+    /// they leave loaded, which is an error.
     /// </remarks>
     /// <param name="session">The session the program runs in.</param>
     /// <param name="end">Ends the program, as the debugger's End or a cancelled run does.</param>
@@ -325,7 +326,7 @@ internal sealed class SessionForms
         var turn = session.Turn as SessionTurn;
         lock (_gate)
         {
-            // a stop that came before the wait, with no form to hide, is the end of the run's to answer.
+            // with no form to hide, a stop that came before the wait is answered as the run ends (RuntimeExecutionPipeline.RunProgram).
             if (_loadedVisualBasic6.Count == 0
                 && (end.IsCancellationRequested || turn is not { HasHandlers: true } || !_designers.Values.Any(form => form.HasVisualBasic6FormModel)))
             {
@@ -442,15 +443,15 @@ internal sealed class SessionForms
     }
 
     /// <summary>
-    /// Ends a program that waits for its forms (<see cref="WaitWhileLoaded"/>) with the error a handler of its forms failed with: an error nothing
-    /// catches ends a Visual Basic 6.0 program, wherever it is raised. From then on none of the program's code runs, as after an <c>End</c>: the session's halt
+    /// Ends a program that waits while a form is loaded (<see cref="WaitWhileLoaded"/>) with the error a handler of its forms failed with: an error nothing
+    /// catches ends a Visual Basic 6.0 program. From then on none of the program's code runs, as after an <c>End</c>: the session's halt
     /// says so, until the program ends with the error (<see cref="RuntimeExecutionPipeline.RunProgram"/>).
     /// </summary>
     /// <param name="session">The session the program runs in.</param>
     /// <param name="failed">What the handler failed with.</param>
     /// <returns>
-    /// Whether a program waits while a form is loaded, and is ended with the error; <see langword="false"/> when none waits, or when it waits for its handlers
-    /// only, and the error is only told.
+    /// Whether a program waits while a form is loaded, and is ended with the error; <see langword="false"/> when no program waits, or no form is loaded, and
+    /// the error is only told.
     /// </returns>
     public bool TryFail(IRuntimeSession session, RuntimeSemanticsEvaluationResult failed)
     {

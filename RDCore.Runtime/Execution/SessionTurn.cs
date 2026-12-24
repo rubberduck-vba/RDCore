@@ -350,8 +350,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     internal event Action? WaitStarted;
 
     /// <summary>
-    /// Raised, with nothing locked, once something that says whether the program is over changed: a handler is done and no longer counted
-    /// (<see cref="HasHandlers"/>), or the end of the program was asked for. What waits for that without <see cref="WaitUntil"/> looks again.
+    /// Raised, with nothing locked, when something that a waiter of the turn reads changes, such as a handler that is done and no longer counted
+    /// (<see cref="HasHandlers"/>), or an end of the program that is asked for. What waits for such a change without <see cref="WaitUntil"/> looks again.
     /// </summary>
     internal event Action? Changed;
 
