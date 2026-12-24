@@ -19,6 +19,8 @@ using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using RDCore.Runtime.LanguageCore.Errors;
+using IntrinsicVBTypes = RDCore.SDK.Model.Types.IntrinsicVBTypes;
+using VBTypeNames = RDCore.SDK.Model.Types.VBTypeNames;
 
 namespace RDCore.Parsing.AST;
 
@@ -250,14 +252,16 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     // annotations are read from the comment's tokens (AnnotationLineReader), and walked here as a part of the module, before the comment's own node.
     public override void ExitComment([NotNull] VBAParser.CommentContext context)
     {
-        if (AnnotationLineReader.Read(context, RuleDepthCeiling) is { } annotations)
+        var line = AnnotationLineReader.Read(context, RuleDepthCeiling);
+        if (line is not null)
         {
-            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), annotations);
-            ParseTreeWalker.Default.Walk(this, annotations);
+            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), line.List);
+            ParseTreeWalker.Default.Walk(this, line.List);
         }
 
         _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
-        _trivia.AddRange(_annotationsOfLine);
+        // the text left over is the line's: every annotation of the line has it.
+        _trivia.AddRange(_annotationsOfLine.Select(annotation => annotation with { Leftover = line?.Leftover }));
         _annotationsOfLine.Clear();
     }
     public override void ExitRemComment([NotNull] VBAParser.RemCommentContext context)
@@ -308,7 +312,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         }
         var location = context.GetSourceLocation(_rootUri);
         // Option Base only accepts a bare 0 or 1; anything else the grammar's numberLiteral admits
-        // (hex/oct/float, a suffix, an out-of-range value) is not base 1 and must not throw here.
+        // (hex/oct/float, a suffix, an out-of-range value) is not base 1 and must not throw here. The parser reports a value that is refused.
         var isBase1 = int.TryParse(context.numberLiteral()?.GetText(), out var value) && value == 1;
         OnModuleOptionDirective(location, isBase1 ? ModuleOptions.OptionBase1 : ModuleOptions.OptionBase0);
     }
@@ -1663,7 +1667,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
 
         // the qualifier is everything before the name: `Project1.Module2` is the module of a project, a qualifier of two parts.
         var qualifier = value.Length > 1 ? string.Join('.', value[..^1]) : null;
-        var name = value.Last();
+        var name = BareTypeName(value.Last(), qualifier);
 
         // MS-VBAL 5.2.3.1.4: `String * n` - the length is kept as written, a number or the name of a constant, for the symbols to make a fixed-length string of.
         var length = context.fieldLength() is { } fieldLength
@@ -1675,6 +1679,15 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             IsArrayDef: type.LPAREN() is not null || isArrayOfAComplexType,
             FixedLength: length));
     }
+
+    // MS-VBAL §3.3.5.3, §5.6.16.7: an intrinsic type named in brackets after As is that name, `[Long]` for Long. Decimal is left as written: it is no reserved
+    // type identifier (§3.3.5.2), so `[Decimal]` stays an unknown type and must not start to compile. The node holds any other bracketed or qualified name as
+    // written.
+    private static string BareTypeName(string name, string? qualifier)
+        => qualifier is null && name is ['[', .., ']'] && name[1..^1] is var bare && IntrinsicVBTypes.IsIntrinsic(bare)
+            && !string.Equals(bare, VBTypeNames.VBDecimal, StringComparison.OrdinalIgnoreCase)
+                ? bare
+                : name;
 
     public override void ExitSimpleNameExpr([NotNull] VBAParser.SimpleNameExprContext context)
     {

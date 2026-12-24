@@ -51,6 +51,10 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // the interpreter this invoker runs the procedures with.
     private ProcedureExecutor Executor { get; } = Executor;
 
+    // whether the interpreter runs every procedure, whatever the session's engine: compiled code works out many of the standard library's functions itself,
+    // and makes a call again in the interpreter when it cannot hold what the call returned. An interceptor that may answer a call has to see each, once.
+    internal bool Interprets { get; set; }
+
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(VBTypeMemberSymbol procedure, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments)
         => Activate(procedure, arguments, [], sweep: false);
@@ -150,7 +154,26 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         {
             if (!ended && Session.CallStack is RuntimeCallStack stack)
             {
-                stack.AbandonTo(depth);
+                stack.AbandonTo(depth, UncountMe);
+            }
+        }
+    }
+
+    // Me of a member an exception goes by no longer holds its object, which lives for as long as what held it before the call does, whichever engine ran the
+    // member. Nothing is destroyed here, and no Class_Terminate runs.
+    private void UncountMe(CallStackFrame frame)
+    {
+        if (frame.Procedure is not { } procedure || MemberParameters.Of(procedure) is not [{ IsImplicitMe: true } me, ..]
+            || CellOf(frame, me, frame.Layout is { ParameterSlots: [var slot, ..] } ? slot : -1) is not { } cell)
+        {
+            return;
+        }
+
+        foreach (var (holder, instance) in ObjectReferences.HeldIn(Session, cell))
+        {
+            if (Session.Objects.IsHeldBy(instance, holder))
+            {
+                _ = Session.Objects.RemoveRef(instance, holder);
             }
         }
     }
@@ -269,10 +292,11 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             }
         }
 
-        HoistLocals(Session, frame, MemberLocals.Of(procedure));
+        var hasRoom = HoistLocals(Session, frame, MemberLocals.Of(procedure));
 
         var context = new RuntimeEvaluationContext(procedure.Uri);
-        var outcome = !sweep
+        var outcome = !hasRoom ? RuntimeExecutionOutcome.Error(ArrayMemory.OutOfMemory())
+            : !sweep
             ? Run(frame, body, context, compiled)
             : Executor.Sweep(Session, frame, body, context) ? RuntimeExecutionOutcome.ExitProcedure : RuntimeExecutionOutcome.InternalError;
 
@@ -312,9 +336,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     }
 
     // the body run compiled when the session runs compiled code and the procedure is compiled, and in the interpreter otherwise: an
-    // analysis, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is not answered yet are the interpreter's, which
-    // breaks before the first instruction, where compiled code would look only at the back edge of a loop. A procedure is not compiled when payloads are not
-    // used, and the compiler says so (CompiledNow).
+    // analysis, a session whose calls an interceptor may answer, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is
+    // not answered yet are the interpreter's, which breaks before the first instruction, where compiled code would look only at the back edge of a loop. A
+    // procedure is not compiled when payloads are not used, and the compiler says so (CompiledNow).
     private RuntimeExecutionOutcome Run(CallStackFrame frame, InstructionList body, RuntimeEvaluationContext context, CompilationResult? compiled)
     {
         if (compiled is null)
@@ -358,7 +382,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // what the compiler made of the procedure's body when the session runs compiled code now (Run); null when the interpreter runs it.
     private CompilationResult? CompiledNow(VBTypeMemberSymbol procedure, InstructionList body)
         => CompiledExecution.EngineFor(Session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled
-            || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Errors.Untrappable is not null || Executor.IsCancellationPending
+            || Interprets || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Errors.Untrappable is not null || Executor.IsCancellationPending
             || Bodies is not ProgramImage image
             ? null
             : image.Compiler.Compile(Session, Executor.Expressions, procedure, body);
@@ -666,16 +690,21 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             locals = [.. held.Values.Where(was => !frame.DeclaredAtAStop.Contains(was)), .. fresh.Where(local => local is VBLocalVariableSymbol { IsStatic: false })];
         }
 
-        HoistLocals(session, frame, [.. fresh], numbered: false);
+        _ = HoistLocals(session, frame, [.. fresh], numbered: false);
         frame.Relaid(locals, [.. retired.Values]);
         return fresh.Count;
     }
 
     // numbered: whether the locals are the procedure's own, which the frame's layout numbers; locals added by an edit are no part of its layout.
-    internal static void HoistLocals(IRuntimeSession session, CallStackFrame frame, ImmutableArray<BoundTypedSymbol> locals, bool numbered = true)
+    // false when there is no memory for the elements of an array: the frame has every local, and the procedure is not run (error 7).
+    internal static bool HoistLocals(IRuntimeSession session, CallStackFrame frame, ImmutableArray<BoundTypedSymbol> locals, bool numbered = true)
     {
         // the locals of the procedure the frame is laid out as are in its slots by number.
-        var slots = numbered && frame.Layout is { LocalSlots: var slotted } && slotted.Length == locals.Length ? slotted : default;
+        var layout = numbered && frame.Layout is { } own && own.LocalSlots.Length == locals.Length ? own : null;
+        var slots = layout?.LocalSlots ?? default;
+        // the layout says once for every activation that no local is an array to reserve memory for.
+        var reserves = layout?.DeclaresFixedSizeArray ?? true;
+        var hasRoom = true;
         for (var i = 0; i < locals.Length; i++)
         {
             var local = locals[i];
@@ -695,21 +724,33 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
                 // object holds beside its fields, where MS-VBAL §5.4.3.1 gives it module extent.
                 if (frame.Target is { } target && session.Symbols.TryGetInstance(target, out var instance))
                 {
-                    if (!instance.TryResolve(variable, out _))
+                    if (!instance.TryResolve(variable, out _) && TryMake(out var initial))
                     {
-                        instance.Push(variable, DefaultValueOf(session, variable));
+                        instance.Push(variable, initial);
                     }
                 }
-                else if (!session.Symbols.Resolver.TryGetAddress(variable, out _))
+                else if (!session.Symbols.Resolver.TryGetAddress(variable, out _) && TryMake(out var initial))
                 {
-                    session.Symbols.Resolver.TryAllocate(variable, DefaultValueOf(session, variable), out _);
+                    session.Symbols.Resolver.TryAllocate(variable, initial, out _);
                 }
             }
             else
             {
-                frame.Push(variable, DefaultValueOf(session, variable), slots.IsDefault ? -1 : slots[i]);
+                _ = TryMake(out var initial);
+                frame.Push(variable, initial, slots.IsDefault ? -1 : slots[i]);
+            }
+
+            // a Static there is no memory for is given no storage: the next call tries again.
+            bool TryMake(out VBTypedValue initial)
+            {
+                initial = DefaultValueOf(session, variable);
+                var isMade = !reserves || ArrayMemory.TryReserve(session, initial);
+                hasRoom &= isMade;
+                return isMade;
             }
         }
+
+        return hasRoom;
     }
 
     // what an activation of a procedure is made of that the procedure alone decides, made once for each procedure the session activates
@@ -821,7 +862,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <param name="member">The member called.</param>
     /// <param name="body">The member's lowered body.</param>
     /// <param name="receiver">The reference to the object the member is called on.</param>
-    /// <returns><see langword="null"/> when the call stack is full: the call is then made as any other, which says so (<see cref="VBRuntimeErrorId.OutOfStackSpace"/>).</returns>
+    /// <returns><see langword="null"/> when the call stack is full, or there is no memory for an array the member declares: the call is then made as any
+    /// other, which says so (<see cref="VBRuntimeErrorId.OutOfStackSpace"/>, <see cref="VBRuntimeErrorId.OutOfMemory"/>).</returns>
     internal CallStackFrame? PushMemberActivation(VBTypeMemberSymbol member, InstructionList body, VBRuntimeValue<VBRuntimeObjectId> receiver)
     {
         var frame = CreateCompiledFrame(member, body);
@@ -844,7 +886,13 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             ObjectReferences.Rebind(Session, cell, ObjectReferences.Held.None);
         }
 
-        HoistLocals(Session, frame, MemberLocals.Of(member));
+        if (!HoistLocals(Session, frame, MemberLocals.Of(member)))
+        {
+            ReleaseLocals(frame, MemberLocals.Of(member), MemberParameters.Of(member), arguments: null);
+            Session.CallStack.TryPop(out _);
+            return null;
+        }
+
         return frame;
     }
 
@@ -902,7 +950,13 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // in Excel), and the session is wiped once the program is over. A statement run while the program waits, and a breakpoint's condition, are not the
     // program, and an event handled between two programs ends none: what they leave is let go of.
     private bool EndsTheProgram(RuntimeExecutionOutcome outcome)
-        => outcome.Kind is RuntimeExecutionOutcomeKind.Error && Session.Turn.IsRunning && !Executor.EvaluatesACondition
+        => outcome.Kind is RuntimeExecutionOutcomeKind.Error && AnErrorEndsTheProgram;
+
+    /// <summary>
+    /// Whether an error raised where the program is ends it, with nothing unwound: what the activations and the call that failed hold is not let go of.
+    /// </summary>
+    internal bool AnErrorEndsTheProgram
+        => Session.Turn.IsRunning && !Executor.EvaluatesACondition
             && Session.Halt.Gate is not SuspendableExecution { IsSuspended: true }
             && (Session.Errors.Untrappable is not null
                 || !Session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
@@ -991,12 +1045,19 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// </summary>
     /// <remarks>
     /// A <c>Variant</c> one is Missing (<strong>MS-VBAL §6.1.2.7.1.6</strong>) - the value <c>IsMissing</c> is there to detect, which
-    /// any other value would leave it unable to. Any other declared type cannot hold Missing, and takes its type's default.
+    /// any other value would leave it unable to. Any other declared type cannot hold Missing, and takes its type's default. An array's is
+    /// a new array with no elements, in a binding of its own like a variable's, because a call reads its arguments from their bindings.
     /// </remarks>
     internal static VBTypedValue OmittedArgumentValue(VBParameterSymbol parameter)
-        => parameter.ResolvedType is VBVariantType
-            ? new VBVariantValue(VBMissingValue.Missing)
-            : parameter.ResolvedType.DefaultValue;
+    {
+        if (parameter.ResolvedType is VBVariantType)
+        {
+            return new VBVariantValue(VBMissingValue.Missing);
+        }
+
+        var omitted = parameter.ResolvedType.DefaultValue;
+        return omitted is VBArrayValue ? omitted with { Handle = SymbolAddressTable.FreshBinding(omitted) } : omitted;
+    }
 
     /// <summary>
     /// What an omitted argument gives <paramref name="parameter"/> in <paramref name="session"/>, as a call written in source gives it

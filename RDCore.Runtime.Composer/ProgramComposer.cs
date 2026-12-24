@@ -138,14 +138,16 @@ public static class ProgramComposer
         var definitions = new List<DefineSymbolsParams>();
         var loader = new WorkspaceProgramLoader(fileSystem, new ErrorDetailsRecorder(), loggers, libraries, services.Options);
         var loaded = await loader.LoadAsync(workspace, profile, services.Outside, cancellationToken, definitions);
-        if (loaded.Problems.Count > 0)
+        var problems = loaded.Problems.ToList();
+        IReadOnlyList<RDCoreDocument> documents = problems.Count == 0 ? loader.DocumentsOfLiveLines(workspace, loaded, problems) : [];
+        if (problems.Count > 0)
         {
             await loaded.Provider.DisposeAsync();
-            throw new ProgramCompositionException(loaded.Problems);
+            throw new ProgramCompositionException(problems);
         }
 
         var image = new ProgramCompositionImage(
-            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, workspace.BuiltModules, definitions, loaded.Documents)
+            workspace.Project, workspace.RootUri, environment, language.ExecutionEngine, workspace.BuiltModules, definitions, documents)
         {
             ReferencedProjects = loaded.Provider.Composed?.ReferencedProjects ?? [],
             ExtensionLibraries = ProgramServices.ExtensionLibrariesOf(loaded.Libraries, options.ExtensionLibraries),

@@ -20,6 +20,12 @@ namespace RDCore.External;
 public sealed record class ExternalWorld(IAutomationServer Automation, INativeLibraryHost Libraries)
 {
     /// <summary>
+    /// The external host that <see cref="Automation"/> and <see cref="Libraries"/> make their calls in, where stopping a run ends the call it waits for
+    /// (<see cref="Client.RunCalls"/>): <see langword="null"/>, so that it ends none, when they make them elsewhere.
+    /// </summary>
+    public Client.ExternalHost? Host { get; init; }
+
+    /// <summary>
     /// What calls the functions of the native libraries the execution policy trusts in the process that runs the program, rather than in
     /// <see cref="Libraries"/>'s: <see langword="null"/>, so every library keeps <see cref="Libraries"/>, unless the host allows it when it brings the
     /// runtime up. A host sets it in code, and never from configuration.
@@ -41,6 +47,16 @@ public sealed record class ExternalWorld(IAutomationServer Automation, INativeLi
     /// </summary>
     /// <remarks>A form is an object of <see cref="Automation"/>, whose members are called as any of its objects' are; the two are the same process's.</remarks>
     public IFormHost Forms { get; init; } = UnavailableFormHost.Instance;
+
+    /// <summary>
+    /// Tells a run of an exception of the windows of its forms, until what it returns is disposed: <see langword="null"/> when no form is hosted in the process
+    /// that runs the program. In a process that hosts them, such an exception ends the process unless a run is told of it.
+    /// </summary>
+    /// <remarks>
+    /// A host that hosts the forms in its own process sets it with <see cref="Forms"/>. An exception of a call the program makes is a run-time error of that
+    /// call, and is not told here.
+    /// </remarks>
+    public Func<Action<Exception>, IDisposable>? InProcessFormsFailure { get; init; }
 
     /// <summary>
     /// Who answers the dialogs of <c>MsgBox</c> and <c>InputBox</c>. <see cref="NoUserInteraction"/> unless the host says otherwise.
@@ -85,6 +101,17 @@ public sealed record class ExternalWorld(IAutomationServer Automation, INativeLi
     /// host says otherwise.
     /// </summary>
     public IReadOnlyList<RDCore.SDK.Extensibility.Libraries.LoadedExtensionLibrary> ExtensionLibraries { get; init; } = [];
+
+    /// <summary>
+    /// What sees each external call after the platform's execution policy and before the call is made, in order, and may refuse it or answer it. None unless
+    /// the host says otherwise.
+    /// </summary>
+    /// <remarks>
+    /// Every pipeline that runs code of the session has them, the one a debugger evaluates an expression with included. A program with any runs in the
+    /// interpreter, whatever engine the session runs with (<strong>RD-VBAL §3.5.6</strong>). A mathematical or conversion function whose argument raises an
+    /// error, such as <c>Abs(X / 0)</c>, isn't called, so no interceptor sees it. Nor does an interceptor see such a function given a date out of range.
+    /// </remarks>
+    public IReadOnlyList<RDCore.SDK.Runtime.Abstract.Execution.IExternalCallInterceptor> Interceptors { get; init; } = [];
 
     /// <summary>
     /// The outside world of a runtime that reaches none of it.

@@ -18,8 +18,9 @@ using RDCore.SDK.Semantics.Flags;
 
 namespace RDCore.Runtime.Execution;
 
-// MS-VBAL §5.6.12, §5.6.3: what a late-bound member access may reach when it runs is a member of its name of the class of the object, as code of the
-// access's project sees the class (§5.3.1.1: a Friend member is its own project's). The sweep evaluates each instruction once and follows no path, so the
+// MS-VBAL §5.6.12, §5.6.3: what a late-bound member access may reach when it runs is a member of its name of the class of the object, as a late-bound
+// call from code of the access's project reaches it (ProjectVisibility.MembersReachedLate, RD-VBAL §5.3.1.1: the members that code sees, and every
+// accessor of a property it sees a Public accessor of). The sweep evaluates each instruction once and follows no path, so the
 // object it accesses the member on says nothing of the classes the code may give it: those are the classes of the objects the module's Set statements give
 // the variable (AssignedClasses), when nothing else can assign it. An object of a class that another class implements may be of that other class, and is
 // not known.
@@ -77,9 +78,8 @@ internal static class LateBoundCandidateFacts
                 return null;
             }
 
-            var named = classModule.DefaultInterfaceMembers
-                .Where(member => member is not VBEventMemberSymbol && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)
-                    && ProjectVisibility.Instance.IsVisibleFrom(member, classModule, project))
+            var named = ProjectVisibility.MembersReachedLate(classModule, name, project)
+                .Where(member => member is not VBEventMemberSymbol)
                 .ToArray();
 
             // an object of an extensible class can have members its class does not declare.

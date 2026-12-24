@@ -1,6 +1,7 @@
 using NSubstitute;
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.ConsoleIO;
+using RDCore.SDK.Runtime;
 
 namespace RDCore.Tests.Cli;
 
@@ -16,7 +17,7 @@ public sealed class CliCommandDispatcherTests
     }
 
     private static CliCommandDispatcher NewDispatcher(IConsoleMessageWriter writer, params ICliCommandProvider[] providers)
-        => new(providers, writer);
+        => new(providers, writer, RuntimeEnvironmentProfile.Default);
 
     private static ICliCommandProvider Provider(params ICliCommand[] commands)
     {

@@ -177,5 +177,6 @@ public static class RuntimeErrors
         VBRuntimeErrorId.NobodyToAnswer,
         VBRuntimeErrorId.UnusableDialogAnswer,
         VBRuntimeErrorId.BlockedByExecutionPolicy,
+        VBRuntimeErrorId.ArgumentNotForExternalHost,
     ];
 }

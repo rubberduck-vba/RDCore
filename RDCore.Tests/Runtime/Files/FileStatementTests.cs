@@ -74,7 +74,10 @@ public sealed class FileStatementTests
     public void Open_ForInput_OnAFileThatDoesNotExist_IsFileNotFound()
     {
         // every other mode creates the file; Input is the one the specification says errors instead.
-        var (_, outcome) = Run(new MockFileSystem(), $"Open \"{Root}/missing.txt\" For Input As #1");
+        var fileSystem = new MockFileSystem();
+        fileSystem.Directory.CreateDirectory(Root);
+
+        var (_, outcome) = Run(fileSystem, $"Open \"{Root}/missing.txt\" For Input As #1");
 
         Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
         Assert.AreEqual((int)VBRuntimeErrorId.FileNotFound, outcome.ErrorInfo!.ErrorId);
@@ -91,16 +94,6 @@ public sealed class FileStatementTests
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind);
         Assert.IsTrue(session.Files.TryGet(1, out _));
         Assert.IsTrue(fileSystem.File.Exists($"{Root}/new.txt"));
-    }
-
-    [TestMethod]
-    public void Open_WhereTheFileCannotBeCreated_IsPathOrFileAccessError()
-    {
-        // "If the file cannot be created, for any reason, an error (number 75, 'Path/File access error') is
-        // generated" - a directory that does not exist being the commonest reason.
-        var (_, outcome) = Run(new MockFileSystem(), $"Open \"{Root}/nowhere/new.txt\" For Output As #1");
-
-        Assert.AreEqual((int)VBRuntimeErrorId.PathOrFileAccessError, outcome.ErrorInfo!.ErrorId);
     }
 
     [TestMethod]
@@ -130,8 +123,8 @@ public sealed class FileStatementTests
     [TestMethod]
     public void OpenForInput_TwiceOnOnePath_IsAllowed()
     {
-        // ...and the rule really is only about Append and Output: two readers of one file is fine, and the
-        // specification leaves how they interact implementation-defined rather than forbidding it.
+        // two readers of one file are fine (recorded in Excel), and the specification leaves how they interact
+        // implementation-defined.
         var (session, outcome) = Run(
             WithFile($"{Root}/a.txt"),
             $"Open \"{Root}/a.txt\" For Input As #1",

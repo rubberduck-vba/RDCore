@@ -45,6 +45,10 @@ the rest is decided here:
 |A `DateDiff` that does not fit a `Long` (seconds across the centuries)|`6`|
 |A `Null` date given to `DateAdd`, `DateDiff` or `DatePart`|`94`: it is let-coerced like any other value; only the functions of a part of a date say `Null` returns `Null`|
 |A string that is no date (`DateValue`, `TimeValue`, `Time = `)|`13`, the error of its let-coercion|
+|A number that no `Date` holds|`13`, whatever its declared type: the parameter is a `Variant` (observed in Excel for `Year`)|
+
+An object given as a date stands for its _simple data value_ (**MS-VBAL §5.5.1.2.13**), as it does for the functions of the `Conversion` module
+([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md#an-object-argument)): `Year(Range("A1"))` is the year of the cell's date.
 
 ## What the Specification Leaves Open
 

@@ -57,6 +57,13 @@ width fits:
 |`&H10000`|`Long`|`65536`|
 |`&HFFFFFFFF`|`Long`|`-1`|
 
+The prefix and the hexadecimal digits are read in either case: `&hff` and `&HFF` are the same literal, and so are
+`&o17` and `&O17`.
+
+The digits, with their type suffix if they have one, are a literal. Without a suffix, they are a literal only when no letter, digit or underscore
+follows them: otherwise `&` is the concatenation operator and the whole word is a name. With variables `hfoo` and `hdc`, `s &hfoo` is `s & hfoo`,
+and `s &hdc` is a syntax error because `&hdc` is a literal.
+
 `&HFFFFFFFF` is the largest unsuffixed radix literal. An unsuffixed radix literal beyond 32 bits, such as
 `&HFFFFFFFFF`, is a `NumericLiteralOverflow` syntax error. A 64-bit `LongLong` radix literal requires the `^` suffix.
 
@@ -72,14 +79,14 @@ A radix literal is **never** `Double`.
 
 VBA has no negative literal: `-&H8000` is the unary minus of the `Integer` `-32768`, whose negation no `Integer` holds.
 It overflows (6) when it runs, and in a `Const` it is the compile error `Overflow`, as **MS-VBA** has it (recorded in
-Excel); so is the least `LongLong` (`-&H8000000000000000^`, `oracle\s58` N09, N11). `-&H8000&` is a `Long`, and `-32768`.
+Excel); so is the least `LongLong` (`-&H8000000000000000^`). `-&H8000&` is a `Long`, and `-32768`.
 
 > [!NOTE]
 > **MS-VBA** evaluates a constant expression (**MS-VBAL §5.6.16.1**) when it compiles the code, and negates the least
 > `Long` of one as the `Long` it is: `-&H80000000` is `-2147483648`, in a `Const` too, and so are `-(-2147483647 - 1)`,
-> `-M` of a `Const M = &H80000000`, and `-CLng(&H80000000)` (`oracle\s58` N07, N08, N12, `s60` N13, N16, N17). `Abs` of
-> one is that `Long` too (`s60` A01, A02). The negation, or `Abs`, of a `Long` variable that holds it overflows (6), and so
-> does the negation of the least `Integer` or `LongLong` in any expression (`s58` N09-N11, `s60` N15). RD-VBA does what
+> `-M` of a `Const M = &H80000000`, and `-CLng(&H80000000)` (recorded in Excel). `Abs` of
+> one is that `Long` too. The negation, or `Abs`, of a `Long` variable that holds it overflows (6), and so
+> does the negation of the least `Integer` or `LongLong` in any expression. RD-VBA does what
 > MS-VBA does.
 
 > [!NOTE]

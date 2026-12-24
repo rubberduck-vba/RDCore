@@ -12,9 +12,8 @@ namespace RDCore.External.Windows.Automation;
 // A member of a server's object, called as a late-bound call from VBA calls it: its name made a dispatch identifier (GetIDsOfNames), and IDispatch::Invoke
 // called with the arguments as VARIANTs, last first. What it returns is read by NativeVariant, which keeps the Error values the runtime's binder reads as Longs.
 //
-// A name's dispatch identifier is the same for every object of a class: it is asked of the object once, and kept for the class its type information
-// describes, and for the object itself. An object whose interface is IDispatchEx can add a member, and give a name another identifier, at any time: its
-// identifiers are kept for the object alone.
+// A name's dispatch identifier is asked of the object once, and kept for that object alone. Knowing the class of a new object takes more questions than asking
+// it for one name, each a round trip to the server's process, and two objects of one class can give a name different identifiers (IDispatchEx).
 [SupportedOSPlatform("windows")]
 internal static class DispatchCall
 {
@@ -33,17 +32,8 @@ internal static class DispatchCall
 
     private static readonly Guid NoInterface = Guid.Empty;
 
-    // the identifiers of the names of a class, by its type information; and of the names of one object, by the object.
-    private static readonly ConcurrentDictionary<Guid, ConcurrentDictionary<string, int[]>> ByClass = new();
-    private static readonly ConditionalWeakTable<object, Identifiers> ByObject = [];
-
-    // the identifiers an object's names have, and the class's that it shares them with: none, for an object of IDispatchEx or with no type information.
-    private sealed class Identifiers(ConcurrentDictionary<string, int[]> own, ConcurrentDictionary<string, int[]>? shared)
-    {
-        public ConcurrentDictionary<string, int[]> Own { get; } = own;
-
-        public ConcurrentDictionary<string, int[]>? Shared { get; } = shared;
-    }
+    // the identifiers of the names of one object, by the object.
+    private static readonly ConditionalWeakTable<object, ConcurrentDictionary<string, int[]>> ByObject = [];
 
     // the named arguments are the last of the arguments, before a value that is assigned: as many as there are names.
     public static object? Invoke(
@@ -154,7 +144,7 @@ internal static class DispatchCall
             {
                 if (references[position] != IntPtr.Zero)
                 {
-                    arguments[order[position]] = NativeVariant.Read(references[position]);
+                    arguments[order[position]] = NativeVariant.ReadBack(references[position]);
                 }
             }
 
@@ -190,74 +180,17 @@ internal static class DispatchCall
             return [known];
         }
 
-        var key = names.Count == 0 ? member : $"{member}({string.Join(",", names)})";
-        var identifiers = ByObject.GetValue(target, _ => new Identifiers(new(StringComparer.OrdinalIgnoreCase), SharedOf(dispatch, target)));
-        if (identifiers.Own.TryGetValue(key, out var own))
+        // a call with named arguments is kept apart from any name: a NUL first, which ends the name an object is asked for, so no member has such a one.
+        var key = names.Count == 0 ? member : $"\0{member}\0{string.Join('\0', names)}";
+        var identifiers = ByObject.GetValue(target, static _ => new(StringComparer.OrdinalIgnoreCase));
+        if (identifiers.TryGetValue(key, out var kept))
         {
-            return own;
-        }
-
-        if (identifiers.Shared?.TryGetValue(key, out var shared) == true)
-        {
-            identifiers.Own[key] = shared;
-            return shared;
+            return kept;
         }
 
         var asked = Ask(dispatch, [member, .. names], locale);
-        identifiers.Own[key] = asked;
-        if (identifiers.Shared is not null)
-        {
-            identifiers.Shared[key] = asked;
-        }
-
+        identifiers[key] = asked;
         return asked;
-    }
-
-    // the identifiers of the class the object's type information describes, which it shares with every object of the class; none for one that can add
-    // members (IDispatchEx), or that does not describe itself.
-    // The class is known by the interface its type information describes: a GUID, which holds nothing of the server's.
-    private static ConcurrentDictionary<string, int[]>? SharedOf(IDispatchCalls dispatch, object target)
-    {
-        try
-        {
-            if (dispatch.GetTypeInfo(0, 0, out var typeInfo) < 0 || typeInfo == IntPtr.Zero)
-            {
-                return null;
-            }
-
-            // a wrapper of its own, let go of at once: the runtime's shared wrapper of an object is found by its address, and can be one that another apartment
-            // made for an object that was at that address, and that the end of that apartment let go of.
-            Guid described;
-            ITypeInfo? info = null;
-            try
-            {
-                info = (ITypeInfo)Marshal.GetUniqueObjectForIUnknown(typeInfo);
-                info.GetTypeAttr(out var attributes);
-                try
-                {
-                    described = Marshal.PtrToStructure<TYPEATTR>(attributes).guid;
-                }
-                finally
-                {
-                    info.ReleaseTypeAttr(attributes);
-                }
-            }
-            finally
-            {
-                if (info is not null)
-                {
-                    _ = Marshal.FinalReleaseComObject(info);
-                }
-
-                _ = Marshal.Release(typeInfo);
-            }
-
-            return described == Guid.Empty || target is IDispatchExMarker ? null : ByClass.GetOrAdd(described, _ => new(StringComparer.OrdinalIgnoreCase));
-        }
-        catch (COMException)
-        {
-            return null;
-        }
     }
 
     private static int[] Ask(IDispatchCalls dispatch, string[] names, int locale)
@@ -365,13 +298,5 @@ internal static class DispatchCall
 
         [PreserveSig]
         int Invoke(int member, ref Guid identifier, int locale, ushort flags, ref DispatchParameters parameters, IntPtr result, IntPtr exception, IntPtr argumentError);
-    }
-
-    // IDispatchEx, asked of an object only to know whether it is one: an object that can add members to itself.
-    [ComImport]
-    [Guid("A6EF9860-C720-11D0-9337-00A0C90DCAA9")]
-    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IDispatchExMarker
-    {
     }
 }

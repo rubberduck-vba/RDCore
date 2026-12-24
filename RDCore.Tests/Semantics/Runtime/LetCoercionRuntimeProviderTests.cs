@@ -142,9 +142,9 @@ public sealed class LetCoercionRuntimeProviderTests : LetCoercionRuntimeSemantic
 
     // MS-VBAL 5.5.1.2.9 and 5.5.1.2.10 key off the source, so the provider hands a Null or an Error source to the strategy
     // of its own type for any destination but a Variant; ANullEmptyOrErrorSource_CoercesByItsOwnRules_WhateverTheDestinationIs
-    // pins some of the rows. These pin the destinations it leaves out: the scalar ones, an Object (where 5.5.1.2.13's last row
-    // would say Object required), a resizable array of another element type and a UDT, and a fixed-size array, which neither
-    // rule covers.
+    // pins some of the rows. These pin the destinations it leaves out: the scalar ones, an Object (Object required, as
+    // 5.5.1.2.13's last row says and MS-VBA does, observed in Excel, where 5.5.1.2.10 says 94), a resizable array of another
+    // element type and a UDT, and a fixed-size array, which neither rule covers.
 
     [TestMethod]
     [TestCategory("RD-VBAL §5.5.1.2.10 Let-coercion from Null")]
@@ -154,7 +154,6 @@ public sealed class LetCoercionRuntimeProviderTests : LetCoercionRuntimeSemantic
     [DataRow("Boolean")]
     [DataRow("Date")]
     [DataRow("Double")]
-    [DataRow("Object")] // where 5.5.1.2.13's last row would say Object required (424)
     public void Dispatch_ANullSource_ToADestinationThatCannotHoldIt_IsInvalidUseOfNull(string type)
     {
         VBType destination = type switch
@@ -164,13 +163,17 @@ public sealed class LetCoercionRuntimeProviderTests : LetCoercionRuntimeSemantic
             "String" => VBStringType.TypeInfo,
             "Boolean" => VBBooleanType.TypeInfo,
             "Date" => VBDateType.TypeInfo,
-            "Double" => VBDoubleType.TypeInfo,
-            _ => VBObjectType.TypeInfo,
+            _ => VBDoubleType.TypeInfo,
         };
 
         // "Null -> Any other type except a fixed-size array or Variant: Runtime error 94 (Invalid use of Null) is raised."
         AssertError(CoerceWithEveryStrategy(VBNullValue.Null, destination), VBRuntimeErrorId.InvalidUseOfNull);
     }
+
+    [TestMethod]
+    [TestCategory("RD-VBAL §5.5.1.2.10 Let-coercion from Null")]
+    public void Dispatch_ANullSource_ToAnObject_IsObjectRequired()
+        => AssertError(CoerceWithEveryStrategy(VBNullValue.Null, VBObjectType.TypeInfo), VBRuntimeErrorId.ObjectRequired);
 
     [TestMethod]
     [TestCategory("RD-VBAL §5.5.1.2.10 Let-coercion from Null")]

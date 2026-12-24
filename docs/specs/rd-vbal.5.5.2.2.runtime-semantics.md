@@ -29,10 +29,14 @@ because a `Variant` may wrap another `Variant`.
 > instead of the object
 > ([**RD-VBAL §5.5.1.2.12** Let-coercion to Variant](rd-vbal.5.5.1.2.runtime-semantics.md#551212-let-coercion-to-variant)).
 
+An object is of the destination's class when [`TypeOf ... Is`](rd-vbal.5.6.7.typeof-is-expressions.md) answers `True` for that class, and a library's
+`IUnknown` takes any object. An object of a form's class is also of its library's form class: a VB6 form is a `VB.Form`, a UserForm is an
+`MSForms.UserForm`, and an RDForms form is an `RDForms.Form`. Set-coercing any other object is run-time error 13 (Type mismatch).
+
 
 ## 5.5.2.2.2 Set-coercion to and from non-object types
 
-This section corresponds to [**MS-VBAL §5.5.2.2.2** Set-coercion to and from non-object types](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a2eb890-a7c8-4f10-b86c-3ec77a564294).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.5.2.2.2** Set-coercion to and from non-object types](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a2eb890-a7c8-4f10-b86c-3ec77a564294).
+
+A value that is not an object reference, Set-coerced to a class or to `Object`, is run-time error 424 (Object required).

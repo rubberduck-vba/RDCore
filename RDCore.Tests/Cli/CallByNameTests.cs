@@ -1,6 +1,7 @@
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -207,6 +208,173 @@ public sealed class CallByNameTests
     [DataRow("Debug.Print CallByName(o, \"V\", VbMethod)", "3", DisplayName = "a Variant's declared default")]
     public async Task AnOmittedOptionalArgument_IsWhatACallWrittenInSourceGivesIt(string statement, string expected)
         => CollectionAssert.AreEqual(new[] { expected }, await Probe(statement));
+
+    #endregion
+
+    #region the wrong accessor, and a public variable of an object (MS-VBA, observed in Excel: callbyname-class-check C169-C252, V001-V252)
+
+    private static readonly (string Name, string Source)[] Accessors =
+    [
+        ("Widget", ClassModule("Widget", "Option Explicit", "Public X As Long")),
+        ("Valued", ClassModule("Valued", "Option Explicit",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Trail = Trail & \"get \"", "    Value = 42", "End Property")),
+        ("Holder", ClassModule("Holder", "Option Explicit",
+            "Public VO As Object",
+            "Public VW As Widget",
+            "Public Property Set S(ByVal v As Widget)", "    Trail = Trail & \"set \"", "End Property",
+            "Public Property Let L(ByVal v As Widget)", "    Trail = Trail & \"let \"", "End Property",
+            "Public Property Get HiddenLet() As Long", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Let HiddenLet(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+            "Public Property Get HiddenSet() As Object", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Set HiddenSet(ByVal v As Object)", "    Trail = Trail & \"set\"", "End Property",
+            "Private Property Get HiddenGet() As Long", "    Trail = Trail & \"get\"", "End Property",
+            "Public Property Let HiddenGet(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+            "Private Property Get Hidden() As Long", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Let Hidden(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property",
+            "Public Property Get GL() As Long", "    Trail = Trail & \"get \"", "End Property",
+            "Public Property Get GV() As Variant", "    Trail = Trail & \"get \"", "    GV = 5", "End Property",
+            "Public Property Get GA() As Long", "    Trail = Trail & \"get \"", "End Property",
+            "Public Property Let GA(ByVal v As Long)", "    Trail = Trail & \"let \"", "End Property",
+
+            "Public Property Get GH() As Object", "    Set GH = VO", "End Property",
+            "Public Property Get GS() As Object", "    Set GS = New Selfish", "End Property",
+            "Public Function F() As Long", "    Trail = Trail & \"fun \"", "End Function",
+            "Public Sub TakeW(ByVal v As Widget)", "    Trail = TypeName(v)", "End Sub",
+            "Public Sub TakeO(ByVal v As Object)", "    Trail = TypeName(v)", "End Sub",
+            "Public Sub RefW(v As Widget)", "    Trail = TypeName(v)", "End Sub",
+            "Public Sub Skip(Optional x As Object, Optional n As Long)", "    Trail = TypeName(x) & \" \" & n", "End Sub",
+            "Public Sub P()", "    Trail = Trail & \"sub \"", "End Sub")),
+        ("Cell", ClassModule("Cell", "Option Explicit", "Private mValue As Long",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Value = mValue", "End Property",
+            "Public Property Let Value(ByVal v As Long)", "    mValue = v", "End Property")),
+        ("Sealed", ClassModule("Sealed", "Option Explicit",
+            "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "    Trail = Trail & \"get\"", "End Property",
+            "Private Property Let Value(ByVal v As Long)", "    Trail = Trail & \"let\" & v", "End Property")),
+        ("Selfish", ClassModule("Selfish", "Option Explicit",
+            "Public Property Get Value() As Object", "Attribute Value.VB_UserMemId = 0", "    Set Value = Me", "End Property")),
+    ];
+
+    // runs the statement with h a Holder whose VO holds an object of the class `holds` and whose VW holds a Widget, then prints the error and what ran.
+    private static async Task AssertInBothEngines(string holds, string statement, string expected)
+    {
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Option Explicit",
+            "Public Trail As String",
+            "Public Sub Main()",
+            "    Dim h As New Holder",
+            $"    Set h.VO = New {holds}: Set h.VW = New Widget",
+            "    On Error Resume Next",
+            $"    {statement}",
+            "    Debug.Print Err.Number & \"|\" & Trail",
+            "End Sub",
+            string.Empty);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var told = string.Join(" | ", await RunAsync(Accessors, program, engine));
+            Assert.AreEqual(expected, told, engine.ToString());
+        }
+    }
+
+    [TestMethod]
+    [DataRow("CallByName h, \"S\", VbLet, New Widget", "450|", DisplayName = "VbLet of a Set-only property, an object")]
+    [DataRow("CallByName h, \"S\", VbLet, 5", "450|", DisplayName = "VbLet of a Set-only property, a number")]
+    [DataRow("CallByName h, \"S\", VbLet, Nothing", "450|", DisplayName = "VbLet of a Set-only property, Nothing")]
+    [DataRow("CallByName h, \"L\", VbSet, New Widget", "450|", DisplayName = "VbSet of a Let-only property, an object")]
+    [DataRow("CallByName h, \"L\", VbSet, 5", "450|", DisplayName = "VbSet of a Let-only property, a number")]
+    [DataRow("CallByName h, \"L\", VbSet, Nothing", "450|", DisplayName = "VbSet of a Let-only property, Nothing")]
+    [DataRow("CallByName h, \"Missing\", VbLet, 5", "438|", DisplayName = "control: a name that is no member")]
+    public Task AnAssignmentByNameThroughTheWrongAccessor_IsError450AndRunsNoAccessor(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    [TestMethod]
+    [DataRow("Widget", "CallByName h, \"VO\", VbLet, Nothing", "91|", DisplayName = "holds no default member, Nothing")]
+    [DataRow("Widget", "CallByName h, \"VW\", VbLet, Nothing", "91|", DisplayName = "a variable of a class, Nothing")]
+    [DataRow("Widget", "CallByName h, \"VO\", VbLet, 5", "438|", DisplayName = "control: holds no default member, a number")]
+    [DataRow("Valued", "CallByName h, \"VO\", VbLet, Nothing", "91|", DisplayName = "holds a read-only default, Nothing")]
+    [DataRow("Valued", "CallByName h, \"VO\", VbLet, New Widget", "438|", DisplayName = "control: holds a read-only default, an object with none")]
+    public Task ALetByNameOfAPublicVariableOfAnObject_IsTheErrorOfItsValue_AndRunsNoAccessor(string holds, string statement, string expected)
+        => AssertInBothEngines(holds, statement, expected);
+
+    // what a parameter of a class or Object takes: an object of its class, Nothing, and Empty for Nothing unless a variable holds it. Anything else is a type
+    // mismatch, and the member is not called (MS-VBA, observed in Excel).
+    [TestMethod]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, New Widget", "0|Widget", DisplayName = "control: an object of the class")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, Nothing", "0|Nothing", DisplayName = "control: Nothing")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, Empty", "0|Nothing", DisplayName = "class parameter, Empty")]
+    [DataRow("Dim v As Variant: CallByName h, \"TakeW\", VbMethod, v", "13|", DisplayName = "class parameter, a Variant that holds Empty")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, Null", "13|", DisplayName = "class parameter, Null")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, 5", "13|", DisplayName = "class parameter, a number")]
+    [DataRow("CallByName h, \"TakeW\", VbMethod, New Valued", "13|", DisplayName = "class parameter, an object of another class")]
+    [DataRow("CallByName h, \"TakeO\", VbMethod, New Valued", "0|Valued", DisplayName = "Object parameter, an object of any class")]
+    [DataRow("CallByName h, \"TakeO\", VbMethod, Empty", "0|Nothing", DisplayName = "Object parameter, Empty")]
+    [DataRow("CallByName h, \"TakeO\", VbMethod, \"x\"", "13|", DisplayName = "Object parameter, a String")]
+    [DataRow("Dim v As Object: Set v = New Widget: CallByName h, \"RefW\", VbMethod, v", "0|Widget",
+        DisplayName = "ByRef class parameter, an Object variable that holds one")]
+    [DataRow("Dim v As Object: Set v = New Valued: CallByName h, \"RefW\", VbMethod, v", "13|",
+        DisplayName = "ByRef class parameter, an Object variable that holds another class")]
+    [DataRow("Dim v As New Valued: CallByName h, \"RefW\", VbMethod, v", "13|", DisplayName = "ByRef class parameter, a variable of another class")]
+    [DataRow("CallByName h, \"L\", VbLet, Empty", "0|let", DisplayName = "the value of a Property Let, Empty")]
+    [DataRow("CallByName h, \"L\", VbLet, Null", "13|", DisplayName = "the value of a Property Let, Null")]
+    public Task AnObjectParameter_CalledByName_TakesAnObjectOfItsClass_NothingAndEmpty(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    // a VbSet of a public variable takes what a parameter does (MS-VBA, observed in Excel). Each variable holds an object before.
+    [TestMethod]
+    [DataRow("CallByName h, \"VO\", VbSet, Empty: Trail = h.VO Is Nothing", "0|True", DisplayName = "an Object variable, Empty")]
+    [DataRow("CallByName h, \"VW\", VbSet, Empty: Trail = h.VW Is Nothing", "0|True", DisplayName = "a variable of a class, Empty")]
+    [DataRow("Dim v As Variant: CallByName h, \"VO\", VbSet, v: Trail = h.VO Is Nothing", "13|False",
+        DisplayName = "an Object variable, a Variant that holds Empty")]
+    [DataRow("CallByName h, \"VO\", VbSet, Null: Trail = h.VO Is Nothing", "13|False", DisplayName = "an Object variable, Null")]
+    public Task ASetByNameOfAPublicVariable_TakesEmptyForNothing(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    // MS-VBA, observed in Excel.
+    [TestMethod]
+    public Task AnOptionalObjectArgument_SkippedBeforeAnother_IsNothing()
+        => AssertInBothEngines("Widget", "CallByName h, \"Skip\", VbMethod, , 4", "0|Nothing 4");
+
+
+    // observed in Excel: a missing kind is 450, a Let of a property with a Get and no Let goes through what the Get returns, and call types 3 and 0.
+    [TestMethod]
+    [DataRow("CallByName h, \"GL\", VbSet, New Widget", "450|", DisplayName = "VbSet of a Get-only property")]
+    [DataRow("CallByName h, \"GA\", VbSet, New Widget", "450|", DisplayName = "VbSet of a property with a Get and a Let")]
+    [DataRow("CallByName h, \"L\", VbGet", "450|", DisplayName = "VbGet of a Let-only property")]
+    [DataRow("CallByName h, \"L\", VbMethod", "450|", DisplayName = "VbMethod of a Let-only property")]
+    [DataRow("CallByName h, \"GL\", VbMethod", "450|", DisplayName = "VbMethod of a Get-only property")]
+    [DataRow("CallByName h, \"GL\", VbLet, 5", "451|get", DisplayName = "VbLet of a Get-only property As Long")]
+    [DataRow("CallByName h, \"GV\", VbLet, 5", "451|get", DisplayName = "VbLet of a Get-only Variant holding a number")]
+    [DataRow("CallByName h, \"F\", VbMethod Or VbGet", "0|fun", DisplayName = "a Function, as a method or a get")]
+    [DataRow("CallByName h, \"GL\", VbMethod Or VbGet", "0|get", DisplayName = "a Property Get, as a method or a get")]
+    [DataRow("CallByName h, \"F\", 0", "438|", DisplayName = "no call type, of a Function")]
+    [DataRow("CallByName h, \"P\", VbMethod", "0|sub", DisplayName = "control: a Sub as a method")]
+    [DataRow("Dim c As New Collection: Trail = CallByName(c, \"Count\", VbMethod)", "0|0", DisplayName = "control: a library's Count as a method")]
+    public Task ACallByNameOfAKindTheMemberLacks_IsTheErrorMSVBARaises(string statement, string expected)
+        => AssertInBothEngines("Widget", statement, expected);
+
+    // RD-VBAL §5.3.1.1: CallByName runs the accessor of its call type of a property that has a Public one, a Private one too, whatever the variable of the
+    // object is declared as (MS-VBA, observed in Excel). The object a public variable holds, assigned through its default member, is inferred.
+    [TestMethod]
+    [DataRow("CallByName h, \"HiddenLet\", VbLet, 5", "0|let5", DisplayName = "VbLet of a Private Let")]
+    [DataRow("CallByName h, \"HiddenSet\", VbSet, New Widget", "0|set", DisplayName = "VbSet of a Private Set")]
+    [DataRow("CallByName h, \"HiddenGet\", VbGet", "0|get", DisplayName = "VbGet of a Private Get")]
+    [DataRow("CallByName h, \"VO\", VbLet, 5", "0|let5", DisplayName = "VbLet of a variable that holds an object whose default Let is Private")]
+    [DataRow("CallByName h, \"Hidden\", VbLet, 5", "438|", DisplayName = "control: every accessor is Private")]
+    public Task CallByName_RunsThePrivateAccessorOfAPropertyWithAPublicOne(string statement, string expected)
+        => AssertInBothEngines("Sealed", statement, expected);
+
+    // a default member that returns its own object is a Let without end, which MS-VBA was not asked about: it ends as RD-VBA ends a default member that never
+    // gives a value. What a Get returns otherwise is LateBoundAssignmentRowsTests'.
+    [TestMethod]
+    public Task ALetByNameThroughADefaultMemberThatReturnsItself_IsOutOfStackSpace()
+        => AssertInBothEngines("Widget", "CallByName h, \"GS\", VbLet, 5", "28|");
+
+    // RD-VBA's answer, as MS-VBAL §5.4.3.8 has a Let of an object: MS-VBA was not asked what the object returned is let. How often the Get runs is not
+    // pinned.
+    [TestMethod]
+    public Task ALetByNameThroughAPropertyGet_AssignsTheDefaultMemberOfWhatItReturns()
+        => AssertInBothEngines("Cell", "CallByName h, \"GH\", VbLet, 5: Trail = h.VO.Value", "0|5");
 
     #endregion
 

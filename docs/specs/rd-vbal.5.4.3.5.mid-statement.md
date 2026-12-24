@@ -58,9 +58,15 @@ is deferred, not rejected.
 string: the number of characters replaced, `x`, is the least of the `length` asked for, the number of characters left in the target from
 `start` on, and the number of characters in the value.
 
-1. The target's value and the value to assign are each Let-coerced to `String` ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)).
-   A `Variant` is what it holds.
-2. `start` and `length` are Let-coerced to `Long`.
+1. The target's subscripts are evaluated first: an index past the end of its array is runtime error 9 before the operands are evaluated
+   ([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)). Then `start`, `length` (when given) and the value to assign
+   are evaluated in that order. The target's text is read after them, so a function called there that changes the target changes what is
+   replaced, and a `Null` target is runtime error 94 only then. A `Variant` target that is `Empty` is left an empty `String`, though the
+   statement fails with error 5.
+2. The target's value and the value to assign are each Let-coerced to `String`
+   ([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)), `start` and `length` to `Long`. A `Variant` is what it holds.
+   The target is evaluated once: `Mid(Recs(NextRow()).Txt, 1, 1) = "x"` calls `NextRow` once
+   ([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)).
 3. If `start` is less than or equal to 0, or greater than the length of the target, or if `length` is less than 0, runtime error 5
    (Invalid procedure call or argument) is raised. A target with no characters has no `start` that is in it.
 4. The new string is Let-assigned to the target, so the target can be any variable expression a `Let` accepts, and a fixed-length `String`

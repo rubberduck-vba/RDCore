@@ -69,8 +69,15 @@ It runs three sections in MS-VBA, in a hidden Excel, and in RD-VBA: the corpus (
 (`declare`). Each section runs in alternated rounds of its own: MS-VBA first in odd rounds, RD-VBA first in even rounds. RD-VBA warms each case of
 the corpus up as `rdc bench` does; MS-VBA runs it twice untimed first, since it compiles a procedure once, the first time it is called. The command
 keeps the fastest run of each case on each side, over all the rounds, and writes the figures to `msvba.json`. Nothing is written unless every case
-has a figure on both sides. On 32-bit Excel the Declare section is not run, and the file keeps the one it has. The Declare cases are run with `kernel32` trusted by
-the platform's execution policy ([Declare calls](declare-calls.md#trusted-in-process)); the command does not set it.
+has a figure on both sides.
+
+The Declare section is skipped, with a warning, and the file keeps the figures it has for it, in two cases: Excel is 32-bit, or the platform's execution
+policy does not let RD-VBA call `kernel32` in process, because the library is not trusted or a rule refuses the call. The command does not set the policy:
+[Declare calls](declare-calls.md#trusted-in-process) gives the settings.
+
+With its two figures, `msvba` and `rdvba`, the command writes for each case how far apart the rounds of each side were, `msvbaSpread` and `rdvbaSpread`:
+the fastest run of the slowest round divided by that of the fastest round, to two decimals. A spread of 1 means that the rounds gave the same time, or
+that there was only one. After writing the file, the command lists the cases with a spread over 1.15 on either side.
 
 | Option | What it does |
 |---|---|

@@ -25,24 +25,7 @@ A module that has a syntax error does not run, and neither does the rest of its 
 
 A syntax error in an excluded branch of a `#If` does not refuse the run: the branch is not compiled (**MS-VBAL §3.4**). The language server still reports it.
 
-**RD-VBA differs from MS-VBA:** a block that an excluded branch opens and does not close refuses the run. In this procedure, the `If` is in an
-excluded branch, and nothing closes it:
-
-```vba
-#If False Then
-    If a Then
-#End If
-    Debug.Print "after"
-End Sub
-```
-
-MS-VBA compiles the live code only, and runs it (observed in Excel). The parser reads every branch, so it reads the live statements after the branch into the `If`, and
-reports the error where the `If`'s end was expected, at `End Sub`. RD-VBA refuses the run, with "A block opened in a #If branch is not closed in it."
-The same goes for a `With`, a loop and a `Select Case`.
-
-The language server goes on analyzing the module as it is written. Only the run is refused.
-
-This includes a module the run does not use. The refusal gives each syntax error of such a module after the module's name, the modules in the order of
+A module the run does not use refuses it too. The refusal gives each syntax error of such a module after the module's name, the modules in the order of
 their names, before the errors of the module being run. A module edited to a syntax error while a program waits at a stop keeps the program from going
 on, and what a debugger evaluates or runs at the stop is refused with the same errors. A module removed from the project does not refuse a run.
 
@@ -51,6 +34,21 @@ procedures the run reaches and the declarations section of every module: an erro
 error in a procedure it calls stops it at the call, after what ran before it. With Compile On Demand off, that is each whole module the run uses, so an
 error in a module the run does not use does not stop the run. RD-VBA refuses the run in all of these cases, before any of it runs: it is stricter than
 both modes for an error in a module the run does not use, and stricter than the default for an error in a procedure of a module the run uses.
+
+### Blocks split by conditional compilation
+
+Conditional compilation applies to lines, before the syntax (**MS-VBAL §3.4**). When a `#If` splits a block statement (`If`, `For`, `For Each`, `Do`,
+`While`, `With`, `Select Case`), the module is read again from its live lines, as **MS-VBA** compiles it (observed in Excel):
+
+|What the module writes|Result|
+|---|---|
+|A block opened once in each branch, with one end|The live branch's block.|
+|A block whose end is written once in each branch|The live end closes the block.|
+|A block that an excluded branch opens and no live line closes|No part of the module's code: the module runs.|
+|A live block whose end is excluded|The error of an unclosed block, such as "Block If without End If".|
+|A live end whose opening statement is excluded|The error of a stray end, such as "Next without For".|
+
+The language server reads such a module from its live lines too.
 
 ## Fallback and Dedicated Codes
 
@@ -145,6 +143,7 @@ the line ends:
 |`Declare PtrSafe Sub Foo`|Expected: Lib|the end of the line|
 |`Option Compare`|Expected: Text or Binary|the end of the line|
 |`Option`|Expected: Base or Compare or Explicit or Private|the end of the line|
+|`Option Base 2`, or another whole number than 0 or 1|Expected: 0 or 1|the number|
 
 Where the grammar does not tell what was expected, the error is `Syntax error`, at the token. The other syntax errors (`VBC00042` and up, and the
 directives' below) say what their own code says.
@@ -212,11 +211,6 @@ The host evaluates the directives with the session's constants (`PrecompilerLive
 > **Not implemented.**
 > - Where the live header is of another kind than its closing statement, RD-VBA reports only a `Sub` closed by `End Function` ("Expected End Sub").
 > - The language server's own analysis - completion, diagnostics, navigation - still reads a fused symbol as its first branch declares it.
-
-> [!NOTE]
-> **Not implemented.** A `#If` that splits a block statement's header inside a body (an `If`, a `Select Case`, a loop or a `With` written once per branch)
-> is unparseable by the RD-VBA grammar. Such a statement reports located `VBC` diagnostics (`VBC00001`), which a client can anchor to a source range, and
-> its project does not run.
 
 ## Published Codes
 

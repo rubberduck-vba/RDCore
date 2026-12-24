@@ -1,4 +1,5 @@
-﻿using RDCore.Runtime.Semantics.Abstract;
+﻿using RDCore.Runtime.Execution;
+using RDCore.Runtime.Semantics.Abstract;
 using RDCore.Runtime.Semantics.Conversion;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -11,6 +12,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics.Builders;
+using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 
 namespace RDCore.Runtime.Semantics.LetCoercion;
@@ -27,7 +29,8 @@ namespace RDCore.Runtime.Semantics.LetCoercion;
 /// <para>
 /// An array of any other element type, and a numeric, Boolean, Date or String source, is a Type mismatch (runtime error
 /// 13), except that an array of objects is copied into one of objects of another class, or of <c>Object</c>, as MS-VBA
-/// copies it (RD-VBAL §5.5.1.2.7). The Byte() rows are <see cref="VBResizableByteArrayLetCoercionRuntimeSemantics"/>'s.
+/// copies it (RD-VBAL §5.5.1.2.7). For a Let-assignment an <c>Enum</c> element type is <c>Long</c>. The Byte() rows are
+/// <see cref="VBResizableByteArrayLetCoercionRuntimeSemantics"/>'s.
 /// </para>
 /// </remarks>
 public record class VBResizableArrayLetCoercionRuntimeSemantics(
@@ -49,13 +52,13 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         {
             // MS-VBAL 5.5.1.2.7: "Any non-Byte array -> Array with same element type as source type: the result is a
             // shallow copy of the array."
-            VBArrayValue source when SameElementType(source.ItemType, destination.ItemType)
-                => LetCoercionResult.Success(CopyOf(source, destination.ItemType)),
+            VBArrayValue source when SameElementType(ElementTypeAt(frame.Site, source.ItemType), ElementTypeAt(frame.Site, destination.ItemType))
+                => Copied(expression, frame, source, destination.ItemType),
 
             // MS-VBA copies an array of objects into one of objects of another type as well, Object or any class, and checks no element's class: a Box()
             // is given a Collection (RD-VBAL §5.5.1.2.7; observed in Excel). An array of Variants is still another type.
             VBArrayValue source when HoldsObjects(source.ItemType) && HoldsObjects(destination.ItemType)
-                => LetCoercionResult.Success(CopyOf(source, destination.ItemType)),
+                => Copied(expression, frame, source, destination.ItemType),
 
             // "... -> Any other type except Variant: Runtime error 13 (Type mismatch) is raised." - an array of
             // another element type is another type, and so is a scalar:
@@ -73,6 +76,10 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         ExpressionNode expression,
         LetCoercionStackFrame frame) => builder.AddFlags(ConversionSemanticFlags.ArrayTarget);
 
+    // a Let takes an Enum element as the Long it is (MS-VBAL §5.2.3.4; observed in Excel). An argument's element type is taken as it is declared.
+    private static VBType ElementTypeAt(ConversionSite site, VBType elementType)
+        => site == ConversionSite.Argument ? elementType : VBEnumType.AsDeclaredType(elementType);
+
     // a class, user-defined type or Enum element type is a reference to its declaration, and two of them are the same
     // type when they are the same declaration: record equality would compare the symbols' uris, which ignore the
     // fragment that tells two declarations of one module apart.
@@ -86,6 +93,9 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
 
     private static bool HoldsObjects(VBType elementType) => elementType is VBObjectType or VBClassType;
 
+    private LetCoercionResult Copied(ExpressionNode expression, LetCoercionStackFrame frame, VBArrayValue source, VBType itemType)
+        => CopyOf(source, itemType) is { } copy ? LetCoercionResult.Success(copy) : OnLetCoercionOutOfMemory(expression, frame);
+
     // MS-VBAL 5.5.1.2.7: "Elements with a value type of a class or Nothing are Set-assigned to the destination array
     // element and all other elements are Let-assigned." A Set-assigned element is the same reference in a cell of its
     // own. A Let-assigned one is a copy of the source element's value (DataValues.CopyRuntimeValue): a record is copied
@@ -94,14 +104,18 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
     // the reference counts of Set-assigned objects are not adjusted here.) The cells are those a declared array of the
     // element type has (ElementCells), so the copy is read and written as the array it is assigned to would be. An
     // element with no readable binding - a Variant, UDT or Object cell that was never assigned - stays as the copy made
-    // it: its type's default value.
-    private static VBResizableArrayValue CopyOf(VBArrayValue source, VBType itemType)
+    // it: its type's default value. A large array of numbers is copied in one block; null when there is no memory for it.
+    private static VBResizableArrayValue? CopyOf(VBArrayValue source, VBType itemType)
     {
         (int, int)[] dimensions = [.. source.Dimensions.Select(d => (d.LowerBound, d.UpperBound))];
         var cells = ElementCells.Of(itemType);
         var copy = itemType is VBByteType
             ? new VBResizableByteArrayValue(dimensions, cells)
             : new VBResizableArrayValue(dimensions, itemType, elementCell: cells);
+        if (ArrayMemory.TryCopyBlock(source, copy, out var isOutOfMemory) || isOutOfMemory)
+        {
+            return isOutOfMemory ? null : copy;
+        }
 
         foreach (var subscripts in VBByteArrayCoercionHelpers.EnumerateSubscripts(source.Dimensions))
         {

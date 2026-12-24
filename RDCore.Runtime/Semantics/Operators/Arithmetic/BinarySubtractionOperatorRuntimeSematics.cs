@@ -36,7 +36,7 @@ public record class BinarySubtractionOperatorRuntimeSematics(
                 (VBNumericTypedValue)frame[InputIndex.BinaryRightOperand],
                 expression),
 
-            VBDateType dateEffectiveType => EvaluateBinaryExpressionResult(dateEffectiveType,
+            VBDateType dateEffectiveType => EvaluateBinaryExpressionResult(frame, dateEffectiveType,
                 (VBNumericTypedValue)frame[InputIndex.BinaryLeftOperand],
                 (VBNumericTypedValue)frame[InputIndex.BinaryRightOperand],
                 expression),

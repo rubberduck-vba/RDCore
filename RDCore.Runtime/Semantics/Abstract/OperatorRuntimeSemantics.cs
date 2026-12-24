@@ -406,7 +406,7 @@ where TFlags : struct, Enum
     protected virtual VBType ResultTypeOf(VBType effectiveType) => effectiveType;
 
     // a Variant an analysis knows nothing of but that it is a Variant.
-    private static bool HasUnknownSubtype(VBTypedValue operand) => operand is VBVariantValue { IsSubtypeKnown: false };
+    private protected static bool HasUnknownSubtype(VBTypedValue operand) => operand is VBVariantValue { IsSubtypeKnown: false };
 
     private VBTypedValue IndeterminateResultOf(OperatorEvaluationFrame frame, RuntimeSemanticsEvaluationResult result, VBType? effectiveType)
     {
@@ -417,8 +417,8 @@ where TFlags : struct, Enum
         }
 
         // a Variant whose value is not known, of a subtype that is, yields a Variant of the type the operation's result is. The analysis presumes there is
-        // no overflow: MS-VBAL §5.6.9.3 would make an Integer, Long, Single or Date result that overflows the narrowest of Integer, Long or Double it fits,
-        // which a value that is not known cannot tell - an edge case, not worth what the subtype tells of every other one.
+        // no overflow: MS-VBAL §5.6.9.3 would make an Integer, Long or Single result that overflows the narrowest of Integer, Long or Double it fits, and a
+        // Date result a Double, which a value that is not known cannot tell - an edge case, not worth what the subtype tells of every other one.
         var resultType = ResultTypeOf(effectiveType);
         if (frame.Operands.Any(operand => operand is VBVariantValue { IsIndeterminate: true }))
         {

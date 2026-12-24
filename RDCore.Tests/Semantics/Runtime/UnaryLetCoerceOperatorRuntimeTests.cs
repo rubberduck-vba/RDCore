@@ -75,4 +75,15 @@ public sealed class UnaryLetCoerceOperatorRuntimeTests : OperatorLetCoerceRuntim
         Assert.IsNull(result.ErrorInfo);
         Assert.AreEqual(operand, result.Result);
     }
+
+    [TestMethod]
+    [DynamicData(nameof(ValuesOnlyAVariantHolds))]
+    public void AVariantHoldingNullEmptyOrAnError_IsWhatItHolds(VBTypedValue held)
+    {
+        // what a variable that holds one reads as: `Foo (v)`.
+        var result = Evaluate(LetCoerce(), new VBVariantValue(held));
+
+        Assert.IsNull(result.ErrorInfo);
+        Assert.AreEqual(held, result.Result);
+    }
 }

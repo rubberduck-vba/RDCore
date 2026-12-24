@@ -3,6 +3,7 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -199,6 +200,7 @@ internal sealed class ServerEventRouter(
         var resolver = session.Symbols.Resolver;
         var temporaries = new List<(int Parameter, MemoryAddress Address)>();
         var bound = new IRuntimeValue[parameters.Count];
+        var given = new VBTypedValue[parameters.Count];
 
         try
         {
@@ -220,6 +222,7 @@ internal sealed class ServerEventRouter(
 
                         return wrapped;
                     });
+                given[index] = value;
 
                 // MS-VBAL §5.4.2.20: the argument of a ByRef parameter is the location the handlers share, and the one the server reads when they are done.
                 if (RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
@@ -249,12 +252,27 @@ internal sealed class ServerEventRouter(
                 }
             }
 
-            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with.
+            // what the handlers left in the parameters the server passed by reference is what it finds - and what the next handlers start with. A value that is
+            // the one it passed is the server's argument as it is: an object is not handed to the server again, which would count it as held once more. One that
+            // cannot cross leaves its argument as the server passed it, and the others are the server's to find.
             foreach (var (index, address) in temporaries)
             {
                 if (resolver.TryRead(address, out var cell))
                 {
-                    arguments[index] = AutomationMarshaller.ToAutomation(parameters[index].ResolvedType.CreateValue(new ValueBindingHandle(cell.Value)), _objects.ToServer);
+                    var left = parameters[index].ResolvedType.CreateValue(new ValueBindingHandle(cell.Value));
+                    if (IsAsGiven(given[index], left))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        arguments[index] = AutomationMarshaller.ToAutomation(left, _objects.ToServer);
+                    }
+                    catch (AutomationException failure)
+                    {
+                        NotGivenBack(parameters[index], failure);
+                    }
                 }
             }
 
@@ -262,23 +280,59 @@ internal sealed class ServerEventRouter(
         }
         catch (AutomationException)
         {
-            // a value that crossed one way and cannot cross the other is one the server gets back as it passed it.
+            // an argument that cannot be read as its parameter's type: the server gets its arguments back as it passed them.
             return true;
         }
         finally
         {
             foreach (var (_, address) in temporaries)
             {
-                session.Storage.TryDeallocate(address);
+                Free(address);
             }
         }
     }
 
-    // a handler the program was stopped in (an End, a debugger that ended it) did not fail: there is nothing to tell. A program that waits for its forms ends
-    // with the error; any other is only told.
+    // whether what the handlers left in a parameter is what the server gave it. An array is not compared: its elements can have changed.
+    private static bool IsAsGiven(VBTypedValue given, VBTypedValue left)
+        => AutomationMarshaller.ObjectIn(left) is { } instance
+            ? AutomationMarshaller.ObjectIn(given) == instance
+            : left.Unwrapped is not VBArrayValue && left.Unwrapped.Equals(given.Unwrapped);
+
+    // a value the server cannot be given is told as a handler that fails is, but ends no program: the handlers did what they were
+    // written to do. A program that was stopped is told nothing, as Failed tells it nothing.
+    private void NotGivenBack(VBParameterSymbol parameter, AutomationException failure)
+    {
+        if (session.Halt.Pending is null)
+        {
+            Report(RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, default, $"Giving '{parameter.Name}' back to the server")));
+        }
+    }
+
+    // lets go of what the handlers left in a location of the event's: an object of the session the server was given is held for it from here on
+    // (SessionObjectHost). An object of the server's own that only the location holds is what the server is about to read: letting go of it would release it
+    // before it does, so it stays the session's.
+    private void Free(MemoryAddress address)
+    {
+        if (session.Storage.TryRead(address, out var location))
+        {
+            foreach (var (_, instance) in ObjectReferences.HeldIn(session, location))
+            {
+                if (_objects.HandleOf(instance) is not null)
+                {
+                    session.Storage.TryDeallocate(address);
+                    return;
+                }
+            }
+        }
+
+        ObjectReferences.FreeLocation(session, address);
+    }
+
+    // a handler the program was stopped in (an End, a debugger that ended it, a call that ended with the run) did not fail: there is nothing to tell. A
+    // program that waits for its forms ends with the error; any other is only told.
     private void Failed(RuntimeSemanticsEvaluationResult failed)
     {
-        if (session.Halt.Pending is not RuntimeHaltKind.End && !Forms.SessionForms.Of(session).TryFail(failed))
+        if (session.Halt.Pending is null && !Forms.SessionForms.Of(session).TryFail(failed))
         {
             Report(failed);
         }

@@ -64376,8 +64376,7 @@
               "name": "Stream",
               "type": "Office.CustomXMLPart",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             }
           ]
         },
@@ -69668,8 +69667,7 @@
             {
               "name": "TargetNode",
               "type": "DiagramNode",
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             },
             {
               "name": "Pos",
@@ -76890,15 +76888,13 @@
               "name": "BuildingBlock",
               "type": "BuildingBlock",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             },
             {
               "name": "Range",
               "type": "Range",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             },
             {
               "name": "Text",
@@ -77278,8 +77274,7 @@
               "name": "Source",
               "type": "Office.CustomXMLPart",
               "isByVal": true,
-              "isOptional": true,
-              "defaultValue": "0"
+              "isOptional": true
             }
           ]
         },
