@@ -417,15 +417,20 @@ public sealed class ProjectReferenceCountTests
         Assert.AreEqual(new DeclarationReferences(1, 0, 0), Declaration(model, "Total").References);
     }
 
-    // the project's count: a module's own states none for a property (DeclarationUsageTests).
+    // the project's count: a module's own states none for a property (DeclarationUsageTests). The accessor declared first stands for the property, and a use
+    // of its name is bound to its Property Get: the two are one declaration, whichever is first.
     [TestMethod]
-    public async Task AWriteThroughTheLetOrTheSetOfAProperty_IsCountedForTheProperty()
+    [DataRow("Get", "Let", "Set", DisplayName = "the Get declared first")]
+    [DataRow("Let", "Set", "Get", DisplayName = "the Let declared first")]
+    [DataRow("Set", "Let", "Get", DisplayName = "the Set declared first")]
+    public async Task AWriteThroughTheLetOrTheSetOfAProperty_IsCountedForTheProperty(string first, string second, string third)
     {
+        static string Accessor(string kind)
+            => $"Private Property {kind} {(kind == "Get" ? "V() As Variant" : "V(ByVal n As Variant)")}\r\nEnd Property";
+
         var model = await ModelOfAsync("Common", Program("Public Sub Run()", "End Sub"),
             modules: [("Common", ModuleWorkspace.StandardModule("Common",
-                "Private Property Get V() As Variant", "End Property",
-                "Private Property Let V(ByVal n As Variant)", "End Property",
-                "Private Property Set V(ByVal n As Variant)", "End Property",
+                Accessor(first), Accessor(second), Accessor(third),
                 "Public Sub Work()", "V = 1", "Set V = Nothing", "Debug.Print V", "End Sub"))]);
 
         Assert.AreEqual(new DeclarationReferences(1, 2, 0), Declaration(model, "V").References);
