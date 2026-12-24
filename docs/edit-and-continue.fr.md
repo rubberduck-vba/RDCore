@@ -81,6 +81,7 @@ pour l'avoir.
 | La ligne d'ouverture ou de fermeture d'un bloc où vous vous trouvez : un `For`, un `For Each`, un `With`, un `Select Case`, un `Do` | Le compteur de la boucle, l'objet du `With` ou la valeur du `Select` ont été faits par l'ancienne ligne. |
 | Un `GoSub` d'où le programme reviendra, ou le point où retourne un `Resume`, quand cette ligne même a été modifiée | Ils pointent dans le code tel qu'il était. |
 | Ce qu'une classe implémente (`Implements`), ou ses `Event`, pendant que des objets de la classe existent | Ces objets sont atteints par ce que la classe implémente. |
+| Un module devenu module de classe, ou un module qui cesse de l'être | Le programme garde le module tel qu'il était. Il change une fois le programme terminé. Un module de classe qui cesse de l'être réinitialise alors les valeurs du projet : chaque variable repart de sa valeur par défaut, et les objets disparaissent, comme après un `End`. |
 
 **Du code qui ne compile pas :** une faute de frappe, une procédure renommée que quelque chose appelle encore, une variable non déclarée sous
 `Option Explicit`. Il n'y a pas de programme à poursuivre tant qu'il ne compile pas de nouveau. Corrigez-le, et **Continuer** poursuit.

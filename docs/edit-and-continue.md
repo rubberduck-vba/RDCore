@@ -74,6 +74,7 @@ with its reason. Take the edit back and go on, or run the program again to have 
 | The opening or closing line of a block you're inside: a `For`, a `For Each`, a `With`, a `Select Case`, a `Do` | The loop's counter, the `With` object or the `Select` value was made by the old line. |
 | A `GoSub` the program will return from, or the point a `Resume` goes back to, when that line itself was edited | They point into the code as it was. |
 | What a class `Implements`, or its `Event`s, while objects of it are alive | Those objects are reached through what the class implements. |
+| A module made a class module, or one that stops being a class module | The program keeps the module as it was. It changes once the program is over. A class module that stops being one resets the project's values then: every variable starts again from its default, and the objects go, as after an `End`. |
 
 **Code that doesn't compile:** a typo, a renamed procedure that something still calls, a variable that isn't declared under `Option Explicit`. There's no
 program to go on with until it compiles again. Fix it, and **Continue** goes on.

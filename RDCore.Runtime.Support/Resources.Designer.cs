@@ -287,6 +287,11 @@ namespace RDCore.Runtime.Support {
         public static string Host_Edit_ModuleAdded => ResourceManager.GetString("Host_Edit_ModuleAdded", resourceCulture)!;
 
         /// <summary>
+        ///   Looks up a localized string similar to a module that became a class module, or stopped being one, while the program waits; it changes once the program is over; undo the edit to go on.
+        /// </summary>
+        public static string Host_Edit_ModuleKind => ResourceManager.GetString("Host_Edit_ModuleKind", resourceCulture)!;
+
+        /// <summary>
         ///   Looks up a localized string similar to a constant a procedure the program is in already read, given another value, which is not applied to a program that waits yet.
         /// </summary>
         public static string Host_Edit_ValueAnActiveProcedureRead => ResourceManager.GetString("Host_Edit_ValueAnActiveProcedureRead", resourceCulture)!;

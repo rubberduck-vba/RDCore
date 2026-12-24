@@ -106,7 +106,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Exit Function not allowed in Sub or Property (Let/Set).
+        ///   Looks up a localized string similar to Exit Function not allowed in Sub or Property.
         /// </summary>
         internal static string VBCompileError_ExitFunctionNotAllowedInSubOrProperty {
             get {
@@ -115,7 +115,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Exit Property not allowed in Sub or Function.
+        ///   Looks up a localized string similar to Exit Property not allowed in Function or Sub.
         /// </summary>
         internal static string VBCompileError_ExitPropertyNotAllowedInSubOrFunction {
             get {
@@ -223,7 +223,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Implicit With-reference outside a With block.
+        ///   Looks up a localized string similar to Invalid or unqualified reference.
         /// </summary>
         internal static string VBCompileError_WithExpressionOutsideWithBlock {
             get {
@@ -1318,6 +1318,24 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to For Each control variable must be Variant or Object.
+        /// </summary>
+        internal static string VBCompileError_ForEachControlVariableMustBeVariantOrObject {
+            get {
+                return ResourceManager.GetString("VBCompileError_ForEachControlVariableMustBeVariantOrObject", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to For Each gives each item of a collection to a Variant or to an object variable; &apos;{0}&apos; is of type {1}..
+        /// </summary>
+        internal static string VBCompileError_ForEachControl_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_ForEachControl_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to &apos;{0}&apos; is a project: it qualifies the names of what it declares, as in &apos;{0}.Len&apos;, and is no value of its own..
         /// </summary>
         internal static string VBCompileError_NameIsAProject_Verbose {
@@ -1642,7 +1660,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to User-defined type (UDT) not defined.
+        ///   Looks up a localized string similar to User-defined type not defined.
         /// </summary>
         internal static string VBCompileError_UserDefinedTypeNotDefined {
             get {

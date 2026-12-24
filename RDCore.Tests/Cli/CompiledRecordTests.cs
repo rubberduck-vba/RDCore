@@ -1466,6 +1466,86 @@ public sealed class CompiledRecordTests
             "    Debug.Print \"cleared\"",
             "End Sub"]), null, 0, 0, "0 True", "cleared", "gone m", "ended");
 
+    private static readonly string[] NestedTypes =
+    [
+        "Private Type T1|    Y As Long|    S As String|End Type",
+        "Private Type T2|    D1 As T1|End Type",
+        "Private Type T3|    D2 As T2|End Type",
+        "Private Type T4|    A As T3|    B As T3|    Tail As Long|    Items(1 To 2) As T3|    Rows() As T3|End Type",
+        "Private Type T5|    D4 As T4|End Type",
+    ];
+
+    // MS-VBAL §5.2.3.3: a record holds records to any depth, wherever it is held and whatever order its types are declared in, and each of its fields is its
+    // own: the two nested records side by side, and the field after them.
+    [TestMethod]
+    [DataRow(false, "Dim r As T4", "r", DisplayName = "A local, its types declared from the inside out")]
+    [DataRow(true, "Dim r As T4", "r", DisplayName = "A local, its types declared from the outside in")]
+    [DataRow(false, "Static r As T4", "r", DisplayName = "A Static local")]
+    [DataRow(false, "", "Held", DisplayName = "A variable of the module")]
+    [DataRow(false, "Dim a(1 To 2) As T4", "a(2)", DisplayName = "An element of a fixed-size array")]
+    [DataRow(true, "Dim a() As T4: ReDim a(1 To 2)", "a(2)", DisplayName = "An element of a resizable array")]
+    [DataRow(true, "Dim r As T5", "r.D4", DisplayName = "A field of another record")]
+    public async Task ARecordNestedFourDeep_HoldsItsFields(bool outsideIn, string declaration, string record)
+    {
+        await AssertAlikeAsync(Program([
+            .. (outsideIn ? NestedTypes.AsEnumerable().Reverse() : NestedTypes).SelectMany(type => type.Split('|')),
+            "Private Held As T4",
+            "Private Sub Bump(ByRef N As Long)",
+            "    N = N + 1",
+            "End Sub",
+            "Public Sub Main()",
+            $"    {declaration}",
+            "    Dim I As Long, Before As Long, Copy As T4",
+            $"    Before = {record}.A.D2.D1.Y",
+            "    For I = 1 To 2",
+            $"        {record}.A.D2.D1.Y = {record}.A.D2.D1.Y + I",
+            $"        {record}.B.D2.D1.Y = 10 * I",
+            $"        {record}.Tail = {record}.Tail + 1",
+            "    Next",
+            $"    {record}.A.D2.D1.S = \"a\"",
+            $"    {record}.Items(2).D2.D1.Y = 8",
+            $"    ReDim {record}.Rows(1 To 1)",
+            $"    {record}.Rows(1).D2.D1.Y = 9",
+            $"    Copy = {record}",
+            $"    Bump {record}.A.D2.D1.Y",
+            $"    With {record}.A.D2.D1",
+            "        .Y = .Y + 1",
+            "    End With",
+            $"    Debug.Print Before; {record}.A.D2.D1.Y; {record}.B.D2.D1.Y; {record}.Tail; "
+                + $"{record}.Items(2).D2.D1.Y; {record}.Rows(1).D2.D1.Y; {record}.A.D2.D1.S",
+            "    Debug.Print Copy.A.D2.D1.Y; Copy.B.D2.D1.Y; Copy.Tail; Copy.Items(2).D2.D1.Y; Copy.Rows(1).D2.D1.Y; Copy.A.D2.D1.S",
+            "End Sub"]), expected: "| 0  5  20  2  8  9 a ; 3  20  2  8  9 a |");
+    }
+
+    // MS-VBAL §5.4.3.3, §5.4.3.8: an element kept by ReDim Preserve, and its copy in the new one, hold their nested records, each its own.
+    [TestMethod]
+    public async Task ARecordNestedFourDeep_KeptByReDimPreserve_IsCopiedWhole()
+        => await AssertAlikeAsync(Program([
+            .. NestedTypes.SelectMany(type => type.Split('|')),
+            "Public Sub Main()",
+            "    Dim a() As T4: ReDim a(1 To 1): a(1).A.D2.D1.Y = 5: ReDim Preserve a(1 To 2)",
+            "    a(2) = a(1): a(2).A.D2.D1.Y = 6",
+            "    Debug.Print a(1).A.D2.D1.Y; a(2).A.D2.D1.Y",
+            "End Sub"]), expected: "| 5  6 |");
+
+    // each type in a module of its own, listed before or after the ones it holds.
+    [TestMethod]
+    [DataRow("A", "B", "C", "D", DisplayName = "Listed from the inside out")]
+    [DataRow("D", "C", "B", "A", DisplayName = "Listed from the outside in")]
+    public async Task ARecordNestedFourDeep_OfTypesOfFourModules_HoldsItsFields(string first, string second, string third, string fourth)
+    {
+        (string, string)[] modules =
+        [
+            (first, ModuleWorkspace.StandardModule(first, "Public Type T1", "    Y As Long", "End Type")),
+            (second, ModuleWorkspace.StandardModule(second, "Public Type T2", "    D1 As T1", "End Type")),
+            (third, ModuleWorkspace.StandardModule(third, "Public Type T3", "    D2 As T2", "End Type")),
+            (fourth, ModuleWorkspace.StandardModule(fourth, "Public Type T4", "    A As T3", "    Tail As Long", "End Type")),
+        ];
+        CollectionAssert.AreEqual(new[] { "5  7" }, (await ModuleWorkspace.RunAsync([], [.. modules.OrderBy(module => module.Item1, StringComparer.Ordinal)],
+            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim r As T4", "    r.A.D2.D1.Y = 5", "    r.Tail = 7",
+                "    Debug.Print r.A.D2.D1.Y; r.Tail", "End Sub"))).Select(line => line.Trim()).ToArray());
+    }
+
     // a fixed-size Byte array field LSet lays over the bytes of numbers holds those bytes: how a VBA program reads the bytes of a Currency, a Double or a
     // Long (little-endian, as the host lays them out).
     [TestMethod]

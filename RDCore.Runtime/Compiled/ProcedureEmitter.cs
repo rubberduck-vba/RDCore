@@ -1341,8 +1341,7 @@ internal sealed partial class ProcedureEmitter
         _il.MarkLabel(returned);
         if (holds)
         {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.EndStatement))!);
+            EmitEndStatement(call.Offset + 1);
         }
 
         return (integral, floating);
@@ -1635,7 +1634,7 @@ internal sealed partial class ProcedureEmitter
         // the opener is over once the counter is given the start: what its calls returned is let go of before its first test (EmitObjectStatement).
         if (_inObjectStatement)
         {
-            EmitEndStatement();
+            EmitEndStatement(open.Offset + 1);
         }
 
         EmitPastTheEnd(loop, start, open.Kind, _instructions[open.Past]);

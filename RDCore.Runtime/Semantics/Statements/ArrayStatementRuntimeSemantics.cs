@@ -193,9 +193,12 @@ public sealed record class ArrayStatementRuntimeSemantics(
             : StoreValue(session, context, redim, target, new VBVariantValue(VBEmptyValue.Empty));
 
     // an array of the new bounds, each element its default data value: a record's as a declared variable of it starts, in the cell the runtime keeps an
-    // element of its type in (IVariableDefaults).
+    // element of its type in (IVariableDefaults). A record's type is the one the session has now (DeclaredVariableDefaults.CurrentRecordOf).
     private static VBResizableArrayValue Resized(IRuntimeSession session, (int LBound, int UBound)[] bounds, VBType itemType)
-        => new(bounds, itemType, session.Symbols.Defaults?.ElementDefaultOf(itemType), session.Symbols.Defaults?.ElementCellOf(itemType));
+    {
+        var item = (session.Symbols.Defaults as DeclaredVariableDefaults)?.CurrentItemOf(itemType) ?? itemType;
+        return new(bounds, item, session.Symbols.Defaults?.ElementDefaultOf(item), session.Symbols.Defaults?.ElementCellOf(item));
+    }
 
     // MS-VBAL 5.4.3.3: a <redim-untyped-dcl> "has the same static semantics as if the text of its elements were parsed as an <untyped-variable-dcl>",
     // and a <redim-typed-variable-dcl> as a <typed-variable-dcl>: the As clause, or the type character, is the type of the elements. A variable declared

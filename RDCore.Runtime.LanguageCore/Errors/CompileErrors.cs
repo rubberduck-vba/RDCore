@@ -192,6 +192,7 @@ public static class CompileErrors
         [VBCompileErrorId.DuplicateOptionStatement] = Exceptions.VBCompileError_DuplicateOptionStatement,
         [VBCompileErrorId.ModulePartOfAnotherKind] = Exceptions.VBCompileError_ModulePartOfAnotherKind,
         [VBCompileErrorId.ModuleDirectiveStatedDifferently] = Exceptions.VBCompileError_ModuleDirectiveStatedDifferently,
+        [VBCompileErrorId.ForEachControlVariableMustBeVariantOrObject] = Exceptions.VBCompileError_ForEachControlVariableMustBeVariantOrObject,
         [VBCompileErrorId.BlockedByExecutionPolicy] = Exceptions.VBCompileError_BlockedByExecutionPolicy,
     };
 }

@@ -156,7 +156,11 @@ internal sealed class DefineSymbolsHandler(
             return DefineLibraryModule(target, request);
         }
 
-        DefineClientModule(session, request);
+        if (!TakeModule(target, request))
+        {
+            return new DefineSymbolsResult { DeadBranches = DeadBranchesOf(target, request) };
+        }
+
         ApplyDirectives(session, request);
 
         var unresolvedTypeNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -171,6 +175,13 @@ internal sealed class DefineSymbolsHandler(
             // workspace (first definition wins, and they are skipped), and which a module defined on its own needs.
             var types = request with { Symbols = [.. request.Symbols.Where(IsTypeDeclaration)] };
             var declaredTypes = DefineSymbols(session, types, [], replace: request.Replace, isDead);
+
+            // a shell's program is sent with no types phase: the types its request defines are declared by it.
+            if (request.DeclareTypesOnly || declaredTypes.Defined > 0)
+            {
+                TypeBinding.TypesDeclared(session);
+            }
+
             if (request.DeclareTypesOnly)
             {
                 (defined, replaced, merged, skipped) = declaredTypes;
@@ -180,6 +191,9 @@ internal sealed class DefineSymbolsHandler(
                 // then they are bound: a field of a type of another module, or of a type its own module declares after it, names a type that exists now.
                 var declared = new HashSet<string>(StringComparer.Ordinal);
                 var boundTypes = DefineSymbols(session, types, unresolvedTypeNames, replace: true, isDead, declared);
+
+                // and so are the types of every other module, those listed after this one among them, before a variable or a procedure is given one of them.
+                BindTypes(session);
                 var rest = request with { Symbols = [.. request.Symbols.Where(descriptor => !IsTypeDeclaration(descriptor))] };
                 var bound = DefineSymbols(session, rest, unresolvedTypeNames, replace: request.Replace, isDead, declared);
                 // a type the declare phase defined is the one this request binds, not one it skipped.
@@ -234,6 +248,11 @@ internal sealed class DefineSymbolsHandler(
             DeadBranches = deadBranches,
         };
     }
+
+    // the fields of every module's types, each name resolved as seen from the module that declares the type. A name that does not resolve is reported by the
+    // request of its own module.
+    private static void BindTypes(IRuntimeSession session)
+        => TypeBinding.Bind(session, module => TypeResolver(session, module, []));
 
     // what declares a type: a user-defined type, with its fields, and an enumeration, with its members (DefineSymbolsParams.DeclareTypesOnly).
     private static bool IsTypeDeclaration(SymbolDescriptor descriptor)
@@ -379,7 +398,7 @@ internal sealed class DefineSymbolsHandler(
         // into every project whether or not a .rdproj mentions the library (RD-VBAL §6.1) — so
         // `As VbDayOfWeek` and `As ErrObject` bind here instead of being reported unresolved. A
         // workspace type may still not be defined yet, since this defines one module at a time, and
-        // stays unresolved until the module is read again.
+        // stays unresolved until the module is read again, or the types are bound (TypeBinding).
         // resolved as seen from the module being defined, not from the global scope: a standard
         // module's members reach the project scope, and the project scope is only an ancestor of a
         // module's own. A request that names no module has no such vantage point, and resolves
@@ -409,6 +428,13 @@ internal sealed class DefineSymbolsHandler(
     {
         var session = target.Session;
         if (request.WorkspaceRoot is not { } workspaceRoot || SymbolDescriptorReader.LibraryModuleOf(request) is not { } module)
+        {
+            return new DefineSymbolsResult();
+        }
+
+        // a referenced project's module is of the kind it is sent as too: the one of the other kind goes, and what follows defines this one.
+        if (session.Symbols.TryGetModule(module.Uri, out var existing)
+            && !TakeKind(target, existing, module, $"{request.Library}.{request.ModuleName}", request.CodeOnly))
         {
             return new DefineSymbolsResult();
         }
@@ -443,8 +469,18 @@ internal sealed class DefineSymbolsHandler(
             : DeadBranchesOf(
                 target, PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), module.Uri);
         var isDead = DeadTestOf(deadBranches);
+        if (request.DeclareTypesOnly)
+        {
+            TypeBinding.TypesDeclared(session);
+        }
+
         foreach (var phase in phases)
         {
+            if (ReferenceEquals(phase, rest))
+            {
+                BindTypes(session);
+            }
+
             var sites = SymbolDescriptorReader.Read(phase, resolveType).GroupBy(symbol => $"{symbol.Uri}|{KindOf(symbol)}").ToList();
             merged += sites.Sum(group => group.Count() - 1);
             var members = sites
@@ -639,21 +675,87 @@ internal sealed class DefineSymbolsHandler(
     // The project is not changed, and a module of any other name the session does not have is still not found. Nor is one named after the project or a library
     // it references, which the language server refuses to run: the project, the projects it references and its procedural modules are matched in one tier
     // (MS-VBAL §5.6.10), so the name would match twice, and every name qualified by it would be invalid.
-    private static void DefineClientModule(IRuntimeSession session, DefineSymbolsParams request)
+    private static bool IsTheClients(IRuntimeSession session, DefineSymbolsParams request)
+        => request.SessionModule
+            && !string.Equals(request.ModuleName, session.Errors.ProjectName, StringComparison.OrdinalIgnoreCase)
+            && !session.References.Any(reference => string.Equals(reference.Name, request.ModuleName, StringComparison.OrdinalIgnoreCase));
+
+    // the module of the session's own project a request is about, of the kind its text makes it now (ModuleKinds.Of), which an edit may have changed since the
+    // session was composed; false when the request waits for the program to end (TakeKind).
+    private static bool TakeModule(Target target, DefineSymbolsParams request)
     {
-        if (!request.SessionModule || request.CodeOnly || request.WorkspaceRoot is not { } workspaceRoot || request.ModuleName.Length == 0
-            || string.Equals(request.ModuleName, session.Errors.ProjectName, StringComparison.OrdinalIgnoreCase)
-            || session.References.Any(reference => string.Equals(reference.Name, request.ModuleName, StringComparison.OrdinalIgnoreCase)))
+        if (request.WorkspaceRoot is not { } workspaceRoot || request.ModuleName.Length == 0)
         {
-            return;
+            return true;
         }
 
         // the session's own module is found by its address: a referenced project's module of the same name is another module, which the project's own shadows.
+        var symbols = target.Session.Symbols;
         var module = ProjectSymbolProvider.ModuleOf(workspaceRoot, request.ModuleName, request.ModuleType);
-        if (!session.Symbols.TryGetModule(module.Uri, out _))
+        if (symbols.TryGetModule(module.Uri, out var existing))
         {
-            _ = session.Symbols.TryDefine(module, module.ScopeKind);
+            // the project alone says what a document module is, and the session is composed again when it does.
+            var isTheProjects = existing is VBClassModuleSymbol { IsDocument: true }
+                || request.ModuleType is RDCore.SDK.Model.AST.Declarations.ModuleType.DocumentModule;
+            if (!TakeKind(target, existing, isTheProjects ? existing : module, request.ModuleName, request.CodeOnly))
+            {
+                return false;
+            }
         }
+        else if (!IsTheClients(target.Session, request))
+        {
+            return true;
+        }
+
+        if (!request.CodeOnly && !symbols.TryGetModule(module.Uri, out _))
+        {
+            _ = symbols.TryDefine(module, module.ScopeKind);
+        }
+
+        return true;
+    }
+
+    // whether a request for a module goes on: the module as the session has it (existing) is of the kind it is sent as (module), or is taken out for the
+    // caller to define again as that kind. While a program is in progress the session keeps the module it has, and the request is made again once the program
+    // is over (HeldDefinitions.KindHeld). A request for code alone changes no kind: the definition that comes before it does.
+    private static bool TakeKind(Target target, VBModuleSymbol existing, VBModuleSymbol module, string name, bool codeOnly)
+    {
+        var changes = (existing is VBClassModuleSymbol) != (module is VBClassModuleSymbol);
+        var waits = changes && target.Session.Symbols.HoldsStoredValues;
+        HeldDefinitions.KindHeld(target.Session, name, waits);
+        if (changes && !waits && !codeOnly)
+        {
+            TakeOut(target, existing);
+        }
+
+        return !waits;
+    }
+
+    // a module that is of another kind now goes with all it declares: a class's members are its objects', and a standard module's are its own.
+    private static void TakeOut(Target target, VBModuleSymbol module)
+    {
+        var session = target.Session;
+        if (module is VBClassModuleSymbol classModule)
+        {
+            // objects of the class may be alive, and no Terminate runs on code that is going: the project is reset, as for a Type given other fields
+            // (HeldDefinitions.Release).
+            SessionWipe.End(session);
+
+            // the default instance of a class of the session's own project is a global variable, which is not under the module; a referenced project's is.
+            if (classModule.GetProperty(SymbolProperties.Library) is null)
+            {
+                var instance = new VBPredeclaredInstanceSymbol(classModule);
+                _ = session.Symbols.TryUndefine(instance, instance.ScopeKind);
+            }
+        }
+        else
+        {
+            // the activations a stopped program left are of code that is going; what the other modules hold stays.
+            SessionWipe.Abandon(session);
+        }
+
+        _ = new ModuleUnloader(session, target.Image).Unload(module.Uri);
+        _ = session.Symbols.TryUndefine(module, module.ScopeKind);
     }
 
     // MS-VBAL 5.2.1: the module symbol is composed from the .rdproj without parsing anything, so its
