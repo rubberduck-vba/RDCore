@@ -110,7 +110,8 @@ what it declares, whatever its name:
 - with one parameter, an array.
 
 The call gives the address of the dynamic array variable, `ByRef` array parameter or record field it is given. What is at that address is the pointer to the
-[`SAFEARRAY`](#safearray), so it isn't the `SAFEARRAY`'s own address. The address is never `0`, and stays the same when the array is resized or erased. One that doesn't fit the `Long` the function is declared to return is error 6, _Overflow_.
+[`SAFEARRAY`](#safearray), so it isn't the `SAFEARRAY`'s own address. The address is never `0`, and stays the same when
+the array is resized or erased. One that doesn't fit the `Long` the function is declared to return is error 6, _Overflow_.
 
 > [!NOTE]
 > **Not implemented.** The call is refused with error 48 when it is given anything else: a fixed-size array, an array a function returns, an array held in a
