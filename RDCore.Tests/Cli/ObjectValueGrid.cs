@@ -329,7 +329,7 @@ internal static class ObjectValueGrid
         End Sub
         """;
 
-    private static readonly string[] HeldTypes = ["Variant", "String", "Integer", "Double", "Currency"];
+    private static readonly string[] HeldTypes = ["Variant", "String", "Integer", "Long", "Double", "Currency"];
 
     private static (string Name, string Source) Outer(string type) => ($"Outer{type}Box", ClassModule($"Outer{type}Box",
         "Option Explicit", "Public Inner As Object",

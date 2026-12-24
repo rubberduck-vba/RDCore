@@ -28,7 +28,7 @@ namespace RDCore.Runtime.Semantics.LetCoercion;
 /// The coercion provider dispatches this strategy centrally whenever the SOURCE is an object
 /// (<see cref="LetCoercionRuntimeSemanticsProvider.EvaluateLetCoercionSemantics"/>), not just when the
 /// destination happens to be one too - MS-VBAL's "Any class -&gt; Any type" and "Nothing -&gt; Any type"
-/// rules don't key off the destination at all. An object that a <c>Variant</c> held is given in it: it was reached late.
+/// rules don't key off the destination at all.
 /// </remarks>
 public record class VBObjectLetCoercionRuntimeSemantics(
     ILetCoercionRuntimeSemanticsProvider LetCoercionProvider,
@@ -64,7 +64,7 @@ public record class VBObjectLetCoercionRuntimeSemantics(
         var isToVariant = frame.DestinationTypeDesc.Target is VBVariantType;
         var read = isToVariant || Expressions?.Observation is not null
             ? ObjectDefaultMember.EnclosedValueOf(session, reference, out var member)
-            : ObjectDefaultMember.SimpleDataValueOf(session, frame.SourceValue, returnedWithoutValue: null, out member);
+            : ObjectDefaultMember.SimpleDataValueOf(session, reference, returnedWithoutValue: null, out member);
         if (!read.IsSuccess)
         {
             return Failed(session, read, expression, frame, member);
@@ -153,7 +153,7 @@ public record class VBObjectLetCoercionRuntimeSemantics(
         IRuntimeSymbolResolver resolver,
         ExpressionNode expression,
         LetCoercionStackFrame frame)
-        => HeldObject(frame.SourceValue) switch
+        => frame.SourceValue switch
         {
             // IMPLEMENTATION NOTE: moved before VBObjectValue because the inheritance hierarchy would make this case unreachable otherwise.
             VBNothingValue
@@ -164,7 +164,7 @@ public record class VBObjectLetCoercionRuntimeSemantics(
             VBObjectValue reference when reference.IsNothing()
                 => OnLetCoercionObjectVariableNotSet(expression, Exceptions.LetCoercionRuntimeErrorExceptionObjectVariableNotSet),
 
-            { } reference => CoerceValueOf(resolver, expression, frame, reference),
+            VBObjectValue reference => CoerceValueOf(resolver, expression, frame, reference),
 
             _ => LetCoercionResult.Error(OnLetCoercionObjectRequired(expression, frame))
         };

@@ -393,9 +393,7 @@ public class LetCoercionRuntimeSemanticsProvider(
 
         if (_stack.TryPush(frame))
         {
-            // an object is given to its strategy in the Variant that held it: what its default member returns is then a Variant's.
-            var result = strategy.EvaluateLetCoercion(resolver, expression,
-                isVariant && frame.SourceValue is VBObjectValue ? frame with { SourceValue = new VBVariantValue(frame.SourceValue) } : frame);
+            var result = strategy.EvaluateLetCoercion(resolver, expression, frame);
             if (!_stack.TryPop(out _) && result.ErrorInfo?.ErrorId != (int)VBRuntimeErrorId.OutOfStackSpace)
             {
                 // a nested call detecting recursion clears the whole (shared) stack, including this

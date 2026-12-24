@@ -232,6 +232,9 @@ public sealed class RangeUsedAsValueTests
             new("x = ({o} = \"5.0\")", "Boolean True", "Boolean False"), .. AreTrue("{o} < vText"),
             new("x = ({o} > \"10\")", "Boolean False", "Boolean True"), new(Case("{o}", "\"Total\""), Mismatch, "String else"),
         ]),
+        ["an Integer member, 32767"] = ("Integer", "32767",
+            [new("x = ({o} * 2)", "error 6", "Long 65534"), new("x = ({o} + {o})", "error 6", "Long 65534")]),
+        ["a Long member, 2147483647"] = ("Long", "2147483647", [new("x = ({o} + 1)", "error 6", "Double 2147483648")]),
     };
 
     public static IEnumerable<object[]> DeclaredGrid()
@@ -277,6 +280,25 @@ public sealed class RangeUsedAsValueTests
             [new("Object", "o", "p", "Dim o As Object\nSet o = New OuterObjectBox\nSet o.Inner = New Collection", IsLate: true, Twin: null)],
             [
                 Let("Long", "error 450"), Is("Dim k{n} As Variant\nk{n} = {o}\nx = TypeName(k{n})", "String Collection"), .. Are("error 438", "1 + {o}"),
+            ], engine, TestContext);
+
+    // a function raises what reading the object raises; an index that has no value is a type mismatch.
+    [TestMethod]
+    [DataRow("Nothing", "error 91", VBExecutionEngine.Interpreter)]
+    [DataRow("Nothing", "error 91", VBExecutionEngine.Compiled)]
+    [DataRow("New PlainBox", "error 438", VBExecutionEngine.Interpreter)]
+    [DataRow("New PlainBox", "error 438", VBExecutionEngine.Compiled)]
+    [DataRow("New Collection", "error 450", VBExecutionEngine.Interpreter)]
+    [DataRow("New Collection", "error 450", VBExecutionEngine.Compiled)]
+    public Task AnObjectWithNoValue_GivenToAFunctionOrAnIndex(string held, string error, VBExecutionEngine engine)
+        => AssertCells(
+            [
+                new("Object", "o", "p", $"Dim o As Object\nSet o = {held}", IsLate: true, Twin: null),
+                new("Variant", "v", "p", $"Dim v As Variant\nSet v = {held}", IsLate: true, Twin: null),
+            ],
+            [
+                .. Are(error, "Year({o})", "CDate({o})", "Left({o}, 1)"),
+                Is("Dim c{n} As New Collection\nc{n}.Add 10\nx = c{n}({o})", Mismatch),
             ], engine, TestContext);
 
     // a loop reads the cell again for each pass.

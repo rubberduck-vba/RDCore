@@ -25,6 +25,8 @@ public sealed class ObjectUsedAsValueTests
     public TestContext TestContext { get; set; } = null!;
 
     private const string HoldingNull = "Variant holding Null";
+    private const string HoldingTheText5 = "String holding 5";
+    private const string ACaseOfAVariant = "Select Case v5\nCase {o}\nx = \"case\"\nCase Else\nx = \"else\"\nEnd Select";
 
     private static readonly string[] Comparisons = ["=", "<>", "<", ">", "<=", ">="];
 
@@ -84,7 +86,7 @@ public sealed class ObjectUsedAsValueTests
             new("Select Case {o}\nCase {p}\nx = \"the other object\"\nCase Else\nx = \"else\"\nEnd Select"),
             new("Select Case 5\nCase {o}\nx = \"case\"\nCase Else\nx = \"else\"\nEnd Select"),
             new("Select Case \"Total\"\nCase {o}\nx = \"case\"\nCase Else\nx = \"else\"\nEnd Select"),
-            new("Select Case v5\nCase {o}\nx = \"case\"\nCase Else\nx = \"else\"\nEnd Select"),
+            new(ACaseOfAVariant),
             new("Select Case 7\nCase {o} To 9\nx = \"case\"\nCase Else\nx = \"else\"\nEnd Select"),
             new("Select Case 7\nCase Is > {o}\nx = \"case\"\nCase Else\nx = \"else\"\nEnd Select"),
         ],
@@ -112,7 +114,7 @@ public sealed class ObjectUsedAsValueTests
         ["Variant holding Empty"] = ("Variant", "Empty"),
         [HoldingNull] = ("Variant", "Null"),
         ["String holding Total"] = ("String", "\"Total\""),
-        ["String holding 5"] = ("String", "\"5\""),
+        [HoldingTheText5] = ("String", "\"5\""),
         ["Integer holding 5"] = ("Integer", "5"),
     };
 
@@ -132,11 +134,14 @@ public sealed class ObjectUsedAsValueTests
         => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), [.. CellsOf(family, value)], engine, TestContext);
 
     // If and ElseIf raise error 94 for an object whose value is Null, where a variable that holds Null is no error and the condition is not met (MS-VBA,
-    // observed in Excel 16.0.20625).
-    private static IEnumerable<Cell> CellsOf(string family, string value)
-        => value == HoldingNull
-            ? Families[family].Select(cell => cell.Code.Contains("If {o} Then", StringComparison.Ordinal) ? Is(cell.Code, "error 94") : cell)
-            : Families[family];
+    // observed in Excel 16.0.20625). An object given as a Case of a Variant is a Variant's even in a variable of its class, where a String variable that
+    // holds "5" matches the number (observed in Excel too).
+    private static IEnumerable<Cell> CellsOf(string family, string value) => value switch
+    {
+        HoldingNull => Families[family].Select(cell => cell.Code.Contains("If {o} Then", StringComparison.Ordinal) ? Is(cell.Code, "error 94") : cell),
+        HoldingTheText5 => Families[family].Select(cell => cell.Code == ACaseOfAVariant ? Is(cell.Code, "String else") : cell),
+        _ => Families[family],
+    };
 
     // the comparisons are MS-VBA's answers for an object of a class of the project, and for a Range holding the number; the dates are its answers for a
     // variable of the default member's declared type and for a Variant. The sum past an Integer is MS-VBA's answer for a class
@@ -197,7 +202,7 @@ public sealed class ObjectUsedAsValueTests
         ["Total compared with a number"] = ("Variant", "\"Total\"", [Is("x = ({o} = 5)", "Boolean False"), Is("x = (5 < {o})", "Boolean True")]),
         ["an Integer that overflows"] = ("Integer", "32767", [new("x = ({o} + 1)", "error 6", "Long 32768")]),
         ["the text 5 as a Case"] = ("String", "\"5\"",
-            [new("Select Case v5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes", "String else")]),
+            [Is("Select Case v5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else")]),
         ["5 as a Case"] = ("Variant", "5",
         [
             Is("Select Case 5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes"),

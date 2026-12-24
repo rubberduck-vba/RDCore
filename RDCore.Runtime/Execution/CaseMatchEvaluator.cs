@@ -179,7 +179,7 @@ public sealed class CaseMatchEvaluator(
             return operandResult;
         }
 
-        var value = expressionEvaluator.AsReached(session, operand, operandResult.Result!, context);
+        var value = AsCompared(session, selector, operand, operandResult.Result!, context);
         var converted = ConvertToSelectorType(session, clause, selector, operand, value);
         if (!converted.IsSuccess)
         {
@@ -188,6 +188,15 @@ public sealed class CaseMatchEvaluator(
 
         return operators.EvaluateBinaryOperator(session, comparisonOperator, operand, selector, converted.Result!, ConversionSite.CaseTest);
     }
+
+    // the value of a clause, as it is compared with the selector: an object given to a Variant selector is a Variant's however it is reached, where one given
+    // to any other selector is as it is reached. With v a Variant of 5 and h of a class whose default member is the String "5", Case h does not match v,
+    // and h = v is True (observed in Excel). An analysis is given the object as it is (AsReached).
+    private VBTypedValue AsCompared(
+        IRuntimeSession session, VBTypedValue selector, ExpressionNode operand, VBTypedValue value, RuntimeEvaluationContext context)
+        => selector is VBVariantValue && value is VBObjectValue && expressionEvaluator.Observation is null
+            ? new VBVariantValue(value)
+            : expressionEvaluator.AsReached(session, operand, value, context);
 
     private RuntimeSemanticsEvaluationResult EvaluateRange(IRuntimeSession session, VBTypedValue selector, CaseToRangeClauseNode range, RuntimeEvaluationContext context)
     {

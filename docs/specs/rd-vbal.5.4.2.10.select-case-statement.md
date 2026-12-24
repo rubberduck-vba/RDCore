@@ -115,6 +115,9 @@ Neither **MS-VBAL §5.4.2.10** nor Microsoft Learn's `Select Case` page says so.
 - So is a selector that is an expression over a `Variant`, which is declared `Variant`: with `v` holding `1`, `Select Case v + 1`
   does not match `Case "2.0"`, where `Select Case n + 1` of a `Long` `n` converts `"2.0"` to `2` and does. With `v` holding
   `"2.5"`, `Case 2` matches neither `v` nor `v + 0`, as a `String` and a number are compared as `Double` values.
+- An object given as a `Case` of a `Variant` selector is compared as a `Variant`, even when it is declared as its class: with `v` holding `5`
+  and `h` of a class whose default member is declared `As String` and returns `"5"`, `Case h` does not match, although `h = v` is `True`
+  (observed in Excel).
 
 **MS-VBAL §5.4.2.10** says only that a single value "is compared with the value of select-expression", so `Case 1.7`
 has nothing to depart from. For the two other forms it states the expression that is evaluated:
