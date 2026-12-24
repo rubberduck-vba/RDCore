@@ -217,6 +217,7 @@ public sealed class FileSystemModuleTests
     [TestMethod]
     [DataRow("FileCopy \"/ws/sub\", \"/ws/b.txt\"", "75|", DisplayName = "a folder")]
     [DataRow("FileCopy \"/ws/a.txt\", \"/ws/a.txt\"", "70|", DisplayName = "a file onto itself")]
+    [DataRow("SetAttr \"/ws/a.txt\", vbReadOnly ;; FileCopy \"/ws/a.txt\", \"/ws/a.txt\"", "75|", DisplayName = "a read-only file onto itself")]
     [DataRow("SetAttr \"/ws/b.txt\", vbReadOnly ;; FileCopy \"/ws/a.txt\", \"/ws/b.txt\"", "75|", DisplayName = "onto a read-only file")]
     public void FileCopy_ThatExcelRefuses_RaisesItsError(string body, string expected)
         => AssertPrinted(expected, "a.txt=a,b.txt=b,sub/", $"Err.Clear ;; {body} ;; P Err.Number");
@@ -235,23 +236,52 @@ public sealed class FileSystemModuleTests
     public void RmDir_OfTheCurrentDirectory_IsPathOrFileAccessError(string path)
         => AssertPrinted("75|0|", "sub/", $"ChDir \"/ws/sub\" ;; Err.Clear ;; RmDir {path} ;; P Err.Number ;; ChDir \"/ws\" ;; Err.Clear ;; RmDir \"/ws/sub\" ;; P Err.Number");
 
-    // Excel was not asked about these two: a separator at the end of a missing folder's path, and a drive that is not there.
+    // Excel: a separator at the end of a missing folder's path is 53 to GetAttr, 76 to FileLen and FileDateTime.
     [TestMethod]
-    public void AMissingFolderWrittenWithASeparatorAtItsEnd_IsFileNotFound()
-        => AssertPrinted("53|", "", "Err.Clear ;; P GetAttr(\"/ws/nodir/\") ;; P Err.Number");
+    [DataRow("P GetAttr(\"/ws/nodir/\")", "53|", DisplayName = "GetAttr")]
+    [DataRow("P FileLen(\"/ws/nodir/\")", "76|", DisplayName = "FileLen")]
+    [DataRow("P FileDateTime(\"/ws/nodir/\")", "76|", DisplayName = "FileDateTime")]
+    public void AMissingFolderWrittenWithASeparatorAtItsEnd_RaisesTheFunctionsError(string body, string expected)
+        => AssertPrinted(expected, "", $"Err.Clear ;; {body} ;; P Err.Number");
 
+    // Excel: a path under a file is 5 to FileLen, 76 to GetAttr and FileCopy, and to Open in the two modes asked.
     [TestMethod]
-    public void AFileOnADriveThatIsNotThere_IsFileNotFound_WhereTheDiskHasDrives()
+    [DataRow("P FileLen(\"/ws/a.txt/b.txt\")", "5|", DisplayName = "FileLen")]
+    [DataRow("P GetAttr(\"/ws/a.txt/b.txt\")", "76|", DisplayName = "GetAttr")]
+    [DataRow("FileCopy \"/ws/a.txt/b.txt\", \"/ws/c.txt\"", "76|", DisplayName = "FileCopy")]
+    [DataRow("Open \"/ws/a.txt/b.txt\" For Input As #1", "76|", DisplayName = "Open For Input")]
+    [DataRow("Open \"/ws/a.txt/b.txt\" For Output As #1", "76|", DisplayName = "Open For Output")]
+    public void APathUnderAFile_RaisesTheStatementsError(string body, string expected)
+        => AssertPrinted(expected, "a.txt=x", $"Err.Clear ;; {body} ;; P Err.Number");
+
+    // Excel: a drive that is not there is 76.
+    [TestMethod]
+    [DataRow("P FileLen(\"Q:\\a.txt\")", DisplayName = "FileLen")]
+    [DataRow("P FileDateTime(\"Q:\\a.txt\")", DisplayName = "FileDateTime")]
+    [DataRow("P GetAttr(\"Q:\\a.txt\")", DisplayName = "GetAttr")]
+    [DataRow("FileCopy \"Q:\\a.txt\", \"/ws/b.txt\"", DisplayName = "FileCopy")]
+    public void AFileOnADriveThatIsNotThere_IsPathNotFound(string body) => AssertPrinted("76|", "", $"Err.Clear ;; {body} ;; P Err.Number");
+
+    // Excel: so is the drive itself. Where there are no drives, "Q:\" is a missing name written with a separator, which is 53.
+    [TestMethod]
+    public void ADriveThatIsNotThere_IsPathNotFound_WhereTheDiskHasDrives()
     {
         if (new MockFileSystem().Path.DirectorySeparatorChar != '\\')
         {
             Assert.Inconclusive("this file system has no drives");
         }
 
-        AssertPrinted("53|", "", "Err.Clear ;; P FileLen(\"Q:\\nodir\\a.txt\") ;; P Err.Number");
+        AssertPrinted("76|", "", "Err.Clear ;; P GetAttr(\"Q:\\\") ;; P Err.Number");
     }
 
-    // an empty path is an error of the statement's, never an exception. Open, MkDir, FileCopy and Name raise the one they raise for a missing folder.
+    // Excel: the copy of a hidden, read-only file has vbArchive alone.
+    [TestMethod]
+    public void FileCopy_OfAHiddenReadOnlyFile_MakesACopyThatIsNeither()
+        => AssertPrinted("0|32|", "a.txt=hello",
+            "SetAttr \"/ws/a.txt\", vbReadOnly + vbHidden ;; Err.Clear ;; FileCopy \"/ws/a.txt\", \"/ws/b.txt\" ;; P Err.Number ;; P GetAttr(\"/ws/b.txt\")");
+
+    // an empty path is an error of the statement's, never an exception. Open, MkDir, FileCopy to it and Name to it raise the one they raise for a missing
+    // folder; Name from it is 75 (Excel).
     [TestMethod]
     [DataRow("Open \"\" For Input As #1", "76|", DisplayName = "Open For Input")]
     [DataRow("Open \"\" For Output As #1", "76|", DisplayName = "Open For Output")]
@@ -259,6 +289,7 @@ public sealed class FileSystemModuleTests
     [DataRow("RmDir \"\"", "76|", DisplayName = "RmDir")]
     [DataRow("FileCopy \"/ws/a.txt\", \"\"", "76|", DisplayName = "FileCopy to it")]
     [DataRow("Name \"/ws/a.txt\" As \"\"", "53|", DisplayName = "Name to it")]
+    [DataRow("Name \"\" As \"/ws/n.txt\"", "75|", DisplayName = "Name from it")]
     [DataRow("FileCopy \"\", \"/ws/b.txt\"", "53|", DisplayName = "FileCopy from it")]
     [DataRow("P FileLen(\"\")", "53|", DisplayName = "FileLen")]
     [DataRow("P FileDateTime(\"\")", "53|", DisplayName = "FileDateTime")]

@@ -277,10 +277,17 @@ public sealed class FileOpenErrorTests
                 "Get #1, 5, b",
                 "Seek #1, 9",
                 "Debug.Print Err.Number",
+                "Err.Clear",
+                "Close",
+                $"Open \"{Path.Combine(readOnly, "a.txt")}\" For Output As #1",
+                "Debug.Print Err.Number",
+                "Err.Clear",
+                $"Debug.Print FileLen(\"{Path.Combine(readOnly, "a.txt")}\")",
+                "Debug.Print Err.Number",
             ]);
 
             Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
-            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0", "0", refused ? "75" : "0", "0" }, output.Lines.Select(line => line.Trim()).ToArray());
+            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0", "0", refused ? "75" : "0", "0", "76", "5" }, output.Lines.Select(line => line.Trim()).ToArray());
         }
         finally
         {

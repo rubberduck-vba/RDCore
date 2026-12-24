@@ -303,15 +303,15 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
 
-        // a file is not copied onto itself, 70; nor onto a read-only one, 75 (recorded in Excel).
-        if (PathsMatch(source, destination))
-        {
-            return VBRuntimeErrorId.PermissionDenied.ToCode();
-        }
-
+        // a file is not copied onto a read-only one, itself included, 75; nor onto itself, 70 (recorded in Excel).
         if (fileSystem.File.Exists(destination) && fileSystem.File.GetAttributes(destination).HasFlag(FileAttributes.ReadOnly))
         {
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
+        }
+
+        if (PathsMatch(source, destination))
+        {
+            return VBRuntimeErrorId.PermissionDenied.ToCode();
         }
 
         if (!ParentExists(destination))
@@ -323,11 +323,12 @@ internal sealed partial class SessionFileChannels
         {
             fileSystem.File.Copy(source, destination, overwrite: true);
 
-            // the copy of a read-only file is not read-only: its attributes are vbArchive (recorded in Excel).
+            // the copy of a read-only file, hidden or not, is neither: its attributes are vbArchive (recorded in Excel).
+            const FileAttributes notCopied = FileAttributes.ReadOnly | FileAttributes.Hidden;
             var copied = fileSystem.File.GetAttributes(destination);
-            if (copied.HasFlag(FileAttributes.ReadOnly))
+            if ((copied & notCopied) != 0)
             {
-                fileSystem.File.SetAttributes(destination, (copied & ~FileAttributes.ReadOnly) | FileAttributes.Archive);
+                fileSystem.File.SetAttributes(destination, (copied & ~notCopied) | FileAttributes.Archive);
             }
         });
     }
@@ -476,9 +477,12 @@ internal sealed partial class SessionFileChannels
     public RDCoreDiagnosticCode? TryGetLength(string path, out long length)
     {
         length = 0;
-        if ((Resolve(ref path) ?? TryFind(path)) is { } missing)
+        if ((Resolve(ref path) ?? TryFind(path, trimsSeparator: false)) is { } missing)
         {
-            return missing;
+            // FileLen of a path under a file is 5, unlike the others' 76 (recorded in Excel).
+            return missing == VBRuntimeErrorId.PathNotFound.ToCode() && IsUnderAFile(path)
+                ? VBRuntimeErrorId.InvalidProcedureCallOrArgument.ToCode()
+                : missing;
         }
 
         if (fileSystem.Directory.Exists(path))
@@ -573,7 +577,7 @@ internal sealed partial class SessionFileChannels
     public RDCoreDiagnosticCode? TryGetLastWriteTime(string path, out DateTime modified)
     {
         modified = default;
-        if ((Resolve(ref path) ?? TryFind(path)) is { } missing)
+        if ((Resolve(ref path) ?? TryFind(path, trimsSeparator: false)) is { } missing)
         {
             return missing;
         }
@@ -583,25 +587,37 @@ internal sealed partial class SessionFileChannels
     }
 
     // a path that is no pattern, and names a file or a directory that exists (G02, G03, L01, L03, T01). SetAttr raises 53 where the folder is missing too.
-    private RDCoreDiagnosticCode? TryFind(string path, bool saysNoFolder = true)
+    private RDCoreDiagnosticCode? TryFind(string path, bool saysNoFolder = true, bool trimsSeparator = true)
         => HasWildcard(path) ? VBRuntimeErrorId.BadFileNameOrNumber.ToCode()
             : fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path) ? null
-            : saysNoFolder ? NotFound(path)
+            : saysNoFolder ? NotFound(path, trimsSeparator)
             : VBRuntimeErrorId.FileNotFound.ToCode();
 
-    // what is raised for a file that is not there: 53, or 76 where the folder it would be in is not there either (recorded in Excel). A path that names no
-    // folder, and one on a drive or a network share that is not there, are 53 (not recorded in Excel).
-    private RDCoreDiagnosticCode? NotFound(string path)
+    // what is raised for a file that is not there: 53, or 76 where the folder it would be in is not there either, as on a drive that is not (recorded in
+    // Excel). A separator at the end is part of the name of what is looked for to GetAttr, and names the folder it would be in to FileLen and FileDateTime
+    // (recorded in Excel). A path that names no folder, and one on a network share that is not there, are 53 (not recorded in Excel).
+    private RDCoreDiagnosticCode? NotFound(string path, bool trimsSeparator = true)
     {
         if (path.Length == 0 || path.Contains('\0'))
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
-        var full = Path.TrimEndingDirectorySeparator(fileSystem.Path.GetFullPath(path));
-        return ParentExists(full) || !fileSystem.Directory.Exists(fileSystem.Path.GetPathRoot(full))
+        var full = fileSystem.Path.GetFullPath(path);
+        full = trimsSeparator ? Path.TrimEndingDirectorySeparator(full) : full;
+
+        // a root that is not there has no folder it would be in, and is no file either.
+        var folder = fileSystem.Path.GetDirectoryName(full);
+        return IsOnMissingShare(full) || (folder is not null && fileSystem.Directory.Exists(folder))
             ? VBRuntimeErrorId.FileNotFound.ToCode()
             : VBRuntimeErrorId.PathNotFound.ToCode();
+    }
+
+    // whether what a full path names would be in a file, as though it were a folder.
+    private bool IsUnderAFile(string path)
+    {
+        var full = fileSystem.Path.GetFullPath(path);
+        return fileSystem.Path.GetFileName(full).Length > 0 && fileSystem.File.Exists(fileSystem.Path.GetDirectoryName(full));
     }
 
     // what refuses an operation the checks let through: a file that is not there, 53; a folder that is not there, 76; access, 70 unless the statement has

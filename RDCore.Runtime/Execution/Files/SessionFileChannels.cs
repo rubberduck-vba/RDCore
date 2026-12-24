@@ -456,11 +456,17 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
 
+        // what would be in a folder that is not there, or under a file, is 76 in every mode (recorded in Excel). A network share that is not there is left
+        // to what follows.
+        if (!ParentExists(path) && !IsOnMissingShare(fullPath))
+        {
+            return VBRuntimeErrorId.PathNotFound.ToCode();
+        }
+
         // "If the external file... does not exist, an attempt is made to create the external file unless
-        // <mode> is the keyword Input, in which case an error is generated." In a folder that does not exist it is the open that says so, 76. A name the
-        // disk cannot hold, in a folder that exists, is not found either, nor is a file of a network share that is not there (not recorded in Excel): the
-        // open itself would raise 75 for it.
-        if (mode is VBFileMode.Input && !fileSystem.File.Exists(path) && (ParentExists(path) || IsOnMissingShare(fullPath)))
+        // <mode> is the keyword Input, in which case an error is generated." A name the disk cannot hold, in a folder that exists, is not found either, nor
+        // is a file of a network share that is not there (not recorded in Excel): the open itself would raise 75 for it.
+        if (mode is VBFileMode.Input && !fileSystem.File.Exists(path))
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
@@ -502,6 +508,12 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         if (HasWildcard(oldPath) || HasWildcard(newPath))
         {
             return VBRuntimeErrorId.BadFileNameOrNumber.ToCode();
+        }
+
+        // an empty path is no file to rename: 75 (recorded in Excel).
+        if (oldPath.Length == 0)
+        {
+            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
 
         var isFile = fileSystem.File.Exists(oldPath);
