@@ -41,6 +41,7 @@ public sealed class ProjectOwnFilesLoadTests
         files.AddFile(Path.Combine(App, "lnk", "more.json"), new("""{ "A": "b" }"""));
         files.AddFile(Path.Combine(App, ProjectFile.FileName), WorkspaceFoldersLoadTests.ProjectImportedFrom(App, "App", null, "Main.bas"));
         files.AddFile(Path.Combine(Other, ProjectFile.FileName), WorkspaceFoldersLoadTests.ProjectImportedFrom(Other, "Other", null));
+        files.StartNoting();
         return files;
     }
 

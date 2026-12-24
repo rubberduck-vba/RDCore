@@ -34,6 +34,9 @@ internal sealed class GuardedFileSystem(params (string Path, string Target)[] li
 
     public override IFileInfoFactory FileInfo => _fileInfo ??= new Links(this);
 
+    /// <summary>Forgets the calls made so far: adding a file under a link resolves its path, which is the test's own call.</summary>
+    public void StartNoting() => _left.Clear();
+
     public void AssertNothingLeft() => Assert.IsEmpty(_left, string.Join("; ", _left));
 
     // a path with its separators as one, and its .. resolved, from its text alone.
