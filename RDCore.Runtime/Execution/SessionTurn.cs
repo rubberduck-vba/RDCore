@@ -81,7 +81,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private readonly List<long> _begun = [];
     private long _lastBegun;
 
-    // what ends the program that runs, and whether it is over without that: an error of a handler ended it.
+    // what ends the program that runs, and whether it is over without that: an error of a handler ended it. The token is written with the turn, and read with the
+    // waiters locked, on threads without the turn too. It is one reference, so it is read whole, and a program locks the waiters after the write, as it waits.
     private CancellationToken _end;
     private volatile bool _isOver;
     private long _heldArrived;
