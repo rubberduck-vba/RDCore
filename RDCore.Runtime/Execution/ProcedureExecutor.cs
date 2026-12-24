@@ -572,6 +572,11 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     {
                         return unhandledBranch;
                     }
+
+                    if (branchOutcome is null && instruction.Matching is { } select)
+                    {
+                        EndSelector(session, activation, list, select);
+                    }
                     break;
 
                 case InstructionKind.LoopBack:
@@ -962,8 +967,31 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         }
 
         activation.SetBlockState(instruction.Offset, selectorResult.Result!);
+
+        // an object nothing else holds - what a function or a property returned - is a temporary of this statement, and its value is read by the
+        // comparisons of the Case headers, which are statements of their own.
+        if (selectorResult.Result is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue })
+        {
+            HoldForBlock(session, activation, instruction, selectorResult.Result);
+        }
+
         activation.Pc = instruction.Offset + 1;
         return null;
+    }
+
+    // the object a Select Case holds for the comparisons of its Case headers is let go of when no comparison is left to make: a Case matched, or the last one
+    // did not.
+    private static void EndSelector(IRuntimeSession session, CallStackFrame activation, InstructionList list, int opener)
+    {
+        if (list.Items.ElementAtOrDefault(activation.Pc) is { Kind: InstructionKind.ConditionalBranch, Matching: { } select } && select == opener)
+        {
+            return;
+        }
+
+        if (activation.TakeBlockHolder(opener) is { } held)
+        {
+            ObjectReferences.Release(session, held);
+        }
     }
 
     // Returns null when the branch was taken and the loop should keep running; returns a non-null
