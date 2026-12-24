@@ -102,8 +102,8 @@ public sealed class StatementTargetEvaluatedOnceTests
             "End Sub"), $"| {expected} calls 1 |");
 
     // MS-VBAL §5.4.3.5: the text a Mid statement replaces in is the one its target holds once start and the value are evaluated. The first two rows are
-    // recorded in Excel 16.0.20625 ("zQzz" and "yQyy"); MidB, a field and a ByRef parameter follow from them. The order of the target's subscript and the
-    // operands (the last row) is RD-VBA's own, not recorded.
+    // recorded in Excel 16.0.20625 ("zQzz" and "yQyy"); MidB, a field and a ByRef parameter follow from them. So is the order of the last row: the target's
+    // subscript, the start, the length, the value ("tslv").
     [TestMethod]
     [DataRow("s = \"abcd\": Mid(s, P(2), 1) = \"Q\"", "s", "zQzz", DisplayName = "start changes the variable")]
     [DataRow("s = \"abcd\": Mid(s, 2, 1) = V()", "s", "yQyy", DisplayName = "the value changes the variable")]
@@ -151,6 +151,45 @@ public sealed class StatementTargetEvaluatedOnceTests
             "Public Sub Main()",
             $"    {statement}",
             $"    Debug.Print {printed}",
+            "End Sub"), $"| {expected} |");
+
+    // MS-VBAL §5.4.3.5: which error a Mid statement raises, and what it has evaluated by then, as recorded in Excel 16.0.20625: the start, the length and the
+    // value are evaluated before a Null target is refused and before the start is checked against the target; an index past the end of the target's array is
+    // refused before all of them. A number in a Variant is left a String, and so is Empty, though the statement fails. The MidB rows and the Variant's array
+    // follow from them.
+    [TestMethod]
+    [DataRow("v = Null: Mid(v, 1, 1) = F(\"v\")", "\"\"", "94 [v]", DisplayName = "a Null target, after the value")]
+    [DataRow("v = Null: Mid(v, 1, 1) = F(\"v\", 5)", "\"\"", "5 [v]", DisplayName = "a Null target, the value raises first")]
+    [DataRow("v = Null: Mid(v, N(\"s\", 1, 9), 1) = F(\"v\")", "\"\"", "9 [s]", DisplayName = "a Null target, the start raises first")]
+    [DataRow("v = Null: Mid(v, N(\"s\", 0), 1) = F(\"v\")", "\"\"", "94 [sv]", DisplayName = "a Null target comes before a start of 0")]
+    [DataRow("Mid(a(N(\"t\", 9)), N(\"s\", 1), 1) = F(\"v\")", "\"\"", "9 [t]", DisplayName = "an index past the end of the array, before any operand")]
+    [DataRow("MidB(a(N(\"t\", 9)), N(\"s\", 1), 1) = F(\"v\")", "\"\"", "9 [t]", DisplayName = "MidB, an index past the end of the array")]
+    [DataRow("v = Array(\"x\"): Mid(v(N(\"t\", 9)), N(\"s\", 1), 1) = F(\"v\")", "\"\"", "9 [t]", DisplayName = "an index past the end of a Variant's array")]
+    [DataRow("s = \"abc\": Mid(s, N(\"s\", 0), N(\"l\", 1)) = F(\"v\")", "\"\"", "5 [slv]", DisplayName = "a start of 0")]
+    [DataRow("s = \"abc\": Mid(s, N(\"s\", 1), N(\"l\", -1)) = F(\"v\")", "\"\"", "5 [slv]", DisplayName = "a length of -1")]
+    [DataRow("s = \"abc\": Mid(s, N(\"s\", 9), N(\"l\", 1)) = F(\"v\")", "\" \" & s", "5 [slv] abc", DisplayName = "a start past the end")]
+    [DataRow("s = \"abc\": Mid(s, N(\"s\", 0), 1) = F(\"v\", 5)", "\"\"", "5 [sv]", DisplayName = "a start of 0 and a value that raises")]
+    [DataRow("v = 123: Mid(v, N(\"s\", 2), 1) = F(\"v\")", "\" \" & v & \" \" & TypeName(v)", "0 [sv] 1x3 String", DisplayName = "a number in a Variant")]
+    [DataRow("v = Empty: Mid(v, N(\"s\", 1), 1) = F(\"v\")", "\" \" & TypeName(v)", "5 [sv] String", DisplayName = "Empty in a Variant")]
+    [DataRow("v = Empty: MidB(v, N(\"s\", 1), 1) = F(\"v\")", "\" \" & TypeName(v)", "5 [sv] String", DisplayName = "MidB, Empty in a Variant")]
+    public async Task AMidStatementThatCannotBeMade_EvaluatesAndRaisesInMsVbasOrder(string statement, string shown, string expected)
+        => await AssertRunsAsync([], Program(
+            "Private trail As String",
+            "Private Function F(ByVal mark As String, Optional ByVal raised As Long) As String",
+            "    trail = trail & mark",
+            "    F = \"x\"",
+            "    If raised <> 0 Then Err.Raise raised",
+            "End Function",
+            "Private Function N(ByVal mark As String, ByVal value As Long, Optional ByVal raised As Long) As Long",
+            "    trail = trail & mark",
+            "    N = value",
+            "    If raised <> 0 Then Err.Raise raised",
+            "End Function",
+            "Public Sub Main()",
+            "    Dim v As Variant, a(0 To 2) As String, s As String",
+            "    On Error Resume Next",
+            $"    {statement}",
+            $"    Debug.Print Err.Number & \" [\" & trail & \"]\" & {shown}",
             "End Sub"), $"| {expected} |");
 
     private static async Task AssertRunsAsync((string Name, string Source)[] classes, string program, string expected)

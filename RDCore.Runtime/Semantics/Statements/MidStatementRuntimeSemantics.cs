@@ -56,13 +56,27 @@ public sealed record class MidStatementRuntimeSemantics(
             return unresolved;
         }
 
+        // an index past the end of the target's array is error 9 before any operand is evaluated, as in MS-VBA. The element is read to find that out,
+        // which calls nothing: its subscripts are the ones evaluated above.
+        if (place is not null && Assignments.EvaluateResolved(session, context, mid.Target, place) is { IsSuccess: false } missing)
+        {
+            return ToFailure(missing);
+        }
+
         // the target's text is read last, as MS-VBA reads it: a function called for an operand can change it, and what it then holds is what is replaced.
         if (!TryEvaluateLong(session, context, mid.Start, out var start, out var failure)
             || !TryEvaluateOptionalLong(session, context, mid.Length, out var length, out failure)
-            || !TryEvaluateString(session, context, mid, mid.Value, null, out var value, out failure)
-            || !TryEvaluateString(session, context, mid, mid.Target, place, out var target, out failure))
+            || !TryEvaluateString(session, context, mid, mid.Value, null, out var value, out _, out failure)
+            || !TryEvaluateString(session, context, mid, mid.Target, place, out var target, out var isEmpty, out failure))
         {
             return failure;
+        }
+
+        // MS-VBA makes an Empty Variant target a String before it looks at the start, which is then past the end of it: the Variant is left a String.
+        if (isEmpty
+            && Assignments.AssignResolved(session, context, mid, mid.Target, place, mid.Value, target!) is { Kind: not RuntimeExecutionOutcomeKind.Next } refused)
+        {
+            return refused;
         }
 
         // "If the value of <start> is less than or equal to 0 or greater than the length of <string-argument>, or if
@@ -153,9 +167,11 @@ public sealed record class MidStatementRuntimeSemantics(
     private bool TryEvaluateString(
         IRuntimeSession session, RuntimeEvaluationContext context, MidStatementNode mid, ExpressionNode expression,
         List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place,
-        [MaybeNullWhen(false)][NotNullWhen(true)] out VBStringValue? text, [MaybeNullWhen(false)][NotNullWhen(true)] out RuntimeExecutionOutcome failure)
+        [MaybeNullWhen(false)][NotNullWhen(true)] out VBStringValue? text, out bool isEmpty,
+        [MaybeNullWhen(false)][NotNullWhen(true)] out RuntimeExecutionOutcome failure)
     {
         text = null;
+        isEmpty = false;
         var evaluated = Assignments.EvaluateResolved(session, context, expression, place);
         if (!evaluated.IsSuccess)
         {
@@ -169,6 +185,8 @@ public sealed record class MidStatementRuntimeSemantics(
         {
             source = wrapped;
         }
+
+        isEmpty = source is VBEmptyValue;
 
         // a String nothing observes is let-coerced by its plan: a copy of it.
         if (Expressions.TryConvertUnobserved(source, VBStringType.TypeInfo, out var planned) && planned is VBStringValue plannedText)
