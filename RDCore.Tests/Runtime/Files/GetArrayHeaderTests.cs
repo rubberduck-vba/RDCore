@@ -306,7 +306,8 @@ public sealed class GetArrayHeaderTests
     private const string ItemTypes =
         "Private Type TInner\r\nV(1 To 2) As Integer\r\nEnd Type\r\n"
         + "Private Type TItem\r\nN As Long\r\nA(1 To 3) As Integer\r\nC As TInner\r\nEnd Type\r\n"
-        + "Private Type TList\r\nEntries() As TItem\r\nEnd Type";
+        + "Private Type TList\r\nEntries() As TItem\r\nEnd Type\r\n"
+        + "Private Type TOuter\r\nInner As TList\r\nEnd Type";
 
     // two elements, each with a fixed-size array of its own and one in a record of its own, written from x and read into y: an array of TItem that Get
     // sizes has to give each element the bounds their declarations have, or it reads none of their bytes, and the next element's from the wrong place.
@@ -335,10 +336,11 @@ public sealed class GetArrayHeaderTests
     private static readonly string[] BothItems = ["10 123 6 13", "20 234 7 13"];
 
     [TestMethod]
-    [DataRow("Binary")]
-    [DataRow("Random")]
-    public async Task ARecordsArrayOfRecords_IsReadWithItsFixedSizeArrays(string mode)
-        => CollectionAssert.AreEqual(BothItems, await PutThenGetItems(mode, "Dim x As TList, y As TList", ".Entries"));
+    [DataRow("Binary", "TList", ".Entries", DisplayName = "a record's array, Binary")]
+    [DataRow("Random", "TList", ".Entries", DisplayName = "a record's array, Random")]
+    [DataRow("Binary", "TOuter", ".Inner.Entries", DisplayName = "the array of a record in a record")]
+    public async Task ARecordsArrayOfRecords_IsReadWithItsFixedSizeArrays(string mode, string type, string items)
+        => CollectionAssert.AreEqual(BothItems, await PutThenGetItems(mode, $"Dim x As {type}, y As {type}", items));
 
     // a resizable array variable of a Random channel is sized by the record, as a record's array field is.
     [TestMethod]
