@@ -404,10 +404,7 @@ internal static class ObjectValueGrid
             switch (target)
             {
                 case Shelf shelf when string.Equals(member, "Hold", StringComparison.OrdinalIgnoreCase):
-                    // CS0618: a Currency comes in a CurrencyWrapper, and a server gives one back as a decimal.
-#pragma warning disable CS0618
-                    shelf.Held = arguments[0] is System.Runtime.InteropServices.CurrencyWrapper currency ? (decimal)currency.WrappedObject : arguments[0];
-#pragma warning restore CS0618
+                    shelf.Held = arguments[0];
                     return null;
                 case Shelf shelf when string.Equals(member, "Outer", StringComparison.OrdinalIgnoreCase):
                     return new HeldCell("VariantCell", new HeldCell("VariantCell", shelf.Held));

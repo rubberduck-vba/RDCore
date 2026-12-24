@@ -24,6 +24,7 @@ public sealed class StringPlusEmptyTests
     [DataRow("Dim V As Variant ;; V = \"abc\" ;; R = Empty + V", "String abc", DisplayName = "a Variant that holds a String")]
     [DataRow("Dim S As String ;; S = \"abc\" ;; R = R + S", "String abc", DisplayName = "a Variant that was assigned nothing")]
     [DataRow("Dim I As Long ;; For I = 1 To 3 ;; R = R + \"x\" ;; Next", "String xxx", DisplayName = "text built up in a Variant")]
+    [DataRow("Dim A(1 To 2) As Variant ;; R = A(1) + \"x\"", "String x", DisplayName = "an element of a Variant array that was assigned nothing")]
     public async Task AStringPlusEmpty_IsTheString(string body, string expected) => await AssertBothEnginesAsync(body, expected);
 
     [TestMethod]
