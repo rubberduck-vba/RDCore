@@ -402,9 +402,10 @@ public sealed class CompiledLateBoundCallTests
     // to the interpreter, a recovery (N42, N43, N45, N46). A Property Let, late-bound or not, is a statement the interpreter runs alone, a recovery. The
     // same orders as call statements: Take2 1 / 0, CLng("x") raises 11 and Take2 CLng("x"), 1 / 0 raises 13, as N42 and N45 do; Vl before 1 / 0 runs,
     // Vl after Z \ Z does not, as in N37 and N38. A bare variable passed by reference before a call that changes it is the variable itself (N56 to N59):
-    // compiled code calls Bump and RefSum or AddTo, 11 + 11. What a call returns given to a ByRef parameter of a member found late (N60) and a member of
-    // a Variant (N61) are the interpreter's, a recovery each. Rows N44, N50 and N55, whose object is Nothing, leave Body nothing to compile: they are the
-    // interpreter's whole.
+    // compiled code calls Bump and RefSum or AddTo, 11 + 11. N60 reads X beside Bump, which is given X by reference:
+    // compiled code reads a variable given alone as an argument after the calls beside it (RD-VBAL §5.3.1.11), so it makes both calls, and what Bump returns is
+    // given to the ByRef parameter as a temporary. A member of a Variant (N61) is the interpreter's, a recovery. Rows N44, N50 and N55, whose object is
+    // Nothing, leave Body nothing to compile: they are the interpreter's whole.
     [TestMethod]
     [DataRow("N42", "Dim O As Object ;; Set O = New Box ;; Dim R As Variant ;; On Error Resume Next ;; R = O.Sum2F(1 / 0, CLng(\"x\"))"
         + " ;; P Err.Number ;; P Trail", "11||", 1, 0)]
@@ -435,7 +436,7 @@ public sealed class CompiledLateBoundCallTests
     [DataRow("N58", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; O.AddTo X, Bump(X) ;; P X", "22|", 0, 2)]
     [DataRow("N59", "Dim B As Box ;; Set B = New Box ;; Dim X As Long ;; X = 1 ;; B.AddTo X, Bump(X) ;; P X", "22|", 0, 2)]
     [DataRow("N60", "Dim O As Object ;; Set O = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = O.RefSum(Bump(X), X) ;; P R ;; P X",
-        "11,11|11|", 1, 0)]
+        "11,11|11|", 0, 2)]
     [DataRow("N61", "Dim V As Variant ;; Set V = New Box ;; Dim X As Long ;; X = 1 ;; Dim R As Variant ;; R = V.RefSum(X, Bump(X)) ;; P R ;; P X",
         "11,11|11|", 1, 0)]
     [DataRow("N42 as a call statement", "Dim O As Object ;; Set O = New Box ;; On Error Resume Next ;; O.Take2 1 / 0, CLng(\"x\") ;; P Err.Number"

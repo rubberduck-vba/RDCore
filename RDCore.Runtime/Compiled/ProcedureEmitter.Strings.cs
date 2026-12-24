@@ -211,9 +211,10 @@ internal sealed partial class ProcedureEmitter
                 var read = _il.DefineLabel();
                 _il.Emit(OpCodes.Ldloc, _variants[variant.Slot]);
                 _il.Emit(OpCodes.Brfalse, uncelled);
+                _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldloc, _variants[variant.Slot]);
                 _il.Emit(OpCodes.Ldloca, text);
-                _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.ReadText))!);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.VariantText))!);
                 _il.Emit(OpCodes.Br, read);
                 _il.MarkLabel(uncelled);
                 _il.Emit(OpCodes.Ldarg_0);
@@ -222,6 +223,17 @@ internal sealed partial class ProcedureEmitter
                 _il.Emit(OpCodes.Ldloca, text);
                 _il.Emit(OpCodes.Call, Variants.GetMethod(nameof(VariantOperations.TextOf))!);
                 _il.MarkLabel(read);
+                _il.Emit(OpCodes.Brfalse, Fail(failure));
+                break;
+
+            case VariantElementTextNode { Element: var variantElement }:
+                var array = EmitElementOf(variantElement.Array, variantElement.Subscripts, nameof(ArrayOperations.HeldElement), null, failure, orNone: false,
+                    out var index);
+                _il.Emit(OpCodes.Ldarg_0);
+                _il.Emit(OpCodes.Ldloc, array);
+                _il.Emit(OpCodes.Ldloc, index!);
+                _il.Emit(OpCodes.Ldloca, text);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.HeldText))!);
                 _il.Emit(OpCodes.Brfalse, Fail(failure));
                 break;
 

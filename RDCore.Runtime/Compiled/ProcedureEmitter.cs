@@ -723,6 +723,7 @@ internal sealed partial class ProcedureEmitter
 
             case NativeCallStep native:
                 EmitNativeCall(native);
+                EmitGoOnAt(native.Offset + 1);
                 break;
 
             case WithStep with:
@@ -1105,10 +1106,12 @@ internal sealed partial class ProcedureEmitter
                 }
 
                 // a record or an array variable is given its cell, which the parameter is a second name for; one the frame holds in no cell compiled code
-                // reads is given its address, through the invoker.
+                // reads, or in one whose address cannot be found (a record in a record, read at its address, or an element's own cell), is given its
+                // address, through the invoker.
                 if (call.Arguments[i] is AliasReferenceNode alias)
                 {
                     LoadAliasCell(alias);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.IsAliasCell))!);
                     _il.Emit(OpCodes.Brfalse, indirect);
                 }
             }
@@ -1247,6 +1250,19 @@ internal sealed partial class ProcedureEmitter
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
+
+            // a scalar variable given by reference to a member of an object: its cell, or its address, which is what a library's member is given. One
+            // compiled code cannot give is the interpreter's, which makes the call.
+            if (call.IsOfAMember && call.Arguments[i] is ReferenceNode scalar)
+            {
+                Load(arguments[i], scalar.Kind);
+                _il.Emit(OpCodes.Ldc_I4, call.Callee);
+                _il.Emit(OpCodes.Ldc_I4, scalar.Slot);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetScalarReference))!);
+                _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
+                continue;
+            }
+
             if (call.Arguments[i] is ReferenceNode or ElementReferenceNode)
             {
                 Load(arguments[i], call.Arguments[i].Kind);
@@ -1356,8 +1372,7 @@ internal sealed partial class ProcedureEmitter
         _il.MarkLabel(returned);
         if (holds)
         {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.EndStatement))!);
+            EmitEndStatement(call.Offset + 1);
         }
 
         return (integral, floating);
@@ -1650,7 +1665,7 @@ internal sealed partial class ProcedureEmitter
         // the opener is over once the counter is given the start: what its calls returned is let go of before its first test (EmitObjectStatement).
         if (_inObjectStatement)
         {
-            EmitEndStatement();
+            EmitEndStatement(open.Offset + 1);
         }
 
         EmitPastTheEnd(loop, start, open.Kind, _instructions[open.Past]);
@@ -1795,6 +1810,7 @@ internal sealed partial class ProcedureEmitter
         TemporaryNode temporary => ReadsVariant(temporary.Value),
         LibraryCallNode library => library.Arguments.Any(argument => argument is not VariantOfNode { Value: var value } || ReadsVariant(value)),
         IntrinsicNode intrinsic => intrinsic.Arguments.Any(argument => argument is TextArgumentNode || ReadsVariant(argument)),
+        TextCompareNode compare => ProcedureAnalysis.ReadsTheTextOfAVariant(compare),
         _ => false,
     };
 

@@ -490,6 +490,75 @@ public sealed class SyntaxErrorRunRefusalTests
         Assert.AreEqual(ExecutionOutcome.Suspended, after!.Outcome, $"{after.ErrorMessage} {string.Join("; ", after.Diagnostics ?? [])}");
     }
 
+    private static readonly (string Name, ModuleType Type, string Source) ClassOther = ("Other", ModuleType.ClassModule,
+        ModuleWorkspace.ClassModule("Other", "Public Sub Good()", "    Debug.Print \"good\"", "End Sub"));
+
+    // a module given a class header at the stop: the program has it as the standard module it was, and is not resumed until it is one again.
+    [TestMethod]
+    public async Task AModuleThatBecomesAClassAtAStop_IsNotResumedOn()
+    {
+        ExecuteResult? resumed = null;
+        IReadOnlyList<DebugEdit>? status = null;
+        await ModuleWorkspace.InspectWithModulesAsync([("Other", GoodOther.Source)], StoppedProgram(), async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Other"], ("Program", ModuleType.StdModule, StoppedProgram()), ClassOther);
+            status = provider.Execution.EditStatus().Edits;
+            resumed = await Resume(provider);
+        }, debug: true);
+
+        var edit = Assert.ContainsSingle(status!, string.Join("; ", status!.Select(edit => $"{edit.Name} ({edit.Reason})")));
+        Assert.AreEqual("Other", edit.Name);
+        Assert.AreEqual(DebugEditKind.Restart, edit.Kind);
+        Assert.AreEqual(ExecutionOutcome.Refused, resumed!.Outcome, resumed.ErrorMessage);
+        StringAssert.Contains(resumed.ErrorMessage, "Other");
+        Assert.IsEmpty(resumed.Output, "nothing after the Stop runs");
+    }
+
+    // the header taken out again, the program goes on with the module it had.
+    [TestMethod]
+    public async Task AModuleThatBecomesAClassAtAStop_AndIsAStandardModuleAgain_IsResumedOn()
+    {
+        ExecuteResult? resumed = null;
+        await ModuleWorkspace.InspectWithModulesAsync([("Other", GoodOther.Source)], StoppedProgram(), async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Other"], ("Program", ModuleType.StdModule, StoppedProgram()), ClassOther);
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Other"], ("Program", ModuleType.StdModule, StoppedProgram()), GoodOther);
+            resumed = await Resume(provider);
+        }, debug: true);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed!.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "good", "after" }, resumed.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // once the program is over, the module is the class its text says it is, without being sent again: the next run makes an object of it.
+    [TestMethod]
+    public async Task AModuleThatBecomesAClassAtAStop_IsAClass_OnceTheProgramIsOver()
+    {
+        var makesOne = Module("Program", "Public Sub Main()", "    Dim o As Other", "    Set o = New Other", "    o.Good", "End Sub");
+        ExecuteResult? after = null;
+        await ModuleWorkspace.InspectWithModulesAsync([("Other", GoodOther.Source)], StoppedProgram(), async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Other"], ("Program", ModuleType.StdModule, makesOne), ClassOther);
+            _ = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(Patience);
+
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, makesOne), ClassOther);
+            after = await new HostExecuteHandler(provider, Substitute.For<IErrorDetailsRecorder>(), NullLogger<HostExecuteHandler>.Instance)
+                .Handle(new HostExecuteParams
+                {
+                    Json = PlatformJson.Serialize(new HostExecutePayload(new UriBuilder(Wire.FileUri(ModuleWorkspace.Root)) { Fragment = "Program" }.Uri,
+                        new ModuleParser().Parse(Wire.FileUri(Path.Combine(ModuleWorkspace.Root, "Program.bas")), makesOne))),
+                    ModuleName = "Program",
+                    EntryPoint = "Main",
+                }, CancellationToken.None).WaitAsync(Patience);
+        }, debug: true);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, after!.Outcome, $"{after.ErrorMessage} {string.Join("; ", after.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "good" }, after.Output.Select(line => line.Trim()).ToArray());
+    }
+
     // what a debugger evaluates or runs at the stop is code of the project too, which can call into the module that does not load.
     [TestMethod]
     [DataRow(false, DisplayName = "an expression evaluated")]

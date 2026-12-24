@@ -231,7 +231,7 @@ public sealed class RenameServiceTests
         projects.Folders.Returns(new WorkspaceFolders([]));
         var projectFile = Path.Combine(Root, ProjectFile.FileName);
         Directory.CreateDirectory(Root);
-        File.WriteAllText(projectFile, "{\r\n  \"SchemaVersion\": 1,\r\n  \"Name\": \"Billing\"\r\n}\r\n");
+        File.WriteAllText(projectFile, "{\r\n  \"Version\": \"1.4\",\r\n  \"ProjectInfo\": {\r\n    \"Name\": \"Billing\"\r\n  }\r\n}\r\n");
         try
         {
             var answer = await Sut(projects).RenameAsync(Document("Caller.bas"), new Position(2, 6), "Invoicing", CancellationToken.None);
@@ -241,7 +241,7 @@ public sealed class RenameServiceTests
             var qualifier = changes.Single(change => change.TextDocument.Uri.ToUri().AbsoluteUri == Document("Caller.bas").AbsoluteUri);
             Assert.AreEqual((new Range(2, 4, 2, 11), "Invoicing"), (qualifier.Edits.Single().Range, qualifier.Edits.Single().NewText));
             var project = changes.Single(change => change.TextDocument.Uri == DocumentUri.FromFileSystemPath(projectFile));
-            Assert.AreEqual((new Range(2, 11, 2, 18), "Invoicing"), (project.Edits.Single().Range, project.Edits.Single().NewText), "the name the project file writes");
+            Assert.AreEqual((new Range(3, 13, 3, 20), "Invoicing"), (project.Edits.Single().Range, project.Edits.Single().NewText), "the name the project file writes");
         }
         finally
         {

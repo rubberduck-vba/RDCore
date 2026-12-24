@@ -148,7 +148,6 @@ internal sealed partial class JsonValues(
         VBIntegerValue integer => JsonValue.Create(integer.Value),
         VBLongValue @long => JsonValue.Create(@long.Value),
         VBLongLongValue longLong => JsonValue.Create(longLong.Value),
-        VBLongPtrValue pointer => JsonValue.Create(pointer.Value),
         VBSingleValue single => float.IsFinite(single.Value) ? JsonValue.Create(single.Value) : throw NoNumber(),
         VBDoubleValue @double => double.IsFinite(@double.Value) ? JsonValue.Create(@double.Value) : throw NoNumber(),
         VBCurrencyValue currency => JsonValue.Create(currency.Value.Value),
@@ -256,16 +255,14 @@ internal sealed partial class JsonValues(
         {
             null => VBObjectValue.Nothing,
             JsonObject record when declared is VBObjectType || ScriptingCallProvider.IsDictionaryClass(((VBClassType)declared).Symbol) => Dictionary(record),
-            JsonObject record when declared is VBClassType { Symbol: var classModule } && IsWorkspaceClass(classModule) => Instance(record, classModule),
+            JsonObject record when declared is VBClassType { Symbol: var symbol } && AsItIsNow(symbol) is var classModule && IsWorkspaceClass(classModule)
+                => Instance(record, classModule),
             JsonArray list when declared is VBClassType { Symbol: var classModule } && StdCollection.IsCollection(classModule)
                 => Collection(list, classModule),
             _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), declared.Name)),
         },
         // MS-VBAL §5.2.3.4: a member of an enumeration is a Long.
         VBEnumType => In(json, VBLongType.TypeInfo),
-        // MS-VBAL §2.2: a LongPtr is the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is as wide as it.
-        VBLongPtrType_x64 => new VBLongPtrValue(((VBLongLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
-        VBLongPtrType_x86 => new VBLongPtrValue(((VBLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
         // MS-VBAL §5.5.1.2.10: Null let to a resizable array or a UDT is 13, the last arm's error; to any other type, 94. A fixed-size array,
         // which is not a let target, is 13 too.
         _ when json is null && declared is not (VBArrayType or VBUserDefinedType)
@@ -289,6 +286,11 @@ internal sealed partial class JsonValues(
         }, declared),
         _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), declared.Name)),
     };
+
+    // the class a declared type names, as the session has it: a type bound before its class was composed, as that of a member of a class listed earlier is,
+    // holds the class with no member.
+    private VBClassModuleSymbol AsItIsNow(VBClassModuleSymbol classModule)
+        => session.Symbols.TryGetModule(classModule.Uri, out var found) && found is VBClassModuleSymbol current ? current : classModule;
 
     // the value a JSON value is, as a Variant holds it.
     private VBTypedValue Natural(JsonNode? json) => NaturalOf(AsText(json));

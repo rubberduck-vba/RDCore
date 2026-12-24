@@ -1,15 +1,23 @@
+using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Operators;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Meta;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Runtime;
@@ -89,8 +97,21 @@ public sealed partial class RuntimeExpressionEvaluator
             ? (key, argument)
             : null;
 
+    // what an argument that is an extended intermediate was evaluated to ahead of the call it is given to (ArgumentCalls.Know).
+    private static bool TryKnownExtended(IRuntimeSession session, BoundNode node, out WideValue known)
+    {
+        known = default;
+        return KnownOperands.AnyHeld && session.CallStack.Current is CallStackFrame { Known: { } operands } && operands.TryGetExtended(node.Expression, out known);
+    }
+
     private WideResult EvaluateWide(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context)
     {
+        // an argument evaluated ahead of the call it is given to (ArgumentCalls.Know) is not evaluated again.
+        if (TryKnownExtended(session, node, out var known))
+        {
+            return new WideResult(known, null);
+        }
+
         switch (node)
         {
             case BoundBinary binary when PlanOf(binary) is { } plan:
@@ -115,11 +136,53 @@ public sealed partial class RuntimeExpressionEvaluator
             case BoundCall call when WideFunctionOf(call) is { } function:
             {
                 var argument = EvaluateWide(session, function.Argument, context);
-                return argument.Failed is not null ? argument : new WideResult(ExtendedIntermediates.Apply(function.Key, argument.Value)!.Value, null);
+                if (argument.Failed is not null)
+                {
+                    return argument;
+                }
+
+                return Intercepted(session, call, argument.Value) is { } decided
+                    ? WidenedAnswer(session, call, decided)
+                    : new WideResult(ExtendedIntermediates.Apply(function.Key, argument.Value)!.Value, null);
             }
             default:
                 return new WideResult(default, RuntimeSemanticsEvaluationResult.InternalError());
         }
+    }
+
+    // the pipeline of the session's external calls, when an interceptor beside the platform's policy sees them; null when none does.
+    private ExternalCallPipeline? InterceptedCalls
+        => Bindings is RuntimeCallableBindingFactory { External: ExternalCallPipeline { HasOtherInterceptors: true } pipeline } ? pipeline : null;
+
+    // what a call of a library function computed here, on an extended value, yields when an interceptor refuses or answers it, which is shown the argument as
+    // the function would be given it, stored in a Variant; null when the function is computed. An argument whose own operations signalled an error
+    // (X / 0) raises it before any call: no interceptor is asked, and the function computed of it raises that error.
+    private RuntimeSemanticsEvaluationResult? Intercepted(IRuntimeSession session, BoundCall call, WideValue argument)
+    {
+        if (InterceptedCalls is not { } pipeline || call.Procedure is not VBTypeMemberSymbol function
+            || ExtendedIntermediates.ErrorOf(argument.Pending) is not null
+            || ExtendedIntermediates.Store(argument, out _) is not { } stored)
+        {
+            return null;
+        }
+
+        var given = new VBVariantValue(stored.Type.CreateValue(new ValueBindingHandle(stored.Box()))).RuntimeValue;
+        return pipeline.Intercept(new ExternalCallRequest(function, [given], call.Expression.SourceLocation), session.Symbols.Resolver);
+    }
+
+    // the answer to a call that is an extended intermediate: let-coerced to the type of its expression, and an operand of that type from then on.
+    private WideResult WidenedAnswer(IRuntimeSession session, BoundCall call, RuntimeSemanticsEvaluationResult decided)
+    {
+        if (!decided.IsSuccess)
+        {
+            return new WideResult(default, decided);
+        }
+
+        var type = WideTypeOf(call)!;
+        var coerced = CoercedOperand(session, call, decided.Result!, type);
+        return coerced.IsSuccess && ScalarPayload.TryOf(coerced.Result!.TypeInfo, coerced.Result.RuntimeValue, out var payload)
+            ? new WideResult(ExtendedIntermediates.Widened(payload, type), null)
+            : new WideResult(default, coerced.IsSuccess ? RuntimeSemanticsEvaluationResult.InternalError() : Unvalued(coerced));
     }
 
     // an operand of an extended operation: an extended intermediate itself, or a value of a declared type, let-coerced to the type the operation's operands
@@ -183,8 +246,13 @@ public sealed partial class RuntimeExpressionEvaluator
 
     // an extended intermediate taken by what does not let-coerce it to a numeric type: stored as the type of its expression.
     private RuntimeSemanticsEvaluationResult EvaluateStored(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context)
+        => EvaluateStored(session, node, context, out _);
+
+    // extended: the value before it is stored, when evaluating it did not fail.
+    private RuntimeSemanticsEvaluationResult EvaluateStored(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context, out WideValue extended)
     {
         var wide = EvaluateWide(session, node, context);
+        extended = wide.Value;
         return wide.Failed ?? ResultOf(ExtendedIntermediates.Store(wide.Value, out var error), error, node);
     }
 
@@ -203,17 +271,49 @@ public sealed partial class RuntimeExpressionEvaluator
 
     /// <summary>
     /// Evaluates <paramref name="expression"/>, the value of a Let-assignment to <paramref name="target"/>: an extended intermediate is converted to the
-    /// declared type of the target, from its 80 bits (<see cref="ExtendedIntermediates"/>) - and what raises an error in a <c>Single</c> or <c>Double</c>
-    /// carries the value it rounds to, which the variable is assigned before the error is raised.
+    /// declared type of the target, or of the value parameter of a <c>Property Let</c> declared alone, once, from its 80 bits
+    /// (<see cref="ExtendedIntermediates"/>). What raises an error in a <c>Single</c> or <c>Double</c> carries the value it rounds to.
     /// </summary>
     internal RuntimeSemanticsEvaluationResult EvaluateAssigned(IRuntimeSession session, ExpressionNode target, ExpressionNode expression, RuntimeEvaluationContext context)
     {
-        // a value evaluated ahead of the target (WithAccessorArgumentsFirst) is what it evaluated to, and not evaluated again.
+        // a value evaluated ahead of the target (WithAccessorArgumentsFirst) is not evaluated again: the 80 bits kept of it are converted
+        // (TryKnownExtended), and one known with none is what it was stored as.
         var node = BoundTreeOf(session, expression, context);
-        return IsWide(node) && !(KnownOperands.AnyHeld && TryKnown(session, node, out _)) && DeclaredTypeOf(session, target, context) is { } declared
-            ? EvaluateConverted(session, node, declared, context)
-            : EvaluateBoundNode(session, node, context);
+        return IsWide(node) && (TryKnownExtended(session, node, out _) || !(KnownOperands.AnyHeld && TryKnown(session, node, out _)))
+            && LetTypeOf(session, target, context) is { } declared
+                ? EvaluateConverted(session, node, declared, context)
+                : EvaluateBoundNode(session, node, context);
     }
+
+    // what a Let to the target converts its value to (MS-VBAL §5.4.3.8): the target's declared type - of a property with only a Property Let, which is
+    // declared none, the type of the Let's value parameter.
+    private VBType? LetTypeOf(IRuntimeSession session, ExpressionNode target, RuntimeEvaluationContext context)
+        => DeclaredTypeOf(session, target, context) is { } declared and not VBVoidType ? declared : LetValueTypeOf(session, target, context);
+
+    // the type of the value parameter of the Property Let a target names, by its name, its module or its object; null for a target that names none.
+    private VBType? LetValueTypeOf(IRuntimeSession session, ExpressionNode target, RuntimeEvaluationContext context)
+    {
+        var named = target switch
+        {
+            SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
+            MemberAccessExpressionNode access => ResolveNamespaceQualified(session, context, access) ?? MemberOfTheObject(session, context, access, PropertyUse.LetTarget),
+            // an indexed Property Let is named by the callee; one that takes the value alone is not what an index is given to.
+            IndexExpressionNode { Callee: MemberAccessExpressionNode access }
+                => MemberOfTheObject(session, context, access, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol indexed
+                    && MemberParameters.WithoutMe(indexed.Parameters).Length > 1 ? indexed : null,
+            _ => null,
+        };
+
+        return named is VBPropertyLetMemberSymbol { Parameters: [.., var value] } ? value.ResolvedType : null;
+    }
+
+    // the object is typed in the scope the target is written in (DeclaredTypeOf), which types Me: DeclaredTypeOfOwner does not.
+    private Symbol? MemberOfTheObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, PropertyUse use)
+        => (access.Owner ?? context.EnclosingWithTargetExpression) is { } owner
+            && DeclaredTypeOf(session, owner, context) is VBClassType { Symbol: var snapshot }
+            ? PropertyBinding.Bind((VBProjectSymbol.ResolveClass(session.Symbols.Resolver, snapshot) ?? snapshot).DefaultInterfaceMembers
+                .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), use)
+            : null;
 
     /// <summary>
     /// Evaluates <paramref name="expression"/>, let-coerced to <paramref name="destination"/> where it is taken - an argument of a parameter of that type,
@@ -286,17 +386,20 @@ public sealed partial class RuntimeExpressionEvaluator
             return null;
         }
 
-        if (ExtendedIntermediates.ConversionOf(function.Key) is { } type)
+        var type = ExtendedIntermediates.ConversionOf(function.Key);
+        if (type is null && function.Key != ExtendedIntermediates.SgnFunction)
         {
-            return Unvalued(EvaluateConverted(session, function.Argument, type, context));
+            return null;
         }
 
-        if (function.Key == ExtendedIntermediates.SgnFunction)
+        var argument = EvaluateWide(session, function.Argument, context);
+        if ((argument.Failed ?? Intercepted(session, call, argument.Value)) is { } decided)
         {
-            var argument = EvaluateWide(session, function.Argument, context);
-            return argument.Failed ?? ResultOf(ExtendedIntermediates.SignOf(argument.Value, out var error), error, call);
+            return Unvalued(decided);
         }
 
-        return null;
+        return type is not null
+            ? Unvalued(ResultOf(ExtendedIntermediates.Convert(argument.Value, type, out var overflow), overflow, function.Argument))
+            : ResultOf(ExtendedIntermediates.SignOf(argument.Value, out var error), error, call);
     }
 }

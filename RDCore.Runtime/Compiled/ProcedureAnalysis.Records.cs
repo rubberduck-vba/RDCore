@@ -47,6 +47,11 @@ internal sealed partial class ProcedureAnalysis
         return true;
     }
 
+    // a record's type as the session has it now, which its value was made with: a field is found by its place in the value's layout (FieldPath.Root), and the
+    // type a variable was bound with can hold older ones.
+    private VBUserDefinedType CurrentRecordOf(VBUserDefinedType declared)
+        => (_session.Symbols.Defaults as DeclaredVariableDefaults)?.CurrentRecordOf(declared) ?? declared;
+
     // a record variable of the activation, by its slot; or a record field compiled code reaches (FieldSlotOf) - `this`, of Me's class - by the slot it numbers.
     private int? RecordSlotOf(BoundVariable variable)
     {
@@ -110,7 +115,8 @@ internal sealed partial class ProcedureAnalysis
                 (record, recordType) = (subject, subjectType);
                 break;
             case BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable when RecordSlotOf(variable) is { } slot:
-                (record, recordType) = (new FieldPath(slot, [], declared), declared);
+                recordType = CurrentRecordOf(declared);
+                record = new FieldPath(slot, [], recordType);
                 break;
             case BoundMember owner when RecordFieldOf(owner) is ({ } outer, VBUserDefinedType inner):
                 (record, recordType) = (outer, inner);
@@ -134,8 +140,9 @@ internal sealed partial class ProcedureAnalysis
 
     // an element of an array of records compiled code finds (`a(i)`, `r.Items(i)`, `a(i).Items(j)`), as the record a path of fields starts at.
     private (FieldPath Path, VBUserDefinedType Type)? RecordElementOf(BoundNode node)
-        => ElementOf(node) is { } index && PlaceTypeOf(index.Callee) is (VBArrayType { ItemType: VBUserDefinedType type }, _)
-            && ArrayOf(index.Callee) is { } array && ElementPathOf(index, array, type) is { } path ? (path, type) : null;
+        => ElementOf(node) is { } index && PlaceTypeOf(index.Callee) is (VBArrayType { ItemType: VBUserDefinedType declared }, _)
+            && CurrentRecordOf(declared) is var type && ArrayOf(index.Callee) is { } array && ElementPathOf(index, array, type) is { } path
+                ? (path, type) : null;
 
     // an element of an array of records or of objects, as a path starts at it: found in its array each time what it holds, or a field of it, is read or
     // written, as any element is (ArrayOperations.ElementCell), once the value the statement assigns is evaluated, as the interpreter finds it
@@ -232,6 +239,6 @@ internal sealed partial class ProcedureAnalysis
     // a whole record compiled code finds: a record variable of the activation (RecordSlotOf), or an element of an array of records (RecordElementOf).
     private (FieldPath Path, VBUserDefinedType Type)? WholeRecordOf(BoundNode node)
         => node is BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable
-            ? (RecordSlotOf(variable) is { } slot ? (new FieldPath(slot, [], declared), declared) : null)
+            ? (RecordSlotOf(variable) is { } slot && CurrentRecordOf(declared) is var type ? (new FieldPath(slot, [], type), type) : null)
             : RecordElementOf(node);
 }

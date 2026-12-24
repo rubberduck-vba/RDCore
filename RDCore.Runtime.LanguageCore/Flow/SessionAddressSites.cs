@@ -156,6 +156,23 @@ public static class SessionAddressSites
         _ => false,
     };
 
+    /// <summary>
+    /// Each name given whole to a call that <paramref name="statement"/> makes, or to the event it raises: a variable among them may be given to a parameter
+    /// that takes its address. An argument in parentheses or written <c>ByVal</c> is a value, and names none.
+    /// </summary>
+    /// <param name="statement">The statement; <see langword="null"/> for none.</param>
+    public static IEnumerable<SimpleNameExpressionNode> NamesGivenToCalls(StatementNode? statement)
+        => statement is null ? [] : FlowSymbols.ExpressionsOf(statement).Prepend(statement)
+            .SelectMany(node => (IEnumerable<SyntaxNode>)(node switch
+            {
+                IndexExpressionNode call => call.Arguments,
+                CallStatementNode call => call.Arguments,
+                KeywordStatementNode { Token: Tokens.RaiseEvent } raise => raise.Inputs.Skip(1),
+                _ => [],
+            }))
+            .Select(argument => argument is NamedArgumentNode named ? named.Value : argument)
+            .OfType<SimpleNameExpressionNode>();
+
     // an LSet into a record from a record that holds an object; a Variant on either side may hold a record when it runs, and is taken as one.
     private static bool CopiesAnAddress(StaticEvaluationContext context, AssignmentStatementNode assignment)
     {

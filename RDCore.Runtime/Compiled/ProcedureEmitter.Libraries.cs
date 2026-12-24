@@ -1,3 +1,5 @@
+using RDCore.Runtime.StdLib;
+using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Reflection.Emit;
@@ -33,6 +35,13 @@ internal sealed partial class ProcedureEmitter
         _called = true;
         _known.Add(new KnownLocal(node.Syntax, node.Kind, returned));
 
+        // a function of an extension's library runs outside the program, for as long as it takes: after it, what follows a call of the workspace.
+        if (_analysis.Libraries[node.Library].IsExtension)
+        {
+            EmitAfterNestedCall(offset);
+            return new Operand(returned, 0, 0);
+        }
+
         // under the random walk-back, after the call too: the instruction is the interpreter's from the middle of it, given what the call returned.
         if (CompiledExecution.WalksBackAtRandom)
         {
@@ -46,13 +55,14 @@ internal sealed partial class ProcedureEmitter
 
     // a call statement of a procedure of an extension's library: its arguments evaluated as EmitLibraryCall evaluates them, one that fails giving the
     // interpreter the statement before anything is called; then the call (CompiledActivation.CallLibraryStatement), whose error goes to the handler and which
-    // is never made again.
+    // is never made again. A pause or an end asked for while it ran is answered before the next instruction, as the interpreter answers it.
     private void EmitLibraryStatement(LibraryCallStep step)
     {
         var (payloads, values) = EmitLibraryArguments(step.Library, step.Arguments, FailureAt(step.Offset));
         LoadLibraryArguments(step.Offset, step.Library, payloads, values);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryStatement))!);
         _il.Emit(OpCodes.Brfalse, CallFailedAt(step.Offset));
+        EmitReadBack(step.Offset + 1, spilled: false);
     }
 
     // the arguments evaluated as EmitLibraryCall evaluates them, then the call, into result: what is no payload of a scalar subtype (Empty, a String) gives
@@ -72,6 +82,7 @@ internal sealed partial class ProcedureEmitter
     // not call the member on gives the interpreter the call, as an error does.
     // For the Let of a Variant the call is the whole value of (assigned), the call is CompiledActivation.CallLibraryMemberForLet: what is no value of a
     // scalar type it assigns itself, and compiled code goes on at assigned.
+    // Elsewhere, the Item of a Collection given an expression of Strings is given the text, not a Variant holding it (CallLibraryMemberByKey).
     private void EmitLibraryMemberCall(LibraryMemberNode node, LocalBuilder result, Label failure, Label? assigned = null)
     {
         var offset = _knowingAt;
@@ -81,6 +92,21 @@ internal sealed partial class ProcedureEmitter
         var ofWith = EmitReceiver(node.WithAt, held, node.Receiver);
         _il.Emit(OpCodes.Call, Activation.GetMethod(ofWith ? nameof(CompiledActivation.LibraryReceiverOfWith) : nameof(CompiledActivation.LibraryReceiverIn))!);
         _il.Emit(OpCodes.Stloc, receiver);
+        if (assigned is null && node.Arguments is [VariantTextNode { Text: var key }]
+            && _analysis.Libraries[node.Library].Function.GetProperty(SymbolProperties.ExternalTarget) == StdCollection.ItemKey)
+        {
+            var text = EmitTextInto(key, failure);
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldc_I4, offset);
+            _il.Emit(OpCodes.Ldc_I4, node.Library);
+            _il.Emit(OpCodes.Ldloc, receiver);
+            _il.Emit(OpCodes.Ldloc, text);
+            _il.Emit(OpCodes.Ldloca, result);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.CallLibraryMemberByKey))!);
+            _il.Emit(OpCodes.Brfalse, Fail(CallFailedAt(offset)));
+            return;
+        }
+
         var (payloads, values) = EmitLibraryArguments(node.Library, node.Arguments, failure);
         LoadLibraryArguments(offset, node.Library, payloads, values, receiver);
         _il.Emit(OpCodes.Ldloca, result);

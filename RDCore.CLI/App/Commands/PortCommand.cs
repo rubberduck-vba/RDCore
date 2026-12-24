@@ -66,16 +66,25 @@ internal sealed class PortCommand(
         }
 
         var ported = 0;
+        var warnings = new List<RefactorNotice>();
         foreach (var path in forms.Select(form => workspace.DocumentOf(form).LocalPath).ToList())
         {
             // each form is bound in the project as the port of the one before left it: a port changes other modules too.
-            ported += await PortAsync(workspace.Root, path, token) ? 1 : 0;
+            ported += await PortAsync(workspace.Root, path, warnings, token) ? 1 : 0;
         }
 
+        // the port of a form can move the lines a warning of the one before is about: what has a line is written once they all are where they stay.
+        foreach (var warning in warnings.Where(HasALine))
+        {
+            writer.Message(MessageKind.Warning, Title, Placed(warning));
+        }
+
+        writer.Message(MessageKind.Information, Title, string.Format(CultureInfo.CurrentCulture, Resources.Port_Done, ported, forms.Count, warnings.Count));
         return ported == forms.Count ? 0 : 1;
     }
 
-    private async Task<bool> PortAsync(string root, string path, CancellationToken token)
+    // ports a form, and adds what it warns about to warnings, whose lines are then those of the files as the port leaves them.
+    private async Task<bool> PortAsync(string root, string path, List<RefactorNotice> warnings, CancellationToken token)
     {
         var (workspace, failure) = await LoadAsync(root, token);
         if (workspace is null)
@@ -108,13 +117,35 @@ internal sealed class PortCommand(
         }
 
         writer.Message(MessageKind.Success, Title, string.Format(CultureInfo.CurrentCulture, Resources.Port_Ported, form.RelativePath));
+        foreach (var note in port.Notes)
+        {
+            writer.Message(MessageKind.Information, Title, note.Message);
+        }
+
+        // an earlier form's port may have warned about this one's code, which was a .frm then.
+        var left = warnings.Select(warning => HasALine(warning) ? port.After(warning) : warning).OfType<RefactorNotice>().ToList();
+        warnings.Clear();
+        warnings.AddRange(left);
         foreach (var finding in port.Findings)
         {
-            writer.Message(MessageKind.Warning, Title, Placed(finding));
+            if (!HasALine(finding))
+            {
+                writer.Message(MessageKind.Warning, Title, finding.Message);
+                warnings.Add(finding);
+            }
+            // each form is ported against the whole project, and finds the same line of another module again.
+            else if (!warnings.Any(warning => HasALine(warning) && Placed(warning) == Placed(finding)
+                && WorkspacePaths.Same(warning.Location!.Value.Uri.LocalPath, finding.Location!.Value.Uri.LocalPath)))
+            {
+                warnings.Add(finding);
+            }
         }
 
         return true;
     }
+
+    // a finding of a line of a file, not of the file as a whole.
+    private static bool HasALine(RefactorNotice finding) => finding.Location is { } at && at.Range != default;
 
     private Task<(ProgramWorkspace? Workspace, string? Failure)> LoadAsync(string folder, CancellationToken token)
         => ProgramWorkspace.TryLoadAsync(fileSystem, projects, folder, token, runner.Environment.AnsiCodePage, inItsProject: false, runner.Workspace);
@@ -151,11 +182,10 @@ internal sealed class PortCommand(
             : string.Equals(fileSystem.Path.GetExtension(path), FormExtension, StringComparison.OrdinalIgnoreCase)
                 && fileSystem.Path.GetRelativePath(folder, path) is var relative && !WorkspacePaths.Climbs(relative) && !fileSystem.Path.IsPathRooted(relative);
 
-    // a finding of a line of the form's file says which; one of the file as a whole has no range.
+    // a finding with its file and its line.
     private string Placed(RefactorNotice finding)
-        => finding.Location is { } at && at.Range != default
-            ? string.Format(CultureInfo.CurrentCulture, Resources.Port_AtLine, fileSystem.Path.GetFileName(at.Uri.LocalPath), at.Range.Start.Line + 1, finding.Message)
-            : finding.Message;
+        => string.Format(CultureInfo.CurrentCulture, Resources.Port_AtLine, fileSystem.Path.GetFileName(finding.Location!.Value.Uri.LocalPath),
+            finding.Location.Value.Range.Start.Line + 1, finding.Message);
 
     // the project files that list the form, then the port's edit, which is made whole or not at all; the project files are put back when it is not. Why it
     // was not made, or null.

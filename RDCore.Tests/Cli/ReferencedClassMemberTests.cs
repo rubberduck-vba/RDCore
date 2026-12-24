@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using RDCore.Diagnostics;
+using RDCore.Diagnostics.Analyzers;
 using RDCore.CLI.Host.Handlers;
 using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
@@ -8,6 +10,7 @@ using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
+using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
@@ -160,6 +163,95 @@ public sealed class ReferencedClassMemberTests
 
         Assert.AreEqual(ExecutionOutcome.Completed, run.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
         CollectionAssert.AreEqual(new[] { "True", "False", "GridCoord", "2" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // MS-VBAL §5.2.3.3: the referenced project's code has records of a Type of a module listed after it, with a field of an Enum of one listed after that: an
+    // element's field is written by the procedure it is given to.
+    [TestMethod]
+    public async Task ARecordOfAReferencedProject_HasItsFieldOfAnEnumOfAModuleListedAfter()
+    {
+        var brushes = new Source("Brushes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Brushes", "Option Explicit",
+            "Private Sub SetK(ByRef k As Finish)", "    k = Glossy", "End Sub",
+            "Public Function Painted() As String", "    Dim a(0 To 1) As Kit", "    SetK a(0).K", "    Painted = a(0).K & a(1).K", "End Function"));
+        var kits = new Source("Kits", ModuleType.StdModule, ModuleWorkspace.StandardModule("Kits", "Option Explicit",
+            "Public Type Kit", "    K As Finish", "End Type"));
+        var finishes = new Source("Finishes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Finishes", "Option Explicit",
+            "Public Enum Finish", "    Glossy = 2", "End Enum"));
+
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, brushes, kits, finishes] }], run: true, "Debug.Print Painted()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "20" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // each module names types of the ones listed after it: a record in a record and in an array, an Enum, a class.
+    private static readonly Source[] TypesListedAfter =
+    [
+        new("Users", ModuleType.StdModule, ModuleWorkspace.StandardModule("Users", "Option Explicit",
+            "Private Const Fallback As Finish = Matte", "Private Shade As Finish", "Private Kept As Gadget",
+            "Private Sub Paint(ByRef k As Kit, Optional ByVal f As Finish = Glossy)", "    k.K = f", "End Sub",
+            "Public Function Made() As Box", "    Dim b As Box", "    Dim one As Kit", "    Paint one", "    b.Inner = one",
+                "    b.Parts(1).K = Matte", "    Made = b", "End Function",
+            "Public Function Records() As String", "    Dim b As Box", "    b = Made()", "    Records = b.Inner.K & b.Parts(1).K & b.Parts(0).K", "End Function",
+            "Public Function Enums() As String", "    Enums = Shade & Fallback", "    Shade = Glossy", "    Enums = Enums & Shade", "End Function",
+            "Public Function Objects() As String", "    Dim g As New Gadget", "    Set Kept = New Gadget", "    g.K = Glossy", "    Kept.K = Matte",
+            "    Objects = g.K & Kept.K & TypeName(Kept)", "End Function")),
+        new("Boxes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Boxes", "Option Explicit",
+            "Public Type Box", "    Inner As Kit", "    Parts(0 To 1) As Kit", "End Type")),
+        new("Kits", ModuleType.StdModule, ModuleWorkspace.StandardModule("Kits", "Option Explicit", "Public Type Kit", "    K As Finish", "End Type")),
+        new("Gadget", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Gadget",
+            "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit", "Public K As Finish")),
+        new("Finishes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Finishes", "Option Explicit",
+            "Public Enum Finish", "    Glossy = 2", "    Matte = 3", "End Enum")),
+    ];
+
+    // MS-VBAL §5.2.3.3, §5.2.3.4: the order of a referenced project's modules decides nothing of the types its own code names.
+    [TestMethod]
+    public async Task AReferencedProjectsCode_HasTheTypesOfItsModulesListedAfter()
+    {
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, .. TypesListedAfter] }], run: true,
+            "Debug.Print Records()", "Debug.Print Enums()", "Debug.Print Objects()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "230", "032", "23Gadget" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // MS-VBAL §5.2.3.1, §5.2.3.3: a variable of a referenced project's module is given its record when it is defined, which nothing makes again before the
+    // program reads it: the fields of its Type are bound by then. An array of the module and a Static are given theirs later.
+    [TestMethod]
+    public async Task AVariableOfAReferencedProjectsModule_HoldsARecordOfAModuleListedAfter()
+    {
+        var holder = new Source("Holder", ModuleType.StdModule, ModuleWorkspace.StandardModule("Holder", "Option Explicit",
+            "Private Held As Kit", "Private HeldAll(0 To 1) As Kit",
+            "Public Function Holds() As String", "    Static Kept As Kit", "    Holds = Held.K & HeldAll(1).K & Kept.K",
+            "    Held.K = Glossy", "    HeldAll(1).K = Matte", "    Kept.K = Glossy",
+            "    Holds = Holds & Held.K & HeldAll(1).K & HeldAll(0).K & Kept.K", "End Function"));
+
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, holder, .. TypesListedAfter] }], run: true, "Debug.Print Holds()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "0002302" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // MS-VBAL §5.2.3.3, §5.2.3.4: nor of the types the project's code names of it, in a Type of its own, a variable, a parameter and a constant.
+    [TestMethod]
+    public async Task TheProjectsCode_HasTheReferencedProjectsTypes_WhateverTheOrderOfItsModules()
+    {
+        var trays = new Source("Trays", ModuleType.StdModule, ModuleWorkspace.StandardModule("Trays", "Option Explicit",
+            "Private Type Tray", "    Slot As Box", "    Shade As Finish", "End Type", "Private Const Fallback As Finish = Matte",
+            "Private Sub Paint(ByRef k As Kit, Optional ByVal f As Finish = Glossy)", "    k.K = f", "End Sub",
+            "Public Function Filled() As String", "    Dim t As Tray", "    Dim a(0 To 1) As Kit", "    Dim one As Kit", "    Dim g As New Gadget",
+            "    t.Slot = Made()", "    t.Shade = Fallback", "    Paint one", "    a(1) = one", "    g.K = Matte",
+            "    Filled = t.Slot.Inner.K & t.Slot.Parts(1).K & t.Shade & a(0).K & a(1).K & g.K", "End Function"));
+
+        var (errors, run) = await LoadAsync([trays], [NavalLib with { Modules = [.. Library, .. TypesListedAfter] }], run: true, "Debug.Print Filled()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "233023" }, run.Output.Select(line => line.Trim()).ToArray());
     }
 
     // MS-VBAL §5.6.10: the referenced project's code binds a name in its own project first, then in the libraries it references; the project's code, in
@@ -463,6 +555,38 @@ public sealed class ReferencedClassMemberTests
         Assert.AreEqual(expected, candidates);
     }
 
+    // MS-VBAL §5.3.1.1, RD-VBAL §5.3.1.1: from the project, a Let of a Public property whose Property Let is Friend runs that Let, which the code cannot
+    // reach early-bound (RDC11057); a read runs the Public Get.
+    [TestMethod]
+    public async Task ALateBoundLetOfAReferencedProjectsFriendAccessor_IsACandidate_AndReportedAsRDC11057()
+    {
+        string[] body = ["    Dim c As Object", "    Dim x As Variant", "    Set c = Recruit()", "    x = c.Grade", "    c.Grade = 1"];
+        var program = ModuleWorkspace.StandardModule("Program", ["Option Explicit", "Public Sub Main()", .. body, "End Sub"]);
+        string[] candidates = [];
+        AnalyzerFinding[] findings = [];
+
+        var (errors, _) = await LoadAsync([], [NavalLib with { Modules = [.. Library, Crew, Barracks] }], run: false, inspect: async provider =>
+        {
+            // the facts of the code are evaluated in the background, after the model is stored.
+            await provider.Image.Semantics.WhenAllEvaluatedAsync();
+            var model = provider.Image.Semantics.All.Single(each => SymbolUri.ModuleNameOf(each.Module) == "Program");
+            candidates = [.. model.Procedures.Single().Runtime!.Operations.OfType<MemberAccessFact>()
+                .Select(access => string.Join(", ", access.LateBoundCandidates!.Value
+                    .Select(candidate => $"{candidate.Member.Fragment.TrimStart('#')} {candidate.Access}")))
+                .Distinct()];
+            var parsed = Parsed(AppRoot, [new Source("Program", ModuleType.StdModule, program)]).Single();
+            findings = [.. new LateBoundAccessibilityAnalyzer().Analyze(new ModuleAnalysisContext(parsed.Uri, parsed.Parse, ModuleSemanticsDto.From(model)))];
+        }, main: body);
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        CollectionAssert.AreEqual(new[] { "Crew.Grade Public, Crew.Grade]Let Friend" }, candidates);
+        var finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual(RDCoreDiagnosticId.LateBoundInaccessibleAccessor.ToCode(), finding.Code);
+        // three lines open the module and its procedure, and the Let is the body's fifth.
+        Assert.AreEqual(3 + 4, finding.Range.Start.Line);
+        StringAssert.Contains(finding.Message, "Friend");
+    }
+
     // the project's class Holder has a field of a Type of the referenced project, and an object of a class of it, which a function of the referenced project
     // makes. The Type is given a field, and the class a Class_Initialize, while the program waits after an object of Holder was made and let go of: the object
     // of Holder the run again makes has the record as the Type now declares it, and the object made for it runs the Class_Initialize.
@@ -497,8 +621,8 @@ public sealed class ReferencedClassMemberTests
         CollectionAssert.AreEqual(new[] { "gauge", "8" }, again.Output.Select(line => line.Trim()).ToArray());
     }
 
-    // a class of the referenced project with a Friend member of each kind, Public properties whose writers are Friend, the same with Private writers, and a
-    // Private member.
+    // a class of the referenced project with a Friend member of each kind, Public properties whose writers are Friend, the same with Private writers, a
+    // read-only property that prints when it is read, and a Private member.
     private static readonly Source Crew = new("Crew", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Crew",
         "Attribute VB_Exposed = True", "Option Explicit", "Private mRank As Long", "Private mPost As Object",
         "Friend Sub Promote()", "    mRank = mRank + 1", "End Sub",
@@ -513,6 +637,8 @@ public sealed class ReferencedClassMemberTests
         "Private Property Let Mark(ByVal Value As Long)", "    mRank = Value", "End Property",
         "Public Property Get Desk() As Object", "    Set Desk = mPost", "End Property",
         "Private Property Set Desk(ByVal Value As Object)", "    Set mPost = Value", "End Property",
+        "Public Property Get Tally() As Long", "    Tally = mRank", "End Property",
+        "Public Property Get Age() As Long", "    Debug.Print \"get\"", "    Age = 7", "End Property",
         "Public Function Serial() As String", "    Serial = \"s\" & mRank", "End Function",
         "Private Sub Hide()", "End Sub"));
 
@@ -578,6 +704,34 @@ public sealed class ReferencedClassMemberTests
         CollectionAssert.AreEqual(new[] { "r3/3/r3" }, run.Output.Select(line => line.Trim()).ToArray());
     }
 
+    // RD-VBAL §5.3.1.1: from a project that references the class's project, a late-bound assignment of a property whose Get is Public runs its writer, a
+    // Friend or a Private one, and one of a read-only property is an error (MS-VBA, observed in Excel).
+    [TestMethod]
+    [DataRow("Object", "c.Grade = 1", "c.Grade", "0;1", DisplayName = "a Friend Let, through an Object")]
+    [DataRow("Variant", "c.Mark = 1", "c.Mark", "0;1", DisplayName = "a Private Let, through a Variant")]
+    [DataRow("Object", "CallByName c, \"Grade\", VbLet, 1", "c.Grade", "0;1", DisplayName = "a Friend Let, by CallByName")]
+    [DataRow("Crew", "CallByName c, \"Mark\", VbLet, 1", "c.Mark", "0;1", DisplayName = "a Private Let, by CallByName, of a variable of the class")]
+    [DataRow("Variant", "Set c.Post = New Collection", "TypeName(c.Post)", "0;Collection", DisplayName = "a Friend Set, through a Variant")]
+    [DataRow("Object", "CallByName c, \"Desk\", VbSet, New Collection", "TypeName(c.Desk)", "0;Collection",
+        DisplayName = "a Private Set, by CallByName")]
+    [DataRow("Object", "c.Age = 1", "\"end\"", "get;451;end", DisplayName = "a Let of a read-only property, which reads it")]
+    [DataRow("Object", "CallByName c, \"Age\", VbLet, 1", "\"end\"", "get;451;end", DisplayName = "a VbLet of a read-only property, which reads it")]
+    [DataRow("Object", "CallByName c, \"Age\", VbSet, New Collection", "\"end\"", "450;end", DisplayName = "a VbSet of a read-only property")]
+    [DataRow("Object", "CallByName c, \"Age\", VbMethod", "\"end\"", "450;end", DisplayName = "a VbMethod of a read-only property")]
+    public async Task ALateBoundAssignmentByTheProject_RunsTheWriterItCannotSee_OfAPropertyWithAPublicGet(
+        string declaredType, string assignment, string then, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, Crew, Barracks] }], run: true, inspect: null, engine: engine,
+                main: [$"Dim c As {declaredType}", "Set c = Recruit()", "On Error Resume Next", assignment, "Debug.Print Err.Number", $"Debug.Print {then}"]);
+
+            Assert.IsEmpty(errors, string.Join("; ", errors));
+            Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+            Assert.AreEqual(expected, string.Join(";", run.Output.Select(line => line.Trim())), engine.ToString());
+        }
+    }
+
     // MS-VBAL §5.3.1.1, §5.6.3: from a project that references the class's project, a Friend member is not accessible on the object: a late-bound
     // access of its name raises error 438, and one of a Public member runs.
     [TestMethod]
@@ -591,6 +745,7 @@ public sealed class ReferencedClassMemberTests
     [DataRow("Variant", "c.Rank = 1", "438", DisplayName = "a Friend Property Let, through a Variant")]
     [DataRow("Object", "Debug.Print CallByName(c, \"Badge\", VbMethod)", "438", DisplayName = "a Friend Function, by CallByName")]
     [DataRow("Object", "Debug.Print CallByName(c, \"Rank\", VbGet)", "438", DisplayName = "a Friend Property Get, by CallByName")]
+    [DataRow("Object", "CallByName c, \"Tally\", VbLet, 1", "451", DisplayName = "a read-only property, by CallByName")]
     [DataRow("Object", "Debug.Print c.Grade", "0;0", DisplayName = "a Public Property Get whose Let is Friend, through an Object")]
     [DataRow("Object", "Debug.Print c.Serial()", "s0;0", DisplayName = "a Public Function, through an Object")]
     [DataRow("Variant", "Debug.Print c.Serial()", "s0;0", DisplayName = "a Public Function, through a Variant")]
@@ -619,21 +774,19 @@ public sealed class ReferencedClassMemberTests
     }
 
     // MS-VBAL §5.3.1.1, §5.4.3.8, §5.4.3.9: from a project that references the class's project, the Friend Let or Set of a property whose Get is Public is
-    // inaccessible, as a Private one is: the assignment is refused the same way, when it loads or when it runs.
+    // inaccessible to an early-bound assignment, as a Private one is: it is refused the same way when it loads.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow("Crew", "c.Grade = 1", "c.Mark = 1", DisplayName = "a Friend Property Let, early-bound")]
-    [DataRow("Crew", "Set c.Post = Nothing", "Set c.Desk = Nothing", DisplayName = "a Friend Property Set, early-bound")]
-    [DataRow("Object", "c.Grade = 1", "c.Mark = 1", DisplayName = "a Friend Property Let, through an Object")]
-    [DataRow("Variant", "Set c.Post = Nothing", "Set c.Desk = Nothing", DisplayName = "a Friend Property Set, through a Variant")]
-    public async Task AFriendWriterOfAReferencedProjectsClassProperty_AssignedByTheProject_IsRefused_AsAPrivateOneIs(
-        string declaredType, string friend, string asPrivate)
+    [DataRow("c.Grade = 1", "c.Mark = 1", DisplayName = "a Friend Property Let")]
+    [DataRow("Set c.Post = Nothing", "Set c.Desk = Nothing", DisplayName = "a Friend Property Set")]
+    public async Task AFriendWriterOfAReferencedProjectsClassProperty_AssignedEarlyBoundByTheProject_IsRefused_AsAPrivateOneIs(
+        string friend, string asPrivate)
     {
         Project[] references = [NavalLib with { Modules = [.. Library, Crew, Barracks] }];
         async Task<string> Outcome(string assignment, string name)
         {
             var (errors, run) = await LoadAsync([], references, run: true,
-                $"Dim c As {declaredType}", "Set c = Recruit()", "On Error Resume Next", assignment, "Debug.Print Err.Number");
+                "Dim c As Crew", "Set c = Recruit()", "On Error Resume Next", assignment, "Debug.Print Err.Number");
             return errors.Count > 0
                 ? string.Join("; ", errors).Replace(name, "…", StringComparison.Ordinal)
                 : string.Join(";", run!.Output.Select(line => line.Trim()));

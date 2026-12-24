@@ -37,12 +37,12 @@ public record class BinaryOrLogicalOperatorRuntimeSemantics(
 
         if (AsNullOperandTableValue(lhs) is long lhsValue && rhs is VBNullValue)
         {
-            return RuntimeSemanticsEvaluationResult.Success(CreateNullOperandTableResult(frame.EffectiveType, lhsValue));
+            return RuntimeSemanticsEvaluationResult.Success(NullWhenNoBitIsSet(CreateNullOperandTableResult(frame.EffectiveType, lhsValue), lhs));
         }
 
         if (AsNullOperandTableValue(rhs) is long rhsValue && lhs is VBNullValue)
         {
-            return RuntimeSemanticsEvaluationResult.Success(CreateNullOperandTableResult(frame.EffectiveType, rhsValue));
+            return RuntimeSemanticsEvaluationResult.Success(NullWhenNoBitIsSet(CreateNullOperandTableResult(frame.EffectiveType, rhsValue), rhs));
         }
 
         return RuntimeSemanticsEvaluationResult.InternalError();

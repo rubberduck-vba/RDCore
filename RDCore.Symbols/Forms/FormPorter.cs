@@ -33,22 +33,72 @@ public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Uns
 /// <param name="Edit">The edit, empty when the port is refused.</param>
 /// <param name="Refusal">Why the port is refused, as a <see cref="RefactorNoticeKind.Refusal"/>; <see langword="null"/> when it is not.</param>
 /// <param name="Findings">
-/// What the form's designer read reports, and what the port says of its own files: each a <see cref="RefactorNoticeKind.Note"/> whose code is
-/// <c>portForm.</c> and the finding's kind.
+/// What the reader has to look at: what the form's designer read reports, a companion that is kept, and each line of code the port leaves that RDForms does
+/// differently, where it is once the edit is made. Each is a <see cref="RefactorNoticeKind.Note"/> whose code is <c>portForm.</c> and the finding's kind,
+/// and <c>.unknownObject</c> after them where it holds only if the object of the code is the form or a control of it, and the port of the form the code is in
+/// finds the line again.
 /// </param>
-public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IReadOnlyList<RefactorNotice> Findings)
+/// <param name="Notes">What the port did, for information: the code it rewrote, and how much of the file git can follow. Each is as a finding is.</param>
+public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IReadOnlyList<RefactorNotice> Findings, IReadOnlyList<RefactorNotice> Notes)
 {
     /// <summary>
     /// Whether the port is refused.
     /// </summary>
     public bool IsRefused => Refusal is not null;
+
+    private IEnumerable<WorkspaceEditDocumentChange> Changes => Edit.DocumentChanges ?? Enumerable.Empty<WorkspaceEditDocumentChange>();
+
+    /// <summary>
+    /// What is left of a finding of another form's port once this port's edit is made.
+    /// </summary>
+    /// <param name="finding">A finding whose place is that of its code before the edit is made.</param>
+    /// <returns>
+    /// The finding, on the line its code is at then; <see langword="null"/> when this port writes other code there, or is the one that tells what the object is.
+    /// </returns>
+    public RefactorNotice? After(RefactorNotice finding)
+    {
+        if (finding.Location is not { } place)
+        {
+            return finding;
+        }
+
+        // what an object of this form's module is, this port knows better: it has its own finding where it does not.
+        var isJudgedAgain = Renamed(place.Uri) != place.Uri && finding.Code.EndsWith(FormCodeWarning.UnknownObject, StringComparison.Ordinal);
+        return isJudgedAgain || EditsOf(place.Uri).Any(edit => RangeOf(edit).Intersects(place.Range))
+            ? null
+            : finding with { Location = LocationAfter(place) };
+    }
+
+    // where a place is once the edit is made: on its line of the .rdform, for a place of the .frm, with the characters it had.
+    internal SourceLocation LocationAfter(SourceLocation place)
+    {
+        var (start, end) = (place.Range.Start, place.Range.End);
+        var added = EditsOf(place.Uri).Where(edit => RangeOf(edit).End <= start)
+            .Sum(edit => edit.NewText.Count(character => character == '\n') - (edit.Range.End.Line - edit.Range.Start.Line));
+        return new SourceLocation(Renamed(place.Uri), new SourceRange(start.Line + added, start.Character, end.Line + added, end.Character));
+    }
+
+    private IEnumerable<TextEdit> EditsOf(Uri document)
+    {
+        var written = DocumentUri.From(Renamed(document));
+        return Changes.Where(change => change.IsTextDocumentEdit && written.Equals(change.TextDocumentEdit!.TextDocument.Uri))
+            .SelectMany(change => change.TextDocumentEdit!.Edits);
+    }
+
+    private Uri Renamed(Uri document)
+        => Changes.Any(change => change.IsRenameFile && DocumentUri.From(document).Equals(change.RenameFile!.OldUri))
+            ? new Uri(Path.ChangeExtension(document.LocalPath, ProjectModuleKinds.RDFormsModuleExtension))
+            : document;
+
+    private static SourceRange RangeOf(TextEdit edit)
+        => new(edit.Range.Start.Line, edit.Range.Start.Character, edit.Range.End.Line, edit.Range.End.Character);
 }
 
 /// <summary>
 /// Ports a Visual Basic 6.0 form or a UserForm to RDForms: the designer half. The <c>.frm</c> becomes a <c>.rdform</c>, which keeps what
 /// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when everything in it was read.
-/// The code that has another meaning with RDForms is rewritten, in the form's module and in the others; a form with code that cannot be is refused, with
-/// the lines.
+/// The code that has another meaning with RDForms is rewritten where its object is known to be the form's, in the form's module and in the others. Any other
+/// line that RDForms does differently stays as it is written, with a finding that says what to write.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -58,11 +108,9 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <para>
 /// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
-/// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when the code of its module, or of another that may use it, has what
-/// <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite, such as a position of an object that is not shown
-/// to be of the form, and
-/// when a module of the project has a syntax error, which leaves code unchecked. A companion that cannot be read in full is kept, with a notice. The port
-/// runs no git.
+/// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when a module of the project has a syntax error, which leaves code unchecked. No code of a
+/// project that parses refuses it: what <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A
+/// companion that cannot be read in full is kept, with a notice. The port runs no git.
 /// </para>
 /// </remarks>
 public static class FormPorter
@@ -136,14 +184,9 @@ public static class FormPorter
         }
 
         var map = kind == FormDesignerKind.MSForms ? FormsPortMap.MSForms : FormsPortMap.VB6;
-        var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, form.Components.All(IsInTwips), modules, composition,
+        var uses = FormPortCode.UsesOf(map, request.Module, module.Parse.Designer, request.Text, ScaleOf(form), modules, composition,
             SuppressionsOf(form));
-        if (uses.Where(use => use.Edits is null).ToList() is { Count: > 0 } unported)
-        {
-            return Refused("CodeNotPorted", name, Where(unported));
-        }
-
-        var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits!));
+        var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits));
         var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
 
         var changes = new List<WorkspaceEditDocumentChange>
@@ -159,10 +202,16 @@ public static class FormPorter
         };
         changes.AddRange(code.Where(file => file.Key != request.Form.AbsoluteUri).Select(file => EditOf(new Uri(file.Key), file.Value)));
 
-        var notices = findings.ToList();
-        if (uses.Count > 0)
+        // a UserForm's controls are in its .frx alone: the read says that they are lost, and this how to have them.
+        var notices = kind == FormDesignerKind.MSForms && companion is { } absent && request.Companion is null
+            ? [Note(nameof(MSFormsImportDiagnosticKind.MissingCompanion), Path.GetFileName(absent.LocalPath), name, Path.GetFileName(rdform.LocalPath),
+                Path.GetFileName(xaml.LocalPath)),
+                .. findings.Where(finding => finding.Code != Code(nameof(MSFormsImportDiagnosticKind.MissingCompanion)))]
+            : findings.ToList();
+        var notes = new List<RefactorNotice>();
+        if (uses.Where(use => use.Edits.Count > 0).ToList() is { Count: > 0 } rewritten)
         {
-            notices.Add(Note("CodePorted", Where(uses)));
+            notes.Add(Note("CodePorted", Where(rewritten)));
         }
 
         if (companion is { } cited && request.Companion is not null)
@@ -180,11 +229,19 @@ public static class FormPorter
         var retained = request.Text.Length == 0 ? 0 : (double)moduleText.Length / request.Text.Length;
         if (retained < HistoryThreshold)
         {
-            notices.Add(Note("HistoryWeak", retained.ToString("P0", CultureInfo.CurrentUICulture), name,
+            notes.Add(Note("HistoryWeak", retained.ToString("P0", CultureInfo.CurrentUICulture), name,
                 Path.GetFileName(rdform.LocalPath), HistoryThreshold.ToString("P0", CultureInfo.CurrentUICulture)));
         }
 
-        return new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices);
+        // a warning is of the file as the port leaves it: the .frm is gone.
+        var port = new FormPort(new WorkspaceEdit { DocumentChanges = new Container<WorkspaceEditDocumentChange>(changes) }, null, notices, notes);
+        notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
+        {
+            Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,
+            Message = Format($"Effect{use.Warning.Effect}", use.Warning.Text),
+            Location = port.LocationAfter(new SourceLocation(use.Document, use.Range)),
+        }));
+        return port;
 
         RefactorNotice Note(string kind, params string[] arguments) => new()
         {
@@ -194,7 +251,7 @@ public static class FormPorter
         FormPort Refused(string kind, params string[] arguments) => new(new WorkspaceEdit(), new RefactorNotice
         {
             Code = Code(kind), Kind = RefactorNoticeKind.Refusal, Message = Format(kind, arguments), Location = new SourceLocation(request.Form, default),
-        }, []);
+        }, [], []);
     }
 
     // the form, the part of the file after the designer block and its first line, what the read reports, and whether it lost what the companion holds.
@@ -237,10 +294,19 @@ public static class FormPorter
         => (control, suppression) => form.Components.Any(component
             => string.Equals(component.Name, control, StringComparison.OrdinalIgnoreCase) && suppression.Holds(component));
 
-    // a form or a PictureBox whose scale its file leaves as VB6 makes it: twips, from its top left corner.
-    private static bool IsInTwips(ComponentInstance component)
-        => component.Class.Property(nameof(Properties.ScaleMode)) is null
-            || (component.Get(Properties.ScaleMode) == ScaleMode.Twip && component.Get(Properties.ScaleLeft) == 0 && component.Get(Properties.ScaleTop) == 0);
+    // the scale the form's file gives the lengths of its controls: twips where each form and PictureBox has the scale VB6 makes it with, and pixels where the
+    // form and each container of a control are in pixels. A Frame has no scale: what it holds is in twips.
+    private static FormScale ScaleOf(FormDefinition form)
+        => form.Components.All(component => !HasAScale(component) || IsIn(component, ScaleMode.Twip)) ? FormScale.Twips
+            : form.Components.Where(component => component.Class.Kind == ComponentKind.Control).Select(control => control.Container)
+                .OfType<ComponentInstance>().Append(form.Root).All(container => HasAScale(container) && IsIn(container, ScaleMode.Pixel)) ? FormScale.Pixels
+            : FormScale.Other;
+
+    private static bool HasAScale(ComponentInstance component) => component.Class.Property(nameof(Properties.ScaleMode)) is not null;
+
+    // a scale of the unit, from the container's top left corner.
+    private static bool IsIn(ComponentInstance container, ScaleMode unit)
+        => container.Get(Properties.ScaleMode) == unit && container.Get(Properties.ScaleLeft) == 0 && container.Get(Properties.ScaleTop) == 0;
 
     private static WorkspaceEditDocumentChange EditOf(Uri document, IEnumerable<TextEdit> edits) => new(new TextDocumentEdit
     {
@@ -248,8 +314,8 @@ public static class FormPorter
         Edits = new TextEditContainer(edits),
     });
 
-    private static string Code(string kind) => $"portForm.{char.ToLowerInvariant(kind[0])}{kind[1..]}";
+    internal static string Code(string kind) => $"portForm.{char.ToLowerInvariant(kind[0])}{kind[1..]}";
 
-    private static string Format(string kind, string[] arguments)
+    internal static string Format(string kind, params string[] arguments)
         => string.Format(CultureInfo.CurrentUICulture, Messages.GetString(kind, CultureInfo.CurrentUICulture) ?? kind, [.. arguments]);
 }

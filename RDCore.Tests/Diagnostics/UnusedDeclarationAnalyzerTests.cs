@@ -604,6 +604,7 @@ public sealed class UnusedDeclarationAnalyzerTests
 
     [TestMethod]
     [DataRow("Dim n As Long", "n = 0", "0", DisplayName = "a Long")]
+    [DataRow("Dim n As LongPtr", "n = 0", "0", DisplayName = "a LongPtr")]
     [DataRow("Dim n As Date", "n = #12:00:00 AM#", "0", DisplayName = "a Date")]
     [DataRow("Dim n As String", "n = vbNullString", "0", DisplayName = "a String, which StrPtr tells from an empty one")]
     [DataRow("Dim n As Boolean", "n = False", "False", DisplayName = "a Boolean")]
@@ -640,6 +641,17 @@ public sealed class UnusedDeclarationAnalyzerTests
 
         Assert.IsNull(Assert.ContainsSingle(await ProgramAsync(new VariableNotAssignedAnalyzer(), lines)).Fixes?.Edits.SingleOrDefault());
     }
+
+    [TestMethod]
+    public async Task NoFixIsOffered_ForAnEnum_WhoseDefaultOnlyItsDeclarationKnows()
+        => Assert.IsNull(Assert.ContainsSingle(await ProgramAsync(new VariableNotAssignedAnalyzer(),
+            "Public Enum Color", "    Red", "End Enum", "Public Sub Main()", "    Dim n As Color", "    Debug.Print n", "End Sub")).Fixes?.Edits.SingleOrDefault());
+
+    [TestMethod]
+    public async Task NoFixIsOffered_ForAnEnumOfAnotherModule()
+        => Assert.IsNull(Assert.ContainsSingle(await ModuleOfAsync(new VariableNotAssignedAnalyzer(), "Program",
+            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim n As Color", "    Debug.Print n", "End Sub"), [],
+            [("Other", ModuleWorkspace.StandardModule("Other", "Public Enum Color", "    Red", "End Enum"))])).Fixes?.Edits.SingleOrDefault());
 
     [TestMethod]
     public async Task NoFixIsOffered_ForAFieldOfTheModule()
@@ -828,6 +840,25 @@ public sealed class UnusedDeclarationAnalyzerTests
             ["Public Sub Main()", "    Bump 41", "End Sub",
              "Public Sub Bump(ByVal v)", "    Dim localV As Variant", "    If IsObject(v) Then Set localV = v Else localV = v", "    localV = localV + 1", "    Debug.Print localV", "End Sub"],
             "Copy 'v' into a local variable 'localV', and use it in place of the parameter");
+
+    // a For alone says nothing of how to copy the parameter: its type does.
+    [TestMethod]
+    public async Task TheFix_CopiesALongPtrWithALet_WhereOnlyAForAssignsIt()
+    {
+        string[] before = ["Public Sub Work(ByVal n As LongPtr)", "    For n = 1 To 3", "    Next", "End Sub"];
+
+        var fix = Assert.ContainsSingle(await ProgramAsync(new AssignedByValParameterAnalyzer(), before)).Fixes?.Edits.SingleOrDefault();
+
+        Assert.IsNotNull(fix);
+        Assert.AreEqual(
+            ModuleWorkspace.StandardModule("Program", "Public Sub Work(ByVal n As LongPtr)", "    Dim localN As LongPtr", "    localN = n", "    For localN = 1 To 3", "    Next", "End Sub"),
+            WithEdits(ModuleWorkspace.StandardModule("Program", before), fix));
+    }
+
+    [TestMethod]
+    public async Task NoCopyIsOffered_ForAnEnum_WhereOnlyAForAssignsIt()
+        => Assert.IsNull(Assert.ContainsSingle(await ProgramAsync(new AssignedByValParameterAnalyzer(),
+            "Public Enum Color", "    Red", "End Enum", "Public Sub Work(ByVal n As Color)", "    For n = 1 To 3", "    Next", "End Sub")).Fixes?.Edits.SingleOrDefault());
 
     [TestMethod]
     public async Task NoCopyIsOffered_ForAOneLineProcedure()

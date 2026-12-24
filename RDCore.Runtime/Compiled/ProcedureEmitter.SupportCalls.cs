@@ -20,15 +20,24 @@ internal sealed partial class ProcedureEmitter
     }
 
     // every variable read back after what the interpreter ran as a call, before the instruction at next, where the program goes on: one that is not read
-    // back leaves the activation to the interpreter there, and so does the interpreter wanted then.
-    private void EmitReadBack(int next)
+    // back leaves the activation to the interpreter there, and so does the interpreter wanted then. After a call that wrote no variable into the frame before
+    // it (spilled: false), they are read back only when the program waited during it, when a debugger may have written them.
+    private void EmitReadBack(int next, bool spilled = true)
     {
         // asked as after a call, which the random failed accesses fail the first read-back after a wait by, whatever the seed.
         var read = _il.DefineLabel();
         var unread = _il.DefineLabel();
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.ReadsBackAfterCall))!.GetMethod!);
-        _il.Emit(OpCodes.Pop);
+        if (spilled)
+        {
+            _il.Emit(OpCodes.Pop);
+        }
+        else
+        {
+            _il.Emit(OpCodes.Brfalse, read);
+        }
+
         EmitReload(unread);
         _il.Emit(OpCodes.Br, read);
         _il.MarkLabel(unread);
@@ -36,7 +45,13 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Stloc, _pc);
         _il.Emit(OpCodes.Br, _unread);
         _il.MarkLabel(read);
+        EmitGoOnAt(next);
+    }
 
+    // after a call that left the program, the instruction at next is the interpreter's when it is wanted: a pause or an end asked for while the call ran is
+    // answered there, before anything else runs, and not at the next back edge of a loop.
+    private void EmitGoOnAt(int next)
+    {
         _il.Emit(OpCodes.Ldarg_0);
         _il.Emit(OpCodes.Call, Activation.GetProperty(nameof(CompiledActivation.WantsInterpreterAfterCall))!.GetMethod!);
         _il.Emit(OpCodes.Brtrue, WalkBackAt(next));

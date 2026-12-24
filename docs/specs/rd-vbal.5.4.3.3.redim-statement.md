@@ -25,15 +25,15 @@ procedure, a function of a library, a module or a project is no match, as **MS-V
 
 |Target name|Example|The `ReDim` statement is|
 |---|---|---|
-|A resizable array or a `Variant`, of the procedure, the module or another module, bare or qualified|`ReDim Items(3)` of another module's `Public Items() As Long`|A re-dimension of that array.|
+|A resizable array or a `Variant`, of the procedure, the module or another module, bare or qualified; the result of the function the `ReDim` is in, when it is declared as either|`ReDim Items(3)` of another module's `Public Items() As Long`|A re-dimension of that array.|
 |A fixed-size array|`ReDim Grid(3)` of `Public Grid(2) As Long`|[VBC09357](../diagnostics/vbc09357.md) _Array already dimensioned_.|
-|A variable of another type, a constant, a member of an enumeration, the function's own result|`ReDim Count(1)` of a `Long`, `ReDim vbCrLf(1)`, `ReDim Red(1)`|[VBC09307](../diagnostics/vbc09307.md) _Expected array_.|
+|A variable of another type, a constant, a member of an enumeration, the function's own result when it is declared as another type|`ReDim Count(1)` of a `Long`, `ReDim vbCrLf(1)`, `ReDim Red(1)`|[VBC09307](../diagnostics/vbc09307.md) _Expected array_.|
 |Nothing that matches: no name, a procedure, a function of a library, a module|`ReDim Totals(12)`, `ReDim Left(1)`|An implicit declaration of a new array, which hides what the name otherwise is.|
 |A name with no declaration that the procedure uses before its first `ReDim`: written, read, or on a line that never runs|`y = 5`, then `ReDim y(2)`|A re-dimension of the variable that earlier use declared implicitly (**MS-VBAL §5.6.10**), a `Variant`, with [RDC11022](../diagnostics/rdc11022.md) (Warning).|
 
 The last two rows are told apart by the text of the procedure, not by what runs, as **MS-VBA** tells them apart: a name
 used anywhere before the first `ReDim` of it is a variable declared implicitly there; a name used only after it is the
-array the `ReDim` declared (recorded in Excel, `oracle\findings-labels` R01-R10).
+array the `ReDim` declared (recorded in Excel).
 
 **MS-VBA** then refuses the `ReDim` of the implicit variable at compile time, _Invalid ReDim_. **MS-VBAL** makes that
 variable a `Variant`, which a `ReDim` re-dimensions, and vb6.exe runs it so. RD-VBA does what the specification says,
@@ -93,7 +93,13 @@ dial rather than something the statement wrote.
 `ReDim` evaluates each bound where the statement stands, then re-allocates the array. Every bound is evaluated before
 an upper bound below its lower raises its error, in whichever dimension it is: a function called for a later bound is
 called, and a later bound that is no number raises `13`, or `6` when it overflows, as **MS-VBA** has it (recorded in
-Excel, `oracle\s58` R01-R05).
+Excel).
+
+The bounds are evaluated first, then the target, its index lists from the last back to the first, as **MS-VBA** does (recorded in Excel):
+`ReDim Recs(F()).Kids(G()).Vals(H() To I())` calls `H`, `I`, `G`, `F`. An error raised while a bound is evaluated comes before one of
+the target. An upper bound below its lower raises its error once the target is evaluated. Each target of a
+comma-separated list is re-dimensioned in turn, its own bounds first. The array is read after the bounds: when a function called for a bound
+re-dimensions that array, `ReDim Preserve` keeps the elements of the new one. A bound of a locked array is evaluated before error 10.
 
 |Target|Effect|
 |---|---|
@@ -107,7 +113,7 @@ reads the sentence as **MS-VBA** does (recorded in Excel): as a `ReDim Preserve`
 `Preserve` keeps nothing of what the `Variant` held, and makes it an array whatever that was.
 
 Each bound is Let-coerced to `Long`, as any other subscript is ([**RD-VBAL §5.6.13**](rd-vbal.5.6.13.index-expressions.md#subscripts)). What an upper bound
-below its lower bound does depends on what is re-dimensioned and by how much (recorded in Excel, `oracle\s56` R03-R07, F01-F13, I05, I06, and `oracle\s68`):
+below its lower bound does depends on what is re-dimensioned and by how much (recorded in Excel):
 
 |Re-dimensioned|Upper bound|Error|The variable|
 |---|---|---|---|
@@ -115,7 +121,7 @@ below its lower bound does depends on what is re-dimensioned and by how much (re
 |A variable declared as an array, with `Preserve`|below the lower|9|Keeps its bounds and its elements.|
 |A `Variant`, a `Variant` reference parameter given a variable declared as an array too|one below the lower (`5 To 4`), in any dimension, whatever the others are|9|Keeps what it held: an array, a number, `Empty`.|
 |A `Variant`|further below (`5 To 3`), in one dimension or several, none of which is one below|7, `Out of memory`|Is left `Empty`, whatever it held (vb6.exe does the same for one dimension).|
-|A `Variant` reference parameter given a variable declared as an array (`G a`, of `Sub G(v)`)|further below, none one below|7|The caller's array loses its dimensions, as `Erase` leaves it: it is still declared an array (`oracle\s68` V07-V09, VV17-VV19).|
+|A `Variant` reference parameter given a variable declared as an array (`G a`, of `Sub G(v)`)|further below, none one below|7|The caller's array loses its dimensions, as `Erase` leaves it: it is still declared an array.|
 |A `Variant` that holds an array, with `Preserve`|below the lower|9|Keeps the array.|
 |A `Variant` that holds no array, with `Preserve`|below the lower|13, `Type mismatch`|Keeps what it held.|
 
@@ -144,6 +150,11 @@ while a `For Each` over it runs, or while a `With` block of a record in it is op
 ([ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.LocksArray`). A locked array is not erased either, nor assigned another
 array (`arr = other`): error 10 too.
 
+An element declared as a class or as `Object` locks its array when the parameter is of the element's declared type. A `ByRef` class or `Object` parameter of
+another type is a variable of its own ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#an-object-variable-of-another-type)),
+and the array is not locked: with `Items() As Box`, `ReDim Preserve Items(0 To 5)` in a procedure given `Items(1)` is error 10 when the parameter is `As Box`,
+and resizes the array when it is `As Object` (recorded in Excel).
+
 A fixed-size array can't be re-dimensioned either. A `ReDim` of one is a compile error where it is declared, but a
 resizable array parameter can be bound to one ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)):
 a `ReDim` of that parameter, with `Preserve` or without, is runtime error 10, and the array keeps its bounds.
@@ -156,17 +167,39 @@ a `ReDim` of that parameter, with `Preserve` or without, is runtime error 10, an
 A `Variant` reference parameter - `a As Variant`, or `a` with no type - given an array variable is that variable too
 ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)): a `ReDim` of the parameter re-dimensions the caller's array, which keeps
 the element type it is declared with (`TypeName` is still `Long()`), and a `ReDim Preserve` keeps its elements. A fixed-size array given to one is runtime
-error 10, and keeps its bounds, as **MS-VBA** has it (recorded in Excel, `oracle\s56` I03-I06).
+error 10, and keeps its bounds, as **MS-VBA** has it (recorded in Excel).
 
 What the variable is declared as is what the `ReDim` can't change. A variable that is no array - a `Long`, a `String`, an `Object` - given to such a parameter is
 runtime error 13 _Type mismatch_, with `Preserve` or without, and keeps what it held; so is an array of `Long` re-dimensioned `ReDim a(5) As String` through
-it (`oracle\s56` D01-D04, D11).
+it (recorded in Excel).
 
 ### The most elements an array holds
 
-An array in RD-VBA holds at most 16,777,216 (2<sup>24</sup>) elements, in every dimension together, whatever their type
-([VBArrayValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBArrayValue.html)`.MaximumLength`). A `ReDim` of more, with `Preserve` or without, is runtime error 7,
-`Out of memory`, before any element is made. A fixed-size array declared with more is the compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_.
+The most elements an array in RD-VBA holds, in every dimension together, depends on their type
+([VBArrayValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBArrayValue.html)`.MaximumLengthOf`):
+
+|Element type|Most elements|What sets it|
+|---|---|---|
+|`Byte`|2,147,483,591|The elements are the bytes of one block, and a block is at most 2,147,483,591 bytes.|
+|`Integer`, `Boolean`|1,073,741,795|The same block, at 2 bytes an element.|
+|`Long`, `Single`, an `Enum`, a 32-bit `LongPtr`|536,870,897|The same block, at 4 bytes an element.|
+|`LongLong`, `Double`, `Currency`, `Date`, a 64-bit `LongPtr`|268,435,448|The same block, at 8 bytes an element.|
+|A user-defined type|16,777,216 (2<sup>24</sup>), or fewer|As many records as one block holds the fixed-width fields of: 8,134,407 of a record of 33 `Double`s.|
+|`Variant`, `String`, an object|16,777,216 (2<sup>24</sup>)|An element can be an object of the runtime, many times the size of its data.|
+|Any type, in a fixed-size array that is a field of a user-defined type|16,777,216 (2<sup>24</sup>)|The array is part of the record.|
+
+A `ReDim` of more, with `Preserve` or without, is runtime error 7, `Out of memory`, before any element is made. A fixed-size array declared with more is the
+compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_, except for an array of records: more than 16,777,216 of them is the compile error, and
+fewer that are still more than one block holds, such as 16,000,000 of a record of 33 `Double`s, compile and are an array there is no memory for.
+
+An array within the limit takes memory that may not be there. The elements of an array of numbers or records that are 16 MB or more are given their memory when
+the array is made, and an array there is no memory for is runtime error 7:
+
+- at the `ReDim`, or at an assignment that copies an array of numbers;
+- for a local or `Static` array, at the call of the procedure that declares it, which does not run, and whose caller handles the error;
+- for an array of a standard module, as the program starts: no code of the program runs, so none can handle the error.
+
+A smaller array takes its memory when its first element is written.
 
 A `ReDim` without `Preserve` that is out of memory has let go of what the variable held: a variable declared as an array loses its dimensions, a local or a
 module's, directly or through a reference parameter, through two calls too; a `Variant` is left `Empty`, a `ByVal` parameter's copy too, and the caller's array
@@ -174,17 +207,20 @@ is untouched. A `ReDim Preserve` that is out of memory keeps what the variable h
 
 > [!NOTE]
 > MS-VBA (64-bit) allocates an array as long as the memory for its data is there: `ReDim b(2147483647) As Byte`, a billion `Long`s, `Dim b(100000000) As Byte`
-> (recorded in Excel, `oracle\s56` I07-I09, B09, C12). The limit is RD-VBA's own, and the error is the one MS-VBA raises for memory it doesn't have. What a
+> (recorded in Excel). RD-VBA allocates the last, and not the others: the first is 57
+> bytes more than its largest block, and the `Long`s are 4,000,000,000. The limits are RD-VBA's own, and the error is the one MS-VBA raises for memory it doesn't have. What a
 > `ReDim` that is out of memory leaves is MS-VBA's for an array it can't allocate - 2,147,483,648 `Long`s, 65535³ `Integer`s - with `Preserve` or without
-> (recorded in Excel, `oracle\s68` V10, LA40, BV30, W60, and `oracle\s68b`); for a smaller array that RD-VBA can't hold, it is RD-VBA's choice.
+> (recorded in Excel); for a smaller array that RD-VBA can't hold, it is RD-VBA's choice.
 >
 > RD-VBA deliberately diverges from MS-VBA for `ReDim x(-2147483648 To 2147483647)` of `Variant`s, the 2<sup>32</sup> elements of every `Long` subscript.
 > MS-VBA accepts the bounds and holds no elements, as its count of them wraps to 0: the bounds read as they are declared, and `x(1)` of a copy of it is an
-> error (`oracle\s68b` T02). RD-VBA raises error 7, as for any other array it can't hold.
+> error (recorded in Excel). RD-VBA raises error 7, as for any other array it can't hold.
 
 A target that is a member access - the field of a record (`r.Buffer`, `.Buffer` in a `With r` block), a variable of a module named through it
-(`Module1.Buffer`) - is an expression: the array is read from it, and the new array is written back through it, as an assignment to it is. The element type
-of an array that has no dimensions yet is the one the member is declared with.
+(`Module1.Buffer`) - is an expression: the array is read from it, and the new array is written back through it, as an assignment to it is. The target is
+evaluated once: `ReDim Recs(NextRow()).Vals(1 To 4)` calls `NextRow` once
+([exception](rd-vbal.5.4.3.8.let-statement.md#targets-reached-through-a-variant)). The element type of an array that has no dimensions yet is
+the one the member is declared with.
 
 A member of an object is not re-dimensioned, as MS-VBA has it (recorded in Excel), whatever the member is: of an object whose class is declared, it is the
 compile error [`VBC09316`](../diagnostics/vbc09316.md) _Method or data member not found_, and of an `Object` [`VBC09306`](../diagnostics/vbc09306.md) _Invalid

@@ -27,10 +27,10 @@ public static class OperationPlanner
         var plans = _binary.Of(left, right);
         if (plans is null)
         {
-            return PlanBinary(@operator, left, right);
+            return PlanBinary(@operator, IntrinsicVBTypes.AliasedTypeOf(left), IntrinsicVBTypes.AliasedTypeOf(right));
         }
 
-        plan = plans.GetOrAdd((@operator, left, right), key => PlanBinary(key.Operator, key.Left, key.Right));
+        plan = plans.GetOrAdd((@operator, left, right), key => PlanBinary(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Left), IntrinsicVBTypes.AliasedTypeOf(key.Right)));
         if (ReferenceEquals(plans, _binary.Shared))
         {
             _recentBinary.Add(@operator, left, right, plan);
@@ -47,8 +47,7 @@ public static class OperationPlanner
         }
 
         var plans = _unary.Of(operand)!;
-        plan = plans.GetOrAdd((@operator, operand), key => new OperationPlan(key.Operator, [key.Operand],
-            UnaryEffectiveType(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Operand))));
+        plan = plans.GetOrAdd((@operator, operand), key => PlanUnary(key.Operator, IntrinsicVBTypes.AliasedTypeOf(key.Operand)));
         if (ReferenceEquals(plans, _unary.Shared))
         {
             _recentUnary.Add(@operator, operand, null, plan);
@@ -57,8 +56,12 @@ public static class OperationPlanner
         return plan;
     }
 
-    private static OperationPlan PlanBinary(string @operator, VBType left, VBType right) => new(@operator, [left, right],
-        BinaryEffectiveType(@operator, IntrinsicVBTypes.AliasedTypeOf(left), IntrinsicVBTypes.AliasedTypeOf(right)));
+    // a LongPtr and the type it is an alias of are one key, and share a plan (MS-VBAL §2.2): its operands are the types of values, under their own names,
+    // whichever of the two is asked for first. What an operand is declared as is its expression's to say.
+    private static OperationPlan PlanBinary(string @operator, VBType left, VBType right)
+        => new(@operator, [left, right], BinaryEffectiveType(@operator, left, right));
+
+    private static OperationPlan PlanUnary(string @operator, VBType operand) => new(@operator, [operand], UnaryEffectiveType(@operator, operand));
 
     public static OperationPlan ForDeclared(string @operator, VBType left, VBType right)
         => IsDeferredType(left) || IsDeferredType(right)
@@ -143,9 +146,14 @@ public static class OperationPlanner
         _ => null,
     };
 
-    // MS-VBAL 5.6.9.3.2: two strings are concatenated.
-    private static VBType? AdditionEffectiveType(VBType left, VBType right)
-        => left is VBStringType && right is VBStringType ? VBStringType.TypeInfo : null;
+    // MS-VBAL 5.6.9.3.2: two strings are concatenated. So are a string and Empty, which is the zero-length string: MS-VBA makes "abc" of Empty + "abc", and
+    // the String 5 of Empty + "5" (observed in Excel), where the specification adds them as Doubles.
+    private static VBType? AdditionEffectiveType(VBType left, VBType right) => left switch
+    {
+        VBStringType when right is VBStringType or VBEmptyType => VBStringType.TypeInfo,
+        VBEmptyType when right is VBStringType => VBStringType.TypeInfo,
+        _ => null,
+    };
 
     // MS-VBAL 5.6.9.3.3: the difference of two dates is the number of days between them, a Double - not a date.
     private static VBType? SubtractionEffectiveType(VBType left, VBType right)
