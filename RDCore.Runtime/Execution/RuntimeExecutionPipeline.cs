@@ -5,6 +5,7 @@ using RDCore.Runtime.Execution.External.Application;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.Execution.External.Fonts;
 using RDCore.External;
+using RDCore.External.Client;
 using RDCore.Runtime.Execution.External.Forms;
 using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.Execution.External.Pictures;
@@ -62,6 +63,11 @@ public sealed class RuntimeExecutionPipeline
     }
 
     /// <summary>
+    /// The calls the run makes to the external host, which end with it (<see cref="RunProgram"/>); <see langword="null"/> when its outside world has none.
+    /// </summary>
+    internal RunCalls? Calls { get; private init; }
+
+    /// <summary>
     /// Enters a procedure to evaluate every instruction of it (<see cref="RuntimeProcedureInvoker.Sweep"/>); <see langword="null"/> unless the
     /// pipeline was composed to sweep (<see cref="CreateForSweep"/>).
     /// </summary>
@@ -99,18 +105,28 @@ public sealed class RuntimeExecutionPipeline
     /// <param name="resolver">What the program's names resolve with.</param>
     /// <param name="arguments">What the entry point is given.</param>
     /// <param name="end">Ends a program that waits for its forms, as an <c>End</c> does.</param>
+    /// <param name="endsCalls">
+    /// Whether <paramref name="end"/> also ends the call to the external host the program is in, and with it, when that call is the one being made, the
+    /// external host and every object it holds (<see cref="RunCalls"/>). The program is then halted, whatever handler it has.
+    /// </param>
     /// <returns>
     /// What the entry point answered, <c>VBR50001</c> for a program run unattended that left a VB6 form loaded, or the error a handler of its forms failed
     /// with while it waited. When a handler of its forms ends or stops the program, or <paramref name="end"/> ends it, the session's halt says so.
     /// </returns>
     public RuntimeSemanticsEvaluationResult RunProgram(
-        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default)
+        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default, bool endsCalls = false)
     {
+        using var making = RunCalls.OnThisThread(Calls);
+        using var ending = endsCalls ? Calls?.EndsWith(end) : null;
+
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
-        // Its procedures run in the interpreter, whose variables of a scalar type are in their slots (Frames.SlotCell): compiled code keeps them as payloads.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
-        using var interpreted = addressMode ? Compiled.CompiledExecution.Running(VBExecutionEngine.Interpreter) : null;
+        if (_session.Symbols is SessionSymbols symbols && !symbols.TryReserveLargeArrays(_session))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());
+        }
+
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         RuntimeSemanticsEvaluationResult result;
         try
@@ -337,6 +353,7 @@ public sealed class RuntimeExecutionPipeline
         var pictures = new PictureCallProvider(session);
         var fonts = new FontCallProvider(session);
         var app = new AppCallProvider(session) { Forms = world.Forms };
+        var screen = new ScreenCallProvider(session) { Forms = world.Forms };
         var script = new ScriptHostCallProvider(session, cancellation);
         var scripting = new External.Scripting.ScriptingCallProvider(session);
         var json = new Hosting.Json.JsonCallProvider(session);
@@ -344,6 +361,7 @@ public sealed class RuntimeExecutionPipeline
         IReadOnlyList<IExternalCallProvider> extensions = analysis
             ? []
             : External.Extensions.SessionExtensionLibraries.For(session, world.ExtensionLibraries, operators, letCoercion);
+        var calls = mode is PipelineMode.Run && world.Host is { } externalHost ? new RunCalls(externalHost) : null;
         var external = analysis
             ? new ExternalCallPipeline(session, observation is null ? [] : [new AssumedCallInterceptor(observation)], [StdLibDispatcher.For(session), new OutsideWorldCallProvider()])
             // a member a form's designer declares is the form host's, which calls the members of the form object itself through the servers' provider.
@@ -358,6 +376,8 @@ public sealed class RuntimeExecutionPipeline
                     fonts,
                     // and Visual Basic 6.0's App, which says what the session knows of its program.
                     app,
+                    // and its Screen, whose size the form host reads.
+                    screen,
                     // and Windows Script Host's WScript, which says what the session knows of its script.
                     script,
                     // the Scripting library's Dictionary and FileSystemObject are the platform's own too, ahead of the server that would answer them
@@ -375,8 +395,10 @@ public sealed class RuntimeExecutionPipeline
                     new DeclaredProcedureProvider(session, world, bodies),
                 ],
                 // a library the platform implements does not count as automation: an environment that allows none still has stdole's pictures
-                // and fonts, App, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
-                implementations: [pictures, fonts, app, script, scripting, json, .. extensions]) with { Run = executor };
+                // and fonts, App, Screen, WScript, Scripting's Dictionary and FileSystemObject, RDJson, and the extensions' libraries.
+                world.Interceptors,
+                implementations: [pictures, fonts, app, screen, script, scripting, json, .. extensions]) with { Run = executor, Calls = calls };
+        running.Interprets = external.HasOtherInterceptors;
         var bindings = new RuntimeCallableBindingFactory(invoker, external);
         // Unload runs a form's QueryClose and Terminate, which are code the bindings call: the last edge of that cycle too.
         forms.Bindings = bindings;
@@ -391,10 +413,6 @@ public sealed class RuntimeExecutionPipeline
         expressions.Bindings = bindings;
         expressions.AssumesVariables = mode is PipelineMode.Sweep;
         expressions.Observation = observation;
-        // a default member is invoked the same way any member is, and it was reaching neither engine before:
-        // nothing assigned these, so every default-member Let-coercion reported an internal error.
-        objectCoercion.ProcedureInvoker = invoker;
-        objectCoercion.Bindings = bindings;
         objectCoercion.Expressions = expressions;
         objectCoercion.Session = session;
         expressions.LetCoercionProvider = letCoercion;
@@ -421,7 +439,10 @@ public sealed class RuntimeExecutionPipeline
         }
 
         var pipeline = new RuntimeExecutionPipeline(
-            session, expressions, letCoercion, statements, executor, invoker, mode is PipelineMode.Sweep ? running : null);
+            session, expressions, letCoercion, statements, executor, invoker, mode is PipelineMode.Sweep ? running : null)
+        {
+            Calls = calls,
+        };
         // a pipeline that loads code runs none of it (CreateForLoad): the session keeps what the pipeline of its program attached.
         if (mode is PipelineMode.Load)
         {

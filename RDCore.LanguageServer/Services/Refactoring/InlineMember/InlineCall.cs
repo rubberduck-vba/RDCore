@@ -1400,7 +1400,8 @@ internal static class InlineCall
         };
 
         private static bool SameType(VBType given, VBType? type)
-            => type is not null && given.GetType() == type.GetType() && given.Name.Equals(type.Name, StringComparison.OrdinalIgnoreCase);
+            => type is not null
+                && (given.Equals(type) || given.GetType() == type.GetType() && given.Name.Equals(type.Name, StringComparison.OrdinalIgnoreCase));
 
         // the statement that gives a local its type's default value (MS-VBAL §5.4.3.1); none for a type that has none to give.
         private static string? DefaultOf(VBType? type, string name) => type switch

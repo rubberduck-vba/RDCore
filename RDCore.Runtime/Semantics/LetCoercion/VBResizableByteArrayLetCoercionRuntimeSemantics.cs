@@ -6,7 +6,6 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
-using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics.Builders;
@@ -30,7 +29,7 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
         {
             VBArrayValue byteArraySource when byteArraySource.ItemType is VBByteType
                 && frame.DestinationTypeDesc.Target is VBResizableByteArrayType
-                    => LetCoercionResult.Success(CopyOf(byteArraySource)),
+                    => CopyOf(byteArraySource) is { } copy ? LetCoercionResult.Success(copy) : OnLetCoercionOutOfMemory(expression, frame),
 
             // MS-VBAL 5.5.1.2.6: "a copy of the implementation-defined binary data used to store the
             // String value, excluding any prefixed length and/or end marker" - the string's own data, which
@@ -54,17 +53,19 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
 
     // MS-VBAL 5.5.1.2.6: "The result is a copy of the source Byte array" - bounds and rank are
     // preserved exactly (a whole-array Let-assignment implicitly ReDims the destination to the
-    // source's own bounds, it does not renumber to 0-based). Its elements are in the cells a declared
-    // Byte array has (ElementCells), as the String's bytes are.
-    private static VBResizableByteArrayValue CopyOf(VBArrayValue source)
+    // source's own bounds, it does not renumber to 0-based). The bytes are copied in one block, with what is known of them:
+    // an array with no dimensions has none, and keeps nothing. Null when there is no memory for the copy.
+    private static VBResizableByteArrayValue? CopyOf(VBArrayValue source)
     {
-        var cells = ElementCells.Of(VBByteType.TypeInfo);
-        var copy = new VBResizableByteArrayValue([.. source.Dimensions.Select(d => (d.LowerBound, d.UpperBound))], cells);
-        foreach (var subscripts in VBByteArrayCoercionHelpers.EnumerateSubscripts(source.Dimensions))
+        var copy = new VBResizableByteArrayValue([.. source.Dimensions.Select(d => (d.LowerBound, d.UpperBound))]);
+        try
         {
-            var value = ((VBByteValue)source[subscripts]!).Value;
-            ElementCells.Store(copy, cells, new VBRuntimeValue<byte>(value), isKnown: true, subscripts);
+            _ = copy.TryPreserveFrom(source);
+            return copy;
         }
-        return copy;
+        catch (OutOfMemoryException)
+        {
+            return null;
+        }
     }
 }

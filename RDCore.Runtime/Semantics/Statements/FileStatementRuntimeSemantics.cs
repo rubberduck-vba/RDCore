@@ -1,11 +1,11 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.Files;
 using RDCore.Runtime.Semantics.LetCoercion;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Flow;
@@ -101,7 +102,10 @@ public sealed record class FileStatementRuntimeSemantics(
             return refused;
         }
 
-        return session.Files.TryOpen(fileNumber, path, mode, access, @lock, recordLength) is { } error
+        var refusal = session.Files is SessionFileChannels channels
+            ? channels.TryOpen(fileNumber, path, mode, access, @lock, recordLength, accessIsImplied: open.Access is null)
+            : session.Files.TryOpen(fileNumber, path, mode, access, @lock, recordLength);
+        return refusal is { } error
             ? Failed(error, open, detail)
             : RuntimeExecutionOutcome.Next;
     }
@@ -146,7 +150,7 @@ public sealed record class FileStatementRuntimeSemantics(
         }
 
         return print.Token.Equals(Tokens.Write, StringComparison.OrdinalIgnoreCase)
-            ? Writing.Execute(session, context, print.Items, channel!.Output)
+            ? Writing.Execute(session, context, print.Items, channel!.Output, Printing)
             : Printing.Execute(session, context, print.Items, channel!.Output);
     }
 
@@ -175,6 +179,13 @@ public sealed record class FileStatementRuntimeSemantics(
             return failure;
         }
 
+        // MS-VBA reads an item of an object before the line: a Dictionary's missing key is made even when no line is left (observed in Excel).
+        var isAnItem = Assignments.TryReadAnItemOfAnObject(session, context, variable, out var unread);
+        if (unread is { } failed)
+        {
+            return failed;
+        }
+
         // "If the file is empty or there are no characters after file-pointer-position, then runtime error 62
         // ('Input past end of file') is raised" - which an empty line read from a file that does have one is
         // not, so the channel tells the two apart rather than this reading an empty string as either.
@@ -182,6 +193,11 @@ public sealed record class FileStatementRuntimeSemantics(
         {
             return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement,
                 $"#{channel.FileNumber} has no characters left to read");
+        }
+
+        if (isAnItem)
+        {
+            return RuntimeExecutionOutcome.Next;
         }
 
         // "The String data value is Let-assigned into <variable-name>". The variable is also where a coercion
@@ -414,6 +430,12 @@ public sealed record class FileStatementRuntimeSemantics(
             return failure;
         }
 
+        // a file that refused to be written was opened all the same, and refuses the Put (MS-VBA, recorded in Excel).
+        if (session.Files is SessionFileChannels channels && channels.RefusesWriting(record.Channel.FileNumber))
+        {
+            return Failed(VBRuntimeErrorId.PathOrFileAccessError, statement, $"#{record.Channel.FileNumber} is of a file that refuses to be written");
+        }
+
         var evaluated = Expressions.Evaluate(session, record.Data, context);
         if (!evaluated.IsSuccess)
         {
@@ -480,46 +502,64 @@ public sealed record class FileStatementRuntimeSemantics(
             return failure;
         }
 
-        if (!Assignments.TryResolveTarget(session, context, record.Data, out var symbol))
+        var target = record.Data;
+
+        // the record read for an item of an object is a Variant's, and is dropped. Two bytes that describe no type are error 458 (MS-VBA, recorded in
+        // Excel). MS-VBA raises 13 for types 9, 13 and 36, which are 458 here too.
+        if (Assignments.TryReadAnItemOfAnObject(session, context, target, out var unread))
         {
-            return RuntimeExecutionOutcome.InternalError;
-        }
-
-        var declaredType = symbol is ITypedSymbol { ResolvedType: var resolved } ? resolved : VBVariantType.TypeInfo;
-
-        // the name of the function the statement is in is its function result variable, which its frame holds (MS-VBAL §5.3.1): no symbol is bound to it.
-        var result = LetAssignmentEvaluator.ResultFrameOf(session, context, symbol!) is { } enclosing ? enclosing.ReturnValue : null;
-        var bound = result is null ? session.Symbols.Resolver.GetValue(symbol!) : null;
-
-        // a UDT variable has location identity, so the statement fills the variable the program already has
-        // instead of replacing it - which is also what lets this sidestep assigning a UDT, an assignment whose
-        // own coercion rules are a separate piece of work.
-        if (declaredType is VBUserDefinedType udtType)
-        {
-            return (result ?? udtType.CreateValue(bound!)) is VBUserDefinedTypeValue udt && record.Channel.TryReadRecordInto(udt)
+            return unread ?? (record.Channel.TryReadRecord(VBVariantType.TypeInfo, 0, out _)
                 ? RuntimeExecutionOutcome.Next
-                : Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
+                : Failed(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, statement, "the record describes no type a Variant can hold"));
         }
 
-        // an array is read into in place too, as many elements as its bounds give: a fixed-size array, and a resizable one of a Binary channel. A
-        // resizable array of a Random channel is sized to the bounds its record gives, and assigned (MS-VBA, recorded in Excel).
-        if (declaredType is VBFixedSizeArrayType || (declaredType is VBArrayType && record.Channel.Mode is VBFileMode.Binary))
+        var declaredType = Assignments.DeclaredTypeOfTarget(session, context, target);
+
+        // a record, and an array of as many elements as its bounds give (a fixed-size array, and a resizable one of a Binary channel), are read into in
+        // place: the variable the program already has is filled, and nothing is assigned. A resizable array of a Random channel is sized to the bounds its
+        // record gives, and assigned (MS-VBA, recorded in Excel).
+        if (declaredType is VBUserDefinedType or VBFixedSizeArrayType || (declaredType is VBArrayType && record.Channel.Mode is VBFileMode.Binary))
         {
-            return (result ?? declaredType.CreateValue(bound!)) is VBArrayValue array && record.Channel.TryReadRecordInto(array)
-                ? RuntimeExecutionOutcome.Next
-                : Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
+            var place = Expressions.Evaluate(session, target, context);
+            if (!place.IsSuccess)
+            {
+                return Unevaluated(place);
+            }
+
+            var isRead = place.Result switch
+            {
+                VBUserDefinedTypeValue udt => record.Channel.TryReadRecordInto(udt),
+                VBArrayValue array => record.Channel.TryReadRecordInto(array),
+                _ => false,
+            };
+            return isRead ? RuntimeExecutionOutcome.Next : PastEnd();
         }
 
-        // a Binary-mode String is as long as the variable already is, so what it currently holds is part of
-        // deciding how much of the file to read.
-        var currentLength = (result?.RuntimeValue.BoxedValue ?? bound!.Value.BoxedValue) is string text ? text.Length : 0;
-
-        if (!record.Channel.TryReadRecord(declaredType, currentLength, out var value))
+        // a Binary-mode String is as long as the variable already is, so the variable is read for its length, then assigned: its subscripts are
+        // evaluated once for both.
+        if (declaredType is VBStringType and not VBFixedStringType && record.Channel.Mode is VBFileMode.Binary)
         {
-            return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
+            return Assignments.AtPlace(session, context, target, uses: 2, () =>
+            {
+                var current = Expressions.Evaluate(session, target, context);
+                return current.IsSuccess
+                    ? ReadAndAssign(current.Result!.RuntimeValue.BoxedValue is string text ? text.Length : 0)
+                    : Unevaluated(current);
+            }, outcome => outcome);
         }
 
-        return Assignments.Assign(session, context, statement, symbol!, record.Data, record.Data, value!);
+        return ReadAndAssign(0);
+
+        RuntimeExecutionOutcome ReadAndAssign(int currentLength)
+            => record.Channel.TryReadRecord(declaredType, currentLength, out var value)
+                ? Assignments.Assign(session, context, statement, target, target, value!)
+                : PastEnd();
+
+        RuntimeExecutionOutcome PastEnd()
+            => Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into a {declaredType.Name} variable");
+
+        static RuntimeExecutionOutcome Unevaluated(RuntimeSemanticsEvaluationResult failed)
+            => failed.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(failed.ErrorInfo!);
     }
 
     // Put and Get share their whole preamble: the channel, then the position. "If no <record-number> is
@@ -555,9 +595,10 @@ public sealed record class FileStatementRuntimeSemantics(
     }
 
     // "The file-pointer-position is updated to be exactly <record-number> number of bytes from the start of the
-    // file" for Binary, and "(<record-number> * <rec-length>) number of bytes" for Random. Both go through the
-    // channel's own Seek, because a record number and a file-pointer-position are the same quantity - the
-    // statement says so itself when it defaults one to the other - and MS-VBAL 5.4.5.3 counts that from 1.
+    // file" for Binary, and "(<record-number> * <rec-length>) number of bytes" for Random. A record number and a
+    // file-pointer-position are the same quantity - the statement says so itself when it defaults one to the
+    // other - and MS-VBAL 5.4.5.3 counts that from 1. SeekRecord, not Seek: unlike a Seek statement, a record
+    // number leaves EOF as it was.
     private bool SeekToRecord(
         IRuntimeSession session, RuntimeEvaluationContext context, IFileChannel channel,
         ExpressionNode recordNumber, StatementNode statement, out RuntimeExecutionOutcome failure)
@@ -567,7 +608,7 @@ public sealed record class FileStatementRuntimeSemantics(
             return false;
         }
 
-        if (channel.Seek(position) is { } error)
+        if (channel.SeekRecord(position) is { } error)
         {
             failure = Failed(error, statement, $"record {position} of #{channel.FileNumber}");
             return false;
@@ -626,9 +667,26 @@ public sealed record class FileStatementRuntimeSemantics(
             return RuntimeExecutionOutcome.Next;
         }
 
-        foreach (var input in statement.Inputs.OfType<ExpressionNode>())
+        // every number is read before the first file is closed: `Close 1, 40000` closes nothing (MS-VBA, observed in Excel).
+        var inputs = statement.Inputs.OfType<ExpressionNode>().ToArray();
+        var fileNumbers = new int[inputs.Length];
+        for (var index = 0; index < inputs.Length; index++)
         {
-            if (!TryEvaluateFileNumber(session, context, input, statement, out var fileNumber, out var failure))
+            if (!TryEvaluateInteger(session, context, inputs[index], out fileNumbers[index], out var failure))
+            {
+                return failure;
+            }
+        }
+
+        foreach (var fileNumber in fileNumbers)
+        {
+            // `Close` alone ignores 0 and 512, where MS-VBAL 5.4.5.1.1 says 52 (MS-VBA, observed in Excel).
+            if (fileNumber is 0 or MaxFileNumber + 1)
+            {
+                continue;
+            }
+
+            if (!TryCheckFileNumber(fileNumber, statement, out var failure))
             {
                 return failure;
             }
@@ -699,20 +757,17 @@ public sealed record class FileStatementRuntimeSemantics(
         return true;
     }
 
-    // MS-VBAL 5.4.5.1.1: a file number is the result of Let-coercing the expression to Integer, and "if the
-    // file number value is not in the inclusive range 1 to 511 error number 52 is raised" - as is an expression
-    // that will not coerce at all. Every file statement's file number goes through this, not just Open's: the
-    // specification states the rule once, about file numbers, rather than per statement.
+    // MS-VBAL 5.4.5.1.1: a file number is the result of Let-coercing the expression to Integer. An error of the expression or of that coercion is raised
+    // as it is (6, 13, 94): MS-VBA's answer in every file statement, observed in Excel, where MS-VBAL says 52.
     private bool TryEvaluateFileNumber(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, StatementNode node,
         out int fileNumber, out RuntimeExecutionOutcome failure)
-    {
-        if (!TryEvaluateInteger(session, context, expression, out fileNumber, out _))
-        {
-            failure = Failed(VBRuntimeErrorId.BadFileNameOrNumber, node, "the file number is not a number");
-            return false;
-        }
+        => TryEvaluateInteger(session, context, expression, out fileNumber, out failure)
+            && TryCheckFileNumber(fileNumber, node, out failure);
 
+    // "if the file number value is not in the inclusive range 1 to 511 error number 52 is raised" (MS-VBAL 5.4.5.1.1)
+    private static bool TryCheckFileNumber(int fileNumber, StatementNode node, out RuntimeExecutionOutcome failure)
+    {
         if (fileNumber is < MinFileNumber or > MaxFileNumber)
         {
             failure = Failed(VBRuntimeErrorId.BadFileNameOrNumber, node,

@@ -16,9 +16,26 @@ See [**RD-VBAL §3.4.3** File Statements](rd-vbal.3.4.3.file-statements.md).
 `Get` reads through the record surface of a file channel, which it shares with `Put`
 ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).
 
-`Get` resolves its target with the same target resolution the Let assignment statement uses
-([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)). It Let-assigns what it reads to its
-target, as **MS-VBAL §5.4.5.12** specifies.
+The target is a variable (also named through its module), an array element or a record's field, and its declared
+type says what `Get` reads; a `String` in `Binary` mode reads as many characters as it holds. `Get` fills a record,
+a fixed-size array and, in `Binary` mode, a resizable array in place (arrays as the table below says). It
+Let-assigns any other value, a resizable array read in `Random` mode included, to the target
+([**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md)), as **MS-VBAL §5.4.5.12** specifies. The
+subscripts of an array element are evaluated once.
+
+**RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
+[`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
+
+**RD-VBA follows MS-VBA:** an item of an object that a `Variant` holds (`d("k")`) is read by the object's default
+member. `Get` then reads a `Variant`'s record and drops it. The item keeps its value, and a key a `Dictionary` doesn't
+have is made. When the two bytes read as the type descriptor describe no type, it is error 458. **MS-VBAL §5.4.5.12**
+makes such a target invalid.
+
+> [!NOTE]
+> **Not implemented.** For a variable declared `Object`, MS-VBA refuses such a target (`Variable required`). RD-VBA
+> stores the value in the item. It also stores it in an item reached through an array element (`a(0)("k")`).
+>
+> MS-VBA raises error 13 for an item when the type descriptor is 9, 13 or 36. RD-VBA raises error 458.
 
 ### Record Format
 
@@ -40,7 +57,13 @@ one statement.
 ### Past the End of the File
 
 A `Get` that runs past the end of the file raises no error, as in MS-VBA (recorded in Excel). Each byte the file
-does not have reads as zero, and the file-pointer-position moves past the whole record. `EOF` is then `True`.
+does not have reads as zero, and `Seek` and `Loc` move past the whole record. `EOF` is then `True`. For where the
+next `Get` or `Put` without a record number starts, see
+[**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md#record-positioning). The file is not made
+longer ([**RD-VBAL §5.4.5.3** Seek Statement](rd-vbal.5.4.5.3.seek-statement.md#past-the-end-of-the-file)).
+
+A `Get` that asks for nothing, such as of an empty `String` on a `Binary` channel, does not run past the end, wherever
+it is. With no record number, directly after a `Get` that did, it leaves `EOF` `True`.
 
 ### Record Positioning
 
@@ -58,4 +81,4 @@ does not have reads as zero, and the file-pointer-position moves past the whole 
 |---|---|
 |[IFileChannel](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IFileChannel.html)|A file channel. Its record surface is the one `Put` and `Get` use.|
 |`RecordDataFormat`|Implements the `Put`/`Get` record format.|
-|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the target: the same target resolution `Input #`, `Line Input #` and the Let assignment statement use.|
+|`LetAssignmentEvaluator.Assign`|Let-assigns what `Get` reads to a target it does not fill in place.|

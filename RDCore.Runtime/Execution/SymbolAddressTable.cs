@@ -46,12 +46,8 @@ internal sealed class SymbolAddressTable(ISessionStorage storage)
             storage.TryDeallocate(previous);
         }
 
-        // a variable of a scalar type (or a Variant holding one) is held as a payload, as a local is (Frames.CallStackFrame.CellFor); one of a module, in
-        // address mode, in its slot (Memory.ModuleSlots).
-        var cell = storage is Memory.SessionStorage { ModuleSlots: { } slots } && slots.TryCellOf(symbol, value, out var slot)
-            ? slot!
-            : Frames.CallStackFrame.CellFor(value);
-        if (!storage.TryAllocate(value.Size, cell, out address))
+        // a variable of a scalar type (or a Variant holding one) is held as a payload, as a local is (Frames.CallStackFrame.CellFor).
+        if (!storage.TryAllocate(value.Size, Frames.CallStackFrame.CellFor(value), out address))
         {
             _addressBySymbol.Remove(symbol.SemanticId);
             return false;
@@ -146,8 +142,8 @@ internal sealed class SymbolAddressTable(ISessionStorage storage)
 
     private static IBindingHandle FreshCell(VBTypedValue value) => value switch
     {
-        VBArrayValue array => new ValueBindingHandle(new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array))),
-        VBUserDefinedTypeValue udt => new ValueBindingHandle(new VBRuntimeValue<VBRuntimeUserDefinedTypeValue>(new VBRuntimeUserDefinedTypeValue(udt))),
+        VBArrayValue array => new Frames.AggregateCell(new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array))),
+        VBUserDefinedTypeValue udt => new Frames.AggregateCell(new VBRuntimeValue<VBRuntimeUserDefinedTypeValue>(new VBRuntimeUserDefinedTypeValue(udt))),
         VBVariantValue variant => new ValueBindingHandle(new VBRuntimeVariantValue(variant.TypedValue.TypeInfo.VarType(), variant.TypedValue)),
         _ => value.Handle switch
         {

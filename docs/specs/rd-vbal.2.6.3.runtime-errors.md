@@ -183,10 +183,10 @@ A library the platform implements itself is in no `Automation` rule: its calls a
 |[`VBR00455`](../diagnostics/vbr00455.md)|Code resource lock error|
 |[`VBR00457`](../diagnostics/vbr00457.md)|This key is already associated with an element of this collection|
 |[`VBR00458`](../diagnostics/vbr00458.md)|Variable uses an Automation type not supported in Visual Basic|
-|[`VBR00459`](../diagnostics/vbr00459.md)|Object or class does not support the set of events.|
+|[`VBR00459`](../diagnostics/vbr00459.md)|Object or class does not support the set of events|
 |[`VBR00460`](../diagnostics/vbr00460.md)|Invalid clipboard format|
 |[`VBR00461`](../diagnostics/vbr00461.md)|Method or data member not found|
-|[`VBR00462`](../diagnostics/vbr00462.md)|The remote machine does not exist or is unavailable|
+|[`VBR00462`](../diagnostics/vbr00462.md)|The remote server machine does not exist or is unavailable|
 |[`VBR00463`](../diagnostics/vbr00463.md)|Class not registered on local machine|
 |[`VBR00481`](../diagnostics/vbr00481.md)|Invalid picture|
 |[`VBR00482`](../diagnostics/vbr00482.md)|Printer error|
@@ -208,6 +208,7 @@ read by a program's code, whose handler it doesn't reach.
 |[`VBR50001`](../diagnostics/vbr50001.md)|Nobody to answer: a program run unattended opens a dialog, or the client that shows its dialogs declines one. Untrappable.|
 |[`VBR50002`](../diagnostics/vbr50002.md)|Unusable dialog answer: the client that shows a program's dialogs answers one with what it can't be answered with (a button the `MsgBox` doesn't have), or can't be reached. Untrappable.|
 |[`VBR50003`](../diagnostics/vbr50003.md)|Blocked by the execution policy: a call or a statement of a category the execution policy halts. The program stops at it. Untrappable.|
+|[`VBR50004`](../diagnostics/vbr50004.md)|Argument that a library in another process can't use: a `Declare`d function in the [external host](rd-vbal.2.3.4.external-host.md) is passed, by value and as wide as a pointer, a number `VarPtr` or `StrPtr` returned in the session. Raised for a library in any process when an `As Any` parameter is given, by value, a value that isn't passed that way, or when a `Declare` has an argument or a result no library function can be given or return ([**RD-VBAL §5.2.3.5**](rd-vbal.5.2.3.module-declarations.md#5235-external-procedure-declaration)). The function isn't called.|
 
 ## Application Errors
 

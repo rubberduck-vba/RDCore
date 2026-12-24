@@ -74,6 +74,10 @@ public sealed class ForEachControlEmptiedAnalyzerTests
             "    Debug.Print x",
             "End Sub"));
 
+    [TestMethod]
+    public async Task AReadInACaseClauseAfterTheLoopRunsOut_IsAWarning()
+        => Assert.AreEqual(9, Assert.ContainsSingle(await FindAsync(Walk("c As Variant", "Select Case 1", "Case c", "End Select"))).Range.Start.Line);
+
     // the usual search: Exit For when the element is found, then the variable is tested. It holds what the loop exited on, or is Nothing when the loop ran out.
     [TestMethod]
     public async Task AReadThatAnExitForReachesToo_IsNotReported()

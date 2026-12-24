@@ -63,6 +63,7 @@ with its reason. Take the edit back and go on, or run the program again to have 
 |---|---|
 | A `Type` whose values the program may hold, a field added to it or changed in it | Those values are laid out already, by the fields the `Type` had. The `Type` keeps those fields for as long as the program is in progress: take the edit back and go on, or end the program, and the edit applies. The project's values are reset then, as MS-VBA resets the project for this edit: every variable starts again from its default, and the objects go, as after an `End`. |
 | A `Static` removed from a procedure | What the procedure stored in it outlives the call: run the program again to have it gone. |
+| The bounds of a fixed-size array | The program's array has the bounds it was made with. Once the program is over, the next run makes the array again, with its default values, and the other module variables keep theirs, where MS-VBA resets the whole project for an edit of the declaration. A change to the bounds of a `Type`'s array field, or of a class's while an object of the class is alive, resets the project's values then. |
 | A local's type, or a variable's type, while it holds a value | The value would have to be converted under the program. A module variable or a `Static` keeps its value, as it was declared, for as long as the program is in progress: take the edit back and go on with it, or end the program, and the edit applies. |
 | A `Const` (or `Enum` member) that sizes an array or a `String * N`, given another value, directly or through another `Const` | What it sizes exists already, at its old size. |
 | A `Const` or `Enum` member that a procedure the program is in reads | That procedure read the old value already. |
@@ -73,6 +74,7 @@ with its reason. Take the edit back and go on, or run the program again to have 
 | The opening or closing line of a block you're inside: a `For`, a `For Each`, a `With`, a `Select Case`, a `Do` | The loop's counter, the `With` object or the `Select` value was made by the old line. |
 | A `GoSub` the program will return from, or the point a `Resume` goes back to, when that line itself was edited | They point into the code as it was. |
 | What a class `Implements`, or its `Event`s, while objects of it are alive | Those objects are reached through what the class implements. |
+| A module made a class module, or one that stops being a class module | The program keeps the module as it was. It changes once the program is over. A class module that stops being one resets the project's values then: every variable starts again from its default, and the objects go, as after an `End`. |
 
 **Code that doesn't compile:** a typo, a renamed procedure that something still calls, a variable that isn't declared under `Option Explicit`. There's no
 program to go on with until it compiles again. Fix it, and **Continue** goes on.

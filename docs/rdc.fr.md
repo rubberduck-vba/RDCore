@@ -74,6 +74,25 @@ seulement `INTERRUPTION À LA LIGNE` et le numéro de ligne, ou l'erreur à laqu
 sont listées de chaque côté, à partir du prochain démarrage du _shell_; `0` n'en liste aucune. Lors d'un arrêt, vous pouvez taper des instructions comme
 dans le volet _exécution_ du VBIDE, et modifier le programme avant de reprendre.
 
+Mettre fin à un programme qui attend un appel à une procédure `Declare` ou à l'objet d'un serveur d'automatisation met fin à cet appel une demi-seconde
+plus tard, s'il n'est pas terminé : quand un débogueur met fin au programme (Arrêter dans VS Code), ou à un `Ctrl+C` dans `rdc run`. Le programme est
+arrêté sans erreur, et aucun de ses gestionnaires d'erreurs ne s'exécute. Le processus qui fait les appels est arrêté avec l'appel, et l'appel suivant en
+démarre un autre. Tous les objets de ce processus sont perdus : une variable d'une autre session qui en contient un obtient l'erreur 462 à sa prochaine
+utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'erreur 462, ou 49 pour une procédure `Declare`. Une
+application que le programme a démarrée avec `CreateObject` et qui a son propre processus, comme Excel, reste en cours d'exécution, et peut rester ouverte
+sans fenêtre.
+
+Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
+l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
+
+- Un appel qui affiche un formulaire ou qui agit sur sa fenêtre. Un formulaire modal rend la main quand il est masqué.
+- Un appel à une procédure `Declare` d'une [bibliothèque approuvée](specs/rd-vbal.2.3.4.external-host.html#trusted-libraries) qui s'exécute dans le
+  processus.
+- Un appel fait par un espion, ou par une instruction tapée lors d'un arrêt.
+- Un appel fait par une exécution de tests qu'on annule.
+
+`Ctrl+C` dans le _shell_ est une interruption et ne met fin à aucun appel non plus.
+
 Une ligne tapée à l'invite s'exécute sous le débogueur comme avec `RUN` : un `Stop`, un point d'arrêt ou une erreur dans le code qu'elle appelle
 l'arrête là, et `STACK` montre la procédure propre à la ligne sous celle qui s'est arrêtée. Un arrêt dans un module d'un espace de travail liste les
 lignes du module autour de cet arrêt comme `LIST` liste le programme, puis affiche `INTERRUPTION DANS`, le module et sa ligne. Un arrêt à une erreur
@@ -266,24 +285,52 @@ bibliothèque du formulaire les déclenchait : Change avant Click, et BeforeUpda
 n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et rien ne l'appelle : Excel ne le déclenche jamais. Le gestionnaire Click d'une ListBox
 de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
 
-Il ne réécrit une longueur que là où l'objet est assurément le formulaire ou l'un de ses contrôles. Il refuse un formulaire, et nomme chaque fichier et chaque
-ligne, quand le code contient un de ces éléments :
+Le portage ne réécrit l'utilisation d'un membre que là où il sait que l'objet est le formulaire ou l'un de ses contrôles. Il laisse telle quelle toute autre
+ligne que RDForms traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Le numéro de ligne est celui du fichier porté.
+Un avertissement sur la description du formulaire donne une ligne du `.frm`, tel qu'il était avant le portage. Les premiers mots d'un avertissement sur le code
+disent ce que fait la ligne :
 
-- une position ou une taille d'un objet qui peut ne pas être du formulaire, comme un paramètre `Object` d'une procédure publique;
-- la position ou la taille d'un contrôle, quand le formulaire ou le code choisit un `ScaleMode` autre que les twips;
-- `CallByName` avec le nom d'un tel membre, ou avec un nom que le code calcule;
-- la `Value` d'une CheckBox de VB6, une `Appearance` ou le `Stretch` d'une Image;
-- un gestionnaire `DblClick` de VB6;
-- un gestionnaire que le portage renommerait et qu'une chaîne ou un appel à liaison tardive nomme, ou un gestionnaire dont le module a déjà le nouveau nom, ou son nom suivi de `_Legacy`;
-- le `Cancel` d'un gestionnaire d'un UserForm employé autrement que pour sa valeur, comme `Cancel.Value` ou un argument;
-- une classe de la bibliothèque du formulaire dans un autre module.
+|Avertissement|Exemple|
+|---|---|
+|`Ne compile pas`|`Me.InsideWidth` dans un UserForm.|
+|`Échoue à l'exécution`|`Image1.Stretch = True` : la propriété est `PictureSizeMode` dans RDForms.|
+|`S'exécute, mais donne un autre résultat`|`x.Left = 120`, où `x` est un `Object` qui peut être un contrôle du formulaire : RDForms attend des pixels.|
+|`Ne s'exécute jamais`|`UserForm_Initialize` : le gestionnaire est `Form_Initialize` dans RDForms.|
 
-Un UserForm est refusé quand son code contient un autre membre, une autre classe ou un autre gestionnaire qui est autre dans RDForms, comme `Width` ou `UserForm_Initialize`. Un
-formulaire est aussi refusé quand un module de son projet a une erreur de syntaxe, et quand un `.rdform` ou un `.xaml` de son nom existe. Un `MDIForm`, un
-`UserControl` et une `PropertyPage` ne sont pas portés.
+Un formulaire RDForms a des membres que l'ancien n'a pas, comme `Zoom` dans un formulaire VB6 et `Refresh` dans un UserForm. Là où le code du formulaire
+utilise l'un de ces noms pour un élément qui n'appartient pas au formulaire, comme une procédure d'un module, le portage écrit devant le nom de ce qui le déclare,
+comme dans `Module1.Refresh`. Là où aucun nom écrit devant ne l'atteint, la ligne a un avertissement, et une variable non déclarée qui porte l'un de ces noms
+en a un aussi. Une procédure du formulaire nommée comme un événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le
+déclenche, et a un avertissement. Il en va de même d'une procédure d'un UserForm nommée `Form_Load`.
 
-Chaque formulaire est porté en entier ou pas du tout, et un formulaire refusé n'empêche pas de porter les autres. Le code de sortie est 0 quand chaque formulaire a
-été porté, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le projet dans votre gestionnaire de versions.
+Voici les lignes à chercher dans un formulaire VB6 :
+
+- La `Value` d'une CheckBox est True, False ou Null, là où VB6 a 1, 0 et 2. `If Check1.Value = 1` n'est jamais vrai.
+- Un gestionnaire `DblClick` d'un contrôle prend `Cancel As Boolean`.
+- La position et la taille d'un contrôle restent telles qu'elles sont écrites quand le formulaire ou son code choisit un `ScaleMode` autre que les twips.
+  Elles sont justes quand chaque échelle est en pixels et qu'aucun code ne la change, et ont un avertissement sinon.
+- Une classe comme `VB.TextBox` dans un autre module n'accepte pas un contrôle du formulaire porté. Écrivez `RDForms.TextBox`.
+
+Dans un UserForm, le portage déplace les gestionnaires de Change, Click, BeforeUpdate, AfterUpdate, Enter et Exit comme décrit plus haut. Il avertit pour les
+longueurs, qui étaient en points, pour les gestionnaires `UserForm_`, pour ceux du clavier et de la souris, et pour les membres et les classes que RDForms
+traite autrement.
+
+Le `Show` d'un UserForm attend que le formulaire soit fermé ou masqué, sauf si son `ShowModal` est à False. Le `Show` d'un formulaire RDForms n'attend pas. Pour
+que le code attende encore, le portage écrit `Board.Show` sous la forme `Board.Show vbModal`. Un `Show` avec un argument reste tel quel, comme le `Show` d'un
+UserForm dont le `ShowModal` est à False. Un `Show` sans argument, d'un objet qui peut être le formulaire, a un avertissement. Dans du
+nouveau code, affichez un formulaire à partir d'une instance explicite : `With New Board`, puis `.Show vbModal`.
+
+Un gestionnaire que le portage ne peut pas déplacer, par exemple parce que le module utilise déjà son nouveau nom, reste tel quel, avec un avertissement.
+Une chaîne qui nomme un gestionnaire renommé, comme dans `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle, avec un avertissement.
+
+Un UserForm dont le `.frx` est introuvable est porté sans aucun contrôle, et un avertissement dit comment le porter de nouveau.
+
+Un formulaire est refusé, et rien n'y change, quand un module de son projet a une erreur de syntaxe, quand un `.rdform` ou un `.xaml` de son nom existe, ou
+quand le formulaire ne peut pas être lu. Un `MDIForm`, un `UserControl` et une `PropertyPage` ne sont pas portés.
+
+Un formulaire refusé n'empêche pas de porter les autres. La dernière ligne donne le nombre de formulaires portés et d'avertissements. Le code de sortie est 0
+quand chaque formulaire a été porté, avec ou sans avertissement, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le
+projet dans votre gestionnaire de versions.
 
 ### Installer la plateforme
 

@@ -67,6 +67,10 @@ A procedure with no `End Sub` (`End Function`, `End Property`) ends where the ne
 
 An argument list that ends with an omitted argument - `Total(1, )`, `Report 1,` - is a syntax error (`VBC00001`), at the omitted argument, for an `Optional` parameter too: **MS-VBAL §5.6.13.1** makes the last positional argument of a list a required one, and MS-VBA refuses it (recorded in Excel). The RD-VBA grammar reads the list, and the declaration pass refuses it. An omitted argument before another is valid (`Total(1, , 3)`), and so is a list of no argument at all (`Total()`).
 
+Code that the grammar reads and the parser cannot build a tree from is a syntax error (`VBC00001`), where it is written: a date literal such as `#13/13/2003#`, a `For` with no `=`, a `ReDim` dimension that is named or left out before another, a `Debug.Assert` of two arguments, or the coordinates of a `Line` statement after another name.
+
+[**RD-VBAL §3.2.0.3**](rd-vbal.3.2.0.literals.md#3203-date-literals) says which date literals are dates.
+
 A logical line joins at most 25 physical lines: 24 line-continuations in a row, and the 25th is a syntax error (`VBC00001`), "Too many line continuations", at its underscore, once for the line. **MS-VBAL §3.2.1** leaves the length of a line to the implementation, and this is MS-VBA's limit (MS Learn, and recorded in Excel). Two logical lines of 20 line-continuations each are valid: the limit is of one line.
 
 An expression is nested in at most 2,500 others: one nested deeper is `ExpressionNestedTooDeeply` (`VBC00060`), at the expression that passes the limit,
@@ -137,6 +141,7 @@ the line ends:
 |`Property X()`|Expected: Get or Let or Set|`X`|
 |`Declare PtrSafe Sub Foo`|Expected: Lib|the end of the line|
 |`Option Compare`|Expected: Text or Binary|the end of the line|
+|`Option Base 2`, or another whole number than 0 or 1|Expected: 0 or 1|the number|
 
 Where the grammar does not tell what was expected, the error is `Syntax error`, at the token. The other syntax errors (`VBC00042` and up, and the
 directives' below) say what their own code says.

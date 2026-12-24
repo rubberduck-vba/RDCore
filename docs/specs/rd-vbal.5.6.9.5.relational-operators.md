@@ -102,6 +102,10 @@ RD-VBA runs the code as MS-VBA does. The analysis states the departure as a fact
 (`ComparisonOperatorSemanticFlags.IsVariantComparedWithStringAsText`), and RDCore.Diagnostics reports it as
 [`RDC11013`](../diagnostics/rdc11013.md), a warning that stands in for the type mismatch the specification raises.
 
+An operand that is an object is compared as the value its default member returns, which is a `Variant`'s when an `Object` or a `Variant` holds
+the object, or the default member returns a `Variant` ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)):
+`Range("A1") = "Total"` is `False` when the cell holds `5`, as MS-VBA gives (observed in Excel).
+
 ### A Variant String compared with a number
 
 The other way around: one operand is a `Variant` holding a `String`, and the other a number, a `Date` or a `Boolean` that
@@ -245,12 +249,14 @@ does (recorded in Excel), and the operators, `StrComp` and a `Collection`'s keys
 |A full-width form|Its ordinary character|`ChrW(&HFF21) = "A"`|
 |A half-width katakana, a hiragana|The full-width katakana|`ChrW(&H304B) = ChrW(&H30AB)`|
 |A ligature `ﬀ` to `ﬆ`|Its letters; `ﬅ` is a long s and a `t`, which is not `st`|`ChrW(&HFB01) = "fi"`|
+|A digraph `ĳ`, `ǆ`, `ǉ`, `ǌ`, `ǳ` (and their capitals)|Its two letters|`ChrW(&H133) = "ij"`|
 |A soft hyphen, `vbNullChar`|Nothing|`"a" & vbNullChar & "b" = "ab"`|
 |An accented letter, `ı`, `İ`, `ø`, `ð`|Itself|`"é" = "e"` is `False`|
 
 Where the regional settings' alphabet has `æ` and `þ` as letters of their own, they are not expanded
 ([**RD-VBAL §6.1.2.11**](rd-vbal.6.1.2.11.strings.md)). A text-mode search (`InStr`, `InStrRev`, `Replace`, `Split`, `Filter`) and `Like` read
-case and the four expanded letters only: a width, a kana type, a ligature, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
+case and the four expanded letters only: a width, a kana type, a ligature, a digraph, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
+A `Scripting.Dictionary`'s text-mode keys do not read a ligature or a digraph as its letters.
 
 `Like` matches characters against a pattern of characters, and a trailing byte is not one
 ([**RD-VBAL §5.6.9.6** Like Operator](rd-vbal.5.6.9.6.like-operator.md)).

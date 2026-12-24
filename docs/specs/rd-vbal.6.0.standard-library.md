@@ -30,6 +30,7 @@ The following standard-library topics are described with their module or class:
 |The VBScript RegExp 5.5 class modules|[**RD-VBAL §6.2** VBScript Regular Expressions](rd-vbal.6.2.vbscript-regexp.md)|
 |Visual Basic 6.0's `App` object|[**RD-VBAL §6.3** Visual Basic 6.0 App Object](rd-vbal.6.3.vb-app-object.md)|
 |The OLE Automation library's `StdFont` and `StdPicture`, and `LoadPicture`|[**RD-VBAL §6.4** OLE Automation Library](rd-vbal.6.4.ole-automation-library.md)|
+|Visual Basic 6.0's `Screen` object|[**RD-VBAL §6.5** Visual Basic 6.0 Screen Object](rd-vbal.6.5.vb-screen-object.md)|
 
 
 ## Standard-Library Calls
@@ -158,7 +159,7 @@ which the platform does not model.
 ### Pointer Width
 
 `CLngPtr` needs the one thing a standard-library declaration cannot state: its `LongPtr` return type depends on the
-pointer width. `LongPtr` is a different type in each pointer width
+pointer width. `LongPtr` is an alias of `LongLong` in a 64-bit environment and of `Long` in a 32-bit one
 ([**RD-VBAL §2.4.1** Intrinsic Types](rd-vbal.2.4.1.intrinsic-types.md);
 [**RD-VBAL §6.1.2.3.1.10** CLngPtr](rd-vbal.6.1.2.3.conversion-module.md#6123110-clngptr)).
 

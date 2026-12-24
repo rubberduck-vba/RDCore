@@ -70,8 +70,16 @@ public sealed class ExternalHostProcess(ChildConnection connection, string execu
     public void Stop(TimeSpan timeout)
     {
 #pragma warning disable VSTHRD002
-        _ = connection.ShutdownAsync().Wait(timeout);
+        _ = StoppedAsync().Wait(timeout);
 #pragma warning restore VSTHRD002
+    }
+
+    // the process is gone, and not only told to stop, when this is over: disposing of a connection whose process still runs ends the processes it started
+    // too, which a library the program called may have started, and which are the user's.
+    private async Task StoppedAsync()
+    {
+        await connection.ShutdownAsync().ConfigureAwait(false);
+        await connection.WaitForExitAsync().ConfigureAwait(false);
     }
 
     /// <inheritdoc/>

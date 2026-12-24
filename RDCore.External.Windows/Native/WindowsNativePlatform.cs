@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Native;
+using RDCore.External.Windows.Automation;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -52,7 +53,7 @@ public sealed class WindowsNativePlatform : INativePlatform
     public void WriteVariant(object? value, IntPtr variant) => Marshal.GetNativeVariantForObject(value, variant);
 
     /// <inheritdoc/>
-    public object? ReadVariant(IntPtr variant) => Marshal.GetObjectForNativeVariant(variant);
+    public object? ReadVariant(IntPtr variant) => NativeVariant.Convert(variant, ReadVariant);
 
     /// <inheritdoc/>
     public void ClearVariant(IntPtr variant) => _ = VariantClear(variant);

@@ -81,6 +81,10 @@ Une feuille et un PictureBox dessinent avec `Cls`, `Line`, `Circle`, `PSet`, `Po
 propre échelle. `PaintPicture` dessine une image du programme, comme celle que donne `LoadPicture`, ou la `Picture` d'un autre contrôle. Il lève ce que
 VB6 lève : 91 pour `Nothing` et, en liaison tardive, 13 pour une valeur qui n'est pas un objet et 481 pour un objet qui n'est pas une image.
 
+Les `Left`, `Top`, `Width` et `Height` d'une feuille sont ceux de sa fenêtre entière, en twips, avec sa barre de titre, ses bordures et sa barre
+de menus, et en affecter un déplace ou redimensionne la fenêtre; `ScaleWidth` et `ScaleHeight` sont l'intérieur. Une feuille dont le
+`StartUpPosition` est Manual s'ouvre où son fichier le dit. Sous Linux, le gestionnaire de fenêtres a le dernier mot sur la place d'une fenêtre.
+
 Le `Container` d'un contrôle est la feuille, le Frame ou le PictureBox qui le détient. `Set Command1.Container = Frame1` déplace le contrôle, avec ce qu'il
 détient, dans un autre conteneur de la même feuille. Il garde sa place en pixels, et son `Left` et son `Top` se lisent dans l'échelle du nouveau conteneur.
 `Nothing`, un contrôle qui n'en détient pas d'autres (un TextBox), le contrôle lui-même, un contrôle qu'il détient, et une autre feuille ou ses

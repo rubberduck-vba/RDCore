@@ -61,21 +61,23 @@ internal static class NumberFormatting
         int Thousands,
         int Percents,
         bool Scientific,
-        int MinimumExponentDigits);
+        bool HasExponentDigits,
+        int MinimumExponentDigits)
+    {
+        public bool HasPlaceholders => IntegerPlaceholders + FractionPlaceholders > 0;
+    }
 
     /// <summary>
     /// Writes <paramref name="number"/> by a number section: the digits of its magnitude, with a minus sign before everything when
-    /// <paramref name="signed"/> (a negative number written by the first section).
+    /// <paramref name="signed"/> (a negative number written by the first section) unless it rounds to zero. When the section
+    /// <paramref name="endsFormat"/>, an <c>e</c> or <c>E</c> outside a literal that ends it is not written.
     /// </summary>
-    public static void WriteSection(ref TextBuilder output, ReadOnlySpan<char> section, in NumberValue number, bool signed, in FormatSettings settings)
+    public static void WriteSection(ref TextBuilder output, ReadOnlySpan<char> section, in NumberValue number, bool signed, in FormatSettings settings, bool endsFormat = false)
     {
         var layout = LayoutOf(section);
         Span<byte> buffer = stackalloc byte[DigitCapacity];
         var digits = new DecimalDigits(buffer);
-        number.WriteTo(ref digits);
-
-        // "%" multiplies by 100 each, and a thousand separator that ends the whole part divides by 1000 each: "##0,," writes millions.
-        digits.Scale(2 * layout.Percents - 3 * layout.Thousands);
+        ReadDigits(ref digits, number, layout);
 
         var exponent = 0;
         int integerDigits;
@@ -98,7 +100,8 @@ internal static class NumberFormatting
         var numbers = settings.Numbers;
         var groups = new Grouping(layout.Grouped ? SizesOf(numbers).Number : [], numbers.NumberGroupSeparator);
 
-        if (signed)
+        // zero has no sign (MS-VBA). A section with no digit placeholder writes no number, so none of it rounded to zero.
+        if (signed && !(digits.IsZero && layout.HasPlaceholders))
         {
             output.Append('-');
         }
@@ -110,7 +113,9 @@ internal static class NumberFormatting
         var index = 0;
         while (index < section.Length)
         {
-            switch (Next(section, ref index, out var literal))
+            // after an exponent that has no placeholder, the rest is text: an "e" that ends the format stays.
+            var afterBareExponent = part is Part.Exponent && !layout.HasExponentDigits;
+            switch (Next(section, ref index, out var literal, endsFormat && !afterBareExponent))
             {
                 case Token.Literal:
                     output.Append(literal);
@@ -139,6 +144,9 @@ internal static class NumberFormatting
                     }
 
                     fractionPlaceholder++;
+                    break;
+                case Token.Zero or Token.Hash when !layout.HasExponentDigits:
+                    output.Append(literal);
                     break;
                 case Token.Zero or Token.Hash:
                     if (!exponentWritten)
@@ -180,6 +188,11 @@ internal static class NumberFormatting
                         output.Append('+');
                     }
 
+                    if (!layout.HasExponentDigits)
+                    {
+                        output.AppendNumber(Math.Abs(exponent), 1);
+                    }
+
                     part = Part.Exponent;
                     break;
                 case Token.Exponent:
@@ -193,6 +206,34 @@ internal static class NumberFormatting
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a number section with digit placeholders writes <paramref name="number"/> as zero. One with an exponent never does
+    /// for a number that is not zero.
+    /// </summary>
+    public static bool RoundsToZero(ReadOnlySpan<char> section, in NumberValue number)
+    {
+        var layout = LayoutOf(section);
+        if (!number.IsFinite || layout.Scientific || !layout.HasPlaceholders)
+        {
+            return false;
+        }
+
+        Span<byte> buffer = stackalloc byte[DigitCapacity];
+        var digits = new DecimalDigits(buffer);
+        ReadDigits(ref digits, number, layout);
+        digits.Round(layout.FractionPlaceholders);
+        return digits.IsZero;
+    }
+
+    // the digits a section writes, before rounding.
+    private static void ReadDigits(ref DecimalDigits digits, in NumberValue number, in Layout layout)
+    {
+        number.WriteTo(ref digits);
+
+        // "%" multiplies by 100 each, and a thousand separator that ends the whole part divides by 1000 each: "##0,," writes millions.
+        digits.Scale(2 * layout.Percents - 3 * layout.Thousands);
     }
 
     /// <summary>
@@ -291,7 +332,7 @@ internal static class NumberFormatting
     {
         int integerPlaceholders = 0, firstZero = -1, fractionPlaceholders = 0, minimumFraction = 0;
         int exponentPlaceholders = 0, minimumExponent = 0, percents = 0, thousands = 0, pendingCommas = 0;
-        bool grouped = false, exponent = false;
+        bool grouped = false, exponent = false, exponentDigits = false;
         var part = Part.Integer;
         var index = 0;
         while (index < section.Length)
@@ -339,6 +380,7 @@ internal static class NumberFormatting
                     break;
                 case Token.Exponent when !exponent:
                     exponent = true;
+                    exponentDigits = index < section.Length && section[index] is '0' or '#';
                     thousands = part is Part.Integer ? pendingCommas : thousands;
                     pendingCommas = 0;
                     part = Part.Exponent;
@@ -352,8 +394,9 @@ internal static class NumberFormatting
             thousands = pendingCommas;
         }
 
-        // "if the format expression contains at least one digit placeholder (0 or #) to the right of E-, E+, e-, or e+".
-        var scientific = exponent && exponentPlaceholders > 0;
+        // MS-VBA needs no digit placeholder after E-, E+, e- or e+: the exponent comes right after the sign, and a placeholder further on is
+        // text ("0 e+x0"). With no placeholder on either side ("x e+") there is no number to write an exponent of.
+        var scientific = exponent && (exponentPlaceholders > 0 || integerPlaceholders + fractionPlaceholders > 0);
         return new Layout(
             integerPlaceholders,
             firstZero < 0 ? 0 : integerPlaceholders - firstZero,
@@ -363,10 +406,11 @@ internal static class NumberFormatting
             thousands,
             percents,
             scientific,
+            exponentDigits,
             minimumExponent);
     }
 
-    private static Token Next(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal)
+    private static Token Next(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal, bool endsFormat = false)
     {
         if (FormatSections.TryReadLiteral(section, ref index, out literal))
         {
@@ -379,6 +423,14 @@ internal static class NumberFormatting
             literal = section.Slice(index, 2);
             index += 2;
             return Token.Exponent;
+        }
+
+        // an "e" that is the last character of the whole format writes nothing (MS-VBA); escaped or quoted, it was read above.
+        if (endsFormat && character is 'E' or 'e' && index == section.Length - 1)
+        {
+            index++;
+            literal = [];
+            return Token.Literal;
         }
 
         literal = section.Slice(index++, 1);

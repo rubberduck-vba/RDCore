@@ -23,6 +23,9 @@ A record that a `Declare`d function is given the address of, and the data of an 
 their fields or elements, except where they hold numbers of a fixed width side by side: an array of `Byte`, `Integer`, `Long`, `LongLong`, `Single`, `Double`,
 `Currency`, `Date`, `Boolean` or an `Enum` type crosses as its bytes, as MS-VBA holds them in memory.
 
+An address `VarPtr` or `StrPtr` returned is an address of the program's session, which means nothing in the external host. Passing one by value, as a number as wide
+as a pointer, to a function there is [`VBR50004`](../diagnostics/vbr50004.md), and the function isn't called.
+
 ## The channel
 
 The calls go over a [`CallChannel`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Platform.Channels.CallChannel.html) of their own, on a
@@ -40,13 +43,44 @@ connection that started the process carries nothing else.
 
 | Event | What happens |
 |---|---|
-| A session of the environment host is composed | The external host is started in the background, so it is up before the first call that needs it. |
+| A program starts, and declares a function that is called in the external host, or its project references a library and is not a console application | The external host is started in the background while the program runs. A call made before it is up waits for it. Later runs of the session do not start it ahead of a call, except after an edit that gives the program its first such `Declare`. |
+| A workspace is opened, and no program runs | No external host is started. |
 | A call needs the external host and none is running | The call starts one and waits for it to come up. Each process is a numbered _incarnation_, and a handle names the incarnation that holds its object. |
 | The environment host stops | It asks the external host to stop, and waits for it up to 5 seconds. |
+| A run is ended while it waits for a call | The call has half a second to return. The run then stops waiting, and the external host that makes the call is stopped ([below](#when-a-run-is-ended-during-a-call)). |
 
 The environment host starts the external host through a
 [`ChildConnection`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Client.Connection.ChildConnection.html), with no restart: a process that
 stopped took its objects with it, and the next call that needs one starts a new incarnation. The external host logs to `RDCore.ExternalHost.log`.
+
+## When a run is ended during a call
+
+A call to code the platform did not write may never return: a query in a deadlock, a server that waits on a dialog nobody sees. Nothing can interrupt it
+from outside its process, so ending the run ends the external host that makes the call.
+
+- A run is ended by the debugger's Stop, or by `Ctrl+C` in `rdc run`. A pause and a breakpoint end no call.
+- A call that returns within half a second leaves the external host running. The run ends as it does outside any call.
+- Otherwise the run ends with no run-time error, whatever `On Error` statement is in effect, and nothing more of the program runs, a handler of an event the call
+  raised included. The external host is asked to stop, and is terminated if it is still running about ten seconds later. The next call starts a new
+  incarnation meanwhile.
+- The external host loses every object it held, those of the other sessions of the environment host included: their next use of one is error 462, and
+  their next call to the outside world goes to the new incarnation. A call another session has in progress fails at once: error 462 for a call to an
+  object, 49 for a `Declare`d procedure.
+- Automation calls are made one at a time. A run whose call waits behind another session's stops waiting for it, and the external host stays. Its call is still
+  made in its turn, with nobody to take the result. An object it creates is held until the external host stops.
+- A run that is ended doesn't wait for its objects to be released: the external host releases them after the call in progress.
+- Only the external host is ended. An application that has its own process, such as an Excel the program started with `CreateObject`, is left running.
+  It loses its references without being told to quit, and one with no window may stay open.
+
+A call into an extension's library runs in the process that runs the program, without the external host. Ending the run cancels the token the call was given,
+and a run that then ends with the library's error ends as interrupted, with no run-time error.
+
+These calls are not ended, and the run ends once they return:
+
+- A call that shows a form or acts on its window (the `forms` methods of the channel). A member call on a form object is a call to an object, and is ended.
+- A call to a function of a [trusted library](#trusted-libraries) that runs in process.
+- A call made by a watch, or by a statement typed at a stop.
+- A call made by a run that a host makes of a program's procedures (a test run, a request to a composed program), when that run is cancelled.
 
 ## When it stops or cannot start
 
@@ -96,6 +130,7 @@ not trust or the policy refuses (a statement typed at the prompt of an attached 
 |Type or member|Role|
 |---|---|
 |`ExternalHost`|The environment host's side: starts an incarnation when a call needs one, and stops it with the environment host.|
+|`RunCalls`, `CallsInProgress`|The calls a run makes to the external host, and the ones in progress: which call a run that is ended waits for, its own or another's.|
 |`ExternalHostProcess`|Starts `rdc` in external mode through a `ChildConnection`, and connects to its calls pipe.|
 |`ExternalHostApp`|The external host's side: opens the calls pipe, and serves the automation servers and the native libraries on it.|
 |`RemoteNativeLibraryHost`, `RemoteAutomationServer`|What the runtime's `ExternalWorld` calls: each sends its calls to the external host.|

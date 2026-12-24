@@ -49,7 +49,7 @@ public static class ObjectVariableArgumentStaticSemantics
     };
 
     // a member of an object bound late (Object, Variant), or of the target of a With block that is one: whose parameters are not known until it runs.
-    private static bool IsCalledLate(StaticEvaluationContext context, ExpressionNode callee) => callee switch
+    internal static bool IsCalledLate(StaticEvaluationContext context, ExpressionNode callee) => callee switch
     {
         MemberAccessExpressionNode { Owner: null } => context.EnclosingWithTargetType is VBObjectType or VBVariantType,
         MemberAccessExpressionNode { Owner: { } owner } when context.NamespaceOf(owner) is null

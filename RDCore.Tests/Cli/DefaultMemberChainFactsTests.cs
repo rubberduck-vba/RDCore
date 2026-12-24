@@ -58,9 +58,12 @@ public sealed class DefaultMemberChainFactsTests
         CollectionAssert.AreEqual(
             new[]
             {
-                new DefaultMemberFact("Inner", ExpressionClassification.Property, PropertyAccessors.Get, 0),
-                new DefaultMemberFact("Child", ExpressionClassification.Function, PropertyAccessors.None, 0),
-                new DefaultMemberFact("Item", ExpressionClassification.Property, PropertyAccessors.Get, 1),
+                new DefaultMemberFact("Inner", ExpressionClassification.Property, PropertyAccessors.Get, 0)
+                    { DeclaredType = "Branch", TypeKind = DeclaredTypeKind.Class, IsArray = false, IsLongPtr = false },
+                new DefaultMemberFact("Child", ExpressionClassification.Function, PropertyAccessors.None, 0)
+                    { DeclaredType = "Leaf", TypeKind = DeclaredTypeKind.Class, IsArray = false, IsLongPtr = false },
+                new DefaultMemberFact("Item", ExpressionClassification.Property, PropertyAccessors.Get, 1)
+                    { DeclaredType = "Long", TypeKind = DeclaredTypeKind.Intrinsic, IsArray = false, IsLongPtr = false },
             },
             access.DefaultMembers!.Value.ToArray());
     }

@@ -76,5 +76,8 @@ Set-assigned. When `DefaultValue` is `null`, it falls back to the parameter's de
 
 ### ParamArray parameters
 
+A `ParamArray` is written `name() [As Variant]`. In a `Sub`, a `Function` or a `Property Get`, `ParamArray name`, with neither `()` nor a type, is
+[VBC09391](../diagnostics/vbc09391.md) _ParamArray must be declared as an array of Variant_.
+
 How the arguments passed to a `ParamArray` parameter are collected is described in
 [**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md).

@@ -1,4 +1,5 @@
 using RDCore.External.Automation;
+using RDCore.Forms.Avalonia.Rendering;
 using RDCore.Forms.Import.VB6;
 using RDCore.Forms.Model;
 using RDCore.Forms.Xaml;
@@ -97,6 +98,27 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
     }
 
     /// <inheritdoc/>
+    public ScreenSize GetScreenSize(bool unattended)
+    {
+        StartWindows(unattended);
+        var size = RDFormsUI.Run(Server.Program, RDFormsScreen.Primary);
+        return new(size.Width, size.Height);
+    }
+
+    // an unattended program's windows are where no screen is needed, and never the desktop's: the process's windows would be the desktop's for good.
+    private void StartWindows(bool unattended)
+    {
+        if (unattended)
+        {
+            RDFormsUI.StartUnattended(_applicationName);
+        }
+        else
+        {
+            RDFormsUI.Start(Server.Platform, _applicationName);
+        }
+    }
+
+    /// <inheritdoc/>
     public object Create(FormDefinition form)
     {
         if (form.Kind is not (FormDesignerKind.VisualBasic6 or FormDesignerKind.RDForms))
@@ -105,19 +127,12 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
         }
 
         var root = RootOf(form);
-        if (form.Unattended)
-        {
-            RDFormsUI.StartUnattended(_applicationName);
-        }
-        else
-        {
-            RDFormsUI.Start(Server.Platform, _applicationName);
-        }
+        StartWindows(form.Unattended);
 
         return RDFormsUI.Run(Server.Program, () =>
         {
-            // a VB6 form's code reads a control's position and size in its container's scale (twips in a Frame), and the form's own in twips; an RDForms
-            // form's code reads them in pixels, as its document holds them.
+            // a VB6 form's code reads a control's position and size in its container's scale (twips in a Frame), and the form's own, its window's, in twips; an
+            // RDForms form's code reads them in pixels.
             var visualBasic = form.Kind == FormDesignerKind.VisualBasic6;
             var hosted = new RDFormsForm(new Model.FormDefinition(root), visualBasic ? CodeUnit.VB6 : CodeUnit.Pixel, Server.Program)
             {
@@ -125,6 +140,15 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             };
             // in the program's theme before anything shows it.
             hosted.Window.KeepSystemTheme = _keepSystemTheme;
+            // a VB6 form whose StartUpPosition is Manual opens where its file says, as in VB6: its window is there from its load.
+            if (visualBasic && root.Get(Properties.StartUpPosition) == StartUpPosition.Manual && root.IsSet(Properties.Left) && root.IsSet(Properties.Top))
+            {
+                foreach (var place in new[] { Properties.Left, Properties.Top })
+                {
+                    hosted.Window.SetExtent(place, hosted.Window.ExtentOf(place, hosted.Unit), hosted.Unit);
+                }
+            }
+
             Server.Forms.Add(hosted);
             return hosted.Handle;
         });

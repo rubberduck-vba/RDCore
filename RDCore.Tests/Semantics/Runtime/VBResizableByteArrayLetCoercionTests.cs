@@ -1,3 +1,4 @@
+using RDCore.Runtime.Semantics.Conversion;
 using RDCore.Runtime.Semantics.LetCoercion;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Types;
@@ -42,6 +43,50 @@ public sealed class VBResizableByteArrayLetCoercionTests : LetCoercionRuntimeSem
         Assert.AreEqual((5, 6), (copy.Dimensions[0].LowerBound, copy.Dimensions[0].UpperBound));
         CollectionAssert.AreEqual(new byte[] { 1, 2 }, BytesOf(result));
     }
+
+    [TestMethod]
+    public void ByteArraySource_OfTwoDimensions_IsCopied_SharingNothing()
+    {
+        var source = new VBResizableByteArrayValue([(1, 2), (0, 1)]);
+        source.TrySetElement(Cell(12), 1, 1);
+        source.TrySetElement(Cell(21), 2, 0);
+
+        var copy = (VBResizableByteArrayValue)Coerce(Sut(), source, VBResizableByteArrayType.TypeInfo).Result!;
+        source.TrySetElement(Cell(99), 1, 1);
+        copy.TrySetElement(Cell(77), 2, 0);
+
+        Assert.AreEqual((byte)12, ((VBByteValue)copy[1, 1]!).Value);
+        Assert.AreEqual((byte)21, ((VBByteValue)source[2, 0]!).Value);
+        Assert.AreEqual((1, 2), (copy.Dimensions[0].LowerBound, copy.Dimensions[0].UpperBound));
+        Assert.AreEqual((0, 1), (copy.Dimensions[1].LowerBound, copy.Dimensions[1].UpperBound));
+    }
+
+    [TestMethod]
+    public void ByteArraySource_AnElementThatIsNotKnown_IsNotKnownInTheCopy()
+    {
+        var source = new VBResizableByteArrayValue([(0, 1)]);
+        source.TrySetElement(Cell(1), 0);
+        source.TrySetElement(BindingKnowledge.NewCell(new VBRuntimeValue<byte>(2), isKnown: false), 1);
+
+        var copy = (VBResizableByteArrayValue)Coerce(Sut(), source, VBResizableByteArrayType.TypeInfo).Result!;
+
+        Assert.IsFalse(copy[0]!.IsIndeterminate);
+        Assert.IsTrue(copy[1]!.IsIndeterminate);
+    }
+
+    [TestMethod]
+    public void TheBytesOfAnArrayOfTwoDimensions_AreInOrder_TheFirstSubscriptVaryingFastest()
+    {
+        var source = new VBResizableByteArrayValue([(1, 2), (0, 1)]);
+        source.TrySetElement(Cell(10), 1, 0);
+        source.TrySetElement(Cell(20), 2, 0);
+        source.TrySetElement(Cell(11), 1, 1);
+        source.TrySetElement(Cell(21), 2, 1);
+
+        CollectionAssert.AreEqual(new byte[] { 10, 20, 11, 21 }, VBByteArrayCoercionHelpers.Flatten(source));
+    }
+
+    private static ValueBindingHandle Cell(byte value) => new(new VBRuntimeValue<byte>(value));
 
     [TestMethod]
     public void StringSource_WithATrailingByte_CoercesToAnOddLengthArray()

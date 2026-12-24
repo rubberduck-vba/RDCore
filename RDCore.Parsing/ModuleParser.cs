@@ -328,7 +328,7 @@ public partial class ModuleParser(
             var sanitized = content;
             if (hasDirectives)
             {
-                precompilerTrivia = ParsePrecompilerNodes(content, [new PrecompilerDirectiveListener(uri, errorListener, module)], anchorOffset, token);
+                precompilerTrivia = ParsePrecompilerNodes(content, [new PrecompilerDirectiveListener(uri, errorListener, module) { Clock = Clock }], anchorOffset, token);
 
                 // the directive pass reads a directive it cannot place as text: what is wrong with the directives is found on their own lines. The main pass
                 // reads the module with each directive's lines blank.
@@ -361,7 +361,7 @@ public partial class ModuleParser(
             }
             else if (!ForceSegments
                 && TryParseFast(sanitized, errorListener,
-                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling }, anchorOffset, token) is { } fast)
+                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock }, anchorOffset, token) is { } fast)
             {
                 (ast, trivia) = (fast.BuildModuleNode(), fast.Trivia);
                 statistics?.Count(SegmentationStatistics.Path.Whole);
@@ -374,7 +374,7 @@ public partial class ModuleParser(
             }
             else
             {
-                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling },
+                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock },
                     anchorOffset, token);
                 (ast, trivia) = (slow.BuildModuleNode(), slow.Trivia);
                 if (!Segmented)
@@ -566,7 +566,7 @@ public partial class ModuleParser(
             var errors = new ErrorListener(uri, anchor);
             var first = next;
             var listener = ParseWithFallback(text, errors,
-                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor, RuleDepthCeiling = RuleDepthCeiling }, anchor, token);
+                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock }, anchor, token);
             next = listener.NextModuleChildId;
             if (errors.HasGrammarErrors)
             {
@@ -627,7 +627,7 @@ public partial class ModuleParser(
             DeclarationsParseTreeListener listener;
             try
             {
-                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start, RuleDepthCeiling = RuleDepthCeiling },
+                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock },
                     start, token);
             }
             catch (Exception exception) when (IsOutOfStack(exception))
@@ -1011,10 +1011,12 @@ public partial class ModuleParser(
         ReportOutputItemsNotSeparated(outputLists.Lists, tokens, findings);
         ReportReservedDeclarationNames(declarationNames, tokens, findings);
         ReportBracketedProcedureNames(declarationNames, tokens, findings);
+        ReportOptionBaseValues(declarationNames.OptionBaseValues, findings);
         if (parser.NumberOfSyntaxErrors > 0)
         {
             MarkDanglingOperators(tree, tokens);
         }
+        findings.ParsedTokens = tokens;
         ParseTreeWalker.Default.Walk(listener, tree);
         return listener;
     }
@@ -1187,6 +1189,19 @@ public partial class ModuleParser(
         {
             var (from, to, verbose) = VBEWording.OfAName(tokens, name, findings.AfterAProcedure);
             findings.ReplaceGrammarErrorAt(from, to, VBCompileErrorId.SyntaxError, verbose);
+        }
+    }
+
+    // MS-VBAL §5.2.1.2: the base is 0 or 1, and MS-VBA refuses another whole number at the number. The other forms the grammar reads there (a suffix, a base,
+    // a fraction, a leading zero) are not reported.
+    private static void ReportOptionBaseValues(IEnumerable<IToken> values, ErrorListener findings)
+    {
+        foreach (var value in values)
+        {
+            if (value.Text is [>= '1' and <= '9', ..] text && text != "1" && text.All(char.IsAsciiDigit))
+            {
+                findings.ReplaceGrammarErrorAt(value, VBCompileErrorId.SyntaxError, Exceptions.VBCompileError_ExpectedZeroOrOne_Verbose);
+            }
         }
     }
 
@@ -1556,9 +1571,16 @@ internal sealed class OutputListCollector : VBAParserBaseListener
 
 // the names of a parse's declarations that are reserved identifiers (MS-VBAL 3.3.5.2), registered live: a name the rule read whole, which is no identifier,
 // or an identifier that is one reserved word the grammar reads as a name (Len, Array, Then). A member of a user-defined type can be named with any reserved
-// identifier (MS-VBAL 5.2.3.3 <reserved-name-member-dcl>), and is not collected.
+// identifier (MS-VBAL 5.2.3.3 <reserved-name-member-dcl>), and is not collected. The numbers of the Option Base directives are collected with them.
 internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
 {
+    // the statement keywords (MS-VBAL 3.3.5.2) the grammar's keyword rule reads as a name: no procedure is named with one.
+    internal static readonly HashSet<int> StatementKeywords =
+    [
+        VBAParser.CLOSE, VBAParser.END, VBAParser.GET, VBAParser.INPUT, VBAParser.LOCK, VBAParser.OPEN, VBAParser.PRINT, VBAParser.PUT, VBAParser.SEEK,
+        VBAParser.UNLOCK, VBAParser.WRITE,
+    ];
+
     // the words of the grammar's keyword rule that are reserved identifiers: reserved names, special forms, statement keywords, marker keywords and literal
     // identifiers. The others (Name, Text, Step, Error...) are identifiers.
     private static readonly HashSet<int> ReservedWords =
@@ -1566,9 +1588,7 @@ internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
         VBAParser.ABS, VBAParser.CBOOL, VBAParser.CBYTE, VBAParser.CCUR, VBAParser.CDATE, VBAParser.CDBL, VBAParser.CDEC, VBAParser.CINT, VBAParser.CLNG,
         VBAParser.CLNGLNG, VBAParser.CLNGPTR, VBAParser.CSNG, VBAParser.CSTR, VBAParser.CVAR, VBAParser.CVERR, VBAParser.DATE, VBAParser.DEBUG,
         VBAParser.DOEVENTS, VBAParser.FIX, VBAParser.INT, VBAParser.LEN, VBAParser.LENB, VBAParser.ME, VBAParser.PSET, VBAParser.SGN, VBAParser.STRING,
-        VBAParser.ARRAY, VBAParser.INPUT, VBAParser.INPUTB, VBAParser.LBOUND, VBAParser.UBOUND,
-        VBAParser.CLOSE, VBAParser.END, VBAParser.GET, VBAParser.LOCK, VBAParser.OPEN, VBAParser.PRINT, VBAParser.PUT, VBAParser.SEEK, VBAParser.UNLOCK,
-        VBAParser.WRITE,
+        VBAParser.ARRAY, VBAParser.INPUTB, VBAParser.LBOUND, VBAParser.UBOUND, .. StatementKeywords,
         VBAParser.ANY, VBAParser.BYREF, VBAParser.BYVAL, VBAParser.IN, VBAParser.OPTIONAL, VBAParser.PARAMARRAY, VBAParser.PRESERVE, VBAParser.SHARED,
         VBAParser.SPC, VBAParser.TAB, VBAParser.THEN, VBAParser.TO, VBAParser.UNTIL, VBAParser.WITHEVENTS,
         VBAParser.TRUE, VBAParser.FALSE, VBAParser.NOTHING, VBAParser.NULL, VBAParser.ATTRIBUTE,
@@ -1595,6 +1615,17 @@ internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
 
     // the procedures named in brackets: MS-VBAL §5.3.1.3 names a Sub, a Function or a Property with an identifier, which a foreign name is not.
     public List<VBAParser.ForeignNameContext> BracketedProcedureNames { get; } = [];
+
+    // the number each Option Base directive writes.
+    public List<IToken> OptionBaseValues { get; } = [];
+
+    public override void ExitOptionBaseStmt([NotNull] VBAParser.OptionBaseStmtContext context)
+    {
+        if (context.numberLiteral()?.Start is { TokenIndex: >= 0 } value)
+        {
+            OptionBaseValues.Add(value);
+        }
+    }
 
     public override void ExitArg([NotNull] VBAParser.ArgContext context)
     {
@@ -1974,6 +2005,35 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         {
             _inTheVBEsWords[error] = told;
         }
+    }
+
+    // the tokens of the parse whose tree is walked, which tell where a statement of it begins and ends.
+    public ITokenStream? ParsedTokens { private get; set; }
+
+    // whether an error is recorded in the statement a rule of that parse is in, from its first token to the token that ends it, which an error at the end of
+    // the statement is at. It is asked only where something was left out of the tree.
+    public bool HasAnErrorInTheStatementOf(ParserRuleContext context)
+    {
+        if (ParsedTokens is not { } tokens || context.Start is not { TokenIndex: >= 0 and var at })
+        {
+            return false;
+        }
+
+        var (first, last) = (at, at);
+        while (first > 0 && !StatementBoundErrorStrategy.EndsAStatement(tokens.Get(first - 1).Type))
+        {
+            first--;
+        }
+
+        while (last < tokens.Size - 1 && !StatementBoundErrorStrategy.EndsAStatement(tokens.Get(last).Type))
+        {
+            last++;
+        }
+
+        var (from, to) = (PositionOf(tokens.Get(first)), PositionOf(tokens.Get(last)));
+        return _errors.Any(error => error.Location.Range.Start.CompareTo(from) >= 0 && error.Location.Range.Start.CompareTo(to) <= 0);
+
+        SourcePosition PositionOf(IToken token) => new SourcePosition(token.Line - 1, token.Column).AnchoredAt(anchorOffset);
     }
 
     // records a token-semantic syntax error; idempotent per (location, id) so the two-stage parse
