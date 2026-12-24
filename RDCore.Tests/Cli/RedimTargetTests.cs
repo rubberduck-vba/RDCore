@@ -59,6 +59,14 @@ public sealed class RedimTargetTests
     public Task AVariableOfAnotherModule_IsTheArrayTheReDimReDimensions(string redim, string print, string expected)
         => AssertPrinted(expected, redim, print);
 
+    // where an undeclared name declares a variable, every use of a name that another module declares is still that module's variable.
+    [TestMethod]
+    [DataRow("ReDim Dyn(2): Dyn(1) = 7", DisplayName = "used after the ReDim")]
+    [DataRow("Erase Dyn: ReDim Dyn(2): Dyn(1) = 7", DisplayName = "used before the ReDim too")]
+    public async Task WithoutOptionExplicit_AUseBesideTheReDim_IsTheVariableOfTheOtherModule(string body)
+        => CollectionAssert.AreEqual(new[] { "7" }, await RunAsync([], Modules,
+            ProgramWithoutProbe(body, "Debug.Print Globals.Dyn(1)").Replace("Option Explicit\r\n", string.Empty, StringComparison.Ordinal)));
+
     [TestMethod]
     [DataRow("ReDim Count(1)", DisplayName = "another module's Long")]
     [DataRow("ReDim Globals.Count(1)", DisplayName = "another module's Long, qualified")]

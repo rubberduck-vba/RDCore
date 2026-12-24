@@ -717,8 +717,10 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
                 // corrects itself as the universe grows. A typed name (s$, Left$) is looked up as every
                 // other lookup of a simple name looks it up, so it matches what the expression itself
                 // binds — and when it matches nothing, what it declares is its bare name.
+                // An earlier pass, whose resolver does not know the function or the other module yet, may have declared a local for a ReDim that
+                // matches what they declare: the name is bound to that, here as at the ReDim.
                 var resolved = resolver.ResolveValue(reference, ScopeKind.Local, procedureUri);
-                if (!resolved.IsUnbound && !IsOwnLocal(resolved, procedureUri) && !IsOwnModuleVariable(resolved))
+                if (!resolved.IsUnbound && (!IsOwnLocal(resolved, procedureUri) || MatchesARedimTarget(reference, procedureUri)) && !IsOwnModuleVariable(resolved))
                 {
                     continue;
                 }
