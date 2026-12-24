@@ -496,8 +496,8 @@ public sealed class EventHandlerBreakTests
             Assert.IsEmpty(said, $"no handler ran after the terminate: {string.Join(" | ", said)}");
         });
 
-    // the program's On Error doesn't handle a handler's error: a debugger that stops at the errors nothing handles stops there, and the program ends with the
-    // error as it is resumed.
+    // the program's On Error doesn't handle a handler's error: a debugger that stops at the errors nothing handles stops there. Resumed, the program runs the
+    // statement again and stops there again, as at any error nothing handles (MS-VBA, observed in Excel).
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -514,11 +514,14 @@ public sealed class EventHandlerBreakTests
             Assert.AreEqual((ExecutionOutcome.Suspended, StopLine), (stopped.Outcome, stopped.ErrorLine), stopped.ErrorMessage);
             CollectionAssert.AreEqual(new[] { "click 1" }, Lines(stopped.Output));
 
-            var ended = await Resume(provider);
+            var resumed = await Resume(provider);
 
-            Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (ended.Outcome, ended.ErrorNumber), ended.ErrorMessage);
-            Assert.IsEmpty(ended.Output, string.Join(" | ", ended.Output));
+            Assert.AreEqual((ExecutionOutcome.Suspended, 1000, StopLine), (resumed.Outcome, resumed.ErrorNumber, resumed.ErrorLine), resumed.ErrorMessage);
+            Assert.IsEmpty(resumed.Output, string.Join(" | ", resumed.Output));
+
+            Assert.IsTrue((await Terminate(provider)).Acted);
             await closed.WaitAsync(Patience);
+            Assert.AreEqual(ProgramState.Idle, provider.Execution.State);
         }, debug: true, libraries: Libraries(server), engine: engine, afterLoading: provider =>
         {
             provider.Session.Halt.BreakOnErrors = ErrorBreakMode.Unhandled;
