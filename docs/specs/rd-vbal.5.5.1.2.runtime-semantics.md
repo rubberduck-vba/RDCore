@@ -459,6 +459,17 @@ The default member of a class type can be implicitly invoked through let-coercio
 object ([**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md);
 [**RD-VBAL §5.6.2** Expression Evaluation](rd-vbal.5.6.2.expression-evaluation.md)).
 
+The value keeps its own kind, as an operand's does ([**RD-VBAL §5.6.9.2** Simple Data Operators](rd-vbal.5.6.9.2.simple-data-operators.md)). Where
+the default member returns another object, as MS-VBA has it (observed in Excel):
+
+|Destination|Result|
+|---|---|
+|`Variant`|The object the default member returned. It is not read in turn, and no error is raised when it has no value.|
+|Any other declared type|The value of that object, or the error it raises when it is read itself: `450` for a `Collection`.|
+
+A number that no `Date` holds is error 6 when the object is reached through an expression declared as its class and its default member is declared of a
+numeric type. It is error 13 when the default member returns a `Variant`, and when the object is reached through `Object` or `Variant`.
+
 A value other than an object, let-coerced to a class, is let-coerced as to `Object`: run-time error 424. Given to a `ByVal` parameter declared as a
 class or `Object`, it raises the error before the procedure is entered
 ([**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)).

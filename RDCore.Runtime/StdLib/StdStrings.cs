@@ -189,7 +189,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
 
             if (ObjectDefaultMember.Call(session, reference) is not { } called)
             {
-                var noValue = ObjectDefaultMember.NoValue(session, reference, returnedByADefaultMember: depth > 0);
+                var noValue = ObjectDefaultMember.NoValue(session, reference, depth > 0 ? VBRuntimeErrorId.TypeMismatch : null);
                 error = Failure((VBRuntimeErrorId)noValue.ErrorId, member, $"{parameter}: {noValue.Verbose}");
                 return false;
             }
