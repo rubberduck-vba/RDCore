@@ -1,6 +1,7 @@
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Semantics;
@@ -15,7 +16,8 @@ namespace RDCore.Symbols;
 /// <remarks>
 /// A module whose blocks no branch splits (<see cref="SplitBlocks.Straddles"/>) is read the same either way, and the first parse stands. Any other is read
 /// again from its text with the dead branches and every directive line blanked, which keeps every position; the chosen parse is that one, with the
-/// directives and the designer of the first, and the first as <see cref="ModuleParseResult.First"/>.
+/// directives and the designer of the first, and the first as <see cref="ModuleParseResult.First"/>. A host of a composed program is given the live lines
+/// alone (<see cref="OfLiveLines"/>), whether or not a branch splits a block.
 /// </remarks>
 public static class LiveParse
 {
@@ -32,6 +34,25 @@ public static class LiveParse
     /// </summary>
     public static ModuleParseResult Of(ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead, Func<string, ModuleParseResult> reparse)
         => LiveText(first, text, dead) is { } live ? Merged(first, reparse(live)) : first;
+
+    /// <summary>
+    /// The parse of the live lines of a file: <paramref name="first"/> itself when no branch of the file is dead; else, whether or not a branch splits a
+    /// block, the parse of the text with the dead branches and every directive line blanked, with <paramref name="first"/> as its
+    /// <see cref="ModuleParseResult.First"/>. A second parse that has no tree leaves <paramref name="first"/>.
+    /// </summary>
+    /// <param name="first">The parse of the text as written, every branch read.</param>
+    /// <param name="text">The text of the file.</param>
+    /// <param name="dead">The dead branches of the program, of this file and of others.</param>
+    /// <param name="reparse">Parses the blanked text.</param>
+    public static ModuleParseResult OfLiveLines(
+        ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead, Func<string, ModuleParseResult> reparse)
+        => first.SyntaxTree is { } tree && dead.Any(branch => branch.Uri == tree.SourceLocation.Uri)
+            ? Merged(first, reparse(Blanked(text, tree, dead, ConditionalCompilationBlocks.DirectiveRangesOf(first.PrecompilerTrivia))))
+            : first;
+
+    // the text with the dead branches of its file and every directive line blanked, in place.
+    private static string Blanked(string text, ModuleNode tree, ImmutableArray<SourceLocation> dead, IReadOnlyList<SourceRange> directives)
+        => TextLines.Blank(text, [.. dead.Where(branch => branch.Uri == tree.SourceLocation.Uri).Select(branch => branch.Range), .. directives]);
 
     // the text to parse again, with every dead branch and every directive line blanked; null when the first parse stands.
     private static string? LiveText(ModuleParseResult first, string text, ImmutableArray<SourceLocation> dead)
@@ -51,9 +72,7 @@ public static class LiveParse
             return directives.Count > 0 && !grammarErrors.IsEmpty ? TextLines.Blank(text, [.. directives]) : null;
         }
 
-        return SplitBlocks.Straddles(tree, grammarErrors, dead)
-            ? TextLines.Blank(text, [.. dead.Where(branch => branch.Uri == tree.SourceLocation.Uri).Select(branch => branch.Range), .. directives])
-            : null;
+        return SplitBlocks.Straddles(tree, grammarErrors, dead) ? Blanked(text, tree, dead, directives) : null;
     }
 
     // the chosen parse: the second's tree, with the directives and the designer of the first, the first as First, and every directive error once. A second
