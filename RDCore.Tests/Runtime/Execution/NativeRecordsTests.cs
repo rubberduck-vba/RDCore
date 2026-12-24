@@ -101,7 +101,7 @@ public sealed class NativeRecordsTests
         var inner = RecordType("TInner", ("Tag", VBByteType.TypeInfo), ("Weight", VBDoubleType.TypeInfo), ("Last", VBByteType.TypeInfo));
         var record = new VBUserDefinedTypeValue(RecordType("TOuter",
             ("B", VBByteType.TypeInfo), ("F", VBBooleanType.TypeInfo), ("D", VBDoubleType.TypeInfo), ("C", VBByteType.TypeInfo), ("Nested", inner),
-            ("S", VBStringType.TypeInfo), ("E", VBByteType.TypeInfo), ("P", VBLongPtrType_x64.TypeInfo), ("G", VBByteType.TypeInfo),
+            ("S", VBStringType.TypeInfo), ("E", VBByteType.TypeInfo), ("P", IntrinsicVBTypes.LongPtrOf(pointerWidth == 8)), ("G", VBByteType.TypeInfo),
             ("V", VBVariantType.TypeInfo), ("H", VBByteType.TypeInfo), ("Numbers", new VBFixedSizeArrayType(VBIntegerType.TypeInfo)),
             ("I", VBByteType.TypeInfo), ("Records", new VBFixedSizeArrayType(inner)), ("Last", VBByteType.TypeInfo)));
         Assert.IsTrue(record.TrySetField("Numbers", new VBFixedSizeArrayValue([(0, 2)], VBIntegerType.TypeInfo)));
