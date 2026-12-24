@@ -80,6 +80,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     // program for its Visual Basic 6.0 forms to be unloaded (RuntimeExecutionPipeline.RunProgram).
     private CancellationTokenSource _ending = new();
 
+    /// <summary>
+    /// How long a program that was stopped is waited for: past it, what asked for the stop says that a call goes on.
+    /// </summary>
+    internal static readonly TimeSpan StopWait = TimeSpan.FromSeconds(5);
+
     // what runs the session's code: the pipeline of the run, and once it is over, of the handlers of the objects it left in the session.
     private RuntimeExecutionPipeline? _pipeline;
     private RuntimeOutputBuffer _output = new();

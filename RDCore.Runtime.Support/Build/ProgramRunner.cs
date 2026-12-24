@@ -74,7 +74,7 @@ internal static class ProgramRunner
         => string.Join(' ', arguments.Select(argument => argument.Length == 0 || argument.AsSpan().IndexOfAny(' ', '\t') >= 0 ? $"\"{argument}\"" : argument));
 
     public static async Task<int> RunAsync(EnvironmentSessionProvider provider, VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments,
-        IErrorDetailsRecorder errorDetails, TextWriter output, TextWriter error, bool unattended, CancellationToken token)
+        IErrorDetailsRecorder errorDetails, TextWriter output, TextWriter error, bool unattended, CancellationToken token, TimeProvider? clock = null)
     {
         // an exception of the forms' windows, in this process, ends the run: its token is cancelled, and the run says why. One that comes once the run is
         // ending, or over, is not why it ends.
@@ -103,10 +103,14 @@ internal static class ProgramRunner
             }
         }
 
-        int exit;
+        int? exit = null;
         try
         {
-            exit = await RunToExitAsync(provider, entryPoint, arguments, errorDetails, output, error, unattended, WindowsFailed, ending.Token);
+            var running = RunToExitAsync(provider, entryPoint, arguments, errorDetails, output, error, unattended, WindowsFailed, ending.Token);
+            if (await IsOverAsync(running, clock ?? TimeProvider.System, ending.Token))
+            {
+                exit = await running;
+            }
         }
         finally
         {
@@ -116,13 +120,25 @@ internal static class ProgramRunner
             }
         }
 
-        if (failure is null)
+        if (failure is null && exit is { } code)
         {
-            return exit;
+            return code;
         }
 
-        await error.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, Resources.Run_WindowsFailed, failure.GetType().Name, failure.Message));
+        await error.WriteLineAsync(failure is null
+            ? string.Format(CultureInfo.CurrentCulture, Resources.Run_CallNotStopped, ProgramExecution.StopWait.TotalSeconds)
+            : string.Format(CultureInfo.CurrentCulture, Resources.Run_WindowsFailed, failure.GetType().Name, failure.Message));
         return Failed;
+    }
+
+    // waits for the run to be over: as long as it takes, and once it is stopped no longer than a debugger waits for one. A call that nothing ends, the
+    // program's or a handler's, would keep the process for ever.
+    private static async Task<bool> IsOverAsync(Task running, TimeProvider clock, CancellationToken stop)
+    {
+        var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var stopping = stop.UnsafeRegister(static each => ((TaskCompletionSource)each!).TrySetResult(), stopped);
+        return await Task.WhenAny(running, stopped.Task) == running
+            || await Task.WhenAny(running, Task.Delay(ProgramExecution.StopWait, clock, CancellationToken.None)) == running;
     }
 
     // the run, and what it says of how it ended: nothing of that once the windows ended it (windowsFailed), which the caller says instead.

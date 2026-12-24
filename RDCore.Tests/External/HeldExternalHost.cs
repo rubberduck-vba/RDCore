@@ -124,7 +124,12 @@ internal sealed class HeldExternalHost : IDisposable
         /// <summary>
         /// The grace of a stop passes.
         /// </summary>
-        public void PassTheGrace() => _clock.Advance(ExternalHost.StopGrace);
+        public void PassTheGrace() => Pass(ExternalHost.StopGrace);
+
+        /// <summary>
+        /// Time passes.
+        /// </summary>
+        public void Pass(TimeSpan time) => _clock.Advance(time);
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
