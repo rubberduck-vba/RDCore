@@ -27,6 +27,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// declares no variable. A member RD-VBA adds to VB6's <c>VB.Form</c> is a name VB6 does not know: written alone, it declares a variable, as in VB6.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class FormOwnMembersWithoutOptionExplicitTests
 {
     private const string FormName = "Form1";
