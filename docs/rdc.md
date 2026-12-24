@@ -300,7 +300,8 @@ points, about `UserForm_` handlers, about key and mouse handlers, and about memb
 
 A UserForm's `Show` waits until the form closes or hides, unless its `ShowModal` is False. An RDForms form's `Show` does not wait. So that the code still waits,
 the port writes `Board.Show` as `Board.Show vbModal`. A `Show` with an argument stays as it is, as does the `Show` of a UserForm whose `ShowModal` is False. A
-`Show` with no argument, of an object that may be the form, has a warning.
+`Show` with no argument, of an object that may be the form, has a warning. In new code, show a form from an explicit instance: `With New Board`, then
+`.Show vbModal`.
 
 A handler the port cannot move, for example because the module already uses its new name, stays as it is, with a warning. A string that names a renamed
 handler, as in `CallByName Me, "Check1_Click", VbMethod`, also stays, with a warning.
