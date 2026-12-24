@@ -145,6 +145,18 @@ internal sealed class GuardedFileSystem(params (string Path, string Target)[] li
             files.Note(path, follows: true);
             return base.Exists(path);
         }
+
+        public override IEnumerable<string> EnumerateFiles(string path)
+        {
+            files.Note(path, follows: true);
+            return base.EnumerateFiles(path);
+        }
+
+        public override IEnumerable<string> EnumerateFiles(string path, string searchPattern)
+        {
+            files.Note(path, follows: true);
+            return base.EnumerateFiles(path, searchPattern);
+        }
     }
 
     // resolving a path looks up each of its names that has a ~, on the machine that has it.
