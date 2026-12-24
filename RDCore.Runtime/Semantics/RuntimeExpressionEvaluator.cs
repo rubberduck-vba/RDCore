@@ -2856,7 +2856,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         try
         {
             if (BindArgumentsInOrder(session, context, parameters, order, given, mapResult, bound, calls, ref isKnown, borrowed, external, cellReferences,
-                    anyByAddress, dispatchedThrough, reachedThrough) is { } error)
+                    anyByAddress, dispatchedThrough, reachedThrough, called) is { } error)
             {
                 return error;
             }
@@ -2877,7 +2877,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private RuntimeSemanticsEvaluationResult? BindArgumentsInOrder(IRuntimeSession session, RuntimeEvaluationContext context,
         ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult? mapResult,
         IRuntimeValue[] bound, ArgumentCalls calls, ref bool isKnown, List<MemoryAddress> borrowed, bool external, bool cellReferences, bool anyByAddress,
-        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough)
+        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough, VBTypeMemberSymbol? called)
     {
         var mapped = mapResult?.Mapped;
         foreach (var step in order)
