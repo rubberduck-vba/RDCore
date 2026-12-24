@@ -1423,7 +1423,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 return ReportEnd(RuntimeSemanticsEvaluationResult.InternalError(), session, output, token);
             }
 
-            // letting go of the temporaries runs a Terminate, which can end the program as code does: the halt is reported as the run's end.
+            // letting go of the temporaries runs a Terminate, which can end the program as code does: the halt is reported as the run's end. An error that one
+            // left as the invocation let go of what it made ended nothing, and doesn't keep these from running.
+            session.Errors.ClearUntrappable();
             ObjectReferences.ReleaseTemporaries(session, temporaries);
             return refusal is not null && session.Halt.Pending is null
                 ? Refusal(refusal, output)

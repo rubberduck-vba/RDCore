@@ -6,16 +6,19 @@ using RDCore.External.Interaction;
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
+using RDCore.SDK.Runtime.Hosting;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Execution;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Json.Nodes;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -823,6 +826,83 @@ public sealed class ServerEventTests
             Assert.AreEqual(ExecutionOutcome.Completed, shown.Outcome, shown.ErrorMessage);
             CollectionAssert.AreEqual(new[] { "10" }, shown.Output.Select(line => line.Trim()).ToArray());
         }, libraries: Libraries(new FakeServer()), classes: WatcherThat("    Err.Raise 1000"));
+
+    // an invocation of a host is a run of the program, whichever of its calls the event comes in: one of its procedures, one of a library's, or the making of
+    // the procedure's object. The error hook is asked about the errors a caller could handle, and this is none.
+    [TestMethod]
+    [DataRow("Program", "Taps", false, false, DisplayName = "in the procedure")]
+    [DataRow("Guarded", "Taps", false, true, DisplayName = "in the procedure of an object with an error hook")]
+    [DataRow("Tapper", "Idle", false, false, DisplayName = "as the procedure's object is made")]
+    [DataRow("Program", "Idle", true, false, DisplayName = "in a call of a library before the procedure")]
+    public async Task AnErrorInAHandler_EndsTheInvocationOfAHost(string module, string procedure, bool inALibrary, bool hooked)
+    {
+        var server = new FakeServer();
+        var probe = new ProbeLibrary();
+        probe.CalledBack = () => server.Created.Single().Raise!("Spilled", [5, false]);
+        (string, string)[] classes =
+        [
+            .. WatcherThat("    Err.Raise 1000"),
+            ("Tapper", ClassModule("Tapper",
+                "Private Sub Class_Initialize()",
+                "    On Error Resume Next",
+                "    Trail = Tapped.Tap(5)",
+                "End Sub",
+                "Public Sub Idle()",
+                "End Sub")),
+            ("IErrorHook", ClassModule("IErrorHook", "Public Function OnError(ByVal Number As Long) As Object", "End Function")),
+            ("Guarded", ClassModule("Guarded",
+                "Implements IErrorHook",
+                "Private Function IErrorHook_OnError(ByVal Number As Long) As Object",
+                "    Set IErrorHook_OnError = Me",
+                "End Function",
+                "Public Sub Taps()",
+                "    On Error Resume Next",
+                "    Trail = Tapped.Tap(5)",
+                "End Sub")),
+        ];
+        var program = StandardModule("Program",
+            "Public Tapped As Rig.Valve",
+            "Public Trail As String",
+            "Private watching As Watcher",
+            "Public Sub Main()",
+            "    Set Tapped = New Rig.Valve",
+            "    Set watching = New Watcher",
+            "    watching.Watch Tapped",
+            "End Sub",
+            "Public Sub Taps()",
+            "    On Error Resume Next",
+            "    Trail = Tapped.Tap(5)",
+            "End Sub",
+            "Public Sub Idle()",
+            "End Sub",
+            "Public Function TrailOf() As String",
+            "    TrailOf = \"[\" & Trail & \"]\"",
+            "End Function");
+        var libraries = new WorkspaceLibraries(["Rig", ProbeLibrary.Name], new InMemoryLibrarySource(Rig, ProbeLibrary.Description),
+            Outside: MachineExternal.World with { Automation = server, ExtensionLibraries = probe.Loaded });
+
+        await InspectAsync(classes, program, async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            await using var machine = new ProgramMachine(provider, Substitute.For<IErrorDetailsRecorder>(), ownsSession: false);
+            var invocation = new ProgramInvocation(module, procedure, new Dictionary<string, JsonNode?>())
+            {
+                Calls = inALibrary
+                    ? [new ProgramCall("point", $"{ProbeLibrary.Name}.Probe", "MakePoint", [new ProgramValueArgument("Label", JsonValue.Create("a"))])]
+                    : [],
+                OnError = hooked ? new ProgramHookCall("IErrorHook", "OnError", [new ProgramErrorArgument("Number", ProgramErrorPart.Number)]) : null,
+            };
+
+            var ended = await machine.InvokeAsync(invocation, CancellationToken.None).WaitAsync(AnswerGuard);
+            var next = await machine.InvokeAsync(new ProgramInvocation("Program", "TrailOf", new Dictionary<string, JsonNode?>()), CancellationToken.None)
+                .WaitAsync(AnswerGuard);
+
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (ended.Outcome, ended.ErrorNumber), ended.ErrorMessage);
+            Assert.IsTrue(ended.EndedProgram);
+            Assert.AreEqual(ExecutionOutcome.Completed, next.Outcome, next.ErrorMessage);
+            Assert.AreEqual("\"[]\"", next.Value?.ToJsonString());
+        }, libraries: libraries);
+    }
 
     // the call the program waits in returns while a debugger is at the handler's stop: the program is as the stop left it until the handler is done.
     [TestMethod]
