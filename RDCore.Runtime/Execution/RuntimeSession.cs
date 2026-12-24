@@ -129,6 +129,12 @@ internal sealed class RuntimeSession(
             return false;
         }
 
+        // a program that ended or was stopped lets go of nothing: no other Terminate runs (RD-VBAL §5.4.2.22), and what is left is the wipe's to let go of.
+        if (Halt.Pending is not null && !_resetting)
+        {
+            return false;
+        }
+
         _ = Symbols.TryGetInstance(instance, out var live);
 
         // a member compiled code runs on the object holds it through Me, which is counted from here on: the member's end lets go of it.
@@ -157,6 +163,12 @@ internal sealed class RuntimeSession(
             {
                 _terminating.Remove(instance);
             }
+
+            // the handler ended the program, or stopped it: what the object holds is not let go of either.
+            if (Halt.Pending is not null)
+            {
+                return false;
+            }
         }
 
         if (Objects.RefCount(instance) != 0)
@@ -164,10 +176,10 @@ internal sealed class RuntimeSession(
             return false;
         }
 
-        // the object is going away: what it held is let go of, which can be what destroys that in turn, and nothing
-        // of it handles an event any more.
-        ReleaseFieldsOf(instance, live);
+        // the object is going away: nothing of it handles an event any more, and then what it held is let go of, which can be what destroys that in turn - an
+        // event the Class_Terminate of an object it held raises is not heard by it (MS-VBA, observed in Excel).
         Objects.DetachSubscriber(instance);
+        ReleaseFieldsOf(instance, live);
 
         // an object that something outside the workspace holds is let go of by it when the program lets go: that is the Release of a COM object.
         ExternalObjects.Release(instance);
@@ -238,6 +250,7 @@ internal sealed class SessionHalt : ISessionHalt
 
         Pending = kind;
         Location = location;
+        Changed();
     }
 
     public int ExitCode { get; private set; }
@@ -281,15 +294,16 @@ internal sealed class SessionHalt : ISessionHalt
 
     private IExecutionGate? _gate;
 
-    // how many times what the interpreter is wanted for changed: a gate given or taken, a step asked for or taken. Read by the program's thread while the
-    // debugger's thread changes it.
+    // how many times what the interpreter is wanted for changed: a gate given or taken, a step asked for or taken, the program asked to
+    // stop. Read by the program's thread while the debugger's thread changes it.
     private int _changes;
 
     private void Changed() => Interlocked.Increment(ref _changes);
 
     /// <summary>
     /// A number that is the same for as long as the interpreter is wanted for the same things (<see cref="WantsInterpreter"/>): no gate given or taken, no
-    /// step asked for or taken, no breakpoint set or cleared. Compiled code that found it need not hand a call to the interpreter compares this number at
+    /// step asked for or taken, no breakpoint set or cleared, and the program not asked to stop. Compiled code that found it need not hand a call to the
+    /// interpreter compares this number at
     /// each call instead of asking again.
     /// </summary>
     internal int Epoch => Volatile.Read(ref _changes) + _breakpoints.Version;
@@ -1422,8 +1436,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     /// <param name="session">The session these are the symbols of.</param>
     /// <remarks>
     /// A <c>Terminate</c> that reads a variable already let go of finds its initial value, or what code set it to since; one not let go of yet still holds
-    /// its object. It stops at the first <c>Terminate</c> that
-    /// leaves an error unhandled (<see cref="ISessionErrorState.Untrappable"/>), as a program stops there: what is still held is the wipe's to let go of.
+    /// its object. It stops at the first <c>Terminate</c> that leaves an error unhandled (<see cref="ISessionErrorState.Untrappable"/>), or that ends or stops
+    /// the program (<see cref="ISessionHalt.Pending"/>), as a program stops there: what is still held is the wipe's to let go of.
     /// </remarks>
     internal void LetGoOfModuleVariables(IRuntimeSession session)
     {
@@ -1435,7 +1449,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             .ToList();
         foreach (var variable in variables)
         {
-            if (session.Errors.Untrappable is not null)
+            if (session.Errors.Untrappable is not null || session.Halt.Pending is not null)
             {
                 return;
             }

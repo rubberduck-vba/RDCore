@@ -580,12 +580,38 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         handle.SetValue(session.Symbols.Resolver, created.RuntimeValue);
         ObjectReferences.Rebind(session, handle, before);
 
-        if (session.Lifecycle?.Initialize(objectId) is { IsSuccess: false } failed)
+        if (InitializeNew(session, classModule, objectId) is { } failed)
         {
+            // the variable is left Nothing, and the next reference to it makes another object (MS-VBA, observed in Excel) - unless Initialize gave it another.
+            // An error that ends the program lets go of nothing (RuntimeProcedureInvoker.AnErrorEndsTheProgram).
+            if (failed.IsError && !FormObject.IsFormClass(classModule) && !RuntimeProcedureInvoker.NothingHandlesAnError(session)
+                && ObjectReferences.HeldIn(session, handle) is var held && held.Contains(objectId))
+            {
+                handle.SetValue(session.Symbols.Resolver, VBObjectValue.Nothing.RuntimeValue);
+                ObjectReferences.Rebind(session, handle, held);
+            }
+
             return failed;
         }
 
         return RuntimeSemanticsEvaluationResult.Success(created);
+    }
+
+    // runs the Initialize of an object just made: the error it left unhandled, or null. An object whose Class_Initialize failed runs no Class_Terminate when it
+    // is let go of (MS-VBA, observed in Excel for a class; a form's is as it was).
+    private static RuntimeSemanticsEvaluationResult? InitializeNew(IRuntimeSession session, VBClassModuleSymbol classModule, VBRuntimeObjectId objectId)
+    {
+        if (session.Lifecycle?.Initialize(objectId) is not { IsSuccess: false } failed)
+        {
+            return null;
+        }
+
+        if (failed.IsError && !FormObject.IsFormClass(classModule))
+        {
+            session.Objects.TryBeginTerminate(objectId);
+        }
+
+        return failed;
     }
 
     // the project or procedural module an expression names, when it names one (MS-VBAL §5.6.12) - decided by the
@@ -1009,7 +1035,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // callee does not keep) is destroyed then.
         reference = new VBRuntimeValue<VBRuntimeObjectId>(objectId);
         ObjectReferences.HoldTemporarily(session, reference);
-        return session.Lifecycle?.Initialize(objectId) is { IsSuccess: false } initialized ? initialized : null;
+        return InitializeNew(session, classModule, objectId);
     }
 
     private RuntimeSemanticsEvaluationResult EvaluateMemberAccess(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression, MemberAccessExpressionNode memberAccess)
@@ -3699,6 +3725,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
+        // a WithEvents variable is passed as a copy: it keeps its object, and its handlers, whatever the parameter is Set to (MS-VBA, observed in Excel).
+        if (!external && !anyByAddress && argumentSymbol.GetProperty(SymbolProperties.WithEvents))
+        {
+            return false;
+        }
+
         // a ByRef parameter is given the result variable of the function whose code this is at its address (MS-VBAL §5.6.10, §5.3.1.11), as it is given
         // any variable: what the callee or the library writes there is what the function returns.
         if (TryResultVariableAddress(session, context, argumentSymbol, typed.ResolvedType, out var resultAddress))
@@ -4263,7 +4295,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             ObjectReferences.Rebind(session, cell, before);
         }
 
-        return session.Errors.Untrappable is { } untrappable ? RuntimeSemanticsEvaluationResult.Error(untrappable) : null;
+        // a call whose assignment ended the program has no answer to give, as one the program was stopped in has none (ISessionHalt.Pending).
+        return session.Halt.Pending is not null ? RuntimeSemanticsEvaluationResult.InternalError()
+            : session.Errors.Untrappable is { } untrappable ? RuntimeSemanticsEvaluationResult.Error(untrappable) : null;
     }
 
     // what the arguments of a call were given to be passed as: the call is over, and returned or not. The object a parameter's own variable holds is let go
