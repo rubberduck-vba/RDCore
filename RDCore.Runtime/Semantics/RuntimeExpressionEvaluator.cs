@@ -2652,7 +2652,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var raisedAll = false;
         try
         {
-            if (BindArguments(session, context, raised.Parameters, argumentNodes, out var arguments, out _, temporaries) is { } bindingError)
+            if (BindArguments(session, context, raised.Parameters, argumentNodes, out var arguments, out _, temporaries, raisedOn: source) is { } bindingError)
             {
                 return bindingError;
             }
@@ -2799,12 +2799,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// For the index arguments of a <c>Property Let</c> or <c>Property Set</c> of an object, the expression the object was reached through: what says
     /// whether they are given as to a call bound late.
     /// </param>
+    /// <param name="raisedOn">
+    /// For the arguments of a <c>RaiseEvent</c>, the object it raises the event on: they are evaluated left to right (<see cref="ArgumentOrder.LeftToRight"/>).
+    /// </param>
     /// <returns>The error that stopped the binding, or <see langword="null"/> when every argument was bound.</returns>
     private RuntimeSemanticsEvaluationResult? BindArguments(
         IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters,
         ImmutableArray<ExpressionNode> argumentNodes, out IRuntimeValue[] arguments, out bool isKnown, List<MemoryAddress> borrowed, bool external = false,
         bool cellReferences = false, ImmutableArray<BoundArgument>? boundArguments = null, bool anyByAddress = false, ExpressionNode? dispatchedThrough = null,
-        ExpressionNode? reachedThrough = null, ExpressionNode? indexedThrough = null)
+        ExpressionNode? reachedThrough = null, ExpressionNode? indexedThrough = null, VBRuntimeObjectId? raisedOn = null)
     {
         arguments = [];
         isKnown = true;
@@ -2822,12 +2825,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // a procedure with no parameter is given the one empty list, which has no element to write.
         IRuntimeValue[] bound = parameters.IsEmpty ? [] : new IRuntimeValue[parameters.Length];
-        var order = OrderOf(session, context, parameters.Length, given, mapResult, reachedThrough);
+        var order = OrderOf(session, context, parameters, given, mapResult, reachedThrough, raisesEvent: raisedOn is not null);
         var calls = ArgumentCalls.Begin(session);
         try
         {
             if (BindArgumentsInOrder(session, context, parameters, order, given, mapResult, bound, calls, ref isKnown, borrowed, external, cellReferences,
-                    anyByAddress, dispatchedThrough, reachedThrough, takenThrough: reachedThrough ?? indexedThrough) is { } error)
+                    anyByAddress, dispatchedThrough, reachedThrough, takenThrough: reachedThrough ?? indexedThrough, raisedOn) is { } error)
             {
                 return error;
             }
@@ -2848,7 +2851,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private RuntimeSemanticsEvaluationResult? BindArgumentsInOrder(IRuntimeSession session, RuntimeEvaluationContext context,
         ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult? mapResult,
         IRuntimeValue[] bound, ArgumentCalls calls, ref bool isKnown, List<MemoryAddress> borrowed, bool external, bool cellReferences, bool anyByAddress,
-        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough, ExpressionNode? takenThrough)
+        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough, ExpressionNode? takenThrough, VBRuntimeObjectId? raisedOn)
     {
         var mapped = mapResult?.Mapped;
         foreach (var step in order)
@@ -3002,6 +3005,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 out bound[i]) is { } bindingError)
             {
                 return bindingError;
+            }
+
+            // no handler of an event is given an object that ended. A handler holds the object of a ByVal parameter while it runs, and nothing more is needed
+            // for one handler: the statement holds it when an argument evaluated after it runs code, or a handler before the last could let go of every other
+            // reference to it, and holds the object of a ByRef parameter given a value, which no handler holds.
+            if (raisedOn is { } source && ObjectReferences.CanHoldAnObject(parameter.ResolvedType) && !calls.GivesTemporary
+                && (i < mapResult?.LastToRunCode || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
+                    || session.Objects.EventSubscribers(source).Count > 1))
+            {
+                ObjectReferences.HoldTemporarily(session, bound[i]);
             }
         }
 
@@ -3361,6 +3374,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // the order the arguments are evaluated in, decided at the first call the map is for (OrderOf).
         public ArgumentOrder? Order { get; set; }
+
+        // of a RaiseEvent, the index of the last argument that runs code (RunsCode), found with the order.
+        public int LastToRunCode { get; set; }
     }
 
     // which argument goes to which parameter is the call site's and the procedure's alone, and is decided once for each: a site is its

@@ -31,6 +31,9 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// <c>O</c> declared <c>Object</c> and <c>B</c> declared as the class: <c>O.Sum2F(1 / 0, CLng("x"))</c> raises 11 and <c>B.Sum2F(1 / 0, CLng("x"))</c>
 /// raises 13; <c>O.Sum2F(1 / X, Vl("b", 2))</c> raises 11 without calling <c>Vl</c>, and <c>B.Sum2F(1 / X, Vl("b", 2))</c> calls <c>Vl</c> first;
 /// <c>O.Item(1 / 0) = CLng("x")</c> raises 11 and <c>B.Item(1 / 0) = CLng("x")</c> raises 13.
+/// <para>
+/// A <c>RaiseEvent</c> has an order of its own (<see cref="LeftToRight"/>): each argument is evaluated whole at its place, left to right.
+/// </para>
 /// </remarks>
 public readonly struct ArgumentOrder
 {
@@ -95,6 +98,13 @@ public readonly struct ArgumentOrder
     public static ArgumentOrder InWrittenOrder(IReadOnlyList<BoundNode?> arguments)
         => Of(arguments.Count, arguments, lastCalls: false,
             static (state, i) => state[i] is { } value && !IsReference(value) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
+
+    // the order of a RaiseEvent (observed in Excel), of the arguments given to the parameters, null for one left out: each evaluated whole at its place, left
+    // to right, a variable passed by reference found there. One that isSetBack says is given to the parameter as a copy the variable is set back from: only
+    // its calls are made at its place, and the copy after the other arguments, so that what a call leaves in the variable is not set back to what it was.
+    public static ArgumentOrder LeftToRight(IReadOnlyList<BoundNode?> arguments, IReadOnlyList<bool> isSetBack)
+        => Of(arguments.Count, (arguments, isSetBack), lastCalls: false,
+            static (state, i) => state.arguments[i] is { } value && state.isSetBack[i] ? EvaluationOf(value, isLast: false) : ArgumentEvaluation.Call);
 
     // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
     public static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !IsCall(node);
