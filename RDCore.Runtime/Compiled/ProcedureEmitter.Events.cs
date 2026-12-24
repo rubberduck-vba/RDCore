@@ -12,7 +12,8 @@ internal sealed partial class ProcedureEmitter
     // statement, run as a support call, which evaluates the arguments again (they call nothing). Each subscriber, in order, is called as a member of an
     // object is (EmitCallOf): through the handler's typed entry, with the arguments as compiled code holds them, which the handler's activation has its own
     // copy of; or through its binding. A handler that does not return ends the raise, no later handler called: the interpreter is given its error at the
-    // RaiseEvent, as a call's (CallFailedAt), and ends the program with it (ISessionErrorState.Untrappable). Once every handler returned, what follows a call follows (EmitAfterCall).
+    // RaiseEvent, as a call's (CallFailedAt), and ends the program with it (ISessionErrorState.Untrappable). Once every handler returned, what follows a call
+    // follows (EmitAfterCall).
     private void EmitRaise(EventRaiseStep raise)
     {
         // a String one compiled code reads nothing of is the interpreter's: the instruction is run by it alone, as a call's argument is (EmitCallOf).

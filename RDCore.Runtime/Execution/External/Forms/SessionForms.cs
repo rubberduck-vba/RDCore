@@ -467,9 +467,9 @@ internal sealed class SessionForms
 
     /// <summary>
     /// Hides the forms (<see cref="HideAll"/>) when the code a server called or raised an event for ended the program: an <c>End</c>, an error, a <c>Stop</c>
-    /// with no debugger, or a debugger that stopped it there. That ends the wait of the call the program is in, a modal form's <c>Show</c> (<strong>MS-VBAL §5.4.2.22</strong>). A program
-    /// that an error ended waits for no other handler before it goes on to its end, as one that an <c>End</c> ended
-    /// (<see cref="SessionTurn.EndTheProgram"/>).
+    /// with no debugger, or a debugger that stopped it there. That ends the wait of the call the program is in, a modal form's <c>Show</c>
+    /// (<strong>MS-VBAL §5.4.2.22</strong>). A program that an error ended waits for no other handler before it goes on to its end, as one that an
+    /// <c>End</c> ended (<see cref="SessionTurn.EndTheProgram"/>).
     /// </summary>
     /// <param name="session">The session whose forms they are.</param>
     public void HideAllIfEnded(IRuntimeSession session)
