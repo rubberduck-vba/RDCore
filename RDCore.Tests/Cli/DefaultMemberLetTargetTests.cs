@@ -116,7 +116,7 @@ public sealed class DefaultMemberLetTargetTests
     public async Task ALetThroughADefaultProperty_OfAValueMsVbaTakes_Compiles(string declarations, string assignment)
         => Assert.IsEmpty((await ModelAsync(Takers, Assigning(declarations, assignment))).CompileErrors);
 
-    // as the property named is given it, and the same Let late bound.
+    // as the property named is given it, and the same Let late bound (recorded in Excel 16.0.20625).
     [TestMethod]
     public async Task ALetOfAnObject_ThroughADefaultPropertyThatTakesAnObject_Compiles()
         => Assert.IsEmpty((await ModelAsync(Takers, Assigning("h As New TakesObject, n As New Num", "h = n"))).CompileErrors);
