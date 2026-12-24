@@ -106,8 +106,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private long _heldArrived;
     private long _heldBegun;
 
-    // the place of the event that waits on this thread for a stop to be over, among those that do (WaitForTheStopToBeOver): kept until an event begins here, since
-    // the next stop can hold it too.
+    // the place of the event that waits on this thread for a stop to be over, among those that do (WaitForTheStopToBeOver): kept until one that waited begins here,
+    // since the next stop can hold it too.
     private readonly ThreadLocal<long?> _ticket = new();
 
     // who the thread that last gave the turn up runs code for: what the events that take it meanwhile are.
@@ -585,12 +585,6 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
             _hold.Value = hold;
             number = Begin();
-            if (role is not Role.AlongsideEvent && _ticket.Value is not null)
-            {
-                // the next event that waited may begin once this one gives the turn up: its call can raise one that waits in turn.
-                _ticket.Value = null;
-                _ = Interlocked.Increment(ref _heldBegun);
-            }
         }
 
         var mine = _mine.Value;
@@ -661,30 +655,40 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     // one can begin, and another be over, while the event waits for the turn.
     private void TakeWhileNoStopIsOn(Hold hold, Action<TimeSpan>? serve)
     {
+        var waited = false;
         while (true)
         {
             if (IsHeldByAStop(Thread.CurrentThread))
             {
                 WaitForTheStopToBeOver(serve);
+                waited = true;
             }
 
             hold.Take();
             if (!IsHeldByAStop(Thread.CurrentThread))
             {
-                return;
+                break;
             }
 
             _ = hold.GiveUp();
         }
+
+        // the next event that waited may begin once this one gives the turn up: its call can raise one that waits in turn. One that didn't wait leaves the place to
+        // the event that waits beneath it on the thread.
+        if (waited && _ticket.Value is not null)
+        {
+            _ticket.Value = null;
+            _ = Interlocked.Increment(ref _heldBegun);
+        }
     }
 
     // whether a stop is on for a thread that runs code of the program or of the session: one that is over is on until the thread that waited there has the turn
-    // back, for every thread but that one. An event that came on the thread that waits at the stop runs above it, and so first.
+    // back, for every thread but that one. An event raised on that thread runs above the stopped code, and doesn't wait for it to have the turn back.
     private bool IsHeldByAStop(Thread thread)
         => Volatile.Read(ref _stopped) > 0 || _resuming is { } resuming && resuming != thread;
 
     // serves the thread of an event until the stop is over. The events that waited begin in the order they came, each once the one before it began. An event that is
-    // raised as the thread is served runs above the one that waits there: it takes that one's place, and that one waits in another.
+    // raised as the thread is served, and waits too, runs above the one that waits there: it takes that one's place, and that one waits in another.
     private void WaitForTheStopToBeOver(Action<TimeSpan>? serve)
     {
         var spin = new SpinWait();
