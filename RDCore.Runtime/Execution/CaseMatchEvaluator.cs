@@ -183,7 +183,7 @@ public sealed class CaseMatchEvaluator(
         // return, as a variable of that type is. With h of a class whose default member is the String "20", Case 1 To 9 matches h, and does not match an
         // Object that holds it (observed in Excel). An analysis states the conversion of the object, which the comparison makes.
         if (expressionEvaluator.Observation is null
-            && OperatorRuntimeSemanticsProvider.SimpleDataValueOf(session, comparisonOperator, operand, selector) is { } read)
+            && OperatorRuntimeSemanticsProvider.SimpleDataValueOf(session, comparisonOperator, ConversionSite.CaseTest, operand, selector) is { } read)
         {
             if (!read.IsSuccess)
             {

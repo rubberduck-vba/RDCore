@@ -51,8 +51,8 @@ public record class VBObjectLetCoercionRuntimeSemantics(
 
     // MS-VBAL 5.5.1.2.13: "Any class -> Any type" is the let-coercion of the object's simple data value, which keeps its own kind
     // (ObjectDefaultMember.SimpleDataValueOf). A Variant is given what the default member returns, read once: an object it returned is held by the Variant,
-    // whether or not it has a value (observed in Excel). An object that a default member returned and that has no value raises its own error, and a condition
-    // raises 13 (observed in Excel). An analysis reads once too, and states the conversion of what each default member returned.
+    // whether or not it has a value (observed in Excel). An object that a default member returned and that has no value raises its own error, and as a
+    // condition it raises 13 (observed in Excel for an If). An analysis reads once too, and states the conversion of what each default member returned.
     private LetCoercionResult CoerceValueOf(
         IRuntimeSymbolResolver resolver, ExpressionNode expression, LetCoercionStackFrame frame, VBObjectValue reference)
     {

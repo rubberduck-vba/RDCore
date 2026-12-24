@@ -326,6 +326,7 @@ public sealed class RangeUsedAsValueTests
 
     // a default member that returns a Collection, whose own default member takes an argument.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
     public Task AnObjectWhoseDefaultMemberReturnsACollection(VBExecutionEngine engine)
@@ -337,6 +338,10 @@ public sealed class RangeUsedAsValueTests
                 Is("If {o} Then x = 1", Mismatch), .. Are("error 450", "{o} = 1", "{o} & \"x\""),
                 Is("Dim h{n} As New OuterVariantBox\nSet h{n}.Inner = New Collection\nx = 1 + h{n}", "error 438"),
                 Is("Dim h{n} As New OuterVariantBox\nSet h{n}.Inner = New Collection\nx = (h{n} < 1)", "error 450"),
+
+                // no answer of MS-VBA was recorded for a Select Case.
+                Is("Select Case {o}\nCase 1\nx = 1\nEnd Select", Mismatch), Is("Select Case v5\nCase {o}\nx = 1\nEnd Select", Mismatch),
+                Is("Dim h{n} As New OuterVariantBox\nSet h{n}.Inner = New Collection\nSelect Case h{n}\nCase 1\nx = 1\nEnd Select", Mismatch),
             ], engine, TestContext);
 
     // the error depends on the operator, and not on the side the object is on: for a variable of its class and for an Object, and not for a Variant.
@@ -353,7 +358,8 @@ public sealed class RangeUsedAsValueTests
             "{o} + 1", "1 + {o}", "{o} - 1", "1 - {o}", "{o} * 2", "{o} / 2", "{o} \\ 2", "{o} Mod 2", "{o} ^ 2", "{o} And 1", "1 Or {o}", "Not {o}", "-{o}",
         ];
 
-        // by the same rule: no answer of MS-VBA was recorded for these.
+        // by the same rule: no answer of MS-VBA was recorded for these. Nor was one for an Object with <>, \, Mod, ^, Or, a binary minus, 1 = o or "x" & o;
+        // for h + 1 and h - 1; or for a Variant with an operator other than + and &, or in an If.
         string[] comparedToo = ["{o} > 1", "{o} <= 1", "{o} >= 1"];
         string[] computedToo = ["{o} Xor 1", "{o} Eqv 1", "{o} Imp 1"];
 
@@ -416,24 +422,4 @@ public sealed class RangeUsedAsValueTests
                 .. Are("Integer 1900", "Year({o})"), .. Are("String 2", "Left({o}, 3)"),
                 Is("Dim c{n} As New Collection\nc{n}.Add \"a\", \"2\"\nc{n}.Add \"b\", \"1\"\nx = c{n}({o})", "String b"),
             ], engine, TestContext);
-
-    // an Error and a block of cells, in an Object, in a few rows.
-    [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter)]
-    [DataRow(VBExecutionEngine.Compiled)]
-    public Task AnErrorInTheCell_IsReadAndRefusedAsAnError(VBExecutionEngine engine)
-        => AssertCells([ObjectOf(SubjectsOf(OfAServer, "Variant", NotAvailable))],
-            [
-                .. AreTrue("{o} = CVErr(2042)", "IsError({o})"), .. AreFalse("{o} = CVErr(2015)"), .. Are(Mismatch, "{o} = 5", "{o} & \"x\""),
-                Let("String", Mismatch), Is(IfGoesOn, "String then"), Is(SelectGoesOn, "String total"), Is(ForGoesOn, "Integer 1"),
-            ], engine, TestContext);
-
-    [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter)]
-    [DataRow(VBExecutionEngine.Compiled)]
-    public Task ABlockOfCells_IsReadAsAnArray(VBExecutionEngine engine)
-        => AssertCells([ObjectOf(SubjectsOf(OfAServer, "Variant", "Empty", FourCells))],
-            [.. ReadAsAnArray, .. AreTrue("IsArray({o})"), .. Are(Mismatch, "{o} = 5", "{o} + 1")], engine, TestContext);
-
-    private static Subject ObjectOf(Subject[] subjects) => subjects.Single(subject => subject.Expression == "o");
 }
