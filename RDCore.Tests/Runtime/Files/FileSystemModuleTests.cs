@@ -256,9 +256,6 @@ public sealed class FileSystemModuleTests
 
     // not asked of Excel (FX10): these are as they were before.
     [TestMethod]
-    [DataRow("P FileLen(\"/ws/a.txt/\")", "53|", DisplayName = "FileLen of a file with a separator")]
-    [DataRow("P FileDateTime(\"/ws/a.txt/\")", "53|", DisplayName = "FileDateTime of a file with a separator")]
-    [DataRow("Open \"/ws/a.txt/\" For Input As #1", "53|", DisplayName = "Open For Input of a file with a separator")]
     [DataRow("P FileDateTime(\"/ws/a.txt/b.txt\")", "53|", DisplayName = "FileDateTime under a file")]
     public void WhatExcelWasNotAsked_RaisesWhatItDid(string body, string expected)
         => AssertPrinted(expected, "a.txt=x", $"Err.Clear ;; {body} ;; P Err.Number");

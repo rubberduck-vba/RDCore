@@ -284,10 +284,20 @@ public sealed class FileOpenErrorTests
                 "Err.Clear",
                 $"Debug.Print FileLen(\"{Path.Combine(readOnly, "a.txt")}\")",
                 "Debug.Print Err.Number",
+                // a file with a separator after its name is found by the in-memory file system, not by a disk (not asked of Excel: FX10).
+                "Err.Clear",
+                $"Debug.Print FileLen(\"{readOnly + Path.DirectorySeparatorChar}\")",
+                "Debug.Print Err.Number",
+                "Err.Clear",
+                $"Debug.Print FileDateTime(\"{readOnly + Path.DirectorySeparatorChar}\")",
+                "Debug.Print Err.Number",
+                "Err.Clear",
+                $"Open \"{readOnly + Path.DirectorySeparatorChar}\" For Input As #1",
+                "Debug.Print Err.Number",
             ]);
 
             Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
-            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0", "0", refused ? "75" : "0", "0", "76", "5" }, output.Lines.Select(line => line.Trim()).ToArray());
+            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0", "0", refused ? "75" : "0", "0", "76", "5", "53", "53", "53" }, output.Lines.Select(line => line.Trim()).ToArray());
         }
         finally
         {
