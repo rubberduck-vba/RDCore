@@ -20,8 +20,8 @@ The value keeps its kind, on which the operation depends. MS-VBA decides it by h
 |An expression declared as its class|Any other declared type|A value of that type|
 |An expression declared `Object` or `Variant`|Any type|A `Variant`|
 
-So `o = "Total"` is `False`, and not a type mismatch, when the default member returns a `Variant` holding `5`, and `h + 1` overflows for a class variable `h` whose default member is
-declared `As Integer` and returns `32767`, where the same object in an `Object` variable gives the `Long` `32768`.
+So `o = "Total"` is `False`, and not a type mismatch, when the default member returns a `Variant` holding `5`. `h + 1` overflows for a class
+variable `h` whose default member is declared `As Integer` and returns `32767`; the same object in an `Object` variable gives the `Long` `32768`.
 
 The _evaluation pipeline_ of all operators then follows a fixed sequence of three steps:
 

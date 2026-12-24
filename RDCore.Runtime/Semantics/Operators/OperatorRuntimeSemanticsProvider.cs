@@ -201,8 +201,8 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         public static readonly TContext Context = new();
     }
 
-    // replaces each operand that is an object, or a Variant that holds one, with its simple data value (ObjectDefaultMember.SimpleDataValueOf); the error of the
-    // first that has none, raised at the operation unless its default member raised it somewhere of its own.
+    // replaces each operand that is an object, or a Variant that holds one, with its simple data value (ObjectDefaultMember.SimpleDataValueOf); the
+    // error of the first that has none, raised at the operation unless its default member raised it somewhere of its own.
     private static RuntimeSemanticsEvaluationResult? SimpleDataValues(IRuntimeSession session, ExpressionNode expression, VBTypedValue[] operands)
     {
         for (var index = 0; index < operands.Length; index++)

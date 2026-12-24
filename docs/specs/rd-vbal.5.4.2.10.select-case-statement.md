@@ -37,8 +37,8 @@ See [**RD-VBAL §3.4.1** Block Statements](rd-vbal.3.4.1.block-statements.md) an
 **MS-VBAL §5.4.2.10** says "the select-expression is immediately evaluated": the selector is evaluated once, ahead
 of every case-clause. RD-VBA passes the evaluated selector to every clause comparison, in accordance with this.
 
-A selector that is an object is held until a `Case` matches or none is left to compare, whatever else holds it: `Select Case Make()`, where the
-function `Make` returns a new object, compares the value of that object.
+An object nothing else holds is held until a `Case` matches or none is left to compare: `Select Case Make()`, where the function `Make` returns a
+new object, compares the value of that object.
 
 ### Case Header
 
