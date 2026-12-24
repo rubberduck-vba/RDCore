@@ -427,6 +427,11 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
     /// <inheritdoc/>
     public RDCoreDiagnosticCode? TryOpen(
         int fileNumber, string path, VBFileMode mode, VBFileAccessMode access, VBFileLockMode @lock, int recordLength)
+        => TryOpen(fileNumber, path, mode, access, @lock, recordLength, accessIsImplied: false);
+
+    // as the Open statement calls it, which knows whether it was written with an Access clause.
+    internal RDCoreDiagnosticCode? TryOpen(
+        int fileNumber, string path, VBFileMode mode, VBFileAccessMode access, VBFileLockMode @lock, int recordLength, bool accessIsImplied)
     {
         // "An error (number 55, 'File already open') is generated if the <file-number> integer value already
         // has an external file association" (MS-VBAL 5.4.5.1).
@@ -440,30 +445,58 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return unavailable;
         }
 
+        // an empty path is no file: 76, as for a missing folder (not recorded in Excel).
+        if (path.Length == 0)
+        {
+            return VBRuntimeErrorId.PathNotFound.ToCode();
+        }
+
         // what the channel is compared by is the complete path: a relative one would name another file once ChDir moves the current directory, and none once
         // it is deleted.
         var fullPath = fileSystem.Path.GetFullPath(path);
 
         // "If <mode> is Append or Output, the path specification MUST NOT identify an external file that
-        // currently has a file number association" - the one cross-channel rule the specification states
-        // outright rather than leaving implementation-defined.
-        if (mode is VBFileMode.Append or VBFileMode.Output
-            && _channels.Values.Any(channel => PathsMatch(channel.FullPath, path)))
+        // currently has a file number association" - and MS-VBA opens a file again only as it is open: Input with Input, Binary or Random with either
+        // (recorded in Excel).
+        if (_channels.Values.Any(channel => !CanOpenAgain(channel.Mode, mode) && PathsMatch(channel.FullPath, path)))
         {
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
 
-        // "If the external file... does not exist, an attempt is made to create the external file unless
-        // <mode> is the keyword Input, in which case an error is generated."
-        var exists = fileSystem.File.Exists(path);
-        if (!exists && mode is VBFileMode.Input)
+        // a folder cannot be opened, in any mode (MS-VBA, recorded in Excel).
+        if (fileSystem.Directory.Exists(path))
         {
-            return VBRuntimeErrorId.FileNotFound.ToCode();
+            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
 
-        try
+        // a file in a folder that is not there is 76 in every mode, as one under a file is For Input and For Output (recorded in Excel). The folder is looked
+        // for only once the file is not to be had: one may open in a folder that does not show. A network share that is not there is not 76, nor, For Input, is a
+        // path written with a separator at its end: 53 (recorded in Excel).
+        bool IsInNoFolder() => !ParentExists(path) && !IsOnMissingShare(fullPath);
+
+        // "If the external file... does not exist, an attempt is made to create the external file unless
+        // <mode> is the keyword Input, in which case an error is generated." A name the disk cannot hold, in a folder that exists, is not found either, nor
+        // is a file of a network share that is not there (not recorded in Excel): the open itself would raise 75 for it.
+        if (mode is VBFileMode.Input && !fileSystem.File.Exists(path))
         {
-            var stream = OpenStream(path, mode, access, @lock);
+            return IsInNoFolder() && !Path.EndsInDirectorySeparator(path) ? VBRuntimeErrorId.PathNotFound.ToCode() : VBRuntimeErrorId.FileNotFound.ToCode();
+        }
+
+        // MS-VBA raises 75 for a file that refuses the access, as a read-only one does (recorded in Excel).
+        var error = Attempt(() =>
+        {
+            Stream stream;
+            try
+            {
+                stream = OpenStream(path, mode, access, @lock);
+            }
+            // MS-VBA opens a read-only file For Binary or Random with no Access clause, and refuses only the Put (recorded in Excel).
+            catch (UnauthorizedAccessException) when (accessIsImplied && mode is VBFileMode.Binary or VBFileMode.Random
+                && fileSystem.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
+            {
+                stream = OpenStream(path, mode, VBFileAccessMode.Read, @lock);
+            }
+
             _channels[fileNumber] = new Channel(
                 fileNumber, path, mode, access, @lock, recordLength, stream,
                 new ChannelOutput(stream, encoding), new ChannelInput(stream, encoding))
@@ -471,22 +504,14 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 Origin = mode is VBFileMode.Append ? stream.Position : 0,
                 FullPath = fullPath,
             };
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // the lock could not be had, or the file refuses the access: "an error (number 70, 'Permission
-            // denied') is generated".
-            return VBRuntimeErrorId.PermissionDenied.ToCode();
-        }
-        catch (IOException)
-        {
-            // already held by another process is also 70; anything else about the path or the device is
-            // "number 75, 'Path/File access error'". IOException covers both, and a sharing violation is the
-            // one worth telling apart, since a program can retry it.
-            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
-        }
+        }, denied: VBRuntimeErrorId.PathOrFileAccessError);
+
+        return error is not null && IsInNoFolder() ? VBRuntimeErrorId.PathNotFound.ToCode() : error;
     }
+
+    // a path of a file with a separator after its name: 53 to what reads it (not asked of Excel: FX10).
+    private bool IsFileWithSeparator(string path)
+        => Path.EndsInDirectorySeparator(path) && fileSystem.File.Exists(Path.TrimEndingDirectorySeparator(path));
 
     /// <inheritdoc/>
     public RDCoreDiagnosticCode? TryRename(string oldPath, string newPath)
@@ -502,11 +527,18 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.BadFileNameOrNumber.ToCode();
         }
 
+        // an empty path is no file to rename: 75 (recorded in Excel).
+        if (oldPath.Length == 0)
+        {
+            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
+        }
+
         var isFile = fileSystem.File.Exists(oldPath);
         var isDirectory = !isFile && fileSystem.Directory.Exists(oldPath);
         if (!isFile && !isDirectory)
         {
-            return ParentExists(oldPath) ? VBRuntimeErrorId.FileNotFound.ToCode() : VBRuntimeErrorId.PathNotFound.ToCode();
+            // MS-VBA raises 53 whether the file or its folder is missing (recorded in Excel).
+            return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
         // "Using Name on an open file produces an error. You must close an open file before renaming it." A directory
@@ -516,16 +548,29 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
 
+        // an empty path is no new name: 53, as for a missing folder (not recorded in Excel).
+        if (newPath.Length == 0)
+        {
+            return VBRuntimeErrorId.FileNotFound.ToCode();
+        }
+
+        // a file given its own name, or other capitals of it, is not a name that exists already: MS-VBA renames it (recorded in Excel).
+        var isSameFile = PathsMatch(oldPath, newPath);
+        if (isSameFile && string.Equals(fileSystem.Path.GetFullPath(oldPath), fileSystem.Path.GetFullPath(newPath), StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         // "The file name specified by newpathname can't already exist."
-        if (fileSystem.File.Exists(newPath) || fileSystem.Directory.Exists(newPath))
+        if (!isSameFile && Exists(newPath))
         {
             return VBRuntimeErrorId.FileAlreadyExists.ToCode();
         }
 
-        // "Name cannot create a new file, directory, or folder": the folder the new name is in is not made for it.
+        // "Name cannot create a new file, directory, or folder": the folder the new name is in is not made for it. MS-VBA raises 53 (recorded in Excel).
         if (!ParentExists(newPath))
         {
-            return VBRuntimeErrorId.PathNotFound.ToCode();
+            return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
         // "Name can move a file across drives, but it can only rename an existing directory or folder when both
@@ -536,7 +581,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.CantRenameWithDifferentDrive.ToCode();
         }
 
-        try
+        return Attempt(() =>
         {
             if (isFile)
             {
@@ -546,20 +591,21 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             {
                 fileSystem.Directory.Move(oldPath, newPath);
             }
-
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return VBRuntimeErrorId.PermissionDenied.ToCode();
-        }
-        catch (IOException)
-        {
-            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
-        }
+        });
     }
 
+    // whether a channel's file refused to be written when it was opened.
+    internal bool RefusesWriting(int fileNumber) => _channels.TryGetValue(fileNumber, out var channel) && !channel.Stream.CanWrite;
+
     private static bool HasWildcard(string path) => path.AsSpan().IndexOfAny('*', '?') >= 0;
+
+    private static bool CanOpenAgain(VBFileMode open, VBFileMode mode) => open is VBFileMode.Input
+        ? mode is VBFileMode.Input
+        : open is VBFileMode.Binary or VBFileMode.Random && mode is VBFileMode.Binary or VBFileMode.Random;
+
+    // whether a full path is of a network share that does not exist: its root begins with two separators, and is not there.
+    private bool IsOnMissingShare(string fullPath)
+        => fileSystem.Path.GetPathRoot(fullPath) is { } root && root.StartsWith(@"\\", StringComparison.Ordinal) && !fileSystem.Directory.Exists(root);
 
     // what every path a VBA file function is given goes through first: its \ is a separator on every platform, so VBA written with Windows paths runs
     // as is where the file system's own separator is /. Where it is, a file whose name holds a \ is out of VBA's reach. A path that is not fully
@@ -618,12 +664,20 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
     private bool ParentExists(string path)
         => fileSystem.Path.GetDirectoryName(fileSystem.Path.GetFullPath(path)) is not { } parent || fileSystem.Directory.Exists(parent);
 
+    // whether any of the folders a file is in is this one.
     private bool IsUnder(string path, string directory)
     {
-        var root = fileSystem.Path.GetFullPath(directory).TrimEnd(fileSystem.Path.DirectorySeparatorChar, fileSystem.Path.AltDirectorySeparatorChar);
-        return fileSystem.Path.GetFullPath(path).StartsWith(
-            root + fileSystem.Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        // a root keeps its separator: C: alone names the current directory of the drive.
+        var folder = Path.TrimEndingDirectorySeparator(fileSystem.Path.GetFullPath(directory));
+        for (var parent = fileSystem.Path.GetDirectoryName(fileSystem.Path.GetFullPath(path)); parent is not null; parent = fileSystem.Path.GetDirectoryName(parent))
+        {
+            if (PathsMatch(parent, folder))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <inheritdoc/>
@@ -698,10 +752,42 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         return stream;
     }
 
-    // the same external file reached by two spellings is the same file. Case-insensitively on Windows, and
-    // the platform runs on Linux too, so this compares the way the file system it was given does.
+    // the same external file reached by two spellings is the same file. Two that differ by capitals alone are one where the file system says so: a disk
+    // may keep them apart, whatever the platform.
     private bool PathsMatch(string left, string right)
-        => fileSystem.Path.GetFullPath(left).Equals(
-            fileSystem.Path.GetFullPath(right),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    {
+        var first = fileSystem.Path.GetFullPath(left);
+        var second = fileSystem.Path.GetFullPath(right);
+        return string.Equals(first, second, StringComparison.Ordinal)
+            || string.Equals(first, second, StringComparison.OrdinalIgnoreCase) && IsOneEntry(first, second);
+    }
+
+    // whether two spellings that differ by capitals alone name one entry of its folder. Two entries whose names differ by capitals are two files, and a
+    // folder that cannot be listed says nothing: the operation itself then gets the system's answer.
+    private bool IsOneEntry(string first, string second)
+    {
+        // a root is in no folder.
+        if (fileSystem.Path.GetDirectoryName(first) is not { } folder || fileSystem.Path.GetDirectoryName(second) is not { } otherFolder)
+        {
+            return true;
+        }
+
+        if (!Exists(first) || !Exists(second) || !PathsMatch(folder, otherFolder))
+        {
+            return false;
+        }
+
+        var name = fileSystem.Path.GetFileName(first);
+        try
+        {
+            return fileSystem.Directory.EnumerateFileSystemEntries(folder)
+                .Count(entry => string.Equals(fileSystem.Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase)) == 1;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private bool Exists(string path) => fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path);
 }

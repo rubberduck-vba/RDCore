@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.Files;
 using RDCore.Runtime.Semantics.LetCoercion;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
@@ -101,7 +102,10 @@ public sealed record class FileStatementRuntimeSemantics(
             return refused;
         }
 
-        return session.Files.TryOpen(fileNumber, path, mode, access, @lock, recordLength) is { } error
+        var refusal = session.Files is SessionFileChannels channels
+            ? channels.TryOpen(fileNumber, path, mode, access, @lock, recordLength, accessIsImplied: open.Access is null)
+            : session.Files.TryOpen(fileNumber, path, mode, access, @lock, recordLength);
+        return refusal is { } error
             ? Failed(error, open, detail)
             : RuntimeExecutionOutcome.Next;
     }
@@ -424,6 +428,12 @@ public sealed record class FileStatementRuntimeSemantics(
         if (!TryResolveRecord(session, context, statement, Tokens.Put, out var record, out var failure))
         {
             return failure;
+        }
+
+        // a file that refused to be written was opened all the same, and refuses the Put (MS-VBA, recorded in Excel).
+        if (session.Files is SessionFileChannels channels && channels.RefusesWriting(record.Channel.FileNumber))
+        {
+            return Failed(VBRuntimeErrorId.PathOrFileAccessError, statement, $"#{record.Channel.FileNumber} is of a file that refuses to be written");
         }
 
         var evaluated = Expressions.Evaluate(session, record.Data, context);
