@@ -584,8 +584,8 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     // outer name does (MS-VBAL §3.4).
     // <paramref name="ofTheModule"/> says that what the body declares is the module's: a script's code (ProgramEntryPoint.ScriptName) declares the file's own
     // variables and constants, as VBScript's global code does, by a Dim or a Const anywhere in it, a ReDim, or a name it uses; the procedures see them.
-    // <paramref name="formMemberNames"/> are the names of the members of the form whose code this is: a reference to one declares nothing. A ReDim of one
-    // declares an array, as a ReDim of any property's name does, so they are not among the outer names.
+    // <paramref name="formMemberNames"/> are the names of the own members of the form whose code this is, without those RD-VBA adds to the library's class: a
+    // reference to one declares nothing. A ReDim of one declares an array, as a ReDim of any property's name does, so they are not among the outer names.
     public IEnumerable<Symbol> BuildLocals(
         MemberDeclarationNode member, Uri procedureUri, IReadOnlySet<string> outerScopeNames,
         ModuleDirectives directives = default, bool withImplicitDeclarations = true,

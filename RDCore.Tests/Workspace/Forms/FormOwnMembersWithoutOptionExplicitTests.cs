@@ -211,8 +211,8 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
 
     // ---- the classes whose code names the members of another class ----
 
-    // a UserControl's base class and a worksheet's host class are named by the module's symbol, and looked up by the resolver: the first pass over the
-    // workspace finds their members already, and no variable is declared.
+    // a UserControl's base class and a worksheet's host class are named by the module's symbol, and looked up by the resolver: the resolver made of
+    // the first pass over the workspace finds their members already, and no variable is declared.
     [TestMethod]
     public void AUserControlsBaseMember_NamedAlone_IsTheBaseClasses()
     {
@@ -260,6 +260,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
         StringAssert.StartsWith(SymbolHover.Of(named.Value.Symbol).Declaration, "Public Property ");
     }
 
+    // Slow: a whole semantic pass over a workspace, with the shipped libraries.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task TheUndeclaredVariablesOfAFormsCode_AreNoMembersOfTheForm()
@@ -279,6 +280,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
 
     // ---- what the program does ----
 
+    // Slow: each row runs a program that shows the form.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [DataRow(VBExecutionEngine.Interpreter, "Caption = \"Own\"", "Form1.Caption", new[] { "Own" })]
