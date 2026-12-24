@@ -4291,8 +4291,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 return SetBack(session, passed, again);
             }
 
-            evaluated ??= Evaluate(session, passed.Argument, context);
-            return evaluated.IsSuccess ? null : Unvalued(evaluated);
+            var refused = evaluated ?? Evaluate(session, passed.Argument, context);
+            return refused.IsSuccess ? null : Unvalued(refused);
         }
         finally
         {
