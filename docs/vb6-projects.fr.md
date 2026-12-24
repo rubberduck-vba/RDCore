@@ -29,7 +29,7 @@ Ce qui ne peut pas être repris est omis, et l'importation dit quoi et pourquoi 
 - une référence à un autre projet;
 - un contrôle ActiveX : la plateforme n'en héberge aucun;
 - un fichier à un chemin absolu sur un autre lecteur que le dossier du projet;
-- l'objet de démarrage et le type du projet;
+- un objet de démarrage autre que `Sub Main`, comme un formulaire, et le type du projet;
 - une ligne `CondComp` que VB6 lui-même refuse.
 
 Les règles complètes sont dans [**RD-VBAL §2.2.3.5** Importing a VB6 Project](specs/rd-vbal.2.2.3.projectfile.md#2235-importing-a-vb6-project).
@@ -97,8 +97,9 @@ contrôles lèvent 425. Un Timer n'a pas de `Container` (438), et une affectatio
 ---
 ## Exécuter un projet VB6
 
-L'importation ne reprend pas l'objet de démarrage. `rdc run` et `rdc build` démarrent le programme au `Sub Main` du seul module standard qui en déclare
-un, ou à la procédure que le `.rdproj` nomme dans sa section `build` :
+L'importation fait de `Startup="Sub Main"` le point d'entrée du projet (`"entryPoint": "Main"`), à moins que le `.rdproj` en nomme déjà un. Un autre
+objet de démarrage, comme un formulaire, n'est pas repris. `rdc run` et `rdc build` démarrent le programme au `Sub Main` du seul module standard qui en
+déclare un, ou à la procédure que le `.rdproj` nomme dans sa section `build` :
 
 ```json
 "build": { "entryPoint": "Module1.Main" }
