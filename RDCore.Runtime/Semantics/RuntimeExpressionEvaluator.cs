@@ -2133,7 +2133,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             && member.ResolvedType is VBClassType or VBObjectType;
 
     // a Function or Property Get that declares no parameters, called with arguments: they are not its own, and index what it returns.
-    private static bool ReturnsToBeIndexed(VBTypeMemberSymbol member, ImmutableArray<ExpressionNode> arguments)
+    internal static bool ReturnsToBeIndexed(VBTypeMemberSymbol member, ImmutableArray<ExpressionNode> arguments)
     {
         // `F()` is written with an empty argument list, which is not an argument: it is the call itself.
         if (member is not (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) || arguments.IsDefaultOrEmpty || arguments is [MissingArgumentNode])
