@@ -74,12 +74,16 @@ public sealed record class ExternalCallPipeline(
     // the error the last answered call that raised one raised: what tells an answer's error from the same error of the real member.
     internal IVBRaisableError? AnsweredError { get; private set; }
 
-    // the provider that runs a call: the first that accepts it, in order.
+    // the provider that runs a call: the first that accepts it, in order. A provider that holds an object accepts the calls whose first argument it is, which is
+    // the object a member is called on. A function called on none, as CallByName is, may take an object first: the providers are asked without its arguments.
     private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
     {
+        var asked = request.Arguments is [VBRuntimeValue<VBRuntimeObjectId>, ..] && !StdLibDispatcher.HasReceiver(request.Member)
+            ? request with { Arguments = [] }
+            : request;
         foreach (var provider in Providers)
         {
-            if (provider.CanDispatch(request))
+            if (provider.CanDispatch(asked))
             {
                 return provider;
             }
