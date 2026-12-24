@@ -34,7 +34,9 @@ public static class ExternalProtocol
     /// <summary><c>rdcore/external/automation/obtain</c>: gets an object by name, as <c>CreateObject</c> and <c>GetObject</c> do.</summary>
     public const string AutomationObtain = "rdcore/external/automation/obtain";
 
-    /// <summary><c>rdcore/external/automation/registeredNames</c>: every name registered for the class that a name is.</summary>
+    /// <summary>
+    /// <c>rdcore/external/automation/registeredNames</c>: every name registered for the class that a name is.
+    /// </summary>
     public const string AutomationRegisteredNames = "rdcore/external/automation/registeredNames";
 
     /// <summary><c>rdcore/external/automation/invoke</c>: calls a member of an object by its name.</summary>
@@ -268,17 +270,25 @@ public sealed record class AutomationObjectResult : ExternalResult
     public long Handle { get; init; }
 }
 
-/// <summary>Request for <see cref="ExternalProtocol.AutomationRegisteredNames"/>: <see cref="IAutomationServer.RegisteredNamesOf"/>.</summary>
+/// <summary>
+/// Request for <see cref="ExternalProtocol.AutomationRegisteredNames"/>: <see cref="IAutomationServer.RegisteredNamesOf"/>.
+/// </summary>
 public sealed record class AutomationRegisteredNamesParams : AutomationRequest
 {
-    /// <summary>The programmatic identifier of the class, or its class identifier in braces.</summary>
+    /// <summary>
+    /// The programmatic identifier of the class, or its class identifier in braces.
+    /// </summary>
     public string Name { get; init; } = string.Empty;
 }
 
-/// <summary>Response for <see cref="ExternalProtocol.AutomationRegisteredNames"/>.</summary>
+/// <summary>
+/// Response for <see cref="ExternalProtocol.AutomationRegisteredNames"/>.
+/// </summary>
 public sealed record class AutomationRegisteredNamesResult : ExternalResult
 {
-    /// <summary>The programmatic identifiers of the class; <see langword="null"/> when the name is no class's.</summary>
+    /// <summary>
+    /// The programmatic identifiers of the class; <see langword="null"/> when no class has the name.
+    /// </summary>
     public string[]? Names { get; init; }
 }
 

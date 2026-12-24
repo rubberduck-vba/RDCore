@@ -357,7 +357,9 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             Handle = _handles.HandleOf(platform.GetObject(new SDK.Runtime.Abstract.Execution.ExternalObjectRequest(request.Source, request.ProgId, request.PathName, request.ServerName))),
         }, Failed<AutomationObjectResult>);
 
-    /// <summary>Answers <see cref="ExternalProtocol.AutomationRegisteredNames"/>.</summary>
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.AutomationRegisteredNames"/>.
+    /// </summary>
     public AutomationRegisteredNamesResult RegisteredNames(AutomationRegisteredNamesParams request)
         => Answer(request.HandlingEvent, () => new AutomationRegisteredNamesResult { Names = platform.RegisteredNamesOf(request.Name)?.ToArray() },
             Failed<AutomationRegisteredNamesResult>);

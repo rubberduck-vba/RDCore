@@ -202,8 +202,8 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         return error;
     }
 
-    // the reason a moniker is refused where a class has a rule stricter than the category's.
-    private const string UnknownClass = "the execution policy of this environment refuses a class, and the class this moniker names is not known";
+    // the reason a moniker of no known class is refused where a rule is stricter than the category's.
+    private const string UnknownClass = "the execution policy of this environment has a stricter rule, and the class this moniker names is not known";
 
     // the reason a refused call gives, which its error's verbose names: by the key of the rule of a library or member that refused it, where one did.
     internal static string ReasonFor(ExecutionCategory category, string? key)
