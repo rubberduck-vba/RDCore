@@ -168,8 +168,8 @@ public sealed class CompiledOwnPropertyLetTests
     public async Task ALocalOfThePropertysName_IsTheVariable()
         => await AssertWorkAsync("Dim Loud As Long\nLoud = 3\nDebug.Print \"v\" & Loud & \"/\" & Size", "Completed | v3/0 |");
 
-    // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: given to a property that has no Property Get, whose name has no type
-    // to convert it to, it is what the interpreter makes of it.
+    // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: given to a property that has no Property Get, it is converted once,
+    // to the type of the Property Let's parameter, and is 3 (observed in Excel).
     [TestMethod]
     public async Task AProductGivenToAPropertyThatCannotBeRead_IsRoundedAsTheInterpreterRoundsIt()
         => await AssertWorkAsync("Dim D As Double, E As Double\nD = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\nWriteOnly = D * E", expected: null);

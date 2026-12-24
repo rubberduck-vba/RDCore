@@ -100,8 +100,9 @@ internal sealed partial class ProcedureAnalysis
     // value is assigned here only when finding the object runs no code (IsFoundWithoutRunningCode), which could change it. A member bound early is given the
     // value as it is before the object is found (observed in Excel for a call; the interpreter reads a variable after). The calls among the arguments of an
     // owner are made ahead of the value (ArgumentOrder.TargetCallsIn), so such an owner is assigned only a constant, and only when a single list of arguments
-    // calls, since several are not evaluated in the order the owner alone is. The interpreter also converts an extended value to the type of the member from
-    // its 80 bits, which a payload does not keep. A value that calls is the interpreter's. The reasons this found are not the statement's.
+    // calls, since several are not evaluated in the order the owner alone is. An extended value is the interpreter's: it converts one to the type of a member
+    // bound early from its 80 bits, which a payload does not keep, and gives a member bound late what is stored in the type of the expression. A value that
+    // calls is the interpreter's too. The reasons this found are not the statement's.
     private MemberLetStep? FoundMemberLetOf(int offset, AssignmentStatementNode assignment)
     {
         if (Bind(assignment.Target) is not BoundMember { Arguments: null, Owner: { } owner } target)
