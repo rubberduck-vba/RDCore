@@ -216,7 +216,17 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
         BinaryArithmeticOperatorSemanticContext context, 
         ExpressionNode expression,
         OperatorEvaluationFrame frame)
-        => EffectiveTypeOf(OperationPlanner.ForValues(Operator, frame[InputIndex.BinaryLeftOperand].TypeInfo, frame[InputIndex.BinaryRightOperand].TypeInfo), expression);
+    {
+        var left = frame[InputIndex.BinaryLeftOperand];
+        var right = frame[InputIndex.BinaryRightOperand];
+        var plan = OperationPlanner.ForValues(Operator, left.TypeInfo, right.TypeInfo);
+
+        // MS-VBAL 5.6.9.3.2: only + has a String effective type, of two strings or of a string and Empty. A Variant whose subtype is not known reads as Empty
+        // and may hold a number: its operation with a string is the addition the table of 5.6.9.3 has, in Double, not a concatenation.
+        return plan.EffectiveType is VBStringType && (HasUnknownSubtype(left) || HasUnknownSubtype(right))
+            ? DetermineOperatorEffectiveTypeResult.Success(VBDoubleType.TypeInfo)
+            : EffectiveTypeOf(plan, expression);
+    }
 
     // MS-VBAL 5.6.9.3: "If the value type of any operand is an array, UDT or Error, runtime error 13 (Type mismatch) is raised."
     protected override LetCoercionResult ValidateOperand(IRuntimeSymbolResolver resolver, ExpressionNode expression, OperatorEvaluationFrame frame, InputIndex index)
