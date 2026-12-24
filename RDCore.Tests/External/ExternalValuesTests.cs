@@ -1,6 +1,7 @@
 ﻿using RDCore.External.Automation;
 using RDCore.External.Protocol;
 using RDCore.SDK.Platform.Channels;
+using System.Buffers.Binary;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -138,6 +139,53 @@ public sealed class ExternalValuesTests
     {
         var back = Assert.IsInstanceOfType<string[]>(RoundTrip(Array.Empty<string>()));
         Assert.IsEmpty(back);
+        Assert.IsEmpty(Assert.IsInstanceOfType<object?[]>(AcrossTheChannel(Array.Empty<object?>())));
+    }
+
+    [TestMethod]
+    public void APackedArray_CrossesAsOneByteForEachKind_AndEightForEachNumber()
+    {
+        var wire = ExternalValues.ToWire(new object?[] { 1.5, null, "duck", true, DBNull.Value }, _ => 0);
+        byte[] kinds =
+        [
+            (byte)ExternalValueKind.Double, (byte)ExternalValueKind.Empty, (byte)ExternalValueKind.String,
+            (byte)ExternalValueKind.Boolean, (byte)ExternalValueKind.Null,
+        ];
+        var numbers = new byte[16];
+        BinaryPrimitives.WriteDoubleLittleEndian(numbers, 1.5);
+        BinaryPrimitives.WriteDoubleLittleEndian(numbers.AsSpan(8), 1);
+
+        // as the channel writes a call.
+        using var json = JsonDocument.Parse(JsonSerializer.Serialize(wire, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
+
+        Assert.AreEqual(Convert.ToBase64String(kinds), json.RootElement.GetProperty("elementKinds").GetString());
+        Assert.AreEqual(Convert.ToBase64String(numbers), json.RootElement.GetProperty("numbers").GetString());
+    }
+
+    // the kinds, numbers and texts of a packed array are the other end's: ones that don't agree, or don't fill the array, are refused.
+    [TestMethod]
+    [DataRow(3, 15, 1, DisplayName = "a number short of a byte")]
+    [DataRow(3, 8, 1, DisplayName = "a number missing")]
+    [DataRow(3, 17, 1, DisplayName = "a byte after the numbers")]
+    [DataRow(3, 24, 1, DisplayName = "a number too many")]
+    [DataRow(3, 16, 0, DisplayName = "a text missing")]
+    [DataRow(3, 16, 2, DisplayName = "a text too many")]
+    [DataRow(2, 8, 1, DisplayName = "fewer kinds than elements")]
+    [DataRow(4, 16, 1, DisplayName = "more kinds than elements")]
+    public void APackedArray_WhosePartsDoNotFillIt_IsATypeMismatch(int kindCount, int numberBytes, int textCount)
+    {
+        // the first three are the kinds of the array's own elements, and the fourth is one that takes neither a number nor a text.
+        byte[] kinds = [(byte)ExternalValueKind.Double, (byte)ExternalValueKind.String, (byte)ExternalValueKind.Double, (byte)ExternalValueKind.Empty];
+        var wire = ExternalValues.ToWire(new object?[] { 1.5, "duck", 2.5 }, _ => 0) with
+        {
+            ElementKinds = kinds[..kindCount],
+            Numbers = new byte[numberBytes],
+            Texts = [.. Enumerable.Repeat("duck", textCount)],
+        };
+
+        var refused = Assert.ThrowsExactly<AutomationException>(() => ExternalValues.FromWire(wire, _ => new object()));
+
+        Assert.AreEqual(unchecked((int)0x80020005), refused.HResult);
     }
 
     private static object? AcrossTheChannel(object? value, Func<object, long>? handleOf = null, Func<long, object>? objectOf = null)
