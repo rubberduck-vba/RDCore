@@ -46,6 +46,13 @@ public sealed class DefaultMemberOverflowTests
     public async Task AnAddition_ToAnObjectWhoseDefaultMemberIsAVariant_ThatOverflows_WidensToALong(string expression, VBExecutionEngine engine)
         => CollectionAssert.AreEqual(new[] { "Long", "32768" }, await EvaluateAsync(expression, engine));
 
+    // an operation of a Variant is a Variant's value: the number is unequal to the text, and is no type mismatch.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ASum_WithAnObjectWhoseDefaultMemberIsAVariant_IsComparedWithTextAsAVariant(VBExecutionEngine engine)
+        => CollectionAssert.AreEqual(new[] { "Boolean", "False" }, await EvaluateAsync("((h + 1) = \"abc\")", engine));
+
     // the default member returns an Integer, and counts its reads.
     private static readonly (string Name, string Source)[] IntegerClasses =
     [
