@@ -5,6 +5,7 @@ using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.External.Forms;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 
 namespace RDCore.Tests.Runtime.Execution;
 
@@ -75,5 +76,72 @@ public sealed class SessionFormsTurnTests
         }).WaitAsync(Hang);
 
         Assert.IsFalse(open, "the turn was open to events while the program had it");
+    }
+
+    // the handler's call is a form's modal Show, which returns once the form is hidden, and the program hides its forms once it goes on.
+    [TestMethod]
+    [Timeout(120_000)]
+    [DataRow(false, DisplayName = "an error of another handler ends the program")]
+    [DataRow(true, DisplayName = "the program is stopped")]
+    public async Task AProgramThatWaitsForItsForms_IsOver_WhileAHandlerShowsOneOfThem(bool stopped)
+    {
+        // left to the collector: a thread that this test leaves behind when it fails can still wait for one.
+        var hidden = new ManualResetEventSlim();
+        var shows = new ManualResetEventSlim();
+        var host = Substitute.For<IFormHost>();
+        host.IsShown("Form1").Returns(_ => !hidden.IsSet);
+        host.When(it => it.Hide("Form1")).Do(_ => hidden.Set());
+
+        var halt = new SessionHalt();
+        var turn = new SessionTurn(halt);
+        var objects = new SessionExternalObjects(turn);
+        var session = Substitute.For<IRuntimeSession>();
+        session.Turn.Returns(turn);
+        session.Halt.Returns(halt);
+        session.ExternalObjects.Returns(objects);
+        var forms = new SessionForms();
+        forms.HoldWhileRunning(session, host);
+        var form = new VBRuntimeObjectId();
+        objects.Bind(form, Substitute.For<IExternalObjectOwner>(), "Form1");
+        forms.LoadVisualBasic6(session, form);
+
+        using var end = new CancellationTokenSource();
+        var failed = await Task.Run(() =>
+        {
+            using var running = turn.RunsUntil(end.Token);
+            RuntimeSemanticsEvaluationResult? result = null;
+            var program = new Thread(() =>
+            {
+                turn.Enter();
+                result = forms.WaitWhileLoaded(session, end.Token);
+                turn.Exit();
+            }) { IsBackground = true };
+            program.Start();
+            SpinWait.SpinUntil(() => turn.IsRunning && turn.IsOpenForEvents);
+            var handler = new Thread(() => turn.RunEvent(() =>
+            {
+                using (turn.Yield())
+                {
+                    shows.Set();
+                    hidden.Wait();
+                }
+            })) { IsBackground = true };
+            handler.Start();
+            shows.Wait();
+            if (stopped)
+            {
+                end.Cancel();
+            }
+            else
+            {
+                Assert.IsTrue(forms.TryFail(RuntimeSemanticsEvaluationResult.InternalError()));
+            }
+
+            program.Join();
+            handler.Join();
+            return result;
+        }).WaitAsync(Hang);
+
+        Assert.AreEqual(stopped, failed is null);
     }
 }

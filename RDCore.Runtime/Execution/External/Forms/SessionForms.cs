@@ -355,6 +355,12 @@ internal sealed class SessionForms
                     (_waiting, _failed) = (false, null);
                 }
 
+                // the program hides its forms once it has the turn back, and a handler that shows one can't be done before.
+                if (failed is not null && session.Turn is SessionTurn turn)
+                {
+                    turn.EndTheProgram();
+                }
+
                 host?.Hold(true);
             }
         }

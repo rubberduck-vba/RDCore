@@ -85,7 +85,7 @@ internal sealed class RuntimeSession(
 
     public IExternalDispatcher? External { get; set; }
 
-    public ISessionTurn Turn { get; } = new SessionTurn();
+    public ISessionTurn Turn { get; } = new SessionTurn(halt);
 
     public ICallableBindingFactory? Callables { get; set; }
 
