@@ -162,6 +162,95 @@ public sealed class ReferencedClassMemberTests
         CollectionAssert.AreEqual(new[] { "True", "False", "GridCoord", "2" }, run.Output.Select(line => line.Trim()).ToArray());
     }
 
+    // MS-VBAL §5.2.3.3: the referenced project's code has records of a Type of a module listed after it, with a field of an Enum of one listed after that: an
+    // element's field is written by the procedure it is given to.
+    [TestMethod]
+    public async Task ARecordOfAReferencedProject_HasItsFieldOfAnEnumOfAModuleListedAfter()
+    {
+        var brushes = new Source("Brushes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Brushes", "Option Explicit",
+            "Private Sub SetK(ByRef k As Finish)", "    k = Glossy", "End Sub",
+            "Public Function Painted() As String", "    Dim a(0 To 1) As Kit", "    SetK a(0).K", "    Painted = a(0).K & a(1).K", "End Function"));
+        var kits = new Source("Kits", ModuleType.StdModule, ModuleWorkspace.StandardModule("Kits", "Option Explicit",
+            "Public Type Kit", "    K As Finish", "End Type"));
+        var finishes = new Source("Finishes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Finishes", "Option Explicit",
+            "Public Enum Finish", "    Glossy = 2", "End Enum"));
+
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, brushes, kits, finishes] }], run: true, "Debug.Print Painted()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "20" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // each module names types of the ones listed after it: a record in a record and in an array, an Enum, a class.
+    private static readonly Source[] TypesListedAfter =
+    [
+        new("Users", ModuleType.StdModule, ModuleWorkspace.StandardModule("Users", "Option Explicit",
+            "Private Const Fallback As Finish = Matte", "Private Shade As Finish", "Private Kept As Gadget",
+            "Private Sub Paint(ByRef k As Kit, Optional ByVal f As Finish = Glossy)", "    k.K = f", "End Sub",
+            "Public Function Made() As Box", "    Dim b As Box", "    Dim one As Kit", "    Paint one", "    b.Inner = one",
+                "    b.Parts(1).K = Matte", "    Made = b", "End Function",
+            "Public Function Records() As String", "    Dim b As Box", "    b = Made()", "    Records = b.Inner.K & b.Parts(1).K & b.Parts(0).K", "End Function",
+            "Public Function Enums() As String", "    Enums = Shade & Fallback", "    Shade = Glossy", "    Enums = Enums & Shade", "End Function",
+            "Public Function Objects() As String", "    Dim g As New Gadget", "    Set Kept = New Gadget", "    g.K = Glossy", "    Kept.K = Matte",
+            "    Objects = g.K & Kept.K & TypeName(Kept)", "End Function")),
+        new("Boxes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Boxes", "Option Explicit",
+            "Public Type Box", "    Inner As Kit", "    Parts(0 To 1) As Kit", "End Type")),
+        new("Kits", ModuleType.StdModule, ModuleWorkspace.StandardModule("Kits", "Option Explicit", "Public Type Kit", "    K As Finish", "End Type")),
+        new("Gadget", ModuleType.ClassModule, ModuleWorkspace.ClassModule("Gadget",
+            "Attribute VB_Creatable = True", "Attribute VB_Exposed = True", "Option Explicit", "Public K As Finish")),
+        new("Finishes", ModuleType.StdModule, ModuleWorkspace.StandardModule("Finishes", "Option Explicit",
+            "Public Enum Finish", "    Glossy = 2", "    Matte = 3", "End Enum")),
+    ];
+
+    // MS-VBAL §5.2.3.3, §5.2.3.4: the order of a referenced project's modules decides nothing of the types its own code names.
+    [TestMethod]
+    public async Task AReferencedProjectsCode_HasTheTypesOfItsModulesListedAfter()
+    {
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, .. TypesListedAfter] }], run: true,
+            "Debug.Print Records()", "Debug.Print Enums()", "Debug.Print Objects()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "230", "032", "23Gadget" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // MS-VBAL §5.2.3.1, §5.2.3.3: a variable of a referenced project's module is given its record when it is defined, which nothing makes again before the
+    // program reads it: the fields of its Type are bound by then. An array of the module and a Static are given theirs later.
+    [TestMethod]
+    public async Task AVariableOfAReferencedProjectsModule_HoldsARecordOfAModuleListedAfter()
+    {
+        var holder = new Source("Holder", ModuleType.StdModule, ModuleWorkspace.StandardModule("Holder", "Option Explicit",
+            "Private Held As Kit", "Private HeldAll(0 To 1) As Kit",
+            "Public Function Holds() As String", "    Static Kept As Kit", "    Holds = Held.K & HeldAll(1).K & Kept.K",
+            "    Held.K = Glossy", "    HeldAll(1).K = Matte", "    Kept.K = Glossy",
+            "    Holds = Holds & Held.K & HeldAll(1).K & HeldAll(0).K & Kept.K", "End Function"));
+
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, holder, .. TypesListedAfter] }], run: true, "Debug.Print Holds()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "0002302" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // MS-VBAL §5.2.3.3, §5.2.3.4: nor of the types the project's code names of it, in a Type of its own, a variable, a parameter and a constant.
+    [TestMethod]
+    public async Task TheProjectsCode_HasTheReferencedProjectsTypes_WhateverTheOrderOfItsModules()
+    {
+        var trays = new Source("Trays", ModuleType.StdModule, ModuleWorkspace.StandardModule("Trays", "Option Explicit",
+            "Private Type Tray", "    Slot As Box", "    Shade As Finish", "End Type", "Private Const Fallback As Finish = Matte",
+            "Private Sub Paint(ByRef k As Kit, Optional ByVal f As Finish = Glossy)", "    k.K = f", "End Sub",
+            "Public Function Filled() As String", "    Dim t As Tray", "    Dim a(0 To 1) As Kit", "    Dim one As Kit", "    Dim g As New Gadget",
+            "    t.Slot = Made()", "    t.Shade = Fallback", "    Paint one", "    a(1) = one", "    g.K = Matte",
+            "    Filled = t.Slot.Inner.K & t.Slot.Parts(1).K & t.Shade & a(0).K & a(1).K & g.K", "End Function"));
+
+        var (errors, run) = await LoadAsync([trays], [NavalLib with { Modules = [.. Library, .. TypesListedAfter] }], run: true, "Debug.Print Filled()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "233023" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
     // MS-VBAL §5.6.10: the referenced project's code binds a name in its own project first, then in the libraries it references; the project's code, in
     // the standard library before the referenced project.
     [TestMethod]

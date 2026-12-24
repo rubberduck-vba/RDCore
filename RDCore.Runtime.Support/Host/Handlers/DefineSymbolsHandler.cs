@@ -175,6 +175,13 @@ internal sealed class DefineSymbolsHandler(
             // workspace (first definition wins, and they are skipped), and which a module defined on its own needs.
             var types = request with { Symbols = [.. request.Symbols.Where(IsTypeDeclaration)] };
             var declaredTypes = DefineSymbols(session, types, [], replace: request.Replace, isDead);
+
+            // a shell's program is sent with no types phase: the types its request defines are declared by it.
+            if (request.DeclareTypesOnly || declaredTypes.Defined > 0)
+            {
+                TypeBinding.TypesDeclared(session);
+            }
+
             if (request.DeclareTypesOnly)
             {
                 (defined, replaced, merged, skipped) = declaredTypes;
@@ -184,6 +191,9 @@ internal sealed class DefineSymbolsHandler(
                 // then they are bound: a field of a type of another module, or of a type its own module declares after it, names a type that exists now.
                 var declared = new HashSet<string>(StringComparer.Ordinal);
                 var boundTypes = DefineSymbols(session, types, unresolvedTypeNames, replace: true, isDead, declared);
+
+                // and so are the types of every other module, those listed after this one among them, before a variable or a procedure is given one of them.
+                BindTypes(session);
                 var rest = request with { Symbols = [.. request.Symbols.Where(descriptor => !IsTypeDeclaration(descriptor))] };
                 var bound = DefineSymbols(session, rest, unresolvedTypeNames, replace: request.Replace, isDead, declared);
                 // a type the declare phase defined is the one this request binds, not one it skipped.
@@ -230,6 +240,11 @@ internal sealed class DefineSymbolsHandler(
             DeadBranches = deadBranches,
         };
     }
+
+    // the fields of every module's types, each name resolved as seen from the module that declares the type. A name that does not resolve is reported by the
+    // request of its own module.
+    private static void BindTypes(IRuntimeSession session)
+        => TypeBinding.Bind(session, module => TypeResolver(session, module, []));
 
     // what declares a type: a user-defined type, with its fields, and an enumeration, with its members (DefineSymbolsParams.DeclareTypesOnly).
     private static bool IsTypeDeclaration(SymbolDescriptor descriptor)
@@ -375,7 +390,7 @@ internal sealed class DefineSymbolsHandler(
         // into every project whether or not a .rdproj mentions the library (RD-VBAL §6.1) — so
         // `As VbDayOfWeek` and `As ErrObject` bind here instead of being reported unresolved. A
         // workspace type may still not be defined yet, since this defines one module at a time, and
-        // stays unresolved until the module is read again.
+        // stays unresolved until the module is read again, or the types are bound (TypeBinding).
         // resolved as seen from the module being defined, not from the global scope: a standard
         // module's members reach the project scope, and the project scope is only an ancestor of a
         // module's own. A request that names no module has no such vantage point, and resolves
@@ -430,15 +445,16 @@ internal sealed class DefineSymbolsHandler(
 
         // MS-VBAL §3.4.1: of a name declared in several #If branches, the one the module's own project makes live is defined.
         // The module's project is found from the module's symbol (ProjectConditionalConstants), so the module is in the session before its directives
-        // are read; what that defines is not defined again by the first phase.
-        var definedEarly = new HashSet<Uri>();
+        // are read; what that defines is not defined again by the first phase. Told by identity, as two Uris that
+        // differ in their fragment only are equal: a type of the module would be taken for the module, and left out.
+        var definedEarly = new HashSet<SemanticId>();
         var declarations = new HashSet<string>(StringComparer.Ordinal);
         foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module], request.LibraryPriority))
         {
             if (session.Symbols.TryDefine(name, name.ScopeKind))
             {
                 defined++;
-                definedEarly.Add(name.Uri);
+                definedEarly.Add(name.SemanticId);
             }
         }
 
@@ -447,8 +463,18 @@ internal sealed class DefineSymbolsHandler(
             : DeadBranchesOf(
                 target, PlatformJson.Deserialize<ImmutableArray<RDCore.SDK.Model.AST.Abstract.SyntaxNode>>(request.PrecompilerTriviaJson), module.Uri);
         var isDead = DeadTestOf(deadBranches);
+        if (request.DeclareTypesOnly)
+        {
+            TypeBinding.TypesDeclared(session);
+        }
+
         foreach (var phase in phases)
         {
+            if (ReferenceEquals(phase, rest))
+            {
+                BindTypes(session);
+            }
+
             var sites = SymbolDescriptorReader.Read(phase, resolveType).GroupBy(symbol => $"{symbol.Uri}|{KindOf(symbol)}").ToList();
             merged += sites.Sum(group => group.Count() - 1);
             var members = sites
@@ -467,7 +493,7 @@ internal sealed class DefineSymbolsHandler(
             foreach (var name in ReferencedProjectSymbols.Defined(workspaceRoot, request.Library!, [module, .. members], request.LibraryPriority))
             {
                 declarations.Add(name.Uri.ToString());
-                if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.Uri))
+                if (ReferenceEquals(phase, phases[0]) && definedEarly.Contains(name.SemanticId))
                 {
                     continue;
                 }
