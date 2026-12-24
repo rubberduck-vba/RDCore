@@ -26,6 +26,8 @@ public sealed class VarPtrTests
         "Public Type Mixed", "    B As Byte", "    L As Long", "    D As Double", "    I As Integer", "    S As String", "    V As Variant", "    F As String * 3", "    C As Currency", "End Type",
         "Public G As Long",
         "Public GF As TFixed", "Public GL As Long",
+        "Public GA(1) As Long",
+        "Public Function Longs() As Long()", "End Function",
         "Public Function Stable() As Boolean", "    Dim a As LongPtr, b As LongPtr", "    a = VarPtr(Stable)", "    Stable = True", "    b = VarPtr(Stable)", "    Stable = (a = b)", "End Function",
         "Public Function NotALocal() As Boolean", "    Dim x As Long", "    NotALocal = (VarPtr(NotALocal) <> VarPtr(x))", "End Function",
         "Public Function Echo(ByVal n As Long) As Long", "    Dim a As LongPtr", "    a = VarPtr(Echo)", "    Echo = n + 1", "End Function",
@@ -118,6 +120,16 @@ public sealed class VarPtrTests
     [DataRow("Dim a(1) As Long, b As Long ;; RtlMove b, a(), 0", DisplayName = "to a Declare's As Any, as a() in the source")]
     [DataRow("Dim a(1) As Long ;; RtlMove a(), a(), 0", DisplayName = "to a Declare's As Any, as a() in both")]
     [DataRow("Dim a() As Long ;; P (VarPtr(a()) <> 0)", DisplayName = "a resizable array as a(), to VarPtr")]
+    [DataRow("Dim b As Long ;; RtlMove Globals.GA, b, 0", DisplayName = "a module's array, qualified")]
+    [DataRow("Dim r As TDyn, b As Long ;; RtlMove r.A, b, 0", DisplayName = "a record's dynamic array field")]
+    [DataRow("Dim r As TDyn, b As Long ;; RtlMove r.A(), b, 0", DisplayName = "a record's array field, as A()")]
+    [DataRow("Dim r As TFixed, b As Long ;; RtlMove b, r.N, 0", DisplayName = "a record's fixed-size array field")]
+    [DataRow("Dim r As TDyn, b As Long ;; With r ;; RtlMove .A, b, 0 ;; End With", DisplayName = "an array field of the With target")]
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove (a), b, 0", DisplayName = "in parentheses")]
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove ByVal a, b, 0", DisplayName = "written ByVal")]
+    [DataRow("Dim b As Long ;; RtlMove Longs(), b, 0", DisplayName = "what a function returns")]
+    [DataRow("Dim b As Long ;; RtlMove Longs, b, 0", DisplayName = "what a function returns, called without parentheses")]
+    [DataRow("Dim r As TDyn, b As Long ;; RtlMove Src:=r.A, Dest:=b, n:=0", DisplayName = "a named argument")]
     public async Task AnArrayGivenToAsAny_IsATypeMismatch(string body)
     {
         var errors = await ErrorsOf(body);
@@ -126,10 +138,42 @@ public sealed class VarPtrTests
         StringAssert.StartsWith(errors[0], "Type mismatch");
     }
 
-    // R26: an element of one it takes.
+    // R26: an element of one it takes, and what a Variant holds.
     [TestMethod]
-    public async Task AnElementOfAnArrayGivenToAsAny_IsValid()
-        => Assert.IsEmpty(await ErrorsOf("Dim a(1) As Long, b As Long ;; RtlMove a(0), b, 0"));
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove a(0), b, 0", DisplayName = "an element")]
+    [DataRow("Dim r As TDyn, b As Long ;; RtlMove r.A(0), b, 0", DisplayName = "an element of a record's array field")]
+    [DataRow("Dim r As TDyn, b As Long ;; With r ;; RtlMove .A(0), b, 0 ;; End With", DisplayName = "an element of the With target's array field")]
+    [DataRow("Dim b As Long ;; RtlMove Globals.GA(0), b, 0", DisplayName = "an element of a module's array, qualified")]
+    [DataRow("Dim v As Variant, b As Long ;; v = Array(1) ;; RtlMove v, b, 0", DisplayName = "a Variant that holds an array")]
+    [DataRow("Dim v As Variant, b As Long ;; v = Array(1) ;; RtlMove v(), b, 0", DisplayName = "a Variant that holds an array, as v()")]
+    [DataRow("Dim v As Variant, b As Long ;; v = Array(1) ;; RtlMove v(0), b, 0", DisplayName = "an element of a Variant")]
+    public async Task AnElementOfAnArrayGivenToAsAny_IsValid(string body)
+        => Assert.IsEmpty(await ErrorsOf(body));
+
+    [TestMethod]
+    public async Task AFunctionsOwnNameGivenToAsAny_InItsBody_IsNotRefused()
+    {
+        var module = ("Own", StandardModule("Own",
+            "Private Declare PtrSafe Sub RtlMove Lib \"kernel32\" Alias \"RtlMoveMemory\" (Dest As Any, Src As Any, ByVal n As LongPtr)",
+            "Public Function Longs() As Long()", "    Dim b As Long", "    RtlMove Longs, b, 0", "End Function"));
+
+        Assert.IsEmpty(await LoadErrorsAsync([], [module], Program("")));
+    }
+
+    // MS-VBA: a Private array is no member of Me.
+    [TestMethod]
+    public async Task APrivateArrayOfAClass_GivenToAsAnyThroughMe_IsMethodOrDataMemberNotFound()
+    {
+        var holds = ("Holds", ClassModule("Holds",
+            "Private Declare PtrSafe Sub RtlMove Lib \"kernel32\" Alias \"RtlMoveMemory\" (Dest As Any, Src As Any, ByVal n As LongPtr)",
+            "Private A(3) As Long",
+            "Public Sub Move()", "    Dim b As Long", "    RtlMove Me.A, b, 0", "End Sub"));
+
+        var errors = await LoadErrorsAsync([holds], Program(""));
+
+        Assert.HasCount(1, errors);
+        StringAssert.Contains(errors[0], "Method or data member not found");
+    }
 
     // the elements of an array are side by side, each as wide as its type: in a block of the array's own.
     [TestMethod]
