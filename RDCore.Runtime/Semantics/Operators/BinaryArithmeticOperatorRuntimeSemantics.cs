@@ -257,6 +257,7 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
     /// Evaluates the <see cref="VBDateType"/> runtime semantics of a <em>binary arithmetic operator</em>.<br/>
     /// 👉 <see cref="VBDateValue"/> operands have been <em>let-coerced</em> to <see cref="VBDoubleValue"/> values for evaluation.
     /// </summary>
+    /// <param name="frame">The frame of the operation: what it says of its operands as they were given decides what an overflow does.</param>
     /// <param name="effectiveType">The <see cref="VBDateType"/> determined <em>effective data type</em> of the <em>arithmetic operation</em>.</param>
     /// <param name="lhs">The resolved <see cref="VBNumericTypedValue"/> of the left-hand side (LHS) <em>date binary expression</em> operand.</param>
     /// <param name="rhs">The resolved <see cref="VBNumericTypedValue"/> of the right-hand side (RHS) <em>date binary expression</em> operand.</param>
@@ -274,15 +275,18 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
     /// </list>
     /// </returns>
     protected virtual RuntimeSemanticsEvaluationResult EvaluateBinaryExpressionResult(
+        OperatorEvaluationFrame frame,
         VBDateType effectiveType,
         VBNumericTypedValue lhs, VBNumericTypedValue rhs,
         ExpressionNode expression)
     {
-        // a result that is not a date - #12/31/9999# + 1 - is an overflow (MS-VBA, recorded in Excel).
+        // a result that is not a date - #12/31/9999# + 1 - is an overflow, or the Double with a Variant operand (MS-VBA, recorded in Excel).
         var serial = EvaluateManagedNumericOp(((VBDoubleValue)lhs).Value, ((VBDoubleValue)rhs).Value);
         return VBDateType.IsValidSerial(serial)
             ? RuntimeSemanticsEvaluationResult.Success(new VBDateValue(serial))
-            : OnOverflow(expression, Exceptions.VBRuntimeError_ArithmeticOverflow);
+            : VariantArithmeticOverflow.WidensDate(frame, serial)
+                ? RuntimeSemanticsEvaluationResult.Success(new VBDoubleValue(serial))
+                : OnOverflow(expression, Exceptions.VBRuntimeError_ArithmeticOverflow);
     }
 
     /// <summary>

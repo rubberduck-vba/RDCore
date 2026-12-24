@@ -64,10 +64,14 @@ An operation with an operand declared `Variant` is MS-VBA's `Variant` arithmetic
 (below): a typed operand of it is stored as its own type for it.
 
 When an operand is declared `Variant`, an overflowing result is evaluated again in a wider type instead
-([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)); a result no `Double` holds is still 6.
+([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)); a result no `Double` holds is still 6. A `Date` result past the range of a
+`Date` is that `Double`, even where a `Long` would hold it (`#12/31/9999#` in a `Variant`, plus 1, is the `Double` 2958466), as in MS-VBAL §5.6.9.3 and in
+MS-VBA.
 
 A `LongLong` result that overflows, with an operand declared `Variant`, is what MS-VBA 64-bit gives (observed in Excel,
-64-bit; MS-VBAL has no `LongLong` arithmetic). A `LongLong` operation of typed operands that overflows is 6.
+64-bit). A `LongLong` operation of typed operands that overflows is 6.
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL §5.6.9.3 raises 6 for a `LongLong` overflow with an operand declared `Variant` too.
 
 |Operation|Result|
 |---|---|
@@ -145,7 +149,7 @@ an overflow-checked operation, not a plain CLR addition
 
 The effective type is that of **MS-VBAL §5.6.9.3**, except that the difference of two `Date` values is a `Double`, the number of days between them. A `Date` minus a number is a `Date`.
 
-A `Date` result of typed operands that is past the range of a `Date` is an overflow (6).
+A `Date` result past the range of a `Date` is an overflow (6) with typed operands, and a `Double` with an operand declared `Variant`.
 
 ## 5.6.9.3.4 * Operator
 

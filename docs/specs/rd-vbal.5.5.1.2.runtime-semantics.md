@@ -166,8 +166,9 @@ in for an operator that is not present in source
 `VBDateLetCoercionRuntimeSemantics` runs only when `Date` is the destination type.
 
 A number is a `Date` when it is strictly between -657435 and 2958466: a time of day from 100-01-01 to 9999-12-31
-(`VBDateType.IsValidSerial`). A number past either end, and a `Date` operation whose result is past it
-(`#12/31/9999# + 1`), is run-time error 6, _Overflow_ (MS-VBA, recorded in Excel).
+(`VBDateType.IsValidSerial`). A number past either end, and a `Date` operation of typed operands whose result is past it
+(`#12/31/9999# + 1`), is run-time error 6, _Overflow_ (MS-VBA, recorded in Excel). With an operand declared `Variant`, such an operation
+yields a `Double` ([**RD-VBAL §5.6.9.3** Arithmetic Operators](rd-vbal.5.6.9.3.arithmetic-operators.md)).
 
 > A `Date` source let-coerced to a numeric or `Boolean` destination is handled by the numeric or `Boolean`
 > strategy, which reports its `DateSerial` flag
