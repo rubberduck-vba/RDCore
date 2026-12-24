@@ -256,7 +256,8 @@ internal sealed partial class JsonValues(
         {
             null => VBObjectValue.Nothing,
             JsonObject record when declared is VBObjectType || ScriptingCallProvider.IsDictionaryClass(((VBClassType)declared).Symbol) => Dictionary(record),
-            JsonObject record when declared is VBClassType { Symbol: var classModule } && IsWorkspaceClass(classModule) => Instance(record, classModule),
+            JsonObject record when declared is VBClassType { Symbol: var symbol } && AsItIsNow(symbol) is var classModule && IsWorkspaceClass(classModule)
+                => Instance(record, classModule),
             JsonArray list when declared is VBClassType { Symbol: var classModule } && StdCollection.IsCollection(classModule)
                 => Collection(list, classModule),
             _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), declared.Name)),
@@ -289,6 +290,11 @@ internal sealed partial class JsonValues(
         }, declared),
         _ => throw Mismatch(Verbose(Exceptions.JsonValues_KindNotType_Verbose, KindOf(json), declared.Name)),
     };
+
+    // the class a declared type names, as the session has it: a type bound before its class was composed, as that of a member of a class listed earlier is,
+    // holds the class with no member.
+    private VBClassModuleSymbol AsItIsNow(VBClassModuleSymbol classModule)
+        => session.Symbols.TryGetModule(classModule.Uri, out var found) && found is VBClassModuleSymbol current ? current : classModule;
 
     // the value a JSON value is, as a Variant holds it.
     private VBTypedValue Natural(JsonNode? json) => NaturalOf(AsText(json));
