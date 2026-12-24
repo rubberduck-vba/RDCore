@@ -276,11 +276,6 @@ internal static class ArgumentListStaticSemantics
                 ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBUserDefinedType }
                 : context.EnclosingWithTargetType is VBUserDefinedType);
 
-    // two Enums' arrays, which a Let takes for one another and what gives a value to a parameter does not. One Enum read again is another type object, so
-    // they are told apart by their declarations.
-    internal static bool AreTwoEnums(VBType taken, VBType given)
-        => taken is VBEnumType one && given is VBEnumType other && one.Symbol.SemanticId != other.Symbol.SemanticId;
-
     private static string NameOf(ExpressionNode argument) => argument switch
     {
         SimpleNameExpressionNode name => name.IdentifierName,
@@ -314,14 +309,6 @@ internal static class ArgumentListStaticSemantics
             || given is VBUnknownType or VBVoidType or VBClassType or VBObjectType)
         {
             return null;
-        }
-
-        // a record's field that is an array of one Enum is given to an array of another, the record a variable or a function's result (observed in Excel). A
-        // function's result that is the array itself is not given to one (not recorded in Excel).
-        if (parameter.ResolvedType is VBArrayType { ItemType: var taken } && given is VBArrayType { ItemType: var item } && AreTwoEnums(taken, item)
-            && !IsRecordField(context, argument))
-        {
-            return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, NameOf(argument));
         }
 
         var coerced = LetCoercionStaticSemantics.Instance.DetermineDeclaredType(context, argument, given, parameter.ResolvedType);

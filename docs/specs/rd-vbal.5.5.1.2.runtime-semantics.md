@@ -326,7 +326,7 @@ it; an array of any other element type, and a number, a `Boolean`, a `Date` or a
 ([VBResizableArrayLetCoercionRuntimeSemantics](../api/RDCore.Runtime.Semantics.LetCoercion.VBResizableArrayLetCoercionRuntimeSemantics.html)).
 
 For this copy an `Enum` element type is `Long`, as **MS-VBA** has it: an array of an `Enum` and a `Long()` are copied into each other, and so are the arrays
-of two `Enum`s. A `ByRef` array parameter, a `Property Let`'s too, and a `ReDim ... As` still tell an `Enum` and `Long` apart.
+of two `Enum`s. A `ByRef` array parameter bound early, a `Property Let`'s too, and a `ReDim ... As` still tell an `Enum` and `Long` apart.
 
 **RD-VBA differs from MS-VBAL:** an array of objects, of `Object` or of any class, is copied into an array of objects of another class, or of
 `Object`, as **MS-VBA** copies it, where the specification's "same element type" would be a type mismatch: a `Variant`

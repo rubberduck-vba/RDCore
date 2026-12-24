@@ -274,7 +274,7 @@ allows a plain reference binding for without a class/`Object` copy-back. An `Enu
 ([**RD-VBAL §5.2.3.4**](rd-vbal.5.2.3.module-declarations.md#5234-enum-declarations)), so a variable of an `Enum`
 exactly matches a parameter declared `Long` or as another `Enum`, and a `Long` variable a parameter of an `Enum`. Early bound, an
 array of an `Enum` does not match an array parameter of `Long`, nor an array of `Long` one of an `Enum`: the element
-type is not mapped. Late bound, an array of an `Enum` is bound to an array parameter of `Long`, as in MS-VBA.
+type is not mapped. Late bound, each is bound to an array parameter of the other, as in MS-VBA.
 An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile
 error; see [Array parameters](#array-parameters).
 

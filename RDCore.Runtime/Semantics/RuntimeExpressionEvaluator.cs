@@ -1688,9 +1688,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
         else
         {
+            // an Enum's array given to another Enum's value parameter is copied (observed in Excel); what a Long() one is given late bound is not recorded.
+            var taken = valueParameter.ResolvedType is VBArrayType { ItemType: VBEnumType }
+                ? ArrayTakenAs(valueParameter.ResolvedType, value)
+                : valueParameter.ResolvedType;
             var letResult = LetCoercionProvider.EvaluateLetCoercionSemantics(
                 session.Symbols.Resolver, source,
-                new LetCoercionStackFrame(source.Identity, InputIndex.CoercionSourceValue, value, new VBTypeDescValue(valueParameter.ResolvedType), ConversionSite.Argument));
+                new LetCoercionStackFrame(source.Identity, InputIndex.CoercionSourceValue, value, new VBTypeDescValue(taken), ConversionSite.Argument));
             if (!letResult.IsApplicable)
             {
                 return RuntimeSemanticsEvaluationResult.InternalError();
@@ -3066,15 +3070,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return external ? PassToDeclare(session, parameter, argumentNode, planned, out bound) : Bound(planned, out bound);
         }
 
-        // a record's field that is an array of one Enum is given to an array of another (observed in Excel, the record a function's result). The array of a
-        // record that is not a variable is not lent: it is copied as it is, keeping its element type as a lent one does, and nothing reads the copy back.
-        var taken = parameter.ResolvedType;
-        if (argumentNode is MemberAccessExpressionNode && taken is VBArrayType { ItemType: VBEnumType } && value is VBArrayValue { ItemType: VBEnumType enumElement }
-            && !IsLateBound(session, context, reachedThrough))
-        {
-            taken = new VBResizableArrayType(enumElement);
-        }
-
+        var taken = external ? parameter.ResolvedType : ArrayTakenAs(parameter.ResolvedType, value);
         var coercionFrame = new LetCoercionStackFrame(argumentNode.Identity, InputIndex.CoercionSourceValue,
             value, new VBTypeDescValue(taken), ConversionSite.Argument);
         var coercionResult = LetCoercionProvider!.EvaluateLetCoercionSemantics(session.Symbols.Resolver, argumentNode, coercionFrame);
@@ -3501,7 +3497,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // a ParamArray is never passed by reference: MS-VBA refuses it as an argument of a ByRef parameter ("Invalid ParamArray use"), and passes it to the
         // library as a value - IsMissing of one that collected nothing is True (recorded in Excel).
         if (named is not { } argumentSymbol || argumentSymbol is ParamArrayParameterSymbol || argumentSymbol is not ITypedSymbol typed
-            || (!takesAny && !IsOfDeclaredType(parameter, typed.ResolvedType) && parameter.ResolvedType is not VBVariantType)
+            || (!takesAny && !IsOfDeclaredType(parameter, typed.ResolvedType, external) && parameter.ResolvedType is not VBVariantType)
             || typedByAddress && !HoldsValueOf(parameter, typed.ResolvedType, () => Evaluate(session, argument, context).Result))
         {
             return false;
@@ -3948,10 +3944,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        // a Declare's array of Long is not lent a field that is an array of an Enum. MS-VBA refuses a record variable's when the module loads
-        // (ArgumentListStaticSemantics); what reaches here, a field nested deeper, is not recorded in Excel.
-        var enumsToDeclare = external && parameter.ResolvedType is VBArrayType { ItemType: VBLongType } && fieldType is VBArrayType { ItemType: VBEnumType };
-        if ((enumsToDeclare || !IsOfDeclaredType(parameter, fieldType)) && parameter.ResolvedType is not VBVariantType && !asAny)
+        if (!IsOfDeclaredType(parameter, fieldType, external) && parameter.ResolvedType is not VBVariantType && !asAny)
         {
             return false;
         }
@@ -4130,13 +4123,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // whether a variable of this declared type is one a ByRef parameter can be bound to without a copy: one of the parameter's own declared type, an
     // enumeration being the declared type Long (MS-VBAL §5.2.3.4), so a variable of one and a Long parameter, or two enumerations, are the same type. An
     // array's declared type is an array of its element type, whether it has fixed bounds or none (§5.2.3.1.3): a fixed-size array is passed to an
-    // `A() As Long` parameter by reference, as a resizable one is. The element types match as they are, but that an Enum array is lent to a Long() parameter
-    // and to another Enum's (observed in Excel, the Long() late bound: bound early, the module refuses it before this is asked).
-    private static bool IsOfDeclaredType(VBParameterSymbol parameter, VBType variableType)
+    // `A() As Long` parameter by reference, as a resizable one is. The element types match as they are, but that the arrays of two Enums are lent to each
+    // other, and an Enum's array to a Long() parameter and a Long() to an Enum's, the last two late bound (observed in Excel: bound early, the module refuses
+    // them before this is asked). A Declare's (external) array of Long is not lent an Enum's, nor its Enum's array a Long() (not recorded in Excel).
+    private static bool IsOfDeclaredType(VBParameterSymbol parameter, VBType variableType, bool external = false)
         => (parameter.ResolvedType, variableType) is (VBArrayType parameterArray, VBArrayType variableArray)
             ? IsSameDeclaredType(parameterArray.ItemType, variableArray.ItemType)
-                || parameterArray.ItemType is VBLongType or VBEnumType && variableArray.ItemType is VBEnumType
+                || parameterArray.ItemType is VBEnumType && variableArray.ItemType is VBEnumType
+                || !external && parameterArray.ItemType is VBLongType or VBEnumType && variableArray.ItemType is VBLongType or VBEnumType
             : IsSameDeclaredType(VBEnumType.AsDeclaredType(parameter.ResolvedType), VBEnumType.AsDeclaredType(variableType));
+
+    // where an array of an Enum is given to a parameter that is an array of Long or of another Enum and is not lent - a function's result, or its record's
+    // field, and a Property Let's value - the copy keeps the source's element type, as a lent array does (observed in Excel).
+    private static VBType ArrayTakenAs(VBType parameterType, VBTypedValue value)
+        => parameterType is VBArrayType { ItemType: VBLongType or VBEnumType } && value is VBArrayValue { ItemType: VBEnumType held }
+            ? new VBResizableArrayType(held)
+            : parameterType;
 
     // a class is the declared type of a declaration bound to any symbol of it: its module is defined in phases, each giving it a new symbol of the same
     // identity, and a declaration keeps the symbol it was bound to: the class as it was when its own module's declarations were bound (DefineSymbolsHandler).

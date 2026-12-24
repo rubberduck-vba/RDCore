@@ -345,10 +345,10 @@ public static class StatementStaticSemanticsEvaluator
             }
 
             // MS-VBAL §5.3.1.11: a Property Let's array parameter takes an array as a ByRef one of a procedure does (ArgumentListStaticSemantics), not as a
-            // Let does: an array of an Enum is not an array of Long there (observed in Excel). Nor of another Enum (not recorded in Excel).
+            // Let does: an array of an Enum is not an array of Long there, and is an array of another Enum (observed in Excel).
             if (isLet && valueResult.IsSuccess && valueResult.Result is VBArrayType { ItemType: var given }
                 && LetValueParameterTypeOf(context, assignment) is VBArrayType { ItemType: var taken }
-                && (!VBArrayType.SameElementType(taken, given) || ArgumentListStaticSemantics.AreTwoEnums(taken, given)))
+                && !VBArrayType.SameElementType(taken, given))
             {
                 walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, assignment.Target.SourceLocation,
                     assignment.Value is SimpleNameExpressionNode { IdentifierName: var valueName } ? valueName : string.Empty));

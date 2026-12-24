@@ -115,25 +115,87 @@ public sealed class EnumArrayLetTests
                 "Public Sub Main()", "    Dim a() As E", "    Take = a", "End Sub"))),
             "Type mismatch: array or user-defined type expected");
 
-    // not recorded in Excel: a parameter is not given what would have to be copied into another Enum's array.
+    // MS-VBA 16.0.20625: the callee reads the 7 and writes 8. A function's result and a Property Let's value are copies, so the caller's array keeps its 7.
     [TestMethod]
-    [DataRow("Take = a", DisplayName = "to a Property Let")]
-    [DataRow("Takes Make()", DisplayName = "a function's result")]
-    public async Task AnEnumArray_GivenToAParameterOfAnotherEnumsArray_IsACompileError(string statement)
-        => StringAssert.Contains(
-            string.Join(" | ", await LoadErrorsAsync([], StandardModule("Program",
-                "Public Enum E", "    eA = 1", "End Enum", "Public Enum F", "    fA = 1", "End Enum",
-                "Private Function Make() As E()", "End Function",
-                "Private Property Let Take(ByRef v() As F)", "End Property",
-                "Private Sub Takes(ByRef v() As F)", "End Sub",
-                "Public Sub Main()", "    Dim a() As E", "    " + statement, "End Sub"))),
-            "Type mismatch");
-
-    // not recorded in Excel.
-    [TestMethod]
-    public async Task AVariantHoldingAnEnumArray_GivenLateBoundToAnotherEnumsArray_IsATypeMismatch()
+    [DataRow("Takes Make() ;; Debug.Print Got", "8", DisplayName = "a function's result")]
+    [DataRow("Dim a() As E ;; ReDim a(1) ;; a(0) = 7 ;; Take = a ;; Debug.Print Got; a(0)", "8  7", DisplayName = "a Property Let's value")]
+    public async Task AnEnumArray_GivenToAParameterOfAnotherEnumsArray_IsGivenItsElements(string body, string expected)
     {
-        var filler = ClassModule("Filler", "Public Enum G", "    gA = 1", "End Enum", "Public Sub Fill(ByRef v() As G)", "End Sub");
+        var program = StandardModule("Program",
+            ["Private Got As Long", "Private Enum E", "    eA = 1", "End Enum", "Private Enum F", "    fA = 1", "End Enum",
+             "Private Function Make() As E()", "    Dim r() As E", "    ReDim r(1)", "    r(0) = 7", "    Make = r", "End Function",
+             "Private Sub Takes(ByRef v() As F)", "    v(0) = v(0) + 1", "    Got = v(0)", "End Sub",
+             "Private Property Let Take(ByRef v() As F)", "    v(0) = v(0) + 1", "    Got = v(0)", "End Property",
+             "Public Sub Main()", .. body.Split(";;"), "End Sub"]);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([], program, engine);
+
+            Assert.AreEqual(expected, string.Join(" ", printed).Trim(), engine.ToString());
+        }
+    }
+
+    // MS-VBA 16.0.20625: 8, then 6.
+    [TestMethod]
+    public async Task AFunctionsEnumArray_AndItsRecordsField_GivenLateBoundToALongArray_AreGivenTheirElements()
+    {
+        var filler = ClassModule("Filler", "Public Got As Long", "Public Sub Fill(ByRef v() As Long)", "    v(0) = v(0) + 1", "    Got = v(0)", "End Sub");
+        var program = StandardModule("Program",
+            "Private Enum E", "    eA = 1", "End Enum", "Private Type R", "    A() As E", "End Type",
+            "Private Function Make() As E()", "    Dim r() As E", "    ReDim r(1)", "    r(0) = 7", "    Make = r", "End Function",
+            "Private Function GetRec() As R", "    Dim x As R", "    ReDim x.A(1)", "    x.A(0) = 5", "    GetRec = x", "End Function",
+            "Public Sub Main()", "    Dim o As Object, h As New Filler", "    Set o = h", "    o.Fill Make()", "    Debug.Print h.Got",
+            "    o.Fill GetRec().A", "    Debug.Print h.Got", "End Sub");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([("Filler", filler)], program, engine);
+
+            Assert.AreEqual("8 6", string.Join(" ", printed), engine.ToString());
+        }
+    }
+
+    // MS-VBA 16.0.20625: 9.
+    [TestMethod]
+    public async Task AnotherModulesEnumArray_GivenToAnotherEnumsArray_IsTheArrayItself()
+    {
+        var sizes = StandardModule("M1", "Public Enum E", "    eA = 1", "End Enum", "Public A() As E",
+            "Public Sub Size()", "    ReDim A(1)", "    A(0) = 7", "End Sub");
+        var program = StandardModule("Program",
+            "Private Enum F", "    fA = 1", "End Enum", "Private Sub Fill(ByRef v() As F)", "    v(0) = 9", "End Sub",
+            "Public Sub Main()", "    M1.Size", "    Fill M1.A", "    Debug.Print M1.A(0)", "End Sub");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([], [("M1", sizes)], program, engine);
+
+            Assert.AreEqual("9", string.Join(" ", printed), engine.ToString());
+        }
+    }
+
+    // MS-VBA 16.0.20625: 9.
+    [TestMethod]
+    public async Task ALongArray_GivenLateBoundToAnEnumsArray_IsTheArrayItself()
+    {
+        var filler = ClassModule("Filler", "Public Enum G", "    gA = 1", "End Enum", "Public Sub Fill(ByRef v() As G)", "    v(0) = 9", "End Sub");
+        var program = Program("Dim a() As Long, o As Object ;; ReDim a(1) ;; a(0) = 7 ;; Set o = New Filler ;; o.Fill a ;; Debug.Print a(0)");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([("Filler", filler)], program, engine);
+
+            Assert.AreEqual("9", string.Join(" ", printed), engine.ToString());
+        }
+    }
+
+    // MS-VBA 16.0.20625: 13.
+    [TestMethod]
+    [DataRow("G", DisplayName = "to another Enum()")]
+    [DataRow("Long", DisplayName = "to a Long()")]
+    public async Task AVariantHoldingAnEnumArray_GivenLateBoundToAnArray_IsATypeMismatch(string elementType)
+    {
+        var filler = ClassModule("Filler", "Public Enum G", "    gA = 1", "End Enum", $"Public Sub Fill(ByRef v() As {elementType})", "End Sub");
         var program = Program("Dim a() As E, v As Variant, o As Object ;; ReDim a(1) ;; v = a ;; Set o = New Filler ;; "
             + "On Error Resume Next ;; o.Fill v ;; Debug.Print Err.Number");
 

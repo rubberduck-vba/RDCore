@@ -256,10 +256,12 @@ An array of an `Enum` given to an array parameter, or to a `Property Let` that t
 |An array of an `Enum`, early bound|An array of `Long`: a `ByRef` parameter, a `Property Let`|Refused when the module loads, as in MS-VBA.|
 |An array of an `Enum`, a variable or a record's field|A `Declare`'s array of `Long`|Refused when the module loads, as in MS-VBA.|
 |An array of an `Enum`, a variable or a record's field, late bound|An array of `Long`|The array itself is given, as in MS-VBA.|
-|An array of one `Enum`, a variable or a record's field|An array of another `Enum`, early bound|The array itself is given, as in MS-VBA.|
-|The field of a record that a function returns|An array of another `Enum`, early bound|Its elements are given, as in MS-VBA.|
-|What a function returns; the value of a `Property Let`|An array of another `Enum`|Refused when the module loads. Not recorded in Excel.|
-|An array of `Long`|An array of an `Enum`|Refused when the module loads, as in MS-VBA. Late bound, error 13, which is not recorded in Excel.|
+|An array of one `Enum`, a variable or a record's field|An array of another `Enum`|The array itself is given, as in MS-VBA.|
+|What a function returns, or a field of the record it returns|An array of another `Enum`; late bound, an array of `Long`|Its elements are given, as in MS-VBA.|
+|The value of a `Property Let`|An array of another `Enum`|Its elements are given, as in MS-VBA.|
+|An array of `Long`, early bound|An array of an `Enum`|Refused when the module loads, as in MS-VBA.|
+|An array of `Long`, late bound|An array of an `Enum`|The array itself is given, as in MS-VBA.|
+|A `Variant` that holds an array of an `Enum`, late bound|An array of `Long`, or of another `Enum`|Error 13, as in MS-VBA.|
 
 
 ## 5.2.3.5 External Procedure Declaration
