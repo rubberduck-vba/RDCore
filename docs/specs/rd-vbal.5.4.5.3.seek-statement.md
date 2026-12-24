@@ -23,9 +23,11 @@ The record number of the `Put` and `Get` statements and the file-pointer-positio
 ### `EOF` After a `Seek` Statement
 
 On a `Random` or `Binary` channel, a `Seek` statement makes `EOF` `False`, wherever it moves to, past the end of the
-file too, as in MS-VBA (recorded in Excel). `EOF` stays `False` until a `Get` runs past the end again. The record
-number of a `Get` or a `Put` also sets the position, but it does not clear `EOF`: only what the next `Get` reads does.
+file too, as in MS-VBA (recorded in Excel). `EOF` stays `False` until a `Get` runs past the end again.
 **MS-VBAL §6.1.2.5.1.3** does not name the `Seek` statement.
+
+A record number also sets the position. A `Put` with one leaves `EOF` as it was, as in MS-VBA (recorded in Excel). A
+`Get` with one sets `EOF` from its own read.
 
 ### Past the End of the File
 

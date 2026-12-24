@@ -238,7 +238,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 ? FileRecordRange.EntireFile
                 : range;
 
-        // a Seek statement makes EOF False, past the end of the file too; the record number of a Get or a Put does not (MS-VBA, recorded in Excel).
+        // a Seek statement makes EOF False, past the end of the file too; a Put with a record number leaves it as it was (MS-VBA, recorded in Excel).
         public RDCoreDiagnosticCode? Seek(long position)
         {
             var error = SeekRecord(position);
