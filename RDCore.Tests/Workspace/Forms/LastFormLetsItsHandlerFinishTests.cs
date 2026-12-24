@@ -2,6 +2,7 @@ using NSubstitute;
 using RDCore.External.Automation;
 using RDCore.External.Forms;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.Execution.External.Forms;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -51,6 +52,7 @@ public sealed class LastFormLetsItsHandlerFinishTests
         private volatile bool _returned;
         private volatile bool _halted;
         private volatile bool _held;
+        private volatile object? _hidden;
         private Action? _asItsWaitEnds;
 
         public WaitingProgram(bool hasVisualBasic6Form = true, bool hasFormHost = true)
@@ -107,7 +109,7 @@ public sealed class LastFormLetsItsHandlerFinishTests
             }
 
             _over.Set();
-        }));
+        }, form => _hidden = form));
 
         // what happens once, between the end of the program's wait and the turn it takes back.
         public void AsItsWaitEnds(Action happens) => _asItsWaitEnds = happens;
@@ -125,6 +127,9 @@ public sealed class LastFormLetsItsHandlerFinishTests
 
         // whether the windows' messages are held once the wait is over, as while any code of the program runs.
         public bool HeldAsItEnds { get; private set; }
+
+        // the form its host was told to hide.
+        public object? Hidden => _hidden;
 
         public string Said => string.Join(" | ", _said);
 
@@ -229,8 +234,8 @@ public sealed class LastFormLetsItsHandlerFinishTests
         public void WaitForItsEnd() => Assert.IsTrue(_ended.WaitOne(Patience), "the program never ends");
     }
 
-    // a form host that hosts nothing, and is told when the messages of its windows are held.
-    private sealed class HeldForms(Action<bool> hold) : IFormHost
+    // a form host that hosts nothing, and is told when the messages of its windows are held, and to hide a form, which a name stands for and is shown.
+    private sealed class HeldForms(Action<bool> hold, Action<object> hide) : IFormHost
     {
         private static readonly UnavailableFormHost None = UnavailableFormHost.Instance;
 
@@ -240,9 +245,9 @@ public sealed class LastFormLetsItsHandlerFinishTests
 
         public void Show(object form, bool modal, object? owner = null) => None.Show(form, modal, owner);
 
-        public void Hide(object form) => None.Hide(form);
+        public void Hide(object form) => hide(form);
 
-        public bool IsShown(object form) => None.IsShown(form);
+        public bool IsShown(object form) => form is string;
 
         public string GetCaption(object form) => None.GetCaption(form);
 
@@ -522,12 +527,14 @@ public sealed class LastFormLetsItsHandlerFinishTests
         Assert.AreEqual("the program waits | the call ends | the program ends", program.Said);
     }
 
-    // an End in such a call ends the program that waits for its form.
+    // an End in such a call ends the program that waits for its form, and hides the form.
     [TestMethod]
     public async Task AnEndInACallAServerMakes_EndsTheProgram_WithItsFormLoaded()
     {
         var program = new WaitingProgram();
-        _ = program.Load();
+        var hosted = new SessionExternalObjects(program.Turn);
+        program.Session.ExternalObjects.Returns(hosted);
+        hosted.Bind(program.Load(), Substitute.For<IExternalObjectOwner>(), "Form1");
         var called = new VBRuntimeObjectId();
         var objects = SessionObjectHost.Of(program.Session);
         var reference = objects.Export(called, Substitute.For<IAutomationServer>());
@@ -544,6 +551,7 @@ public sealed class LastFormLetsItsHandlerFinishTests
         await EndsAsync(ended);
 
         Assert.IsTrue(program.IsHalted, "the member asked for the end");
+        Assert.AreEqual("Form1", program.Hidden);
         Assert.IsNull(program.Answered);
     }
 
