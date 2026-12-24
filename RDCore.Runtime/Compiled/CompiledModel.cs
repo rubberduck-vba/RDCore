@@ -958,16 +958,60 @@ internal sealed record class SessionFieldCells(WeakReference<Execution.Memory.Se
 /// The public variable of an object a member access of an activation found last (<see cref="CompiledActivation"/>), and its cell: the variable the
 /// object's class has for the member, which is the same for as long as no module is defined again (the session's scope tree is the one it was), and the
 /// cell the object holds it in, which it keeps for as long as it lives. The object is known by its identity, which no other object is ever given: the cache
-/// holds no reference to it. The default is of no object.
+/// holds no reference to it. An object of the same layout is of the same class, and has the same variable in the same slot: only its cell is found
+/// (<see cref="Hold"/>). The default is of no object.
 /// </summary>
-/// <param name="Object">The object's identity.</param>
-/// <param name="Scopes">The session's scope tree when the variable was found.</param>
-/// <param name="Field">The variable.</param>
-/// <param name="Held">Its cell.</param>
-/// <param name="Kind">The kind of a payload cell, whose type does not change; <see langword="null"/> for any other cell.</param>
-internal readonly record struct MemberFieldCell(SDK.Model.Values.Runtime.VBRuntimeObjectId Object, SDK.Model.Symbols.ScopeTree Scopes,
-    SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol Field, SDK.Model.Values.Bindings.IBindingHandle Held, ScalarKind? Kind)
+/// <param name="scopes">The session's scope tree when the variable was found.</param>
+/// <param name="field">The variable.</param>
+/// <param name="layout">
+/// The layout that numbers the variable's slot; <see langword="null"/> when none does, and the variable is found again for each object.
+/// </param>
+/// <param name="slot">The number of the slot in the layout.</param>
+internal struct MemberFieldCell(SDK.Model.Symbols.ScopeTree scopes, SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol field,
+    Execution.ObjectLayout? layout, int slot)
 {
+    /// <summary>
+    /// The session's scope tree when the variable was found; <see langword="null"/> of the default.
+    /// </summary>
+    public SDK.Model.Symbols.ScopeTree? Scopes { get; } = scopes;
+
+    /// <summary>
+    /// The variable; <see langword="null"/> of the default.
+    /// </summary>
+    public SDK.Model.Symbols.VBProject.VBModuleFieldVariableMemberSymbol? Field { get; } = field;
+
+    /// <summary>
+    /// The layout that numbers the variable's slot, if one does.
+    /// </summary>
+    public Execution.ObjectLayout? Layout { get; } = layout;
+
+    /// <summary>
+    /// The number of the variable's slot in <see cref="Layout"/>.
+    /// </summary>
+    public int Slot { get; } = slot;
+
+    /// <summary>
+    /// The identity of the object the cell is of.
+    /// </summary>
+    public SDK.Model.Values.Runtime.VBRuntimeObjectId Object { get; private set; }
+
+    /// <summary>
+    /// The variable's cell in the object.
+    /// </summary>
+    public SDK.Model.Values.Bindings.IBindingHandle? Held { get; private set; }
+
+    /// <summary>
+    /// The kind of a payload cell, whose type does not change; <see langword="null"/> for any other cell.
+    /// </summary>
+    public ScalarKind? Kind { get; private set; }
+
+    /// <summary>
+    /// Keeps the cell an object holds the variable in, in place of the one kept of another object.
+    /// </summary>
+    /// <param name="instance">The object's identity.</param>
+    /// <param name="held">The cell.</param>
+    public void Hold(SDK.Model.Values.Runtime.VBRuntimeObjectId instance, SDK.Model.Values.Bindings.IBindingHandle held)
+        => (Object, Held, Kind) = (instance, held, held is Execution.Frames.ScalarCell cell ? ScalarKinds.Of(cell.Type) : null);
 }
 
 /// <summary>
