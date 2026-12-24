@@ -66,6 +66,7 @@ public sealed class ObjectByRefArgumentTests
         "Public Sub MakeAndLook(ByRef o As Object)", "    Set o = New Collection", "    Debug.Print TypeName(Kept); TypeName(o)", "End Sub",
         "Public Sub Drop(ByRef o As Object)", "    Set o = Nothing", "End Sub",
         "Private Sub DropFirst(ByRef o As Object, ByRef p As Object)", "    Set o = Nothing", "    Set p = New Collection", "End Sub",
+        "Private Sub SetOne(ByRef o As Object, ByRef p As Object, ByVal first As Boolean)", "    If first Then Set o = Nothing Else Set p = Nothing", "End Sub",
         "Public Sub Show(ByRef o As Object)", "    Debug.Print TypeName(o)", "End Sub",
         "Private Property Let Slot(ByRef o As Object, ByVal v As Long)", "    Set o = New Collection", "End Property",
         "Private Function Own() As Collection", "    Make Own", "End Function",
@@ -148,6 +149,13 @@ public sealed class ObjectByRefArgumentTests
     [TestMethod]
     public Task AVariableGivenTwice_HoldsWhatTheLastOneDid()
         => AssertPrintsAsync("Collection", "Dim o As Collection ;; DropFirst o, o ;; Debug.Print TypeName(o)");
+
+    // MS-VBA, observed in Excel (WB14, WB15): an argument whose parameter was not Set is written back too, with the object that was given.
+    [TestMethod]
+    [DataRow("True", "Collection", DisplayName = "only the first parameter")]
+    [DataRow("False", "Nothing", DisplayName = "only the second parameter")]
+    public Task AVariableGivenTwice_AndSetThroughOneParameter_HoldsWhatTheLastOneHolds(string first, string expected)
+        => AssertPrintsAsync(expected, $"Dim o As Collection ;; Set o = New Collection ;; SetOne o, o, {first} ;; Debug.Print TypeName(o)");
 
     // MS-VBA, observed in Excel (B6).
     [TestMethod]
