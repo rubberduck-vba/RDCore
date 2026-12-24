@@ -975,10 +975,11 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         activation.SetBlockState(instruction.Offset, selectorResult.Result!);
 
         // an object nothing else holds - what a function or a property returned - is a temporary of this statement, and its value is read by the
-        // comparisons of the Case headers, which are statements of their own.
+        // comparisons of the Case headers, which are statements of their own. What a variable gives is a view of it: the object is held, and not what a Case
+        // value may set the variable to.
         if (selectorResult.Result is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue })
         {
-            HoldForBlock(session, activation, instruction, selectorResult.Result);
+            HoldForBlock(session, activation, instruction, DataValues.Copy(selectorResult.Result));
         }
 
         activation.Pc = instruction.Offset + 1;

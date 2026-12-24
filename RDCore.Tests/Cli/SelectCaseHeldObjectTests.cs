@@ -25,6 +25,8 @@ public sealed class SelectCaseHeldObjectTests
         => RunAsync(Classes, StandardModule("Program",
         [
             "Private Function Make(ByVal held As Variant) As Num", "    Set Make = New Num", "    Make.Held = held", "End Function",
+            "Private Function SwapObject(ByRef o As Object) As Long", "    Set o = Make(5)", "    SwapObject = 99", "End Function",
+            "Private Function SwapNum(ByRef o As Num) As Long", "    Set o = Make(5)", "    SwapNum = 99", "End Function",
             "Public Sub Main()", "    Dim m As New Maker, i As Long, n As Long", .. lines, "End Sub",
         ]), engine);
 
@@ -84,6 +86,21 @@ public sealed class SelectCaseHeldObjectTests
             "    End Select",
             "    Next",
             "    Debug.Print i"));
+
+    // the first object is let go of when the Select Case is over, and the one the variable is set to when the procedure returns.
+    [TestMethod]
+    [DataRow("As Object", "SwapObject", VBExecutionEngine.Interpreter)]
+    [DataRow("As Object", "SwapObject", VBExecutionEngine.Compiled)]
+    [DataRow("As Num", "SwapNum", VBExecutionEngine.Interpreter)]
+    [DataRow("As Num", "SwapNum", VBExecutionEngine.Compiled)]
+    public async Task ACaseValueThatSetsTheSelectorsVariable_LetsGoOfBothObjects(string declared, string swap, VBExecutionEngine engine)
+        => CollectionAssert.AreEquivalent(new[] { "matched", "terminated", "terminated" }, await RunLinesAsync(engine,
+            $"    Dim o {declared}",
+            "    Set o = Make(5)",
+            "    Select Case o",
+            $"    Case {swap}(o): Debug.Print \"wrong\"",
+            "    Case 5: Debug.Print \"matched\"",
+            "    End Select"));
 
     // the other headers read the object in the statement that made it.
     [TestMethod]
