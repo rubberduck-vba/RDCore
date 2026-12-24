@@ -61,6 +61,8 @@ from outside its process, so ending the run ends the external host that makes th
 - A run is ended by the debugger's Stop. A pause and a breakpoint end no call. `Ctrl+C` in `rdc run` ends neither the run nor a call.
 - The call may be one that a handler of an event makes, also while the program waits at a stop, or for its forms once its own code is over. It has the same
   half second, and nothing more of the handler runs. The run is over once its handlers are.
+- A program that a handler ends while another handler is in a call ends that call the same way: with an `End` statement, or with an error nothing handles in a
+  program that waits for its forms. It ends as that handler ended it, with that error if there was one.
 - A run whose request is cancelled while a handler of an event is in progress clears the program's variables, as an `End` statement does. The debugger's Stop
   clears them in any case.
 - A call that returns within half a second leaves the external host running. The run ends as it does outside any call.
@@ -80,8 +82,9 @@ A call into an extension's library runs in the process that runs the program, wi
 and a run that then ends with the library's error ends as interrupted, with no run-time error.
 
 These calls are not ended, and the run ends once they return. Under a debugger, a run that is not over after 5 seconds is said to be still stopping, and ends
-when the call returns. With no debugger, an exception in the windows of the program's forms ends the run, and the program's process ends after 5 seconds at
-most, with exit code 1, whether the call returned or not.
+when the call returns. A program that a handler ended is still running under a debugger until then, and can be stopped. With no debugger, the program's process
+ends 5 seconds after a handler ended the program, or an exception in the windows of its forms did, if the call has not returned. It says so on standard error,
+and its exit code is 1.
 
 - A call that acts on a form's window (the `forms` methods of the channel). The `Show` of a modal form ends all the same: the end of the run hides the form.
   A member call on a form object is a call to an object, and is ended.

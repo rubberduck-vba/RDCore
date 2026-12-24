@@ -83,8 +83,9 @@ application que le programme a démarrée avec `CreateObject` et qui a son propr
 sans fenêtre.
 
 Un appel que fait un gestionnaire d'événement est interrompu de la même façon, même quand le programme attend à un arrêt, ou attend ses formulaires une fois
-son propre code terminé. Le programme est terminé quand ses gestionnaires le sont. Si l'appel dure plus de 5 secondes, VS Code indique que le programme est
-encore en train de s'arrêter, puis indique sa fin.
+son propre code terminé, et quand un autre gestionnaire met fin au programme avec une instruction `End`. Le programme est terminé quand ses gestionnaires le
+sont. Si l'appel dure plus de 5 secondes après Arrêter, VS Code indique que le programme est encore en train de s'arrêter, puis indique sa fin. Sans
+débogueur, `rdc run` et un programme construit indiquent après 5 secondes qu'un appel n'a pas pris fin, et se terminent avec le code 1.
 
 Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
 l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
