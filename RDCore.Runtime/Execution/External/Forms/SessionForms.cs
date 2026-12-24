@@ -872,12 +872,12 @@ internal static class FormHandlers
             ? Handle(session, bindings, handler, name, [new VBObjectValue(form).RuntimeValue])
             : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
 
-    // an error that leaves the handler of a form's event ends the program (MS-VBA, observed in Excel). Not one of Initialize, which is the error of what made
-    // the form, nor of a Visual Basic 6.0 form's QueryUnload and Unload, which is the error of the Unload statement.
+    // an error that leaves the handler of a form's event ends the program (MS-VBA, observed in Excel, and VB6). Not one of Initialize, which is the error of
+    // what made the form.
     private static RuntimeSemanticsEvaluationResult Handle(
         IRuntimeSession session, ICallableBindingFactory bindings, VBTypeMemberSymbol handler, string name, IRuntimeValue[] arguments)
     {
-        using var raising = name is "Initialize" or "QueryUnload" or "Unload"
+        using var raising = name is "Initialize"
             ? default
             : Frames.RuntimeCallStack.Begins(session.CallStack, Frames.StackFloorKind.Event);
         return bindings.ForMember(handler).Call(session.Symbols.Resolver, arguments);

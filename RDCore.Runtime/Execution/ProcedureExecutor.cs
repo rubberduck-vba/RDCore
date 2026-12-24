@@ -2060,8 +2060,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             (list, faultOffset) = (rebased, activation.Pc);
         }
 
-        // an error that leaves an event ends the program (MS-VBA, observed in Excel): it is recorded here, where it was raised, before anything is unwound. The
-        // outermost event of a session no program runs in ends no program: its error is only told (ServerEventRouter).
+        // an error that leaves an event ends the program (MS-VBA, observed in Excel, and VB6): it is recorded here, where it was raised, before anything is
+        // unwound. The outermost event of a session no program runs in ends no program: its error is only told (ServerEventRouter).
         if (!handled && (floor > 0 || floor is not null && session.Turn.IsRunning) && session.Halt.Pending is null)
         {
             session.Errors.RaiseUntrappable(outcome.ErrorInfo!);

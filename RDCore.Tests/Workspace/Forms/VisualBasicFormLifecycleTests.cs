@@ -32,13 +32,15 @@ public sealed class VisualBasicFormLifecycleTests
             "Public UnloadInLoad As Boolean",
             "Public EndInQueryUnload As Boolean",
             "Public FailQueryUnload As Boolean",
+            "Public FailUnload As Boolean",
             "Public Sub Foo()", "    Debug.Print \"Foo\"", "End Sub",
             "Private Sub Form_Initialize()", "    Debug.Print \"Initialize\"", .. counted, "    If FailInitialize Then Debug.Print 1 \\ pub", "End Sub",
             "Private Sub Form_Load()", "    Debug.Print \"Load\"", .. counted, "    If UnloadInLoad Then", "        Unload Me", "        Debug.Print \"rest of Load\"", "    End If",
             "    If FailLoad Then Debug.Print 1 \\ pub", "End Sub",
             "Private Sub Form_QueryUnload(Cancel As Integer, UnloadMode As Integer)", "    Debug.Print \"QueryUnload \" & UnloadMode", .. counted,
             "    Cancel = CancelQuery", "    If EndInQueryUnload Then End", "    If FailQueryUnload Then Debug.Print 1 \\ pub", "End Sub",
-            "Private Sub Form_Unload(Cancel As Integer)", "    Debug.Print \"Unload\"", .. counted, "    Cancel = CancelUnload", "End Sub",
+            "Private Sub Form_Unload(Cancel As Integer)", "    Debug.Print \"Unload\"", .. counted, "    Cancel = CancelUnload",
+            "    If FailUnload Then Debug.Print 1 \\ pub", "End Sub",
             "Private Sub Form_Terminate()", "    Debug.Print \"Terminate\"", "End Sub",
             "Private Sub Form_Resize()",
             "    Dim probing As String",
@@ -522,6 +524,21 @@ public sealed class VisualBasicFormLifecycleTests
         Assert.AreEqual(11, ended.ErrorNumber, ended.ErrorMessage);
         CollectionAssert.AreEqual(new[] { "Initialize", "Load" }, printed, string.Join(" | ", printed));
     }
+
+    // measured in VB6: the same of the handlers an Unload statement runs, and Unload does not run after an error in QueryUnload. A program that goes on
+    // unloads the form, so that the run is over.
+    [TestMethod]
+    [DataRow("FailQueryUnload", new[] { "Initialize", "Load", "QueryUnload 1" })]
+    [DataRow("FailUnload", new[] { "Initialize", "Load", "QueryUnload 1", "Unload" })]
+    public async Task AnErrorInAHandlerOfAnUnload_EndsTheRun_WhateverHandlerTheCallerHas(string fails, string[] expected)
+        => await ModuleWorkspace.InspectAsync(
+            [], Program(["On Error Resume Next", "Load Form2", $"Form2.{fails} = True", "Unload Form2", "Debug.Print \"after\"", $"Form2.{fails} = False", "Unload Form2"]),
+            (_, result, _) =>
+            {
+                Assert.AreEqual((ExecutionOutcome.RuntimeError, 11), (result.Outcome, result.ErrorNumber), result.ErrorMessage);
+                CollectionAssert.AreEqual(expected, result.Output.Select(line => line.Trim()).ToArray(), string.Join(" | ", result.Output));
+                return Task.CompletedTask;
+            }, libraries: Libraries, language: SupportedLanguages.VB6, forms: Forms());
 
     // the user closes the form once Main runs on after showing it: the close waits, as every message does while the program runs, and reaches the form after
     // Main has returned, while the run lasts for the form (VB6: a run lasts while a form is shown or loaded, and ends with the Unload of the last).
