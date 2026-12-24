@@ -1357,7 +1357,10 @@ public static class StatementStaticSemanticsEvaluator
         if (assignment.Kind is not (AssignmentKind.LSet or AssignmentKind.RSet) && HasOnlyAPropertyGet(context, assignment.Target, isSet))
         {
             var property = assignment.Target is SimpleNameExpressionNode { IdentifierName: var named } ? named : name;
-            return VBCompileErrorInfo.For(isSet ? VBCompileErrorId.InvalidUseOfProperty : VBCompileErrorId.CantAssignToReadOnlyProperty, location, property);
+            var error = isSet ? VBCompileErrorId.InvalidUseOfProperty
+                : HasAPrivatePropertyLet(context, assignment.Target) ? VBCompileErrorId.MethodOrDataMemberNotFound
+                : VBCompileErrorId.CantAssignToReadOnlyProperty;
+            return VBCompileErrorInfo.For(error, location, property);
         }
 
         // MS-VBAL §5.4.3.8, §5.4.3.9: a Let never calls a Property Set, nor a Set a Property Let, so a property of an object that has only the other one and
@@ -1477,6 +1480,16 @@ public static class StatementStaticSemanticsEvaluator
             && (isSet ? !SetsThroughWhatItReturns(context, get.ResolvedType) : get.ResolvedType is not (VBClassType or VBObjectType or VBVariantType))
             && !members.Any(member => member.Kind == SymbolKindExt.Field);
 
+    // whether the property an object's member access names has a Property Let that is Private to its class, which the code of the project can't reach: MS-VBA
+    // says that the member is not found, where a property with no Property Let at all is read-only (observed in Excel). Only the
+    // project's own classes are looked at: a Private or Friend one of another project's class, which MS-VBA says is not found too, is still reported as read-only.
+    private static bool HasAPrivatePropertyLet(StaticEvaluationContext context, ExpressionNode target)
+        => target is MemberAccessExpressionNode access && (access.Owner is null || context.NamespaceOf(access.Owner) is null)
+            && ClassOfOwner(context, access) is { Members.IsDefault: false } declared
+            && ProjectVisibility.ProjectOf(context.Scope) is { } project && SymbolProperties.IsDefinedInProject(declared, project)
+            && declared.Members.Any(member => member is VBPropertyLetMemberSymbol { AccessModifier: AccessModifier.Private }
+                && string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase));
+
     // MS-VBAL §5.3.1.7: the declared type of a Property Let or a Property Set is the declared type of its value parameter. A property that can't be read -
     // that has no Property Get - is assigned through its Property Set by a Set statement (§5.4.3.9), and through its Property Let by a Let statement
     // (§5.4.3.8): what is assigned is coerced to that accessor's value parameter. A property that can be read is declared the type its Property Get
@@ -1553,17 +1566,13 @@ public static class StatementStaticSemanticsEvaluator
         }
         else if (target is MemberAccessExpressionNode access)
         {
-            var owner = access.Owner is { } ownerExpression
-                ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, ownerExpression).Result
-                : context.EnclosingWithTargetType;
-            if (owner is not VBClassType { Symbol: var snapshot })
+            if (ClassOfOwner(context, access) is not { } declared)
             {
                 return null;
             }
 
             // MS-VBAL §5.3.1.1, §5.4.3.8: the accessors the code's project can reach; a Friend Let of another project's class is inaccessible, as a
             // Private one is.
-            var declared = VBProjectSymbol.ResolveClass(context.Resolver, snapshot) ?? snapshot;
             members = [.. ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
                 .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase))];
         }
@@ -1573,6 +1582,15 @@ public static class StatementStaticSemanticsEvaluator
         }
 
         return members;
+    }
+
+    // the class of the object a member access is of, as it is declared now; null when the object is not of a class.
+    private static VBClassModuleSymbol? ClassOfOwner(StaticEvaluationContext context, MemberAccessExpressionNode access)
+    {
+        var owner = access.Owner is { } ownerExpression
+            ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, ownerExpression).Result
+            : context.EnclosingWithTargetType;
+        return owner is VBClassType { Symbol: var snapshot } ? VBProjectSymbol.ResolveClass(context.Resolver, snapshot) ?? snapshot : null;
     }
 
     // a Set of a property that has no Property Set is a Set of the default member of what its Property Get returns (MS-VBA, Excel-measured): an object of a

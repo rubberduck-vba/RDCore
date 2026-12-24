@@ -373,4 +373,12 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim w As New Wrapper, o As Object ;; Set o = (w) ;; Debug.Print TypeName(o)", "Collection", DisplayName = "a Set of an object in parentheses")]
     public async Task WhatMsVbaRuns_IsRun(string body, string printed)
         => Assert.AreEqual(printed, (await RunAsync(Classes, Modules, Program(body))).Last());
+
+    // MS-VBA: the French text of "Method or data member not found", as VBA's own resources have it, at compile time and at run time.
+    [TestMethod]
+    [DataRow("VBCompileError_MethodOrDataMemberNotFound")]
+    [DataRow("RuntimeError_MethodOrDataMemberNotFound")]
+    public void MethodOrDataMemberNotFound_InFrench_IsVbasOwnText(string entry)
+        => Assert.AreEqual("Membre de méthode ou de données introuvable",
+            RDCore.Runtime.LanguageCore.Exceptions.ResourceManager.GetString(entry, System.Globalization.CultureInfo.GetCultureInfo("fr")));
 }
