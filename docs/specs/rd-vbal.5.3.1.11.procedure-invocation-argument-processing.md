@@ -152,8 +152,10 @@ an error stops the rest.
 - An argument given to a `ByVal` parameter is evaluated and converted at its place, so a call in an argument after it doesn't change what the
   handlers are given.
 - A variable, an element or a field given to a `ByRef` parameter is found at its place and passed as itself, so the handlers read what later
-  calls leave in it. One the parameter is set from and set back to ([an object variable of another type](#an-object-variable-of-another-type), a
-  fixed-length `String`) is read after the other arguments.
+  calls leave in it.
+- [An object variable of another type](#an-object-variable-of-another-type) and a fixed-length `String` given to a `ByRef` parameter are copied
+  at their place, and set back after the last handler returns. The variable then holds what the handlers leave in the parameter, whatever a call
+  in a later argument assigned to it.
 - Any other argument of a `ByRef` parameter is evaluated at its place, and the handlers share a copy of it. A
   [public variable named as a member](#a-public-variable-of-an-object), such as `Me.M`, is one.
 

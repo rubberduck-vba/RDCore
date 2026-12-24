@@ -44,7 +44,6 @@ public sealed partial class RuntimeExpressionEvaluator
         ArgumentOrder MappedOrder()
         {
             var values = new BoundNode?[count];
-            var isSetBack = raisesEvent ? new bool[count] : [];
             var last = map.ParamArrayArguments.IsDefaultOrEmpty ? -1 : count - 1;
             for (var i = 0; i < Math.Min(count, mapped.Length); i++)
             {
@@ -56,28 +55,17 @@ public sealed partial class RuntimeExpressionEvaluator
                 last = Math.Max(last, i);
                 var value = WrittenValueOf(argument);
                 values[i] = value is AddressOfExpressionNode ? null : BoundTreeOf(session, value, context);
-                if (raisesEvent && values[i] is { } node)
+                if (raisesEvent && values[i] is { } node && RunsCode(node, parameters[i]))
                 {
-                    isSetBack[i] = IsSetBack(session, context, parameters[i], value, node);
-                    map.LastToRunCode = RunsCode(node, parameters[i]) ? i : map.LastToRunCode;
+                    map.LastToRunCode = i;
                 }
             }
 
-            return raisesEvent ? ArgumentOrder.LeftToRight(values, isSetBack)
+            return raisesEvent ? ArgumentOrder.LeftToRight(count)
                 : IsLateBound(session, context, reachedThrough) ? ArgumentOrder.InWrittenOrder(values)
                 : ArgumentOrder.Of(values, last);
         }
     }
-
-    // whether a parameter passed by reference is given a variable of its own, which the argument is set back from when the call returned: an object variable
-    // of another declared type (TryPassObject), or a fixed-length String (TryPassFixedString).
-    private bool IsSetBack(IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter, ExpressionNode argument, BoundNode value)
-        => RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind) && parameter.ResolvedType switch
-        {
-            VBClassType or VBObjectType => ObjectVariableTypeOf(session, context, argument, value, out _) is { } declared && !IsOfDeclaredType(parameter, declared),
-            VBStringType and not VBFixedStringType => ArgumentOrder.IsReference(value) && DeclaredTypeOf(value) is VBFixedStringType,
-            _ => false,
-        };
 
     // whether giving a parameter an argument runs code, which can let go of an object: a call, the Class_Initialize of an object New makes, or the default
     // member of an object given to a parameter that takes a value.

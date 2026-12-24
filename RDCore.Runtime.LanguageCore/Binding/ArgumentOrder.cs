@@ -99,12 +99,9 @@ public readonly struct ArgumentOrder
         => Of(arguments.Count, arguments, lastCalls: false,
             static (state, i) => state[i] is { } value && !IsReference(value) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
 
-    // the order of a RaiseEvent (observed in Excel), of the arguments given to the parameters, null for one left out: each evaluated whole at its place, left
-    // to right, a variable passed by reference found there. One that isSetBack says is given to the parameter as a copy the variable is set back from: only
-    // its calls are made at its place, and the copy after the other arguments, so that what a call leaves in the variable is not set back to what it was.
-    public static ArgumentOrder LeftToRight(IReadOnlyList<BoundNode?> arguments, IReadOnlyList<bool> isSetBack)
-        => Of(arguments.Count, (arguments, isSetBack), lastCalls: false,
-            static (state, i) => state.arguments[i] is { } value && state.isSetBack[i] ? EvaluationOf(value, isLast: false) : ArgumentEvaluation.Call);
+    // the order of a RaiseEvent (observed in Excel): each argument evaluated whole at its place, left to right. A variable passed by reference is found there,
+    // and one passed as a copy it is set back from is copied there.
+    public static ArgumentOrder LeftToRight(int count) => Of(count, 0, lastCalls: false, static (_, _) => ArgumentEvaluation.Call);
 
     // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
     public static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !IsCall(node);

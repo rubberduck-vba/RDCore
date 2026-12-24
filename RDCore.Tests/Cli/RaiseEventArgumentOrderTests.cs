@@ -44,6 +44,7 @@ public sealed class RaiseEventArgumentOrderTests
         "Public Event ET(ByVal a As Date, ByVal b As Long)",
         "Public Event T(ByVal a As String, ByVal b As String)",
         "Public Event RT(ByRef a As String, ByVal b As Long)",
+        "Public Event RL(ByRef a As Long, ByVal b As Long)",
         "Public Event VV(ByVal a As Variant, ByVal b As Long)",
         "Public Event VO(ByVal a As Object, ByVal b As Long)",
         "Public Event VC(ByVal a As Thing, ByVal b As Long)",
@@ -80,7 +81,8 @@ public sealed class RaiseEventArgumentOrderTests
         "End Sub",
     ]));
 
-    // prints what it is given; Mode is what a handler does of the object the source holds, before it reads its own.
+    // prints what it is given; Mode is what a handler does: of the object the source holds, before it reads its own,
+    // or "set", to the ByRef parameter.
     private static readonly (string Name, string Source) Sink = ("Sink", ClassModule("Sink",
         "Option Explicit",
         "Public WithEvents O As Src",
@@ -99,9 +101,11 @@ public sealed class RaiseEventArgumentOrderTests
         "Private Sub O_EC(ByVal a As Currency, ByVal b As Long)", "    Debug.Print a", "End Sub",
         "Private Sub O_ET(ByVal a As Date, ByVal b As Long)", "    Debug.Print CDbl(a)", "End Sub",
         "Private Sub O_T(ByVal a As String, ByVal b As String)", "    Debug.Print a & \",\" & b", "End Sub",
-        "Private Sub O_RT(ByRef a As String, ByVal b As Long)", "    Debug.Print a", "End Sub",
+        "Private Sub O_RT(ByRef a As String, ByVal b As Long)", "    Debug.Print a", "    If Mode = \"set\" Then a = \"set\"", "End Sub",
+        "Private Sub O_RL(ByRef a As Long, ByVal b As Long)", "    Debug.Print a", "    a = 5", "End Sub",
         "Private Sub O_VK(ByVal a As Collection, ByVal b As Long)", "    Debug.Print a.Count", "End Sub",
-        "Private Sub O_RO(ByRef a As Object, ByVal b As Long)", "    If TypeOf a Is Collection Then Debug.Print a.Count Else Told a", "End Sub",
+        "Private Sub O_RO(ByRef a As Object, ByVal b As Long)", "    If TypeOf a Is Collection Then Debug.Print a.Count Else Told a",
+        "    If Mode = \"set\" Then", "        Dim c As New Collection", "        c.Add 1: c.Add 2: c.Add 3", "        Set a = c", "    End If", "End Sub",
         "Private Sub O_VV(ByVal a As Variant, ByVal b As Long)", "    If IsObject(a) Then Told a Else Debug.Print a", "End Sub",
         "Private Sub O_VO(ByVal a As Object, ByVal b As Long)", "    Told a", "End Sub",
         "Private Sub O_VC(ByVal a As Thing, ByVal b As Long)", "    Told a", "End Sub",
@@ -183,12 +187,22 @@ public sealed class RaiseEventArgumentOrderTests
     [DataRow("RaiseEvent X(i, i, F(i))", "0,1,1", DisplayName = "between two ByVal parameters")]
     public Task AByRefParameter_IsTheVariable_FoundAtItsPlace(string body, string expected) => AssertPrintsAsync(expected, body, "");
 
-    // no row of Excel's: the parameter is a variable of its own, which the argument is set back from (RD-VBAL §5.3.1.11). What the call left in the
-    // variable is what the handler is given, and what the variable holds after the event.
+    // the parameter is a variable of its own, copied at its place, and the argument is set back from it after the event (RD-VBAL §5.3.1.11): over what the
+    // call left there, whether a handler sets the parameter or not.
     [TestMethod]
-    [DataRow("Set k = Holding(1) ;; RaiseEvent RO(k, Refill(k)) ;; Debug.Print k.Count", "2 | 2", DisplayName = "a Collection given to an Object")]
-    [DataRow("fs = \"old\" ;; RaiseEvent RT(fs, Cut(fs)) ;; Debug.Print fs", "new | new", DisplayName = "a fixed-length String")]
-    public Task AByRefParameterOfAnotherType_HoldsWhatALaterCallLeft(string body, string expected) => AssertPrintsAsync(expected, body, "");
+    [DataRow("Set k = Holding(1) ;; RaiseEvent RO(k, Refill(k)) ;; Debug.Print k.Count", "", "1 | 1", DisplayName = "a Collection given to an Object")]
+    [DataRow("Set k = Holding(1) ;; RaiseEvent RO(k, Refill(k)) ;; Debug.Print k.Count", "set", "1 | 3",
+        DisplayName = "a Collection given to an Object, which the handler sets")]
+    [DataRow("fs = \"old\" ;; RaiseEvent RT(fs, Cut(fs)) ;; Debug.Print fs", "", "old | old", DisplayName = "a fixed-length String")]
+    [DataRow("fs = \"old\" ;; RaiseEvent RT(fs, Cut(fs)) ;; Debug.Print fs", "set", "old | set",
+        DisplayName = "a fixed-length String, which the handler sets")]
+    public Task AByRefParameterOfAnotherType_IsCopiedAtItsPlace_AndSetBack(string body, string mode, string expected) => AssertPrintsAsync(expected, body, mode);
+
+    // a public variable named as a member is given as a copy, which isn't set back; named by itself it is the variable.
+    [TestMethod]
+    [DataRow("M = 1 ;; RaiseEvent RL(Me.M, G()) ;; Debug.Print M", "1 | 2", DisplayName = "named as a member of Me")]
+    [DataRow("M = 1 ;; RaiseEvent RL(M, G()) ;; Debug.Print M", "2 | 5", DisplayName = "named by itself")]
+    public Task APublicVariable_GivenToAByRefParameter_IsACopyWhenNamedAsAMember(string body, string expected) => AssertPrintsAsync(expected, body, "");
 
     // the first argument to fail gives the error, and a call written after it is not made.
     [TestMethod]
