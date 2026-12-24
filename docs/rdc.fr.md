@@ -298,7 +298,7 @@ disent ce que fait la ligne :
 |`Ne s'exécute jamais`|`UserForm_Initialize` : le gestionnaire est `Form_Initialize` dans RDForms.|
 
 Un formulaire RDForms a des membres que l'ancien n'a pas, comme `Zoom` dans un formulaire VB6 et `Refresh` dans un UserForm. Là où le code du formulaire
-utilise l'un de ces noms pour un élément qui n'est pas au formulaire, comme une procédure d'un module, le portage écrit devant le nom de ce qui le déclare,
+utilise l'un de ces noms pour un élément qui n'appartient pas au formulaire, comme une procédure d'un module, le portage écrit devant le nom de ce qui le déclare,
 comme dans `Module1.Refresh`. Là où aucun nom écrit devant ne l'atteint, la ligne a un avertissement, et une variable non déclarée qui porte l'un de ces noms
 en a un aussi. Une procédure du formulaire nommée comme un événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le
 déclenche, et a un avertissement. Il en va de même d'une procédure d'un UserForm nommée `Form_Load`.
