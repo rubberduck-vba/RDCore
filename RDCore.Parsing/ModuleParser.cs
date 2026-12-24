@@ -1167,6 +1167,12 @@ public partial class ModuleParser(
     // expected elsewhere.
     private static void ReportReservedName(IToken word, ParserRuleContext context, string why, ITokenStream tokens, ErrorListener findings)
     {
+        // the grammar's error there says what the line is: the word is no name on it.
+        if (VBEWording.IsWordedByItsLine(tokens, context, word, findings.AfterAProcedure))
+        {
+            return;
+        }
+
         findings.ForgetGrammarErrorAt(new SourcePosition(word.Line - 1, word.Column));
         var (from, to, wording) = VBEWording.OfAName(tokens, context, word, word, findings.AfterAProcedure);
         findings.ReplaceGrammarErrorAt(from, to, VBCompileErrorId.SyntaxError, string.Format(why, wording, word.Text));

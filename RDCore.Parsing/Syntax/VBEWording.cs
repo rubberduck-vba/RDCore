@@ -50,6 +50,12 @@ internal static class VBEWording
         return (at, to, Expected(parser, tokens, offending, context, exception) ?? Exceptions.VBCompileError_SyntaxError_Verbose, null);
     }
 
+    /// <summary>
+    /// Whether MS-VBA words the line of a token by what the line is: nothing else is said of it (<c>Dim As Long</c>, where <c>As</c> is no reserved name).
+    /// </summary>
+    public static bool IsWordedByItsLine(ITokenStream tokens, RuleContext context, IToken offending, bool afterAProcedure)
+        => OfTheLine(tokens, context, offending, afterAProcedure) is not null;
+
     // the lines MS-VBA says more of than a syntax error, or what it expected, by what the whole line is (recorded in Excel); none for any other.
     private static (SourcePosition Start, SourcePosition End, string Message, VBCompileErrorId? Id)? OfTheLine(ITokenStream tokens, RuleContext? context,
         IToken offending, bool afterAProcedure)
