@@ -462,6 +462,7 @@ public sealed class FormPortCodeTests
     [DataRow("Dim x As MSForms.CheckBox | Set x = ctl | x.Value = 1")]
     [DataRow("Dim x As MSForms.Label")]
     [DataRow("Dim x As Shape")]
+    [DataRow("Me.Show | Show | Board.Show", DisplayName = "a VB6 form is shown modeless too")]
     public async Task CodeThatMeansTheSameWithRDForms_RefusesNothing(string statements)
         => Assert.AreEqual(statements, await Rewritten("Board", "Board.rdform",
             ("Board.frm", Board(["Private Type Rect", "    Left As Long", "End Type", .. Procedure(statements)])), ("Widget.cls", Widget), ("Shape.cls", Widget.Replace("Widget", "Shape"))));
@@ -494,6 +495,7 @@ public sealed class FormPortCodeTests
     [DataRow("With Other | .Left = 5 | .Text2.Top = 5 | End With", "")]
     [DataRow("Dim o As Other | Set o = New Other | o.Left = 5", "")]
     [DataRow("Board.Show", "")]
+    [DataRow("ctl.Show", "")]
     public async Task CodeOfAnotherModule_StaysAsItIs_WithAWarning_WhereItMayBeOfTheForm(string statements, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board()), ("Other.frm", Other()),
             ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure(statements)]))));
