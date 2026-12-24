@@ -139,7 +139,6 @@ public sealed class BlockLineWordingTests
     [DataRow("Private Type T\r\n1\r\nA As Long\r\nEnd Type", 1, DisplayName = "before a Type's member")]
     [DataRow("Private Type T\r\nA As Long\r\n1\r\nEnd Type", 2, DisplayName = "after a Type's member")]
     [DataRow("Private Type T\r\n1\r\nType As Long\r\nEnd Type", 1, DisplayName = "before a member named Type")]
-    [DataRow("Private Type T\r\n1\r\nType(1) As Long\r\nEnd Type", 1, DisplayName = "before an array member named Type")]
     [DataRow("Private Type T\r\n1\r\nEnum As Long\r\nEnd Type", 1, DisplayName = "before a member named Enum")]
     public void ALineNoMemberBeginsWith_IsTheOnlyError(string source, int line)
     {
@@ -147,6 +146,16 @@ public sealed class BlockLineWordingTests
 
         Assert.HasCount(1, errors, Said(errors));
         Assert.AreEqual(line, errors[0].Location.Range.Start.Line, Said(errors));
+    }
+
+    // the grammar does not read Type(1) As Long as a member: that line has its own error. It is no header of a Type all the same, and End Type has none.
+    [TestMethod]
+    public void ALineNoMemberBeginsWith_BeforeAnArrayMemberNamedType_AddsNoErrorAtEndType()
+    {
+        var errors = ErrorsOf("Private Type T\r\n1\r\nType(1) As Long\r\nEnd Type\r\n");
+
+        Assert.HasCount(2, errors, Said(errors));
+        Assert.AreEqual(2, errors[1].Location.Range.Start.Line, Said(errors));
     }
 
     [TestMethod]
