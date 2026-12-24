@@ -386,6 +386,17 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
+            // MS-VBAL §5.3.1.11: a Property Let's array parameter takes an array as a ByRef one of a procedure does (ArgumentListStaticSemantics), not as a
+            // Let does: an array of an Enum is not an array of Long there, and is an array of another Enum (observed in Excel).
+            if (isLet && valueResult.IsSuccess && valueResult.Result is VBArrayType { ItemType: var given }
+                && LetValueParameterTypeOf(context, assignment) is VBArrayType { ItemType: var taken }
+                && !VBArrayType.SameElementType(taken, given))
+            {
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, assignment.Target.SourceLocation,
+                    assignment.Value is SimpleNameExpressionNode { IdentifierName: var valueName } ? valueName : string.Empty));
+                return;
+            }
+
             // MS-VBAL §5.4.3.8: a Let of an object is a Let of its default member, which is given the value Let-coerced to what it takes, as the
             // run-time pass coerces it. An Object's default member is found only when it runs; a class that has none raises 438 and takes no value.
             if (letsADefaultMember && valueResult.IsSuccess && (targetResult.Result is VBObjectType
@@ -1022,6 +1033,17 @@ public static class StatementStaticSemanticsEvaluator
             var parameter = parameters[i];
             if (argumentTypes[i] is not { } argumentType || parameter.ResolvedType is VBUnknownType)
             {
+                continue;
+            }
+
+            // MS-VBAL §5.3.1.11: an event's array parameter takes an array of its element type, every Enum being one, as a procedure's does (observed in
+            // Excel, for an Enum's array and an Integer() given to a Long one).
+            if (parameter is not ParamArrayParameterSymbol && parameter.ResolvedType is VBArrayType { ItemType: var taken }
+                && argumentType is VBArrayType { ItemType: var given }
+                && !VBArrayType.SameElementType(taken, given))
+            {
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, arguments[i].SourceLocation,
+                    arguments[i] is SimpleNameExpressionNode { IdentifierName: var argumentName } ? argumentName : string.Empty));
                 continue;
             }
 

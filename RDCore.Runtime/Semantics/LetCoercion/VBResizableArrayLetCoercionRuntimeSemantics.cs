@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics.Builders;
+using RDCore.SDK.Semantics.Facts;
 using RDCore.SDK.Semantics.Flags;
 
 namespace RDCore.Runtime.Semantics.LetCoercion;
@@ -28,7 +29,8 @@ namespace RDCore.Runtime.Semantics.LetCoercion;
 /// <para>
 /// An array of any other element type, and a numeric, Boolean, Date or String source, is a Type mismatch (runtime error
 /// 13), except that an array of objects is copied into one of objects of another class, or of <c>Object</c>, as MS-VBA
-/// copies it (RD-VBAL §5.5.1.2.7). The Byte() rows are <see cref="VBResizableByteArrayLetCoercionRuntimeSemantics"/>'s.
+/// copies it (RD-VBAL §5.5.1.2.7). For a Let-assignment an <c>Enum</c> element type is <c>Long</c>. The Byte() rows are
+/// <see cref="VBResizableByteArrayLetCoercionRuntimeSemantics"/>'s.
 /// </para>
 /// </remarks>
 public record class VBResizableArrayLetCoercionRuntimeSemantics(
@@ -50,7 +52,7 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         {
             // MS-VBAL 5.5.1.2.7: "Any non-Byte array -> Array with same element type as source type: the result is a
             // shallow copy of the array."
-            VBArrayValue source when SameElementType(source.ItemType, destination.ItemType)
+            VBArrayValue source when SameElementType(ElementTypeAt(frame.Site, source.ItemType), ElementTypeAt(frame.Site, destination.ItemType))
                 => Copied(expression, frame, source, destination.ItemType),
 
             // MS-VBA copies an array of objects into one of objects of another type as well, Object or any class, and checks no element's class: a Box()
@@ -73,6 +75,10 @@ public record class VBResizableArrayLetCoercionRuntimeSemantics(
         IRuntimeSymbolResolver resolver,
         ExpressionNode expression,
         LetCoercionStackFrame frame) => builder.AddFlags(ConversionSemanticFlags.ArrayTarget);
+
+    // a Let takes an Enum element as the Long it is (MS-VBAL §5.2.3.4; observed in Excel). An argument's element type is taken as it is declared.
+    private static VBType ElementTypeAt(ConversionSite site, VBType elementType)
+        => site == ConversionSite.Argument ? elementType : VBEnumType.AsDeclaredType(elementType);
 
     // a class, user-defined type or Enum element type is a reference to its declaration, and two of them are the same
     // type when they are the same declaration: record equality would compare the symbols' uris, which ignore the

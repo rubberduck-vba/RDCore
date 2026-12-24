@@ -93,7 +93,8 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         VBClassType type when type.DefaultMember is null || IsDefaultMemberInvalid(type, destination, followed) => true,
         VBFixedSizeArrayType or VBResizableArrayType and not VBResizableByteArrayType
             when destination is not VBVariantType && (destination is not VBArrayType
-                || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray && !IsSameItemType(dstArray.ItemType, srcArray.ItemType)) => true,
+                || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray
+                    && !IsSameItemType(VBEnumType.AsDeclaredType(dstArray.ItemType), VBEnumType.AsDeclaredType(srcArray.ItemType))) => true,
         VBUserDefinedType srcUdt when destination is not VBVariantType
             && (destination is not VBUserDefinedType || destination is VBUserDefinedType dstUdt && !srcUdt.Equals(dstUdt)) => true,
         VBUserDefinedType and not VBExternalUserDefinedType when destination is VBVariantType => true,
