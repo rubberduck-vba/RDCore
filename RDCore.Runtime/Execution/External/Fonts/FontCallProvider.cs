@@ -181,6 +181,7 @@ public sealed class FontCallProvider(IRuntimeSession session) : IExternalCallPro
         }
 
         var name = new VBStringValue(member).RuntimeValue;
+        using var raising = Frames.RuntimeCallStack.Begins(session.CallStack, Frames.StackFloorKind.Event);
         foreach (var (subscriber, handler) in Automation.ServerEventRouter.SubscribersOf(session, source, raised).ToList())
         {
             var handled = callables.ForMember(handler).Call(resolver, [new VBObjectValue(subscriber).RuntimeValue, name]);

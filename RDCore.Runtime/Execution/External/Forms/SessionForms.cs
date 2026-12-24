@@ -866,11 +866,22 @@ internal static class FormHandlers
     /// <param name="session">The session.</param>
     /// <param name="bindings">What calls a procedure of the session's code.</param>
     /// <param name="form">The form's instance.</param>
-    /// <param name="name">The event: <c>Initialize</c>, <c>Terminate</c>.</param>
+    /// <param name="name">The event: <c>Initialize</c>, <c>Load</c>, <c>Terminate</c>.</param>
     public static RuntimeSemanticsEvaluationResult Raise(IRuntimeSession session, ICallableBindingFactory bindings, VBRuntimeObjectId form, string name)
         => HandlerOf(session, form, name) is { } handler
-            ? bindings.ForMember(handler).Call(session.Symbols.Resolver, [new VBObjectValue(form).RuntimeValue])
+            ? Handle(session, bindings, handler, name, [new VBObjectValue(form).RuntimeValue])
             : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+
+    // an error that leaves the handler of a form's event ends the program (MS-VBA, observed in Excel). Not one of Initialize, which is the error of what made
+    // the form, nor of a Visual Basic 6.0 form's QueryUnload and Unload, which is the error of the Unload statement.
+    private static RuntimeSemanticsEvaluationResult Handle(
+        IRuntimeSession session, ICallableBindingFactory bindings, VBTypeMemberSymbol handler, string name, IRuntimeValue[] arguments)
+    {
+        using var raising = name is "Initialize" or "QueryUnload" or "Unload"
+            ? default
+            : Frames.RuntimeCallStack.Begins(session.CallStack, Frames.StackFloorKind.Event);
+        return bindings.ForMember(handler).Call(session.Symbols.Resolver, arguments);
+    }
 
     /// <summary>
     /// Asks a form whether it may close (<c>UserForm_QueryClose(Cancel, CloseMode)</c>): the handler gets <c>Cancel</c> by reference, and a form whose handler
@@ -920,7 +931,7 @@ internal static class FormHandlers
                 }
             }
 
-            var handled = bindings.ForMember(handler).Call(session.Symbols.Resolver, [.. arguments]);
+            var handled = Handle(session, bindings, handler, name, [.. arguments]);
             if (!handled.IsSuccess)
             {
                 return handled;

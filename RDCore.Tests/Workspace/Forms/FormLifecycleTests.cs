@@ -1,4 +1,5 @@
-﻿using RDCore.SDK.Runtime.Libraries;
+﻿using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
@@ -16,6 +17,8 @@ namespace RDCore.Tests.Workspace.Forms;
 public sealed class FormLifecycleTests
 {
     private static ILibrarySource Shipped => ShippedLibrariesTests.Platform;
+
+    private static ModuleWorkspace.WorkspaceLibraries Libraries => new(["MSForms"], Shipped, Outside: RDCore.External.ExternalWorld.None);
 
     // a form with no controls, whose event procedures print the events, as s41's LifeForm logs them
     private static readonly FormDescriptor Designer = new(
@@ -48,7 +51,7 @@ public sealed class FormLifecycleTests
         => ModuleWorkspace.RunAsync(
             [],
             $"Attribute VB_Name = \"Program\"\r\nPublic CancelClose As Boolean\r\nPublic Sub Main()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n",
-            new ModuleWorkspace.WorkspaceLibraries(["MSForms"], Shipped, Outside: RDCore.External.ExternalWorld.None),
+            Libraries,
             [("LifeForm", form, Designer)]);
 
     private static Task<string[]> RunAsync(params string[] body) => RunWithFormAsync(LifeForm(), body);
@@ -80,6 +83,32 @@ public sealed class FormLifecycleTests
         => CollectionAssert.AreEqual(
             new[] { "Initialize", "QueryClose1", "kept 7" },
             await RunAsync("CancelClose = True", "LifeForm.Counter = 7", "Unload LifeForm", "CancelClose = False", "Debug.Print \"kept\"; LifeForm.Counter"));
+
+    // observed in Excel: an error that leaves a handler of the form ends the program, whatever On Error the code that unloads the form has.
+    [TestMethod]
+    [DataRow("    If CancelClose Then Cancel = True", new[] { "Initialize", "QueryClose1" }, DisplayName = "QueryClose")]
+    [DataRow("    Debug.Print \"Terminate\"", new[] { "Initialize", "QueryClose1" }, DisplayName = "Terminate")]
+    public async Task AnErrorInAHandlerOfAnUnload_EndsTheProgram(string failsAt, string[] printed)
+    {
+        var form = LifeForm().Replace(failsAt, "    Err.Raise 1000", StringComparison.Ordinal);
+        await ModuleWorkspace.InspectAsync(
+            [], ModuleWorkspace.StandardModule("Program",
+                "Public CancelClose As Boolean", "Public Sub Main()", "    On Error Resume Next", "    Unload LifeForm", "    Debug.Print \"after\"", "End Sub"),
+            (_, result, _) =>
+            {
+                Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (result.Outcome, result.ErrorNumber), result.ErrorMessage);
+                CollectionAssert.AreEqual(printed, result.Output.Select(line => line.Trim()).ToArray());
+                return Task.CompletedTask;
+            }, libraries: Libraries, forms: [("LifeForm", form, Designer)]);
+    }
+
+    // Initialize is no event of the form's: its error is the error of what made the form.
+    [TestMethod]
+    public async Task AnErrorInInitialize_IsTheErrorOfWhatLoadedTheForm()
+        => CollectionAssert.AreEqual(
+            new[] { "1000" },
+            await RunWithFormAsync(LifeForm().Replace("    Debug.Print \"Initialize\"", "    Err.Raise 1000", StringComparison.Ordinal),
+                "On Error Resume Next", "Load LifeForm", "Debug.Print Err.Number"));
 
     // L12, L55: the default instance, once unloaded, is let go of: the next reference loads another, and a variable that held the first holds it still.
     [TestMethod]

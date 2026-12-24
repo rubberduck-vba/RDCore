@@ -533,6 +533,9 @@ internal enum StackFloorKind
     /// <summary>The handlers of an event a server's object raised: a debugger shows the server's code beneath them.</summary>
     ServerEvent,
 
+    /// <summary>The handlers of an event the session raises itself: a form's, a font's.</summary>
+    Event,
+
     /// <summary>A member of an object of the session that a server calls: an error that leaves it is given to the server.</summary>
     ServerCall,
 }

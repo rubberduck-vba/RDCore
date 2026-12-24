@@ -1,3 +1,4 @@
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Cli;
 using System.IO.Abstractions;
@@ -147,4 +148,26 @@ public sealed class StdFontTests
             string.Join("\r\n",
                 "Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Dim w As New Watcher", "    w.Watch", "End Sub", ""),
             Stdole));
+
+    // the error of a handler ends the program, as every event's does: the On Error of the code that changed the font doesn't handle it.
+    [TestMethod]
+    public Task AnErrorInAHandlerOfFontChanged_EndsTheProgram()
+        => ModuleWorkspace.InspectAsync(
+            [("Watcher", ModuleWorkspace.ClassModule("Watcher", "Option Explicit",
+                "Private WithEvents f As StdFont",
+                "Public Sub Watch()",
+                "    Set f = New StdFont",
+                "    On Error Resume Next",
+                "    f.Bold = True",
+                "    Debug.Print \"after\"",
+                "End Sub",
+                "Private Sub f_FontChanged(ByVal PropertyName As String)",
+                "    Err.Raise 1000",
+                "End Sub"))],
+            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    Dim w As New Watcher", "    w.Watch", "End Sub"), (_, result, _) =>
+            {
+                Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (result.Outcome, result.ErrorNumber), result.ErrorMessage);
+                Printed([], [.. result.Output]);
+                return Task.CompletedTask;
+            }, libraries: Stdole);
 }
