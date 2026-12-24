@@ -391,10 +391,12 @@ Excel). A number format writes them by its fourth section, its date and time sym
 
 When the first section is a string section, any value is written as its `String`, and a zero-length one by the second
 section, or as nothing when there is none. Otherwise a `String` that reads as a number is that number, one that reads
-as a date is that date, and any other is written as it is. The section is chosen by the sign before rounding: the second
-for a negative number and the third for zero when they are there and not empty, and otherwise the first, with a minus
-sign before everything it writes for a negative number, so `Format(-0.001, "0.00")` is `-0.00`. A date and a `Boolean`
-are the numbers they are.
+as a date is that date, and any other is written as it is. The section is chosen by the sign: the second for a negative
+number and the third for zero when they are there and not empty, and otherwise the first, with a minus sign before
+everything it writes for a negative number. A negative number that its section rounds to zero is zero, and is written with
+no sign: `Format(-0.001, "0.00")` is `0.00`, `Format(-0.4, "0;(0)")` is `0` and `Format(-0.4, "0;(0);z")` is `z`, as in
+MS-VBA (recorded in Excel). A number written with an exponent does not round to zero. A date and a `Boolean` are the
+numbers they are.
 
 `FirstDayOfWeek` and `FirstWeekOfYear` are values of their enumerations, else error `5`, checked after a `Null`
 `Expression` that no section writes has made the result zero-length.

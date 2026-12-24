@@ -241,15 +241,42 @@ public sealed class FormatTests
         Assert.AreEqual("0.10000", Formatted(V(new VBSingleValue(0.1f)), "0.00000"), "a Single is its 7 significant digits");
     }
 
+    // Excel 16.0 build 20625.
     [TestMethod]
-    public void TheSection_IsChosenByTheSignBeforeRounding()
+    [DataRow(-0.001, "0.00", "0.00")]
+    [DataRow(-0.4, "0;(0)", "0")]
+    [DataRow(-0.4, "0;(0);z", "z")]
+    [DataRow(-0.4, "0;;z", "z")]
+    [DataRow(-0.004, "0%", "0%")]
+    [DataRow(-0.001, "$0.00", "$0.00")]
+    [DataRow(-0.4, "\\a0", "a0")]
+    [DataRow(-0.001, "Fixed", "0.00")]
+    [DataRow(-0.001, "Standard", "0.00")]
+    [DataRow(-0.001, "Currency", "$0.00")]
+    [DataRow(-0.00001, "Percent", "0.00%")]
+    [DataRow(-0.006, "0.00", "-0.01")]
+    [DataRow(-0.4, "0E+0", "-4E-1")]
+    public void ANegativeNumber_ThatRoundsToZero_IsZero(double number, string format, string expected)
+        => Assert.AreEqual(expected, Formatted(V(number), format));
+
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    public void ANegativeAmount_ThatRoundsToZero_HasNoSignWhateverItsType()
+    {
+        Assert.AreEqual("0.00", Formatted(V(new VBCurrencyValue(-0.001m)), "0.00"));
+        Assert.AreEqual("0.00", Formatted(V(new VBDecimalValue(-0.001m)), "0.00"));
+        Assert.AreEqual("0.00", Formatted(V("-0.001"), "0.00"));
+    }
+
+    [TestMethod]
+    public void TheSection_IsChosenByTheSignOfTheRoundedNumber()
     {
         Assert.AreEqual("($1,235)", Formatted(V(-1234.5), "$#,##0;($#,##0)"));
         Assert.AreEqual("$1,235", Formatted(V(1234.5), "$#,##0;($#,##0)"));
         Assert.AreEqual("Zero", Formatted(V(0), "$#,##0;;\\Z\\e\\r\\o"));
         Assert.AreEqual("-$5", Formatted(V(-5), "$#,##0;;\\Z\\e\\r\\o"), "an empty section is the first one's");
-        Assert.AreEqual("-0.00", Formatted(V(-0.001), "0.00"));
-        Assert.AreEqual("(0.00)", Formatted(V(-0.001), "0.00;(0.00)"));
+        Assert.AreEqual("0.00", Formatted(V(-0.001), "0.00"), "zero has no sign");
+        Assert.AreEqual("0.00", Formatted(V(-0.001), "0.00;(0.00)"), "rounded before the section is chosen");
         Assert.AreEqual("0.00", Formatted(V(0.001), "0.00;(0.00);\"zero\""));
     }
 

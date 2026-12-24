@@ -25,9 +25,10 @@ internal sealed record class FormatFailure(VBRuntimeErrorId Error, string Rule);
 /// zero-length string, by its second. Without that section, and by a named or a date format, the result is a zero-length string.
 /// </para>
 /// <para>
-/// The section a number is written by is chosen by its sign before it is rounded: the second for a negative number and the third
-/// for zero, when the format has them and they are not empty; otherwise the first, with a minus sign before what it writes for a
-/// negative number. So <c>Format(-0.001, "0.00")</c> is "-0.00", and <c>Format(-0.001, "0.00;(0.00)")</c> is "(0.00)".
+/// The section a number is written by is chosen by its sign: the second for a negative number and the third for zero, when the
+/// format has them and they are not empty; otherwise the first, with a minus sign before what it writes for a negative number.
+/// A negative number that its section rounds to zero is zero, with no sign (MS-VBA): <c>Format(-0.001, "0.00")</c> is "0.00", and
+/// <c>Format(-0.4, "0;(0);z")</c> is "z".
 /// </para>
 /// </remarks>
 internal static class FormatExpression
@@ -117,6 +118,17 @@ internal static class FormatExpression
         }
 
         var sign = number.Sign;
+
+        // a negative number that the section for it rounds to zero is zero: it is rounded before its section is chosen (MS-VBA).
+        if (sign < 0 && sections.Length >= 2)
+        {
+            var negative = sections[sections[1].IsEmpty ? 0 : 1];
+            if (negative.Kind is not FormatSectionKind.Date && NumberFormatting.RoundsToZero(negative.Of(format), number))
+            {
+                sign = 0;
+            }
+        }
+
         var chosen = sign < 0 && sections.Length >= 2 && !sections[1].IsEmpty ? 1
             : sign == 0 && sections.Length >= 3 && !sections[2].IsEmpty ? 2
             : 0;
