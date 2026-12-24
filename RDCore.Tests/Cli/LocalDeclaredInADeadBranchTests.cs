@@ -204,7 +204,7 @@ public sealed class LocalDeclaredInADeadBranchTests
             "End Sub"));
 
     [TestMethod]
-    [Ignore("card dead-procedure-name-declares-nothing: with no dead local beside it, the use of a dead procedure's name declares nothing")]
+    [Ignore("with no dead local beside it, the use of a dead procedure's name declares nothing")]
     public async Task AProcedureOfADeadBranch_LeavesItsNameToAVariable()
         => await AssertBothEnginesAsync(["1"], ModuleWorkspace.StandardModule("Program",
             "#If False Then",

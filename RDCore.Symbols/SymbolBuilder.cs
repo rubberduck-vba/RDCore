@@ -788,7 +788,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             && variable.ParentUri.AbsoluteUri == moduleUri.AbsoluteUri;
 
     // whether a name is bound past the procedure's own declarations: a procedure or a property of this module, the one being read among them (a Function's or
-    // a Property Get's result). A member RD-VBA adds to a library's class (SymbolProperties.LibraryAddition) is no name of VB6's, and binds nothing here.
+    // a Property Get's result). A member RD-VBA adds to a library's class (SymbolProperties.LibraryAddition) is not a name of VB6's, and binds nothing here.
     private bool IsBoundByTheModule(SimpleNameExpressionNode name)
     {
         var resolved = resolver.ResolveValue(name, ScopeKind.Local, moduleUri);
@@ -812,7 +812,8 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     private bool MatchesARedimTarget(SimpleNameExpressionNode target, Uri procedureUri)
     {
         var resolved = resolver.ResolveValue(target, ScopeKind.Local, procedureUri);
-        // a local constant it resolves to is the procedure's own too: one of a dead #If branch keeps the ReDim from nothing (MS-VBAL §3.4).
+        // a local constant it resolves to is the procedure's own too, so the match is looked up past it: one in a dead #If branch is not part of the program
+        // (MS-VBAL §3.4).
         if (IsOwnLocal(resolved, procedureUri) || resolved.Symbol is VBLocalConstantSymbol)
         {
             resolved = resolver.ResolveValue(target, ScopeKind.Local, moduleUri);
