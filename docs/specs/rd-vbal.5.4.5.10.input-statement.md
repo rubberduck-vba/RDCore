@@ -28,8 +28,7 @@ out of range is error 9 before anything is read. Then, for each target in turn, 
 2. Reads the target's field from the file, through the channel's character input surface.
 3. Let-assigns what it read to the target, at the subscripts it evaluated.
 
-What starts with a `#` is read to its closing `#`, commas included, then up to the next comma or the end of the line. With no closing `#`, it ends with
-the line.
+What starts with a `#` is read up to the next comma or the end of the line. A comma between two `#` ends it too: `#Jan 2, 2020#` is read as `#Jan 2`.
 
 MS-VBA gives these values (recorded in Excel):
 
@@ -39,12 +38,13 @@ MS-VBA gives these values (recorded in Excel):
 |`#TRUE#`, `#NULL#`, `#ERROR 5#`|Error 13|`True`, `Null`, `Error 5`|The text, with its `#`|
 |Other text: `#abc#`, `#36525#`, `#1999-12-31`, `#1999-12-31#x`|Error 13|The text, with its `#`|The text, with its `#`|
 
-A variable of a numeric type is set to 0, whatever the text, as MS-VBA does with a `Double`.
+A variable of a numeric type is set to 0, whatever the text. A `Boolean` is `True` for `#TRUE#`, `False` for `#FALSE#`, and any other text that starts with
+a `#` is error 13.
 
-The text between the two `#` is a date or a time when `IsDate` says that it is one
+The text between the two `#` is a date or a time when `IsDate` says that it is one, and it is read by the same regional settings
 ([**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md#reading-a-string-as-a-number-or-a-date)). A number alone is not, though
-`CDate` converts it. A year below 100 is in the window of `TwoDigitYearMax`, zeros before it or not: `#0099-12-31#` is in 1999 and `#0005-12-31#` in
-2005. A date with no year is in the current year.
+`CDate` converts it. A year below 100 is in the window of `TwoDigitYearMax`, zeros before it or not: `#0099-12-31#` is in 1999. A date with no year is
+in the current year.
 
 After an error, the variable keeps its value. Text that doesn't start with a `#` is error 6 in a `Date`.
 

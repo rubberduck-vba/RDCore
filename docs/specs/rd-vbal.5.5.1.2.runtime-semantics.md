@@ -263,12 +263,12 @@ What is read is what MS-VBA reads (recorded in Excel), which is more than §5.5.
   - more than 64 bits of hexadecimal are a Type mismatch to a `Byte`, an `Integer` and a `Long`, and an Overflow (6) to any other type;
 - a date and a time are read by the grammar of a date literal, `date-or-time` (**MS-VBAL §3.3.3**), without its `#` delimiters: which number is the month
   is decided by which can be, a comma is a date separator, a dot a time separator (`1.5` is 1:05), and a date that says no year is in the current one.
-  The first of three numbers is the year when it is written with four digits and a month and a day follow it: `0005-12-31` is 31 December 2005.
 
 > [!NOTE]
 > **Not implemented.** A date is read by the rules of `date-or-time` whatever `ShortDatePattern` says: month first, with
 > `/`, `-` or `,` between its parts. Under regional settings whose Short Date is `dd.MM.yyyy`, `CStr` writes
-> `15.01.2020`, which does not read back as a date. How MS-VBA reads a day-first date is not recorded yet.
+> `15.01.2020`, which does not read back as a date. MS-VBA goes by the Short Date: where it is `yyyy-MM-dd`, `05-12-31`
+> is 31 December 2005 (recorded in Excel), and RD-VBA reads 12 May 2031. How MS-VBA reads a day-first date is not recorded yet.
 
 What the debugger displays is not a let-coercion: it writes a number and a date the way the VBA editor writes a
 literal, whatever the culture.

@@ -14,10 +14,9 @@ namespace RDCore.Runtime.LanguageCore.Static;
 /// ampm = *WSC ("am" / "pm" / "a" / "p")
 /// </code>
 /// Each value of a date is a <c>decimal-literal</c> or an English month name or abbreviation, at most one of them a month name, and which of the numbers
-/// is the month, the day and the year is decided by which can be: the rules of §3.3.3, in their order. Before them, the first of three numbers is the
-/// year when it is written with four digits and the other two are a month and its day: CDate reads 0005-12-31 as a day of 2005 (recorded in Excel). A year
-/// below 100 is in the hundred years that end with the two-digit-year window's last year, a regional setting: 2049 by default, as it is on Windows today,
-/// which makes 30 2030 and 50 1950 (recorded in Excel).
+/// is the month, the day and the year is decided by which can be: the rules of §3.3.3, in their order. A year written with one or two digits is in the
+/// hundred years that end with the two-digit-year window's last year, a regional setting: 2049 by default, as it is on Windows today, which makes 30
+/// 2030 and 50 1950 (recorded in Excel).
 /// </remarks>
 internal static class DateGrammar
 {
@@ -75,8 +74,8 @@ internal static class DateGrammar
 
     private static bool IsWhiteSpace(char c) => c is ' ' or '\t';
 
-    // one value of a date: a number and how many digits it is written with, or a month name, which is the month it names (1 to 12) and whether it is one.
-    private readonly record struct Part(int Number, bool IsMonthName, int Digits = 0);
+    // one value of a date: a number, or a month name, which is the month it names (1 to 12) and whether it is one.
+    private readonly record struct Part(int Number, bool IsMonthName);
 
     // the year of a date that says none, and the hundred years a year written with one or two digits is in: the ones that end with TwoDigitMax.
     private readonly record struct Years(int Current, int TwoDigitMax)
@@ -144,7 +143,7 @@ internal static class DateGrammar
                 return false;
             }
 
-            part = new Part(number, false, at - start);
+            part = new Part(number, false);
             return true;
         }
 
@@ -224,8 +223,7 @@ internal static class DateGrammar
         }
 
         var r = parts[2].Number;
-        return parts[0].Digits == 4 && LegalMonth(m) && LegalDay(m, r, years.Of(l)) ? TryMake(years.Of(l), m, r, out date)
-            : LegalMonth(l) && LegalDay(l, m, years.Of(r)) ? TryMake(years.Of(r), l, m, out date)
+        return LegalMonth(l) && LegalDay(l, m, years.Of(r)) ? TryMake(years.Of(r), l, m, out date)
             : LegalMonth(m) && LegalDay(m, r, years.Of(l)) ? TryMake(years.Of(l), m, r, out date)
             : LegalMonth(m) && LegalDay(m, l, years.Of(r)) && TryMake(years.Of(r), m, l, out date);
     }

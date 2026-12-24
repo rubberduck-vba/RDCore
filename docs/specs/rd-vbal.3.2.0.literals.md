@@ -127,9 +127,6 @@ directive (`#Const`, `#If`). Each value below is what **MS-VBA** gives (recorded
 
 A literal that is not a date is a syntax error (`VBC00001`) at the literal: `#13/13/2003#`, `#2/29/2003#`, `#1.2.2003#`, `#12#`, `#2Jan2003#`.
 
-The first of three numbers is the year when it is written with four digits and a month and a day follow it: `#0005-12-31#` is 31 December 2005. This is
-recorded for a `String` converted to a `Date`, not for a literal.
-
 A date literal with no year, such as `#1/2#`, takes the year in which it is compiled, where the **VBA editor** writes that year into the code.
 
 The value of a literal doesn't depend on the regional settings. A `String` converted to a `Date` is read by the same grammar, but its two-digit years

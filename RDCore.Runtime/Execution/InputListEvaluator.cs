@@ -1,4 +1,5 @@
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Conversion;
 using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
@@ -13,7 +14,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using RDCore.Runtime.LanguageCore.Errors;
-using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Runtime.Execution;
 
@@ -106,7 +106,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             {
                 // the two places the specification names error 6 rather than a coercion failure: a numeric
                 // field read into a Boolean, and a Date variable whose field does not start with a #. A field that
-                // starts with one and holds no date is error 13 (recorded in Excel).
+                // starts with one and holds no value of the type is error 13 (recorded in Excel).
                 return Failed(field.Kind is FieldKind.Delimited ? VBRuntimeErrorId.TypeMismatch : VBRuntimeErrorId.Overflow, statement,
                     $"{field.Text} is not a {declaredType.Name} field");
             }
@@ -142,8 +142,8 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             Quote => new(FieldKind.Quoted, ReadUntil(input, Quote)),
             // a String variable takes "all characters read from the file until a ',' is encountered", so a
             // field it reads is never #-delimited - `Input #1, s` on `#TRUE#` assigns the text "#TRUE#".
-            // To any other type, a field that starts with a # goes on to its closing # first.
-            Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadDelimited(input)),
+            // To any other type it ends there too, even at a comma between two # (recorded in Excel).
+            Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadBare(input)),
             _ => new(FieldKind.Bare, ReadBare(input)),
         };
 
@@ -163,19 +163,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
 
         SkipSeparator(input);
         return text.ToString();
-    }
-
-    // a field that starts with a #, with its # signs: to the closing one on its line, commas included, then up to the comma or the line end.
-    private static string ReadDelimited(IFileChannelInput input)
-    {
-        var text = new StringBuilder();
-        do
-        {
-            text.Append((char)input.Read());
-        }
-        while (input.Peek() is var peeked && peeked >= 0 && peeked is not (Delimiter or '\r' or '\n'));
-
-        return (text + ReadBare(input)).Trim();
     }
 
     // "the sequence of characters is a concatenation of all characters read from the file until a ',' is
@@ -220,6 +207,12 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // "it is assigned the value false, unless the sequence of characters read are '#TRUE#'. If the
             // sequence of characters is numeric an 'Overflow' error is generated."
             if (field.Kind is FieldKind.Bare && IsNumeric(field.Text))
+            {
+                return false;
+            }
+
+            // a field that starts with a # and is neither #TRUE# nor #FALSE# is an error instead (recorded in Excel).
+            if (field.Kind is FieldKind.Delimited && field.Text is not (True or False))
             {
                 return false;
             }
@@ -281,15 +274,13 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         _ => new VBStringValue(text),
     };
 
-    // the date or time between two # signs, by the grammar CDate reads a String by (recorded in Excel). CDate also takes a number alone, as a serial: here it
-    // is text. The current year is the session's.
+    // the date or time between two # signs, read as IsDate reads a String, by the session's regional settings and in the session's year. A number alone, which
+    // CDate takes as a serial, is text here (recorded in Excel).
     private static bool TryReadDate(string text, IRuntimeSession session, [NotNullWhen(true)] out VBDateValue? date)
     {
-        date = text is [Delimiter, .. var written, Delimiter]
-            && DateGrammar.TryRead(written, session.Clock.Now.Year, out var moment, session.Environment.Regional.TwoDigitYearMax)
-                ? new VBDateValue(moment.ToOADate())
-                : null;
-        return date is not null;
+        date = null;
+        return text is [Delimiter, .. var written, Delimiter]
+            && ValueConversions.TryInterpretDate(written, out date, session.Environment.Regional, session.Clock.Now.Year);
     }
 
     private static bool IsNumeric(string text)
