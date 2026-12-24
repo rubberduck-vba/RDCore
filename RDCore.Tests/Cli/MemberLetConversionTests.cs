@@ -4,7 +4,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// MS-VBAL §5.4.3.8: a value let to a member of an object is converted to the member's declared type once, before the accessor is called, and an error in
-/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. A row whose display name starts with MEOVF is
+/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. A row whose display name cites a probe is
 /// Excel's; most rows print the target's value, then the error.
 /// </summary>
 [TestClass]
