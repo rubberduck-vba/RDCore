@@ -335,7 +335,7 @@ go of is freed the next time it is asked for, or when what holds it is freed - w
 |A `String`'s characters, a `BSTR`'s length|The `String` they say, at the same address, for everything that holds it.|
 |A `String`'s, an object's, a dynamic array's pointer|What it points at - another's `BSTR`, interface, `SAFEARRAY` - which the two then hold, without a reference of their own; `0` makes it `vbNullString`, `Nothing`, an array of no dimensions. A pointer is written a byte at a time, and one that points at nothing the session has leaves what it was.|
 |A `VARIANT`'s type or data|The value they say; its data, when it holds a `String`, an object or an array, is the pointer it is.|
-|A `SAFEARRAY`'s lower bound, or count|The array under those bounds, its elements where they are; never more elements than it has.|
+|A `SAFEARRAY`'s lower bound, or count|The array under those bounds, its elements where they are; never more elements than it was made with, so that a smaller count can be put back.|
 |An interface, a procedure's address, the rest of a `SAFEARRAY`|Nothing: the `POKE` is refused.|
 
 ### Implementation-defined
