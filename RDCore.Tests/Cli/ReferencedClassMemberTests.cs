@@ -215,6 +215,24 @@ public sealed class ReferencedClassMemberTests
         CollectionAssert.AreEqual(new[] { "230", "032", "23Gadget" }, run.Output.Select(line => line.Trim()).ToArray());
     }
 
+    // MS-VBAL §5.2.3.1, §5.2.3.3: a variable of a referenced project's module is given its record when it is defined, which nothing makes again before the
+    // program reads it: the fields of its Type are bound by then. An array of the module and a Static are given theirs later.
+    [TestMethod]
+    public async Task AVariableOfAReferencedProjectsModule_HoldsARecordOfAModuleListedAfter()
+    {
+        var holder = new Source("Holder", ModuleType.StdModule, ModuleWorkspace.StandardModule("Holder", "Option Explicit",
+            "Private Held As Kit", "Private HeldAll(0 To 1) As Kit",
+            "Public Function Holds() As String", "    Static Kept As Kit", "    Holds = Held.K & HeldAll(1).K & Kept.K",
+            "    Held.K = Glossy", "    HeldAll(1).K = Matte", "    Kept.K = Glossy",
+            "    Holds = Holds & Held.K & HeldAll(1).K & HeldAll(0).K & Kept.K", "End Function"));
+
+        var (errors, run) = await LoadAsync([], [NavalLib with { Modules = [.. Library, holder, .. TypesListedAfter] }], run: true, "Debug.Print Holds()");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        Assert.AreEqual(ExecutionOutcome.Completed, run!.Outcome, $"{run.ErrorMessage} {string.Join("; ", run.Diagnostics ?? [])}");
+        CollectionAssert.AreEqual(new[] { "0002302" }, run.Output.Select(line => line.Trim()).ToArray());
+    }
+
     // MS-VBAL §5.2.3.3, §5.2.3.4: nor of the types the project's code names of it, in a Type of its own, a variable, a parameter and a constant.
     [TestMethod]
     public async Task TheProjectsCode_HasTheReferencedProjectsTypes_WhateverTheOrderOfItsModules()
