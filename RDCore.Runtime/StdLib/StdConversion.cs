@@ -238,15 +238,19 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
                 // "If the data value of Number is Null, Null is returned."
                 return Succeed(new VBVariantValue(VBNullValue.Null));
 
-            // "If the value type of Number is Integer, Long or LongLong, the data value of Number is returned."
-            case VBIntegerValue or VBLongValue or VBLongLongValue:
+            // "If the value type of Number is Integer, Long or LongLong, the data value of Number is returned." A LongPtr is one of the last two (§2.2).
+            case VBIntegerValue or VBLongValue or VBLongLongValue or VBLongPtrValue:
                 return Succeed(new VBVariantValue(source));
 
             case VBDecimalValue @decimal:
                 return Succeed(new VBVariantValue(new VBDecimalValue(Round(@decimal.Value, floor))));
 
             case VBCurrencyValue currency:
-                return Succeed(new VBVariantValue(new VBCurrencyValue(Round(System.Convert.ToDecimal(currency.RuntimeValue.BoxedValue), floor))));
+                // Int of a Currency below -922337203685477 rounds down past the smallest Currency: error 6 (observed in Excel, 64-bit).
+                var whole = Round(System.Convert.ToDecimal(currency.RuntimeValue.BoxedValue), floor);
+                return ValueConversions.ToNumeric(new VBDecimalValue(whole), VBCurrencyType.TypeInfo) is { IsSuccess: true, Value: { } inRange }
+                    ? Succeed(new VBVariantValue(inRange))
+                    : Fail<VBVariantValue>(VBRuntimeErrorId.Overflow, $"{whole} is past the smallest Currency.");
 
             // "the returned value is a data value whose value type is the same as the value type of Number".
             case VBNumericTypedValue numeric:

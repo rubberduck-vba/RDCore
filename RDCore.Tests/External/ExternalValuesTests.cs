@@ -43,6 +43,22 @@ public sealed class ExternalValuesTests
         Assert.AreEqual(float.Epsilon, RoundTrip(float.Epsilon));
     }
 
+    // MS-VBAL §2.1: a Date is a day from January 1, 100. A server's own dates begin earlier.
+    [TestMethod]
+    public void ADateBeforeTheYear100_IsAnOverflow_AloneAndInAnArray()
+    {
+        var early = new DateTime(99, 12, 31);
+        object[] values = [early, new object[] { 1, early }, new DateTime[] { early }];
+
+        foreach (var value in values)
+        {
+            var refused = Assert.ThrowsExactly<AutomationException>(() => RoundTrip(value), value.GetType().Name);
+            Assert.AreEqual(unchecked((int)0x8002000A), refused.HResult, value.GetType().Name);
+        }
+
+        Assert.AreEqual(new DateTime(100, 1, 1), RoundTrip(new DateTime(100, 1, 1)));
+    }
+
     [TestMethod]
     public void EmptyNullAndAnArgumentLeftOut_AreToldApart()
     {

@@ -1409,7 +1409,10 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Fail<VBStringValue>(error);
         }
 
-        return Succeed(new VBStringValue(string.Join(separator, elements.Select(Text))));
+        var length = elements.Sum(element => (long)Text(element).Length) + (long)separator.Length * Math.Max(0, elements.Count - 1);
+        return length > LongestString
+            ? Fail<VBStringValue>(VBRuntimeErrorId.OutOfStringSpace, nameof(Join), "the result is more than a String can hold")
+            : Succeed(new VBStringValue(string.Join(separator, elements.Select(Text))));
     }
 
     /// <inheritdoc/>
@@ -1876,12 +1879,22 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Succeed(new VBStringValue(rest));
         }
 
-        var matches = rules.FindAll(rest, pattern);
+        var found = rules.FindAll(rest, pattern);
+        var matches = most == -1 ? found : found.Take(most);
+        var replacement = Text(replace);
+
+        // the matches are counted first only where a match at every character would make more than a String can hold.
+        if (rest.Length * (replacement.Length + 1L) > LongestString
+            && rest.Length + matches.Sum(match => (long)replacement.Length - match.Length) > LongestString)
+        {
+            return Fail<VBStringValue>(VBRuntimeErrorId.OutOfStringSpace, nameof(Replace), "the result is more than a String can hold");
+        }
+
         var replaced = new StringBuilder(rest.Length);
         var copied = 0;
-        foreach (var (index, length) in most == -1 ? matches : matches.Take(most))
+        foreach (var (index, length) in matches)
         {
-            replaced.Append(rest, copied, index - copied).Append(Text(replace));
+            replaced.Append(rest, copied, index - copied).Append(replacement);
             copied = index + length;
         }
 

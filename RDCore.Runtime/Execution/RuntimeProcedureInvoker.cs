@@ -1001,12 +1001,19 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// </summary>
     /// <remarks>
     /// A <c>Variant</c> one is Missing (<strong>MS-VBAL §6.1.2.7.1.6</strong>) - the value <c>IsMissing</c> is there to detect, which
-    /// any other value would leave it unable to. Any other declared type cannot hold Missing, and takes its type's default.
+    /// any other value would leave it unable to. Any other declared type cannot hold Missing, and takes its type's default. An array's is
+    /// a new array with no elements, in a binding of its own like a variable's, because a call reads its arguments from their bindings.
     /// </remarks>
     internal static VBTypedValue OmittedArgumentValue(VBParameterSymbol parameter)
-        => parameter.ResolvedType is VBVariantType
-            ? new VBVariantValue(VBMissingValue.Missing)
-            : parameter.ResolvedType.DefaultValue;
+    {
+        if (parameter.ResolvedType is VBVariantType)
+        {
+            return new VBVariantValue(VBMissingValue.Missing);
+        }
+
+        var omitted = parameter.ResolvedType.DefaultValue;
+        return omitted is VBArrayValue ? omitted with { Handle = SymbolAddressTable.FreshBinding(omitted) } : omitted;
+    }
 
     /// <summary>
     /// What an omitted argument gives <paramref name="parameter"/> in <paramref name="session"/>, as a call written in source gives it
