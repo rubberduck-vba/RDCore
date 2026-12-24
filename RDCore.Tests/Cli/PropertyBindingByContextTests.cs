@@ -551,12 +551,13 @@ public sealed class PropertyBindingByContextTests
     // RD-VBAL §5.3.1.1: the same when the target is written with arguments (MS-VBA, observed in Excel).
     [TestMethod]
     [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
-    [DataRow("", "c.Value(0) = 5", DisplayName = "arguments of a property that takes none")]
-    [DataRow("ByVal k As Long", "c.Value(1) = 5", DisplayName = "an indexed property")]
-    public async Task ALetBoundEarly_OfAPrivatePropertyLet_WrittenWithArguments_IsMemberNotFound(string parameters, string statement)
+    [DataRow("", "Long", "c.Value(0) = 5", DisplayName = "arguments of a property that takes none")]
+    [DataRow("ByVal k As Long", "Long", "c.Value(1) = 5", DisplayName = "an indexed property")]
+    [DataRow("ByVal k As Long", "Variant", "c.Value(1) = 5", DisplayName = "an indexed property declared Variant")]
+    public async Task ALetBoundEarly_OfAPrivatePropertyLet_WrittenWithArguments_IsMemberNotFound(string parameters, string type, string statement)
     {
-        var value = parameters.Length == 0 ? "ByVal v As Long" : $"{parameters}, ByVal v As Long";
-        var errors = await ErrorIdsOfAsync(["Option Explicit", $"Public Property Get Value({parameters}) As Long", "End Property",
+        var value = parameters.Length == 0 ? $"ByVal v As {type}" : $"{parameters}, ByVal v As {type}";
+        var errors = await ErrorIdsOfAsync(["Option Explicit", $"Public Property Get Value({parameters}) As {type}", "End Property",
             $"Private Property Let Value({value})", "End Property"], [$"    {statement}"]);
 
         CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.MethodOrDataMemberNotFound }, errors);
@@ -570,6 +571,7 @@ public sealed class PropertyBindingByContextTests
     [DataRow("Private", new[] { "    Dim late As Object", "    Set late = c", "    late.Value = 5" }, DisplayName = "through an Object")]
     [DataRow("Private", new[] { "    Dim held As Variant", "    Set held = c", "    held.Value = 5" }, DisplayName = "through a Variant")]
     [DataRow("Private", new[] { "    c.Value(0) = 5" }, DisplayName = "an index of what the property returns")]
+    [DataRow("Private", new[] { "    Set c.Value = o" }, DisplayName = "a Set, which calls no Property Let")]
     public async Task ALetThatReachesAPropertyLet_OrIsNotBoundToIt_Compiles(string access, string[] body)
     {
         var errors = await ErrorIdsOfAsync(["Option Explicit", "Public Property Get Value() As Variant", "End Property",
@@ -592,6 +594,13 @@ public sealed class PropertyBindingByContextTests
 
         Assert.IsEmpty((await ModuleWorkspace.ModelAsync([("Box", box), ("Cell", cell)], program)).CompileErrors);
     }
+
+    // MS-VBAL §5.6.10: without Option Explicit, the bare name of another module's property whose Property Let is Private is not reported as undefined. A control.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
+    public async Task ALetByBareName_OfAStandardModulesPrivatePropertyLet_WithoutOptionExplicit_Compiles()
+        => Assert.IsEmpty(await ModuleWorkspace.LoadErrorsAsync([], [("Store", StoreWith("Variant", "Private"))],
+            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "    M = 5", "End Sub")));
 
     // a standard module whose M has a Property Get and a Property Let of the given access, and whose Go assigns it from inside.
     private static string StoreWith(string type, string access)
