@@ -72,7 +72,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
         => Unwrapped(expression) is VBErrorValue
             // MS-VBAL 6.1.2.3.1.4: "If the value of Expression is an Error data value then raise error 13".
             ? Fail<VBDateValue>(VBRuntimeErrorId.TypeMismatch, "An error value cannot be converted to a Date.")
-            : Convert<VBDateValue>(expression, source => ValueConversions.ToDate(source, session.Environment.Regional), "Date", errorAsCode: false);
+            : Convert<VBDateValue>(expression, source => ValueConversions.ToDate(source, session.Environment.Regional), "Date", errorAsCode: false,
+                overflow: static error => new NoDateHoldsTheNumber(error));
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> CVDate(VBVariantValue expression)
@@ -108,21 +109,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     /// platform (<strong>§2.2</strong>): a <c>LongLong</c> on a 64-bit one and a <c>Long</c> on a 32-bit one. The value is that conversion's, and an Error
     /// is its code as it is there.
     /// </remarks>
-    public RuntimeSemanticsEvaluationResult<VBLongPtrValue> CLngPtr(VBVariantValue expression)
-    {
-        if (session.Environment.Is64Bit)
-        {
-            var wide = CLngLng(expression);
-            return wide.IsSuccess
-                ? Succeed(new VBLongPtrValue(wide.Result!.Value))
-                : RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Error(wide.ErrorInfo!);
-        }
-
-        var narrow = CLng(expression);
-        return narrow.IsSuccess
-            ? Succeed(new VBLongPtrValue(narrow.Result!.Value))
-            : RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Error(narrow.ErrorInfo!);
-    }
+    public RuntimeSemanticsEvaluationResult<VBNumericTypedValue> CLngPtr(VBVariantValue expression)
+        => ToNumeric<VBNumericTypedValue>(expression, session.Environment.Is64Bit ? VBLongLongType.TypeInfo : VBLongType.TypeInfo, errorAsCode: true);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBSingleValue> CSng(VBVariantValue expression)
@@ -238,15 +226,19 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
                 // "If the data value of Number is Null, Null is returned."
                 return Succeed(new VBVariantValue(VBNullValue.Null));
 
-            // "If the value type of Number is Integer, Long or LongLong, the data value of Number is returned."
-            case VBIntegerValue or VBLongValue or VBLongLongValue:
+            // "If the value type of Number is Integer, Long or LongLong, the data value of Number is returned." A LongPtr is one of the last two (§2.2).
+            case VBIntegerValue or VBLongValue or VBLongLongValue or VBLongPtrValue:
                 return Succeed(new VBVariantValue(source));
 
             case VBDecimalValue @decimal:
                 return Succeed(new VBVariantValue(new VBDecimalValue(Round(@decimal.Value, floor))));
 
             case VBCurrencyValue currency:
-                return Succeed(new VBVariantValue(new VBCurrencyValue(Round(System.Convert.ToDecimal(currency.RuntimeValue.BoxedValue), floor))));
+                // Int of a Currency below -922337203685477 rounds down past the smallest Currency: error 6 (observed in Excel, 64-bit).
+                var whole = Round(System.Convert.ToDecimal(currency.RuntimeValue.BoxedValue), floor);
+                return ValueConversions.ToNumeric(new VBDecimalValue(whole), VBCurrencyType.TypeInfo) is { IsSuccess: true, Value: { } inRange }
+                    ? Succeed(new VBVariantValue(inRange))
+                    : Fail<VBVariantValue>(VBRuntimeErrorId.Overflow, $"{whole} is past the smallest Currency.");
 
             // "the returned value is a data value whose value type is the same as the value type of Number".
             case VBNumericTypedValue numeric:
@@ -355,12 +347,10 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
                 return Succeed(new VBStringValue("0"));
 
             // "If the data value of the parameter Number has the value type LongLong, it is not coerced." Nor, in MS-VBA, is a number of any other
-            // integer type: each is written in its own width - an Integer and a Boolean in 16 bits, a Long in 32, a LongPtr in its own - where the
+            // integer type: each is written in its own width - an Integer and a Boolean in 16 bits, a Long in 32 - where the
             // specification picks the width by the value (observed in Excel: Hex$(CLng(-7)) is FFFFFFF9, Hex$(CInt(-32768)) 8000).
             case VBLongLongValue longLong:
                 return Succeed(new VBStringValue(Digits(longLong.Value, radix, 64)));
-            case VBLongPtrValue pointer:
-                return Succeed(new VBStringValue(Digits(pointer.Value, radix, pointer.Is64Bit ? 64 : 32)));
             case VBLongValue @long:
                 return Succeed(new VBStringValue(Digits(@long.Value, radix, 32)));
             case VBIntegerValue integer:
@@ -462,7 +452,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
 
     // the length of the number text begins with, 0 for none: an optional sign, then digits with an optional decimal point after them or among them, or a
     // decimal point and digits, then an exponent of e, E, d or D with an optional sign, read only when digits follow it. The digits are the ASCII ones.
-    private static int LeadingNumberLength(ReadOnlySpan<char> text)
+    // Input # reads the number an item starts with by it too (InputNumber).
+    internal static int LeadingNumberLength(ReadOnlySpan<char> text)
     {
         var index = text is ['+' or '-', ..] ? 1 : 0;
         var integral = index;
@@ -759,7 +750,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     // Error, so `CInt(CVErr(13))` is 13, not a type mismatch.
     // An object is converted as its simple data value (MS-VBAL 5.5.1.2.13), as Let-coercing it would be.
     private RuntimeSemanticsEvaluationResult<TValue> Convert<TValue>(
-        VBVariantValue expression, Func<VBTypedValue, ValueConversionResult> conversion, string destinationName, bool errorAsCode)
+        VBVariantValue expression, Func<VBTypedValue, ValueConversionResult> conversion, string destinationName, bool errorAsCode,
+        Func<VBRuntimeErrorInfo, VBRuntimeErrorInfo>? overflow = null)
         where TValue : VBTypedValue
     {
         var read = ObjectDefaultMember.ValueOf(session, expression);
@@ -781,7 +773,9 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
         }
 
         // a pair of types with no conversion between them is what a Let-coercion reports as a type mismatch.
-        return Fail<TValue>(converted.Error ?? VBRuntimeErrorId.TypeMismatch,
+        var failure = VBRuntimeErrorInfo.For(converted.Error ?? VBRuntimeErrorId.TypeMismatch, default,
             $"A value of type {source.TypeInfo.Name} cannot be converted to {destinationName}.");
+        return RuntimeSemanticsEvaluationResult<TValue>.Error(
+            converted.Error is VBRuntimeErrorId.Overflow && overflow is not null ? overflow(failure) : failure);
     }
 }

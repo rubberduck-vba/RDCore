@@ -67,6 +67,17 @@ An object is printed as what it stands for, its default member's value, as the v
 holds 7). As in MS-VBA (recorded in Excel), for `Print #` and `Debug.Print` alike, `Nothing` is error 91 and an object
 whose default member takes an argument (a `Collection`) error 450.
 
+### `Spc` and `Tab`
+
+`Spc(n)` writes `n` spaces; a count below 0 is 0.
+
+`Tab(n)` moves to column `n`, where the first column of a line is 1; a column below 1 is 1. A column at the current line position writes nothing. A
+column before it starts a new line, then pads to the column. This is what MS-VBA does in `Print #` (recorded in Excel), and RD-VBA applies the same
+rules to `Debug.Print`. Step 3 of the Runtime Semantics of **MS-VBAL §5.4.5.8** starts a new line when the
+column is less than or equal to the current line position.
+
+`Tab` with no column moves to the next print zone.
+
 ### `Owner.Print`
 
 `Owner.Print` calls the `Print` method of the object, once its output list is evaluated in source order: an item that raises an error raises it

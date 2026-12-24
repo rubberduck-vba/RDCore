@@ -182,8 +182,12 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, RecursiveBangNotationAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, SuspiciousLetAssignmentAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UnresolvedLateBoundMemberAccessAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, LateBoundAccessibilityAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, MemberNotOnDeclaredInterfaceAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ConstantOnlyArgumentAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, ParenthesizedDeclareStringAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, ByValStringOfADeclareAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, ByValVariantToAsAnyAnalyzer>();
 
         // what the host vouches for about a member, and the names a module chooses.
         services.AddSingleton<IModuleAnalyzer, ImplementationsShouldBePrivateAnalyzer>();
@@ -207,6 +211,8 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, TrustedLibraryCalledInTheExternalHostAnalyzer>();
         // what a directive's constants are: Win64 on a Mac, and a name nothing defines.
         services.AddSingleton<IModuleAnalyzer, Win64IsABitnessTestAnalyzer>();
+        // a returned LongPtr that has another type in the other bitness.
+        services.AddSingleton<IModuleAnalyzer, LongPtrDependsOnBitnessAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UndefinedConditionalConstantAnalyzer>();
 
         // what has nothing in it: a block, a procedure, a module.

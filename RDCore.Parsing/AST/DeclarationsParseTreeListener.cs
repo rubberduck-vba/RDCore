@@ -16,10 +16,11 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using System.Collections.Immutable;
-using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using RDCore.Runtime.LanguageCore.Errors;
+using IntrinsicVBTypes = RDCore.SDK.Model.Types.IntrinsicVBTypes;
+using VBTypeNames = RDCore.SDK.Model.Types.VBTypeNames;
 
 namespace RDCore.Parsing.AST;
 
@@ -54,19 +55,74 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     /// </summary>
     public SourcePosition Anchor { get; init; }
 
+    /// <summary>
+    /// Tells the year of a date literal that has none.
+    /// </summary>
+    public required TimeProvider Clock { get; init; }
+
     // pathological nesting recurses through the expression rule to an uncatchable stack overflow;
     // this turns it into a catchable exception the boundary net degrades to a located failure.
     public override void EnterEveryRule([NotNull] ParserRuleContext context)
         => RuntimeHelpers.EnsureSufficientExecutionStack();
 
-    // an expression a binary operator the parse could not read is written right after, at the end of its statement (ModuleParser.MarkDanglingOperators): the
+    // Every expression the grammar read leaves one node. This runs after the expression's own Exit handler: one that built nothing (a date literal that cannot
+    // be read as a date) is kept as the text it is, and is a syntax error, so that the statement, the argument or the clause it is in is never
+    // left out without a word.
+    //
+    // An expression a binary operator the parse could not read is written right after, at the end of its statement (ModuleParser.MarkDanglingOperators): the
     // operation, its right operand missing, is kept unbuilt with the expression in it, and not the expression alone, as if it were all the statement said.
     public override void ExitEveryRule([NotNull] ParserRuleContext context)
     {
-        if (context is VBAParser.ExpressionContext { DanglingOperator: var (@operator, text) } expression && IsDeclarationPassExpression)
+        if (context is not VBAParser.ExpressionContext expression || !IsDeclarationPassExpression)
+        {
+            return;
+        }
+
+        if (!IsBuilt(expression) && !WasRefused(expression) && !IsInTrivia(expression))
+        {
+            ReportLeftOut(expression);
+            CurrentBuilder.AddChild(BuildUnbuiltExpressionTrivia(expression, 0));
+        }
+
+        if (expression is { DanglingOperator: var (@operator, text) })
         {
             CurrentBuilder.AddChild(new UnbuiltExpressionTriviaNode(GetCurrentNodeId(), expression.GetSourceLocation(_rootUri, @operator), text,
                 CurrentBuilder.PopLastChildren(1)));
+        }
+    }
+
+    // whether the last node built is the expression's: it begins where the expression does, or after (the operand of a unary +). One that begins before is
+    // what is written before the expression.
+    private bool IsBuilt(VBAParser.ExpressionContext expression)
+        => expression.Start is not { } start
+            || CurrentBuilder.LastChild is { } last
+                && last.SourceLocation.Range.Start.CompareTo(new SourcePosition(start.Line - 1, start.Column).AnchoredAt(expression.AnchorOffset)) >= 0;
+
+    // whether the grammar did not read all of a rule: the parse reported an error there, and what is left of it builds what it can.
+    private static bool WasRefused(IParseTree node)
+        => node is IErrorNode or ParserRuleContext { exception: not null }
+            || Enumerable.Range(0, node.ChildCount).Any(index => WasRefused(node.GetChild(index)));
+
+    // an annotation is a comment, and the designer's part of a form module is not code: neither has a syntax error of the module.
+    private static bool IsInTrivia(RuleContext? context)
+    {
+        for (; context is not null; context = context.Parent)
+        {
+            if (context is VBAParser.AnnotationContext or VBAParser.ModuleConfigContext)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // reports what the grammar read and the tree leaves out. A statement has one syntax error: none is added to one that has an error already.
+    private void ReportLeftOut(VBABaseParserRuleContext context)
+    {
+        if (!WasRefused(context) && !_errors.HasAnErrorInTheStatementOf(context))
+        {
+            _errors.Report(context.GetSourceLocation(_rootUri), VBCompileErrorId.SyntaxError, Exceptions.VBCompileError_SyntaxError_Verbose);
         }
     }
 
@@ -196,14 +252,16 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     // annotations are read from the comment's tokens (AnnotationLineReader), and walked here as a part of the module, before the comment's own node.
     public override void ExitComment([NotNull] VBAParser.CommentContext context)
     {
-        if (AnnotationLineReader.Read(context, RuleDepthCeiling) is { } annotations)
+        var line = AnnotationLineReader.Read(context, RuleDepthCeiling);
+        if (line is not null)
         {
-            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), annotations);
-            ParseTreeWalker.Default.Walk(this, annotations);
+            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), line.List);
+            ParseTreeWalker.Default.Walk(this, line.List);
         }
 
         _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
-        _trivia.AddRange(_annotationsOfLine);
+        // the text left over is the line's: every annotation of the line has it.
+        _trivia.AddRange(_annotationsOfLine.Select(annotation => annotation with { Leftover = line?.Leftover }));
         _annotationsOfLine.Clear();
     }
     public override void ExitRemComment([NotNull] VBAParser.RemCommentContext context)
@@ -254,7 +312,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         }
         var location = context.GetSourceLocation(_rootUri);
         // Option Base only accepts a bare 0 or 1; anything else the grammar's numberLiteral admits
-        // (hex/oct/float, a suffix, an out-of-range value) is not base 1 and must not throw here.
+        // (hex/oct/float, a suffix, an out-of-range value) is not base 1 and must not throw here. The parser reports a value that is refused.
         var isBase1 = int.TryParse(context.numberLiteral()?.GetText(), out var value) && value == 1;
         OnModuleOptionDirective(location, isBase1 ? ModuleOptions.OptionBase1 : ModuleOptions.OptionBase0);
     }
@@ -526,6 +584,12 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         {
             if (argument.positionalArgument()?.argumentExpression() is not { } expression)
             {
+                // a named argument, or one left out among others, is not a dimension. `ReDim a()` writes none, and leaves none out.
+                if (argument.missingArgument() is null || arguments.Length > 1)
+                {
+                    ReportLeftOut(argument);
+                }
+
                 continue;
             }
 
@@ -538,6 +602,11 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             {
                 dimensions.Add(new RedimDimensionNode(
                     GetCurrentNodeId(), argument.GetSourceLocation(_rootUri), lower, upper));
+            }
+            else
+            {
+                // `ReDim a(AddressOf F)`: not a dimension either.
+                ReportLeftOut(argument);
             }
         }
 
@@ -689,6 +758,12 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         var step = CaptureIsolatedExpression(context.stepStmt()?.expression());
         var next = CaptureIsolatedExpression(context.expression(2));
         OnExitParentIfBuilt(builder => builder.BuildForStatement(context, assignment, end, step, next));
+
+        // `For i To 3`: the grammar reads any expression before the To, and only one that assigns the control variable makes a loop.
+        if (assignment is not null && DeclarationNodeBuilder.ControlAndStart(assignment) is null)
+        {
+            ReportLeftOut(context.expression(0));
+        }
     }
 
     // `For Each...Next` (MS-VBAL 5.4.2.9). Same body/capture shape as For; no assignment to split —
@@ -1044,7 +1119,24 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
                     GetCurrentNodeId(), context.GetSourceLocation(_rootUri), condition,
                     assertTarget.debugObject().SourceRange, assertTarget.debugAssertMember().SourceRange));
             }
+            else
+            {
+                // `Debug.Assert(x) = 0, 1`: Assert has one argument.
+                ReportLeftOut(context);
+                CurrentBuilder.AddChild(BuildUnbuiltStatementTrivia(context));
+            }
 
+            return;
+        }
+
+        // `Seek #1, 5#`: the lexer reads the file number and the value as one date, as MS-VBA's does, and what is left is the keyword of a statement called with
+        // a date. No procedure has that name, and MS-VBA refuses the statement (recorded in Excel).
+        if (context.CALL() is null && context.lExpression() is VBAParser.SimpleNameExprContext { Start: { } word }
+            && ReservedDeclarationNameCollector.StatementKeywords.Contains(word.Type)
+            && context.argumentList()?.argument(0)?.Start?.Type == VBAParser.DATELITERAL)
+        {
+            ReportLeftOut(context);
+            CurrentBuilder.AddChild(BuildUnbuiltStatementTrivia(context));
             return;
         }
 
@@ -1268,6 +1360,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         // the rule takes any l-expression before the coordinates, and only the word Line makes it this statement; anything else stays the text it was.
         if (!callee.GetText().EndsWith(Tokens.Line, StringComparison.OrdinalIgnoreCase))
         {
+            ReportLeftOut(context);
             CurrentBuilder.AddChild(BuildUnbuiltStatementTrivia(context));
             return;
         }
@@ -1574,7 +1667,7 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
 
         // the qualifier is everything before the name: `Project1.Module2` is the module of a project, a qualifier of two parts.
         var qualifier = value.Length > 1 ? string.Join('.', value[..^1]) : null;
-        var name = value.Last();
+        var name = BareTypeName(value.Last(), qualifier);
 
         // MS-VBAL 5.2.3.1.4: `String * n` - the length is kept as written, a number or the name of a constant, for the symbols to make a fixed-length string of.
         var length = context.fieldLength() is { } fieldLength
@@ -1586,6 +1679,15 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
             IsArrayDef: type.LPAREN() is not null || isArrayOfAComplexType,
             FixedLength: length));
     }
+
+    // MS-VBAL §3.3.5.3, §5.6.16.7: an intrinsic type named in brackets after As is that name, `[Long]` for Long. Decimal is left as written: it is no reserved
+    // type identifier (§3.3.5.2), so `[Decimal]` stays an unknown type and must not start to compile. The node holds any other bracketed or qualified name as
+    // written.
+    private static string BareTypeName(string name, string? qualifier)
+        => qualifier is null && name is ['[', .., ']'] && name[1..^1] is var bare && IntrinsicVBTypes.IsIntrinsic(bare)
+            && !string.Equals(bare, VBTypeNames.VBDecimal, StringComparison.OrdinalIgnoreCase)
+                ? bare
+                : name;
 
     public override void ExitSimpleNameExpr([NotNull] VBAParser.SimpleNameExprContext context)
     {
@@ -2425,19 +2527,10 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
         var location = context.GetSourceLocation(_rootUri);
         if (context.DATELITERAL() is ITerminalNode dateLiteral)
         {
-            // MS-VBAL 3.3.3: date literals are locale-independent (English month names, spec-defined
-            // month/day disambiguation) - the ambient thread culture must not affect parsing. Mirrors
-            // PrecompilerDirectiveListener's ExitLiteralExpr, which already got this fix; this pass
-            // never did, so the same literal disagreed between the two passes depending on the host's
-            // culture (e.g. "#1-Jan-2020#" fails to parse entirely under a non-English locale whose
-            // month abbreviations differ, instead of the invariant English ones MS-VBAL mandates).
-            // MS-VBAL §3.3.3: a literal with no date is a time of 1899/12/30, which is what ToOADate makes of a time on no date (NoCurrentDateDefault).
-            if (DateTime.TryParse(dateLiteral.Symbol.Text.Trim('#'), CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var rawValue))
+            // a text that cannot be read as a date builds nothing here: the expression it is reports it (ExitEveryRule).
+            if (DateLiteral.Read(dateLiteral.Symbol.Text, Clock) is { } date)
             {
-                OnExpression(new LiteralExpressionNode(
-                    GetCurrentNodeId(),
-                    location,
-                    new VBDateValue(rawValue.ToOADate())) { Spelling = dateLiteral.Symbol.Text });
+                OnExpression(new LiteralExpressionNode(GetCurrentNodeId(), location, date) { Spelling = dateLiteral.Symbol.Text });
             }
         }
         else if (context.STRINGLITERAL() is ITerminalNode stringLiteral)

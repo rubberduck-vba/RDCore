@@ -1008,11 +1008,12 @@ commentOrAnnotation :
 remComment : REM whiteSpace? commentBody;
 comment : SINGLEQUOTE commentBody;
 commentBody : (~NEWLINE)*;
-// an annotation line is a comment (RD-VBAL 3.0.1.1) whose annotations are the longest run of its first tokens that annotationLine reads, in a parse of the
-// comment's tokens on their own (AnnotationLineReader); the tokens after them are the rest of the comment, whatever they are. No rule of a module reads an
-// annotation list: an expression followed by any token there would let SLL prediction end every expression of the module before any token, which changes
-// how invalid statements are recovered. A comma after the last annotation is its list's: '@A ("x"), is @A with the argument "x".
-annotationLine : annotationList EOF;
+// an annotation line is a comment (RD-VBAL 3.0.1.1) that annotationLine reads up to its first colon, in a parse of the comment's tokens on their own
+// (AnnotationLineReader); of a line it does not read whole, the annotations are the longest run of its first tokens that it reads, and the tokens after them
+// are left over. No rule of a module reads an annotation list: an expression followed by any token there would let SLL prediction end every expression of the
+// module before any token, which changes how invalid statements are recovered. A comma after the last annotation is its list's: '@A ("x"), is @A with the
+// argument "x".
+annotationLine : annotationList whiteSpace? EOF;
 annotationList : SINGLEQUOTE AT annotation (whiteSpace? COMMA? whiteSpace? AT annotation)* (whiteSpace? COMMA)?;
 annotation : annotationName annotationArgList?;
 annotationName : unrestrictedIdentifier;

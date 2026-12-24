@@ -67,6 +67,10 @@ A procedure with no `End Sub` (`End Function`, `End Property`) ends where the ne
 
 An argument list that ends with an omitted argument - `Total(1, )`, `Report 1,` - is a syntax error (`VBC00001`), at the omitted argument, for an `Optional` parameter too: **MS-VBAL §5.6.13.1** makes the last positional argument of a list a required one, and MS-VBA refuses it (recorded in Excel). The RD-VBA grammar reads the list, and the declaration pass refuses it. An omitted argument before another is valid (`Total(1, , 3)`), and so is a list of no argument at all (`Total()`).
 
+Code that the grammar reads and the parser cannot build a tree from is a syntax error (`VBC00001`), where it is written: a date literal such as `#13/13/2003#`, a `For` with no `=`, a `ReDim` dimension that is named or left out before another, a `Debug.Assert` of two arguments, or the coordinates of a `Line` statement after another name.
+
+[**RD-VBAL §3.2.0.3**](rd-vbal.3.2.0.literals.md#3203-date-literals) says which date literals are dates.
+
 A logical line joins at most 25 physical lines: 24 line-continuations in a row, and the 25th is a syntax error (`VBC00001`), "Too many line continuations", at its underscore, once for the line. **MS-VBAL §3.2.1** leaves the length of a line to the implementation, and this is MS-VBA's limit (MS Learn, and recorded in Excel). Two logical lines of 20 line-continuations each are valid: the limit is of one line.
 
 An expression is nested in at most 2,500 others: one nested deeper is `ExpressionNestedTooDeeply` (`VBC00060`), at the expression that passes the limit,
@@ -82,8 +86,8 @@ argument are nested in the call and in nothing more. `Debug.Print` takes an outp
 the expression of an assignment is not. **MS-VBAL** leaves the depth of an expression to the implementation.
 
 A directive's expression is nested as a statement's is, but for its parentheses: the directive pass keeps no node for an expression in parentheses (a
-`cc-expression` in parentheses is the expression it holds), so they are not counted, and `#If ((x)) Then` is as deep as `#If x Then`, however many
-there are. A directive's expression past the limit has no value, and neither has a `#Const` set to one, nor a constant set to an expression that names
+`cc-expression` in parentheses is the expression it holds), so they are not counted, and `#If ((x)) Then` is as deep as `#If x Then`, up to the parse's own
+limit (below). A directive's expression past the limit has no value, and neither has a `#Const` set to one, nor a constant set to an expression that names
 one: no branch of a `#If` that such a value decides is excluded, and the error is `VBC00060`, not one of conditional compilation.
 
 An expression past the limit is kept as text, and isn't analyzed. What is nested in more than 2,500 expressions is an error node of the text it is written
@@ -100,9 +104,10 @@ error where MS-VBA crashes: an expression nested in more than 2,500 others.
 
 Apart from the language's limit, the RD-VBA parse has one of its own: it reads a module whose rules nest at most **32,000** deep, and stops past it. The
 module is then a syntax error (`VBC00001`), "This module is nested too deeply to be read", at its start, and nothing of it is analyzed. A syntax error
-found before the parse stopped is reported with it. This is a limit of the implementation, and not of the language: `VBC00060` is the language's error of an
-expression nested too deeply, located at it, with the rest of the module read as usual. The ceiling is more than twice as deep as the deepest expression
-RD-VBA reads:
+found before the parse stopped is reported with it. The limit holds for a directive (`#If`, `#ElseIf`, `#Const`, **MS-VBAL §3.4**) as for code: a
+parenthesis, a unary `-` or a `Not` is one rule, and a nested `#If` block is two. This is a limit of the implementation, and not of the language:
+`VBC00060` is the language's error of an expression nested too deeply, located at it, with the rest of the module read as usual. The ceiling is more than
+twice as deep as the deepest expression RD-VBA reads:
 
 |What is nested|Rules a level|Nested deep enough to stop the parse|
 |---|---|---|
@@ -137,6 +142,7 @@ the line ends:
 |`Property X()`|Expected: Get or Let or Set|`X`|
 |`Declare PtrSafe Sub Foo`|Expected: Lib|the end of the line|
 |`Option Compare`|Expected: Text or Binary|the end of the line|
+|`Option Base 2`, or another whole number than 0 or 1|Expected: 0 or 1|the number|
 
 Where the grammar does not tell what was expected, the error is `Syntax error`, at the token. The other syntax errors (`VBC00042` and up, and the
 directives' below) say what their own code says.

@@ -2,10 +2,15 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using RDCore.External;
+using RDCore.External.Automation;
 using RDCore.External.Client;
+using RDCore.External.Forms;
+using RDCore.External.Hosting;
+using RDCore.External.Interaction;
 using RDCore.SDK.Client;
 using RDCore.SDK.Client.Connection;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Platform.Channels;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
 using System.IO.Abstractions;
@@ -44,6 +49,42 @@ internal static class ExternalHosts
             NullLogger<ExternalHost>.Instance);
     }
 
+    // an external host in the test's own process: the external host's service, on a pipe of its own, with the servers, forms and dialogs the test gives it.
+    private sealed class InProcessExternalHost(IAutomationServer servers, IFormHost forms, IUserInteraction? dialogs) : IExternalHostProcess
+    {
+        private CallChannel? _served;
+
+        public int ProcessId => Environment.ProcessId;
+
+        public CallChannel Start(Action onExited)
+        {
+            var name = $"RDCore.Tests.{Guid.NewGuid():N}";
+            // the listening end's pipes are there once it is asked to listen, so the calling end connects before the listening end takes the connection.
+            var accepting = CallChannel.ListenAsync(name);
+            var calling = CallChannel.Connect(name, TimeSpan.FromSeconds(30));
+            // the listening end completes on a thread of its own once both pipes are connected, and never needs this one.
+#pragma warning disable VSTHRD002
+            _served = accepting.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+            new ExternalAutomationService(servers, forms, dialogs).ServeOn(_served);
+            _served.Start();
+            return calling;
+        }
+
+        public void Stop(TimeSpan timeout) => _served?.Dispose();
+
+        public void Dispose() => _served?.Dispose();
+    }
+
+    /// <summary>
+    /// An external host in the test's own process: its calls cross a pipe, and no other process is started.
+    /// </summary>
+    /// <param name="servers">Its automation servers.</param>
+    /// <param name="forms">Its form host.</param>
+    /// <param name="dialogs">Its dialogs; <see langword="null"/> for none.</param>
+    public static ExternalHost InThisProcess(IAutomationServer servers, IFormHost forms, IUserInteraction? dialogs = null)
+        => new(() => new InProcessExternalHost(servers, forms, dialogs), NullLogger<ExternalHost>.Instance);
+
     // the lines the host writes, which the server process logs as they come, written to the standard error of the test that started it.
     private sealed class ChildOutput : ILogger<RDCoreServerProcess>
     {
@@ -68,7 +109,7 @@ internal static class ExternalHosts
     public static ExternalWorld WorldOf(ExternalHost host)
     {
         var servers = new RemoteAutomationServer(host);
-        return new(servers, new RemoteNativeLibraryHost(host)) { Forms = servers };
+        return new(servers, new RemoteNativeLibraryHost(host)) { Forms = servers, Host = host };
     }
 
     /// <summary>

@@ -291,8 +291,10 @@ public sealed class ProgramCallPlanTests
         => WithMachineAsync(async machine =>
         {
             var arguments = factory == "Create" ? Create().Arguments : [];
-            AssertError(expected, await Invoke(machine, Request(procedure: procedure, factory: new ProgramFactoryCall(factory, arguments))));
+            var result = await Invoke(machine, Request(procedure: procedure, factory: new ProgramFactoryCall(factory, arguments)));
 
+            AssertError(expected, result);
+            Assert.IsFalse(result.EndedProgram, "an error that refuses the invocation ends nothing");
             AssertReturned(trail, await TrailOf(machine));
         });
 
@@ -317,6 +319,7 @@ public sealed class ProgramCallPlanTests
             if (refused)
             {
                 AssertError(VBRuntimeErrorId.TypeMismatch, result);
+                Assert.IsFalse(result.EndedProgram, "an error that refuses the invocation ends nothing");
             }
             else
             {
@@ -437,8 +440,10 @@ public sealed class ProgramCallPlanTests
         {
             var invocation = new ProgramInvocation("Guarded", "Fails", Arguments("{}")) { OnError = ErrorHook(), ResultCalls = [Describe()] };
 
-            AssertReturned("\"answer:11\"", await Invoke(machine, invocation));
+            var result = await Invoke(machine, invocation);
 
+            AssertReturned("\"answer:11\"", result);
+            Assert.IsFalse(result.EndedProgram, "an error that is handled ends nothing");
             AssertReturned("\"fe11aA\"", await TrailOf(machine));
             AssertReturned("0", await Invoke(machine, new ProgramInvocation("Program", "ErrNumber", Arguments("{}"))));
         });
@@ -468,7 +473,10 @@ public sealed class ProgramCallPlanTests
         {
             var invocation = new ProgramInvocation(module, "Fails", Arguments($$"""{"Code":{{code}}}""")) { OnError = ErrorHook() };
 
-            AssertError((VBRuntimeErrorId)expected, await Invoke(machine, invocation));
+            var result = await Invoke(machine, invocation);
+
+            AssertError((VBRuntimeErrorId)expected, result);
+            Assert.IsTrue(result.EndedProgram, "an error nothing handles ends the program");
 
             // the run's end wiped the program's state.
             AssertReturned("\"\"", await TrailOf(machine));

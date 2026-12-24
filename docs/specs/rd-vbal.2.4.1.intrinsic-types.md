@@ -18,8 +18,6 @@ The non-numeric intrinsic types are:
 |[VBDateType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBDateType.html)||
 |[VBEmptyType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBEmptyType.html)||
 |[VBErrorType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBErrorType.html)||
-|[VBLongPtrType_x64](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x64.html)|`LongPtr`; see [LongPtr](#longptr).|
-|[VBLongPtrType_x86](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x86.html)|`LongPtr`; see [LongPtr](#longptr).|
 |[VBMissingType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBMissingType.html)||
 |[VBNullType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBNullType.html)||
 |[VBObjectType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBObjectType.html)||
@@ -29,9 +27,11 @@ The non-numeric intrinsic types are:
 
 ### LongPtr
 
-`LongPtr` is a different type in each pointer width: `VBLongPtrType_x64` for a 64-bit pointer width, and `VBLongPtrType_x86` for a 32-bit pointer width. The pointer width belongs to the environment; see [**RD-VBAL §6.0** Standard Library](rd-vbal.6.0.standard-library.md).
+`LongPtr` is an alias (**MS-VBAL §2.2**): of `LongLong` in a 64-bit environment, and of `Long` in a 32-bit one. The pointer width belongs to the environment; see [**RD-VBAL §6.0** Standard Library](rd-vbal.6.0.standard-library.md).
 
-The data value type [VBLongPtrValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBLongPtrValue.html) has the `VBType` `VBLongPtrType_x64` or `VBLongPtrType_x86`. Which of the two it has depends on the host environment; see [**RD-VBAL §2.5.2.1** Intrinsic Type Values](rd-vbal.2.5.2.1.intrinsic-type-values.md).
+A declaration `As LongPtr` is bound to [VBLongLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongLongType.html) or [VBLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongType.html), under the name `LongPtr`. The type is equal to the one it is an alias of, and so are two arrays of them: whatever is valid or refused for a `LongLong` in a 64-bit environment is for a `LongPtr`, with the same error (observed in Excel, 64-bit). A value of a variable declared `As LongPtr` is a `LongLong` or a `Long`, which is what `TypeName`, `VarType` and a debugger say of it: in a 64-bit environment `VarType` is 20 for the variable, and 8212 for an array declared `As LongPtr` (observed in Excel). The same holds of what `CLngPtr`, `VarPtr`, `StrPtr`, `ObjPtr` and `AddressOf` give, whose declared type is `LongPtr`: `Int(CLngPtr(5))` is a `LongLong` in a 64-bit environment and a `Long` in a 32-bit one.
+
+A `ByRef` parameter declared as either name takes a variable declared as the other by reference; see [**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md).
 
 ## 2.4.1.1 VBNumericType
 

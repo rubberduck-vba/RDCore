@@ -106,7 +106,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Exit Function not allowed in Sub or Property (Let/Set).
+        ///   Looks up a localized string similar to Exit Function not allowed in Sub or Property.
         /// </summary>
         internal static string VBCompileError_ExitFunctionNotAllowedInSubOrProperty {
             get {
@@ -115,7 +115,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Exit Property not allowed in Sub or Function.
+        ///   Looks up a localized string similar to Exit Property not allowed in Function or Sub.
         /// </summary>
         internal static string VBCompileError_ExitPropertyNotAllowedInSubOrFunction {
             get {
@@ -214,6 +214,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Invalid use of Null.
+        /// </summary>
+        internal static string VBCompileError_InvalidUseOfNull {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidUseOfNull", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Type mismatch.
         /// </summary>
         internal static string VBCompileError_TypeMismatch {
@@ -223,7 +232,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Implicit With-reference outside a With block.
+        ///   Looks up a localized string similar to Invalid or unqualified reference.
         /// </summary>
         internal static string VBCompileError_WithExpressionOutsideWithBlock {
             get {
@@ -363,6 +372,15 @@ namespace RDCore.Runtime.LanguageCore {
         internal static string VBCompileError_VariableRequired {
             get {
                 return ResourceManager.GetString("VBCompileError_VariableRequired", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a WithEvents variable, which cannot be the control variable of a For Each statement. Loop with another variable, and Set &apos;{0}&apos; from it..
+        /// </summary>
+        internal static string VBCompileError_VariableRequired_WithEventsControl_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_VariableRequired_WithEventsControl_Verbose", resourceCulture);
             }
         }
 
@@ -1136,7 +1154,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most an array holds in RD-VBA..
+        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most it can hold in RD-VBA..
         /// </summary>
         internal static string VBCompileError_OutOfMemory_ArrayElements_Verbose {
             get {
@@ -1216,6 +1234,51 @@ namespace RDCore.Runtime.LanguageCore {
             }
         }
 
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' is declared WithEvents, which only a variable of a class module can be: declare it in a class module..
+        /// </summary>
+        internal static string VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Implements names an interface of a class, and this module is not a class module: write it in a class module..
+        /// </summary>
+        internal static string VBCompileError_OnlyValidInObjectModule_Implements_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_OnlyValidInObjectModule_Implements_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' is an event, which only a class module can declare: declare it in a class module..
+        /// </summary>
+        internal static string VBCompileError_OnlyValidInObjectModule_Event_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_OnlyValidInObjectModule_Event_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to ParamArray must be declared as an array of Variant.
+        /// </summary>
+        internal static string VBCompileError_ParamArrayMustBeAnArrayOfVariant {
+            get {
+                return ResourceManager.GetString("VBCompileError_ParamArrayMustBeAnArrayOfVariant", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' is a ParamArray, which is an array: declare it ParamArray {0}() As Variant..
+        /// </summary>
+        internal static string VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose", resourceCulture);
+            }
+        }
+        
         /// <summary>
         ///   Looks up a localized string similar to Not a legal object name.
         /// </summary>
@@ -1314,6 +1377,24 @@ namespace RDCore.Runtime.LanguageCore {
         internal static string VBCompileError_ModuleDirectiveStatedDifferently_Verbose {
             get {
                 return ResourceManager.GetString("VBCompileError_ModuleDirectiveStatedDifferently_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to For Each control variable must be Variant or Object.
+        /// </summary>
+        internal static string VBCompileError_ForEachControlVariableMustBeVariantOrObject {
+            get {
+                return ResourceManager.GetString("VBCompileError_ForEachControlVariableMustBeVariantOrObject", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to For Each gives each item of a collection to a Variant or to an object variable; &apos;{0}&apos; is of type {1}..
+        /// </summary>
+        internal static string VBCompileError_ForEachControl_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_ForEachControl_Verbose", resourceCulture);
             }
         }
 
@@ -1552,6 +1633,15 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to ParamArray {0} is an argument of a late-bound call, whose parameters are not known before it runs: a ParamArray is an array of the values the call collected, not a variable a reference parameter can be a second name for (MS-VBAL §5.3.1.11). Pass it in parentheses to pass a copy, or pass an element of it..
+        /// </summary>
+        internal static string VBCompileError_InvalidParamArrayUse_LateBound_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidParamArrayUse_LateBound_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} of ParamArray {1}: a ParamArray has the dimensions of the arguments the call collected, which nothing changes. Copy it into a Variant to resize the copy..
         /// </summary>
         internal static string VBCompileError_InvalidParamArrayUse_Dimensions_Verbose {
@@ -1642,7 +1732,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to User-defined type (UDT) not defined.
+        ///   Looks up a localized string similar to User-defined type not defined.
         /// </summary>
         internal static string VBCompileError_UserDefinedTypeNotDefined {
             get {

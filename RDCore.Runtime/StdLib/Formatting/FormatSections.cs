@@ -18,8 +18,10 @@ internal enum FormatSectionKind
     Text,
 }
 
-/// <summary>A section of a user-defined format: where it is in the format, and what it formats.</summary>
-internal readonly record struct FormatSection(int Start, int Length, FormatSectionKind Kind)
+/// <summary>
+/// A section of a user-defined format: where it is in the format.
+/// </summary>
+internal readonly record struct FormatSection(int Start, int Length)
 {
     public bool IsEmpty => Length == 0;
 
@@ -32,12 +34,14 @@ internal readonly record struct FormatSection(int Start, int Length, FormatSecti
 /// </summary>
 internal static class FormatSections
 {
-    /// <summary>A format has at most four sections: positive, negative, zero and Null; a string format has two.</summary>
+    /// <summary>A format has at most four sections: positive, negative, zero, and Null or Empty; a string format has two.</summary>
     public const int Most = 4;
 
     /// <summary>
     /// Reads a literal at <paramref name="index"/>, if one begins there, and moves past it: a quoted run (to the end of the section if
-    /// its closing quote is missing), or the character after a backslash (nothing after a backslash that ends the section).
+    /// its closing quote is missing), or the character after a backslash (nothing after a backslash that ends the section). Text in brackets
+    /// (<c>[Red]</c>, <c>[h]</c>) is a literal that writes nothing (MS-VBA, observed in Excel); a bracket
+    /// that is empty, or not closed before a <c>;</c>, is a character.
     /// </summary>
     public static bool TryReadLiteral(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal)
     {
@@ -53,6 +57,10 @@ internal static class FormatSections
                 literal = index + 1 < section.Length ? section.Slice(index + 1, 1) : [];
                 index += 1 + literal.Length;
                 return true;
+            case '[' when section[index..].IndexOfAny(']', ';') is > 1 and var close && section[index + close] == ']':
+                literal = [];
+                index += close + 1;
+                return true;
             default:
                 literal = default;
                 return false;
@@ -63,11 +71,18 @@ internal static class FormatSections
     /// Splits <paramref name="format"/> at each semicolon outside a literal, into at most <see cref="Most"/> sections, and gives how many
     /// there are. 👉 A semicolon after the fourth section ends it, and what follows is no section.
     /// </summary>
-    public static int Split(ReadOnlySpan<char> format, Span<FormatSection> sections)
+    /// <param name="format">The user-defined format.</param>
+    /// <param name="sections">Where the sections are written.</param>
+    /// <param name="kind">
+    /// What the whole format formats: what the first of its sections that is more than literals does, whichever it is, and literals when
+    /// none is (MS-VBA, observed in Excel).
+    /// </param>
+    public static int Split(ReadOnlySpan<char> format, Span<FormatSection> sections, out FormatSectionKind kind)
     {
         var count = 0;
         var start = 0;
         var index = 0;
+        kind = FormatSectionKind.Literal;
         while (index < format.Length)
         {
             if (TryReadLiteral(format, ref index, out _))
@@ -77,7 +92,7 @@ internal static class FormatSections
 
             if (format[index] == ';')
             {
-                sections[count++] = Section(format, start, index);
+                Add(format, start, index, sections, ref count, ref kind);
                 if (count == Most)
                 {
                     return count;
@@ -89,12 +104,19 @@ internal static class FormatSections
             index++;
         }
 
-        sections[count++] = Section(format, start, Math.Min(index, format.Length));
+        Add(format, start, Math.Min(index, format.Length), sections, ref count, ref kind);
         return count;
     }
 
-    private static FormatSection Section(ReadOnlySpan<char> format, int start, int end)
-        => new(start, end - start, KindOf(format[start..end]));
+    private static void Add(ReadOnlySpan<char> format, int start, int end, Span<FormatSection> sections, ref int count, ref FormatSectionKind kind)
+    {
+        if (kind is FormatSectionKind.Literal)
+        {
+            kind = KindOf(format[start..end]);
+        }
+
+        sections[count++] = new(start, end - start);
+    }
 
     /// <summary>
     /// What a section formats. A character placeholder, a case or a fill order makes it a string format; otherwise a date or time

@@ -147,6 +147,7 @@ public sealed class DocumentModuleTests
     [TestMethod]
     [DataRow("    Debug.Print Me.Name", DisplayName = "a member of the host's class")]
     [DataRow("    Me.Stack 3", DisplayName = "a member of no class")]
+    [DataRow("    Me.Range(\"A1\", \"B1\", \"C1\").Value = 1", DisplayName = "control: arguments of a member nobody declares")]
     public async Task AMemberOfMe_InTheCodeOfAWorksheet_ThatTheProjectGivesNoExcel_IsNotRefused(string body)
     {
         var errors = await LoadDocumentsAsync([("Sheet1", ProcedureOf(body), DocClassType.ExcelWorksheet)], Program, libraries: null);
@@ -169,6 +170,126 @@ public sealed class DocumentModuleTests
             string.Join("\n", errors));
         Assert.IsEmpty(await LoadDocumentsAsync([("Sheet1", ProcedureOf("    Debug.Print 1"), DocClassType.ExcelWorksheet)],
             ProgramThat("    Dim s As Sheet1", "    Debug.Print s.Name"), Excel), "the host's class declares Name");
+    }
+
+    // Me is early-bound in a document module, so a member of its host's class called through it takes the arguments that member declares, as one called
+    // through a variable of the class does (MS-VBA: Argument not optional, Wrong number of arguments or invalid property assignment, Named argument not found).
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Sheet1", DocClassType.ExcelWorksheet, "    Me.Range(\"A1\", \"B1\", \"C1\").Value = 1",
+        "Wrong number of arguments or invalid property assignment", DisplayName = "one argument too many, through Me")]
+    [DataRow("Sheet1", DocClassType.ExcelWorksheet, "    With Me\r\n        .Range(\"A1\", \"B1\", \"C1\").Value = 1\r\n    End With",
+        "Wrong number of arguments or invalid property assignment", DisplayName = "one argument too many, in a With Me block")]
+    [DataRow("Sheet1", DocClassType.ExcelWorksheet, "    Me.Range(Cell1:=\"A1\", Nope:=\"B1\").Value = 1",
+        "Named argument not found", DisplayName = "a name the member has no parameter of")]
+    [DataRow("Sheet1", DocClassType.ExcelWorksheet, "    Debug.Print Me.Range.Count",
+        "Argument not optional", DisplayName = "a required argument left out")]
+    [DataRow("ThisWorkbook", DocClassType.ExcelWorkbook, "    Me.Close 1, 2, 3, 4",
+        "Wrong number of arguments or invalid property assignment", DisplayName = "one argument too many to a method of the workbook")]
+    [DataRow("Sheet1", DocClassType.ExcelWorksheet, "    Range(\"A1\", \"B1\", \"C1\").Value = 1",
+        "Wrong number of arguments or invalid property assignment", DisplayName = "control: by the bare name")]
+    [DataRow("Sheet1", DocClassType.ExcelWorksheet, "    Dim ws As Worksheet\r\n    ws.Range(\"A1\", \"B1\", \"C1\").Value = 1",
+        "Wrong number of arguments or invalid property assignment", DisplayName = "control: through a variable of the host's class")]
+    public async Task ACallOfAHostMember_WithArgumentsItDoesNotTake_IsACompileError(string name, DocClassType super, string body, string expected)
+    {
+        var errors = await LoadDocumentsAsync([(name, ProcedureOf(body), super)], Program, Excel);
+
+        Assert.HasCount(1, errors, string.Join("\n", errors));
+        StringAssert.Contains(errors[0], expected);
+    }
+
+    // controls: optional and named arguments, a default member of what a member returns, arguments after a property that takes none, and assignments.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ValidCallsOfAWorksheetsMembers_ThroughMe_AreNotRefused()
+    {
+        var body = string.Join("\r\n",
+            "    Dim r As Range",
+            "    Me.Range(\"A1\").Value = 1",
+            "    Me.Range(\"A1\", \"B1\").Value = 1",
+            "    Me.Range(Cell1:=\"A1\", Cell2:=\"B1\").Value = 1",
+            "    Me.Range(Me.Cells(1, 1), Me.Cells(2, 2)).Value = 1",
+            "    Me.Range(\"A1:B2\")(1, 2).Value = 1",
+            "    Me.Range(\"A1\") = 1",
+            "    Me.Cells(1, 2).Value = 1",
+            "    Me.Cells(1, 2) = Me.Range(\"A1\")",
+            "    Me.Rows(1).Delete",
+            "    Set r = Me.Range(\"A1\").Offset(1, 0)",
+            "    Me.Name = \"Data\"",
+            "    Debug.Print Me.Name, Me.Evaluate(\"A1\"), Me.UsedRange.Address, Me.ChartObjects.Count",
+            "    Me.ChartObjects(1).Delete",
+            "    Me.Calculate",
+            "    Me.Paste",
+            "    Me.PrintOut Copies:=2",
+            "    Me.Protect \"pw\", True",
+            "    Me.Protect Password:=\"pw\", UserInterfaceOnly:=True",
+            "    Me.SaveAs \"copy.xlsx\"",
+            "    With Me",
+            "        .Range(\"A1\", \"B1\").Value = 1",
+            "        .Cells(1, 2).Value = 1",
+            "    End With");
+
+        var errors = await LoadDocumentsAsync([("Sheet1", ProcedureOf(body), DocClassType.ExcelWorksheet)], Program, Excel);
+
+        Assert.IsEmpty(errors, string.Join("\n", errors));
+    }
+
+    // control
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ValidCallsOfAWorkbooksMembers_ThroughMe_AreNotRefused()
+    {
+        var body = string.Join("\r\n",
+            "    Me.Worksheets(1).Range(\"A1\").Value = 1",
+            "    Me.Worksheets(\"Sheet1\").Activate",
+            "    Me.Sheets.Add After:=Me.Sheets(Me.Sheets.Count)",
+            "    Me.Names.Add Name:=\"first\", RefersTo:=\"=1\"",
+            "    Me.Protect \"pw\"",
+            "    Me.SaveAs \"copy.xlsx\"",
+            "    Me.Close",
+            "    Me.Close False",
+            "    Me.Close SaveChanges:=False");
+
+        var errors = await LoadDocumentsAsync([("ThisWorkbook", ProcedureOf(body), DocClassType.ExcelWorkbook)], Program, Excel);
+
+        Assert.IsEmpty(errors, string.Join("\n", errors));
+    }
+
+    // control: a member the module declares is the one Me names, with its own parameters, whatever the host's member of that name takes.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task AMemberTheModuleDeclares_TakesItsOwnArguments_NotThoseOfTheHostsMemberOfThatName()
+    {
+        var sheet = string.Join("\r\n",
+            "Option Explicit",
+            "Public Function Range(a, b, c) As Long",
+            "End Function",
+            "Public Sub Cells(ParamArray values())",
+            "End Sub",
+            "Public Sub Fill()",
+            "    Debug.Print Me.Range(1, 2, 3)",
+            "    Me.Cells 1, 2, 3, 4",
+            "End Sub",
+            "");
+
+        var errors = await LoadDocumentsAsync([("Sheet1", sheet, DocClassType.ExcelWorksheet)], Program, Excel);
+
+        Assert.IsEmpty(errors, string.Join("\n", errors));
+    }
+
+    // control: a form is no document module, and has no host's class.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ValidCallsOfAUserFormsMembers_ThroughMe_AreNotRefused()
+    {
+        var errors = Array.Empty<string>();
+
+        await SemanticsAsync([], Program, "ExampleView", libraries: new WorkspaceLibraries(["MSForms"], UnattendedRunTests.Shipped),
+            forms: [UnattendedRunTests.ExampleView(
+                "Public Sub Fill()\r\n    Me.Caption = \"probe\"\r\n    Debug.Print Me.InsideWidth; Me.Controls.Count\r\n    Me.Hide\r\nEnd Sub\r\n")],
+            loadErrors: loaded => errors = loaded);
+
+        Assert.IsEmpty(errors, string.Join("\n", errors));
     }
 
     // the code of a document module: one procedure, under Option Explicit.

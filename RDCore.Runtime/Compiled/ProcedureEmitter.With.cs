@@ -1,4 +1,5 @@
 using System.Reflection.Emit;
+using RDCore.SDK.Model.Values.Intrinsic;
 
 namespace RDCore.Runtime.Compiled;
 
@@ -130,6 +131,7 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Brfalse, failure);
         _il.Emit(OpCodes.Ldloc, cell);
         _il.Emit(OpCodes.Call, Records.GetMethod(nameof(RecordOperations.RecordIn))!);
+        _il.Emit(OpCodes.Isinst, typeof(VBUserDefinedTypeValue));
         _il.Emit(OpCodes.Stloc, _records[holder]);
     }
 

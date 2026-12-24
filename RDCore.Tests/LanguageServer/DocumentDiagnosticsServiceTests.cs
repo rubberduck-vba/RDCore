@@ -284,7 +284,8 @@ public sealed class DocumentDiagnosticsServiceTests
         _parsing.ParseWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>()).Returns(parsed.Task);
         var sut = Sut();
 
-        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected: null, CancellationToken.None);
+        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected: null,
+            Substitute.For<IDocumentDiagnosticsService>(), projectFiles: null, CancellationToken.None);
         var first = await sut.GetAsync(uri, previousResultId: null, CancellationToken.None);
         var whileLoading = await sut.GetAsync(uri, first.ResultId, CancellationToken.None);
 
@@ -301,7 +302,8 @@ public sealed class DocumentDiagnosticsServiceTests
         Assert.IsFalse(loaded.Unchanged, "what was found before the workspace was loaded is not what is found now");
     }
 
-    // what the client's modules wait for is let go once the workspace is synced, and when its sync fails too: nothing waits for a bring-up that is over.
+    // what the client's modules wait for is let go once the workspace is synced, and when its sync fails too: nothing waits for a bring-up that is over. What
+    // is found of the projects is told after it, and no document is asked about.
     [TestMethod]
     [DataRow(false, DisplayName = "the workspace is synced")]
     [DataRow(true, DisplayName = "its sync fails")]
@@ -316,7 +318,11 @@ public sealed class DocumentDiagnosticsServiceTests
             return fails ? Task.FromException(new InvalidOperationException("no host")) : Task.CompletedTask;
         });
 
-        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected, CancellationToken.None);
+        var diagnostics = Substitute.For<IDocumentDiagnosticsService>();
+        diagnostics.When(service => service.TellProjectFindingsAsync(Arg.Any<CancellationToken>())).Do(_ => order.Add("projects told"));
+
+        var loading = WorkspaceBringUp.LoadAsync(_parsing, _symbols, _refresh, Substitute.For<IWorkProgressReporter>(), expected,
+            diagnostics, projectFiles: null, CancellationToken.None);
         if (fails)
         {
             _ = await Assert.ThrowsAsync<InvalidOperationException>(() => loading);
@@ -326,7 +332,8 @@ public sealed class DocumentDiagnosticsServiceTests
             await loading;
         }
 
-        CollectionAssert.AreEqual(new[] { "synced", "let go" }, order);
+        CollectionAssert.AreEqual(fails ? new[] { "synced", "let go" } : ["synced", "let go", "projects told"], order);
+        await diagnostics.DidNotReceiveWithAnyArgs().GetAsync(default!, default, default);
     }
 
     // an edit the program that waits does not have is a finding of the module it is in, where the edited declaration is now - an edit of the module as a whole on

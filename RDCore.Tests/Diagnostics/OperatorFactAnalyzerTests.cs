@@ -40,6 +40,19 @@ public sealed class OperatorFactAnalyzerTests
         Assert.IsEmpty(await FindAsync(new AmbiguousConcatenationAnalyzer(), parameters, "Dim r As Variant", "r = a + b"));
     }
 
+    // Empty + "abc" is "abc", and only one of the operands is a String; the addition of two Strings after it is reported.
+    [TestMethod]
+    [DataRow("r = Empty + \"abc\"", DisplayName = "Empty first")]
+    [DataRow("r = \"abc\" + Empty", DisplayName = "Empty second")]
+    [DataRow("r = v + \"abc\"", DisplayName = "a Variant that was assigned nothing")]
+    public async Task AStringPlusEmpty_IsNotReported_AndTwoStringsAre(string withEmpty)
+    {
+        var finding = (await FindAsync(new AmbiguousConcatenationAnalyzer(), "ByVal s As String, ByVal t As String",
+            "Dim r As Variant, v As Variant", withEmpty, "r = s + t")).Single();
+
+        Assert.AreEqual(5, finding.Range.Start.Line);
+    }
+
     [TestMethod]
     public async Task TheConcatenationOperator_IsNotReported()
     {

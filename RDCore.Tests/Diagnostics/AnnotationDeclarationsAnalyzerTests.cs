@@ -1,23 +1,26 @@
+using System.Globalization;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.Diagnostics;
 using RDCore.Diagnostics.Analyzers;
+using RDCore.Diagnostics.Model;
 using RDCore.Parsing;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Annotations;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Server.ProtocolExtensions;
 using RDCore.Tests.Cli;
 
 namespace RDCore.Tests.Diagnostics;
 
 /// <summary>
 /// <c>RDC00419</c>: an annotation no installed extension declares; <c>RDC00404</c>, <c>RDC00420</c> to <c>RDC00423</c>: a core annotation written where its
-/// declaration does not allow it, twice, in a kind of module it does not apply to, or with too few or too many arguments. Each program's lines are separated
-/// by <c>|</c>.
+/// declaration does not allow it, twice, in a kind of module it does not apply to, or with too few or too many arguments; <c>RDC00424</c>: an argument of the
+/// wrong kind; <c>RDC00425</c>: text left over after an annotation, which has no effect. Each program's lines are separated by <c>|</c>.
 /// </summary>
 [TestClass]
 public sealed class AnnotationDeclarationsAnalyzerTests
@@ -199,14 +202,101 @@ public sealed class AnnotationDeclarationsAnalyzerTests
 
     [TestMethod]
     [DataRow("'@Folder \"A\", \"B\"", "\"B\"", DisplayName = "an argument after the last parameter")]
-    [DataRow("'@NoIndent \"A\"", "\"A\"", DisplayName = "an argument of an annotation with no parameter")]
+    [DataRow("'@NoIndent(\"A\")", "\"A\"", DisplayName = "an argument of an annotation with no parameter")]
     public void AnAnnotationWithTooManyArguments_IsReportedAtTheOnesItDoesNotTake(string annotation, string superfluous)
     {
         var finding = Assert.ContainsSingle(Findings(annotation + "|Option Explicit"));
 
         Assert.AreEqual(RDCoreDiagnosticId.SuperfluousAnnotationArgument, finding.Id);
-        Assert.AreEqual(annotation.IndexOf(superfluous, StringComparison.Ordinal), finding.Range.Start.Character);
-        Assert.AreEqual(annotation.Length, finding.Range.End.Character);
+        Assert.AreEqual(superfluous, annotation[finding.Range.Start.Character..finding.Range.End.Character]);
+    }
+
+    // text after an annotation is one finding for the line, a Warning at the text that names each annotation it leaves without effect.
+    [TestMethod]
+    [DataRow("'@Ignore RDC01001 legacy code", "legacy code", "'@Ignore'", DisplayName = "after an argument")]
+    [DataRow("'@Folder \"A\" ' a note", "' a note", "'@Folder'", DisplayName = "an apostrophe, which starts no comment")]
+    [DataRow("'@NoIndent yet", "yet", "'@NoIndent'", DisplayName = "the argument of an annotation that takes none")]
+    [DataRow("'@NoIndent some words", "some words", "'@NoIndent'", DisplayName = "the argument of an annotation that takes none, and the words after it")]
+    [DataRow("'@NoIndent some words : and a comment", "some words ", "'@NoIndent'", DisplayName = "up to the colon")]
+    public void TextAfterAnAnnotation_IsReported_AtTheText(string annotation, string text, string named)
+    {
+        var finding = Assert.ContainsSingle(Findings(annotation + "|Option Explicit"));
+
+        Assert.AreEqual(RDCoreDiagnosticId.TextAfterAnnotation, finding.Id);
+        Assert.AreEqual(DiagnosticSeverity.Warning, finding.Severity);
+        Assert.AreEqual(text, annotation[finding.Range.Start.Character..finding.Range.End.Character]);
+        Assert.AreEqual(AnalyzerMessages.Format(RDCoreDiagnosticsResources.TextAfterAnnotation_Message, named), finding.Message);
+    }
+
+    [TestMethod]
+    public void TextAfterSeveralAnnotations_IsOneFinding_ThatNamesEachOfThem()
+    {
+        const string annotations = "'@Folder \"A\" @NoIndent some words";
+
+        var finding = Assert.ContainsSingle(Findings(annotations + "|Option Explicit"));
+
+        Assert.AreEqual("some words", annotations[finding.Range.Start.Character..finding.Range.End.Character]);
+        Assert.AreEqual(AnalyzerMessages.Format(RDCoreDiagnosticsResources.TextAfterAnnotation_SeveralMessage, "'@Folder', '@NoIndent'"), finding.Message);
+    }
+
+    // an extension's annotation has no effect either; one nothing declares is only unrecognized.
+    [TestMethod]
+    public void TextAfterAnExtensionsAnnotation_IsReported_AndAfterAnUnrecognizedOneIsNot()
+    {
+        const string program = $"'@{ExtensionAnnotation} \"/orders\" for the shop|Sub Probe()|End Sub";
+
+        Assert.AreEqual(RDCoreDiagnosticId.TextAfterAnnotation, Assert.ContainsSingle(Findings(program, installed: Installed(Extension("Fixture.Web", Declared)))).Id);
+        Assert.AreEqual(RDCoreDiagnosticId.UnrecognizedAnnotation, Assert.ContainsSingle(Findings(program)).Id);
+    }
+
+    // nothing else is said of an annotation that has no effect, nor of the one it would repeat.
+    [TestMethod]
+    [DataRow("Sub First()|End Sub|'@Folder \"A\" a note|Sub Probe()|End Sub", DisplayName = "written where it annotates nothing")]
+    [DataRow("'@Interface a note|Option Explicit", DisplayName = "in a kind of module it does not apply to")]
+    [DataRow("'@Folder = \"A\"|Option Explicit", DisplayName = "with no argument for a required one")]
+    [DataRow("'@Folder \"A\", \"B\" a note|Option Explicit", DisplayName = "with an argument it does not take")]
+    [DataRow("'@Folder \"A\"|'@Folder \"B\" a note|Option Explicit", DisplayName = "written a second time")]
+    [DataRow("'@Folder \"A\" a note|'@Folder \"B\"|Option Explicit", DisplayName = "written again after it")]
+    public void AnAnnotationWithTextAfterIt_IsNoOtherFinding(string program)
+        => Assert.AreEqual(RDCoreDiagnosticId.TextAfterAnnotation, Assert.ContainsSingle(Findings(program)).Id);
+
+    [TestMethod]
+    [DataRow("'@Folder \"A\" : a note", DisplayName = "after an argument")]
+    [DataRow("'@NoIndent: a note", DisplayName = "right after the name")]
+    public void ACommentThatStartsWithAColon_IsNotReported(string annotation) => Assert.IsEmpty(Findings(annotation + "|Option Explicit"));
+
+    // the fix makes the text a comment, and nothing is left to report.
+    [TestMethod]
+    [DataRow("'@Ignore RDC01001 legacy code", "'@Ignore RDC01001 : legacy code", DisplayName = "words")]
+    [DataRow("'@Folder \"A\" ' a note", "'@Folder \"A\" : a note", DisplayName = "an apostrophe, which the colon replaces")]
+    [DataRow("'@Folder(\"A\")'a note", "'@Folder(\"A\"):a note", DisplayName = "an apostrophe right after the parentheses")]
+    [DataRow("'@Folder \"A\" _|' a note", "'@Folder \"A\" _|: a note", DisplayName = "on the continued line")]
+    [DataRow("'@NoIndent some words", "'@NoIndent : some words", DisplayName = "after an annotation that takes no argument")]
+    [DataRow("'@NoIndent some ' words", "'@NoIndent : some ' words", DisplayName = "an apostrophe later in the text")]
+    [DataRow("'@Folder \"A\" @NoIndent some words", "'@Folder \"A\" @NoIndent : some words", DisplayName = "after two annotations")]
+    [DataRow("' a note|    '@Ignore RDC01001 legacy code", "' a note|    '@Ignore RDC01001 : legacy code", DisplayName = "on the second line, indented")]
+    public void TheFix_StartsTheCommentWithAColon(string annotation, string expected)
+    {
+        var fix = Assert.ContainsSingle(Findings(annotation + "|Option Explicit")).Fixes?.Edits.SingleOrDefault();
+
+        Assert.IsNotNull(fix);
+        Assert.AreEqual(RDCoreDiagnosticsResources.TextAfterAnnotation_Fix, fix.Title);
+        Assert.AreEqual(expected, fix.Edits.ApplyTo(annotation.Replace("|", "\r\n")).Replace("\r\n", "|"));
+        Assert.IsEmpty(Findings(expected + "|Option Explicit"));
+    }
+
+    // a colon would not make the line right, or would hide an annotation.
+    [TestMethod]
+    [DataRow("'@Folder 5 a note", DisplayName = "an argument of the wrong kind")]
+    [DataRow("'@Folder = \"A\"", DisplayName = "a missing argument")]
+    [DataRow("'@Folder \"A\" see @NoIndent", DisplayName = "an annotation named in the text")]
+    [DataRow("'@NoIndent note @Folder \"A\"", DisplayName = "an annotation after the text")]
+    public void TextAfterAnAnnotation_HasNoFix_WhereAColonWouldNotDo(string annotation)
+    {
+        var finding = Assert.ContainsSingle(Findings(annotation + "|Option Explicit"));
+
+        Assert.AreEqual(RDCoreDiagnosticId.TextAfterAnnotation, finding.Id);
+        Assert.IsNull(finding.Fixes);
     }
 
     // a name and a string are one argument (the SDK's binding), so a name is no argument missing and the one after it is superfluous all the same.
@@ -228,10 +318,54 @@ public sealed class AnnotationDeclarationsAnalyzerTests
         Assert.AreEqual(annotation.Length, finding.Range.End.Character);
     }
 
-    // an argument of the wrong kind is the SDK's mismatch to report where the editor says so (a card of its own), not a missing or superfluous argument.
+    // an argument of the wrong kind is one finding, at the argument, that says what its parameter takes: it is neither missing nor superfluous.
     [TestMethod]
-    [DataRow("'@Folder 5", DisplayName = "a number for a text")]
-    [DataRow("'@Folder Parent.Child", DisplayName = "a member access for a text")]
-    public void AnArgumentOfTheWrongKind_IsNeitherMissingNorSuperfluous(string annotation)
-        => Assert.IsEmpty(Findings(annotation + "|Option Explicit"));
+    [DataRow("'@Folder 5", "5", "Path", "a string or a name", DisplayName = "a number for a text")]
+    [DataRow("'@Folder Parent.Child", "Parent.Child", "Path", "a string or a name", DisplayName = "a member access for a text")]
+    [DataRow("'@Folder Tools - legacy", "Tools - legacy", "Path", "a string or a name", DisplayName = "a subtraction for a text")]
+    [DataRow("'@ModuleAttribute 5, 1", "5", "Attribute", "a name", DisplayName = "a number for a name")]
+    [DataRow("'@ModuleAttribute VB_Name, 1, a.b", "a.b", "Values", "a literal value", DisplayName = "a member access in a list of literals")]
+    public void AnArgumentOfTheWrongKind_IsReported_AtTheArgument(string annotation, string argument, string parameter, string takes)
+    {
+        var finding = Assert.ContainsSingle(InEnglish(() => Findings(annotation + "|Option Explicit")));
+
+        Assert.AreEqual(RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind, finding.Id);
+        Assert.AreEqual(DiagnosticSeverity.Warning, finding.Severity);
+        Assert.AreEqual(argument, annotation[finding.Range.Start.Character..finding.Range.End.Character]);
+        Assert.AreEqual($"{annotation[..annotation.IndexOf(' ')]}' takes {takes} for its parameter {parameter}.", finding.Message);
+    }
+
+    // an extension's annotation is written with the same syntax, so its arguments are read here too.
+    [TestMethod]
+    [DataRow(AnnotationArgumentKind.Literal, "a.b", "a literal value")]
+    [DataRow(AnnotationArgumentKind.Number, "\"x\"", "a number")]
+    [DataRow(AnnotationArgumentKind.ErrorNumber, "\"x\"", "the code or the number of a run-time error")]
+    [DataRow(AnnotationArgumentKind.Expression, "f(1)", "a constant expression")]
+    public void AnArgumentOfTheWrongKind_OfAnExtensionsAnnotation_IsReported(AnnotationArgumentKind takes, string argument, string expected)
+    {
+        var installed = Installed(Extension("Fixture.Web", Declared with { Parameters = [new AnnotationParameter { Name = "Path", Takes = takes }] }));
+
+        var finding = Assert.ContainsSingle(InEnglish(() => Findings($"'@{ExtensionAnnotation} {argument}|Sub Probe()|End Sub", installed: installed)));
+
+        Assert.AreEqual(RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind, finding.Id);
+        Assert.AreEqual($"'@{ExtensionAnnotation}' takes {expected} for its parameter Path.", finding.Message);
+    }
+
+    // RDC00418 tells it, of the codes an '@Ignore lists.
+    [TestMethod]
+    public void AnArgumentThatIsNoCode_IsNotReportedOfAnIgnoreAnnotation() => Assert.IsEmpty(Findings("'@Ignore 5|Option Explicit"));
+
+    private static AnalyzerFinding[] InEnglish(Func<AnalyzerFinding[]> findings)
+    {
+        var previous = CultureInfo.CurrentUICulture;
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("en");
+        try
+        {
+            return findings();
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previous;
+        }
+    }
 }

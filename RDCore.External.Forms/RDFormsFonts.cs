@@ -193,12 +193,11 @@ internal static class RDFormsFontMembers
         }
 
         // a font of the program's is the session's, which reads and changes it, and tells the form what it holds once it changed (RDFormsFonts.Changed). The
-        // member is called for a call of the program's, which waits for it. A Size comes back as the session gives a server a Currency, and is returned as a
-        // server returns one.
+        // member is called for a call of the program's, which waits for it, and a change runs the handlers of the font's FontChanged.
         if (handle.Program is { } program)
         {
-            return RDFormsValues.Unwrapped(program.Host.Invoke(
-                new SessionObjectCall(program.SessionObject, name, ByName, invocation, arguments, IsSynchronous: true, _ => RDFormsUI.Serve())));
+            return RDFormsUI.Handle(() => program.Host.Invoke(
+                new SessionObjectCall(program.SessionObject, name, ByName, invocation, arguments, IsSynchronous: true, RDFormsUI.Serve)));
         }
 
         if (!assigns)
@@ -206,8 +205,8 @@ internal static class RDFormsFontMembers
             return name.ToUpperInvariant() switch
             {
                 "NAME" => font.Name,
-                // a decimal of four places or fewer, which the session takes as the Currency the type library declares.
-                "SIZE" => font.Size,
+                // the type library declares it a Currency.
+                "SIZE" => RDFormsValues.CurrencyOf(font.Size),
                 "BOLD" => font.Bold,
                 "ITALIC" => font.Italic,
                 "UNDERLINE" => font.Underline,

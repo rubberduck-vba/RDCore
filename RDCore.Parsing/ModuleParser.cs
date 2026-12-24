@@ -328,12 +328,12 @@ public partial class ModuleParser(
             var sanitized = content;
             if (hasDirectives)
             {
-                precompilerTrivia = ParsePrecompilerNodes(content, [new PrecompilerDirectiveListener(uri, errorListener, module)], anchorOffset, token);
+                precompilerTrivia = ParsePrecompilerNodes(content, [new PrecompilerDirectiveListener(uri, errorListener, module) { Clock = Clock }], anchorOffset, token);
 
                 // the directive pass reads a directive it cannot place as text: what is wrong with the directives is found on their own lines. The main pass
                 // reads the module with each directive's lines blank.
                 var directives = PrecompilerNodePattern().Matches(content).Select(match => (match.Index, match.Length)).ToList();
-                directiveFindings = DirectiveStructureScanner.Scan(content, directives);
+                directiveFindings = DirectiveStructureScanner.Scan(content, directives, RuleDepthCeiling);
                 sanitized = WithoutDirectives(content, directives);
             }
 
@@ -361,7 +361,7 @@ public partial class ModuleParser(
             }
             else if (!ForceSegments
                 && TryParseFast(sanitized, errorListener,
-                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling }, anchorOffset, token) is { } fast)
+                    errors => declarations = new DeclarationsParseTreeListener(uri, node, errors) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock }, anchorOffset, token) is { } fast)
             {
                 (ast, trivia) = (fast.BuildModuleNode(), fast.Trivia);
                 statistics?.Count(SegmentationStatistics.Path.Whole);
@@ -374,7 +374,7 @@ public partial class ModuleParser(
             }
             else
             {
-                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling },
+                var slow = ParseSlowly(sanitized, errorListener, declarations = new DeclarationsParseTreeListener(uri, node, errorListener) { Anchor = anchorOffset, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock },
                     anchorOffset, token);
                 (ast, trivia) = (slow.BuildModuleNode(), slow.Trivia);
                 if (!Segmented)
@@ -442,7 +442,8 @@ public partial class ModuleParser(
             var salvaged = read?.Tree;
             try
             {
-                salvaged ??= declarations?.BuildModuleNode();
+                // a parse that stopped in the directive pass has read no declaration: its module is empty.
+                salvaged ??= declarations is null ? EmptyModule(uri, module, WholeTextOf(content, anchorOffset)) : declarations.BuildModuleNode();
             }
             catch (Exception salvageFailure)
             {
@@ -566,7 +567,7 @@ public partial class ModuleParser(
             var errors = new ErrorListener(uri, anchor);
             var first = next;
             var listener = ParseWithFallback(text, errors,
-                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor, RuleDepthCeiling = RuleDepthCeiling }, anchor, token);
+                partErrors => new DeclarationsParseTreeListener(uri, node, partErrors) { NextModuleChildId = first, Anchor = anchor, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock }, anchor, token);
             next = listener.NextModuleChildId;
             if (errors.HasGrammarErrors)
             {
@@ -627,7 +628,7 @@ public partial class ModuleParser(
             DeclarationsParseTreeListener listener;
             try
             {
-                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start, RuleDepthCeiling = RuleDepthCeiling },
+                listener = ParseWithFallback(text, segmentErrors, errors => new DeclarationsParseTreeListener(uri, node, errors) { NextModuleChildId = first, Anchor = start, RuleDepthCeiling = RuleDepthCeiling, Clock = Clock },
                     start, token);
             }
             catch (Exception exception) when (IsOutOfStack(exception))
@@ -814,7 +815,7 @@ public partial class ModuleParser(
         {
             // parse to a tree, then walk it: AddParseListener fires Exit before Enter<Op> on a
             // left-recursive ccExpression (`#If A And B`), desyncing the builder stack. A walk doesn't.
-            var tree = ParseDirectives(new string(sanitized), token);
+            var tree = ParseDirectives(new string(sanitized), RuleDepthCeiling, token);
             AnchorTree(tree, anchorOffset);
             foreach (var listener in listeners)
             {
@@ -822,7 +823,8 @@ public partial class ModuleParser(
             }
             return [.. listeners.SelectMany(provider => provider.SyntaxNodes)];
         }
-        catch (Exception exception) when (!token.IsCancellationRequested)
+        // a directive nested deeper than the parse reads is the module's error, as code nested that deep is: the caller says so.
+        catch (Exception exception) when (!token.IsCancellationRequested && !IsOutOfStack(exception))
         {
             // best-effort: a failure here forfeits this module's precompiler trivia, not the module.
             _logger.LogDebug(exception, "Precompiler-trivia pass failed; trivia forfeited for this module.");
@@ -836,16 +838,16 @@ public partial class ModuleParser(
     // of a JSON parser, and a stack overflow at a few hundred #If blocks - so a module whose directives do not fit the grammar is recovered from in SLL too,
     // for its trivia at their best. What is wrong with a directive is the directive scanner's to report, not this pass's. A cancelled parse is told by the
     // token, never by the exception: SLL's bail is itself an OperationCanceledException.
-    private static VBAConditionalCompilationParser.CompilationUnitContext ParseDirectives(string sanitized, CancellationToken token)
+    private static VBAConditionalCompilationParser.CompilationUnitContext ParseDirectives(string sanitized, int ruleDepthCeiling, CancellationToken token)
     {
-        var bailing = DirectiveParser(sanitized, new BailErrorStrategy(), token);
+        var bailing = DirectiveParser(sanitized, new BailErrorStrategy(), ruleDepthCeiling, token);
         try
         {
             return bailing.compilationUnit();
         }
         catch (Exception exception) when ((exception is ParseCanceledException or RecognitionException) && !token.IsCancellationRequested)
         {
-            var recovering = DirectiveParser(sanitized, new DefaultErrorStrategy(), token);
+            var recovering = DirectiveParser(sanitized, new DefaultErrorStrategy(), ruleDepthCeiling, token);
             try
             {
                 return recovering.compilationUnit();
@@ -900,7 +902,8 @@ public partial class ModuleParser(
         }
     }
 
-    private static VBAConditionalCompilationParser DirectiveParser(string sanitized, IAntlrErrorStrategy errorStrategy, CancellationToken token)
+    private static VBAConditionalCompilationParser DirectiveParser(string sanitized, IAntlrErrorStrategy errorStrategy, int ruleDepthCeiling,
+        CancellationToken token)
     {
         var parser = new VBAConditionalCompilationParser(new LookCountingTokenStream(new VBALexer(new AntlrInputStream(sanitized))))
         {
@@ -908,6 +911,8 @@ public partial class ModuleParser(
         };
         parser.Interpreter.PredictionMode = PredictionMode.Sll;
         parser.RemoveErrorListeners();
+        // its grammar recurses too, once or more for each level of a condition or of a #If block: the same guard as the main pass's.
+        parser.AddParseListener(new StackDepthGuardListener(ruleDepthCeiling));
         if (token.CanBeCanceled)
         {
             parser.AddParseListener(new CancellationListener(token));
@@ -1013,10 +1018,12 @@ public partial class ModuleParser(
         ReportOutputItemsNotSeparated(outputLists.Lists, tokens, findings);
         ReportReservedDeclarationNames(declarationNames, tokens, findings);
         ReportBracketedProcedureNames(declarationNames, tokens, findings);
+        ReportOptionBaseValues(declarationNames.OptionBaseValues, findings);
         if (parser.NumberOfSyntaxErrors > 0)
         {
             MarkDanglingOperators(tree, tokens);
         }
+        findings.ParsedTokens = tokens;
         ParseTreeWalker.Default.Walk(listener, tree);
         return listener;
     }
@@ -1189,6 +1196,19 @@ public partial class ModuleParser(
         {
             var (from, to, verbose) = VBEWording.OfAName(tokens, name, findings.AfterAProcedure);
             findings.ReplaceGrammarErrorAt(from, to, VBCompileErrorId.SyntaxError, verbose);
+        }
+    }
+
+    // MS-VBAL §5.2.1.2: the base is 0 or 1, and MS-VBA refuses another whole number at the number. The other forms the grammar reads there (a suffix, a base,
+    // a fraction, a leading zero) are not reported.
+    private static void ReportOptionBaseValues(IEnumerable<IToken> values, ErrorListener findings)
+    {
+        foreach (var value in values)
+        {
+            if (value.Text is [>= '1' and <= '9', ..] text && text != "1" && text.All(char.IsAsciiDigit))
+            {
+                findings.ReplaceGrammarErrorAt(value, VBCompileErrorId.SyntaxError, Exceptions.VBCompileError_ExpectedZeroOrOne_Verbose);
+            }
         }
     }
 
@@ -1490,7 +1510,7 @@ public partial class ModuleParser(
 // exhaust the stack past the point of no return. See ParseOnce's remarks for why a walk-time-only
 // guard can't substitute for this.
 // ceiling: how many rules the parse may be inside at once; a module parser's own is MaxRuleDepth.
-internal sealed class StackDepthGuardListener(int ceiling) : VBAParserBaseListener
+internal sealed class StackDepthGuardListener(int ceiling) : IParseTreeListener
 {
     /// <summary>
     /// How many rules the parse may be inside at once: 32,000. Past it, the parse stops, and the module is a syntax error that it is nested too deeply to be read
@@ -1522,7 +1542,7 @@ internal sealed class StackDepthGuardListener(int ceiling) : VBAParserBaseListen
 
     private int _depth;
 
-    public override void EnterEveryRule([NotNull] ParserRuleContext context)
+    public void EnterEveryRule([NotNull] ParserRuleContext context)
     {
         if (++_depth > ceiling)
         {
@@ -1532,7 +1552,11 @@ internal sealed class StackDepthGuardListener(int ceiling) : VBAParserBaseListen
         System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
     }
 
-    public override void ExitEveryRule([NotNull] ParserRuleContext context) => _depth--;
+    public void ExitEveryRule([NotNull] ParserRuleContext context) => _depth--;
+
+    public void VisitTerminal(ITerminalNode node) { }
+
+    public void VisitErrorNode(IErrorNode node) { }
 }
 
 // a parse that is no longer wanted stops at the next rule it enters: registered live, as StackDepthGuardListener is, on the directive pass and on the main
@@ -1558,9 +1582,16 @@ internal sealed class OutputListCollector : VBAParserBaseListener
 
 // the names of a parse's declarations that are reserved identifiers (MS-VBAL 3.3.5.2), registered live: a name the rule read whole, which is no identifier,
 // or an identifier that is one reserved word the grammar reads as a name (Len, Array, Then). A member of a user-defined type can be named with any reserved
-// identifier (MS-VBAL 5.2.3.3 <reserved-name-member-dcl>), and is not collected.
+// identifier (MS-VBAL 5.2.3.3 <reserved-name-member-dcl>), and is not collected. The numbers of the Option Base directives are collected with them.
 internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
 {
+    // the statement keywords (MS-VBAL 3.3.5.2) the grammar's keyword rule reads as a name: no procedure is named with one.
+    internal static readonly HashSet<int> StatementKeywords =
+    [
+        VBAParser.CLOSE, VBAParser.END, VBAParser.GET, VBAParser.INPUT, VBAParser.LOCK, VBAParser.OPEN, VBAParser.PRINT, VBAParser.PUT, VBAParser.SEEK,
+        VBAParser.UNLOCK, VBAParser.WRITE,
+    ];
+
     // the words of the grammar's keyword rule that are reserved identifiers: reserved names, special forms, statement keywords, marker keywords and literal
     // identifiers. The others (Name, Text, Step, Error...) are identifiers.
     private static readonly HashSet<int> ReservedWords =
@@ -1568,9 +1599,7 @@ internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
         VBAParser.ABS, VBAParser.CBOOL, VBAParser.CBYTE, VBAParser.CCUR, VBAParser.CDATE, VBAParser.CDBL, VBAParser.CDEC, VBAParser.CINT, VBAParser.CLNG,
         VBAParser.CLNGLNG, VBAParser.CLNGPTR, VBAParser.CSNG, VBAParser.CSTR, VBAParser.CVAR, VBAParser.CVERR, VBAParser.DATE, VBAParser.DEBUG,
         VBAParser.DOEVENTS, VBAParser.FIX, VBAParser.INT, VBAParser.LEN, VBAParser.LENB, VBAParser.ME, VBAParser.PSET, VBAParser.SGN, VBAParser.STRING,
-        VBAParser.ARRAY, VBAParser.INPUT, VBAParser.INPUTB, VBAParser.LBOUND, VBAParser.UBOUND,
-        VBAParser.CLOSE, VBAParser.END, VBAParser.GET, VBAParser.LOCK, VBAParser.OPEN, VBAParser.PRINT, VBAParser.PUT, VBAParser.SEEK, VBAParser.UNLOCK,
-        VBAParser.WRITE,
+        VBAParser.ARRAY, VBAParser.INPUTB, VBAParser.LBOUND, VBAParser.UBOUND, .. StatementKeywords,
         VBAParser.ANY, VBAParser.BYREF, VBAParser.BYVAL, VBAParser.IN, VBAParser.OPTIONAL, VBAParser.PARAMARRAY, VBAParser.PRESERVE, VBAParser.SHARED,
         VBAParser.SPC, VBAParser.TAB, VBAParser.THEN, VBAParser.TO, VBAParser.UNTIL, VBAParser.WITHEVENTS,
         VBAParser.TRUE, VBAParser.FALSE, VBAParser.NOTHING, VBAParser.NULL, VBAParser.ATTRIBUTE,
@@ -1597,6 +1626,17 @@ internal sealed class ReservedDeclarationNameCollector : VBAParserBaseListener
 
     // the procedures named in brackets: MS-VBAL §5.3.1.3 names a Sub, a Function or a Property with an identifier, which a foreign name is not.
     public List<VBAParser.ForeignNameContext> BracketedProcedureNames { get; } = [];
+
+    // the number each Option Base directive writes.
+    public List<IToken> OptionBaseValues { get; } = [];
+
+    public override void ExitOptionBaseStmt([NotNull] VBAParser.OptionBaseStmtContext context)
+    {
+        if (context.numberLiteral()?.Start is { TokenIndex: >= 0 } value)
+        {
+            OptionBaseValues.Add(value);
+        }
+    }
 
     public override void ExitArg([NotNull] VBAParser.ArgContext context)
     {
@@ -1685,6 +1725,8 @@ internal sealed class AnchorOffsetListener(SourcePosition anchorOffset) : IParse
 {
     public void EnterEveryRule(ParserRuleContext context)
     {
+        // a walk recurses once for each level of the tree, which a chain of operators deepens without nesting the parse.
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         if (context is VBABaseParserRuleContext anchored)
         {
             anchored.AnchorAt(anchorOffset);
@@ -1976,6 +2018,35 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         {
             _inTheVBEsWords[error] = told;
         }
+    }
+
+    // the tokens of the parse whose tree is walked, which tell where a statement of it begins and ends.
+    public ITokenStream? ParsedTokens { private get; set; }
+
+    // whether an error is recorded in the statement a rule of that parse is in, from its first token to the token that ends it, which an error at the end of
+    // the statement is at. It is asked only where something was left out of the tree.
+    public bool HasAnErrorInTheStatementOf(ParserRuleContext context)
+    {
+        if (ParsedTokens is not { } tokens || context.Start is not { TokenIndex: >= 0 and var at })
+        {
+            return false;
+        }
+
+        var (first, last) = (at, at);
+        while (first > 0 && !StatementBoundErrorStrategy.EndsAStatement(tokens.Get(first - 1).Type))
+        {
+            first--;
+        }
+
+        while (last < tokens.Size - 1 && !StatementBoundErrorStrategy.EndsAStatement(tokens.Get(last).Type))
+        {
+            last++;
+        }
+
+        var (from, to) = (PositionOf(tokens.Get(first)), PositionOf(tokens.Get(last)));
+        return _errors.Any(error => error.Location.Range.Start.CompareTo(from) >= 0 && error.Location.Range.Start.CompareTo(to) <= 0);
+
+        SourcePosition PositionOf(IToken token) => new SourcePosition(token.Line - 1, token.Column).AnchoredAt(anchorOffset);
     }
 
     // records a token-semantic syntax error; idempotent per (location, id) so the two-stage parse

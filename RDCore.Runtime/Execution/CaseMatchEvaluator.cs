@@ -47,15 +47,38 @@ public sealed class CaseMatchEvaluator(
     /// Evaluates a <c>Select Case</c>'s own selector (<c>select-expression</c>) — once, ahead of every
     /// <c>Case</c> header's own range-clause matching against the result (<strong>MS-VBAL §5.4.2.10</strong>).
     /// </summary>
+    /// <remarks>
+    /// The selector is the value it had when it was evaluated, copied out of the variable, field or element it was read from
+    /// (<see cref="DataValues.Copy"/>): a <c>Case</c> that changes the variable does not change the selector (RD-VBAL §5.4.2.10). An object, or a
+    /// <c>Variant</c> that holds one, is not copied: its default member is read at each comparison.
+    /// </remarks>
     public RuntimeSemanticsEvaluationResult EvaluateSelector(IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context)
     {
         var selector = expressionEvaluator.Evaluate(session, controlExpression, context);
+        if (selector is not { IsSuccess: true, Result: { } value })
+        {
+            return selector;
+        }
+
+        // a value read from a variable is a view of its cell, which a Case can write. An object is not copied: a copy of the reference does not hold the
+        // object, which a Case may release.
+        if (HeldValueOf(value) is not VBObjectValue)
+        {
+            value = DataValues.Copy(value);
+        }
 
         // an element read through a Variant is a Variant: the selector is held as one, whatever its subtype, so the Case values are compared as they are.
-        return selector is { IsSuccess: true, Result: { } value and not VBVariantValue }
-            && expressionEvaluator.DeclaredTypeOf(session, controlExpression, context) is VBVariantType
-            ? RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(value))
-            : selector;
+        if (value is not VBVariantValue && expressionEvaluator.DeclaredTypeOf(session, controlExpression, context) is VBVariantType)
+        {
+            value = new VBVariantValue(value);
+        }
+        else
+        {
+            // an object is held as it is reached: each comparison reads its value.
+            value = expressionEvaluator.AsReached(session, controlExpression, value, context);
+        }
+
+        return selector with { Result = value };
     }
 
     /// <summary>
@@ -175,13 +198,38 @@ public sealed class CaseMatchEvaluator(
             return operandResult;
         }
 
-        var converted = ConvertToSelectorType(session, clause, selector, operand, operandResult.Result!);
+        // an object selector is compared as its value is: as a Variant when it is a Variant's, and otherwise in the type its default member is declared to
+        // return, as a variable of that type is. With h of a class whose default member is the String "20", Case 1 To 9 matches h, and does not match an
+        // Object that holds it (observed in Excel). An analysis states the conversion of the object, which the comparison makes.
+        if (expressionEvaluator.Observation is null
+            && OperatorRuntimeSemanticsProvider.SimpleDataValueOf(session, comparisonOperator, ConversionSite.CaseTest, operand, selector) is { } read)
+        {
+            if (!read.IsSuccess)
+            {
+                return read;
+            }
+
+            selector = read.Result!;
+        }
+
+        var value = AsCompared(session, selector, operand, operandResult.Result!, context);
+        var converted = ConvertToSelectorType(session, clause, selector, operand, value);
         if (!converted.IsSuccess)
         {
             return converted;
         }
 
         return operators.EvaluateBinaryOperator(session, comparisonOperator, operand, selector, converted.Result!, ConversionSite.CaseTest);
+    }
+
+    // the value of a clause, as it is compared with the selector: an object given to a Variant selector is a Variant's however it is reached, where one given
+    // to any other selector is as it is reached. With v a Variant of 5 and h of a class whose default member is the String "5", Case h does not match v,
+    // and h = v is True (observed in Excel). An analysis is given the object as it is (AsReached).
+    private VBTypedValue AsCompared(
+        IRuntimeSession session, VBTypedValue selector, ExpressionNode operand, VBTypedValue value, RuntimeEvaluationContext context)
+    {
+        var reached = expressionEvaluator.AsReached(session, operand, value, context);
+        return selector is VBVariantValue && reached is VBObjectValue && expressionEvaluator.Observation is null ? new VBVariantValue(reached) : reached;
     }
 
     private RuntimeSemanticsEvaluationResult EvaluateRange(IRuntimeSession session, VBTypedValue selector, CaseToRangeClauseNode range, RuntimeEvaluationContext context)

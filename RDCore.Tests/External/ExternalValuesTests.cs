@@ -1,4 +1,5 @@
-﻿using RDCore.External.Protocol;
+﻿using RDCore.External.Automation;
+using RDCore.External.Protocol;
 using RDCore.SDK.Platform.Channels;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -40,6 +41,22 @@ public sealed class ExternalValuesTests
     {
         Assert.AreEqual(0.1 + 0.2, RoundTrip(0.1 + 0.2));
         Assert.AreEqual(float.Epsilon, RoundTrip(float.Epsilon));
+    }
+
+    // MS-VBAL §2.1: a Date is a day from January 1, 100. A server's own dates begin earlier.
+    [TestMethod]
+    public void ADateBeforeTheYear100_IsAnOverflow_AloneAndInAnArray()
+    {
+        var early = new DateTime(99, 12, 31);
+        object[] values = [early, new object[] { 1, early }, new DateTime[] { early }];
+
+        foreach (var value in values)
+        {
+            var refused = Assert.ThrowsExactly<AutomationException>(() => RoundTrip(value), value.GetType().Name);
+            Assert.AreEqual(unchecked((int)0x8002000A), refused.HResult, value.GetType().Name);
+        }
+
+        Assert.AreEqual(new DateTime(100, 1, 1), RoundTrip(new DateTime(100, 1, 1)));
     }
 
     [TestMethod]
@@ -249,6 +266,82 @@ public sealed class ExternalValuesTests
 
         AssertCrossed(bytes, AcrossTheChannel(bytes), "the bytes");
         AssertCrossed(bytes.Cast<object?>().ToArray(), AcrossTheChannel(bytes.Cast<object?>().ToArray()), "the bytes, each as a value of its own");
+    }
+
+    [TestMethod]
+    [DataRow(0, 3)]
+    [DataRow(1, 3)]
+    [DataRow(0, 0)]
+    public void AnArrayOfBytes_CrossesAsItsBytesAlone(int lowerBound, int length)
+    {
+        var body = Array.CreateInstance(typeof(byte), [length], [lowerBound]);
+        for (var index = 0; index < length; index++)
+        {
+            body.SetValue((byte)(253 + index), lowerBound + index);
+        }
+
+        var wire = ExternalValues.ToWire(body, _ => 0);
+
+        CollectionAssert.AreEqual(body.Cast<byte>().ToArray(), wire.Bytes);
+        Assert.IsNull(wire.Elements, "no value for each byte");
+        Assert.IsNull(wire.ElementKinds, "no kind for each byte");
+        Assert.IsNull(wire.Numbers, "no number for each byte");
+        AssertCrossed(body, RoundTrip(body), "the bytes");
+    }
+
+    // .NET lays out an array of two dimensions the last subscript varying fastest, the other way from a SAFEARRAY: its memory isn't what crosses.
+    [TestMethod]
+    public void AnArrayOfBytesOfTwoDimensions_KeepsEachByteWhereItWas()
+    {
+        var bytes = (byte[,])Array.CreateInstance(typeof(byte), [2, 3], [1, 0]);
+        for (var row = 1; row <= 2; row++)
+        {
+            for (var column = 0; column <= 2; column++)
+            {
+                bytes[row, column] = (byte)((row * 10) + column);
+            }
+        }
+
+        AssertCrossed(bytes, RoundTrip(bytes), "the bytes");
+    }
+
+    [TestMethod]
+    [DataRow(2)]
+    [DataRow(4)]
+    public void AnArrayOfBytes_WhoseBytesAreNotItsLength_IsATypeMismatch(int count)
+    {
+        var wire = ExternalValues.ToWire(new byte[3], _ => 0) with { Bytes = new byte[count] };
+
+        var refused = Assert.ThrowsExactly<AutomationException>(() => ExternalValues.FromWire(wire, _ => new object()));
+
+        Assert.AreEqual(unchecked((int)0x80020005), refused.HResult);
+    }
+
+    [TestMethod]
+    public void AnArrayOfCurrency_CrossesAsOne()
+    {
+        // CS0618: a Currency is a CurrencyWrapper on the wire, as the IDispatch marshaller is given one.
+#pragma warning disable CS0618
+        var amounts = new[] { new CurrencyWrapper(12.5m), new CurrencyWrapper(-0.0001m) };
+#pragma warning restore CS0618
+
+        AssertCrossed(amounts, AcrossTheChannel(amounts), "the amounts");
+    }
+
+    [TestMethod]
+    public void AnArrayOfObjects_CrossesAsOne_EachElementAsItsHandle_AndNothingAsNoObject()
+    {
+        var held = new object();
+        var other = new object();
+
+        var back = Assert.IsInstanceOfType<UnknownWrapper[]>(AcrossTheChannel(
+            new[] { new UnknownWrapper(null), new UnknownWrapper(held) },
+            handleOf: value => ReferenceEquals(value, held) ? 42 : -1,
+            objectOf: handle => handle == 42 ? other : new object()));
+
+        Assert.HasCount(2, back);
+        Assert.IsNull(back[0].WrappedObject);
+        Assert.AreSame(other, back[1].WrappedObject);
     }
 
     // the memory of a record's runs that cross as their memory (NativeField.AsBytes) crosses beside the values of its other fields.

@@ -3,7 +3,6 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Server.Configuration;
-using System.Globalization;
 
 namespace RDCore.Tests.Runtime;
 
@@ -11,15 +10,15 @@ namespace RDCore.Tests.Runtime;
 public sealed class RuntimeEnvironmentProfileTests
 {
     [TestMethod]
-    public void Default_Is64BitInvariantWindows1252NoDatabase()
+    public void Default_Is64BitEnUsWindows1252NoDatabase()
     {
         var sut = RuntimeEnvironmentProfile.Default;
 
         Assert.IsTrue(sut.Is64Bit);
-        Assert.AreEqual(0, sut.Lcid);
+        Assert.AreEqual(1033, sut.Lcid);
         Assert.AreEqual(1252, sut.AnsiCodePage);
         Assert.IsFalse(sut.SupportsOptionCompareDatabase);
-        Assert.AreEqual(CultureInfo.InvariantCulture, sut.Culture);
+        Assert.AreEqual("en-US", sut.Culture.Name);
     }
 
     [TestMethod]

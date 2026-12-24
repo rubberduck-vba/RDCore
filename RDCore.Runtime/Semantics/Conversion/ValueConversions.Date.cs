@@ -4,6 +4,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Runtime.Semantics.Conversion;
 
@@ -85,17 +86,18 @@ public static partial class ValueConversions
     /// <param name="text">The string.</param>
     /// <param name="date">The date it reads as, when it reads as one.</param>
     /// <param name="regional">The regional settings - the window of two-digit years - it is read by; en-US when none are given.</param>
+    /// <param name="currentYear">The year of a date that says none; the machine's current one when none is given.</param>
     /// <returns><see langword="false"/> when the string is not a date or a time.</returns>
-    public static bool TryInterpretDate(string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out VBDateValue? date, RegionalSettings? regional = null)
+    public static bool TryInterpretDate(string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out VBDateValue? date, RegionalSettings? regional = null, int? currentYear = null)
     {
-        date = TryDateSerialOf(text, regional ?? RegionalSettings.Default, out var serial) ? new VBDateValue(serial) : null;
+        date = TryDateSerialOf(text, regional ?? RegionalSettings.Default, out var serial, currentYear) ? new VBDateValue(serial) : null;
         return date is not null;
     }
 
     // the serial of the date or time a String is written as, by the grammar of a date literal (TryInterpretDate).
-    private static bool TryDateSerialOf(string? text, RegionalSettings regional, out double serial)
+    private static bool TryDateSerialOf(string? text, RegionalSettings regional, out double serial, int? currentYear = null)
     {
-        if (text is not null && DateGrammar.TryRead(text, DateTime.Today.Year, out var value, regional.TwoDigitYearMax))
+        if (text is not null && DateGrammar.TryRead(text, currentYear ?? DateTime.Today.Year, out var value, regional.TwoDigitYearMax))
         {
             serial = value.ToOADate();
             return true;

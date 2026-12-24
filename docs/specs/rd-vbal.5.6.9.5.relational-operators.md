@@ -102,6 +102,10 @@ RD-VBA runs the code as MS-VBA does. The analysis states the departure as a fact
 (`ComparisonOperatorSemanticFlags.IsVariantComparedWithStringAsText`), and RDCore.Diagnostics reports it as
 [`RDC11013`](../diagnostics/rdc11013.md), a warning that stands in for the type mismatch the specification raises.
 
+An operand that is an object is compared as the value its default member returns, which is a `Variant`'s when an `Object` or a `Variant` holds
+the object, or the default member returns a `Variant` ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)):
+`Range("A1") = "Total"` is `False` when the cell holds `5`, as MS-VBA gives (observed in Excel).
+
 ### A Variant String compared with a number
 
 The other way around: one operand is a `Variant` holding a `String`, and the other a number, a `Date` or a `Boolean` that
@@ -115,13 +119,12 @@ is not a `Variant` (a variable declared with the type, a literal). RD-VBA compar
   `True`, `"abc" = 5` is `False`, and `5 < "abc"` is `True`.
 - Any other error of the coercion is raised. A number's text too large for a `Byte`, an `Integer` or a `Long` is no
   error: the two are compared as `Double` values ([below](#a-string-compared-with-a-byte-an-integer-or-a-long)), and
-  `"40000" > 2` is `True` with an `Integer` `2` (`oracle\s56` H01, H06).
+  `"40000" > 2` is `True` with an `Integer` `2` (recorded in Excel).
 
 **RD-VBA differs from MS-VBAL §5.6.9.5.** Its table makes the `String`'s coercion to the effective type a type mismatch
 (13), and so does Microsoft Learn's
 [Comparison operators](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/comparison-operators)
-page, for a `Variant` string that can't be converted to a number. These results were measured in Excel (`oracle\s48` H,
-I, K, L):
+page, for a `Variant` string that can't be converted to a number. These results were measured in Excel:
 
 |`Variant` holds|Other operand|Comparison|MS-VBA|MS-VBAL §5.6.9.5|
 |---|---|---|---|---|
@@ -144,7 +147,7 @@ RD-VBA compares a `String` with a `Byte`, an `Integer` or a `Long` **as `Double`
 
 **RD-VBA differs from MS-VBAL §5.6.9.5.** Its table gives the two the integral type, which Let-coerces `"2.5"` to `2` and
 makes `"2.5" = 2` `True`. [Microsoft Learn](https://learn.microsoft.com/en-us/office/vba/language/reference/user-interface-help/comparison-operators)
-calls the comparison "numeric" and names no type. These results were measured in Excel (`oracle\s56` G01-G12):
+calls the comparison "numeric" and names no type. These results were measured in Excel:
 
 |`String`|Other operand|Comparison|MS-VBA|MS-VBAL §5.6.9.5|
 |---|---|---|---|---|
@@ -156,9 +159,9 @@ calls the comparison "numeric" and names no type. These results were measured in
 |a `Variant` or a `String` `"2.00001"`|a `Currency` of `2`|`=`|`True`, compared as `Currency` values, to 4 decimals, as the table says|`True`|
 |a `Variant` `"9007199254740993"`|a `Decimal` of `9007199254740992`|`=`|`False`, compared as `Decimal` values, as the table says|`False`|
 
-A `Currency` and a `Decimal` keep the table's types (`oracle\s56` I02-I04).
+A `Currency` and a `Decimal` keep the table's types (measured in Excel).
 
-A `Variant` `String` compared with a `Single` or a `LongLong` is compared as `Double` values too (`oracle\s56` H02-H04):
+A `Variant` `String` compared with a `Single` or a `LongLong` is compared as `Double` values too (measured in Excel):
 
 |`String`|Other operand|Comparison|MS-VBA|MS-VBAL §5.6.9.5|
 |---|---|---|---|---|
@@ -197,14 +200,14 @@ An operator with a `Variant` operand is declared `Variant`, and what it evaluate
 ([above](#variant-stringnumeric-comparison); observed in Excel).
 `If`, `Select Case`, `Do While` and `IIf` decide on these values the same way. With `v` holding `1`,
 `(v + 1) = "2.0"` is `False`, compared as text, and `CInt(v) = "1.0"` is `True`, as `CInt` returns an `Integer`. These were
-measured in Excel (`oracle\s56` G02, G09, G10), and a `Select Case` over such an expression compares its `Case` values the same way
+measured in Excel, and a `Select Case` over such an expression compares its `Case` values the same way
 ([**RD-VBAL §5.4.2.10**](rd-vbal.5.4.2.10.select-case-statement.md)).
 
 ### A String compared with a Date
 
 The table gives a `String` and a `Date` the effective type `Date`. The operands of a `Date` effective type are compared by
 their serial, a `Double`. A `String` operand is first Let-coerced to `Date`, which reads the text of a date as one, and is
-then compared by its serial: `"1/2/1900"` compared with a `Date` of `5` compares day 3 with day 5 (`oracle\s48` K04).
+then compared by its serial: `"1/2/1900"` compared with a `Date` of `5` compares day 3 with day 5 (measured in Excel).
 
 ### A Byte compared with a Boolean
 
@@ -245,12 +248,14 @@ does (recorded in Excel), and the operators, `StrComp` and a `Collection`'s keys
 |A full-width form|Its ordinary character|`ChrW(&HFF21) = "A"`|
 |A half-width katakana, a hiragana|The full-width katakana|`ChrW(&H304B) = ChrW(&H30AB)`|
 |A ligature `ﬀ` to `ﬆ`|Its letters; `ﬅ` is a long s and a `t`, which is not `st`|`ChrW(&HFB01) = "fi"`|
+|A digraph `ĳ`, `ǆ`, `ǉ`, `ǌ`, `ǳ` (and their capitals)|Its two letters|`ChrW(&H133) = "ij"`|
 |A soft hyphen, `vbNullChar`|Nothing|`"a" & vbNullChar & "b" = "ab"`|
 |An accented letter, `ı`, `İ`, `ø`, `ð`|Itself|`"é" = "e"` is `False`|
 
 Where the regional settings' alphabet has `æ` and `þ` as letters of their own, they are not expanded
 ([**RD-VBAL §6.1.2.11**](rd-vbal.6.1.2.11.strings.md)). A text-mode search (`InStr`, `InStrRev`, `Replace`, `Split`, `Filter`) and `Like` read
-case and the four expanded letters only: a width, a kana type, a ligature, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
+case and the four expanded letters only: a width, a kana type, a ligature, a digraph, `ẞ`, a soft hyphen and `vbNullChar` are characters of their own there.
+A `Scripting.Dictionary`'s text-mode keys do not read a ligature or a digraph as its letters.
 
 `Like` matches characters against a pattern of characters, and a trailing byte is not one
 ([**RD-VBAL §5.6.9.6** Like Operator](rd-vbal.5.6.9.6.like-operator.md)).

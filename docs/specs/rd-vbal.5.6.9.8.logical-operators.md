@@ -39,7 +39,7 @@ The result has the bits set in both operands. With one `Null` operand:
 
 |The other operand|Result|
 |---|---|
-|0 or `False`|0 or `False`|
+|0, `False` or `Empty`|0, `False`, or the `Integer` 0 for `Empty`|
 |Any other value|`Null`|
 
 ## 5.6.9.8.3 Or Operator
@@ -47,7 +47,14 @@ The result has the bits set in both operands. With one `Null` operand:
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.6.9.8.3** Or Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/8067b684-0a62-4860-840e-4a20abc10c02).
 
-The result has the bits set in either operand. A `Null` operand beside a value that is not zero gives that value.
+The result has the bits set in either operand. With one `Null` operand:
+
+|The other operand|Result|
+|---|---|
+|0, `False` or `Empty`|`Null`|
+|Any other value|That value|
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL gives the operand itself for every value. MS-VBA gives `Null` for zero (observed in Excel).
 
 ## 5.6.9.8.4 Xor Operator
 
@@ -72,7 +79,9 @@ The result has the bits of `(Not left) Or right`. With one `Null` operand:
 
 |Operands|Result|
 |---|---|
-|Left is -1 (`True`), right is `Null`|`Null`|
-|Left is a `Byte` below 255, another `Integer`, `Long` or `LongLong` value, or `False`; right is `Null`|`left Imp 0`|
+|Every bit of the left is set (-1, `True`, or a `Byte` 255), right is `Null`|`Null`|
+|Left has a bit that is not set, right is `Null`|`left Imp 0`|
 |Left is `Null`, right is not zero|The right operand|
-|Left is `Null`, right is zero or `False`|`Null`|
+|Left is `Null`, right is zero, `False` or `Empty`|`Null`|
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL gives 0 for a `Byte` 255 on the left of a `Null`. MS-VBA gives `Null` (observed in Excel).

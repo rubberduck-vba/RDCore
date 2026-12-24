@@ -215,7 +215,7 @@ public sealed class ReferencedProjectServiceTests
         var composition = sut.Compose(SymbolUri.Root(ConsoleRoot), ConsoleRoot, modules);
 
         var clngptr = composition.Symbols!.OfType<VBFunctionMemberSymbol>().Single(symbol => symbol.Name == "CLngPtr");
-        Assert.AreEqual(is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo, clngptr.ResolvedType);
+        Assert.AreSame(IntrinsicVBTypes.LongPtrOf(is64Bit), clngptr.ResolvedType);
     }
 
     [TestMethod]

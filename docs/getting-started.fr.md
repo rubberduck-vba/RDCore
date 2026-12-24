@@ -7,9 +7,11 @@
 ---
 ## Obtenir la plateforme
 
-Téléchargez l'archive de votre système parmi les [versions publiées](https://github.com/rubberduck-vba/RDCore/releases) de RDCore : `rdcore-<version>-win-x64.zip` pour Windows, ou un `.tar.gz` pour Linux et macOS. La plateforme a besoin du [_runtime_ .NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) de l'architecture de votre système.
+Téléchargez l'archive de votre système parmi les [versions publiées](https://github.com/rubberduck-vba/RDCore/releases) de RDCore : `rdcore-win-x64.zip` pour Windows, ou un `.tar.gz` pour Linux et macOS. La plateforme a besoin du [_runtime_ .NET 11](https://dotnet.microsoft.com/download/dotnet/11.0) de l'architecture de votre système.
 
-1. Extrayez l'archive dans un dossier qui lui est propre. Sous Linux et macOS, extrayez-la avec `tar -xzf`, qui conserve le bit d'exécution des programmes. Sous macOS, levez ensuite la quarantaine du dossier : `xattr -dr com.apple.quarantine <dossier>`.
+Les noms de fichiers sont les mêmes à chaque version : téléchargez dans un dossier vide. La version d'une archive est le `platformVersion` de son `rdcore.json`.
+
+1. Extrayez l'archive dans un nouveau dossier vide. Sous Linux et macOS, extrayez-la avec `tar -xzf`, qui conserve le bit d'exécution des programmes. Sous macOS, levez ensuite la quarantaine du dossier : `xattr -dr com.apple.quarantine <dossier>`.
 1. Ouvrez un terminal dans le dossier extrait, où se trouve `rdc`, et lancez `.\rdc install` (Windows) ou `./rdc install` (Linux et macOS). La commande installe la plateforme pour votre compte d'utilisateur et met `rdc` dans votre PATH (voir [Installer la plateforme](rdc.fr.md#installer-la-plateforme)).
 1. Ouvrez un nouveau terminal : `rdc` se lance de n'importe quel dossier. Vous pouvez ensuite supprimer le dossier extrait.
 

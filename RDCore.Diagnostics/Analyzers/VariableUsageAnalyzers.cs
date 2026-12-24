@@ -121,7 +121,7 @@ internal sealed class VariableNotAssignedAnalyzer : IModuleAnalyzer
                 DiagnosticSeverity.Warning,
                 AnalyzerMessages.Format(RDCoreDiagnosticsResources.VariableNotAssigned_Message, fact.Name))
             {
-                Fixes = FixOf(context.ParseResult, module, fact, declaration) is { } fix ? new DiagnosticFixes { Edits = [fix] } : null,
+                Fixes = FixOf(context.ParseResult, module, fact, declaration, semantics.Is64Bit ?? true) is { } fix ? new DiagnosticFixes { Edits = [fix] } : null,
             };
         }
     }
@@ -130,10 +130,10 @@ internal sealed class VariableNotAssignedAnalyzer : IModuleAnalyzer
     // it is read, and the code does what it did. Not offered for a field of the module, which no one procedure starts with; for a fixed-length string, whose
     // default is made of null characters; for an array or an object, which no Let of a literal assigns; nor for a declaration with no As clause or type
     // character in a module whose DefType statements may type it.
-    private static EditFix? FixOf(ModuleParseResult parse, ModuleNode module, DeclarationFactDto fact, VariableDeclarationNode declaration)
+    private static EditFix? FixOf(ModuleParseResult parse, ModuleNode module, DeclarationFactDto fact, VariableDeclarationNode declaration, bool is64Bit)
     {
         if (UnusedDeclarations.ProcedureAt(module, fact.Location.Range.Start) is not { } procedure
-            || DefaultOf(declaration, module.Descendants().OfType<TypeDefDirectiveNode>().Any()) is not { } value
+            || DefaultOf(declaration, module.Descendants().OfType<TypeDefDirectiveNode>().Any(), is64Bit) is not { } value
             || procedure.Descendants().Prepend(procedure).FirstOrDefault(node => !node.Children.IsDefaultOrEmpty && node.Children.Contains(declaration)) is not { } parent
             || DeclarationStatements.In(parent.Children).FirstOrDefault(declarations => declarations.Contains(declaration)) is not { } declarations)
         {
@@ -154,7 +154,7 @@ internal sealed class VariableNotAssignedAnalyzer : IModuleAnalyzer
     }
 
     // the literal of the default value of the type the declaration states, with its As clause or its type character.
-    private static string? DefaultOf(VariableDeclarationNode declaration, bool hasDefType)
+    private static string? DefaultOf(VariableDeclarationNode declaration, bool hasDefType, bool is64Bit)
     {
         if (declaration.Children.OfType<ArrayBoundsNode>().Any())
         {
@@ -163,9 +163,11 @@ internal sealed class VariableNotAssignedAnalyzer : IModuleAnalyzer
 
         if (declaration.Children.OfType<AsTypeExpressionNode>().FirstOrDefault() is { } asType)
         {
+            // a qualified name is a type of what qualifies it, whatever it is called; VBA.Long is Long.
             return asType.FixedLength is null
+                && (asType.QualifierName is not { Length: > 0 } qualifier || string.Equals(qualifier, "VBA", StringComparison.OrdinalIgnoreCase))
                 && !string.Equals(asType.TypeName, VBTypeNames.VBObject, StringComparison.OrdinalIgnoreCase)
-                && IntrinsicVBTypes.TryResolve(asType.TypeName, out var declared)
+                && IntrinsicVBTypes.TryResolve(asType.TypeName, is64Bit, out var declared)
                     ? IntrinsicVBTypes.DefaultLiteralOf(declared)
                     : null;
         }
