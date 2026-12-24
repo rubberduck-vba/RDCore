@@ -83,7 +83,7 @@ is over once its handlers are. If the call lasts longer than 5 seconds, VS Code 
 A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
 Some calls are not ended, and the program stops once they return:
 
-- A call that shows a form or acts on its window. A modal form returns when it is hidden.
+- A call that acts on a form's window. A modal form is hidden, which ends its `Show`.
 - A call to a `Declare`d procedure of a [trusted library](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries) that runs in process.
 - A call made by a watch, or by a statement typed at a stop.
 - A call made by a test run that is cancelled.

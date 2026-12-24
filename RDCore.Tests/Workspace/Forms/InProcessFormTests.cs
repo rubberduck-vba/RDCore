@@ -338,6 +338,65 @@ public sealed class InProcessFormTests
         }
     }
 
+    // a modal form is hidden by the end of the run that waits for it, and nobody has to close it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Form1.Show vbModal: Debug.Print \"back\"", "", "", DisplayName = "the program's own")]
+    [DataRow("Form1.Show", "Me.Hide: Me.Show vbModal", "click", DisplayName = "a handler's, once the program's code is over")]
+    public async Task AStop_HidesTheModalFormThatIsWaitedFor(string main, string click, string printed)
+    {
+        static void OnceShown(RDFormsObject form, Action then) => Dispatcher.UIThread.Post(() =>
+        {
+            if (form.Form.Window.IsVisible)
+            {
+                then();
+            }
+            else
+            {
+                OnceShown(form, then);
+            }
+        }, DispatcherPriority.Background);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.IsNull(_hung, "a program of an earlier test hung, and has the windows' thread");
+            using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
+            var servers = new RemoteAutomationServer(host);
+            var (automation, hosted) = RDFormsHosting.Compose(servers, servers, new FormsOptions { Headless = true });
+            var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            RDFormsObject? modal = null;
+            // the click's handler runs before what is posted after it, unless it waits in its own modal form, which lets it run.
+            var forms = new Used(hosted, form => OnceShown(form, () =>
+            {
+                modal = form;
+                Click(form, click.Length > 0 ? ["Command1"] : []);
+                OnceShown(form, () => shown.TrySetResult());
+            }));
+            var world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance) { Forms = forms, Interaction = RDFormsHosting.DialogsOf(hosted)! };
+            ExecuteResult? ran = null;
+            var running = ModuleWorkspace.InspectAsync([], Program(main), (_, result, _) =>
+            {
+                ran = result;
+                return Task.CompletedTask;
+            }, cancelWhen: _ => shown.Task, libraries: new ModuleWorkspace.WorkspaceLibraries(["VB", "VBRUN", "Outside"], Libraries(), Outside: world),
+                language: SupportedLanguages.VB6, engine: engine, forms: Forms(click, "", ""));
+            try
+            {
+                await running.WaitAsync(Bound);
+            }
+            catch (TimeoutException)
+            {
+                // the program is let go of, so that the tests after this one have the windows' thread.
+                Dispatcher.UIThread.Post(() => modal?.Form.Hide(), DispatcherPriority.Send);
+                await running.WaitAsync(Bound);
+                Assert.Fail($"{engine}: the stop did not hide the form.");
+            }
+
+            Assert.AreEqual(ExecutionOutcome.Halted, ran!.Outcome, $"{engine}: {ran.ErrorMessage}");
+            Assert.AreEqual(printed, string.Join(" | ", ran.Output.Select(line => line.Trim())), engine.ToString());
+        }
+    }
+
     // an error no handler traps ends a program that waits for its forms.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]

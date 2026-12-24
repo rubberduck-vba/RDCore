@@ -623,10 +623,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
         try
         {
-            using (session.Turn.Yield())
-            {
-                outside.Forms.Show(hosted, modal, owner);
-            }
+            ShowHosted(hosted, modal, owner, request.Cancellation);
         }
         finally
         {
@@ -660,12 +657,44 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
             ? Convert.ToInt32(argument.RuntimeValue.BoxedValue, System.Globalization.CultureInfo.InvariantCulture) != 0
             : designer is null || (designer.ShowModal ?? !designer.HasVisualBasic6FormModel);
 
+        ShowHosted(hosted, modal, owner: null, request.Cancellation);
+        return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+    }
+
+    // shows a form, with the turn given up. A modal one is waited for until it is hidden, which the end of the run does (stopped); one the run ended before is
+    // not shown. A form that is not on the screen yet as the run ends is missed: it is waited for until the user closes it.
+    private void ShowHosted(object hosted, bool modal, object? owner, CancellationToken stopped)
+    {
         using (session.Turn.Yield())
         {
-            outside.Forms.Show(hosted, modal);
-        }
+            if (modal && stopped.IsCancellationRequested)
+            {
+                return;
+            }
 
-        return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+            var hiding = modal ? stopped.UnsafeRegister(_ => HideStopped(hosted), null) : default;
+            try
+            {
+                outside.Forms.Show(hosted, modal, owner);
+            }
+            finally
+            {
+                // not disposed of, which waits for a Hide in progress: it can wait for what this thread does next.
+                _ = hiding.Unregister();
+            }
+        }
+    }
+
+    // the form may be gone by now, or its host: nothing is left to hide then.
+    private void HideStopped(object hosted)
+    {
+        try
+        {
+            outside.Forms.Hide(hosted);
+        }
+        catch (AutomationException)
+        {
+        }
     }
 
     // a call of the form host is a call of a server, made with the turn given up as any other is: the thread the host makes it on can be handling

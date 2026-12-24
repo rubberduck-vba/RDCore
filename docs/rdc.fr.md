@@ -89,7 +89,7 @@ encore en train de s'arrêter, puis indique sa fin.
 Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
 l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
 
-- Un appel qui affiche un formulaire ou qui agit sur sa fenêtre. Un formulaire modal rend la main quand il est masqué.
+- Un appel qui agit sur la fenêtre d'un formulaire. Un formulaire modal est masqué, ce qui met fin à son `Show`.
 - Un appel à une procédure `Declare` d'une [bibliothèque approuvée](specs/rd-vbal.2.3.4.external-host.html#trusted-libraries) qui s'exécute dans le
   processus.
 - Un appel fait par un espion, ou par une instruction tapée lors d'un arrêt.

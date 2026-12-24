@@ -1173,9 +1173,10 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// <param name="token">
     /// Stops the wait for the program, running or at a stop, to be over. A call outside it that waits on the run's cancellation (a library's, a dialog, a
     /// script host's <c>Sleep</c>) is ended at once. A call of a <c>Declare</c>d procedure or to an automation object, made in the external host, is ended after
-    /// <see cref="ExternalHost.StopGrace"/>, with the external host when it is the call being made (<see cref="RunCalls"/>). A <c>Declare</c> of a trusted
-    /// library, called in this process, and a call that shows a form or acts on its window end when they return, and the end that was asked of the program
-    /// stands meanwhile. The calls of the handlers of its events are ended the same way: the program is over once they are done.
+    /// <see cref="ExternalHost.StopGrace"/>, with the external host when it is the call being made (<see cref="RunCalls"/>). A modal form is hidden, which
+    /// ends its <c>Show</c>. A <c>Declare</c> of a trusted library, called in this process, and any other call that acts on a form's window end when they
+    /// return, and the end that was asked of the program stands meanwhile. The calls of the handlers of its events are ended the same way: the program is over
+    /// once they are done.
     /// </param>
     /// <returns>Whether there was a program to end, and whether it was not over yet when the wait was stopped.</returns>
     /// <remarks>
