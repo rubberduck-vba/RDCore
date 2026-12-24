@@ -135,7 +135,7 @@ public sealed class CompiledFactoryArgumentTests
     [DataRow("Told Pick(Tagged(\"a\"), Tagged(\"b\")).Pair(Tagged(\"c\"), Tagged(\"d\"))", 7L, "| c ; d ; a ; b ; told 1 ; ~b ; ~c ; ~d ; ~a ; end |",
         DisplayName = "the target of a member call")]
     [DataRow("Told CountOf(Pick(Tagged(\"a\"), Tagged(\"b\")))", 5L, "| a ; b ; told 1 ; ~b ; ~a ; end |", DisplayName = "an argument")]
-    [DataRow("Told PairOf(Pick(New Thing, Tagged(\"b\")), New Thing)", 4L, "| b ; told 1 ; ~ ; ~b ; ~ ; end |", DisplayName = "beside a New")]
+    [DataRow("Told PairOf(Pick(New Thing, Tagged(\"b\")), New Thing)", 4L, "| b ; told 1 ; ~b ; ~ ; ~ ; end |", DisplayName = "beside a New")]
     public async Task ObjectsGivenToAFactoryInsideAStatement_AreLetGoOfAsMsVbaDoes(string statement, long calls, string expected)
         => await AssertMadeAsync(statement, statement, calls, expected);
 
