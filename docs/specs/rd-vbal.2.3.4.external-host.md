@@ -55,7 +55,7 @@ stopped took its objects with it, and the next call that needs one starts a new 
 A call to code the platform did not write may never return: a query in a deadlock, a server that waits on a dialog nobody sees. Nothing can interrupt it
 from outside its process, so ending the run ends the external host that makes the call.
 
-- A run is ended by the debugger's Stop, or by `Ctrl+C` in `rdc run`. A pause and a breakpoint end no call.
+- A run is ended by the debugger's Stop. A pause and a breakpoint end no call. `Ctrl+C` in `rdc run` ends neither the run nor a call.
 - A call that returns within half a second leaves the external host running. The run ends as it does outside any call.
 - Otherwise the run ends with no run-time error, whatever `On Error` statement is in effect, and nothing more of the program runs, a handler of an event the call
   raised included. The external host is asked to stop, and is terminated if it is still running about ten seconds later. The next call starts a new
