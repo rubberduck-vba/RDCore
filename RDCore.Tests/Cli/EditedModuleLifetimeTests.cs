@@ -9,7 +9,8 @@ namespace RDCore.Tests.Cli;
 /// the modules that were not edited hold: an editing session of any length costs what its last version does.
 /// </summary>
 [TestClass]
-[TestCategory("RD-VBAL 5.0.3 Semantic Analysis")]
+[TestCategory(TestCategories.Slow)]
+[TestCategory("RD-VBAL §5.0.3 Semantic Analysis")]
 public sealed class EditedModuleLifetimeTests
 {
     // only a hang guard: what is waited for is due.
