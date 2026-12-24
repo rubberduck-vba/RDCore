@@ -104,7 +104,10 @@ internal static class LateBinding
     /// <param name="name">The member's name, or <see cref="DefaultMemberName"/>, <see cref="EnumerationMemberName"/>.</param>
     /// <param name="invocation">How it is reached.</param>
     public static VBTypeMemberSymbol MemberOf(VBClassModuleSymbol classModule, string name, AutomationInvocation invocation)
-        => Kept(Members, (LibraryOf(classModule), classModule.Name, name.ToUpperInvariant(), invocation), _ => Make(classModule, name, invocation, []));
+        // kept whatever the case of the name, which is not the same member for a name no member can have: [dispid=0] is refused and [DISPID=0] is not.
+        => IsAMembersName(name)
+            ? Kept(Members, (LibraryOf(classModule), classModule.Name, name.ToUpperInvariant(), invocation), _ => Make(classModule, name, invocation, []))
+            : Make(classModule, name, invocation, []);
 
     private static readonly ConcurrentDictionary<(string Library, string Class, string Member, AutomationInvocation Invocation, string Names), VBTypeMemberSymbol> Named = new();
 
@@ -151,8 +154,9 @@ internal static class LateBinding
         };
 
         // `Library.Class.Member/kind` (Make): the library of the class, or LateBound. The key of a name no member can have may not read back, and its call is
-        // refused by the name, whatever its class (IsAMembersName).
-        if (!LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target))
+        // refused by the name, whatever its class: its member is not kept (MemberOf).
+        if (!IsAMembersName(member.Name)
+            || !LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target))
         {
             return Make(ObjectClass, member.Name, invocation, names);
         }

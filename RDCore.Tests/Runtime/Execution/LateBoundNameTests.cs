@@ -4,6 +4,7 @@ using RDCore.External.Automation;
 using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime;
@@ -121,14 +122,15 @@ public sealed class LateBoundNameTests
     }
 
     // arguments given to a member that takes none go to the default member of the collection it returns, which reads the folder or the machine's drives:
-    // the policy decides the call by that member. The collection alone is no read.
+    // the policy decides the call by that member. The collection alone is no read. Where the policy lets it read, the folder is empty: no such file is 53 and
+    // no such folder 76; which drives there are is the machine's to say.
     [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter, "Set v = f.Files(\"a.txt\")")]
-    [DataRow(VBExecutionEngine.Compiled, "Set v = f.Files(\"a.txt\")")]
-    [DataRow(VBExecutionEngine.Interpreter, "Set v = f.SubFolders(\"e\")")]
-    [DataRow(VBExecutionEngine.Interpreter, "Set v = fso.Drives(\"C\")")]
-    [DataRow(VBExecutionEngine.Interpreter, "Set v = CallByName(f, \"Files\", VbGet, \"a.txt\")")]
-    public async Task ArgumentsGivenToACollectionsMember_AreDecidedAsTheItemTheyRead(VBExecutionEngine engine, string statement)
+    [DataRow(VBExecutionEngine.Interpreter, "Set v = f.Files(\"a.txt\")", "0 53")]
+    [DataRow(VBExecutionEngine.Compiled, "Set v = f.Files(\"a.txt\")", "0 53")]
+    [DataRow(VBExecutionEngine.Interpreter, "Set v = f.SubFolders(\"e\")", "0 76")]
+    [DataRow(VBExecutionEngine.Interpreter, "Set v = fso.Drives(\"C\")", null)]
+    [DataRow(VBExecutionEngine.Interpreter, "Set v = CallByName(f, \"Files\", VbGet, \"a.txt\")", "0 53")]
+    public async Task ArgumentsGivenToACollectionsMember_AreDecidedAsTheItemTheyRead(VBExecutionEngine engine, string statement, string? allowed)
     {
         string[] program = ["Set f = fso.CreateFolder(d)", "Set v = f.Files", "Debug.Print Err.Number", statement, "Debug.Print Err.Number"];
 
@@ -136,7 +138,14 @@ public sealed class LateBoundNameTests
         var allowing = await RunAsync(ExecutionPolicy.Default, engine, program);
 
         Assert.AreEqual("0 70", refusing.Printed);
-        Assert.AreNotEqual("0 70", allowing.Printed);
+        if (allowed is null)
+        {
+            Assert.AreNotEqual("0 70", allowing.Printed);
+        }
+        else
+        {
+            Assert.AreEqual(allowed, allowing.Printed);
+        }
     }
 
     // an object is of its own class, whatever class of the workspace's libraries it is declared as: the policy decides the call by the object's.
@@ -176,34 +185,45 @@ public sealed class LateBoundNameTests
         }
     }
 
-    private static int? ErrorOf(StandInServer server, VBTypeMemberSymbol member)
+    private static int? ErrorOf(StandInServer server, VBTypeMemberSymbol member) => ErrorOf(server, new ExternalCallRequest(member, []));
+
+    private static int? ErrorOf(StandInServer server, ExternalCallRequest request)
     {
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false));
         return ExternalCallPipeline.For(session, [server], [server])
-            .Invoke(new ExternalCallRequest(member, []), Substitute.For<IRuntimeSymbolResolver>()).ErrorInfo?.ErrorId;
+            .Invoke(request, Substitute.For<IRuntimeSymbolResolver>()).ErrorInfo?.ErrorId;
     }
 
-    private static VBTypeMemberSymbol Late(string name) => LateBinding.MemberOf(LateBinding.ClassNamed("Zed.Thing"), name, AutomationInvocation.Get);
-
-    // a server reads a name up to its first null character, and [DISPID=n] as the identifier n: neither is the name the call was seen under.
-    [TestMethod]
-    public void ANameNoMemberHas_Is438_AndReachesNoServerNorInterceptor()
+    // the members of a class are kept for the process: each test has classes of its own.
+    private static VBTypeMemberSymbol Late(string className, string name, bool named = false)
     {
-        foreach (var name in new[] { "x.Run", "Run.", "", "Run\0", "Run\0x", "[DISPID=3]", "[dispid=0]" })
-        {
-            foreach (var named in new[] { false, true })
-            {
-                var server = new StandInServer();
+        var member = LateBinding.MemberOf(LateBinding.ClassNamed(className), name, AutomationInvocation.Get);
+        return named ? LateBinding.WithArgumentNames(member, ["Speed"]) : member;
+    }
 
-                var error = ErrorOf(server, named ? LateBinding.WithArgumentNames(Late(name), ["Speed"]) : Late(name));
+    // a server reads a name up to its first null character (<NUL> here), and [DISPID=n] as the identifier n: neither is the name the call was seen under.
+    [TestMethod]
+    [DataRow("x.Run", false)]
+    [DataRow("x.Run", true)]
+    [DataRow("Run.", false)]
+    [DataRow("Run.", true)]
+    [DataRow("", false)]
+    [DataRow("", true)]
+    [DataRow("Run<NUL>", false)]
+    [DataRow("Run<NUL>x", true)]
+    [DataRow("[DISPID=3]", false)]
+    [DataRow("[DISPID=3]", true)]
+    [DataRow("[dispid=0]", false)]
+    public void ANameNoMemberHas_Is438_AndReachesNoServerNorInterceptor(string name, bool named)
+    {
+        var server = new StandInServer();
 
-                var row = $"'{name.Replace("\0", "<NUL>")}'{(named ? " with a named argument" : "")}";
-                Assert.AreEqual((int)VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, error, row);
-                Assert.IsEmpty(server.Called, row);
-                Assert.IsEmpty(server.Seen, row);
-            }
-        }
+        var error = ErrorOf(server, Late("RefusedNames", name.Replace("<NUL>", "\0"), named));
+
+        Assert.AreEqual((int)VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, error);
+        Assert.IsEmpty(server.Called);
+        Assert.IsEmpty(server.Seen);
     }
 
     // a server says which names its object has: every name a member can have reaches it, and so do the default member's and the enumerator's own.
@@ -217,7 +237,48 @@ public sealed class LateBoundNameTests
     {
         var server = new StandInServer();
 
-        Assert.IsNull(ErrorOf(server, Late(name)));
+        Assert.IsNull(ErrorOf(server, Late("ReachedNames", name)));
         Assert.AreEqual(name, server.Called.Single());
+    }
+
+    // the default member's own name and another spelling of it are two names, whichever a program gives first.
+    [TestMethod]
+    [DataRow("RefusedFirst", false, "[dispid=0]", LateBinding.DefaultMemberName)]
+    [DataRow("ReachedFirst", false, LateBinding.DefaultMemberName, "[dispid=0]")]
+    [DataRow("RefusedFirstNamed", true, "[dispid=0]", LateBinding.DefaultMemberName)]
+    [DataRow("ReachedFirstNamed", true, LateBinding.DefaultMemberName, "[dispid=0]")]
+    public void ANameNoMemberHas_LeavesTheDefaultMemberAsItIs_InEitherOrder(string className, bool named, string first, string second)
+    {
+        foreach (var name in new[] { first, second })
+        {
+            var server = new StandInServer();
+
+            var error = ErrorOf(server, Late(className, name, named));
+
+            Assert.AreEqual(name == LateBinding.DefaultMemberName ? null : (int?)VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, error, name);
+        }
+    }
+
+    // a server reads a ProgID up to its first null character: with one, it is no class's, however the object is asked for. The last is New of a class a
+    // library describes.
+    [TestMethod]
+    [DataRow(ExternalObjectSource.Create)]
+    [DataRow(ExternalObjectSource.Running)]
+    [DataRow(ExternalObjectSource.File)]
+    [DataRow(null)]
+    public void AProgIdWithANullCharacter_Is429_AndReachesNoServerNorInterceptor(ExternalObjectSource? source)
+    {
+        const string ProgId = "Lab.Shelf\0";
+        var request = source is { } obtains
+            ? ExternalCallRequest.ForObject(new ExternalObjectRequest(obtains, ProgId, PathName: obtains is ExternalObjectSource.File ? "a.shelf" : null))
+            : new ExternalCallRequest(ClassLifecycleInterface.Initialize, [],
+                Creates: (VBClassModuleSymbol)LateBinding.ClassNamed("Rack").With(SymbolProperties.ProgId, ProgId));
+        var server = new StandInServer();
+
+        var error = ErrorOf(server, request);
+
+        Assert.AreEqual((int)VBRuntimeErrorId.ActiveXComponentCantCreateObject, error);
+        Assert.IsEmpty(server.Called);
+        Assert.IsEmpty(server.Seen);
     }
 }

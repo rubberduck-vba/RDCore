@@ -117,6 +117,13 @@ public sealed record class ExternalCallPipeline(
                 VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request.CallSite, $"{request.Describe()}: no object has a member of this name."));
         }
 
+        // nor is a ProgID with a null character a class's: a server reads it up to there, and the policy's rules read all of it.
+        if ((request.Obtains?.ProgId ?? request.Creates?.GetProperty(SymbolProperties.ProgId))?.Contains('\0') is true)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ActiveXComponentCantCreateObject, request.CallSite, $"{request.Describe()}: no class has this ProgID."));
+        }
+
         // a call of a form's, or of what a form handed out, is the program's own user interface: the platform answers it, which every interceptor is told.
         var platform = Forms.PlatformObjects.Of(Session);
         if (!request.IsAnsweredByPlatform && platform.Answers(Session, request))
