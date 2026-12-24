@@ -1284,8 +1284,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         return true;
     }
 
-    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(Uri moduleUri)
-        => [.. table.All().OfType<VBTypeMemberSymbol>().Where(member => member.ParentUri.AbsoluteUri == moduleUri.AbsoluteUri)];
+    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(Uri moduleUri) => table.MembersOf(moduleUri);
 
     // A symbol's Uri is its parent's with the fragment extended by its own name: a symbol is under a module when it is of the same document and its
     // fragment continues the module's with a dot. VBA names are not case sensitive, and so neither is the comparison.
