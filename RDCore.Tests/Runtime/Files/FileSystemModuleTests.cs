@@ -70,16 +70,16 @@ public sealed class FileSystemModuleTests
     public void Dir_OfAHiddenFile_IsOnlyWithvbHidden()
         => AssertPrinted("[]|a.txt|", "a.txt", "SetAttr \"/ws/a.txt\", vbHidden ;; P \"[\" & Dir(\"/ws/*.txt\") & \"]\" ;; P Dir(\"/ws/*.txt\", vbHidden)");
 
-    // Excel (FX05, FX07): a program may change the directory in its Dir loop. What Dir then finds differs from one row to another, so only this is pinned:
-    // nothing raises, and Dir ends.
+    // Excel: Dir reads the directory again at its second call, for what comes after the first name; under *.* it has read it whole at the first.
     [TestMethod]
-    [DataRow("Name \"/ws/\" & f As \"/ws/z\" & f", DisplayName = "each file renamed")]
-    [DataRow("If n = 1 Then Open \"/ws/zz.txt\" For Output As #1: Close #1", DisplayName = "a file added")]
-    [DataRow("If n = 1 Then Kill \"/ws/a3.txt\"", DisplayName = "a file deleted ahead")]
-    public void ADirLoopThatChangesTheDirectory_Ends_AndRaisesNothing(string change)
-        => AssertPrinted("0|True|", "a1.txt,a2.txt,a3.txt,a4.txt",
-            "Dim f As String, n As Long ;; Err.Clear ;; f = Dir(\"/ws/*.txt\") ;; Do While f <> \"\" And n < 20 ;; n = n + 1 ;; "
-            + change + " ;; f = Dir ;; Loop ;; P Err.Number ;; P (n < 20)");
+    [DataRow("*.txt", "If n = 1 Then Open \"/ws/zz.txt\" For Output As #1: Close #1", "a1.txt a2.txt a3.txt a4.txt zz.txt|", DisplayName = "added on the first turn")]
+    [DataRow("*.txt", "If n = 2 Then Open \"/ws/zz.txt\" For Output As #1: Close #1", "a1.txt a2.txt a3.txt a4.txt|", DisplayName = "added on the second turn")]
+    [DataRow("*.txt", "If n = 1 Then Kill \"/ws/a3.txt\"", "a1.txt a2.txt a4.txt|", DisplayName = "deleted ahead on the first turn")]
+    [DataRow("*.txt", "Name \"/ws/\" & f As \"/ws/z\" & f", "a1.txt a2.txt a3.txt a4.txt za1.txt|", DisplayName = "each renamed")]
+    [DataRow("*.*", "Name \"/ws/\" & f As \"/ws/z\" & f", "a1.txt a2.txt a3.txt a4.txt|", DisplayName = "each renamed, under *.*")]
+    public void ADirLoopThatChangesTheDirectory_FindsWhatExcelFinds(string mask, string change, string expected)
+        => AssertPrinted(expected, "a1.txt,a2.txt,a3.txt,a4.txt",
+            $"Dim f As String, s As String, n As Long ;; f = Dir(\"/ws/{mask}\") ;; Do While f <> \"\" And n < 20 ;; n = n + 1 ;; s = s & f & \" \" ;; {change} ;; f = Dir ;; Loop ;; P s");
 
     [TestMethod]
     public void Dir_AfterItsDirectoryIsRemoved_RaisesNothing()
@@ -203,7 +203,7 @@ public sealed class FileSystemModuleTests
     [DataRow("sub/,sub/deep/", "Err.Clear ;; ChDir \"\\ws\\sub\\deep\" ;; P Err.Number ;; Err.Clear ;; ChDir \"\\ws\\sub\\nope\" ;; P Err.Number", "0|76|", DisplayName = "ChDir")]
     public void ABackslash_IsAPathSeparator_OnEveryPlatform(string files, string body, string expected) => AssertPrinted(expected, files, body);
 
-    // FX01: a file that is not there is 53; one in a folder that is not there either is 76, but to SetAttr, which says 53.
+    // Excel: a file that is not there is 53; one in a folder that is not there either is 76, but to SetAttr, which says 53.
     [TestMethod]
     [DataRow("P FileLen(\"/ws/nope.txt\")", "P FileLen(\"/ws/nodir/a.txt\")", "53|76|", DisplayName = "FileLen")]
     [DataRow("P FileDateTime(\"/ws/nope.txt\")", "P FileDateTime(\"/ws/nodir/a.txt\")", "53|76|", DisplayName = "FileDateTime")]
@@ -213,7 +213,7 @@ public sealed class FileSystemModuleTests
     public void WhatIsNotThere_RaisesTheStatementsError(string missingFile, string missingFolder, string expected)
         => AssertPrinted(expected, "", $"Err.Clear ;; {missingFile} ;; P Err.Number ;; Err.Clear ;; {missingFolder} ;; P Err.Number");
 
-    // FX02: FileCopy of a folder 75, of a file onto itself 70. FX03: onto a read-only file 75.
+    // Excel: FileCopy of a folder 75, of a file onto itself 70, onto a read-only file 75.
     [TestMethod]
     [DataRow("FileCopy \"/ws/sub\", \"/ws/b.txt\"", "75|", DisplayName = "a folder")]
     [DataRow("FileCopy \"/ws/a.txt\", \"/ws/a.txt\"", "70|", DisplayName = "a file onto itself")]
@@ -221,25 +221,44 @@ public sealed class FileSystemModuleTests
     public void FileCopy_ThatExcelRefuses_RaisesItsError(string body, string expected)
         => AssertPrinted(expected, "a.txt=a,b.txt=b,sub/", $"Err.Clear ;; {body} ;; P Err.Number");
 
-    // FX03: the copy of a read-only file has vbArchive, not vbReadOnly; the source keeps its own.
+    // Excel: the copy of a read-only file has vbArchive, not vbReadOnly; the source keeps its own.
     [TestMethod]
     public void FileCopy_OfAReadOnlyFile_MakesACopyThatIsNot()
         => AssertPrinted("0|32|1|", "a.txt=hello",
             "SetAttr \"/ws/a.txt\", vbReadOnly ;; Err.Clear ;; FileCopy \"/ws/a.txt\", \"/ws/b.txt\" ;; P Err.Number ;; P GetAttr(\"/ws/b.txt\") ;; P GetAttr(\"/ws/a.txt\")");
 
-    // FX04: RmDir of the current directory is 75, whatever the file system; once the session has left it, it is removed.
+    // Excel: RmDir of the current directory is 75, whatever the file system and however it is written; once the session has left it, it is removed.
     [TestMethod]
-    public void RmDir_OfTheCurrentDirectory_IsPathOrFileAccessError()
-        => AssertPrinted("75|0|", "sub/", "ChDir \"/ws/sub\" ;; Err.Clear ;; RmDir \"/ws/sub\" ;; P Err.Number ;; ChDir \"/ws\" ;; Err.Clear ;; RmDir \"/ws/sub\" ;; P Err.Number");
+    [DataRow("\"/ws/sub\"", DisplayName = "by its path")]
+    [DataRow("\"/ws/sub/\"", DisplayName = "with a separator at its end")]
+    [DataRow("CurDir & \"\\\"", DisplayName = "CurDir and a backslash")]
+    public void RmDir_OfTheCurrentDirectory_IsPathOrFileAccessError(string path)
+        => AssertPrinted("75|0|", "sub/", $"ChDir \"/ws/sub\" ;; Err.Clear ;; RmDir {path} ;; P Err.Number ;; ChDir \"/ws\" ;; Err.Clear ;; RmDir \"/ws/sub\" ;; P Err.Number");
 
-    // an empty path is an error of the statement's, never an exception. No row in Excel says which for Open, MkDir, FileCopy to it or Name to it.
+    // Excel was not asked about these two: a separator at the end of a missing folder's path, and a drive that is not there.
+    [TestMethod]
+    public void AMissingFolderWrittenWithASeparatorAtItsEnd_IsFileNotFound()
+        => AssertPrinted("53|", "", "Err.Clear ;; P GetAttr(\"/ws/nodir/\") ;; P Err.Number");
+
+    [TestMethod]
+    public void AFileOnADriveThatIsNotThere_IsFileNotFound_WhereTheDiskHasDrives()
+    {
+        if (new MockFileSystem().Path.DirectorySeparatorChar != '\\')
+        {
+            Assert.Inconclusive("this file system has no drives");
+        }
+
+        AssertPrinted("53|", "", "Err.Clear ;; P FileLen(\"Q:\\nodir\\a.txt\") ;; P Err.Number");
+    }
+
+    // an empty path is an error of the statement's, never an exception. Open, MkDir, FileCopy and Name raise the one they raise for a missing folder.
     [TestMethod]
     [DataRow("Open \"\" For Input As #1", "76|", DisplayName = "Open For Input")]
     [DataRow("Open \"\" For Output As #1", "76|", DisplayName = "Open For Output")]
     [DataRow("MkDir \"\"", "76|", DisplayName = "MkDir")]
     [DataRow("RmDir \"\"", "76|", DisplayName = "RmDir")]
     [DataRow("FileCopy \"/ws/a.txt\", \"\"", "76|", DisplayName = "FileCopy to it")]
-    [DataRow("Name \"/ws/a.txt\" As \"\"", "76|", DisplayName = "Name to it")]
+    [DataRow("Name \"/ws/a.txt\" As \"\"", "53|", DisplayName = "Name to it")]
     [DataRow("FileCopy \"\", \"/ws/b.txt\"", "53|", DisplayName = "FileCopy from it")]
     [DataRow("P FileLen(\"\")", "53|", DisplayName = "FileLen")]
     [DataRow("P FileDateTime(\"\")", "53|", DisplayName = "FileDateTime")]
@@ -259,7 +278,7 @@ public sealed class FileSystemModuleTests
             File.WriteAllText(source, "a");
             File.SetAttributes(source, FileAttributes.ReadOnly);
 
-            var (_, outcome) = RuntimeSourceHarness.Run(new FileSystem(), [], $"FileCopy \"{source}\", \"{copy}\"");
+            var (_, outcome) = RuntimeSourceHarness.Run(new FileSystem(), [], null, standardLibrary: true, $"FileCopy \"{source}\", \"{copy}\"");
 
             Assert.AreNotEqual(RDCore.Runtime.Execution.RuntimeExecutionOutcomeKind.Error, outcome.Kind, outcome.ErrorInfo?.Verbose);
             Assert.IsFalse(File.GetAttributes(copy).HasFlag(FileAttributes.ReadOnly));

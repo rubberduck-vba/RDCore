@@ -36,6 +36,7 @@ Both operands are String expressions, Let-coerced to `String`. The new path name
 |The new path already exists.|Runtime error 58 (File already exists). Nothing is changed.|
 |The new path is the file or directory itself, spelled the same or with other capitals.|No error. It takes the capitals of the new path. Where the file system keeps capitals apart, a new path that differs by capitals is another name.|
 |The directory the new path is in does not exist.|Runtime error 53 (File not found). `Name` creates no file, directory or folder.|
+|The new path is a zero-length `String`.|Runtime error 53 (File not found).|
 |The old path is a file that is open, or a directory with an open file in it.|Runtime error 55 (File already open). It has to be closed first ([**RD-VBAL §5.4.5.2** Close and Reset Statements](rd-vbal.5.4.5.2.close-and-reset-statements.md)).|
 |A directory is moved to another drive.|Runtime error 74 (Can't rename with different drive). A file can be moved across drives.|
 |Either path has a `*` or a `?` in it.|Runtime error 52 (Bad file name or number). Neither is a pattern.|

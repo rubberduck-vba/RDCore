@@ -223,7 +223,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             // extended such that its size is the value new file position. This does not occur for files whose
             // currently-open <access> is Read." Seeking past the end of a Read channel leaves the file alone;
             // the position still moves, and a read there finds nothing.
-            if (offset > Stream.Length && Access is not VBFileAccessMode.Read)
+            if (offset > Stream.Length && Access is not VBFileAccessMode.Read && Stream.CanWrite)
             {
                 Stream.SetLength(offset);
             }
@@ -432,7 +432,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return unavailable;
         }
 
-        // no path is no file. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        // an empty path is no file: 76, as for a missing folder (not recorded in Excel).
         if (path.Length == 0)
         {
             return VBRuntimeErrorId.PathNotFound.ToCode();
@@ -473,8 +473,9 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             {
                 stream = OpenStream(path, mode, access, @lock);
             }
-            // MS-VBA opens a file that refuses to be written, For Binary or Random with no Access clause, and refuses only the Put (recorded in Excel).
-            catch (UnauthorizedAccessException) when (accessIsImplied && mode is VBFileMode.Binary or VBFileMode.Random)
+            // MS-VBA opens a read-only file For Binary or Random with no Access clause, and refuses only the Put (recorded in Excel).
+            catch (UnauthorizedAccessException) when (accessIsImplied && mode is VBFileMode.Binary or VBFileMode.Random
+                && fileSystem.File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
             {
                 stream = OpenStream(path, mode, VBFileAccessMode.Read, @lock);
             }
@@ -518,10 +519,10 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
 
-        // no path is no new name. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        // an empty path is no new name: 53, as for a missing folder (not recorded in Excel).
         if (newPath.Length == 0)
         {
-            return VBRuntimeErrorId.PathNotFound.ToCode();
+            return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
         // a file given its own name, or other capitals of it, is not a name that exists already: MS-VBA renames it (recorded in Excel).

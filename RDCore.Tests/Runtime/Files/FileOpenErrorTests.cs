@@ -1,3 +1,4 @@
+using NSubstitute;
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -64,7 +65,7 @@ public sealed class FileOpenErrorTests
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
     }
 
-    // Excel (FX06): Binary and Random open a read-only file, Get reads it, Put err 75.
+    // Excel: Binary and Random open a read-only file, Get reads it, Put err 75.
     [TestMethod]
     [DataRow("Binary", DisplayName = "Binary")]
     [DataRow("Random", DisplayName = "Random")]
@@ -88,7 +89,39 @@ public sealed class FileOpenErrorTests
         CollectionAssert.AreEqual(new[] { "0", "120", "75" }, output.Lines.Select(line => line.Trim()).ToArray());
     }
 
-    // Excel (FX06): Binary Access Read Write err 75; Binary Access Write err 75.
+    // a file of one byte that is read-only: a position past its end is no reason to lengthen it.
+    [TestMethod]
+    public void AReadOnlyFile_OpenedWithNoAccessClause_IsReadPastItsEnd_WithoutAnError()
+    {
+        var outcome = Run(Files(), "Dim b As Byte", $"Open \"{Root}/readonly.txt\" For Random As #1 Len = 1", "Get #1, 5, b", "Seek #1, 9");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+    }
+
+    // Excel was asked about a read-only file only: one that refuses to be written for another reason, as for lack of rights, is not opened.
+    [TestMethod]
+    [DataRow("Binary", DisplayName = "Binary")]
+    [DataRow("Random", DisplayName = "Random")]
+    public void AFileThatRefusesToBeWritten_ButIsNotReadOnly_IsPathOrFileAccessError(string mode)
+    {
+        var files = Files();
+        var streams = Substitute.For<IFileStreamFactory>();
+        streams.New(Arg.Any<string>(), Arg.Any<FileMode>(), Arg.Any<FileAccess>(), Arg.Any<FileShare>())
+            .Returns(call => call.ArgAt<FileAccess>(2) is FileAccess.Read
+                ? files.FileStream.New(call.ArgAt<string>(0), call.ArgAt<FileMode>(1), FileAccess.Read, call.ArgAt<FileShare>(3))
+                : throw new UnauthorizedAccessException());
+        var fileSystem = Substitute.For<IFileSystem>();
+        fileSystem.Path.Returns(files.Path);
+        fileSystem.File.Returns(files.File);
+        fileSystem.Directory.Returns(files.Directory);
+        fileSystem.FileStream.Returns(streams);
+
+        var outcome = Run(fileSystem, $"Open \"{Root}/a.txt\" For {mode} As #1");
+
+        Assert.AreEqual((int)VBRuntimeErrorId.PathOrFileAccessError, outcome.ErrorInfo?.ErrorId);
+    }
+
+    // Excel: Binary Access Read Write err 75; Binary Access Write err 75.
     [TestMethod]
     [DataRow("Binary Access Read Write", DisplayName = "Access Read Write")]
     [DataRow("Binary Access Write", DisplayName = "Access Write")]
@@ -238,10 +271,16 @@ public sealed class FileOpenErrorTests
                 "Debug.Print Err.Number",
                 "Put #1, 1, b",
                 "Debug.Print Err.Number",
+                "Err.Clear",
+                "Close",
+                $"Open \"{readOnly}\" For Random As #1 Len = 1",
+                "Get #1, 5, b",
+                "Seek #1, 9",
+                "Debug.Print Err.Number",
             ]);
 
             Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
-            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0", "0", refused ? "75" : "0" }, output.Lines.Select(line => line.Trim()).ToArray());
+            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0", "0", refused ? "75" : "0", "0" }, output.Lines.Select(line => line.Trim()).ToArray());
         }
         finally
         {

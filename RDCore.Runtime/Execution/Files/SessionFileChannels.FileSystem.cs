@@ -285,7 +285,7 @@ internal sealed partial class SessionFileChannels
             return NotFound(source);
         }
 
-        // no path is no file to copy to. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        // an empty path is no file to copy to: 76, as for a missing folder (not recorded in Excel).
         if (destination.Length == 0)
         {
             return VBRuntimeErrorId.PathNotFound.ToCode();
@@ -382,7 +382,7 @@ internal sealed partial class SessionFileChannels
             return unavailable;
         }
 
-        // no path is no directory to make. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        // an empty path is no directory to make: 76, as for a missing parent (not recorded in Excel).
         if (path.Length == 0)
         {
             return VBRuntimeErrorId.PathNotFound.ToCode();
@@ -418,7 +418,7 @@ internal sealed partial class SessionFileChannels
 
         // MS-VBA does not remove its current directory (recorded in Excel): nor does a session remove its own, whatever the file system would let it do.
         if (fileSystem.Directory.EnumerateFileSystemEntries(path).Any()
-            || CurrentDirectory() is { } current && PathsMatch(current, path))
+            || CurrentDirectory() is { } current && PathsMatch(current, Path.TrimEndingDirectorySeparator(fileSystem.Path.GetFullPath(path))))
         {
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
@@ -590,11 +590,19 @@ internal sealed partial class SessionFileChannels
             : VBRuntimeErrorId.FileNotFound.ToCode();
 
     // what is raised for a file that is not there: 53, or 76 where the folder it would be in is not there either (recorded in Excel). A path that names no
-    // folder - none at all, or one no folder can be made of - and a network share that is not there are 53.
+    // folder, and one on a drive or a network share that is not there, are 53 (not recorded in Excel).
     private RDCoreDiagnosticCode? NotFound(string path)
-        => path.Length == 0 || path.Contains('\0') || ParentExists(path) || IsOnMissingShare(fileSystem.Path.GetFullPath(path))
+    {
+        if (path.Length == 0 || path.Contains('\0'))
+        {
+            return VBRuntimeErrorId.FileNotFound.ToCode();
+        }
+
+        var full = Path.TrimEndingDirectorySeparator(fileSystem.Path.GetFullPath(path));
+        return ParentExists(full) || !fileSystem.Directory.Exists(fileSystem.Path.GetPathRoot(full))
             ? VBRuntimeErrorId.FileNotFound.ToCode()
             : VBRuntimeErrorId.PathNotFound.ToCode();
+    }
 
     // what refuses an operation the checks let through: a file that is not there, 53; a folder that is not there, 76; access, 70 unless the statement has
     // its own number for it (MS-VBA's Open raises 75); anything else about the path or the device, 75.
