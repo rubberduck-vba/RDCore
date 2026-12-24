@@ -139,19 +139,23 @@ public sealed class InputStatementTests
     [TestMethod]
     public void Input_AYearBelow100_IsInTheWindowTheRegionalSettingsSay()
     {
-        var variable = Variable("V", VBDateType.TypeInfo);
-        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [Path] = new("#0049-06-15#\r\n") });
         var surroundings = new RuntimeSourceHarness.Surroundings();
         surroundings = surroundings with
         {
             Environment = surroundings.Environment with { RegionalSettings = RegionalSettings.Default with { TwoDigitYearMax = 2029 } },
         };
 
-        var (session, outcome) = RuntimeSourceHarness.Run(fileSystem, [variable], output: null, standardLibrary: false, arrange: null, surroundings,
-            $"Open \"{Path}\" For Input As #1", "Input #1, V");
+        foreach (var type in new VBType[] { VBDateType.TypeInfo, VBVariantType.TypeInfo })
+        {
+            var variable = Variable("V", type);
+            var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [Path] = new("#0049-06-15#\r\n") });
 
-        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
-        Assert.AreEqual("1949-06-15 00:00:00", Written(session.Symbols.Resolver.GetValue(variable).Value.BoxedValue));
+            var (session, outcome) = RuntimeSourceHarness.Run(fileSystem, [variable], output: null, standardLibrary: false, arrange: null, surroundings,
+                $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.AreEqual("1949-06-15 00:00:00", Written(session.Symbols.Resolver.GetValue(variable).Value.BoxedValue), $"into a {type.Name}");
+        }
     }
 
     private static string Written(object? date)
