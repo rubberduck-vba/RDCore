@@ -15,8 +15,8 @@ namespace RDCore.Tests.External;
 /// </summary>
 /// <remarks>
 /// While <see cref="Holds"/> is set, these never return before the test lets them (<see cref="Let"/>): the creation of <c>Lab.Held</c>, the member <c>Wait</c> of
-/// any object, and the function <c>Hang</c> of any library. <c>Ping</c> returns <c>1</c>, <c>Raise</c> raises <c>Pinged</c> and returns once it is handled, and
-/// <c>RaiseThenWait</c> does as <c>Wait</c> once it is.
+/// any object, the function <c>Hang</c> of any library, and being told whether a program runs, to hold its forms' messages. <c>Ping</c> returns <c>1</c>,
+/// <c>Raise</c> raises <c>Pinged</c> and returns once it is handled, and <c>RaiseThenWait</c> does as <c>Wait</c> once it is.
 /// </remarks>
 internal sealed class HeldExternalHost : IDisposable
 {
@@ -159,6 +159,11 @@ internal sealed class HeldExternalHost : IDisposable
                 }
 
                 return new NativeCallResult { Lookup = NativeLookup.Found };
+            });
+            _served.Handle<FormHoldParams, ExternalDoneResult>(ExternalProtocol.FormHold, _ =>
+            {
+                owner.Hold();
+                return new ExternalDoneResult();
             });
             lock (owner._processes)
             {
