@@ -267,14 +267,14 @@ of the `Variant`, which hold its type number: 3 for a `Long` (observed in Excel)
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
 
-A `Variant` given to an `As Any` parameter without `ByVal` is passed as the address of a `VARIANT`, as `VarPtr` gives it: 24 bytes where pointers are 64 bits and 16 where they are 32, with the type in the first two bytes and the data 8 bytes in. The function is given a copy. The variable takes what the function left there when that differs from what it was given, and is not assigned otherwise.
+A `Variant` given to an `As Any` parameter with `ByVal` neither in the call nor in the declaration is passed as the address of a `VARIANT`, as `VarPtr` gives it: 24 bytes where pointers are 64 bits and 16 where they are 32, with the type in the first two bytes and the data 8 bytes in. The function is given a copy. The variable takes what the function left there when that differs from what it was given, and is not assigned otherwise.
 
 - A `String` in the copy is a string of its own, whose pointer is good for the length of the call. A function that replaces or moves that pointer leaves the string unfreed.
 - When the function leaves a value RD-VBA has no `Variant` of (an object, an array, or a type the language does not have), the variable keeps the value it had and the call raises error 5, _Invalid procedure call or argument_. The other arguments take what the function left in them.
 - A `ByRef` parameter declared `Variant`, or an element of a `ParamArray`, that refers to a variable of another type is passed as a `VARIANT` that holds the variable's value. What the function writes there is not written to the variable. An array, a user-defined type and a fixed-length `String` are excepted.
 
 > [!NOTE]
-> **Not implemented.** A `Variant` that holds an array, a user-defined type or an object other than `Nothing` is not passed to an `As Any` parameter: the run stops with an internal error, and the function is not called. An element of an array of `Variant`s is passed as that one `VARIANT`: the elements after it are not passed with it.
+> **Not implemented.** A `Variant` that holds an array, a user-defined type or an object other than `Nothing` is not passed to an `As Any` parameter as a `VARIANT`: the run stops with an internal error, and the function is not called. An element of an array of `Variant`s is passed as that one `VARIANT`: the elements after it are not passed with it.
 
 An argument passed by value to an `As Any` parameter, written `ByVal` in the call or in the declaration, is passed as the value it is, and a `Variant` as the value it holds:
 
@@ -286,7 +286,7 @@ An argument passed by value to an `As Any` parameter, written `ByVal` in the cal
 |`Empty` or `Nothing`|Zero, as wide as a pointer.|
 |`Null`, a `Decimal`, an error value, an array, or an object other than `Nothing`|Nothing: the call raises [`VBR50004`](../diagnostics/vbr50004.md) and the function isn't called.|
 
-**RD-VBA differs from MS-VBA:** for an object variable, MS-VBA gives the function the address of the variable, `Nothing` included (observed in Excel).
+**RD-VBA differs from MS-VBA:** for an object variable written `ByVal` in the call, MS-VBA gives the function the address of the variable itself, the place that holds the object's pointer, so the number isn't zero even when the variable is `Nothing` (observed in Excel, 64-bit). RD-VBA gives zero for `Nothing` and raises error 50004 for any other object.
 
 A `Declare`d function runs in the external host, or in the process that runs the program when the execution policy trusts its library and the program's code and its `Declare`s allow it
 ([**RD-VBAL §2.3.4** Trusted libraries](rd-vbal.2.3.4.external-host.md#trusted-libraries)).

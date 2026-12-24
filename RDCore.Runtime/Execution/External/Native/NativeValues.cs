@@ -44,6 +44,8 @@ internal static class NativeValues
     /// integer of the same bits (<see cref="DeclaredProcedureProvider.AsAnyByValue"/>), <c>Empty</c> as a zero as wide as a pointer, and any other as
     /// <see cref="Scalar"/> passes it.
     /// </summary>
+    /// <param name="typed">The value; for a <c>Variant</c>, the one it holds.</param>
+    /// <param name="pointerWidth">The width of a pointer in the program's profile, in bytes.</param>
     /// <returns><see langword="null"/> for what is no number and no address: <c>Null</c>, a <c>Decimal</c>, an error, an array, a record and an object.</returns>
     public static (NativeSlot Slot, object Value)? ByValueAsAny(VBTypedValue typed, int pointerWidth)
     {
