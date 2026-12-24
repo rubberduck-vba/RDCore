@@ -1167,7 +1167,7 @@ public partial class ModuleParser(
     // expected elsewhere.
     private static void ReportReservedName(IToken word, ParserRuleContext context, string why, ITokenStream tokens, ErrorListener findings)
     {
-        // the grammar's error there says what the line is: the word is no name on it.
+        // the grammar's error there says what the line is: the word on it is not a name.
         if (VBEWording.IsWordedByItsLine(tokens, context, word, findings.AfterAProcedure))
         {
             return;

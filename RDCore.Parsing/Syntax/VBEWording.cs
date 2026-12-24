@@ -51,7 +51,7 @@ internal static class VBEWording
     }
 
     /// <summary>
-    /// Whether MS-VBA words the line of a token by what the line is: nothing else is said of it (<c>Dim As Long</c>, where <c>As</c> is no reserved name).
+    /// Whether MS-VBA words the line of a token by what the line is: nothing else is said of it (<c>Dim As Long</c>, where <c>As</c> is not a reserved name).
     /// </summary>
     public static bool IsWordedByItsLine(ITokenStream tokens, RuleContext context, IToken offending, bool afterAProcedure)
         => OfTheLine(tokens, context, offending, afterAProcedure) is not null;
