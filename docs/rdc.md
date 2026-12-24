@@ -271,8 +271,8 @@ Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the s
 raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
 
 The port rewrites the use of a member only where it knows that the object is the form or one of its controls. It leaves any other line that RDForms does
-differently as it is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the form's
-description gives a line of the `.frm`, as it was before the port. The first words of a warning about the code say what the line does:
+differently as it is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the
+form's description gives a line of the `.frm`, as it was before the port. The first words of a warning about the code say what the line does:
 
 |Warning|Example|
 |---|---|
