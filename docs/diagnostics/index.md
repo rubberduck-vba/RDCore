@@ -242,10 +242,10 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00455](vbr00455.md)|Code resource lock error|A code resource cannot be locked|
 |[VBR00457](vbr00457.md)|This key is already associated with an element of this collection|A key is already used by an element of the collection|
 |[VBR00458](vbr00458.md)|Variable uses an Automation type not supported in Visual Basic|A variable uses an Automation type that Visual Basic does not support|
-|[VBR00459](vbr00459.md)|Object or class does not support the set of events.|An object or class does not support the set of events|
+|[VBR00459](vbr00459.md)|Object or class does not support the set of events|An object or class does not support the set of events|
 |[VBR00460](vbr00460.md)|Invalid clipboard format|A clipboard format is not valid|
 |[VBR00461](vbr00461.md)|Method or data member not found|A method or data member is not found|
-|[VBR00462](vbr00462.md)|The remote machine does not exist or is unavailable|The remote server machine does not exist or is unavailable|
+|[VBR00462](vbr00462.md)|The remote server machine does not exist or is unavailable|The remote server machine does not exist or is unavailable|
 |[VBR00463](vbr00463.md)|Class not registered on local machine|A class is not registered on the local machine|
 |[VBR00481](vbr00481.md)|Invalid picture|A picture is not valid|
 |[VBR00482](vbr00482.md)|Printer error|A printer error occurred|

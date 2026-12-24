@@ -760,7 +760,7 @@
     <value>Mémoire insuffisante</value>
   </data>
   <data name="RuntimeError_SubscriptOutOfRange" xml:space="preserve">
-    <value>L&apos;indice n&apos;appartient pas à la sélection</value>
+    <value>L&apos;indice n&apos;appartient pas à la sélection.</value>
   </data>
   <data name="RuntimeError_ThisArrayIsFixedOrTemporarilyLocked" xml:space="preserve">
     <value>Ce tableau est fixe ou temporairement verrouillé</value>
@@ -778,13 +778,13 @@
     <value>Expression trop complexe</value>
   </data>
   <data name="RuntimeError_CantPerformRequestedOperation" xml:space="preserve">
-    <value>Impossible d&apos;exécuter l&apos;opération requise</value>
+    <value>Impossible d&apos;effectuer l&apos;opération requise</value>
   </data>
   <data name="RuntimeError_UserInterruptOccurred" xml:space="preserve">
     <value>Interruption par l&apos;utilisateur</value>
   </data>
   <data name="RuntimeError_ResumeWithoutError" xml:space="preserve">
-    <value>Resume sans erreur</value>
+    <value>Reprise sans erreur</value>
   </data>
   <data name="RuntimeError_OutOfStackSpace" xml:space="preserve">
     <value>Espace pile insuffisant</value>
@@ -817,10 +817,10 @@
     <value>Fichier déjà ouvert</value>
   </data>
   <data name="RuntimeError_DeviceIOError" xml:space="preserve">
-    <value>Erreur d&apos;entrée/sortie sur le périphérique</value>
+    <value>Erreur d&apos;entrée/sortie de périphérique</value>
   </data>
   <data name="RuntimeError_FileAlreadyExists" xml:space="preserve">
-    <value>Fichier déjà existant</value>
+    <value>Ce fichier existe déjà</value>
   </data>
   <data name="RuntimeError_BadRecordLength" xml:space="preserve">
     <value>Longueur d&apos;enregistrement incorrecte</value>
@@ -829,7 +829,7 @@
     <value>Disque plein</value>
   </data>
   <data name="RuntimeError_InputPastEndOfFile" xml:space="preserve">
-    <value>Entrée au-delà de la fin du fichier</value>
+    <value>L&apos;entrée dépasse la fin de fichier</value>
   </data>
   <data name="RuntimeError_BadRecordNumber" xml:space="preserve">
     <value>Numéro d&apos;enregistrement incorrect</value>
@@ -850,7 +850,7 @@
     <value>Impossible de renommer avec un lecteur différent</value>
   </data>
   <data name="RuntimeError_PathOrFileAccessError" xml:space="preserve">
-    <value>Erreur d&apos;accès chemin/fichier</value>
+    <value>Erreur d&apos;accès Chemin/Fichier</value>
   </data>
   <data name="RuntimeError_PathNotFound" xml:space="preserve">
     <value>Chemin d&apos;accès introuvable</value>
@@ -862,19 +862,19 @@
     <value>Boucle For non initialisée</value>
   </data>
   <data name="RuntimeError_InvalidPatternString" xml:space="preserve">
-    <value>Chaîne de modèle incorrecte</value>
+    <value>Format de chaîne incorrect</value>
   </data>
   <data name="RuntimeError_InvalidUseOfNull" xml:space="preserve">
     <value>Utilisation incorrecte de Null</value>
   </data>
   <data name="RuntimeError_UnableToSinkEvents" xml:space="preserve">
-    <value>Impossible de recevoir les événements de l&apos;objet, car il déclenche déjà des événements pour le nombre maximal de récepteurs d&apos;événements qu&apos;il gère</value>
+    <value>Impossible de recevoir des événements de l&apos;objet car celui-ci génère déjà le nombre maximal d&apos;événements géré vers des destinataires</value>
   </data>
   <data name="RuntimeError_CannotCallFriendFunction" xml:space="preserve">
-    <value>Impossible d&apos;appeler une fonction Friend sur un objet qui n&apos;est pas une instance de la classe qui la définit</value>
+    <value>Impossible d&apos;appeler une procédure Friend pour un objet qui n&apos;est pas une instance de la classe de définition</value>
   </data>
   <data name="RuntimeError_PropertyOrMethodCallReferenceToPrivateObject" xml:space="preserve">
-    <value>Un appel de propriété ou de méthode ne peut pas inclure une référence à un objet privé, ni comme argument ni comme valeur renvoyée</value>
+    <value>Un appel à une propriété ou une méthode ne peut pas utiliser de référence vers un objet privé, que ce soit comme argument ou comme valeur de retour</value>
   </data>
   <data name="RuntimeError_InvalidFileFormat" xml:space="preserve">
     <value>Format de fichier incorrect</value>
@@ -883,19 +883,19 @@
     <value>Impossible de créer le fichier temporaire nécessaire</value>
   </data>
   <data name="RuntimeError_InvalidFormatInResourceFile" xml:space="preserve">
-    <value>Format incorrect dans le fichier de ressources</value>
+    <value>Format incorrect dans le fichier ressource</value>
   </data>
   <data name="RuntimeError_CantLoadOrUnloadThisObject" xml:space="preserve">
     <value>Impossible de charger ou de décharger cet objet</value>
   </data>
   <data name="RuntimeError_ObjectWasUnloaded" xml:space="preserve">
-    <value>L&apos;objet a été déchargé</value>
+    <value>Objet déchargé</value>
   </data>
   <data name="RuntimeError_InvalidPropertyValue" xml:space="preserve">
     <value>Valeur de propriété incorrecte</value>
   </data>
   <data name="RuntimeError_InvalidPropertyArrayIndex" xml:space="preserve">
-    <value>Index de tableau de propriétés incorrect</value>
+    <value>Index du tableau de propriétés incorrect</value>
   </data>
   <data name="RuntimeError_SetNotSupportedAtRuntime" xml:space="preserve">
     <value>Set non géré à l&apos;exécution</value>
@@ -904,7 +904,7 @@
     <value>Set non géré (propriété en lecture seule)</value>
   </data>
   <data name="RuntimeError_NeedPropertyArrayIndex" xml:space="preserve">
-    <value>Index de tableau de propriétés requis</value>
+    <value>Index de tableau de propriété requis</value>
   </data>
   <data name="RuntimeError_SetNotPermitted" xml:space="preserve">
     <value>Set non autorisé</value>
@@ -937,10 +937,10 @@
     <value>Un composant ActiveX ne peut pas créer d&apos;objet</value>
   </data>
   <data name="RuntimeError_ClassDoesNotSupportAutomation" xml:space="preserve">
-    <value>Cette classe ne gère pas Automation ou l&apos;interface attendue</value>
+    <value>La classe ne gère pas Automation ou l&apos;interface attendue</value>
   </data>
   <data name="RuntimeError_FileOrClassNameNotFoundAutomation" xml:space="preserve">
-    <value>Nom de fichier ou de classe introuvable pendant une opération Automation</value>
+    <value>Nom du fichier ou de la classe introuvable lors de l&apos;opération Automation</value>
   </data>
   <data name="RuntimeError_ObjectDoesntSupportThisPropertyOrMethod" xml:space="preserve">
     <value>Propriété ou méthode non gérée par cet objet</value>
@@ -949,7 +949,7 @@
     <value>Erreur Automation</value>
   </data>
   <data name="RuntimeError_ConnectionToTypeLibraryLost" xml:space="preserve">
-    <value>La connexion à la bibliothèque de types ou d&apos;objets du processus distant a été perdue. Cliquez sur OK pour supprimer la référence.</value>
+    <value>La connexion à la bibliothèque de types ou d&apos;objets pour le traitement à distance a été perdue. Appuyez sur OK pour supprimer la référence dans la boîte de dialogue.</value>
   </data>
   <data name="RuntimeError_AutomationObjectDoesNotHaveDefaultValue" xml:space="preserve">
     <value>L&apos;objet Automation n&apos;a pas de valeur par défaut</value>
@@ -964,7 +964,7 @@
     <value>Cet objet ne gère pas les arguments nommés</value>
   </data>
   <data name="RuntimeError_ObjectDoesntSupportCurrentLocaleSettings" xml:space="preserve">
-    <value>Cet objet ne gère pas les paramètres régionaux actifs</value>
+    <value>Cet objet ne gère pas les paramètres régionaux en cours</value>
   </data>
   <data name="RuntimeError_NamedArgumentNotFound" xml:space="preserve">
     <value>Argument nommé introuvable</value>
@@ -976,10 +976,10 @@
     <value>Nombre d&apos;arguments incorrect ou affectation de propriété incorrecte</value>
   </data>
   <data name="RuntimeError_PropertyLetNotDefinedPropertyGetDidNotReturnObject" xml:space="preserve">
-    <value>Procédure Property Let non définie et procédure Property Get n&apos;ayant pas renvoyé d&apos;objet</value>
+    <value>La procédure Property Let n&apos;est pas définie et la procédure Property Get n&apos;a pas renvoyé d&apos;objet</value>
   </data>
   <data name="RuntimeError_InvalidOrdinal" xml:space="preserve">
-    <value>Ordinal incorrect</value>
+    <value>Numéro incorrect</value>
   </data>
   <data name="RuntimeError_SpecifiedDllFunctionNotFound" xml:space="preserve">
     <value>Fonction de DLL spécifiée introuvable</value>
@@ -994,10 +994,10 @@
     <value>Cette clé est déjà associée à un élément de cette collection</value>
   </data>
   <data name="RuntimeError_VariableUsesAutomationTypeNotSupported" xml:space="preserve">
-    <value>La variable utilise un type Automation non géré par Visual Basic</value>
+    <value>Cette variable utilise un type Automation non géré par Visual Basic</value>
   </data>
   <data name="RuntimeError_ObjectOrClassDoesNotSupportSetOfEvents" xml:space="preserve">
-    <value>Cet objet ou cette classe ne gère pas le jeu d&apos;événements.</value>
+    <value>L&apos;objet ou la classe ne gère pas le jeu d&apos;événements</value>
   </data>
   <data name="RuntimeError_InvalidClipboardFormat" xml:space="preserve">
     <value>Format de Presse-papiers incorrect</value>
@@ -1006,10 +1006,10 @@
     <value>Membre de méthode ou de données introuvable</value>
   </data>
   <data name="RuntimeError_RemoteMachineNotAvailable" xml:space="preserve">
-    <value>L&apos;ordinateur distant n&apos;existe pas ou n&apos;est pas disponible</value>
+    <value>Le serveur distant n&apos;existe pas ou n&apos;est pas disponible.</value>
   </data>
   <data name="RuntimeError_ClassNotRegistered" xml:space="preserve">
-    <value>Classe non inscrite sur l&apos;ordinateur local</value>
+    <value>La classe n&apos;est pas enregistrée sur la machine locale.</value>
   </data>
   <data name="RuntimeError_InvalidPicture" xml:space="preserve">
     <value>Image incorrecte</value>
@@ -1021,7 +1021,7 @@
     <value>Impossible d&apos;enregistrer le fichier dans TEMP</value>
   </data>
   <data name="RuntimeError_SearchTextNotFound" xml:space="preserve">
-    <value>Texte de recherche introuvable</value>
+    <value>Le texte recherché est introuvable</value>
   </data>
   <data name="RuntimeError_ReplacementsTooLong" xml:space="preserve">
     <value>Remplacements trop longs</value>

@@ -402,13 +402,13 @@
   href: vbr00457.md
 - name: "VBR00458: Variable uses an Automation type not supported in Visual Basic"
   href: vbr00458.md
-- name: "VBR00459: Object or class does not support the set of events."
+- name: "VBR00459: Object or class does not support the set of events"
   href: vbr00459.md
 - name: "VBR00460: Invalid clipboard format"
   href: vbr00460.md
 - name: "VBR00461: Method or data member not found"
   href: vbr00461.md
-- name: "VBR00462: The remote machine does not exist or is unavailable"
+- name: "VBR00462: The remote server machine does not exist or is unavailable"
   href: vbr00462.md
 - name: "VBR00463: Class not registered on local machine"
   href: vbr00463.md

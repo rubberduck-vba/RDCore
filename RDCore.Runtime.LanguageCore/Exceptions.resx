@@ -1081,7 +1081,7 @@
     <comment>The description of the run-time error VariableUsesAutomationTypeNotSupported: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_ObjectOrClassDoesNotSupportSetOfEvents" xml:space="preserve">
-    <value>Object or class does not support the set of events.</value>
+    <value>Object or class does not support the set of events</value>
     <comment>The description of the run-time error ObjectOrClassDoesNotSupportSetOfEvents: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_InvalidClipboardFormat" xml:space="preserve">
@@ -1093,7 +1093,7 @@
     <comment>The description of the run-time error MethodOrDataMemberNotFound: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_RemoteMachineNotAvailable" xml:space="preserve">
-    <value>The remote machine does not exist or is unavailable</value>
+    <value>The remote server machine does not exist or is unavailable</value>
     <comment>The description of the run-time error RemoteMachineNotAvailable: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_ClassNotRegistered" xml:space="preserve">
