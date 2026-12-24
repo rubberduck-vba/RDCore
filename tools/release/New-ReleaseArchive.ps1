@@ -1,7 +1,7 @@
 ﻿#Requires -Version 7.4
-# archives a finished platform root into <OutDir>/rdcore-<version>-<rid>.zip for a Windows RID, or
-# <OutDir>/rdcore-<version>-<rid>.tar.gz for any other, copies its release.json next to it as
-# rdcore-<version>-<rid>.release.json, and writes SHA256SUMS (sha256sum format) for both.
+# archives a finished platform root into <OutDir>/rdcore-<rid>.zip for a Windows RID, or
+# <OutDir>/rdcore-<rid>.tar.gz for any other, copies its release.json next to it as
+# rdcore-<rid>.release.json, and writes SHA256SUMS (sha256sum format) for both.
 #
 # the archive root is the platform root: rdcore.json sits at its top level, and the archive is used as extracted. entries are
 # in ordinal path order with forward slashes, and all carry the commit time from rdcore.json rather than the build machine's
@@ -11,6 +11,7 @@
 # a zip keeps no Unix file modes that every tool reads back, so the archive of a Linux or macOS tree is a tar.gz: its
 # executables (ELF or Mach-O files) are 0755 and every other file is 0644, owned by uid and gid 0, whatever the machine.
 # the release.json beside the archive is named after it, so that the archives of several RIDs can be assets of one release.
+# the names are the same at every release, so a link to a download needs no edit: the version is in rdcore.json and release.json.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PlatformRoot,
@@ -79,7 +80,7 @@ if ($unlisted.Count -or $absent.Count) {
 }
 
 New-Item $OutDir -ItemType Directory -Force | Out-Null
-$BaseName = "rdcore-$($Manifest.platformVersion)-$($Manifest.rid)"
+$BaseName = "rdcore-$($Manifest.rid)"
 $IsZip = $Manifest.rid -like "win*"
 $ArchiveName = if ($IsZip) { "$BaseName.zip" } else { "$BaseName.tar.gz" }
 $ArchivePath = Join-Path $OutDir $ArchiveName

@@ -247,7 +247,7 @@ jobs:
         shell: pwsh
     env:
       RID: ${{ matrix.rid }}
-      ARCHIVE: rdcore-${{ needs.prepare.outputs.version }}-${{ matrix.rid }}.${{ matrix.archive }}
+      ARCHIVE: rdcore-${{ matrix.rid }}.${{ matrix.archive }}
     steps:
       # before the checkout, so the working tree gets Windows line endings as on a maintainer's machine
       - name: Configure line endings
@@ -388,9 +388,11 @@ jobs:
         run: |
           if command -v sha256sum > /dev/null; then sha256sum -c SHA256SUMS; else shasum -a 256 -c SHA256SUMS; fi
 
-      # what ships is the archive, so gate the archive too, extracted by the system's own tool; its name also proves the build
-      # took the resolved version and the RID
+      # what ships is the archive, so gate the archive too, extracted by the system's own tool. its name is the same at every
+      # release, so the version is read from the release.json inside, which must also name the RID
       - name: Verify the archive
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
         run: |
           $found = @(Get-ChildItem -Path "$env:RUNNER_TEMP/out" -File | Where-Object { $_.Name -like '*.zip' -or $_.Name -like '*.tar.gz' })
           if ($found.Count -ne 1 -or $found[0].Name -cne $env:ARCHIVE) {
@@ -403,6 +405,11 @@ jobs:
           else {
             tar -xzf $found[0].FullName -C $extracted
             if ($LASTEXITCODE -ne 0) { Write-Output "::error::tar could not extract $env:ARCHIVE."; exit 1 }
+          }
+          $release = Get-Content -LiteralPath (Join-Path $extracted release.json) -Raw | ConvertFrom-Json
+          if ($release.version -cne $env:VERSION -or $release.rid -cne $env:RID) {
+            Write-Output "::error::$env:ARCHIVE holds RDCore $($release.version) for $($release.rid), expected $env:VERSION for $env:RID."
+            exit 1
           }
           ./tools/release/Test-PlatformTree.ps1 -PlatformRoot $extracted -ExpectedCommit $env:GITHUB_SHA -RequireReleaseFiles
 
