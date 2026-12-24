@@ -1,3 +1,4 @@
+using RDCore.External.Automation;
 using RDCore.External.Client;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
@@ -139,7 +140,18 @@ public sealed record class ExternalCallPipeline(
             // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
             if (interceptor is ExecutionPolicyInterceptor policy)
             {
-                var decision = policy.Intercept(request, ref runner, resolver);
+                ExternalCallDecision decision;
+                try
+                {
+                    decision = policy.Intercept(request, ref runner, resolver);
+                }
+                catch (AutomationException failure)
+                {
+                    // the machine's servers could not say which class the call asks for: it fails as the call to them would have.
+                    return RuntimeSemanticsEvaluationResult.Error(Automation.AutomationErrors.ToError(
+                        failure, request.CallSite, request.Describe(), obtaining: request.Obtains is not null, creating: request.IsCreation));
+                }
+
                 if (decision.IsBlocked)
                 {
                     return Refused(request, decision);

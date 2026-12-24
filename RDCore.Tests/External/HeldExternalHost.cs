@@ -199,6 +199,13 @@ internal sealed class HeldExternalHost : IDisposable
             }
         }
 
+        public IReadOnlyList<string>? RegisteredNamesOf(string name) => name switch
+        {
+            "Lab.Held" => ["Lab.Held.1", "Lab.Held"],
+            "Lab.Unnamed" => [],
+            _ => null,
+        };
+
         public object? Invoke(object target, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference, CultureInfo culture)
         {
             if (member == "Ping")

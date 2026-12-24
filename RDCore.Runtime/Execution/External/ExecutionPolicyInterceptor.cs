@@ -85,6 +85,26 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         {
             var (target, also) = TargetsOf(request);
             rule = policy.RuleFor(category, target, also, out key);
+
+            // an object asked for by name is of the class its name resolves to, which a rule can name otherwise: looked up only where a rule is stricter
+            // than the one the call has by its text.
+            if (category is ExecutionCategory.Automation && (request.IsCreation || request.Obtains is not null)
+                && rule.Mode < policy.StrictestMode(category) && runner.Get() is Automation.AutomationCallProvider servers)
+            {
+                var requested = servers.ClassOf(request);
+                foreach (var name in requested.Names)
+                {
+                    var byName = ExecutionTarget.Of(ExternalCallRequest.ForObject(new(ExternalObjectSource.Create, name)), out _);
+                    var named = policy.RuleFor(category, byName, null, out var matched);
+                    (rule, key) = named.Mode > rule.Mode ? (named, matched) : (rule, key);
+                }
+
+                // a class that can't be told could be the one of the stricter rule.
+                if (!requested.IsKnown && policy.StrictestMode(category) is var strictest && rule.Mode < strictest)
+                {
+                    return strictest is ExecutionPolicyMode.Halt ? ExternalCallDecision.Halt(UnknownClass) : ExternalCallDecision.Block(UnknownClass);
+                }
+            }
         }
 
         return !rule.Refuses ? ExternalCallDecision.Allow
@@ -181,6 +201,9 @@ public sealed class ExecutionPolicyInterceptor(ExecutionPolicy policy, IEnumerab
         session.Errors.RaiseUntrappable(error);
         return error;
     }
+
+    // the reason a moniker is refused where a class has a rule stricter than the category's.
+    private const string UnknownClass = "the execution policy of this environment refuses a class, and the class this moniker names is not known";
 
     // the reason a refused call gives, which its error's verbose names: by the key of the rule of a library or member that refused it, where one did.
     internal static string ReasonFor(ExecutionCategory category, string? key)

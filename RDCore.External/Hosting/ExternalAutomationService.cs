@@ -55,6 +55,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         channel.Handle<AutomationStatusParams, AutomationStatusResult>(ExternalProtocol.AutomationStatus, Status);
         channel.Handle<AutomationCreateParams, AutomationObjectResult>(ExternalProtocol.AutomationCreate, Create);
         channel.Handle<AutomationObtainParams, AutomationObjectResult>(ExternalProtocol.AutomationObtain, Obtain);
+        channel.Handle<AutomationRegisteredNamesParams, AutomationRegisteredNamesResult>(ExternalProtocol.AutomationRegisteredNames, RegisteredNames);
         channel.Handle<AutomationInvokeParams, AutomationInvokeResult>(ExternalProtocol.AutomationInvoke, Invoke);
         channel.Handle<AutomationClassNameParams, AutomationClassNameResult>(ExternalProtocol.AutomationClassName, ClassName);
         channel.Handle<AutomationIsInstanceOfParams, AutomationIsInstanceOfResult>(ExternalProtocol.AutomationIsInstanceOf, IsInstanceOf);
@@ -355,6 +356,11 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         {
             Handle = _handles.HandleOf(platform.GetObject(new SDK.Runtime.Abstract.Execution.ExternalObjectRequest(request.Source, request.ProgId, request.PathName, request.ServerName))),
         }, Failed<AutomationObjectResult>);
+
+    /// <summary>Answers <see cref="ExternalProtocol.AutomationRegisteredNames"/>.</summary>
+    public AutomationRegisteredNamesResult RegisteredNames(AutomationRegisteredNamesParams request)
+        => Answer(request.HandlingEvent, () => new AutomationRegisteredNamesResult { Names = platform.RegisteredNamesOf(request.Name)?.ToArray() },
+            Failed<AutomationRegisteredNamesResult>);
 
     /// <summary>Answers <see cref="ExternalProtocol.AutomationInvoke"/>.</summary>
     public AutomationInvokeResult Invoke(AutomationInvokeParams request) => Answer(request.HandlingEvent, () =>

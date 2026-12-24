@@ -117,6 +117,20 @@ public interface IAutomationServer : SDK.Runtime.Abstract.Execution.IExternalObj
             : throw new AutomationException(unchecked((int)0x80040154), $"{request.Describe()}: nothing here can get it.");
 
     /// <summary>
+    /// Gets every name registered on this machine for the class that a name is, so that two names of one class can be told to be: <c>WScript.Shell</c> and
+    /// <c>WScript.Shell.1</c>. No object is made, and no server is started.
+    /// </summary>
+    /// <param name="name">
+    /// The programmatic identifier of a class, read as <see cref="CreateObject"/> reads it, or its class identifier in braces.
+    /// </param>
+    /// <returns>
+    /// The programmatic identifiers, none for a class that has none; <see langword="null"/> when <paramref name="name"/> is no class's, or when the server
+    /// cannot tell.
+    /// </returns>
+    /// <exception cref="AutomationException">What knows the machine's classes cannot be reached.</exception>
+    IReadOnlyList<string>? RegisteredNamesOf(string name) => null;
+
+    /// <summary>
     /// Calls a member of an object by its name.
     /// </summary>
     /// <param name="target">The handle of the object.</param>

@@ -210,6 +210,19 @@ public sealed class RequestedClassNameTests
         Assert.HasCount(monikers.Length, server.Made);
     }
 
+    // a rule that halts stops the program at such a moniker, and nothing after it runs.
+    [TestMethod]
+    public async Task AMonikerOfNoKnownClass_StopsTheProgram_WhereTheStricterRuleHalts()
+    {
+        var server = new NamedClasses();
+
+        var printed = await ErrorsAsync(Ruled("Lab.Shelf", new SdkExecutionChildRuleOptions { Mode = ExecutionPolicyMode.Halt }), server,
+            ["CreateObject(\"Lab.Table\")", "GetObject(\"nothing:x\")", "CreateObject(\"Lab.Table\")"]);
+
+        CollectionAssert.AreEqual(new[] { "0" }, printed);
+        CollectionAssert.AreEqual(new[] { "Lab.Table" }, server.Made);
+    }
+
     // the prefix of a moniker is the class that reads the rest of it.
     [TestMethod]
     public async Task AMonikersPrefix_IsRefused_WhereARuleNamesIt()
@@ -223,7 +236,8 @@ public sealed class RequestedClassNameTests
         [
             "CreateObject(\"Lab.Table\")", "GetObject(, \"Lab.Table\")", "GetObject(\"new:Lab.Table\")", $"GetObject(\"new:{Table}\")",
             $"GetObject(\"new:{Unnamed}\")", $"GetObject(\"clsid:{Unnamed}\")", "GetObject(\"labpath:\")", "GetObject(\"labpath:{a=b}!\\\\.\\root:c\")",
-            "GetObject(\"@labpath!x\")",
+            "GetObject(\"@labpath!x\")", "GetObject(\"@data.xlsx\")",
+            "GetObject(\"labpath:x\" & Chr$(0) & \"new:\")",
         ]);
 
     // a path is a file's under a rule for a class as with none: it reaches the server as it is written, and no class is looked up for it.
