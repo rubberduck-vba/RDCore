@@ -1,4 +1,5 @@
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Conversion;
 using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
@@ -7,6 +8,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Globalization;
 using System.Text;
@@ -38,15 +40,6 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     private const string False = "FALSE";
     private const string Null = "NULL";
     private const string Error = "ERROR ";
-
-    // "yyyy-mm-dd hh:mm:ss", and the two halves on their own - the three shapes Write # emits (§5.4.5.9).
-    private static readonly string[] DateFormats =
-        ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "HH:mm:ss"];
-
-    /// <summary>
-    /// VBA's date origin, serial <c>0</c> — what a field carrying only a time of day is a time on.
-    /// </summary>
-    private static readonly DateTime DateOrigin = new(1899, 12, 30);
 
     // the characters "which are valid in a VBA number", per the specification's own list.
     private const string NumericPunctuation = ".eE+-";
@@ -106,7 +99,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                 return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into a {declaredType.Name} variable");
             }
 
-            if (!TryValueOf(field, declaredType, out var value))
+            if (!TryValueOf(field, declaredType, session.Environment.Regional, out var value))
             {
                 // the two places the specification names error 6 rather than a coercion failure: a numeric
                 // field read into a Boolean, and a Date variable whose field is not #-delimited.
@@ -194,7 +187,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     // String is one of them, VBFixedStringType being a VBStringType.
     private static bool IsTextual(VBType declaredType) => declaredType is VBStringType;
 
-    private static bool TryValueOf(Field field, VBType declaredType, out VBTypedValue? value)
+    private static bool TryValueOf(Field field, VBType declaredType, RegionalSettings regional, out VBTypedValue? value)
     {
         value = null;
         if (IsTextual(declaredType))
@@ -223,7 +216,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         {
             // "If the first character at file-pointer-position is not '#', then error 6 ('Overflow') is
             // generated" - so a Date variable takes a delimited field and nothing else.
-            if (field.Kind is not FieldKind.Delimited || !TryParseDate(field.Text, out var date))
+            if (field.Kind is not FieldKind.Delimited || !ValueConversions.TryInterpretDate(field.Text, out var date, regional))
             {
                 return false;
             }
@@ -238,7 +231,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // <input-variable> is not String or Variant, then <input-variable> is set to its default value."
             FieldKind.Quoted when !declaredType.Equals(VBVariantType.TypeInfo) => declaredType.DefaultValue,
             FieldKind.Quoted => new VBStringValue(field.Text),
-            FieldKind.Delimited => DelimitedValue(field.Text),
+            FieldKind.Delimited => DelimitedValue(field.Text, regional),
             // "If the sequence of characters are all numbers or characters which are valid in a VBA number
             // then the characters are concatenated together into a string and Let-coerced into the declared
             // type" - which is what assigning the String below does, for a numeric field and for any other.
@@ -249,8 +242,9 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         return true;
     }
 
-    // the delimited spellings Write # emits, read back as the values they were written from.
-    private static VBTypedValue DelimitedValue(string text) => text switch
+    // the delimited spellings Write # emits, read back as the values they were written from. A date is read as a String is converted to one, however it is
+    // written, as MS-VBA reads it (recorded in Excel): a year below 100 is in the window of the regional settings, zeros before it or not.
+    private static VBTypedValue DelimitedValue(string text, RegionalSettings regional) => text switch
     {
         True => VBBooleanValue.True,
         False => VBBooleanValue.False,
@@ -262,28 +256,11 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         _ when text.StartsWith(Error, StringComparison.Ordinal)
             && int.TryParse(text[Error.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
             => new VBErrorValue(number),
-        _ when TryParseDate(text, out var date) => date!,
+        _ when ValueConversions.TryInterpretDate(text, out var date, regional) => date,
         // a delimited field that spells none of those is text; the coercion the assignment applies decides
         // whether the variable it is going into can take it.
         _ => new VBStringValue(text),
     };
-
-    private static bool TryParseDate(string text, out VBDateValue? value)
-    {
-        var parsed = DateTime.TryParseExact(
-            text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment)
-            // a Date starts on January 1, 100: a field with an earlier day is text.
-            && moment.Year >= 100;
-
-        // a field carrying only a time of day parses onto today's date, and VBA counts one from serial 0.
-        if (parsed && moment.Date == DateTime.Today && text.Length == "HH:mm:ss".Length)
-        {
-            moment = DateOrigin + moment.TimeOfDay;
-        }
-
-        value = parsed ? new VBDateValue(moment.ToOADate()) : null;
-        return parsed;
-    }
 
     private static bool IsNumeric(string text)
         => text.Length > 0 && text.All(character => char.IsAsciiDigit(character) || NumericPunctuation.Contains(character));

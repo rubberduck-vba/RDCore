@@ -7,6 +7,8 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
+using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -107,20 +109,53 @@ public sealed class InputStatementTests
         Assert.AreEqual("b", values["B"]);
     }
 
-    // a Date starts on January 1, 100: an earlier one is no date, which a Date variable refuses as it does any field that is none, and a Variant has as text.
+    // recorded in Excel (16.0.20625), into a Date and into a Variant; #12/31/1999# into a Date only.
     [TestMethod]
-    [DataRow("0099-12-31")]
-    [DataRow("0001-01-01 12:00:00")]
-    public void Input_ADateBeforeTheYear100_IsNoDate(string field)
+    [DataRow("1999-12-31", "1999-12-31 00:00:00")]
+    [DataRow("0099-12-31", "1999-12-31 00:00:00", DisplayName = "a year below 100, in four digits")]
+    [DataRow("0001-01-01", "2001-01-01 00:00:00", DisplayName = "the year 1")]
+    [DataRow("0049-06-15", "2049-06-15 00:00:00", DisplayName = "the last year of the window")]
+    [DataRow("0100-01-01", "0100-01-01 00:00:00", DisplayName = "the year 100, as it is written")]
+    [DataRow("0099-12-31 10:20:30", "1999-12-31 10:20:30", DisplayName = "a year below 100, and a time")]
+    [DataRow("99-12-31", "1999-12-31 00:00:00", DisplayName = "a year in two digits")]
+    [DataRow("12/31/1999", "1999-12-31 00:00:00", DisplayName = "the month first")]
+    public void Input_ADateField_IsTheDateMSVBAReads(string field, string expected)
     {
-        var (outcome, _) = RunOne($"#{field}#\r\n", VBDateType.TypeInfo);
-        var (read, value) = RunOne($"#{field}#\r\n", VBVariantType.TypeInfo);
+        foreach (var type in new VBType[] { VBDateType.TypeInfo, VBVariantType.TypeInfo })
+        {
+            var (outcome, value) = RunOne($"#{field}#\r\n", type);
 
-        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
-        Assert.AreEqual((int)VBRuntimeErrorId.Overflow, outcome.ErrorInfo!.ErrorId);
-        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, read.Kind, read.ErrorInfo?.Verbose);
-        Assert.AreEqual(field, value);
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.AreEqual(expected, Written(value), $"into a {type.Name}");
+        }
     }
+
+    // the time Write # writes of a Date with no day, which is on day 0.
+    [TestMethod]
+    public void Input_ATimeField_IsATimeOfDayZero()
+        => Assert.AreEqual("1899-12-30 13:45:00", Written(RunOne("#13:45:00#\r\n", VBDateType.TypeInfo).Value));
+
+    // the window is the regional settings': 0049 is 1949 where it ends in 2029.
+    [TestMethod]
+    public void Input_AYearBelow100_IsInTheWindowTheRegionalSettingsSay()
+    {
+        var variable = Variable("V", VBDateType.TypeInfo);
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [Path] = new("#0049-06-15#\r\n") });
+        var surroundings = new RuntimeSourceHarness.Surroundings();
+        surroundings = surroundings with
+        {
+            Environment = surroundings.Environment with { RegionalSettings = RegionalSettings.Default with { TwoDigitYearMax = 2029 } },
+        };
+
+        var (session, outcome) = RuntimeSourceHarness.Run(fileSystem, [variable], output: null, standardLibrary: false, arrange: null, surroundings,
+            $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual("1949-06-15 00:00:00", Written(session.Symbols.Resolver.GetValue(variable).Value.BoxedValue));
+    }
+
+    private static string Written(object? date)
+        => DateTime.FromOADate(Convert.ToDouble(date)).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     [TestMethod]
     public void Input_ANumericField_ReadsIntoANumericVariable()

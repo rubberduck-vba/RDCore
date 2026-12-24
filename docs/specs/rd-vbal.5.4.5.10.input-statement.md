@@ -28,6 +28,10 @@ out of range is error 9 before anything is read. Then, for each target in turn, 
 2. Reads the target's field from the file, through the channel's character input surface.
 3. Let-assigns what it read to the target, at the subscripts it evaluated.
 
+The text between two `#`, read into a `Date` or a `Variant`, is a date when it reads as one by the rules that convert a `String` to a `Date`
+([**RD-VBAL §5.5.1.2** Let-Coercion](rd-vbal.5.5.1.2.runtime-semantics.md#regional-settings)): `#12/31/1999#` is the same date as `#1999-12-31#`. A year below 100 is
+in the window of `TwoDigitYearMax`, zeros before it or not, as in MS-VBA: `#0099-12-31#` is in 1999 and `#0001-01-01#` in 2001. A year from 100 is as written.
+
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** processes each variable of the list in turn. MS-VBA resolves
 every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of before the statement selects the element.
 
