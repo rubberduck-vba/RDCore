@@ -256,6 +256,9 @@ public sealed class FormatTests
     [DataRow(-0.00001, "Percent", "0.00%")]
     [DataRow(-0.006, "0.00", "-0.01")]
     [DataRow(-0.4, "0E+0", "-4E-1")]
+    [DataRow(-400d, "#,##0,;(#,##0,);0", "0")]
+    [DataRow(-0.4, "0;(0);0.00", "0.00")]
+    [DataRow(-0.4, "0.0;(0)", "0.0")]
     public void ANegativeNumber_ThatRoundsToZero_IsZero(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 

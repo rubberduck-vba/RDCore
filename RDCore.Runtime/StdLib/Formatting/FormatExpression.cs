@@ -126,6 +126,7 @@ internal static class FormatExpression
             if (negative.Kind is not FormatSectionKind.Date && NumberFormatting.RoundsToZero(negative.Of(format), number))
             {
                 sign = 0;
+                number = NumberValue.Zero;
             }
         }
 

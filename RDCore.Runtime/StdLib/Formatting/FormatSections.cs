@@ -109,8 +109,8 @@ internal static class FormatSections
         return FormatSectionKind.Literal;
     }
 
-    // the first section says what the format is: after a number, or literals only, every later section is a number section, whose date and text
-    // symbols are plain text (MS-VBA, observed in Excel).
+    // after a number, or literals only, every later section is read as a number section, whose date and text symbols are plain text (MS-VBA, observed
+    // in Excel). What a format that begins with literals is, KindAfterLiterals says.
     private static void Add(ReadOnlySpan<char> format, int start, int end, Span<FormatSection> sections, ref int count)
     {
         var kind = count > 0 && sections[0].Kind is FormatSectionKind.Number or FormatSectionKind.Literal

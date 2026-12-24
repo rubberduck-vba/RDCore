@@ -363,7 +363,7 @@ and `Format(0, "0;-0;@")` is `@`. An `e` that ends the format is not written the
 A first section of literals only, or an empty one, is followed the same way, unless the next section that is more than
 literals has date or time symbols: the first section then writes every value, with no minus sign (`Format(-5, """a"";none")`
 is `a`, `Format(-5, ";hh:nn")` is zero-length). An empty first section followed by a string section writes any value as
-its `String`: `Format(-5, ";@")` is `-5`. All of this is as in MS-VBA (recorded in Excel).
+its `String`: `Format(-5, ";@")` is `-5`. The examples are as in MS-VBA (recorded in Excel).
 
 - A **number section** writes `Expression`'s magnitude rounded half away from zero on its decimal digits: a whole number,
   a `Currency` and a `Decimal` exactly, a `Single` to 7 significant digits and a `Double` to 15, as a Let-coercion to
