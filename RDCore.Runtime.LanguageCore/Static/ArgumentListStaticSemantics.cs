@@ -184,8 +184,8 @@ internal static class ArgumentListStaticSemantics
     // MS-VBAL §5.3.1.11: a variable given to a ByRef parameter is aliased to it, and is of its declared type. MS-VBA refuses one of another type
     // (Excel-verified): "ByRef argument type mismatch". An array parameter is ArrayError's; a Variant parameter takes any; a parenthesized argument is a
     // value, which is copied (§5.6.6). A parameter of a class takes no Variant variable; of a parameter of Object, and of a Long variable given to either,
-    // the same is refused of a procedure of the workspace, and so is an element of a Variant array given to either (observed in Excel); one of a ParamArray is not recorded, and is accepted.
-    // A library's object parameter is not held to these.
+    // the same is refused of a procedure of the workspace, and so is an element of a Variant array, a ParamArray's included, given to either (observed in Excel). A library's object
+    // parameter is not held to these.
     private static VBCompileErrorInfo? ByRefError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
         if (parameter.ParameterKind is not (ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef) || parameter is ParamArrayParameterSymbol
@@ -200,7 +200,7 @@ internal static class ArgumentListStaticSemantics
                 && !IndexExpressionNode.IsEmptyArgumentList(element.Arguments)
                 && context.Resolver.ResolveValue(array, ScopeKind.Local, context.Scope.Uri).Symbol
                     is ITypedSymbol { ResolvedType: VBArrayType { ItemType: VBVariantType } } held
-                && held is not ParamArrayParameterSymbol && !ExpressionStaticSemanticsEvaluator.IsProcedure(held)
+                && !ExpressionStaticSemanticsEvaluator.IsProcedure(held)
                 ? VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, array.SourceLocation, array.IdentifierName)
                 : null;
         }

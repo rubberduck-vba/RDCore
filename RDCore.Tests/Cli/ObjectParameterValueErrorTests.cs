@@ -7,9 +7,9 @@ namespace RDCore.Tests.Cli;
 /// MS-VBAL §5.3.1.11: MS-VBA refuses a number or a <c>String</c> given to a parameter declared as a class or as <c>Object</c> at compile time.
 /// </summary>
 /// <remarks>
-/// Each refused argument, and each run-time error, is what MS-VBA reported for it in Excel (64-bit), in a call statement; an argument given by name and a
-/// Function in an expression are held to the same rule, and are not observed there. The array elements that compile are not observed there either: they are
-/// the neighbours of the refused element, and compile as they did before it was refused. An element of a ParamArray is not recorded in Excel yet.
+/// Each refused argument, and each run-time error, is what MS-VBA reported for it in Excel (64-bit). An argument given by name, and a Function in an
+/// expression, were observed there with a Variant variable given ByRef; a number given either way is held to the same rule, and is not observed there. The
+/// array elements that compile are not observed there either: they are the neighbours of the refused element, and compile as they did before it was refused.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
@@ -24,7 +24,7 @@ public sealed class ObjectParameterValueErrorTests
             "Public Sub RO(ByRef x As Object)", "End Sub")),
     ];
 
-    private static string Program(string body) => StandardModule("Program",
+    private static string Program(string body, params string[] procedures) => StandardModule("Program",
         [
             "Option Explicit",
             "Private Sub ValThing(ByVal x As Widget)", "End Sub",
@@ -33,8 +33,9 @@ public sealed class ObjectParameterValueErrorTests
             "Private Sub RefObj(ByRef x As Object)", "End Sub",
             "Private Sub MayThing(Optional ByVal x As Widget)", "End Sub",
             "Private Function Ask(ByVal x As Object) As Long", "End Function",
-            "Private Sub Pass(ParamArray p() As Variant)", "    RefThing p(0)", "    RefObj p(0)", "End Sub",
+            "Private Function AskRef(ByRef x As Object) As Long", "End Function",
             "Private Function VarFive() As Variant", "    VarFive = 5", "End Function",
+            .. procedures,
             "Public Sub Main()",
             "    " + string.Join("\r\n    ", body.Split(" ;; ")),
             "End Sub",
@@ -64,8 +65,18 @@ public sealed class ObjectParameterValueErrorTests
     [DataRow("Dim h As New Host, v As Variant ;; h.RO v", DisplayName = "a Variant variable, a method through a class variable")]
     [DataRow("Dim a(1) As Variant ;; RefThing a(0)", DisplayName = "an element of a Variant array, a class")]
     [DataRow("Dim a(1) As Variant ;; RefObj a(0)", DisplayName = "an element of a Variant array, Object")]
+    [DataRow("Dim v As Variant ;; RefObj x:=v", DisplayName = "a Variant variable given by name")]
+    [DataRow("Dim v As Variant, n As Long ;; n = AskRef(v)", DisplayName = "a Variant variable given to a Function in an expression")]
     public async Task AVariableThatIsNoObject_GivenByRefToAnObjectParameter_IsAByRefArgumentTypeMismatch(string body)
         => StringAssert.Contains(string.Join(" / ", await LoadErrorsAsync(Classes, Program(body))), "ByRef argument type mismatch");
+
+    [TestMethod]
+    [DataRow("RefThing p(0)", DisplayName = "a class")]
+    [DataRow("RefObj p(0)", DisplayName = "Object")]
+    public async Task AParamArrayElement_GivenByRefToAnObjectParameter_IsAByRefArgumentTypeMismatch(string call)
+        => StringAssert.Contains(
+            string.Join(" / ", await LoadErrorsAsync(Classes, Program("Pass New Widget", "Private Sub Pass(ParamArray p() As Variant)", "    " + call, "End Sub"))),
+            "ByRef argument type mismatch");
 
     [TestMethod]
     [DataRow("ValObj Empty ;; ValThing Null ;; RefObj Empty ;; RefThing Null", DisplayName = "Empty and Null")]
@@ -77,7 +88,6 @@ public sealed class ObjectParameterValueErrorTests
     [DataRow("Dim w(1) As Widget, o(1) As Object ;; RefThing w(0) ;; RefObj w(0) ;; RefObj o(0)", DisplayName = "an element of an array of objects")]
     [DataRow("Dim w As Widget, o As Object ;; RefObj w ;; RefThing o", DisplayName = "a class variable to Object, an Object variable to a class")]
     [DataRow("Dim o As Object ;; Set o = New Host ;; o.M 5", DisplayName = "a method called late")]
-    [DataRow("Pass New Widget", DisplayName = "an element of a ParamArray")]
     public async Task WhatMsVbaCompiles_Compiles(string body)
     {
         var errors = await LoadErrorsAsync(Classes, Program(body));

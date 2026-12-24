@@ -46,13 +46,13 @@ workspace. Each row was observed in Excel (64-bit).
 |A literal `Integer`, `Long` or `String` (`5`, `"x"`)|`ByVal` or `ByRef`|Compile error: Type mismatch|
 |A `Long` variable|`ByVal`|Compile error: Type mismatch|
 |A `Long` variable|`ByRef`|Compile error: ByRef argument type mismatch|
-|A `Variant` variable or an element of a `Variant` array, whatever it holds|`ByRef`|Compile error: ByRef argument type mismatch|
+|A `Variant` variable or an element of a `Variant` array (a `ParamArray` included), whatever it holds|`ByRef`|Compile error: ByRef argument type mismatch|
 |A `Variant` variable|`ByVal`|Compiles|
 |`Empty`, `Null`, `Nothing`, what a function returns as `Variant`, an object of any class|`ByVal` or `ByRef`|Compiles|
 
 A value that compiles and is neither `Nothing` nor an object of the parameter's type is a run-time error (424 or 13).
 
-RD-VBA accepts other numbers, constants, expressions and an element of a `ParamArray`. Of a library member's object parameter, it refuses only a `Variant` variable given `ByRef` to a
+RD-VBA accepts other numbers, constants and expressions. Of a library member's object parameter, it refuses only a `Variant` variable given `ByRef` to a
 parameter declared as a class.
 
 ### Array parameters
