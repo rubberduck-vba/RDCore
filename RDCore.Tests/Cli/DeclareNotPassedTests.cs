@@ -2,6 +2,7 @@ using RDCore.External;
 using RDCore.External.Automation;
 using RDCore.External.Native;
 using RDCore.External.Protocol;
+using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.SDK.Model.Symbols;
@@ -58,6 +59,7 @@ public sealed class DeclareNotPassedTests
             ("Look Null", 50004),
             ("Look Empty", 50004),
             ("Take c", 50004),
+            ("TakeVariant c", 50004),
             ("Set r = Find()", 50004),
             ("Refuses", 48),
         ];
@@ -69,6 +71,7 @@ public sealed class DeclareNotPassedTests
                 "Attribute VB_Name = \"Program\"",
                 $"Private Declare PtrSafe Sub Look Lib \"{Library}\" (A As Any)",
                 $"Private Declare PtrSafe Sub Take Lib \"{Library}\" (ByVal A As Object)",
+                $"Private Declare PtrSafe Sub TakeVariant Lib \"{Library}\" (ByVal A As Variant)",
                 $"Private Declare PtrSafe Function Find Lib \"{Library}\" () As Object",
                 $"Private Declare PtrSafe Sub Refuses Lib \"{Library}\" ()",
                 "Public Sub Main()",
@@ -99,12 +102,14 @@ public sealed class DeclareNotPassedTests
 
     [TestMethod]
     [DataRow("Swallow")]
+    [DataRow("Store")]
     [DataRow("Find")]
     [DataRow("Refuses")]
     public async Task TheError_NamesWhatWasRefused(string name)
     {
         var program = StandardModule("Program",
             $"Public Declare PtrSafe Sub Swallow Lib \"{Library}\" (ByVal Morsel As Object)",
+            $"Public Declare PtrSafe Sub Store Lib \"{Library}\" (ByVal Morsel As Variant)",
             $"Public Declare PtrSafe Function Find Lib \"{Library}\" () As Object",
             $"Public Declare PtrSafe Sub Refuses Lib \"{Library}\" ()",
             "Public Sub Main()", "End Sub");
@@ -116,14 +121,20 @@ public sealed class DeclareNotPassedTests
             Assert.IsTrue(session.Symbols.TryResolveValue(name, module!, out var declared));
             var calls = new DeclaredProcedureProvider(session, new ExternalWorld(UnavailableAutomationServer.Instance, new StandInHost()),
                 new Dictionary<SemanticId, InstructionList>());
-            IRuntimeValue[] arguments = name == "Swallow" ? [new VBObjectValue(new VBRuntimeObjectId()).RuntimeValue] : [];
+            var given = new VBObjectValue(new VBRuntimeObjectId());
+            IRuntimeValue[] arguments = name switch
+            {
+                "Swallow" => [given.RuntimeValue],
+                "Store" => [new VBVariantValue(given).RuntimeValue],
+                _ => [],
+            };
             var request = new ExternalCallRequest((VBTypeMemberSymbol)declared!, [.. arguments]);
 
             var result = calls.Dispatch(request, session.Symbols.Resolver);
 
             var (number, expected) = name switch
             {
-                "Swallow" => (50004, string.Format(CultureInfo.CurrentCulture, RDCore.Runtime.Exceptions.VBDeclare_ArgumentNotPassed_Verbose,
+                "Swallow" or "Store" => (50004, string.Format(CultureInfo.CurrentCulture, RDCore.Runtime.Exceptions.VBDeclare_ArgumentNotPassed_Verbose,
                     request.Describe(), "Morsel", "Object")),
                 "Find" => (50004, string.Format(CultureInfo.CurrentCulture, RDCore.Runtime.Exceptions.VBDeclare_ResultNotReturned_Verbose, request.Describe(), "Object")),
                 _ => (48, string.Format(CultureInfo.CurrentCulture, RDCore.Runtime.Exceptions.VBDeclare_NotCalled_Verbose, request.Describe(), Library)),

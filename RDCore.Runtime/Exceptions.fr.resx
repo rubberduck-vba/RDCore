@@ -430,7 +430,7 @@
     <value>{0} n'a pas été appelée : une fonction de bibliothèque ne peut pas renvoyer une valeur de type {1}.</value>
   </data>
   <data name="VBDeclare_NotCalled_Verbose" xml:space="preserve">
-    <value>{0} dans {1} n'a pas pu être appelée avec ces arguments.</value>
+    <value>{0} dans {1} n'a pas pu être appelée telle qu'elle est déclarée, avec ces arguments.</value>
   </data>
   <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">
     <value>{0} est de confiance, mais s'exécute dans l'hôte externe : le profil du programme est en {1} bits, et le processus de RDCore en {2} bits.</value>

@@ -435,7 +435,7 @@
     <comment>{0}: the call; {1}: the declared type of the result.</comment>
   </data>
   <data name="VBDeclare_NotCalled_Verbose" xml:space="preserve">
-    <value>{0} in {1} could not be called with these arguments.</value>
+    <value>{0} in {1} could not be called as it is declared, with these arguments.</value>
     <comment>{0}: the call; {1}: the library.</comment>
   </data>
   <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">

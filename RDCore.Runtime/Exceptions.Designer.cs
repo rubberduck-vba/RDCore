@@ -983,7 +983,7 @@ namespace RDCore.Runtime {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to {0} in {1} could not be called with these arguments..
+        ///   Looks up a localized string similar to {0} in {1} could not be called as it is declared, with these arguments..
         /// </summary>
         internal static string VBDeclare_NotCalled_Verbose {
             get {
