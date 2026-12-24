@@ -63,6 +63,8 @@ public sealed class DeclareVariantAsAnyTests
     [DataRow("Private Function F() As Variant\r\nF = 70000\r\nLook F\r\nEnd Function", "Debug.Print TypeName(F()) & F()", DisplayName = "a result variable")]
     [DataRow("Private Sub Hand(ParamArray p() As Variant)\r\nLook p(0)\r\nEnd Sub", "Dim n As Long\r\nn = 70000\r\nHand n\r\nDebug.Print TypeName(n) & n",
         DisplayName = "an element of a param array")]
+    [DataRow("Private Sub Hand(ParamArray p() As Variant)\r\nLook p(0)\r\nLook p(0)\r\nEnd Sub",
+        "Dim n As Long\r\nn = 70000\r\nHand n\r\nDebug.Print TypeName(n) & n", DisplayName = "an element of a param array, twice")]
     [DataRow("Private Sub Hand(ByRef p As Variant)\r\nLook p\r\nEnd Sub", "Dim n As Long\r\nn = 70000\r\nHand n\r\nDebug.Print TypeName(n) & n",
         DisplayName = "a parameter given a Long")]
     public async Task AVariant_IsGivenAsItsVariant_WhateverHoldsIt(string member, string main)
@@ -80,6 +82,29 @@ public sealed class DeclareVariantAsAnyTests
                 Assert.AreEqual(NativeSlot.VariantImage, given.Slot, $"{engine}");
                 Assert.AreEqual(ALong, Convert.ToHexString(given.Value.Bytes!), $"{engine}");
             }
+        }
+    }
+
+    // an element of a param array given a variable of another type is the VARIANT of what the variable holds.
+    [TestMethod]
+    [DataRow("String", "x = \"abc\"", "08000000000000000000000000000000", "abc", "x", "abc")]
+    [DataRow("Double", "x = 1.5", "0500000000000000000000000000F83F", null, "x = 1.5", "True")]
+    [DataRow("Object", "Set x = Nothing", "09000000000000000000000000000000", null, "x Is Nothing", "True")]
+    public async Task AnElementOfAParamArray_IsTheVariantOfWhatItsVariableHolds(
+        string type, string assign, string image, string? text, string shown, string expected)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var host = new StandInHost();
+
+            var output = await RunAsync(host, engine, ["Private Sub Hand(ParamArray p() As Variant)", "Look p(0)", "End Sub"],
+                $"Dim x As {type}", assign, "Hand x", $"Debug.Print {shown}");
+
+            var given = Assert.ContainsSingle(host.Given, $"{engine}");
+            Assert.AreEqual(NativeSlot.VariantImage, given.Slot, $"{engine}");
+            Assert.AreEqual(image, Convert.ToHexString(given.Value.Bytes!), $"{engine}");
+            Assert.AreEqual(text, given.Value.Text, $"{engine}");
+            CollectionAssert.AreEqual(new[] { expected }, output, $"{engine}");
         }
     }
 
@@ -129,14 +154,17 @@ public sealed class DeclareVariantAsAnyTests
         }
     }
 
-    // the VARIANT of a parameter declared Variant that was given a Long is a copy: what the function writes there is not the Long's.
+    // the VARIANT of a parameter declared Variant, or of an element of a param array, that was given a Long is a copy: what the function writes there is not
+    // the Long's.
     [TestMethod]
-    public async Task AVariantParameterGivenALong_IsACopyOfIt()
+    [DataRow("ByRef p As Variant", "p", DisplayName = "a parameter")]
+    [DataRow("ParamArray p() As Variant", "p(0)", DisplayName = "an element of a param array")]
+    public async Task AVariantParameterGivenALong_IsACopyOfIt(string parameter, string argument)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
             var output = await RunAsync(new StandInHost(Variant("03000000000000000900000000000000")), engine,
-                ["Private Sub Hand(ByRef p As Variant)", "Look p", "End Sub"], "Dim n As Long", "n = 70000", "Hand n", "Debug.Print TypeName(n) & n");
+                [$"Private Sub Hand({parameter})", $"Look {argument}", "End Sub"], "Dim n As Long", "n = 70000", "Hand n", "Debug.Print TypeName(n) & n");
 
             CollectionAssert.AreEqual(new[] { "Long70000" }, output, $"{engine}");
         }
