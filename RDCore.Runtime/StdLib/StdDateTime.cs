@@ -1,12 +1,15 @@
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics.Conversion;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Values;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Shared;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using Intervals = RDCore.Runtime.LanguageCore.StdLib.Abstract.IStdDateTimeModule.Intervals;
 using SystemCalendar = System.Globalization.Calendar;
@@ -548,25 +551,35 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
     #endregion
 
     // MS-VBAL 6.1.2.4.1.6-10, 13-14: "Date is Let-coerced to Date and an Integer ... is returned. If Date is Null, Null is returned."
-    private static RuntimeSemanticsEvaluationResult<VBVariantValue> Part(VBVariantValue argument, Func<DateTime, int> part)
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> Part(VBVariantValue argument, Func<DateTime, int> part)
     {
-        if (Unwrapped(argument) is VBNullValue)
+        if (!TryReadValue(argument, out var value, out var error))
+        {
+            return Fail(error);
+        }
+
+        if (value is VBNullValue)
         {
             return Succeed(new VBVariantValue(VBNullValue.Null));
         }
 
-        return TryReadDate(argument, out var date, out var error) ? Succeed(Integer(part(date))) : Fail(error);
+        return TryDateOf(value, out var date, out error) ? Succeed(Integer(part(date))) : Fail(error);
     }
 
     // a part of the date in the current calendar, which a date before the calendar's first day has none of.
     private RuntimeSemanticsEvaluationResult<VBVariantValue> CalendarPart(VBVariantValue argument, string function, Func<SystemCalendar, DateTime, int> part)
     {
-        if (Unwrapped(argument) is VBNullValue)
+        if (!TryReadValue(argument, out var value, out var error))
+        {
+            return Fail(error);
+        }
+
+        if (value is VBNullValue)
         {
             return Succeed(new VBVariantValue(VBNullValue.Null));
         }
 
-        if (!TryReadDate(argument, out var date, out var error))
+        if (!TryDateOf(value, out var date, out error))
         {
             return Fail(error);
         }
@@ -582,16 +595,40 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
     private static RuntimeSemanticsEvaluationResult<VBVariantValue> OutOfCalendar(string function)
         => InvalidArgument(function, "the date is one of the current calendar");
 
-    // the argument let-coerced to a Date, as a point on the line of time, to the nearest second.
-    private static bool TryReadDate(VBVariantValue argument, out DateTime date, out VBRuntimeErrorInfo error)
+    // the argument let-coerced to a Date (TryDateOf): an object stands for its simple data value.
+    private bool TryReadDate(VBVariantValue argument, out DateTime date, [NotNullWhen(false)] out IVBRaisableError? error)
     {
         date = default;
-        error = default!;
+        return TryReadValue(argument, out var value, out error) && TryDateOf(value, out date, out error);
+    }
 
-        var converted = ValueConversions.ToDate(Unwrapped(argument));
+    // the value of an argument, out of any Variant: an object stands for its simple data value (MS-VBAL 5.5.1.2.13), read once.
+    private bool TryReadValue(VBVariantValue argument, [NotNullWhen(true)] out VBTypedValue? value, [NotNullWhen(false)] out IVBRaisableError? error)
+    {
+        var read = ObjectDefaultMember.ValueOf(session, argument);
+        if (read is { IsSuccess: true, Result: { } held })
+        {
+            (value, error) = (held, null);
+            return true;
+        }
+
+        value = null;
+        error = read.ErrorInfo ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, default, "The default member of the argument gave no answer.");
+        return false;
+    }
+
+    // a value let-coerced to a Date, as a point on the line of time, to the nearest second. The parameter is a Variant, so a number that no Date holds is a
+    // type mismatch, whatever the argument was declared as: Year of the Double 3000000 is error 13 (observed in Excel).
+    private static bool TryDateOf(VBTypedValue argument, out DateTime date, [NotNullWhen(false)] out IVBRaisableError? error)
+    {
+        date = default;
+        error = null;
+
+        var converted = ValueConversions.ToDate(argument);
         if (!converted.IsSuccess || converted.Value is not VBDateValue value)
         {
-            error = VBRuntimeErrorInfo.For(converted.Error ?? VBRuntimeErrorId.TypeMismatch, default, "The argument is not let-coercible to a Date.");
+            var raised = converted.Error is null or VBRuntimeErrorId.Overflow ? VBRuntimeErrorId.TypeMismatch : converted.Error.Value;
+            error = VBRuntimeErrorInfo.For(raised, default, "The argument is not let-coercible to a Date.");
             return false;
         }
 
@@ -617,17 +654,6 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
         var rounded = (exact.Ticks + TimeSpan.TicksPerSecond / 2) / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond;
         date = new DateTime(Math.Min(rounded, System.DateTime.MaxValue.Ticks / TimeSpan.TicksPerSecond * TimeSpan.TicksPerSecond));
         return true;
-    }
-
-    private static VBTypedValue Unwrapped(VBVariantValue argument)
-    {
-        VBTypedValue value = argument;
-        while (value is VBVariantValue { TypedValue: { } wrapped })
-        {
-            value = wrapped;
-        }
-
-        return value;
     }
 
     // MS-VBAL 6.1.1.7: Sunday is 1 and Saturday 7, and 0 is the first day of the week of the system: that of the culture the session's Lcid
@@ -676,7 +702,7 @@ public sealed class StdDateTime(IRuntimeSession session) : IStdDateTimeModule
     private static RuntimeSemanticsEvaluationResult<VBVariantValue> Succeed(VBVariantValue value)
         => RuntimeSemanticsEvaluationResult<VBVariantValue>.Success(value);
 
-    private static RuntimeSemanticsEvaluationResult<VBVariantValue> Fail(VBRuntimeErrorInfo error)
+    private static RuntimeSemanticsEvaluationResult<VBVariantValue> Fail(IVBRaisableError error)
         => RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(error);
 
     private static RuntimeSemanticsEvaluationResult<VBVariantValue> InvalidArgument(string function, string rule)
