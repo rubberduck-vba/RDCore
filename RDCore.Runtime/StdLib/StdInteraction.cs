@@ -43,10 +43,13 @@ namespace RDCore.Runtime.StdLib;
 /// </remarks>
 /// <param name="session">The session whose objects <see cref="CallByName"/> calls, and whose turn <see cref="DoEvents"/> gives up.</param>
 /// <param name="outside">What the dialogs, the desktop and the settings are.</param>
-/// <param name="cancellation">The run's cancellation: a dialog that is open when the run is stopped stops being waited for.</param>
+/// <param name="cancellation">
+/// Gives the run's cancellation as a dialog opens: one that is open when the run is stopped stops being waited for. It gives none once the program was
+/// resumed from the stop, or is over (<see cref="ProcedureExecutor.CallCancellation"/>): a token that was cancelled would close every later dialog.
+/// </param>
 /// <param name="environment">The environment variables of <see cref="Environ"/>; the process's own unless said otherwise.</param>
 public sealed class StdInteraction(
-    IRuntimeSession session, ExternalWorld? outside = null, CancellationToken cancellation = default, ProcessEnvironment? environment = null) : IStdInteractionModule
+    IRuntimeSession session, ExternalWorld? outside = null, Func<CancellationToken>? cancellation = null, ProcessEnvironment? environment = null) : IStdInteractionModule
 {
     private readonly ExternalWorld _outside = outside ?? ExternalWorld.None;
     private readonly ProcessEnvironment _environment = environment ?? ProcessEnvironment.Current;
@@ -739,7 +742,7 @@ public sealed class StdInteraction(
             VBMsgBoxResult chosen;
             using (session.Turn.Yield())
             {
-                chosen = _outside.Interaction.ShowMessage(request, cancellation);
+                chosen = _outside.Interaction.ShowMessage(request, cancellation?.Invoke() ?? CancellationToken.None);
             }
 
             return Succeed(new VBLongValue((int)chosen));
@@ -791,7 +794,7 @@ public sealed class StdInteraction(
             string? answer;
             using (session.Turn.Yield())
             {
-                answer = _outside.Interaction.Prompt(request, cancellation);
+                answer = _outside.Interaction.Prompt(request, cancellation?.Invoke() ?? CancellationToken.None);
             }
 
             // a dialog that was cancelled answers vbNullString, and one that was confirmed with nothing in it a zero-length string: StrPtr tells them apart.

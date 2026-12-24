@@ -44,8 +44,7 @@ namespace RDCore.Runtime.Execution.External.ScriptHost;
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose script asks.</param>
-/// <param name="cancellation">Stops a <c>Sleep</c> when the program is stopped.</param>
-public sealed class ScriptHostCallProvider(IRuntimeSession session, CancellationToken cancellation = default) : IExternalCallProvider, IExternalObjectOwner
+public sealed class ScriptHostCallProvider(IRuntimeSession session) : IExternalCallProvider, IExternalObjectOwner
 {
     private const string Library = "IHost";
     private const string GlobalKey = "IHost.Global.WScript/get";
@@ -164,7 +163,8 @@ public sealed class ScriptHostCallProvider(IRuntimeSession session, Cancellation
             return Error(VBRuntimeErrorId.InvalidProcedureCallOrArgument, request, "Sleep waits a number of milliseconds that is not negative");
         }
 
-        cancellation.WaitHandle.WaitOne((int)milliseconds);
+        // over at once when the program is stopped.
+        request.Cancellation.WaitHandle.WaitOne((int)milliseconds);
         return Done;
     }
 

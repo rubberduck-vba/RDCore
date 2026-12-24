@@ -395,7 +395,7 @@ public sealed class RuntimeExecutionPipeline
         var fonts = new FontCallProvider(session);
         var app = new AppCallProvider(session) { Forms = world.Forms };
         var screen = new ScreenCallProvider(session) { Forms = world.Forms };
-        var script = new ScriptHostCallProvider(session, cancellation);
+        var script = new ScriptHostCallProvider(session);
         var scripting = new External.Scripting.ScriptingCallProvider(session);
         var json = new Hosting.Json.JsonCallProvider(session);
         // the libraries the platform's extensions provide, whose providers are the session's own; an analysis calls none of them.
@@ -430,7 +430,7 @@ public sealed class RuntimeExecutionPipeline
                     // a call of one never reaches an automation server.
                     .. extensions,
                     servers,
-                    StdLibDispatcher.For(session, outside, cancellation),
+                    StdLibDispatcher.For(session, outside, () => executor.CallCancellation),
                     // the shlwapi function that connects an object of the program's own to a server's events is the session's to run, not the native library's.
                     new ConnectionPointCallProvider(session, world.Automation),
                     new DeclaredProcedureProvider(session, world, bodies),
