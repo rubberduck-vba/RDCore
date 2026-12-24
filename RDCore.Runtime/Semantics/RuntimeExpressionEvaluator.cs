@@ -4385,7 +4385,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// <returns><see langword="null"/> when the session knows no such object.</returns>
     internal static bool? IsInstanceOf(IRuntimeSession session, VBRuntimeObjectId instance, VBClassModuleSymbol targetClass)
     {
-        // an object whose class is a module of the program, and the class tested against, is one, with nothing to ask a server.
+        // an object whose class is the class tested against, a module of the program, is one, with nothing to ask a server.
         var isLive = session.Symbols.TryGetInstance(instance, out var held);
         if (isLive && ReferenceEquals(held!.ClassModule, targetClass) && ClassTraits.Of(held).IsVbaCode)
         {

@@ -113,9 +113,9 @@ internal sealed class SessionForms
 
     /// <summary>
     /// The classes of the libraries that an object of a form's class is also of, those its designer composes the class with
-    /// (<see cref="LanguageCore.Static.FormClasses.Of"/>): a <c>VB.Form</c>, an <c>MSForms.UserForm</c>, an <c>RDForms.Form</c>. None for a class of no
-    /// form, and none for a UserControl, a PropertyPage or a UserDocument, whose base class is not its own class
-    /// (<see cref="SDK.Workspace.Forms.FormDescriptor.BaseClass"/>).
+    /// (<see cref="LanguageCore.Static.FormClasses.Of"/>), such as <c>VB.Form</c>, <c>MSForms.UserForm</c> or <c>RDForms.Form</c>. None for a class with no
+    /// declared designer or with a designer of another kind, and none for a UserControl, a PropertyPage or a UserDocument: its designer's class is its
+    /// base class (<see cref="SDK.Workspace.Forms.FormDescriptor.BaseClass"/>), which its objects are not of here.
     /// </summary>
     /// <param name="form">The form's class.</param>
     /// <param name="resolver">Resolves the classes of the libraries the project references.</param>
