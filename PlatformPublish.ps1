@@ -81,7 +81,8 @@ function Get-MarketplaceSettings
     $values = [ordered]@{}
     foreach ($setting in $variables.Keys)
     {
-        $values[$setting] = [Environment]::GetEnvironmentVariable($variables[$setting])
+        # trimmed: a line break or a space pasted with a value is an ordinary slip, and is not part of the value.
+        $values[$setting] = ([string][Environment]::GetEnvironmentVariable($variables[$setting])).Trim()
     }
 
     $missing = @($variables.Keys | Where-Object { [string]::IsNullOrEmpty($values[$_]) } | ForEach-Object { $variables[$_] })
@@ -94,6 +95,14 @@ function Get-MarketplaceSettings
         throw "The marketplace variables are set all together or not at all. Missing: $($missing -join ', ')."
     }
 
+    foreach ($setting in $variables.Keys)
+    {
+        if ($values[$setting] -match '[\s\p{Cc}]')
+        {
+            throw "$($variables[$setting]) holds white space or a control character."
+        }
+    }
+
     $guid = [guid]::Empty
     foreach ($setting in "TenantId", "ClientId")
     {
@@ -101,10 +110,6 @@ function Get-MarketplaceSettings
         {
             throw "$($variables[$setting]) is not a GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
         }
-    }
-    if ([string]::IsNullOrWhiteSpace($values.Scope) -or $values.Scope -match '[\p{Cc}\p{Zl}\p{Zp}]')
-    {
-        throw "$($variables.Scope) is not one line of plain text."
     }
     return $values
 }
