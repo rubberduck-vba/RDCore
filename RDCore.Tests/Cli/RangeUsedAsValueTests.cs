@@ -203,8 +203,8 @@ public sealed class RangeUsedAsValueTests
 
     public static IEnumerable<object[]> Grid()
         => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
-           from group in Cells.Keys
-           select new object[] { group, engine };
+           from cells in Cells.Keys
+           select new object[] { cells, engine };
 
     public static string NameOf(MethodInfo method, object[] row) => $"{method.Name}: {row[0]}, {row[1]}";
 
@@ -236,8 +236,8 @@ public sealed class RangeUsedAsValueTests
 
     public static IEnumerable<object[]> DeclaredGrid()
         => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
-           from group in Declared.Keys
-           select new object[] { group, engine };
+           from cells in Declared.Keys
+           select new object[] { cells, engine };
 
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
