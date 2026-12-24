@@ -19,8 +19,11 @@ namespace RDCore.Tests.Cli;
 /// </summary>
 /// <remarks>
 /// A cell states what it expects where that is known (MS-VBA, observed in Excel 16.0.20625, 64-bit, en-US). Any other expects what the same statement gives
-/// with the value in a variable: of the declared type of the default member for an object in a variable of its class, and a <c>Variant</c> for one reached through
-/// <c>Object</c> or <c>Variant</c>. A failure lists every cell of its group that is wrong.
+/// with the value in a variable: of the declared type of the default member for an object in a variable of its class, and a <c>Variant</c> for one reached
+/// through <c>Object</c> or <c>Variant</c>. A failure lists every cell of its group that is wrong.
+/// <para>
+/// The groups take longer than continuous integration allows a test, and are <see cref="TestCategories.Slow"/>: it runs a few of the known answers.
+/// </para>
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.5.1.2.13 Let-coercion to and from a class")]
@@ -141,6 +144,7 @@ public sealed class ObjectUsedAsValueTests
     public static string NameOf(MethodInfo method, object[] row) => $"{row[0]}: {row[2]}, {row[1]}, {row[3]}";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(Grid), DynamicDataDisplayName = nameof(NameOf))]
     public Task AnObject_StandsForTheValueOfItsDefaultMember(string family, string value, string side, VBExecutionEngine engine)
         => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), [.. CellsOf(family, value)], engine);
@@ -192,12 +196,38 @@ public sealed class ObjectUsedAsValueTests
     public static string KnownNameOf(MethodInfo method, object[] row) => $"known answer: {row[1]}, {row[0]}, {row[2]}";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(KnownGrid), DynamicDataDisplayName = nameof(KnownNameOf))]
     public Task AnObject_GivesTheKnownAnswer(string value, string side, VBExecutionEngine engine)
         => AssertCells(SubjectsOf(side, Known[value].Type, Known[value].Literal), Known[value].Cells, engine);
 
+    // a few of the known answers, in groups small enough for continuous integration.
+    private static readonly IReadOnlyDictionary<string, (string Type, string Literal, Cell[] Cells)> Few = new Dictionary<string, (string, string, Cell[])>
+    {
+        ["5 compared with text"] = ("Variant", "5",
+            [Is("x = ({o} = \"Total\")", "Boolean False"), Is("If {o} = \"Total\" Then x = \"yes\" Else x = \"no\"", "String no")]),
+        ["5 as a selector"] = ("Variant", "5",
+            [Is("Select Case {o}\nCase \"Total\"\nx = \"total\"\nCase 5\nx = \"five\"\nCase Else\nx = \"else\"\nEnd Select", "String five")]),
+        ["Total compared with a number"] = ("Variant", "\"Total\"", [Is("x = ({o} = 5)", "Boolean False"), Is("x = (5 < {o})", "Boolean True")]),
+        ["an Integer that overflows"] = ("Integer", "32767", [new("x = ({o} + 1)", "error 6", "Long 32768")]),
+    };
+
+    public static IEnumerable<object[]> FewGrid()
+        => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
+           from side in new[] { OfTheProject, OfAServer }
+           from group in Few.Keys
+           select new object[] { group, side, engine };
+
+    public static string FewNameOf(MethodInfo method, object[] row) => $"{row[0]}: {row[1]}, {row[2]}";
+
+    [TestMethod]
+    [DynamicData(nameof(FewGrid), DynamicDataDisplayName = nameof(FewNameOf))]
+    public Task AnObject_GivesAFewOfTheKnownAnswers(string cells, string side, VBExecutionEngine engine)
+        => AssertCells(SubjectsOf(side, Few[cells].Type, Few[cells].Literal), Few[cells].Cells, engine);
+
     // Nothing has no value to give: error 91. An object with no default member: error 438.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
     public Task AnObjectWithNoValue_IsAnError(VBExecutionEngine engine)
@@ -392,7 +422,8 @@ public sealed class ObjectUsedAsValueTests
                     }
                     else
                     {
-                        notCompiled.Add($"{procedures[index].Subject.Name}: {string.Join(", ", result?.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}") ?? [])}");
+                        var reasons = result?.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}") ?? [];
+                        notCompiled.Add($"{procedures[index].Subject.Name}: {string.Join(", ", reasons)}");
                     }
                 }
             }
@@ -434,7 +465,11 @@ public sealed class ObjectUsedAsValueTests
                 IsCreatable = true,
                 Members =
                 [
-                    new MemberDescription { Name = "Hold", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Given", Type = "Variant", IsByVal = true }] },
+                    new MemberDescription
+                    {
+                        Name = "Hold", Kind = MemberKind.Method,
+                        Parameters = [new ParameterDescription { Name = "Given", Type = "Variant", IsByVal = true }],
+                    },
                     .. HeldTypes.Select(type => new MemberDescription
                     {
                         Name = $"{type}Range", Kind = MemberKind.PropertyGet, Type = $"{type}Cell",
