@@ -188,7 +188,6 @@ public sealed class SyntaxTreeSymbolProvider(
         var conditionalProcedures = module.Children.SelectMany(child => child switch
             {
                 MemberDeclarationNode member => member.WithEachHeader().Select(header => (header.Name, header.SourceLocation)),
-                ExternalMemberDeclarationNode external => [(external.Name, external.SourceLocation)],
                 _ => [],
             })
             .GroupBy(site => site.Name, site => site.SourceLocation, StringComparer.OrdinalIgnoreCase)
