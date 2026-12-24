@@ -242,8 +242,9 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // a headless window has no frame: its size is its client area's.
     [TestMethod]
-    public void AVisualBasicFormsOwnSize_IsItsClientArea_InTwips_WhateverItsScale()
+    public void AVisualBasicFormsOwnSize_IsItsWindows_InTwips_WhateverItsScale()
     {
         var host = Host();
         var form = host.Create(VisualBasicForm());
@@ -253,6 +254,147 @@ public sealed class RDFormsFormHostTests
 
             Assert.AreEqual(4680d, Get(host, form, "Width"));
             Assert.AreEqual(3195d, Get(host, form, "Height"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a headless window has no frame, but its menu bar is in the window's height, and not in the inside's.
+    [TestMethod]
+    public void AVisualBasicFormsHeight_HasItsMenuBar_AndItsScaleHeightHasNot()
+    {
+        var host = Host();
+        var form = host.Create(FormWithMenuBar());
+        try
+        {
+            var around = Convert.ToDouble(Get(host, form, "Height"), CultureInfo.InvariantCulture)
+                - Convert.ToDouble(Get(host, form, "ScaleHeight"), CultureInfo.InvariantCulture);
+            var hosted = ((RDFormsObject)form).Form;
+            var bar = RDFormsUI.Run(hosted.Program, () => hosted.Window.MenuBar.DesiredSize.Height) * 15;
+
+            Assert.IsGreaterThan(0d, around);
+            Assert.AreEqual(bar, around, 0.01, "twips");
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // what a program assigns is the whole window's, its menu bar included, which here is all a headless window has around its inside.
+    [TestMethod]
+    public void AVisualBasicFormsTopAndHeight_AssignedByAProgram_AreItsWindows()
+    {
+        var host = Host();
+        var form = host.Create(FormWithMenuBar());
+        try
+        {
+            Let(host, form, "Top", 900);
+            Let(host, form, "Height", 4500);
+
+            var hosted = ((RDFormsObject)form).Form;
+            var bar = RDFormsUI.Run(hosted.Program, () => hosted.Window.MenuBar.DesiredSize.Height) * 15;
+            Assert.IsGreaterThan(0d, bar);
+            Assert.AreEqual("0 60", PlaceOf(form));
+            Assert.AreEqual(900d, Convert.ToDouble(Get(host, form, "Top"), CultureInfo.InvariantCulture), 0.01);
+            Assert.AreEqual(4500d, Convert.ToDouble(Get(host, form, "Height"), CultureInfo.InvariantCulture), 0.01);
+            Assert.AreEqual(4500d - bar, Convert.ToDouble(Get(host, form, "ScaleHeight"), CultureInfo.InvariantCulture), 0.01);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    private static FormDefinition FormWithMenuBar()
+    {
+        const string End = "   End\r\nEnd\r\n";
+        return VisualBasicForm(Designer.Replace(End,
+            $"   End\r\n   Begin VB.Menu mnuFile \r\n      Caption         =   \"&File\"\r\n{End}", StringComparison.Ordinal));
+    }
+
+    // where the form's window is on the screen, in pixels.
+    private static string PlaceOf(object form)
+    {
+        var hosted = ((RDFormsObject)form).Form;
+        return RDFormsUI.Run(hosted.Program, () => $"{hosted.Window.Position.X} {hosted.Window.Position.Y}");
+    }
+
+    [TestMethod]
+    [DataRow(true, "40 60", DisplayName = "a VB6 form, in twips")]
+    [DataRow(false, "600 900", DisplayName = "an RDForms form, in pixels")]
+    public void AFormsLeftAndTop_MoveItsWindow(bool visualBasic, string place)
+    {
+        var host = Host();
+        var form = host.Create(visualBasic ? VisualBasicForm() : PortedForm());
+        try
+        {
+            Let(host, form, "Left", 600);
+            Let(host, form, "Top", 900);
+
+            Assert.AreEqual(place, PlaceOf(form));
+            Assert.AreEqual(600d, Get(host, form, "Left"));
+            Assert.AreEqual(900d, Get(host, form, "Top"));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a VB6 form whose StartUpPosition is Manual opens at the ClientLeft and ClientTop of its file, 15 twips to a pixel.
+    [TestMethod]
+    [DataRow(0, "4 23", DisplayName = "Manual")]
+    [DataRow(3, "0 0", DisplayName = "Windows Default: the window system places it")]
+    public void AVisualBasicForm_OpensWhereItsFileSays_WhenItIsManual(int startUpPosition, string place)
+    {
+        const string Height = "   ClientHeight    =   3195\r\n";
+        var host = Host();
+        var form = host.Create(VisualBasicForm(Designer.Replace(Height,
+            $"   ClientLeft      =   60\r\n   ClientTop       =   345\r\n{Height}   StartUpPosition =   {startUpPosition}\r\n", StringComparison.Ordinal)));
+        try
+        {
+            Assert.AreEqual(place, PlaceOf(form));
+            host.Show(form, modal: false);
+            Assert.AreEqual(place, PlaceOf(form));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a headless window is at 0, 0 until it is placed, which is also where a file with neither would place it: each row's file has one of the two.
+    [TestMethod]
+    [DataRow("ClientTop       =   345", DisplayName = "no ClientLeft")]
+    [DataRow("ClientLeft      =   60", DisplayName = "no ClientTop")]
+    public void AManualVisualBasicForm_WhoseFileLacksHalfItsPlace_IsNotPlaced(string written)
+    {
+        const string Height = "   ClientHeight    =   3195\r\n";
+        var host = Host();
+        var form = host.Create(VisualBasicForm(Designer.Replace(Height, $"{Height}   {written}\r\n   StartUpPosition =   0\r\n", StringComparison.Ordinal)));
+        try
+        {
+            Assert.AreEqual("0 0", PlaceOf(form));
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    [TestMethod]
+    public void AnRDFormsForm_IsNotPlacedByItsDocument()
+    {
+        var host = Host();
+        var form = host.Create(PortedForm(Document.Replace("Caption=\"Ported\"", "Caption=\"Ported\" Left=\"100\" Top=\"50\"", StringComparison.Ordinal)));
+        try
+        {
+            host.Show(form, modal: false);
+
+            Assert.AreEqual("0 0", PlaceOf(form));
         }
         finally
         {

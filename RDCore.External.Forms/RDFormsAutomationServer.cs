@@ -526,7 +526,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
         if (CodeUnits.IsExtent(property))
         {
-            stored = CodeUnits.ToCode(component, property, (double)stored!, form.Unit);
+            // a form's own are its whole window's, and the model holds the inside's.
+            stored = ReferenceEquals(component, form.Model.Root)
+                ? form.Window.ExtentOf((PropertyDefinition<double>)property, form.Unit)
+                : CodeUnits.ToCode(component, property, (double)stored!, form.Unit);
         }
 
         return RDFormsValues.TryToNeutral(stored, out var value)
@@ -550,15 +553,21 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         var value = RDFormsPictures.IsPicture(property)
             ? form.Pictures.Assign(component, property, arguments[0])
             : RDFormsValues.LetCoerced(arguments[0], property.ValueType, culture);
-        if (CodeUnits.IsExtent(property))
-        {
-            value = CodeUnits.FromCode(component, property, (double)value!, form.Unit);
-        }
-
         // RDForms' rules for a running program's assignment decide it, a VB6 form's or an RDForms form's: what is refused, and what is dropped, such as a
-        // transparent Label's BackColor.
+        // transparent Label's BackColor. A form's own position and size are its whole window's, which moves or is sized.
         try
         {
+            if (CodeUnits.IsExtent(property))
+            {
+                if (ReferenceEquals(component, form.Model.Root))
+                {
+                    form.Window.SetExtent((PropertyDefinition<double>)property, (double)value!, form.Unit);
+                    return null;
+                }
+
+                value = CodeUnits.FromCode(component, property, (double)value!, form.Unit);
+            }
+
             RunTime.Assign(component, property, value, form.IsVisualBasic);
         }
         catch (FormErrorException exception)

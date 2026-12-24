@@ -131,8 +131,8 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
 
         return RDFormsUI.Run(Server.Program, () =>
         {
-            // a VB6 form's code reads a control's position and size in its container's scale (twips in a Frame), and the form's own in twips; an RDForms
-            // form's code reads them in pixels, as its document holds them.
+            // a VB6 form's code reads a control's position and size in its container's scale (twips in a Frame), and the form's own, its window's, in twips; an
+            // RDForms form's code reads them in pixels.
             var visualBasic = form.Kind == FormDesignerKind.VisualBasic6;
             var hosted = new RDFormsForm(new Model.FormDefinition(root), visualBasic ? CodeUnit.VB6 : CodeUnit.Pixel, Server.Program)
             {
@@ -140,6 +140,15 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
             };
             // in the program's theme before anything shows it.
             hosted.Window.KeepSystemTheme = _keepSystemTheme;
+            // a VB6 form whose StartUpPosition is Manual opens where its file says, as in VB6: its window is there from its load.
+            if (visualBasic && root.Get(Properties.StartUpPosition) == StartUpPosition.Manual && root.IsSet(Properties.Left) && root.IsSet(Properties.Top))
+            {
+                foreach (var place in new[] { Properties.Left, Properties.Top })
+                {
+                    hosted.Window.SetExtent(place, hosted.Window.ExtentOf(place, hosted.Unit), hosted.Unit);
+                }
+            }
+
             Server.Forms.Add(hosted);
             return hosted.Handle;
         });
