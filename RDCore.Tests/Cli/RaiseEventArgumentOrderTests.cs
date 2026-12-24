@@ -183,8 +183,8 @@ public sealed class RaiseEventArgumentOrderTests
     [DataRow("RaiseEvent X(i, i, F(i))", "0,1,1", DisplayName = "between two ByVal parameters")]
     public Task AByRefParameter_IsTheVariable_FoundAtItsPlace(string body, string expected) => AssertPrintsAsync(expected, body, "");
 
-    // no row of Excel's: the parameter is a variable of its own, which the argument is set back from (RD-VBAL §5.3.1.11). What the call left in the variable is
-    // what the handler is given, and what the variable holds after the event.
+    // no row of Excel's: the parameter is a variable of its own, which the argument is set back from (RD-VBAL §5.3.1.11). What the call left in the
+    // variable is what the handler is given, and what the variable holds after the event.
     [TestMethod]
     [DataRow("Set k = Holding(1) ;; RaiseEvent RO(k, Refill(k)) ;; Debug.Print k.Count", "2 | 2", DisplayName = "a Collection given to an Object")]
     [DataRow("fs = \"old\" ;; RaiseEvent RT(fs, Cut(fs)) ;; Debug.Print fs", "new | new", DisplayName = "a fixed-length String")]
@@ -211,8 +211,8 @@ public sealed class RaiseEventArgumentOrderTests
     [DataRow("RaiseEvent V(3, 4)", "3,4", DisplayName = "literals")]
     public Task ARaiseWithNothingToOrder_GivesItsArguments(string body, string expected) => AssertPrintsAsync(expected, body, "");
 
-    // no row of Excel's. The object is held until the event is over, each handler included: whatever lets go of the last variable that holds it, a handler reads
-    // it, and it ends once, after the last handler.
+    // no row of Excel's. The object is held until the event is over, each handler included: whatever lets go of the last variable that holds it, a
+    // handler reads it, and it ends once, after the last handler.
     [TestMethod]
     [DataRow("RaiseEvent VO(mO, Dropped())", new[] { "" }, "old | end old", DisplayName = "a call lets go of an Object")]
     [DataRow("RaiseEvent VC(mC, Dropped())", new[] { "" }, "old | end old", DisplayName = "a call lets go of an object of a class")]

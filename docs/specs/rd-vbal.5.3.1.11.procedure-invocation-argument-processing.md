@@ -154,6 +154,8 @@ an error stops the rest.
 - A variable, an element or a field given to a `ByRef` parameter is found at its place and passed as itself, so the handlers read what later
   calls leave in it. One the parameter is set from and set back to ([an object variable of another type](#an-object-variable-of-another-type), a
   fixed-length `String`) is read after the other arguments.
+- Any other argument of a `ByRef` parameter is evaluated at its place, and the handlers share a copy of it. A
+  [public variable named as a member](#a-public-variable-of-an-object), such as `Me.M`, is one.
 
 With `F` adding 1 to the variable it is given by reference and returning it, and `i` at `0`:
 
@@ -164,8 +166,8 @@ With `F` adding 1 to the variable it is given by reference and returning it, and
 |`Two i, F(i)`, a call|`ByVal Long`|`1`, `1`|
 
 **RD-VBA differs from MS-VBA** for a `String`, `Variant`, object or class variable given to a `ByVal` parameter, when a call in a later
-argument assigns the variable. MS-VBA gives the handler memory the call freed: a `String` can read as another text, and an object can end
-the program. RD-VBA gives the text, value or object the variable held before the call.
+argument assigns the variable. MS-VBA can give the handler memory the call freed: a `String` reads as another text, and a `Variant` or an
+object can end the program. RD-VBA gives the text, value or object the variable held before the call.
 
 An object given to a handler is not destroyed before the last handler returns, even when a later argument or a handler lets go of every
 variable that holds it.

@@ -2847,7 +2847,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // the arguments evaluated and bound in the order MS-VBA evaluates them (ArgumentOrder): the calls among them first, left to right - those inside an
-    // argument that is no call made ahead of the rest of it, and known until the call is bound - then the others, right to left.
+    // argument that is no call made ahead of the rest of it, and known until the call is bound - then the others, right to left. Those of a RaiseEvent are each evaluated whole, left to
+    // right (ArgumentOrder.LeftToRight).
     private RuntimeSemanticsEvaluationResult? BindArgumentsInOrder(IRuntimeSession session, RuntimeEvaluationContext context,
         ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult? mapResult,
         IRuntimeValue[] bound, ArgumentCalls calls, ref bool isKnown, List<MemoryAddress> borrowed, bool external, bool cellReferences, bool anyByAddress,
