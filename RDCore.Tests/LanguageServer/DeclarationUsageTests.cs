@@ -263,15 +263,6 @@ public sealed class DeclarationUsageTests
     }
 
     [TestMethod]
-    public void AWriteThroughTheLetOrTheSetOfAProperty_IsCountedForTheProperty()
-    {
-        var facts = Facts("Private Property Get V() As Variant", "End Property", "Private Property Let V(ByVal n As Variant)", "End Property",
-            "Private Property Set V(ByVal n As Variant)", "End Property", "Public Sub Run()", "V = 1", "Set V = Nothing", "End Sub");
-
-        Assert.AreEqual(2, References(facts, "V").Writes);
-    }
-
-    [TestMethod]
     public void ALocalOfAProcedureWithAnError_HasNoCount_ForWhatIsAfterTheErrorWasNotLookedAt()
         => Assert.IsNull(Fact(Facts("Option Explicit", "Public Sub Run()", "Dim x", "Dim n As Long", "x = Undeclared + n", "End Sub"), "n").References);
 

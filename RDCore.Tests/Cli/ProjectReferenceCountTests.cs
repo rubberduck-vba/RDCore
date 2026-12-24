@@ -417,6 +417,20 @@ public sealed class ProjectReferenceCountTests
         Assert.AreEqual(new DeclarationReferences(1, 0, 0), Declaration(model, "Total").References);
     }
 
+    // the project's count: a module's own states none for a property (DeclarationUsageTests).
+    [TestMethod]
+    public async Task AWriteThroughTheLetOrTheSetOfAProperty_IsCountedForTheProperty()
+    {
+        var model = await ModelOfAsync("Common", Program("Public Sub Run()", "End Sub"),
+            modules: [("Common", ModuleWorkspace.StandardModule("Common",
+                "Private Property Get V() As Variant", "End Property",
+                "Private Property Let V(ByVal n As Variant)", "End Property",
+                "Private Property Set V(ByVal n As Variant)", "End Property",
+                "Public Sub Work()", "V = 1", "Set V = Nothing", "Debug.Print V", "End Sub"))]);
+
+        Assert.AreEqual(new DeclarationReferences(1, 2, 0), Declaration(model, "V").References);
+    }
+
     [TestMethod]
     public async Task APrivateProcedureThatAStringOfTheProjectNames_HasNoCount_AHostCanCallItBack()
     {
