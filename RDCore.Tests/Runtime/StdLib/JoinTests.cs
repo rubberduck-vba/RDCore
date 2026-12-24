@@ -28,6 +28,16 @@ public sealed class JoinTests
     }
 
     [TestMethod]
+    public void Join_OfMoreThanAStringCanHold_IsError14()
+    {
+        // one string of a million characters, eleven hundred times.
+        var element = new VBStringValue(new string('x', 1 << 20));
+        var elements = VariantArray([.. Enumerable.Repeat(element, 1100)]);
+
+        Assert.AreEqual((int)VBRuntimeErrorId.OutOfStringSpace, ErrorOf(Module().Join(elements)));
+    }
+
+    [TestMethod]
     public void Join_WithTheDelimiterLeftOut_UsesASpace()
         => Assert.AreEqual("a b", TextOf(Module().Join(StringArray("a", "b"))));
 

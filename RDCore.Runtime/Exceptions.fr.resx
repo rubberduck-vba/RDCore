@@ -163,7 +163,7 @@
     <value>Une borne du tableau '{0}' dépasse la plage d'un Long, ce qu'est toute borne.</value>
   </data>
   <data name="VBCompileError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
-    <value>Le tableau '{0}' est déclaré avec plus de {1:N0} éléments, le maximum qu&apos;un tableau contient dans RD-VBA.</value>
+    <value>Le tableau '{0}' est déclaré avec plus de {1:N0} éléments, le maximum qu'il peut contenir dans RD-VBA.</value>
   </data>
   <data name="VBCompileError_BlockNotClosedInItsBranch_Verbose" xml:space="preserve">
     <value>Un bloc ouvert dans une branche #If n'y est pas fermé.</value>
@@ -266,6 +266,9 @@
   </data>
   <data name="VBProcedureCall_OutOfMemory_Temporary_Verbose" xml:space="preserve">
     <value>La mémoire de la session n'a plus de place pour la variable temporaire dans laquelle cet argument est passé.</value>
+  </data>
+  <data name="VBRuntimeError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
+    <value>La mémoire est insuffisante pour les éléments du tableau.</value>
   </data>
   <data name="VBArgument_NullThroughDispatch_Verbose" xml:space="preserve">
     <value>L'objet est appelé en liaison tardive, par son IDispatch, qui convertit chaque argument au type de son paramètre : Null ne se convertit en aucun type sauf Variant.</value>
@@ -417,6 +420,21 @@
   <data name="VBDeclare_HostStopped_Verbose" xml:space="preserve">
     <value>{0} a arrêté le processus qui l'appelait : la fonction est probablement mal déclarée - ses paramètres, leurs types, ou la façon dont ils sont passés.</value>
   </data>
+  <data name="VBDeclare_AddressInExternalHost_Verbose" xml:space="preserve">
+    <value>{0} n'a pas été appelée : l'argument de {2} est une adresse renvoyée par VarPtr ou StrPtr, et {1} s'exécute dans un autre processus, où cette adresse ne désigne rien.</value>
+  </data>
+  <data name="VBDeclare_ValueNotPassed_Verbose" xml:space="preserve">
+    <value>{0} n'a pas été appelée : l'argument de {1} est une valeur de type {2}, qui ne peut pas être passée par valeur à un paramètre As Any.</value>
+  </data>
+  <data name="VBDeclare_ArgumentNotPassed_Verbose" xml:space="preserve">
+    <value>{0} n'a pas été appelée : l'argument de {1} est une valeur de type {2}, qui ne peut pas être passée à une fonction de bibliothèque.</value>
+  </data>
+  <data name="VBDeclare_ResultNotReturned_Verbose" xml:space="preserve">
+    <value>{0} n'a pas été appelée : une fonction de bibliothèque ne peut pas renvoyer une valeur de type {1}.</value>
+  </data>
+  <data name="VBDeclare_NotCalled_Verbose" xml:space="preserve">
+    <value>{0} dans {1} n'a pas pu être appelée telle qu'elle est déclarée, avec ces arguments.</value>
+  </data>
   <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">
     <value>{0} est de confiance, mais s'exécute dans l'hôte externe : le profil du programme est en {1} bits, et le processus de RDCore en {2} bits.</value>
   </data>
@@ -428,6 +446,9 @@
   </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>Un objet ne peut pas encore être passé à une fonction d'une bibliothèque native, ni en être reçu.</value>
+  </data>
+  <data name="VBDeclare_VariantNotHeld_Verbose" xml:space="preserve">
+    <value>'{0}' a été appelée et a laissé dans le Variant donné au paramètre '{1}' une valeur dont RD-VBA n'a pas de Variant : un objet, un tableau ou un type que le langage n'a pas. La variable garde la valeur qu'elle avait.</value>
   </data>
   <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
     <value>RDCore ne peut pas passer un tableau à une procédure native : le paramètre '{1}' de '{0}' prend un tableau (un SAFEARRAY). La bibliothèque n'est pas en cause; rien n'a été appelé.</value>
@@ -443,5 +464,14 @@
   </data>
   <data name="VBLoadPicture_MetafileStatesNoSize_Verbose" xml:space="preserve">
     <value>{0} : le métafichier n'indique pas sa taille.</value>
+  </data>
+  <data name="VBMemberAssignment_OtherAccessorOnly_Verbose" xml:space="preserve">
+    <value>La propriété {0} de l'objet n'a aucun accesseur pour cette affectation : elle a un Property Set et reçoit un Let, ou un Property Let et reçoit un Set.</value>
+  </data>
+  <data name="VBMemberAssignment_SetOfNoObject_Verbose" xml:space="preserve">
+    <value>La propriété {0} de l'objet a un Property Let et aucun Property Set, et ce qui lui est affecté par Set n'est pas un objet.</value>
+  </data>
+  <data name="VBMemberAssignment_HeldObjectRefuses_Verbose" xml:space="preserve">
+    <value>L'objet que contient la variable {0} ne peut pas recevoir cette valeur par un membre par défaut.</value>
   </data>
 </root>

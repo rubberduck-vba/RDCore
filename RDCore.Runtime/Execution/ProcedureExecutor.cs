@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -572,6 +573,11 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     {
                         return unhandledBranch;
                     }
+
+                    if (branchOutcome is null && instruction.Matching is { } select)
+                    {
+                        EndSelector(session, activation, list, select);
+                    }
                     break;
 
                 case InstructionKind.LoopBack:
@@ -600,6 +606,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     if (selectOutcome is { } stopSelect && InterceptError(session, activation, list, instruction.Offset, stopSelect) is { } unhandledSelect)
                     {
                         return unhandledSelect;
+                    }
+
+                    // with only a Case Else, or no Case at all, there is no comparison to hold it for.
+                    if (selectOutcome is null)
+                    {
+                        EndSelector(session, activation, list, instruction.Offset);
                     }
                     break;
 
@@ -962,8 +974,32 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         }
 
         activation.SetBlockState(instruction.Offset, selectorResult.Result!);
+
+        // an object nothing else holds - what a function or a property returned - is a temporary of this statement, and its value is read by the
+        // comparisons of the Case headers, which are statements of their own. What a variable gives is a view of it: the object is held, and not what a Case
+        // value may set the variable to.
+        if (selectorResult.Result is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue })
+        {
+            HoldForBlock(session, activation, instruction, DataValues.Copy(selectorResult.Result));
+        }
+
         activation.Pc = instruction.Offset + 1;
         return null;
+    }
+
+    // the object a Select Case holds for the comparisons of its Case headers is let go of when no comparison is left to make: a Case matched, or the last one
+    // did not.
+    private static void EndSelector(IRuntimeSession session, CallStackFrame activation, InstructionList list, int opener)
+    {
+        if (list.Items.ElementAtOrDefault(activation.Pc) is { Kind: InstructionKind.ConditionalBranch, Matching: { } select } && select == opener)
+        {
+            return;
+        }
+
+        if (activation.TakeBlockHolder(opener) is { } held)
+        {
+            ObjectReferences.Release(session, held);
+        }
     }
 
     // Returns null when the branch was taken and the loop should keep running; returns a non-null
@@ -1312,11 +1348,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     }
 
     // the loop state of a For whose operands were never given to it: a 0 end, and a 0 step, or a step of 1 for a loop that writes none and counts an
-    // Integer, a Long or a LongLong. MS-VBA, observed in Excel: a Byte, Single, Double, Currency or Date counter steps by 0 with no Step clause too.
+    // Integer, a Long or a LongLong - an Enum is a Long (MS-VBAL §5.2.3.4). MS-VBA, observed in Excel: a Byte, Single, Double, Currency or Date counter
+    // steps by 0 with no Step clause too.
     private bool TrySetUnsetState(IRuntimeSession session, int openerOffset, CallStackFrame activation, ForStatementNode forStatement,
         Symbol? counterSymbol, VBType counterType, out ForLoopState state)
     {
-        var stepsBy1 = forStatement.StepExpression is null && counterType is VBIntegerType or VBLongType or VBLongLongType;
+        var stepsBy1 = forStatement.StepExpression is null && VBEnumType.AsDeclaredType(counterType) is VBIntegerType or VBLongType or VBLongLongType;
         if (forLoop.Operands(session, forStatement, counterType, new VBIntegerValue(0), new VBIntegerValue(0),
                 stepsBy1 ? null : new VBIntegerValue(0), out var unset) is not null)
         {

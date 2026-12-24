@@ -494,8 +494,8 @@ public sealed class CompiledVariantTests
 
     // a statement the interpreter runs alone in the middle of a speculated loop (a Let of a Variant holding a Currency with a fraction to a Long, which
     // compiled code leaves to the boxed coercion: 2.5 rounds to the even 2, MS-VBAL §5.5.1.2.1.1), and compiled code goes on after it, with what the
-    // Variant V then holds: never handed to the interpreter for good. M = C at each of the 6 passes; and the last Let joins Strings, which is the
-    // interpreter's: 7. V goes 0.75, 1.5, ... 4.5, and L, rounded half to even at each pass, 1, 2, 4, 7, 11, 16.
+    // Variant V then holds: never handed to the interpreter for good. M = C at each of the 6 passes: 6. The last Let, which joins the Double V holds
+    // to Strings, is compiled. V goes 0.75, 1.5, ... 4.5, and L, rounded half to even at each pass, 1, 2, 4, 7, 11, 16.
     [TestMethod]
     public async Task AStatementTheInterpreterRunsInASpeculatedLoop_IsGoneOnFrom()
         => await AssertAlikeAsync(Program(
@@ -515,7 +515,7 @@ public sealed class CompiledVariantTests
             "        M = C",
             "    Next",
             "    Rounded = L & \" \" & V & \" \" & TypeName(V) & \" \" & M",
-            "End Function"), "Rounded", recoveries: 7, expected: "| 16 4.5 Double 2 |");
+            "End Function"), "Rounded", recoveries: 6, expected: "| 16 4.5 Double 2 |");
 
     // a Variant counter stepped by a Double, in a loop whose body compiled code runs whole: each Next steps it as the loop decided at its For, from the
     // state it found then.

@@ -10,6 +10,8 @@ namespace RDCore.Runtime.LanguageCore.Plans;
 // a Byte() let-coerced to a number, a Boolean or a Date is statically valid (§5.5.1.1 has no row for it) and a type mismatch whenever it runs (§5.5.1.2.6).
 public static class ConversionPlanner
 {
+    // a plan's types are the types of values: a LongPtr is under the name of the type it is an alias of (MS-VBAL §2.2). An array of either is one key, and the
+    // plan has the array asked for first: a plan says which rule applies, and never what something is declared as.
     private static readonly PlanScopes<ConcurrentDictionary<(VBType Source, VBType Destination), ConversionPlan>> _plans = new();
 
     // only the plans over shared types are recent ones: a session's own types must not be held by anything that outlives it.

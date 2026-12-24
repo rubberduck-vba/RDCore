@@ -20,6 +20,11 @@ namespace RDCore.External.Protocol;
 /// </remarks>
 public static class ExternalProtocol
 {
+    /// <summary>
+    /// What the name of every method about the objects of automation servers starts with.
+    /// </summary>
+    internal const string AutomationArea = "rdcore/external/automation/";
+
     /// <summary><c>rdcore/external/automation/status</c>: whether the external host has automation servers to reach at all.</summary>
     public const string AutomationStatus = "rdcore/external/automation/status";
 
@@ -110,6 +115,11 @@ public static class ExternalProtocol
     /// <c>rdcore/external/forms/applicationName</c>: the name of the program whose forms the windows show (<see cref="Forms.IFormHost.ApplicationName"/>).
     /// </summary>
     public const string FormApplicationName = "rdcore/external/forms/applicationName";
+
+    /// <summary>
+    /// <c>rdcore/external/forms/screen</c>: the size of the primary screen (<see cref="Forms.IFormHost.GetScreenSize"/>).
+    /// </summary>
+    public const string FormScreen = "rdcore/external/forms/screen";
 
     /// <summary>
     /// <c>rdcore/external/forms/messageBox</c>: shows a <c>MsgBox</c> beside the forms (<see cref="Interaction.IUserInteraction.ShowMessage"/>), answered once

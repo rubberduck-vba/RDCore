@@ -31,6 +31,7 @@ The record format follows MS-VBA's, so that a file RD-VBA writes is a file MS-VB
 |`String`, in `Random` mode|Carries a two-byte length prefix.|
 |`String`, in `Binary` mode|Carries no length prefix. A `String` that a `Variant` holds, an array element and a UDT field carry one.|
 |`Variant`|Preceded by its two-byte type descriptor.|
+|A `LongPtr`: a variable, a field or an array element|As a `LongLong`, eight bytes, in a 64-bit environment; as a `Long`, four bytes, in a 32-bit one (**MS-VBAL §2.2**). A `Variant` that holds one, or an array of them, has the descriptor of that type.|
 |A `Variant` that holds a `Byte`|The descriptor `vbByte` (`11 00`), then the one byte.|
 |An array variable, in `Binary` mode|Its elements, the first subscript varying fastest. A `String` element carries a two-byte length prefix; a `Variant` element, its descriptor. An array that was never sized writes nothing.|
 |A resizable array variable, in `Random` mode|Its number of dimensions (two bytes), then the element count and lower bound of each dimension (four bytes each), the last dimension first, then its elements.|
@@ -88,9 +89,20 @@ why record number 1 is byte 0 of the file
 
 **The next record.** On a `Random` channel, a `Put` or a `Get` leaves the file-pointer-position at the start of the
 next record, however much of its own record it wrote or read, as in MS-VBA (recorded in Excel). The next `Put` or
-`Get` without a record number reads or writes the next record, and `Loc` is the number of the record just written or
-read. After a `Get`, `EOF` is `True` when the file ends inside the record read, even when the file holds all of the
-variable read.
+`Get` without a record number reads or writes that next record, and `Loc` is the number of the record just written or
+read. Neither holds after a `Get` past the end of the file (below). After a `Get`, `EOF` is `True` when the file ends
+inside the record read, even when the file holds all of the variable read.
+
+**After a `Get` past the end of the file.** `Seek` and `Loc` count the whole record, or on a `Binary` channel every
+byte asked for. The next `Get` or `Put` without a record number does not start that far, as in MS-VBA (recorded in
+Excel):
+
+- When the file ends inside what was read, it starts at the end of the file.
+- When the `Get` began at or past the end of the file, it starts where that `Get` began.
+
+A `Put` then moves a `Random` channel to the position `Seek` gives. A `Binary` channel stays behind it: each later
+`Get` or `Put` without a record number goes on from where the last one ended. A record number or a `Seek` statement
+sets the position directly.
 
 ## Implementation
 

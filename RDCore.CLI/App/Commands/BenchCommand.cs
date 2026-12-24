@@ -63,6 +63,7 @@ internal sealed class BenchCommand(IConsoleMessageWriter writer, IFileSystem fil
     public override string Name => CommandNames.BenchCommand.Name;
     public override IReadOnlyList<string> Aliases => [CommandNames.BenchCommand.Alias];
     public override string Summary => Resources.Bench_Summary;
+    public override bool RunsPrograms => true;
 
     protected override async Task<int> ExecuteAsync(BenchCommandOptions options, CancellationToken token)
     {

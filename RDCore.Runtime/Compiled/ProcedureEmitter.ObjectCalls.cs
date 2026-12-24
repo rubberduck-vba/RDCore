@@ -32,10 +32,10 @@ internal sealed partial class ProcedureEmitter
                     var otherwise = _il.DefineLabel();
                     EmitBranch(branch.Condition, branch.Negate, whenFalse: otherwise, FailureOf(branch.Condition, branch.Offset));
                     var then = _il.DefineLabel();
-                    EmitEndStatement();
+                    EmitEndStatement(branch.Offset + 1);
                     _il.Emit(OpCodes.Br, then);
                     _il.MarkLabel(otherwise);
-                    EmitEndStatement();
+                    EmitEndStatement(branch.Else);
                     _il.Emit(OpCodes.Br, _instructions[branch.Else]);
                     _il.MarkLabel(then);
                     break;
@@ -46,10 +46,10 @@ internal sealed partial class ProcedureEmitter
                     EmitPoll(loopBack.Offset);
                     var past = _il.DefineLabel();
                     EmitBranch(loopBack.Condition, loopBack.Negate, whenFalse: past, FailureOf(loopBack.Condition, loopBack.Offset));
-                    EmitEndStatement();
+                    EmitEndStatement(loopBack.Target);
                     _il.Emit(OpCodes.Br, _instructions[loopBack.Target]);
                     _il.MarkLabel(past);
-                    EmitEndStatement();
+                    EmitEndStatement(loopBack.Offset + 1);
                     break;
                 }
 
@@ -60,7 +60,7 @@ internal sealed partial class ProcedureEmitter
 
                 default:
                     EmitStep(step);
-                    EmitEndStatement();
+                    EmitEndStatement(step.Offset + 1);
                     break;
             }
         }
@@ -70,9 +70,11 @@ internal sealed partial class ProcedureEmitter
         }
     }
 
-    private void EmitEndStatement()
+    // next is the offset of the instruction the statement goes on at.
+    private void EmitEndStatement(int next)
     {
         _il.Emit(OpCodes.Ldarg_0);
+        _il.Emit(OpCodes.Ldc_I4, next);
         _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.EndStatement))!);
     }
 
@@ -83,6 +85,11 @@ internal sealed partial class ProcedureEmitter
     // from then on: the call is not made again.
     private LocalBuilder EmitObjectCall(ObjectCallNode node, Label failure)
     {
+        if (_ahead.TryGetValue(node, out var made))
+        {
+            return (LocalBuilder)made;
+        }
+
         var offset = _knowingAt;
         _ = EmitCallOf(new CallStep(offset, node.Callee, node.Arguments, CallStep.NoResult, node.Receiver)
         {

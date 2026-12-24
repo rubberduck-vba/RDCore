@@ -70,6 +70,7 @@ pour l'avoir.
 |---|---|
 | Un `Type` dont le programme peut détenir des valeurs, un champ y ajouté ou changé | Ces valeurs sont déjà disposées, selon les champs qu'avait le `Type`. Le `Type` garde ces champs tant que le programme est en cours : annulez la modification et poursuivez, ou terminez le programme, et la modification s'applique. Les valeurs du projet sont alors réinitialisées, comme MS-VBA réinitialise le projet pour cette modification : chaque variable repart de sa valeur par défaut, et les objets disparaissent, comme après un `End`. |
 | Une `Static` retirée d'une procédure | Ce que la procédure y a stocké survit à l'appel : relancez le programme pour qu'elle disparaisse. |
+| Les bornes d'un tableau de taille fixe | Le tableau du programme a les bornes avec lesquelles il a été créé. Une fois le programme terminé, l'exécution suivante crée de nouveau le tableau, avec ses valeurs par défaut, et les autres variables de module gardent les leurs, alors que MS-VBA réinitialise tout le projet quand la déclaration est modifiée. Un changement des bornes d'un champ tableau d'un `Type`, ou d'une classe pendant qu'un de ses objets existe, réinitialise alors les valeurs du projet. |
 | Le type d'une variable locale, ou d'une variable, pendant qu'elle détient une valeur | Il faudrait convertir la valeur sous le programme. Une variable de module ou une `Static` garde sa valeur, telle qu'elle était déclarée, tant que le programme est en cours : annulez la modification et poursuivez avec elle, ou terminez le programme, et la modification s'applique. |
 | Une `Const` (ou un membre d'un `Enum`) qui dimensionne un tableau ou une `String * N`, changée de valeur, directement ou par une autre `Const` | Ce qu'elle dimensionne existe déjà, à son ancienne taille. |
 | Une `Const` ou un membre d'un `Enum` que lit une procédure où se trouve le programme | Cette procédure a déjà lu l'ancienne valeur. |
@@ -80,6 +81,7 @@ pour l'avoir.
 | La ligne d'ouverture ou de fermeture d'un bloc où vous vous trouvez : un `For`, un `For Each`, un `With`, un `Select Case`, un `Do` | Le compteur de la boucle, l'objet du `With` ou la valeur du `Select` ont été faits par l'ancienne ligne. |
 | Un `GoSub` d'où le programme reviendra, ou le point où retourne un `Resume`, quand cette ligne même a été modifiée | Ils pointent dans le code tel qu'il était. |
 | Ce qu'une classe implémente (`Implements`), ou ses `Event`, pendant que des objets de la classe existent | Ces objets sont atteints par ce que la classe implémente. |
+| Un module devenu module de classe, ou un module qui cesse de l'être | Le programme garde le module tel qu'il était. Il change une fois le programme terminé. Un module de classe qui cesse de l'être réinitialise alors les valeurs du projet : chaque variable repart de sa valeur par défaut, et les objets disparaissent, comme après un `End`. |
 
 **Du code qui ne compile pas :** une faute de frappe, une procédure renommée que quelque chose appelle encore, une variable non déclarée sous
 `Option Explicit`. Il n'y a pas de programme à poursuivre tant qu'il ne compile pas de nouveau. Corrigez-le, et **Continuer** poursuit.

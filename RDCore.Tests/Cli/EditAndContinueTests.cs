@@ -1012,6 +1012,224 @@ public sealed class EditAndContinueTests
             }, CancellationToken.None).WaitAsync(SafetyCap);
     }
 
+    // a program that counts its runs in Kept and writes both ends of its array, declared by the module or, as a Static, by Main.
+    private static string Sizing(string declaration, string option = "", string last = "", bool isStatic = false) => Lines(
+        "Option Explicit",
+        option,
+        isStatic ? "" : declaration,
+        "Private Kept As Long",
+        "Public Sub Main()",
+        isStatic ? declaration : "",
+        "    Kept = Kept + 1",
+        "    a(UBound(a)) = 1",
+        "    a(1) = a(1) + 10",
+        "    Debug.Print LBound(a) & \" \" & UBound(a) & \" \" & a(1) & \" \" & Kept",
+        last,
+        "End Sub");
+
+    // the program run, the modules edited with no program in progress, and the program run again: what each run printed.
+    private static async Task<(string[] First, string[] Again)> RunEditedAndRunAsync(
+        string program, string edited, VBExecutionEngine? engine = null, (string Name, string Source, string Edited)? module = null,
+        (string Name, string Source, string Edited)? @class = null)
+    {
+        ExecuteResult? first = null, again = null;
+        (string Name, string Source)[] classes = @class is { } declared ? [(declared.Name, declared.Source)] : [];
+        (string Name, string Source)[] modules = module is { } other ? [(other.Name, other.Source)] : [];
+        await ModuleWorkspace.InspectAsync(classes, program, async (provider, ran, runAgain) =>
+        {
+            first = ran;
+            var only = "Program";
+            var workspace = new List<(string Name, ModuleType Type, string Source)> { ("Program", ModuleType.StdModule, edited) };
+            if (module is { } changed)
+            {
+                only = changed.Name;
+                workspace.Add((changed.Name, ModuleType.StdModule, changed.Edited));
+            }
+
+            if (@class is { } redeclared)
+            {
+                only = redeclared.Name;
+                workspace.Add((redeclared.Name, ModuleType.ClassModule, redeclared.Edited));
+            }
+
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, [only], [.. workspace]);
+            again = await RunWithAsync(provider, edited);
+        }, debug: true, engine: engine, modules: modules);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, first!.Outcome, first.ErrorMessage);
+        Assert.AreEqual(ExecutionOutcome.Completed, again!.Outcome, again.ErrorMessage);
+        return (Output(first), Output(again));
+    }
+
+    // MS-VBAL §5.2.3.1.3: the bounds are the declaration's. An array whose bounds were edited between two runs is made again, and every other variable keeps
+    // its value; one declared with the bounds it had keeps its elements.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "Private a(1 To 2) As Long", "Private a(1 To 4) As Long", false, "1 4 10 2")]
+    [DataRow(VBExecutionEngine.Compiled, "Private a(1 To 2) As Long", "Private a(1 To 4) As Long", false, "1 4 10 2")]
+    [DataRow(VBExecutionEngine.Interpreter, "Private a(1 To 4) As Long", "Private a(1 To 2 + 2) As Long", false, "1 4 20 2")]
+    [DataRow(VBExecutionEngine.Interpreter, "Static a(1 To 2) As Long", "Static a(1 To 4) As Long", true, "1 4 10 2")]
+    [DataRow(VBExecutionEngine.Compiled, "Static a(1 To 2) As Long", "Static a(1 To 4) As Long", true, "1 4 10 2")]
+    [DataRow(VBExecutionEngine.Interpreter, "Static a(1 To 2) As Long", "Static a(1 To 2) As Long", true, "1 2 20 2")]
+    public async Task AnArraysBounds_EditedBetweenTwoRuns_AreTheNextRuns(
+        VBExecutionEngine engine, string declaration, string edit, bool isStatic, string expected)
+    {
+        var (_, again) = await RunEditedAndRunAsync(Sizing(declaration, isStatic: isStatic), Sizing(edit, isStatic: isStatic) + "' edited", engine);
+
+        CollectionAssert.AreEqual(new[] { expected }, again);
+    }
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnArrayMadeSmallerBetweenTwoRuns_RefusesAnElementPastItsNewBound(VBExecutionEngine engine)
+    {
+        var (_, again) = await RunEditedAndRunAsync(Sizing("Private a(1 To 4) As Long"),
+            Sizing("Private a(1 To 2) As Long", last: "    On Error Resume Next\r\n    a(3) = 1\r\n    Debug.Print Err.Number"), engine);
+
+        CollectionAssert.AreEqual(new[] { "1 2 10 2", "9" }, again);
+    }
+
+    [TestMethod]
+    public async Task AnOptionBaseAddedBetweenTwoRuns_IsTheLowerBoundOfTheNextRunsArray()
+    {
+        var (first, again) = await RunEditedAndRunAsync(Sizing("Private a(2) As Long"), Sizing("Private a(2) As Long", option: "Option Base 1"));
+
+        CollectionAssert.AreEqual(new[] { "0 2 10 1" }, first);
+        CollectionAssert.AreEqual(new[] { "1 2 10 2" }, again);
+    }
+
+    // the array's own declaration and module are as they were.
+    [TestMethod]
+    public async Task AConstOfAnotherModuleThatSizesAnArray_RevaluedBetweenTwoRuns_SizesTheNextRunsArray()
+    {
+        static string Sizes(int count) => ModuleWorkspace.StandardModule("Sizes", "Option Explicit", $"Public Const N As Long = {count}");
+        var program = Sizing("Private a(1 To N) As Long");
+        var (_, again) = await RunEditedAndRunAsync(program, program, module: ("Sizes", Sizes(2), Sizes(4)));
+
+        CollectionAssert.AreEqual(new[] { "1 4 10 2" }, again);
+    }
+
+    // the object keeps its variables; the Static of its member is made again.
+    [TestMethod]
+    public async Task AStaticArrayOfAClass_ResizedBetweenTwoRuns_IsResizedOnAnObjectThatLivesOn()
+    {
+        static string Box(int upper) => ModuleWorkspace.ClassModule("Box",
+            "Option Explicit",
+            "Private mCalls As Long",
+            "Public Function Shape() As String",
+            $"    Static V(1 To {upper}) As Long",
+            "    mCalls = mCalls + 1",
+            "    Shape = UBound(V) & \" \" & mCalls",
+            "End Function");
+        var program = Lines(
+            "Option Explicit",
+            "Private O As Box",
+            "Public Sub Main()",
+            "    If O Is Nothing Then Set O = New Box",
+            "    Debug.Print O.Shape",
+            "End Sub");
+        var (_, again) = await RunEditedAndRunAsync(program, program, @class: ("Box", Box(2), Box(4)));
+
+        CollectionAssert.AreEqual(new[] { "4 2" }, again);
+    }
+
+    // values of the Type are laid out by its bounds: the session is reset, as for a field added to it.
+    [TestMethod]
+    public async Task AnArrayFieldOfAType_ResizedBetweenTwoRuns_ResetsTheProject()
+    {
+        static string Program(int upper) => Lines(
+            "Option Explicit",
+            "Private Type R",
+            $"    V(1 To {upper}) As Long",
+            "End Type",
+            "Private X As R",
+            "Private Kept As Long",
+            "Public Sub Main()",
+            "    Kept = Kept + 1",
+            "    X.V(1) = X.V(1) + 10",
+            "    Debug.Print UBound(X.V) & \" \" & X.V(1) & \" \" & Kept",
+            "End Sub");
+        var (_, again) = await RunEditedAndRunAsync(Program(2), Program(4));
+
+        CollectionAssert.AreEqual(new[] { "4 10 1" }, again);
+    }
+
+    // the shell's NEW, then another program: the Type of the program that is gone was not edited, and no other module loses its values.
+    [TestMethod]
+    public async Task ATypeOfAModuleUnloadedBetweenTwoRuns_DeclaredWithOtherBounds_ResetsNothing()
+    {
+        static string Sizes(int upper) => ModuleWorkspace.StandardModule("Sizes",
+            "Option Explicit",
+            "Private Type R",
+            $"    V(1 To {upper}) As Long",
+            "End Type",
+            "Private X As R");
+        var program = Lines(
+            "Option Explicit",
+            "Private Kept As Long",
+            "Public Sub Main()",
+            "    Kept = Kept + 1",
+            "    Debug.Print Kept",
+            "End Sub");
+        ExecuteResult? again = null;
+        await ModuleWorkspace.InspectAsync([], program, async (provider, ran, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, ran.Outcome, ran.ErrorMessage);
+            await provider.Image.Semantics.WhenAllEvaluatedAsync();
+            var module = provider.Image.Semantics.All.Single(model => SDK.Model.Symbols.SymbolUri.ModuleNameOf(model.Module) == "Sizes").Module;
+            Assert.AreNotEqual(0, new RDCore.Runtime.Execution.ModuleUnloader(provider.Session, provider.Image).Unload(module));
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Sizes"], ("Program", ModuleType.StdModule, program), ("Sizes", ModuleType.StdModule, Sizes(4)));
+            again = await RunWithAsync(provider, program);
+        }, debug: true, modules: [("Sizes", Sizes(2))]);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, again!.Outcome, again.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "2" }, Output(again));
+    }
+
+    // an object made before the edit has the array it was made with: the session is reset. With no object left, nothing is.
+    [TestMethod]
+    [DataRow("", "4 1", DisplayName = "an object lives")]
+    [DataRow("    Set O = Nothing", "4 2", DisplayName = "no object lives")]
+    public async Task AnArrayFieldOfAClass_ResizedBetweenTwoRuns_ResetsTheProject_WhileAnObjectOfItLives(string last, string expected)
+    {
+        static string Box(int upper) => ModuleWorkspace.ClassModule("Box",
+            "Option Explicit",
+            $"Private V(1 To {upper}) As Long",
+            "Public Function Shape() As Long",
+            "    Shape = UBound(V)",
+            "End Function");
+        var program = Lines(
+            "Option Explicit",
+            "Private O As Box",
+            "Private Kept As Long",
+            "Public Sub Main()",
+            "    Kept = Kept + 1",
+            "    If O Is Nothing Then Set O = New Box",
+            "    Debug.Print O.Shape & \" \" & Kept",
+            last,
+            "End Sub");
+        var (_, again) = await RunEditedAndRunAsync(program, program, @class: ("Box", Box(2), Box(4)));
+
+        CollectionAssert.AreEqual(new[] { expected }, again);
+    }
+
+    [TestMethod]
+    public async Task AnArraysBounds_EditedWhileTheProgramWaits_AreThoseOfTheProgramRunAgain()
+    {
+        var program = Sizing("Private a(1 To 2) As Long", last: "    Stop");
+        var edited = Sizing("Private a(1 To 4) As Long", last: "    Stop");
+        ExecuteResult? again = null;
+        await ModuleWorkspace.InspectAsync([], program, async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Program"], ("Program", ModuleType.StdModule, edited));
+            again = await RunWithAsync(provider, edited);
+        }, debug: true);
+
+        Assert.AreEqual(ExecutionOutcome.Suspended, again!.Outcome, again.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "1 4 10 2" }, Output(again));
+    }
+
     // the edit held while the program waited applies when it is run again: the variable is declared as edited, and the code loaded while it was held is lowered
     // again against it - its assignment coerces to the edited type.
     [TestMethod]

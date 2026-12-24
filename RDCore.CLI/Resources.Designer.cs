@@ -556,15 +556,6 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute).
-        /// </summary>
-        public static string Host_StatementAtAStopRunsInAFrame {
-            get {
-                return ResourceManager.GetString("Host_StatementAtAStopRunsInAFrame", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to A .rdproj already exists here; pass --force to overwrite..
         /// </summary>
         public static string NewWorkspace_AlreadyExists {
@@ -1321,6 +1312,15 @@ namespace RDCore.CLI {
         public static string Port_AtLine {
             get {
                 return ResourceManager.GetString("Port_AtLine", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Forms ported: {0} of {1}. Warnings: {2}.
+        /// </summary>
+        public static string Port_Done {
+            get {
+                return ResourceManager.GetString("Port_Done", resourceCulture);
             }
         }
 

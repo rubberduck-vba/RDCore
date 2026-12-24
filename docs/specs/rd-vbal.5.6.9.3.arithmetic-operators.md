@@ -28,7 +28,7 @@ IEEE-754's, with no error: infinity plus one is infinity, and an infinity compar
 |A floating-point number other than zero is divided by zero.|11 (Division by zero)|
 
 The error carries the value IEEE-754 arithmetic gave the operation, and a `Let` assignment of it to a `Single` or
-`Double` variable assigns it before raising the error: after `s = s * 10`, `s` is infinite
+`Double` variable (not to a member of an object) assigns it before raising the error: after `s = s * 10`, `s` is infinite
 ([**RD-VBAL §5.4.3.8**](rd-vbal.5.4.3.8.let-statement.md#a-floating-point-value-that-overflowed)). MS-VBAL
 §5.6.9.3.5 says this of a division of operands declared `Double`; MS-VBA does it for every floating-point
 operation, and RD-VBA follows MS-VBA.
@@ -50,11 +50,15 @@ Where the value goes decides what it is rounded to:
 
 |The value is…|It is…|
 |---|---|
-|Let-coerced to a declared numeric type: a variable, an element, a field, a parameter, a function's result, a `For` bound, a subscript, a `ReDim` bound, a condition, an operand of `\`, `Mod`, `^`, `And` and the other logical operators, `CLng` and the other conversions to a number.|Converted to that type from its 80 bits: `e = s + 1` assigns `16777217` to a `Double`, and `2.5 + 2^-60` is `3` as a `Long`.|
+|Let-coerced to a declared numeric type: a variable, an element, a field, a parameter of a procedure bound early, a function's result, a `For` bound, a subscript, a `ReDim` bound, a condition, an operand of `\`, `Mod`, `^`, `And` and the other logical operators, `CLng` and the other conversions to a number.|Converted to that type from its 80 bits: `e = s + 1` assigns `16777217` to a `Double`, and `2.5 + 2^-60` is `3` as a `Long`.|
 |Held as itself: by a `Variant`, written as a `String` (`CStr` included), made a `Decimal`, the selector of a `Select Case`.|Stored as the type of the expression first: a `Single` `s + 1` held by a `Variant` is `16777216`.|
+|Given as an argument to a call bound late (on an object declared `Object` or on a `Variant`), `CallByName` included.|Stored as the type of the expression first, then let-coerced to the parameter's type: for a `Single` `s` of `1`, `s / 3` gives a `Double` parameter `0.333333343267441`, where a call bound early gives it `0.333333333333333`.|
 |Compared.|Rounded to the precision of the comparison's effective type, in the extended range: `d * 10 > 0` is `True`, and `1 + 2^-60 > 1` is `False`.|
 |Given to `Abs`, `Int`, `Fix`, `Sgn`.|Computed on as it is.|
 |Given to `CDbl`, or `CSng`.|Rounded to a `Double` - an infinity past its range, an overflow pending - and, by `CSng`, to the precision of a `Single`.|
+
+> [!NOTE]
+> **Not implemented.** In a `With` block nested in another whose own expression starts with a dot, on an object (`With .Child`), the interpreter takes a late-bound call reached through the block as bound early, and converts its argument from the 80 bits.
 
 An invalid operation and a division by zero do not stop the evaluation: the exception is pending until the value is
 stored, and the error raised then. `(1 / z) - (1 / z)` assigns a NaN and raises 11, for `z` zero - a division by zero
@@ -64,10 +68,21 @@ An operation with an operand declared `Variant` is MS-VBA's `Variant` arithmetic
 (below): a typed operand of it is stored as its own type for it.
 
 When an operand is declared `Variant`, an overflowing result is evaluated again in a wider type instead
-([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)); a result no `Double` holds is still 6.
+([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)); a result no `Double` holds is still 6. A `Date` result past the range of a
+`Date` is that `Double`, even where a `Long` would hold it (`#12/31/9999#` in a `Variant`, plus 1, is the `Double` 2958466), as in MS-VBAL §5.6.9.3 and in
+MS-VBA.
+
+An operand that is an object has the value its default member returns, and is a `Variant` operand when an `Object` or a `Variant` holds the
+object, or the default member returns a `Variant` ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)).
+
+**RD-VBA differs from MS-VBA:** where a `Variant` holds an object whose default member returns a `Variant` holding the `Integer` 32767,
+`v + 1` is the `Long` 32768. In MS-VBA it is the `Integer` 32767, with no error: the addition is lost. With the same object, an `Object`
+variable or a variable of the class gives 32768 in both.
 
 A `LongLong` result that overflows, with an operand declared `Variant`, is what MS-VBA 64-bit gives (observed in Excel,
-64-bit; MS-VBAL has no `LongLong` arithmetic). A `LongLong` operation of typed operands that overflows is 6.
+64-bit). A `LongLong` operation of typed operands that overflows is 6.
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL §5.6.9.3 raises 6 for a `LongLong` overflow with an operand declared `Variant` too.
 
 |Operation|Result|
 |---|---|
@@ -117,6 +132,9 @@ Negating the least value of a declared `Integer`, `Long` or `LongLong` overflows
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.6.9.3.2** + Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/91621d4b-3da3-4fe9-9581-adda857efe05).
 
+Two `String` operands are concatenated, and so are a `String` and `Empty`, in either order: `Empty + "5"` is the `String` `5`.
+RD-VBA follows MS-VBA here (observed in Excel), where MS-VBAL adds a `String` and `Empty` as `Double` values.
+
 MS-VBAL's grammar has no unary `+`. The VBE removes one from the code, whether it is typed or imported, and RD-VBA reads
 and erases it the same way, as a language core extension ([**RD-VBAL §1.1.2** Language Core Extensions](rd-vbal.1.1.2.language-core-extensions.md)).
 A program runs as the code the VBE keeps:
@@ -145,7 +163,7 @@ an overflow-checked operation, not a plain CLR addition
 
 The effective type is that of **MS-VBAL §5.6.9.3**, except that the difference of two `Date` values is a `Double`, the number of days between them. A `Date` minus a number is a `Date`.
 
-A `Date` result of typed operands that is past the range of a `Date` is an overflow (6).
+A `Date` result past the range of a `Date` is an overflow (6) with typed operands, and a `Double` with an operand declared `Variant`.
 
 ## 5.6.9.3.4 * Operator
 

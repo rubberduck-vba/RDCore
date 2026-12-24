@@ -337,7 +337,7 @@ format expressions as the Office VBA reference documents them, in the environmen
 digit groups, its currency symbol and patterns, its date and time separators, patterns, and day and month names.
 
 Without a `Format`, or with a zero-length one, `Expression` is the `String` a Let-coercion writes, so `Format(1.5)` is
-`CStr(1.5)` and `Format(Null)` is `Null`. `Format` is read as a `String`, so a `Null` one is error `94`; it is cut to its
+`CStr(1.5)`; `Format(Null)` is a zero-length `String`. `Format` is read as a `String`, so a `Null` one is error `94`; it is cut to its
 first 257 characters, as MS-VBA documents. `Expression` is read as itself: `Null`, `Empty`, a `Boolean`, a number, a `Date`
 or a `String`, and a `Byte()` as its `String`; anything else is the error a `String` parameter would raise.
 
@@ -349,11 +349,24 @@ first for any other number. `General Date`, `Long Date`, `Short Date` and `Long 
 is `hh:nn AMPM`, and `Short Time` `hh:nn`.
 
 Any other format is **user-defined**, of up to four sections separated by semicolons outside its literals (`"ABC"`, and
-the character after a `\`). What a section formats is read from the characters it uses outside its literals: `@`, `&`,
-`<`, `>` or `!` make it a string section; otherwise a date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`, `h`, `n`, `s`,
-`ttttt`, `AM/PM`, `A/P`, `AMPM`) that no digit placeholder (`0`, `#`) comes before makes it a date section; otherwise a digit
-placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number
-format whose letters are literals, as in MS-VBA (recorded in Excel).
+the character after a `\`). Text in brackets (`[Red]`, `[>100]`, `[h]`) is a literal that writes nothing, in any kind of
+format: `Format(5, "[h]:nn")` is `:00`. What a section formats is read from the characters it uses outside its literals:
+`@`, `&`, `<`, `>` or `!` make it a string section; otherwise a date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`, `h`,
+`n`, `s`, `ttttt`, `AM/PM`, `A/P`, `AMPM`) that no digit placeholder (`0`, `#`) comes before makes it a date section;
+otherwise a digit placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format,
+and `"0 units"` a number format whose letters are literals, as in MS-VBA (recorded in Excel).
+
+The first section that is more than literals gives the whole format its kind, whichever section it is:
+
+- In a **number format**, or one of literals only, the sections are number sections. The date and time symbols after the
+  first such section are plain text, and so are `@`, `&`, `<`, `>` and `!`: `Format(0, "0;-0;zero")` is `zero`,
+  `Format(-5, "0;minus")` is `minus` and `Format(0, "0;-0;@")` is `@`. An `e` that ends a number format is not written:
+  `Format(0, "0;-0;none")` is `non`.
+- In a **date format** the first section writes every value, with no minus sign: `Format(-5, """a"";none")` is `a`,
+  `Format(-5, ";hh:nn")` is zero-length and `Format(-5, "yyyy;0")` is `1899`.
+- In a **string format** the first section writes the `String`: `Format(-5, ";@")` is `-5`.
+
+The examples are as in MS-VBA (recorded in Excel).
 
 - A **number section** writes `Expression`'s magnitude rounded half away from zero on its decimal digits: a whole number,
   a `Currency` and a `Decimal` exactly, a `Single` to 7 significant digits and a `Double` to 15, as a Let-coercion to
@@ -361,7 +374,10 @@ format whose letters are literals, as in MS-VBA (recorded in Excel).
   `1.01` and `Format(2.5, "0")` is `3`. Digits the placeholders have no room for are written at the first of them. A `,`
   between placeholders of the whole part groups its digits by the culture's digit groups; one that ends the whole part
   divides by 1000 (`##0,,` writes millions). A `.` is always written: `Format(5, "#.##")` is `5.`. `/` and `:` are the
-  culture's date and time separators.
+  culture's date and time separators. An `e` or `E` outside a literal that is the last character of the whole format is not
+  written: `Format(50, "0 e")` is `50` and a space, and `Format(50, "0 ee")` is `50 e`.
+  `E+`, `E-`, `e+` or `e-` writes the number with an exponent, `+` giving its sign to a positive one too. No digit
+  placeholder is needed after it: `Format(50, "0 e+")` is `5 e+1`, and a `0` further on is then text.
 - A **date section** writes `Expression` Let-coerced to a `Date`, to the nearest second, in the session's calendar.
   Every symbol is read in either case. `m` and `mm` are minutes when the date or time symbol before them is `h` or `hh`,
   whatever separators are between, and months otherwise (`mm:ss` is the month). `w` and `ww` count by `FirstDayOfWeek`
@@ -371,15 +387,23 @@ format whose letters are literals, as in MS-VBA (recorded in Excel).
   the placeholders have no room for are written all the same (`Format("ABCDE", "@@")` is `ABCDE`), and a section with no
   placeholder writes its literals and then the whole `String`.
 
-When the first section is a string section, any value is written as its `String`, by the second section if that is
-zero-length or `Null` and the format has one. Otherwise a `String` that reads as a number is that number, one that reads
-as a date is that date, and any other is written as it is. The section is chosen by the sign before rounding: the second
-for a negative number and the third for zero when they are there and not empty, and otherwise the first, with a minus
-sign before everything it writes for a negative number, so `Format(-0.001, "0.00")` is `-0.00`. A date and a `Boolean`
-are the numbers they are. A `Null` is written by the fourth section, and is `Null` when there is none.
+`Null` and `Empty` are no number and no date here, and the result for them is a `String`, never `Null` (recorded in
+Excel). A number format writes them by its fourth section, its date and time symbols being plain letters there:
+`Format(Null, "0;-0;z;n")` is `n`. A string format writes them, as it writes a zero-length `String`, by its second section:
+`Format(Empty, "@@;t")` is `t`. Without that section, and by a named or a date format, the result is zero-length.
+
+In a string format, any value is written as its `String`, and a zero-length one by the second section, or as nothing when
+there is none. Otherwise a `String` that reads as a number is that number, one that reads as a date is that date, and any
+other is written as it is. In a number format the section is chosen by the sign: the second for a negative
+number and the third for zero when they are there and not empty, and otherwise the first, with a minus sign before
+everything it writes for a negative number. A number that its own section rounds to zero (the negative section for a
+negative number) is zero, with no sign, and is written by the third section when there is one and by the first otherwise:
+`Format(-0.001, "0.00")` is `0.00`, `Format(-0.4, "0;(0)")` is `0` and `Format(-0.4, "0;(0);z")` is `z`, as in MS-VBA
+(recorded in Excel). A number written with an exponent does not round to zero. A date and a `Boolean` are the numbers they
+are.
 
 `FirstDayOfWeek` and `FirstWeekOfYear` are values of their enumerations, else error `5`, checked after a `Null`
-`Expression` has made the result `Null`.
+`Expression` that no section writes has made the result zero-length.
 
 Under the Hijri calendar ([**RD-VBAL §6.1.2.4**](rd-vbal.6.1.2.4.datetime-module.md)) the date symbols count in it,
 `mmm` is the full month name, and the names and the patterns of `c`, `ddddd`, `dddddd` and `ttttt` are the culture's own
@@ -411,7 +435,8 @@ What the specification leaves to the implementation is decided so:
 the positive pattern has it; `vbFalse` with one that has them puts a minus sign before the amount and its symbol.
 
 `Expression` is read as a `Double`, except that a number is read as the value it is, so a `Currency`, a `Decimal` or a
-`LongLong` keeps every digit; `Empty` is `0` and a `Date` its serial number. `Null` is error `94`, and a `String` that is
+`LongLong` keeps every digit; a `Date` is its serial number. `Empty` is `0` to `FormatCurrency` and `FormatPercent`, and
+`FormatNumber` of it is a zero-length `String` (recorded in Excel). `Null` is error `94`, and a `String` that is
 no number error `13`. A `NumDigitsAfterDecimal` below `-1`, and a tristate other than `vbTrue` (`-1`), `vbFalse` (`0`) or
 `vbUseDefault` (`-2`), are error `5`: the pages' tables give `1` and `2`, read as errata of **MS-VBAL §6.1.1.15**'s `-1`
 and `-2`.
@@ -528,7 +553,7 @@ one function with two exceptions (strings and UDTs), rather than two functions.
 |A fixed-length `String`|Its declared length.|Twice its declared length.|
 |`Null`|`Null`|`Null`|
 |An `Error` value|Error `13`, as **MS-VBA** has it (recorded in Excel).|Error `13`.|
-|A number, a `Boolean` or a `Date` that a `Variant` holds, or that the default member of an object returns, the object in an `Object` variable or a `Variant`|Its text, as Let-coercion to `String` writes it, is measured as a `String`: `2` for the `Long` 42, as **MS-VBA** has it (recorded in Excel).|Twice that: `4` for the `Long` 42.|
+|A number, a `Boolean` or a `Date` that a `Variant` holds, that a `Variant` parameter passed by reference or an element of a `ParamArray` refers to, or that the default member of an object returns, the object in an `Object` variable or a `Variant`|Its text, as Let-coercion to `String` writes it, is measured as a `String`: `2` for the `Long` 42, as **MS-VBA** has it (recorded in Excel).|Twice that: `4` for the `Long` 42.|
 |Any other scalar|The bytes it occupies.|The same as `Len`: the bytes it occupies.|
 |A UDT|"the size as it will be written to the file": its members' memory widths, with no padding|"the in-memory size, including any implementation-specific padding between elements"|
 
