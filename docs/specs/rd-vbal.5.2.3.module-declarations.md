@@ -262,7 +262,7 @@ An array of an `Enum` given to an array parameter, an event's included, or to a 
 |What a function returns, or a field of the record it returns|An array of another `Enum`; late bound, an array of `Long`|Its elements are given, as in MS-VBA.|
 |The value of a `Property Let`|An array of another `Enum`|Its elements are given, as in MS-VBA.|
 |An array of `Long`, early bound|An array of an `Enum`|Refused when the module loads, as in MS-VBA.|
-|An array of `Long`, late bound|An array of an `Enum`|The array itself is given, as in MS-VBA.|
+|An array of `Long`, a variable or a record's field, late bound|An array of an `Enum`|The array itself is given, as in MS-VBA.|
 |A `Variant` that holds an array of an `Enum`, late bound|An array of `Long`, or of another `Enum`|Error 13, as in MS-VBA.|
 
 

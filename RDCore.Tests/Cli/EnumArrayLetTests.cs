@@ -75,7 +75,7 @@ public sealed class EnumArrayLetTests
         }
     }
 
-    // MS-VBA 16.0.20625: "Type mismatch: array or user-defined type expected", on the Enum array.
+    // MS-VBA 16.0.20625: "Type mismatch: array or user-defined type expected", on the Enum array and on an Integer().
     [TestMethod]
     [DataRow("MoveNone b, a, 0", DisplayName = "a variable")]
     [DataRow("MoveNone b, x.A, 0", DisplayName = "a record's field")]
@@ -226,11 +226,12 @@ public sealed class EnumArrayLetTests
         });
     }
 
-    // MS-VBA 16.0.20625: "Type mismatch: array or user-defined type expected", on the Enum array.
+    // MS-VBA 16.0.20625: "Type mismatch: array or user-defined type expected", on the Enum array and on an Integer().
     [TestMethod]
     [DataRow("K", true, DisplayName = "an Enum()")]
+    [DataRow("Integer", true, DisplayName = "an Integer()")]
     [DataRow("Long", false, DisplayName = "a Long()")]
-    public async Task AnArray_GivenByRaiseEventToALongArray_IsRefusedForAnEnums(string elementType, bool isRefused)
+    public async Task AnArray_GivenByRaiseEventToALongArray_IsRefusedForAnotherElementType(string elementType, bool isRefused)
     {
         var source = ClassModule("Src", "Public Event Fired(v() As Long)", "Private Enum K", "    kA = 1", "End Enum",
             "Public Sub Go()", $"    Dim v() As {elementType}", "    RaiseEvent Fired(v)", "End Sub");

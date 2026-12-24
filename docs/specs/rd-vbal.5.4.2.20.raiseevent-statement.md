@@ -33,6 +33,7 @@ Compatibility follows the static rules for each mapped parameter of procedure in
 |`ByRef`, of a type that is not a class, `Object` or `Variant`|A variable of exactly its declared type.|
 |`ByRef`, a specific class or `Object`|An object of a specific class or `Object`.|
 |`ByRef`, `Variant`|An argument of any type.|
+|An array parameter|An array of its element type, any two `Enum`s being one. An array of another is [VBC09362](../diagnostics/vbc09362.md), as in **MS-VBA**.|
 
 An `Enum` is the declared type `Long` ([**RD-VBAL §5.2.3.4**](rd-vbal.5.2.3.module-declarations.md#5234-enum-declarations)),
 so a variable of an `Enum` is of exactly the declared type of a `ByRef` parameter declared `Long` or as another `Enum`, and
@@ -43,7 +44,7 @@ a `Long` variable of one declared as an `Enum`.
 > The runtime semantics of the same section is that an argument that is a value (a literal, an operator's result) is Let-assigned to
 > a new local variable, and only one that is a variable is referred to. The exact type is therefore required of a variable:
 > `RaiseEvent Bump(5)` is valid for `ByRef Count As Long`, and `RaiseEvent Bump(anInteger)` is not. A member access that names a
-> field is a variable too, and is taken for a value for now: it is not checked.
+> field is a variable too, and is taken for a value for now: it is not checked, unless it is an array given to an array parameter.
 
 ## Runtime Semantics
 

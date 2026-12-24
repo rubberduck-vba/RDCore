@@ -915,11 +915,10 @@ public static class StatementStaticSemanticsEvaluator
                 continue;
             }
 
-            // MS-VBAL §5.3.1.11: an event's array parameter takes an array as a procedure's does (observed in Excel, for an Enum's array given to a Long
-            // one). Arrays that are both of no Enum are not checked here (not recorded in Excel).
+            // MS-VBAL §5.3.1.11: an event's array parameter takes an array of its element type, every Enum being one, as a procedure's does (observed in
+            // Excel, for an Enum's array and an Integer() given to a Long one).
             if (parameter is not ParamArrayParameterSymbol && parameter.ResolvedType is VBArrayType { ItemType: var taken }
                 && argumentType is VBArrayType { ItemType: var given }
-                && (taken is VBEnumType || given is VBEnumType)
                 && !VBArrayType.SameElementType(taken, given))
             {
                 walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, arguments[i].SourceLocation,
