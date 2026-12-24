@@ -817,7 +817,7 @@ internal static class FormHandlers
     }
 
     /// <summary>
-    /// Runs a form's handler of an event that has no arguments, if its code has one.
+    /// Runs a form's handler of an event that has no arguments, if its code has one that declares no parameters.
     /// </summary>
     /// <param name="session">The session.</param>
     /// <param name="bindings">What calls a procedure of the session's code.</param>
@@ -903,8 +903,9 @@ internal static class FormHandlers
             : null;
 
     /// <summary>
-    /// The procedure of a form's code that an event calls: the one of the event procedure's name, when it declares as many parameters as the event gives. An event
-    /// calls no other, which is what the hint RDC00407 says of it. The number alone is compared: not the types, nor how each is passed.
+    /// The procedure of a form's code that an event calls: the one of the event procedure's name, when it declares as many parameters as the event gives. A raised
+    /// event calls no other, as the hint RDC00407 says. The number alone is compared: not the types, nor how each is passed. <c>QueryClose</c>, <c>QueryUnload</c> and
+    /// <c>Unload</c>, which the session asks, do not go through here: their procedure is called whatever the number.
     /// </summary>
     /// <param name="form">The form's class.</param>
     /// <param name="name">The event procedure's name: <c>CommandButton1_Click</c>.</param>
