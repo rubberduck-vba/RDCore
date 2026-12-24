@@ -208,6 +208,11 @@ public sealed class MemberLetConversionTests
     public Task AValueLetToAnIndexedProperty_IsConvertedFromThe80Bits(string outside, string expected)
         => AssertPrintsAsync(string.Empty, outside, expected);
 
+    // a public variable that holds a value past the value's own type is let it, as the value parameter of a Property Let is given it. Not a row of Excel's.
+    [TestMethod]
+    public Task AValuePastItsOwnType_ThatAPublicVariableHolds_IsLetToIt()
+        => AssertPrintsAsync(string.Empty, "h.D = GBig() * 10: Debug.Print h.D & \"/\" & Err.Number", "3.00000000549776E+39/0");
+
     // an index or an argument is converted to its parameter's type before the object is evaluated: the function that gives the object is not called, and an
     // object that is Nothing is not found to be. A row with no display name is not Excel's.
     [TestMethod]
