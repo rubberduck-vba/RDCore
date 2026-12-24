@@ -1,5 +1,6 @@
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
@@ -22,8 +23,9 @@ public sealed partial class RuntimeExpressionEvaluator
         ExpressionNode? owner, ImmutableArray<ExpressionNode> arguments, ExpressionNode value, TState state,
         Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
     {
+        var bound = BoundTreeOf(session, target, context);
         var calls = EvaluateArgumentsFirst(session, context, owner is null ? null : BoundTreeOf(session, owner, context), default, arguments.Add(value),
-            statement: true, lateBound: BoundTreeOf(session, target, context) is BoundMember { IsLateBound: true }, out var error);
+            statement: true, lateBound: bound is BoundMember { IsLateBound: true }, out var error);
         if (calls is null)
         {
             return assign(state, error);

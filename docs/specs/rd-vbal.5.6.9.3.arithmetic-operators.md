@@ -50,11 +50,15 @@ Where the value goes decides what it is rounded to:
 
 |The value is…|It is…|
 |---|---|
-|Let-coerced to a declared numeric type: a variable, an element, a field, a parameter, a function's result, a `For` bound, a subscript, a `ReDim` bound, a condition, an operand of `\`, `Mod`, `^`, `And` and the other logical operators, `CLng` and the other conversions to a number.|Converted to that type from its 80 bits: `e = s + 1` assigns `16777217` to a `Double`, and `2.5 + 2^-60` is `3` as a `Long`.|
+|Let-coerced to a declared numeric type: a variable, an element, a field, a parameter of a procedure bound early, a function's result, a `For` bound, a subscript, a `ReDim` bound, a condition, an operand of `\`, `Mod`, `^`, `And` and the other logical operators, `CLng` and the other conversions to a number.|Converted to that type from its 80 bits: `e = s + 1` assigns `16777217` to a `Double`, and `2.5 + 2^-60` is `3` as a `Long`.|
 |Held as itself: by a `Variant`, written as a `String` (`CStr` included), made a `Decimal`, the selector of a `Select Case`.|Stored as the type of the expression first: a `Single` `s + 1` held by a `Variant` is `16777216`.|
+|Given as an argument to a call bound late (on an object declared `Object` or on a `Variant`), `CallByName` included.|Stored as the type of the expression first, then let-coerced to the parameter's type: for a `Single` `s` of `1`, `s / 3` gives a `Double` parameter `0.333333343267441`, where a call bound early gives it `0.333333333333333`.|
 |Compared.|Rounded to the precision of the comparison's effective type, in the extended range: `d * 10 > 0` is `True`, and `1 + 2^-60 > 1` is `False`.|
 |Given to `Abs`, `Int`, `Fix`, `Sgn`.|Computed on as it is.|
 |Given to `CDbl`, or `CSng`.|Rounded to a `Double` - an infinity past its range, an overflow pending - and, by `CSng`, to the precision of a `Single`.|
+
+> [!NOTE]
+> **Not implemented.** In a `With` block nested in another whose own expression starts with a dot, on an object (`With .Child`), the interpreter takes a late-bound call reached through the block as bound early, and converts its argument from the 80 bits.
 
 An invalid operation and a division by zero do not stop the evaluation: the exception is pending until the value is
 stored, and the error raised then. `(1 / z) - (1 / z)` assigns a NaN and raises 11, for `z` zero - a division by zero
@@ -88,12 +92,29 @@ with no error. Converted to any other type, compared (a NaN), or given a sign by
 Run-time error 6 is `VBRuntimeErrorId.Overflow`. For division
 by zero, see [**RD-VBAL §5.6.9.3.6** \ Operator and Mod Operator](#56936--operator-and-mod-operator).
 
+## Static Semantics
+
+The declared type of an arithmetic expression is its effective type, as **MS-VBAL §5.6.9.3** and the sections below give it for the declared types of the operands.
+
+|Operand|Declared type of the expression|
+|---|---|
+|One is declared `Variant`|`Variant`|
+|One is declared `Object`, none `Variant`|Not known before the code runs.|
+|An array or a user-defined type, whatever the other operand|Compile error [`VBC09310`](../diagnostics/vbc09310.md) Type mismatch|
+
 ## 5.6.9.3.1 Unary - Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.3.1** Unary - Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/181ac001-7156-4fed-a518-fb90b828ec59).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.3.1** Unary - Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/181ac001-7156-4fed-a518-fb90b828ec59).
+
+|Operand's value type|Effective type|
+|---|---|
+|`Byte`, `Boolean`, `Integer`, `Empty`|`Integer`|
+|`String`|`Double`|
+|`Null`|`Null`: the result is `Null`.|
+|Any other numeric type, or `Date`|The operand's type|
+
+Negating the least value of a declared `Integer`, `Long` or `LongLong` overflows (6): `i = -i` for an `Integer` of -32768 raises the error and leaves `i` unchanged. A `Variant` operand's result is widened instead ([Runtime Semantics](#runtime-semantics)).
 
 ## 5.6.9.3.2 + Operator
 
@@ -123,24 +144,44 @@ an overflow-checked operation, not a plain CLR addition
 
 ## 5.6.9.3.3 Binary - Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.3.3** Binary - Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/c966fa50-f49f-44ab-a8f8-f2691fffe048).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.3.3** Binary - Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/c966fa50-f49f-44ab-a8f8-f2691fffe048).
+
+The effective type is that of **MS-VBAL §5.6.9.3**, except that the difference of two `Date` values is a `Double`, the number of days between them. A `Date` minus a number is a `Date`.
+
+A `Date` result of typed operands that is past the range of a `Date` is an overflow (6).
 
 ## 5.6.9.3.4 * Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.3.4** * Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/917bed61-f19f-4e7d-9f93-2e44d4ec7432).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.3.4** * Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/917bed61-f19f-4e7d-9f93-2e44d4ec7432).
+
+The effective type is that of **MS-VBAL §5.6.9.3**, except:
+
+|Operands|Effective type|
+|---|---|
+|A `Currency` with a `Single`, a `Double` or a `String`|`Double`|
+|A `Date` with a number, a `Boolean`, a `String`, a `Date` or `Empty`|`Double`|
 
 ## 5.6.9.3.5 / Operator
 
-This section corresponds to [**MS-VBAL §5.6.9.3.5** / Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/8628f21c-3f02-42b1-908c-201bd7ffe1b5).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.9.3.5** / Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/8628f21c-3f02-42b1-908c-201bd7ffe1b5).
+
+|Operands|Effective type|
+|---|---|
+|Two integral, `Boolean` or `Empty` operands|`Double`|
+|A `Double`, `String`, `Currency` or `Date` with an operand that is not a `Decimal` or `Null`|`Double`|
+|A `Single` with a `Byte`, `Boolean`, `Integer`, `Single` or `Empty`|`Single`|
+|A `Single` with a `Long` or `LongLong`|`Double`|
+
+Division by zero:
+
+|Operands|Error|The `Single` or `Double` variable a `Let` assigns|
+|---|---|---|
+|Declared types, a non-zero number divided by zero|11 (Division by zero)|Gets the infinity.|
+|Declared types, zero divided by zero|6 (Overflow)|Gets the NaN.|
+|An operand declared `Variant`, a non-zero number divided by zero|11|Is unchanged.|
 
 ## 5.6.9.3.6 \ Operator and Mod Operator
 
@@ -149,10 +190,14 @@ This section corresponds to [**MS-VBAL §5.6.9.3.5** / Operator](https://learn.m
 
 ### Static Semantics
 
-> [!NOTE]
-> **Not implemented.** The `Mod` operator token has no mapped static semantics rule. The static semantics of a `Mod`
-> expression defer to [VBUnknownType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBUnknownType.html)
-> ([**RD-VBAL §5.0** Semantics](rd-vbal.5.0.semantics.md)).
+`\` and `Mod` share their rules. The effective type is:
+
+|Operands|Effective type|
+|---|---|
+|A `Byte` with `Empty`|`Integer`|
+|A floating-point, fixed-point, `String` or `Date` operand, with one that is not a `LongLong` or `Null`|`Long`|
+|A `LongLong` with a number, `Boolean`, `String`, `Date` or `Empty`|`LongLong`|
+|Any other pair|As **MS-VBAL §5.6.9.3** gives it.|
 
 ### Runtime Semantics
 
