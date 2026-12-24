@@ -222,16 +222,6 @@ internal sealed partial class FormPortCode
                 case CallStatementNode call when (NamedUse(call, call.Callee, call.Arguments) ?? ShowUse(call)) is { } called:
                     yield return called;
                     break;
-
-                case UnbuiltExpressionTriviaNode unbuilt:
-                    foreach (var name in unbuilt.Names.Where(name => _members.Contains(name.Name) || moves.OldNames.ContainsKey(name.Name)))
-                    {
-                        yield return new(node.SourceLocation.Uri, name.Range, name.Name, [], moves.OldNames.ContainsKey(name.Name)
-                            ? Renamed(name.Name, moves)
-                            : WarningOf(name.Name, of: null, isKnown: false, FormPorter.Format("AValue")));
-                    }
-
-                    break;
             }
         }
     }
