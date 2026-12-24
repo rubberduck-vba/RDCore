@@ -201,7 +201,7 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         public static readonly TContext Context = new();
     }
 
-    // replaces each operand that is an object, or a Variant that holds one, with its simple data value (ObjectDefaultMember.ValueOf); the error of the
+    // replaces each operand that is an object, or a Variant that holds one, with its simple data value (ObjectDefaultMember.SimpleDataValueOf); the error of the
     // first that has none, raised at the operation unless its default member raised it somewhere of its own.
     private static RuntimeSemanticsEvaluationResult? SimpleDataValues(IRuntimeSession session, ExpressionNode expression, VBTypedValue[] operands)
     {
@@ -213,7 +213,7 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
                 continue;
             }
 
-            var read = ObjectDefaultMember.ValueOf(session, operands[index]);
+            var read = ObjectDefaultMember.SimpleDataValueOf(session, operands[index]);
             if (!read.IsSuccess)
             {
                 return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
@@ -306,9 +306,6 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         where TContext : SemanticContext<TFlags>, new()
         where TFlags : struct, Enum
     {
-        // a Variant operand is one before its simple data value is read: the operation is declared Variant whatever the object's default member returns.
-        var isDeclaredVariant = IsDeclaredVariantBy(token) && operands.Any(operand => operand is VBVariantValue);
-
         // MS-VBAL 5.6.9.2: a simple data operator - every operator but Is, which compares references - "first evaluates its operands as simple data
         // values": an object is what its default member returns (MS-VBAL 5.6.2.2), before the operation is planned on what its operands are. An operand
         // that has no value is the operation's error, which is stated as the operation's like any other.
@@ -320,6 +317,9 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         {
             ObserveObjectOperands(session, reading, expression, site, written, operands, unreadable);
         }
+
+        // the operands say it once they are read: the value of an object is a Variant's, or of the type its default member is declared to return.
+        var isDeclaredVariant = IsDeclaredVariantBy(token) && operands.Any(operand => operand is VBVariantValue);
 
         // an operation nothing observes is evaluated by its plan when it can be, and by the pipeline otherwise. An observed operation
         // always goes through the pipeline, which is what describes the conversions of its operands.

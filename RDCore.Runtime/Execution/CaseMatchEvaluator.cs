@@ -50,12 +50,16 @@ public sealed class CaseMatchEvaluator(
     public RuntimeSemanticsEvaluationResult EvaluateSelector(IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context)
     {
         var selector = expressionEvaluator.Evaluate(session, controlExpression, context);
+        if (selector is not { IsSuccess: true, Result: { } value and not VBVariantValue })
+        {
+            return selector;
+        }
 
         // an element read through a Variant is a Variant: the selector is held as one, whatever its subtype, so the Case values are compared as they are.
-        return selector is { IsSuccess: true, Result: { } value and not VBVariantValue }
-            && expressionEvaluator.DeclaredTypeOf(session, controlExpression, context) is VBVariantType
-            ? RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(value))
-            : selector;
+        // An object is held as it is reached: each comparison reads its value.
+        return RuntimeSemanticsEvaluationResult.Success(expressionEvaluator.DeclaredTypeOf(session, controlExpression, context) is VBVariantType
+            ? new VBVariantValue(value)
+            : expressionEvaluator.AsReached(session, controlExpression, value, context));
     }
 
     /// <summary>
@@ -175,7 +179,8 @@ public sealed class CaseMatchEvaluator(
             return operandResult;
         }
 
-        var converted = ConvertToSelectorType(session, clause, selector, operand, operandResult.Result!);
+        var value = expressionEvaluator.AsReached(session, operand, operandResult.Result!, context);
+        var converted = ConvertToSelectorType(session, clause, selector, operand, value);
         if (!converted.IsSuccess)
         {
             return converted;

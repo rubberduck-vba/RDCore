@@ -718,7 +718,7 @@ public sealed partial class RuntimeExpressionEvaluator
             }
 
             var left = EvaluateBoundNode(session, binary.Left, context);
-            return left.IsSuccess ? OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, left.Result!, right.Result!) : Unvalued(left);
+            return left.IsSuccess ? OperateBinary(session, binary, left.Result!, right.Result!, context) : Unvalued(left);
         }
 
         // an operand that raised an error raises it with no value: a Variant operation of it assigns nothing (MS-VBA: e = s * 10 + v leaves e - observed in Excel).
@@ -739,8 +739,32 @@ public sealed partial class RuntimeExpressionEvaluator
             return Unvalued(rightResult);
         }
 
-        return OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, leftResult.Result!, rightResult.Result!);
+        return OperateBinary(session, binary, leftResult.Result!, rightResult.Result!, context);
     }
+
+    // Is compares its operands as the references they are: every other operator reads the value of an object.
+    private RuntimeSemanticsEvaluationResult OperateBinary(
+        IRuntimeSession session, BoundBinary binary, VBTypedValue left, VBTypedValue right, RuntimeEvaluationContext context)
+        => binary.Operation.Token == Tokens.CompareIsOp
+            ? OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, left, right)
+            : OperatorProvider.EvaluateBinaryOperator(session, binary.Operation,
+                AsReached(session, binary.Left.Expression, left, context), AsReached(session, binary.Right.Expression, right, context));
+
+    /// <summary>
+    /// An object that is about to be read for its value, as it is reached: in a <c>Variant</c> when it is reached late, through an expression that is not
+    /// declared as a class, so that what its default member returns is a <c>Variant</c>'s (<see cref="Execution.ObjectDefaultMember.SimpleDataValueOf"/>).
+    /// </summary>
+    /// <remarks>
+    /// An analysis is given the object as it is: it states the conversion of an object operand, which a <c>Variant</c> that holds one is not.
+    /// </remarks>
+    /// <param name="session">The session the object lives in.</param>
+    /// <param name="expression">The expression that was evaluated.</param>
+    /// <param name="value">What it evaluated to: anything but an object is returned as it is.</param>
+    /// <param name="context">The context it was evaluated in.</param>
+    internal VBTypedValue AsReached(IRuntimeSession session, ExpressionNode expression, VBTypedValue value, RuntimeEvaluationContext context)
+        => value is VBObjectValue && Observation is null && DeclaredTypeOf(session, expression, context) is not VBClassType
+            ? new VBVariantValue(value)
+            : value;
 
     // a variable, a field of a record or an element of an array is read through a view of where it is held, which an operation takes the value of when it
     // is computed - after its right operand, which may call a procedure that changes it. MS-VBA reads an operand of an integral type or Currency where it is
@@ -878,7 +902,9 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         return operandResult.IsSuccess
-            ? OperatorProvider.EvaluateUnaryOperator(session, unary.Operation, operandResult.Result!)
+            ? OperatorProvider.EvaluateUnaryOperator(session, unary.Operation, unary.Operation.Token is Tokens.NegationOp or Tokens.LogicalNotOp
+                ? AsReached(session, unary.Operand.Expression, operandResult.Result!, context)
+                : operandResult.Result!)
             : operandResult;
     }
 }

@@ -49,7 +49,8 @@ condition.
 3. Otherwise, match the header's range clauses against the selector, as a comparison or logical expression, with
    the value of each clause converted to the declared type of the selector (see
    [The Value of a Clause Is Converted to the Selector's Type](#the-value-of-a-clause-is-converted-to-the-selectors-type)).
-   A `Variant` selector is compared as the `Variant` it is.
+   A `Variant` selector is compared as the `Variant` it is, and an object as the value its default member returns
+   ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)).
 4. On a match, fall through into the branch's body. Otherwise, go to the header's `Else` offset: the next header in
    the chain, the first instruction of the `Case Else` body, or the `End Select` closer.
 5. After the branch's body runs, the synthesized trailing `Jump` goes to the `End Select` closer, where a step or a

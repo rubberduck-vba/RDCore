@@ -12,6 +12,17 @@ the operation's error: `Nothing` is `91`, an object with no default member `438`
 argument `450`, and an object a default member returned that has no value `13` (**MS-VBAL §5.6.2.3**). An operand an
 analysis assumes is not read.
 
+The value keeps its kind, on which the operation depends. MS-VBA decides it by how the object is reached (observed in Excel):
+
+|The object is reached through|The default member returns|The operand is|
+|---|---|---|
+|An expression declared as its class|`Variant`|A `Variant`|
+|An expression declared as its class|Any other declared type|A value of that type|
+|An expression declared `Object` or `Variant`|Any type|A `Variant`|
+
+So `o = "Total"` is `False`, and not a type mismatch, when the default member returns a `Variant` holding `5`, and `h + 1` overflows for a class variable `h` whose default member is
+declared `As Integer` and returns `32767`, where the same object in an `Object` variable gives the `Long` `32768`.
+
 The _evaluation pipeline_ of all operators then follows a fixed sequence of three steps:
 
 1. **Effective type.** The _effective type_ of the operation is determined, based on the _declared type_ of its
