@@ -77,6 +77,9 @@ another session that holds one gets error 462 at its next use. A call another se
 `Declare`d procedure. An application the program started with `CreateObject` that runs in its own process, such
 as Excel, is left running, and may stay open with no window.
 
+A call that an event handler makes is ended the same way, also while the program waits at a stop, or for its forms once its own code is over. The program
+is over once its handlers are. If the call lasts longer than 5 seconds, VS Code says that the program is still stopping, and says when it ended.
+
 A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
 Some calls are not ended, and the program stops once they return:
 

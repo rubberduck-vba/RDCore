@@ -82,6 +82,10 @@ utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'err
 application que le programme a démarrée avec `CreateObject` et qui a son propre processus, comme Excel, reste en cours d'exécution, et peut rester ouverte
 sans fenêtre.
 
+Un appel que fait un gestionnaire d'événement est interrompu de la même façon, même quand le programme attend à un arrêt, ou attend ses formulaires une fois
+son propre code terminé. Le programme est terminé quand ses gestionnaires le sont. Si l'appel dure plus de 5 secondes, VS Code indique que le programme est
+encore en train de s'arrêter, puis indique sa fin.
+
 Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
 l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
 
