@@ -24,7 +24,7 @@ So `o = "Total"` is `False`, and not a type mismatch, when the default member re
 variable `h` whose default member is declared `As Integer` and returns `32767`; the same object in an `Object` variable gives the `Long` `32768`.
 
 **RD-VBA differs from MS-VBA** when the default member returns an object that has a default member of its own, in a `Variant` or as `Object`: Excel
-loses the operation, and RD-VBA evaluates it. With `h` a class variable whose value is reached that way and is `5` (observed in Excel, 64-bit):
+loses the operation, and RD-VBA evaluates it on purpose. With `h` a class variable whose value is reached that way and is `5` (observed in Excel, 64-bit):
 
 |Expression|Excel|RD-VBA|
 |---|---|---|
