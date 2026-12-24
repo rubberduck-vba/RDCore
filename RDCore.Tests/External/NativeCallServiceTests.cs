@@ -177,7 +177,8 @@ public sealed class NativeCallServiceTests
         var result = MoveVariant(platform, [Image(null), Image("first"), .. texts.Select(Image)]);
 
         Assert.AreEqual(NativeLookup.Found, result.Lookup);
-        CollectionAssert.AreEqual(new[] { "first", .. texts }, platform.FreedTexts);
+        string[] expected = ["first", .. texts];
+        CollectionAssert.AreEqual(expected, platform.FreedTexts);
     }
 
     [TestMethod]
