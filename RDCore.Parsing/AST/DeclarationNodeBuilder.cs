@@ -606,7 +606,10 @@ internal class DeclarationNodeBuilder(Uri rootUri, SyntaxNodeId nodeId) : NodeBu
         => new CaseElseClauseStatementNode(NodeId, context.GetClauseLocation(_rootUri), new StatementBlock([.. _children]));
 
     public AnnotationTriviaNode BuildAnnotationTriviaNode(VBAParser.AnnotationContext context, SourceLocation location)
-        => new(NodeId, location, context.annotationName()?.GetText() ?? string.Empty, [.. _children]);
+        => new(NodeId, location, context.annotationName()?.GetText() ?? string.Empty, [.. _children])
+        {
+            HasParentheses = context.annotationArgList()?.LPAREN() is not null,
+        };
 
     public SyntaxNode BuildEnumConstDeclaration(VBAParser.EnumerationStmt_ConstantContext context)
     {

@@ -109,7 +109,9 @@ A module can belong to no project (`DiagnoseDocumentPayload.BelongsToNoProject`,
 |[`RDC00420`](../diagnostics/rdc00420.md)|Duplicated annotation|Warning|an annotation whose `AnnotationDeclaration.Repeats` is false, bound twice to the module, or to one procedure or variable|
 |[`RDC00421`](../diagnostics/rdc00421.md)|Annotation in an incompatible kind of module|Warning|`AnnotationDeclaration.ModuleKinds`, and the module's kind: a block's `BlockModule.Kind`; for the file's module, `ModuleAnalysisContext.ModuleKind` and the form designer (`AnnotationCompletion.KindOf`)|
 |[`RDC00422`](../diagnostics/rdc00422.md)|Missing annotation argument|Warning|fewer arguments than `AnnotationDeclaration.MinArguments`; the message names the first parameter with none|
-|[`RDC00423`](../diagnostics/rdc00423.md)|Superfluous annotation argument|Warning|more arguments than `AnnotationDeclaration.MaxArguments`, reported from the first argument it does not take|
+|[`RDC00423`](../diagnostics/rdc00423.md)|Superfluous annotation argument|Warning|more arguments than `AnnotationDeclaration.MaxArguments`, reported from the first argument it does not take; without parentheses, the arguments of an annotation that declares no parameter are `RDC00425`|
+|[`RDC00424`](../diagnostics/rdc00424.md)|Annotation argument of the wrong kind|Warning|a `BoundAnnotation.Mismatches` entry of kind `WrongKind`, of an annotation of the core or of an extension; none for a parameter that takes a diagnostic's code, whose arguments `RDC00418` reports|
+|[`RDC00425`](../diagnostics/rdc00425.md)|Text after an annotation|Warning|a `BoundAnnotation.Errors` entry of kind `LeftoverText`, of an annotation of the core or of an extension: `AnnotationTriviaNode.Leftover`, or the arguments without parentheses of an annotation that declares no parameter; one finding for each line, and no other finding for its annotations|
 |[`RDC01001`](../diagnostics/rdc01001.md)|Use meaningful identifier names|Information|the names the syntax tree declares, `DeclarationFact.Role` and `Binding` (a lifecycle handler, and the handlers and implementations bound to a type library's or a compiled library's event or interface by `BoundLibrary` and `IsBoundInSourceProject`, are left out; a form's control's handlers, by `IsSourceAControl`, are judged), and the allow-list in `DiagnosticsOptions.MeaningfulNames`; every finding carries a `SettingFix` that adds its name to that list|
 |[`RDC01002`](../diagnostics/rdc01002.md)|Hungarian notation|Information|the names the syntax tree declares, `DeclarationFact.Role` and `Binding`, left out as for `RDC01001`, and the allow-list in `DiagnosticsOptions.HungarianNotation`; every finding carries a `SettingFix` that adds its name to that list|
 |[`RDC01003`](../diagnostics/rdc01003.md)|Empty If block|Information|the syntax tree: the `Body` of an `IfBlockStatementNode` or an `ElseIfBlockStatementNode`, the `ThenBody` of an `InlineIfStatementNode`, with no `StatementNode`, except where RDC11049 is raised|
@@ -265,6 +267,8 @@ them.
 - **Arguments:** codes and legacy inspection names, separated by commas: `'@Ignore RDC00315, ProcedureNotUsed`. A code of any provider is written as
   the code. A legacy name, written without its `Inspection` suffix, stands for the core codes that took its place (`LegacyInspectionNames`).
 - **No argument:** every code that can be disabled.
+- **Text after the annotation:** the annotation suppresses nothing, and [`RDC00425`](../diagnostics/rdc00425.md) is reported. A comment after it starts with
+  a colon: `'@Ignore RDC00315 : legacy code`.
 - **Language errors:** a `VBC`, `VBR` or `VBA` finding is never suppressed (`RDCoreDiagnosticCode.CanBeDisabled`).
 - **An argument that suppresses nothing** is reported as [`RDC00418`](../diagnostics/rdc00418.md), at the argument.
 

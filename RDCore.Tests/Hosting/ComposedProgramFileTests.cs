@@ -1,6 +1,7 @@
 using RDCore.Runtime.Composer;
 using RDCore.Runtime.Hosting;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
@@ -86,15 +87,31 @@ public sealed class ComposedProgramFileTests
         await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ComposedProgramFile.LoadAsync(other));
     }
 
-    // a version 2 composition holds no mark on the implicit Me of its class members, so it would load with another meaning: it is refused.
+    // an earlier composition would load with another meaning: version 2 holds no mark on the implicit Me of its class members, and version 3 no text left over
+    // after an annotation, which a host would read as one that has effect. It is refused, and the message says what to do.
     [TestMethod]
-    public async Task AVersion2Composition_IsRefused_WhatItHoldsHasNoMarkOnTheImplicitMe()
+    [DataRow(2)]
+    [DataRow(3)]
+    public async Task AnEarlierComposition_IsRefused_AndIsToBeComposedAgain(int version)
     {
         var (image, file) = await WriteCompositionAsync();
-        await File.WriteAllTextAsync(file, (image with { FormatVersion = 2 }).ToJson());
+        await File.WriteAllTextAsync(file, (image with { FormatVersion = version }).ToJson());
 
         var error = await Assert.ThrowsExactlyAsync<InvalidDataException>(() => ComposedProgramFile.LoadAsync(file));
-        StringAssert.Contains(error.Message, "format 2; this platform reads format 3");
+        StringAssert.Contains(error.Message, $"format {version}; this platform reads format 4. Compose the program again");
+    }
+
+    // what a host decides by: a line whose text is left over is not a clean one once it has been written to a composition and read back.
+    [TestMethod]
+    public async Task TheTextLeftOverAfterAnAnnotation_IsInTheComposition()
+    {
+        var (image, _) = await WriteCompositionAsync(ModuleWorkspace.StandardModule("Program", "'@A(\"x\") see @B", "Public Sub Main()", "End Sub"));
+
+        var read = ProgramCompositionImage.Of(image.ToJson(), "Composed");
+
+        var annotation = read.Documents.SelectMany(document => document.Parse.Trivia).OfType<AnnotationTriviaNode>().Single(node => node.Name == "A");
+        Assert.IsTrue(annotation.HasParentheses);
+        CollectionAssert.AreEqual(new[] { "B" }, annotation.Leftover?.Names.ToArray());
     }
 
     // the machines run under the host's policy as well as the program's: a library import the host blocks is refused (70), though the composition allowed it.

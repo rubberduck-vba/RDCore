@@ -252,14 +252,16 @@ internal class DeclarationsParseTreeListener(Uri sourceUri, ModuleNode moduleNod
     // annotations are read from the comment's tokens (AnnotationLineReader), and walked here as a part of the module, before the comment's own node.
     public override void ExitComment([NotNull] VBAParser.CommentContext context)
     {
-        if (AnnotationLineReader.Read(context, RuleDepthCeiling) is { } annotations)
+        var line = AnnotationLineReader.Read(context, RuleDepthCeiling);
+        if (line is not null)
         {
-            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), annotations);
-            ParseTreeWalker.Default.Walk(this, annotations);
+            ParseTreeWalker.Default.Walk(new AnchorOffsetListener(context.AnchorOffset), line.List);
+            ParseTreeWalker.Default.Walk(this, line.List);
         }
 
         _trivia.Add(new CommentTriviaNode(GetCurrentNodeId(), context.GetSourceLocation(_rootUri), context.GetText()));
-        _trivia.AddRange(_annotationsOfLine);
+        // the text left over is the line's: every annotation of the line has it.
+        _trivia.AddRange(_annotationsOfLine.Select(annotation => annotation with { Leftover = line?.Leftover }));
         _annotationsOfLine.Clear();
     }
     public override void ExitRemComment([NotNull] VBAParser.RemCommentContext context)

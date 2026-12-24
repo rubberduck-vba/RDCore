@@ -1001,4 +1001,34 @@
   <data name="SuperfluousAnnotationArgument_NoParameter" xml:space="preserve">
     <value>&apos;@{0}&apos; takes no argument.</value>
   </data>
+  <data name="TextAfterAnnotation_Message" xml:space="preserve">
+    <value>{0} has no effect: the text after it is neither an argument nor another annotation. A comment after an annotation starts with a colon.</value>
+  </data>
+  <data name="TextAfterAnnotation_SeveralMessage" xml:space="preserve">
+    <value>{0} have no effect: the text after them is neither an argument nor another annotation. A comment after an annotation starts with a colon.</value>
+  </data>
+  <data name="TextAfterAnnotation_Fix" xml:space="preserve">
+    <value>Start the comment with a colon</value>
+  </data>
+  <data name="AnnotationArgumentOfTheWrongKind_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; takes {2} for its parameter {1}.</value>
+  </data>
+  <data name="AnnotationArgumentKind_Text" xml:space="preserve">
+    <value>a string or a name</value>
+  </data>
+  <data name="AnnotationArgumentKind_Number" xml:space="preserve">
+    <value>a number</value>
+  </data>
+  <data name="AnnotationArgumentKind_Identifier" xml:space="preserve">
+    <value>a name</value>
+  </data>
+  <data name="AnnotationArgumentKind_Literal" xml:space="preserve">
+    <value>a literal value</value>
+  </data>
+  <data name="AnnotationArgumentKind_ErrorNumber" xml:space="preserve">
+    <value>the code or the number of a run-time error</value>
+  </data>
+  <data name="AnnotationArgumentKind_Expression" xml:space="preserve">
+    <value>a constant expression</value>
+  </data>
 </root>

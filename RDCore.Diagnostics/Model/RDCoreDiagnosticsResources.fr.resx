@@ -999,4 +999,34 @@
   <data name="SuperfluousAnnotationArgument_NoParameter" xml:space="preserve">
     <value>&apos;@{0}&apos; ne prend aucun argument.</value>
   </data>
+  <data name="TextAfterAnnotation_Message" xml:space="preserve">
+    <value>{0} est sans effet : le texte qui suit n&apos;est ni un argument ni une autre annotation. Un commentaire après une annotation commence par un deux-points.</value>
+  </data>
+  <data name="TextAfterAnnotation_SeveralMessage" xml:space="preserve">
+    <value>{0} sont sans effet : le texte qui suit n&apos;est ni un argument ni une autre annotation. Un commentaire après une annotation commence par un deux-points.</value>
+  </data>
+  <data name="TextAfterAnnotation_Fix" xml:space="preserve">
+    <value>Commencer le commentaire par un deux-points</value>
+  </data>
+  <data name="AnnotationArgumentOfTheWrongKind_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; prend {2} pour son paramètre {1}.</value>
+  </data>
+  <data name="AnnotationArgumentKind_Text" xml:space="preserve">
+    <value>une chaîne ou un nom</value>
+  </data>
+  <data name="AnnotationArgumentKind_Number" xml:space="preserve">
+    <value>un nombre</value>
+  </data>
+  <data name="AnnotationArgumentKind_Identifier" xml:space="preserve">
+    <value>un nom</value>
+  </data>
+  <data name="AnnotationArgumentKind_Literal" xml:space="preserve">
+    <value>une valeur littérale</value>
+  </data>
+  <data name="AnnotationArgumentKind_ErrorNumber" xml:space="preserve">
+    <value>le code ou le numéro d&apos;une erreur d&apos;exécution</value>
+  </data>
+  <data name="AnnotationArgumentKind_Expression" xml:space="preserve">
+    <value>une expression constante</value>
+  </data>
 </root>

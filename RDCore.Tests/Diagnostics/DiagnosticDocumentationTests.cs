@@ -169,6 +169,8 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.EncapsulatePublicField, 409),
         (RDCoreDiagnosticId.ModuleAnnotationHasAShortForm, 416),
         (RDCoreDiagnosticId.IgnoreNamesNoDiagnostic, 418),
+        (RDCoreDiagnosticId.AnnotationArgumentOfTheWrongKind, 424),
+        (RDCoreDiagnosticId.TextAfterAnnotation, 425),
         (RDCoreDiagnosticId.SuspiciousPredeclaredInstanceAccess, 410),
         (RDCoreDiagnosticId.ImplementedInterfaceMember, 411),
         (RDCoreDiagnosticId.PublicControlFieldAccess, 412),
