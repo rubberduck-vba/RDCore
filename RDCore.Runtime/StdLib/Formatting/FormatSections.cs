@@ -18,7 +18,9 @@ internal enum FormatSectionKind
     Text,
 }
 
-/// <summary>A section of a user-defined format: where it is in the format.</summary>
+/// <summary>
+/// A section of a user-defined format: where it is in the format.
+/// </summary>
 internal readonly record struct FormatSection(int Start, int Length)
 {
     public bool IsEmpty => Length == 0;
@@ -38,7 +40,7 @@ internal static class FormatSections
     /// <summary>
     /// Reads a literal at <paramref name="index"/>, if one begins there, and moves past it: a quoted run (to the end of the section if
     /// its closing quote is missing), or the character after a backslash (nothing after a backslash that ends the section). Text in brackets
-    /// (<c>[Red]</c>, <c>[h]</c>) is a literal that writes nothing (MS-VBA, observed in Excel); a bracket that is not closed is a character.
+    /// (<c>[Red]</c>, <c>[h]</c>) is a literal that writes nothing (MS-VBA, observed in Excel); a bracket that is empty, or not closed before a <c>;</c>, is a character.
     /// </summary>
     public static bool TryReadLiteral(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal)
     {
@@ -54,7 +56,7 @@ internal static class FormatSections
                 literal = index + 1 < section.Length ? section.Slice(index + 1, 1) : [];
                 index += 1 + literal.Length;
                 return true;
-            case '[' when section[index..].IndexOf(']') is > 0 and var close:
+            case '[' when section[index..].IndexOfAny(']', ';') is > 1 and var close && section[index + close] == ']':
                 literal = [];
                 index += close + 1;
                 return true;
