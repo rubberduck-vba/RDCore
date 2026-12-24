@@ -457,7 +457,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         }
 
         // a file in a folder that is not there is 76 in every mode, as one under a file is For Input and For Output (recorded in Excel). The folder is looked
-        // for only once the file is not to be had: one may open in a folder that does not show. A network share that is not there is not 76.
+        // for only once the file is not to be had: one may open in a folder that does not show. A network share that is not there is not 76, nor, For Input, is a
+        // path written with a separator at its end: 53 (recorded in Excel).
         bool IsInNoFolder() => !ParentExists(path) && !IsOnMissingShare(fullPath);
 
         // "If the external file... does not exist, an attempt is made to create the external file unless
@@ -465,7 +466,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         // is a file of a network share that is not there (not recorded in Excel): the open itself would raise 75 for it.
         if (mode is VBFileMode.Input && !fileSystem.File.Exists(path))
         {
-            return IsInNoFolder() && !IsFileWithSeparator(path) ? VBRuntimeErrorId.PathNotFound.ToCode() : VBRuntimeErrorId.FileNotFound.ToCode();
+            return IsInNoFolder() && !Path.EndsInDirectorySeparator(path) ? VBRuntimeErrorId.PathNotFound.ToCode() : VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
         // MS-VBA raises 75 for a file that refuses the access, as a read-only one does (recorded in Excel).

@@ -28,6 +28,7 @@ A `Random` channel whose `Open` statement declares no `Len` clause counts positi
 |---|---|
 |The folder the file would be in does not exist.|[76](../diagnostics/vbr00076.md), _Path not found_|
 |`Input` of a file that does not exist, in a folder that does.|[53](../diagnostics/vbr00053.md), _File not found_|
+|`Input` of a path that ends in a separator, as of a folder that does not exist.|53|
 |`Input` of a file on a network share that does not exist.|53|
 |The path is a zero-length `String`.|76|
 |The path names a folder.|[75](../diagnostics/vbr00075.md), _Path/File access error_|

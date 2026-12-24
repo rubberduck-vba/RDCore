@@ -236,11 +236,12 @@ public sealed class FileSystemModuleTests
     public void RmDir_OfTheCurrentDirectory_IsPathOrFileAccessError(string path)
         => AssertPrinted("75|0|", "sub/", $"ChDir \"/ws/sub\" ;; Err.Clear ;; RmDir {path} ;; P Err.Number ;; ChDir \"/ws\" ;; Err.Clear ;; RmDir \"/ws/sub\" ;; P Err.Number");
 
-    // Excel: a separator at the end of a missing folder's path is 53 to GetAttr, 76 to FileLen and FileDateTime.
+    // Excel: a separator at the end of a missing folder's path is 53 to GetAttr and to Open For Input, 76 to FileLen and FileDateTime.
     [TestMethod]
     [DataRow("P GetAttr(\"/ws/nodir/\")", "53|", DisplayName = "GetAttr")]
     [DataRow("P FileLen(\"/ws/nodir/\")", "76|", DisplayName = "FileLen")]
     [DataRow("P FileDateTime(\"/ws/nodir/\")", "76|", DisplayName = "FileDateTime")]
+    [DataRow("Open \"/ws/nodir/\" For Input As #1", "53|", DisplayName = "Open For Input")]
     public void AMissingFolderWrittenWithASeparatorAtItsEnd_RaisesTheFunctionsError(string body, string expected)
         => AssertPrinted(expected, "", $"Err.Clear ;; {body} ;; P Err.Number");
 
