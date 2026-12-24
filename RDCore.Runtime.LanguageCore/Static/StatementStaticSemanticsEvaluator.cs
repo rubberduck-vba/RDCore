@@ -77,14 +77,22 @@ public static class StatementStaticSemanticsEvaluator
     }
 
     // a function named without its arguments is reported first, before its statement is evaluated: an Argument not optional at the same place after it,
-    // of what an object it returns would need to give a value, is the same error.
+    // of what an object it returns would need to give a value, is the same error. So is anything else at a property's own name that has no value to read,
+    // and what parentheses or an argument list around that name, which give the lack of a value on, would be refused for.
     private static ImmutableArray<VBCompileErrorInfo> OnceAtEachBareFunctionReference(Walk walk)
     {
         var reported = new HashSet<SourceLocation>();
+        var unreadable = walk.Errors
+            .Where(error => error.ErrorId == (int)VBCompileErrorId.InvalidUseOfProperty && walk.BareFunctionReferences.Contains(error.Location))
+            .Select(error => error.Location).ToHashSet();
         return
         [
-            .. walk.Errors.Where(error => error.ErrorId != (int)VBCompileErrorId.ArgumentNotOptional || !walk.BareFunctionReferences.Contains(error.Location)
-                || reported.Add(error.Location)),
+            .. walk.Errors.Where(error => unreadable.Contains(error.Location)
+                ? error.ErrorId == (int)VBCompileErrorId.InvalidUseOfProperty && reported.Add(error.Location)
+                : !(error.ErrorId is (int)VBCompileErrorId.ExpectedFunctionOrVariable or (int)VBCompileErrorId.TypeMismatch
+                        && unreadable.Any(site => site.Uri == error.Location.Uri && error.Location.Range.Contains(site.Range)))
+                    && (error.ErrorId != (int)VBCompileErrorId.ArgumentNotOptional || !walk.BareFunctionReferences.Contains(error.Location)
+                        || reported.Add(error.Location))),
         ];
     }
 

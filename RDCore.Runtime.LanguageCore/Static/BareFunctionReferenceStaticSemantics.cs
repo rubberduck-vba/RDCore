@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK;
+using RDCore.SDK.Workspace;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 
@@ -118,6 +119,13 @@ internal static class BareFunctionReferenceStaticSemantics
 
     private static VBCompileErrorInfo? OwnPropertyReadError(StaticEvaluationContext context, ExpressionNode expression)
     {
+        // a script reads the name as Empty: a module of a VBScript project, or a .vbs file of any project, and a class one declares.
+        if (context.Language?.Id == SupportedLanguages.VBScript.Id
+            || SupportedLanguages.VBScript.IsSourceFile(RDCoreDocument.FileOf(context.Scope.Uri.AbsolutePath)))
+        {
+            return null;
+        }
+
         var name = expression switch
         {
             // a local or a parameter of the name is what the name is there.

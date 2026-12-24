@@ -1,5 +1,6 @@
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Workspace;
 
 namespace RDCore.Tests.Cli;
 
@@ -37,14 +38,44 @@ public sealed class PropertyOwnNameReadTests
     public Task ALetOnlyPropertysOwnName_WhereItsValueIsRead_IsOneInvalidUseOfProperty(string statement)
         => AssertInvalidUseOfPropertyAsync(Let(statement));
 
-    // the same rule, where Excel has not been asked.
+    // Excel 16.0.20625: Compile error: Invalid use of property, at X - each of these.
     [TestMethod]
     [DataRow("If v < 0 Then Debug.Print X", DisplayName = "printed")]
     [DataRow("If v < 0 Then w = (X)", DisplayName = "in parentheses")]
-    [DataRow("If v < 0 Then a(X) = 1", DisplayName = "as a subscript")]
+    [DataRow("If v < 0 Then a(X) = 1", DisplayName = "as a subscript on the left")]
     [DataRow("If v < 0 Then ReDim b(X)", DisplayName = "as a bound of a ReDim")]
-    public Task ALetOnlyPropertysOwnName_InAnyOtherPlaceThatTakesAValue_IsOneInvalidUseOfProperty(string statement)
+    [DataRow("If X Then n = 1", DisplayName = "as a condition")]
+    [DataRow("Select Case X : Case 1 : End Select", DisplayName = "selected on")]
+    [DataRow("For n = 1 To X : Next", DisplayName = "as the end of a For")]
+    [DataRow("If v < 0 Then w = X(0)", DisplayName = "with an argument list")]
+    public Task ALetOnlyPropertysOwnName_WhereAStatementTakesIt_IsOneInvalidUseOfProperty(string statement)
         => AssertInvalidUseOfPropertyAsync(Let(statement));
+
+    // Excel 16.0.20625: Compile error: Invalid use of property, at O.
+    [TestMethod]
+    [DataRow("If v Is Nothing Then w = O.Count", DisplayName = "a member of it")]
+    [DataRow("With O : End With", DisplayName = "as the object of a With")]
+    public Task ASetOnlyPropertysOwnName_WhereItsValueIsRead_IsOneInvalidUseOfProperty(string statement)
+        => AssertInvalidUseOfPropertyAsync(["Public Property Set O(ByVal v As Object)", "Dim w As Variant", statement, "End Property"]);
+
+    // the same rule, where Excel has not been asked: one error, though the value would be refused again around the name.
+    [TestMethod]
+    [DataRow("If v < 0 Then n = (X)", DisplayName = "in parentheses, into a Long")]
+    [DataRow("If v < 0 Then n = X(0)", DisplayName = "with an argument list, into a Long")]
+    [DataRow("If v < 0 Then w = (X) + 1", DisplayName = "in parentheses, as an operand")]
+    public Task APropertysOwnName_WrappedWhereItsValueIsRefused_IsStillOneError(string statement)
+        => AssertInvalidUseOfPropertyAsync(Let(statement));
+
+    // cscript reads the name as Empty, with no error.
+    [TestMethod]
+    public async Task InVBScript_APropertysOwnName_IsNoInvalidUseOfProperty()
+    {
+        var source = ModuleWorkspace.ClassModule("C1", "Public Property Let X(v)", "Dim w", "If v < 0 Then w = X", "End Property");
+
+        var model = await ModuleWorkspace.ModelAsync([("C1", source)], Empty, "C1", SupportedLanguages.VBScript);
+
+        Assert.IsEmpty(model.CompileErrors, string.Join(" / ", model.CompileErrors.Select(error => error.ErrorId)));
+    }
 
     // Excel 16.0.20625: Compile error: Invalid use of property, at O.
     [TestMethod]
