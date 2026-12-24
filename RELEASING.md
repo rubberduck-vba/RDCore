@@ -97,6 +97,8 @@ They are variables rather than secrets: whoever downloads `rdc` can read them.
 
 The release workflow gives them to every build except a pull request's. A fork's run reads the fork's own variables.
 
+Once the variables exist, a [dry run](#dry-run) must show **This build has the marketplace to sign in to** in each build job's *Publish the platform tree* step: variables this repository cannot read look like none, and the run still passes.
+
 ---
 
 ## Cutting a release
@@ -185,7 +187,7 @@ $release.files | Where-Object { (Get-FileHash (Join-Path $root $_.path) -ErrorAc
 Get-ChildItem $root -Recurse -File -Force -Name | ForEach-Object { $_.Replace('\', '/') } | Where-Object { $_ -notin $listed }
 ```
 
-From a clone, `tools/release/Test-PlatformTree.ps1 -PlatformRoot <extracted folder> -ExpectedCommit <sha> -RequireReleaseFiles` (PowerShell 7) runs the platform-tree gate the workflow uses, which also catches added files. Running the platform writes nothing into its tree, so the check holds after it has run too.
+From a clone, `tools/release/Test-PlatformTree.ps1 -PlatformRoot <extracted folder> -ExpectedCommit <sha> -RequireReleaseFiles -AnyMarketplace` (PowerShell 7) runs the platform-tree gate the workflow uses, which also catches added files; `-AnyMarketplace` is there because you do not have the build's [marketplace variables](#where-rdc-login-signs-in) to compare with. Running the platform writes nothing into its tree, so the check holds after it has run too.
 
 **Immutable releases.** Once immutability is on:
 
