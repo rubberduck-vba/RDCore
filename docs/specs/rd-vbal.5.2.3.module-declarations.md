@@ -323,7 +323,7 @@ of the `Variant`, which hold its type number: 3 for a `Long` (observed in Excel)
 [RDC11061](../diagnostics/rdc11061.md) is reported on the argument.
 
 > [!NOTE]
-> **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
+> **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. The one exception is [`ArrPtr`](rd-vbal.6.1.2.13.hidden-module.md#arrptr), which RD-VBA answers itself. An array element passed `ByRef` to an `As Any` parameter is passed.
 
 Any other argument that can't be passed to a library function, such as an object other than `Nothing`, and a function declared to return an object, an array or a user-defined type, raise [`VBR50004`](../diagnostics/vbr50004.md): the function isn't called. When a call can't be made as it is declared, with its arguments, it raises [`VBR00048`](../diagnostics/vbr00048.md).
 
