@@ -118,16 +118,12 @@ what is no length (recorded in Excel):
 |Length|Example|Outcome|
 |---|---|---|
 |1 to 65526, written or given by a constant or an `Enum` member|`String * 10`, `String * &H10`, `String * Red`|Valid.|
+|A constant whose value is an expression|`Const K = 1 + 2: … String * K`|Valid: `3`.|
 |A constant whose value is a fraction or a numeric `String`|`Const K = 2.5`, `Const K = "3"`|Valid: `2` and `3`, as Let-coercion to `Long` has them.|
 |Less than 1, or more than 65526|`String * 0`, `String * 65527`, `Const K = 70000: … String * K`|[VBC09375](../diagnostics/vbc09375.md) _Invalid length for fixed-length string_|
 |A number written past 65535, or no integer|`String * 65536`, `String * 1.5`|[VBC00001](../diagnostics/vbc00001.md) _Syntax error_|
 |A name that is no constant|`String * n`, a variable|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|
 |A name nothing declares, under `Option Explicit`|`String * NoSuch`|[VBC09302](../diagnostics/vbc09302.md) _Variable not defined_|
-
-> [!NOTE]
-> **Not implemented.** A constant whose value is an expression (`Const K = 1 + 2`) is reduced to report a length that
-> is invalid, but the variable `String * K` declares is a variable-length `String`: its type is decided before the
-> constants are folded.
 
 **MS-VBAL §5.2.3.1.4**: the type specified in an `As New` clause must be a named class, and must be creatable unless
 it is declared in the same project. `DeclarationStaticSemanticsEvaluator` checks every declaration that has an
@@ -164,16 +160,26 @@ object.
 
 This section corresponds to [**MS-VBAL §5.2.3.1.5** Implicit Type Determination](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/6df70c22-dc30-45d0-b8a7-9a0fb4f068b3).
 
-> [!NOTE]
-> Reserved. This section has no content yet.
+A variable, a parameter, or the result of a `Function` or a `Property Get`, declared with no `As` clause and no type character, has the
+type of the `Def<Type>` directive that covers the first letter of its name, and is a `Variant` when none does
+([**RD-VBAL §5.2.2** Implicit Definition Directives](rd-vbal.5.2.2.implicit-definition-directives.md)).
 
 
 ## 5.2.3.2 Const Declarations
 
 This section corresponds to [**MS-VBAL §5.2.3.2** Const Declarations](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/ffa99fa9-28da-4512-85eb-db376cab0711).
 
-> [!NOTE]
-> Reserved. This section has no content yet.
+A constant's value is a constant expression, reduced when the module is compiled. A constant can name other constants.
+A constant with no `As` clause has the type of its value.
+
+|Value|Compile error|
+|---|---|
+|Names a variable or calls a function, or names itself, directly or through other constants|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|
+|`Nothing`|[VBC09351](../diagnostics/vbc09351.md) _Invalid data type for constant_|
+|Outside the range of its type, or an operation that overflows|[VBC09352](../diagnostics/vbc09352.md) _Overflow_|
+|Divides by zero|[VBC09353](../diagnostics/vbc09353.md) _Division by zero_|
+
+`Len` and `LenB` are described in [§5.2.3.1.3](#52313-array-dimensions-and-bounds).
 
 
 ## 5.2.3.3 User Defined Type Declarations
@@ -223,8 +229,8 @@ field, a parameter or a function's result declared as an `Enum` - of the enclosi
 it is let-coerced to `Long` (`c = 1.7` stores 2). The type is `VBEnumType`, whose value is a `Long`. An `Enum` symbol
 carries its type, with its members, whether a library or the workspace declares it: the environment host reads an
 `Enum` of the workspace with its type (`SymbolDescriptorReader`). A member's value is read from its own symbol, not from
-the type. A declaration that names an `Enum` of the workspace has the type only once the host has defined the module
-that declares the `Enum` (below).
+the type. The host declares the types of every module before it binds any declaration, so a declaration can name an `Enum` of a module
+defined after its own.
 
 Since an `Enum`'s name means the declared type `Long`, an `Enum` and `Long`, or two `Enum`s, of the workspace or of a
 library, are the same declared type where these match two declared types (`VBEnumType.AsDeclaredType`: `Long` for
@@ -241,20 +247,10 @@ type (below). A record stores a field of an `Enum` as the `Long` it holds, four 
 between records copies ([**RD-VBAL §5.4.3.6**](rd-vbal.5.4.3.6.lset-statement.md)), and in a file, which `Put`
 writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.md)).
 
+A variable declared as an `Enum` has no members: `c.cRed` is [VBC09354](../diagnostics/vbc09354.md) _Invalid qualifier_.
+
 > [!NOTE]
-> **Not implemented.** A member of an `Enum` the workspace declares has no value yet, so reading one stops the run
-> ([**RD-VBAL §6.1.1** Predefined Enums](rd-vbal.6.1.1.predefined-enums.md)); a variable of the `Enum` holds what is
-> assigned to it.
->
-> A member of a variable of an `Enum` (`c.cRed`) is not refused when the module loads, though the variable is a `Long`,
-> which has no members: it stops the run, as a member of a `Long` variable does.
->
-> The host defines the modules of the workspace one at a time, so a declaration that names an `Enum` of the workspace,
-> bare or qualified, in a module the host defines before the module that declares the `Enum` keeps no type: assigning
-> to it raises error 13, Type mismatch, and reading it raises error 51, Internal error, where a variable of a
-> user-defined type of such a module stops the run.
->
-> An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
+> **Not implemented.** An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
 > `Enum`: the call is refused when the module loads, and so is such an assignment to a `Property Let`. A late-bound
 > call lends an array of an `Enum` to a `Long` array parameter, as MS-VBA does; an array of `Long` given to a
 > parameter that is an array of an `Enum` raises error 13, Type mismatch. A record's field that is an array of one
@@ -266,6 +262,8 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 ## 5.2.3.5 External Procedure Declaration
 
 This section corresponds to [**MS-VBAL §5.2.3.5** External Procedure Declaration](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/75679e90-7e14-420d-af11-f83ffaf60418).
+
+An `Alias` that starts with `#` names the function by its ordinal, from 0 to 32767 (**MS-VBAL §5.2.3.5**).
 
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.

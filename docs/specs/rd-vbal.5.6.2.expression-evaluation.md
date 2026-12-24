@@ -6,10 +6,14 @@
 
 ## 5.6.2.1 Evaluation to a data value
 
-This section corresponds to [**MS-VBAL §5.6.2.1** Evaluation to a data value](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/ff101375-b301-4cba-80b9-e1ab59f7a8be).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.2.1** Evaluation to a data value](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/ff101375-b301-4cba-80b9-e1ab59f7a8be).
+
+|Expression|Data value|
+|---|---|
+|A variable|What it holds.|
+|A function or a `Property Get` named with no argument list|What the call returns ([**RD-VBAL §5.6.10** Implicit Calls](rd-vbal.5.6.10.simple-name-expressions.md#implicit-calls)).|
+|An object|The reference. Its default member is invoked only for a [simple data value](#5622-evaluation-to-a-simple-data-value).|
 
 
 ## 5.6.2.2 Evaluation to a simple data value
