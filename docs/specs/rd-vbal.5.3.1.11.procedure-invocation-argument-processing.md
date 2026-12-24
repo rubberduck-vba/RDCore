@@ -454,10 +454,6 @@ order (observed in Excel). Of two arguments that are the same variable, the last
 `Sub Clean(ByVal x As String, ByRef y As String)` that runs `y = "news"`, `s` holds `news` after `Clean s, s`. The object
 variables above are Set in the same order.
 
-> [!NOTE]
-> **Not implemented.** A fixed-length `String` given to a `ParamArray` is a copy, and is not written back. MS-VBA writes back
-> what the procedure assigned the element (observed in Excel).
-
 #### A public variable of an object
 
 **MS-VBAL §5.6.12** classifies a member access to a public variable of a class as a variable, which a `ByRef` parameter would be bound to by reference.
