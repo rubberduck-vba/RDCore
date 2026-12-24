@@ -32,9 +32,9 @@ public sealed class FixedStringTargetFoundAgainTests
                 "Private Sub PutAndMove(ByRef s As String, ByVal toK As Long)", "    Given = s: s = \"ZZZZ\": K = toK", "End Sub",
                 "Private Sub LookAndMove(ByRef s As String, ByVal toK As Long)", "    Given = s: K = toK", "End Sub",
                 "Private Sub SetAll(ByVal s As String)", "    Given = s: s = \"ZZZZ\"",
-                "    a(0) = \"new\": rs(0).F = \"new\": v = \"new\": r1.F = \"new\"", "End Sub",
-                "Private Sub SetByRef(ByRef s As String)", "    Given = s: a(0) = \"new\"", "End Sub",
-                "Private Sub SetAndFail(ByVal s As String)", "    Given = s: v = \"new\": Err.Raise 5", "End Sub",
+                "    a(0) = \"news\": rs(0).F = \"news\": v = \"news\": r1.F = \"news\"", "End Sub",
+                "Private Sub SetByRef(ByRef s As String)", "    Given = s: a(0) = \"news\"", "End Sub",
+                "Private Sub SetAndFail(ByVal s As String)", "    Given = s: v = \"news\": Err.Raise 5", "End Sub",
                 "Public Sub Main()",
                 "    Dim i As Long, o As Box",
                 "    Set o = New Box",
@@ -110,8 +110,8 @@ public sealed class FixedStringTargetFoundAgainTests
 
     // a copy is not written back: a String variable, and an argument in parentheses, keep what the procedure assigned.
     [TestMethod]
-    [DataRow("SetAll (v)", "v", "given [aaaa] after new ,new ,new ,new ", DisplayName = "a variable in parentheses")]
-    [DataRow("SetAndFail v", "v", "given [aaaa] error 5 after new ,new ,new ,new ", DisplayName = "a call that raises an error")]
+    [DataRow("SetAll (v)", "v", "given [aaaa] after news,news,news,news", DisplayName = "a variable in parentheses")]
+    [DataRow("SetAndFail v", "v", "given [aaaa] error 5 after news,news,news,news", DisplayName = "a call that raises an error")]
     public Task AVariableTheProcedureAssigned_IsKept(string statement, string texts, string expected)
         => ExpectAsync(expected, statement, texts);
 

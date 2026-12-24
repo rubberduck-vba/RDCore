@@ -3057,8 +3057,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 continue;
             }
 
+            // a fixed-length String variable given by value is let the text that was read when the call is over, as one given by reference is let what the
+            // parameter holds: over what the procedure assigned the variable (MS-VBA, observed in Excel for a variable, an element and a field).
+            var isWrittenBack = !external && !anyByAddress && IsUnobserved && parameter.ResolvedType is VBStringType and not VBFixedStringType
+                && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
+                && argumentNode is SimpleNameExpressionNode or IndexExpressionNode or MemberAccessExpressionNode
+                && PlaceTypeOf(session, context, value ?? BoundTreeOf(session, argumentNode, context)) is VBFixedStringType;
+
             // a scalar passed by value, evaluated on payloads and let-coerced to the parameter's type exactly, is passed as that.
-            if (!aliased && !external
+            if (!aliased && !external && !isWrittenBack
                 && TryEvaluateArgumentUnboxed(session, argumentNode, value, parameter.ResolvedType, context, out var payloadArgument,
                     value is null ? takenThrough : null))
             {
@@ -3084,13 +3091,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             calls.Gives(argumentResult.Value.Result);
 
-            // a fixed-length String variable given by value is let the text that was read when the call is over, as one given by reference is let what the
-            // parameter holds: over what the procedure assigned the variable (MS-VBA, observed in Excel for a variable, an element and a field).
-            if (!external && !anyByAddress && IsUnobserved && parameter.ResolvedType is VBStringType and not VBFixedStringType
-                && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
-                && argumentNode is SimpleNameExpressionNode or IndexExpressionNode or MemberAccessExpressionNode
-                && PlaceTypeOf(session, context, value ?? BoundTreeOf(session, argumentNode, context)) is VBFixedStringType
-                && argumentResult.Value.Result is { IsIndeterminate: false, RuntimeValue.BoxedValue: string text }
+            if (isWrittenBack && argumentResult.Value.Result is { IsIndeterminate: false, RuntimeValue.BoxedValue: string text }
                 && session.Storage.TryAllocate(VBStringType.TypeInfo.DefaultValue.Size, new Execution.FixedStringArgument(null, 0, argumentNode, text),
                     out var writtenBack))
             {

@@ -67,11 +67,11 @@ public sealed class StringArgumentEvaluatedOnceTests
             "Take1 y(Zero()).L",
             "Take1 y(Zero()).V(1)"));
 
-    // in parentheses the variable is looked for inside them, and what is in them is still evaluated once: a call too, which names no variable.
+    // in parentheses the variable is looked for inside them, and is evaluated as often as without them: a call, which names no variable, once.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
-    public async Task AFunctionInTheTarget_OfAByValStringArgumentInParentheses_OfADeclare_RunsOnce()
-        => Assert.AreEqual("111111111", await CountsAsync(
+    public async Task AFunctionInTheTarget_OfAByValStringArgumentInParentheses_OfADeclare_RunsOnce_AndTwiceForAFixedLengthString()
+        => Assert.AreEqual("112121111", await CountsAsync(
             "Private Declare PtrSafe Function Take1 Lib \"kernel32\" Alias \"lstrlenA\" (ByVal s As String) As Long",
             "Take1 (y(Zero()).S)",
             "Take1 ((y(Zero()).S))",
