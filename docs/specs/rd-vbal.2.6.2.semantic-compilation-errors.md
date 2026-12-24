@@ -80,7 +80,7 @@ Semantic compilation errors are emitted by the resolver and the static semantic 
 |[`VBC09357`](../diagnostics/vbc09357.md)|Array already dimensioned|an array declared with fixed dimensions is given others|
 |[`VBC09358`](../diagnostics/vbc09358.md)|For control variable already in use|a loop is controlled by the variable of a loop it is nested in|
 |[`VBC09359`](../diagnostics/vbc09359.md)|Invalid Next control variable reference|a `Next` statement names a variable that is not the control variable of its loop|
-|[`VBC09360`](../diagnostics/vbc09360.md)|Can't assign to array|an array declared with fixed dimensions is assigned an array|
+|[`VBC09360`](../diagnostics/vbc09360.md)|Can't assign to array|an array declared with fixed dimensions is assigned an array, or given to an array `Property Let`|
 |[`VBC09361`](../diagnostics/vbc09361.md)|ByRef argument type mismatch|a variable is passed to a `ByRef` parameter of another type|
 |[`VBC09362`](../diagnostics/vbc09362.md)|Type mismatch: array or user-defined type expected|a parameter declared as an array is given what is no array of its element type: an array of another element type, a `Variant`, a scalar, an array in parentheses|
 |[`VBC09363`](../diagnostics/vbc09363.md)|Expected variable or procedure, not module|the name of a standard module is used by itself, as a value or a procedure|

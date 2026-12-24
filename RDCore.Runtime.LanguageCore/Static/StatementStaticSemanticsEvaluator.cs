@@ -344,6 +344,23 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
+            // RD-VBAL §5.4.3.8: a Property Let's array parameter is not given an array declared with fixed dimensions, whatever its element type, which a
+            // variable is assigned (MS-VBA, recorded in Excel). A Property Let that takes a Variant is given one. An object that is the target names no
+            // property: it is the Property Let of its default member that is given the value.
+            if (isLet && targetResult.IsSuccess && valueResult.IsSuccess && valueResult.Result is VBFixedSizeArrayType
+                && (LetValueParameterTypeOf(context, assignment)
+                    ?? (targetResult.Result is VBClassType { Symbol: var defaulted }
+                        && (VBProjectSymbol.ResolveClass(context.Resolver, defaulted) ?? defaulted).Members.OfType<VBPropertyLetMemberSymbol>().FirstOrDefault(accessor
+                            => accessor.TryGetProperty(SymbolProperties.UserMemId, out var memberId) && memberId == WellKnownDispIds.Value
+                                && MemberParameters.WithoutMe(accessor.Parameters).Length == 1) is { Parameters: [.., var defaultValue] }
+                        ? defaultValue.ResolvedType
+                        : null)) is VBArrayType)
+            {
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToArray, assignment.Value.SourceLocation,
+                    NameClassificationStaticSemantics.NameOf(assignment.Value)));
+                return;
+            }
+
             // MS-VBAL §5.4.3.8: a Let of an object is a Let of its default member, which is given the value Let-coerced to what it takes, as the
             // run-time pass coerces it. An Object's default member is found only when it runs; a class that has none raises 438 and takes no value.
             if (letsADefaultMember && valueResult.IsSuccess && (targetResult.Result is VBObjectType

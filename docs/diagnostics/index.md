@@ -120,7 +120,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09357](vbc09357.md)|Array already dimensioned|An array declared with fixed dimensions is given others|
 |[VBC09358](vbc09358.md)|For control variable already in use|A loop is controlled by the variable of a loop it is nested in|
 |[VBC09359](vbc09359.md)|Invalid Next control variable reference|A `Next` statement names a variable that is not the control variable of its loop|
-|[VBC09360](vbc09360.md)|Can't assign to array|An array declared with fixed dimensions is assigned an array|
+|[VBC09360](vbc09360.md)|Can't assign to array|An array declared with fixed dimensions is assigned an array, or given to an array `Property Let`|
 |[VBC09361](vbc09361.md)|ByRef argument type mismatch|A variable is passed to a `ByRef` parameter of another type|
 |[VBC09362](vbc09362.md)|Type mismatch: array or user-defined type expected|A parameter declared as an array is given what is no array of its element type|
 |[VBC09363](vbc09363.md)|Expected variable or procedure, not module|The name of a standard module is used by itself, as a value or a procedure|
