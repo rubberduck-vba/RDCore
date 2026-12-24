@@ -1587,6 +1587,49 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "handled", "later", "inside the program" }, said);
     }
 
+    // the external host's thread that raised an event makes only the calls that say they are made for it, until its handler is done: code beside a stop of that
+    // handler makes its calls for that event.
+    [TestMethod]
+    [DataRow(7L, DisplayName = "in the handler of an event")]
+    [DataRow(0L, DisplayName = "where no event is handled")]
+    public async Task CodeBesideAStop_HasTheEventOfTheThreadThatWaitsThere_AndItsThreadHasItsOwnAgainAfter(long handled)
+    {
+        var turn = new SessionTurn();
+        var (beside, after, onceOver) = (-1L, -1L, -1L);
+
+        await OnItsOwnThread(() =>
+        {
+            RemoteAutomationServer.HandlingEvent = handled;
+            turn.Enter();
+            using (turn.Stopped())
+            {
+                Started(() =>
+                {
+                    RemoteAutomationServer.HandlingEvent = 3;
+                    using (turn.Alongside())
+                    {
+                        beside = RemoteAutomationServer.HandlingEvent;
+                    }
+
+                    after = RemoteAutomationServer.HandlingEvent;
+                }).Join();
+            }
+
+            Started(() =>
+            {
+                using (turn.Alongside())
+                {
+                    onceOver = RemoteAutomationServer.HandlingEvent;
+                }
+            }).Join();
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        Assert.AreEqual(handled, beside, "beside the stop");
+        Assert.AreEqual(3L, after, "the thread's own, after");
+        Assert.AreEqual(0L, onceOver, "once the stop is over");
+    }
+
     // a handler that gave its turn up to wait at a stop serves its thread, and an event that code beside the stop raised is handled there: other code beside the
     // stop has nothing of the handler's to give up.
     [TestMethod]
