@@ -892,6 +892,64 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "nested", "outer", "resumed" }, said);
     }
 
+    // the second handler waited for the turn as the first stopped, and is in a call as the first is resumed. The event that call raises waited for the stop: it is
+    // handled before the first goes on, which waits for the second.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AHandlerThatIsResumed_WaitsForTheOneAboveIt_WhoseCallRaisesAnEvent()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim calls = new(), returns = new();
+            var program = Started(() =>
+            {
+                turn.Enter();
+                using (turn.Yield())
+                {
+                    returns.Wait();
+                }
+
+                turn.Exit();
+            });
+            SpinWait.SpinUntil(() => turn.IsRunning && turn.IsOpenForEvents);
+
+            Thread? second = null;
+            var first = Started(() => turn.RunEvent(() =>
+            {
+                var asked = new AskedThread();
+                second = asked.Run(() => turn.RunEvent(() =>
+                {
+                    using (turn.Yield())
+                    {
+                        var raised = Started(() => turn.RunEvent(() => said.Enqueue("raised")));
+                        calls.Set();
+                        raised.Join();
+                    }
+
+                    said.Enqueue("second");
+                }));
+                asked.Waits.Wait();
+                var stop = turn.Stopped();
+                using (turn.Yield())
+                {
+                    calls.Wait();
+                    stop.Dispose();
+                }
+
+                said.Enqueue("first");
+            }));
+            first.Join();
+            second!.Join();
+            returns.Set();
+            program.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "raised", "second", "first" }, said);
+    }
+
     // a debugger reads an object while a handler waits at a stop with the turn kept: the handler's thread has the turn again once the stop is over.
     [TestMethod]
     public async Task AHandlerThatStopped_StillHasItsTurn_AfterCodeBesideTheStopGaveItUp()
@@ -1157,7 +1215,7 @@ public sealed class SessionTurnTests
     }
 
     // a thread that others ask for calls only it can make, as the windows' thread is.
-    private sealed class AskedThread : ServedThread
+    internal sealed class AskedThread : ServedThread
     {
         private readonly ConcurrentQueue<Action> _calls = new();
         private readonly AutoResetEvent _asked = new(false);
