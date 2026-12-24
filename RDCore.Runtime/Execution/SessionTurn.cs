@@ -27,7 +27,7 @@ namespace RDCore.Runtime.Execution;
 /// <para>
 /// The activations of every thread are on the one call stack, so code whose call returned goes on only once the handlers that began above it are done, whether
 /// they wait at a stop or for a call of their own. A program that is being ended runs no more code, and on its way to its end waits only for a handler that is at a
-/// stop.
+/// stop. Code beside a stop also goes on while an event waits for that stop, which can't be over before that code is done.
 /// </para>
 /// <para>
 /// The program is over once every handler of its events is done, however it ended (<see cref="WaitForHandlers"/>): until then a handler can still use the
