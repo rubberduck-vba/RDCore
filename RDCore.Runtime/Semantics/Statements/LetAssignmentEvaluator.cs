@@ -464,12 +464,7 @@ public sealed class LetAssignmentEvaluator(
             return false;
         }
 
-        var symbol = target switch
-        {
-            SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
-            MemberAccessExpressionNode access => expressions.ResolveNamespaceQualified(session, context, access),
-            _ => null,
-        };
+        var symbol = SymbolNamed(session, context, target);
 
         // a Variant reference parameter given a variable of another type holds what that variable is declared as (MS-VBAL §5.3.1.11).
         return symbol is ITypedSymbol { ResolvedType: var own }
@@ -573,6 +568,21 @@ public sealed class LetAssignmentEvaluator(
     // an expression declared as a class, Object or Variant: what it is given is an object's, or what the Variant holds.
     private bool IsAnObject(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression)
         => expressions.DeclaredTypeOf(session, expression, context) is VBClassType or VBObjectType or VBVariantType;
+
+    // MS-VBAL §5.4.3.8: whether the target is where the value let to it is stored: a variable, an element of an array, a field of a record, or the result of
+    // the running function or Property Get. A member of an object is not, and nor is a property named alone: a Let of one is the call of its accessor.
+    internal bool IsAssignedInPlace(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
+        => !IsAnAccessorCall(session, context, target, out _, out _)
+            && (expressions.DenotesAVariable(session, context, target)
+                || SymbolNamed(session, context, target) is { } named && ResultFrameOf(session, context, named) is not null);
+
+    // what a target that is a name, or a name qualified by its module, names.
+    private Symbol? SymbolNamed(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target) => target switch
+    {
+        SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
+        MemberAccessExpressionNode access => expressions.ResolveNamespaceQualified(session, context, access),
+        _ => null,
+    };
 
     private sealed record class AccessorCall(bool IsCall, ExpressionNode? Owner, System.Collections.Immutable.ImmutableArray<ExpressionNode> Arguments);
 

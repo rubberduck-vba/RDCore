@@ -28,7 +28,7 @@ IEEE-754's, with no error: infinity plus one is infinity, and an infinity compar
 |A floating-point number other than zero is divided by zero.|11 (Division by zero)|
 
 The error carries the value IEEE-754 arithmetic gave the operation, and a `Let` assignment of it to a `Single` or
-`Double` variable assigns it before raising the error: after `s = s * 10`, `s` is infinite
+`Double` variable (not to a member of an object) assigns it before raising the error: after `s = s * 10`, `s` is infinite
 ([**RD-VBAL §5.4.3.8**](rd-vbal.5.4.3.8.let-statement.md#a-floating-point-value-that-overflowed)). MS-VBAL
 §5.6.9.3.5 says this of a division of operands declared `Double`; MS-VBA does it for every floating-point
 operation, and RD-VBA follows MS-VBA.
@@ -50,11 +50,15 @@ Where the value goes decides what it is rounded to:
 
 |The value is…|It is…|
 |---|---|
-|Let-coerced to a declared numeric type: a variable, an element, a field, a parameter, a function's result, a `For` bound, a subscript, a `ReDim` bound, a condition, an operand of `\`, `Mod`, `^`, `And` and the other logical operators, `CLng` and the other conversions to a number.|Converted to that type from its 80 bits: `e = s + 1` assigns `16777217` to a `Double`, and `2.5 + 2^-60` is `3` as a `Long`.|
+|Let-coerced to a declared numeric type: a variable, an element, a field, a parameter of a procedure bound early, a function's result, a `For` bound, a subscript, a `ReDim` bound, a condition, an operand of `\`, `Mod`, `^`, `And` and the other logical operators, `CLng` and the other conversions to a number.|Converted to that type from its 80 bits: `e = s + 1` assigns `16777217` to a `Double`, and `2.5 + 2^-60` is `3` as a `Long`.|
 |Held as itself: by a `Variant`, written as a `String` (`CStr` included), made a `Decimal`, the selector of a `Select Case`.|Stored as the type of the expression first: a `Single` `s + 1` held by a `Variant` is `16777216`.|
+|Given as an argument to a call bound late (on an object declared `Object` or on a `Variant`), `CallByName` included.|Stored as the type of the expression first, then let-coerced to the parameter's type: for a `Single` `s` of `1`, `s / 3` gives a `Double` parameter `0.333333343267441`, where a call bound early gives it `0.333333333333333`.|
 |Compared.|Rounded to the precision of the comparison's effective type, in the extended range: `d * 10 > 0` is `True`, and `1 + 2^-60 > 1` is `False`.|
 |Given to `Abs`, `Int`, `Fix`, `Sgn`.|Computed on as it is.|
 |Given to `CDbl`, or `CSng`.|Rounded to a `Double` - an infinity past its range, an overflow pending - and, by `CSng`, to the precision of a `Single`.|
+
+> [!NOTE]
+> **Not implemented.** In a `With` block nested in another whose own expression starts with a dot, on an object (`With .Child`), the interpreter takes a late-bound call reached through the block as bound early, and converts its argument from the 80 bits.
 
 An invalid operation and a division by zero do not stop the evaluation: the exception is pending until the value is
 stored, and the error raised then. `(1 / z) - (1 / z)` assigns a NaN and raises 11, for `z` zero - a division by zero
