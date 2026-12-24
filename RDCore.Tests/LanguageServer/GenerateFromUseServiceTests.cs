@@ -57,7 +57,8 @@ public sealed class GenerateFromUseServiceTests
 
     private static Fixture Workspace(
         string program, (string Name, string Source)[]? modules = null, bool integerReported = true, (string Name, string Source)[]? classes = null,
-        System.IO.Abstractions.IFileSystem? fileSystem = null, (string Name, string Source)[]? sheets = null, bool excel = false)
+        System.IO.Abstractions.IFileSystem? fileSystem = null, (string Name, string Source)[]? sheets = null, bool excel = false,
+        bool is64Bit = true)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -93,7 +94,11 @@ public sealed class GenerateFromUseServiceTests
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call => [.. new LibrarySymbolProvider(call.Arg<Uri>(), excel
             ? LibrarySymbolProvider.Load(DocumentModuleTests.Excel.Source, [new RDCoreReference { Name = "Excel" }])
             : ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true).ProvideSymbols()]);
-        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
+        var options = Options.Create(new SdkAppOptions
+        {
+            Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" },
+            Environment = new SdkEnvironmentOptions { Is64Bit = is64Bit },
+        });
         var rename = new RenameService(
             documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options, NullLogger<RenameService>.Instance,
             OneProject.Registry());
@@ -325,6 +330,21 @@ public sealed class GenerateFromUseServiceTests
         Assert.IsFalse(written.Contains("Property Set Shade", StringComparison.Ordinal), written);
     }
 
+    // MS-VBAL §2.2: a LongPtr is a number, whatever the bitness of the environment.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task AMemberAssignedALongPtr_IsAPairOfPropertyAccessors_WithLet(bool is64Bit)
+    {
+        var program = Program("    Dim box As Box", "    Set box = New Box", "    Dim p As LongPtr", "    box.Handle = p");
+        var answer = await GenerateAsync(Workspace(program, is64Bit: is64Bit).Service, At(program, "box.Handle = p", "Handle"));
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        var written = DeclarationEdits.ApplyTo(Classes.Single(each => each.Name == "Box").Source, answer.Edit!.Documents.Single().Edits);
+        StringAssert.Contains(written, "Public Property Let Handle(ByVal value As LongPtr)");
+        Assert.IsFalse(written.Contains("Property Set Handle", StringComparison.Ordinal), written);
+    }
+
     [TestMethod]
     public async Task AMemberAssignedAType_IsNotOffered()
     {
@@ -553,6 +573,20 @@ public sealed class GenerateFromUseServiceTests
             Document("Shelf.cls"), At(shelf, "Me.Stack 3", "Stack"), module: null, createsFiles: true, CancellationToken.None);
 
         Assert.IsNull(answer.Edit, string.Join(" | ", answer.Edit?.Documents.SelectMany(each => each.Edits).Select(each => each.NewText) ?? []));
+    }
+
+    // a Private Property Let beside a public Property Get: the compile error is "Method or data member not found", and the member is one the class declares,
+    // so none of the name is written again.
+    [TestMethod]
+    public async Task AMemberWhosePropertyLetIsPrivate_IsNotWrittenAgain()
+    {
+        (string Name, string Source)[] classes = [("Vault", ModuleWorkspace.ClassModule("Vault", "Option Explicit",
+            "Public Property Get Weight() As Long", "End Property", "Private Property Let Weight(ByVal v As Long)", "End Property"))];
+        var program = Program("    Dim v As New Vault", "    v.Weight = 5");
+        Assert.IsNotEmpty(await ModuleWorkspace.LoadErrorsAsync([.. Classes, .. classes], program), "the premise: the program does not compile");
+
+        Assert.IsEmpty(await Workspace(program, classes: classes).Service.OfferAsync(
+            Document("Program.bas"), At(program, "v.Weight = 5", "Weight"), createsFiles: true, CancellationToken.None));
     }
 
     // ---- modules (RD-VBAL §2.4.4.6) ----

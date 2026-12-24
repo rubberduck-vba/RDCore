@@ -1,5 +1,7 @@
 using RDCore.Runtime.Semantics.Operators.Logical;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -131,7 +133,7 @@ public sealed class BinaryLogicalOperatorRuntimeTests : OperatorLogicalRuntimeSe
     [TestMethod]
     [TestCategory("MS-VBAL 5.6.9.8.3 Binary 'Or' Operator")]
     public void Or_IntegralAndNull_ReturnsLeftOperandVerbatim()
-        // not "only when all bits are set" — MS-VBAL specifies the left operand unconditionally.
+        // a result with a bit set is the operand, whether or not all of its bits are.
         => AssertResult<VBLongValue>(Evaluate(Or(), new VBLongValue(5), VBNullValue.Null), 5);
 
     [TestMethod]
@@ -226,6 +228,42 @@ public sealed class BinaryLogicalOperatorRuntimeTests : OperatorLogicalRuntimeSe
     public void Imp_ByteAndNull_IsTheBitwiseImpOfTheByteAnd0_AsAByte(byte operand, byte expected)
         // the bits of Not 7 in a Byte are 248, never the -8 of a wider integer.
         => AssertResult<VBByteValue>(Evaluate(Imp(), new VBByteValue(operand), VBNullValue.Null), expected);
+
+    // Excel 16.0.20625: Or and Imp beside a Null give Null when no bit of the result is set.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.9.8.3 Binary 'Or' Operator")]
+    public void Or_ZeroOfEachTypeAndNull_IsNull_OnEitherSide()
+    {
+        VBTypedValue[] zeros =
+            [new VBByteValue(0), new VBBooleanValue(false), new VBIntegerValue(0), new VBLongValue(0), new VBLongLongValue(0)];
+        foreach (var zero in zeros)
+        {
+            AssertIsNull(Evaluate(Or(), zero, VBNullValue.Null));
+            AssertIsNull(Evaluate(Or(), VBNullValue.Null, zero));
+        }
+    }
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.9.8.6 Binary 'Imp' Operator")]
+    public void Imp_ByteWithEveryBitSetAndNull_IsNull()
+        => AssertIsNull(Evaluate(Imp(), new VBByteValue(255), VBNullValue.Null));
+
+    // an operand that is not known assumes 0, which must not make the result a Null.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.6.9.8 Logical Operators")]
+    public void OrAndImp_OfAnUnknownOperandAndNull_AreNotNull()
+    {
+        var unknown = VBLongType.TypeInfo.CreateIndeterminateValue();
+        foreach (var result in new[]
+        {
+            Evaluate(Or(), unknown, VBNullValue.Null), Evaluate(Or(), VBNullValue.Null, unknown),
+            Evaluate(Imp(), unknown, VBNullValue.Null), Evaluate(Imp(), VBNullValue.Null, unknown),
+        })
+        {
+            Assert.IsInstanceOfType<VBLongValue>(result.Result);
+            Assert.IsTrue(result.Result!.IsIndeterminate);
+        }
+    }
 
     [TestMethod]
     [TestCategory("MS-VBAL 5.6.9.8 Logical Operators")]

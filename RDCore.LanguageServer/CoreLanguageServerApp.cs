@@ -12,7 +12,6 @@ using RDCore.LanguageServer.Debugging;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Folding;
 using RDCore.LanguageServer.Parsing;
-using RDCore.LanguageServer.Progress;
 using RDCore.LanguageServer.Runtime;
 using RDCore.LanguageServer.SemanticTokens;
 using RDCore.LanguageServer.Server;
@@ -148,6 +147,7 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<Formatting.DocumentFormattingHandler>();
         builder.WithHandler<Formatting.DocumentRangeFormattingHandler>();
         builder.WithHandler<Formatting.DocumentOnTypeFormattingHandler>();
+        builder.WithHandler<Formatting.KeyEditsHandler>();
         builder.WithHandler<CompletionHandler>();
         builder.WithHandler<SignatureHelpHandler>();
         builder.WithHandler<RenameHandler>();
@@ -463,51 +463,9 @@ internal sealed class CoreLanguageServerApp(
         }
     }
 
-    private async Task ParseWorkspaceThenSyncSymbolsAsync(CancellationToken token)
-    {
-        // the work the server does of its own as it brings the workspace up is reported to the client, each part of it.
-        await WorkspaceBringUp.LoadAsync(parsing, symbolSync, refresh, progress, _workspaceExpected, token);
-        RDCore.SDK.Logging.StartupTimeline.Mark("workspace: parsed, symbols defined");
-        if (projectFiles is not null)
-        {
-            await projectFiles.PublishAsync(token);
-        }
-
-        using var analyzingWork = progress.Begin(ProgressMessages.AnalyzingWorkspace);
-        await RunDiagnosticsBringUpAsync(token, analyzingWork);
-    }
-
-    /// <summary>
-    /// Pulls diagnostics for every loaded document once, exercising the provider fan-out without an
-    /// editor. Not a push — nothing is sent to the client; it is the seam the future push hangs off.
-    /// </summary>
-    private async Task RunDiagnosticsBringUpAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null)
-    {
-        try
-        {
-            var total = 0;
-            var all = workspaceDocuments.GetAllDocuments().ToList();
-            for (var index = 0; index < all.Count; index++)
-            {
-                token.ThrowIfCancellationRequested();
-                var uri = all[index].Id.Uri.ToUri();
-                progress?.Report(new WorkProgressStep(string.Format(ProgressMessages.ItemOf, all[index].Name, index + 1, all.Count), 100 * index / all.Count));
-                var result = await diagnostics.GetAsync(uri, previousResultId: null, token);
-                total += result.Diagnostics.Count;
-                LogIfEnabled(LogLevel.Information, $"🔎 {uri}: {result.Diagnostics.Count} diagnostic(s)");
-            }
-            LogIfEnabled(LogLevel.Information, $"✅ Diagnostics bring-up completed ({total} across the workspace)");
-            RDCore.SDK.Logging.StartupTimeline.Mark("workspace: diagnosed");
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested)
-        {
-            LogIfEnabled(LogLevel.Information, "Diagnostics bring-up was cancelled; language server is shutting down.");
-        }
-        catch (Exception exception)
-        {
-            LogIfEnabled(LogLevel.Error, $"❌ Diagnostics bring-up failed.\n{exception}");
-        }
-    }
+    // the work the server does of its own as it brings the workspace up is reported to the client, each part of it.
+    private Task ParseWorkspaceThenSyncSymbolsAsync(CancellationToken token)
+        => WorkspaceBringUp.LoadAsync(parsing, symbolSync, refresh, progress, _workspaceExpected, diagnostics, projectFiles, token);
 
     /// <summary>
     /// Launches and connects a core child component via its <see cref="RDCore.SDK.Client.IRDCoreClientApp"/> proxy,

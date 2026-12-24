@@ -70,6 +70,23 @@ nothing: it says only `BREAK IN` and the line number, or shows the error it stop
 sets how many lines are listed on each side, from the next start of the shell; `0` lists none. At a stop you can type statements as in the VBIDE's
 immediate pane, and edit the program before you go on.
 
+Ending a program that waits for a call to a `Declare`d procedure or to an automation server's object ends that call half a second later, if it has not
+returned: when a debugger ends the program (Stop in VS Code). The program is stopped with no error, and none of its error handlers
+runs. The process that makes the calls is stopped with the call, and the next call starts another. Every object that process held is lost: a variable of
+another session that holds one gets error 462 at its next use. A call another session has in progress fails at once, with error 462, or 49 for a
+`Declare`d procedure. An application the program started with `CreateObject` that runs in its own process, such
+as Excel, is left running, and may stay open with no window.
+
+A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
+Some calls are not ended, and the program stops once they return:
+
+- A call that shows a form or acts on its window. A modal form returns when it is hidden.
+- A call to a `Declare`d procedure of a [trusted library](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries) that runs in process.
+- A call made by a watch, or by a statement typed at a stop.
+- A call made by a test run that is cancelled.
+
+`Ctrl+C` in the shell is a break and ends no call either.
+
 A line typed at the prompt runs under the debugger as `RUN` does: a `Stop`, a breakpoint or an error in the code it calls stops it there, and `STACK`
 shows the line's own procedure under the one that stopped. A stop in a module of a workspace lists the module's lines around it as `LIST` lists the
 program, then says `BREAK IN`, the module and its line. A stop at an error in a module of a workspace lists the module's lines the same way, then shows the error with the module and its line.
@@ -95,13 +112,13 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 |`rdc port <path>`|`p`|Ports a VB6 form or a UserForm to RDForms: a form, or each form of the project in a folder (below).|
 |`rdc run [<options>] [<path>] [<arguments>]`|`r`|Runs the workspace's program (below). What follows the path is the program's command line, which `Command$` returns.|
 |`rdc build [<path>]`|`bd`|Builds the workspace into a program: its executable, and the runtime it runs on (below).|
-|`rdc compose [<path>]`|`co`|Composes the workspace for a host that runs it with no parser: writes `bin/<configuration>/<project>.rdcomposition`, or the file `--output` names, with the descriptions of the libraries its project references in `Symbols` beside it. The composition names the libraries of extensions the project references, whose code the host gives (see [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.md)).|
+|`rdc compose [<path>]`|`co`|Composes the workspace for a host that runs it with no parser: writes `bin/<configuration>/<project>.rdcomposition`, or the file `--output` names, with the descriptions of the libraries its project references in `Symbols` beside it. The host reads the live lines of each module: the project's constants and the module's own `#Const` choose the branches of each `#If` when the program is composed. The composition names the libraries of extensions the project references, whose code the host gives (see [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.md)).|
 |`rdc config`|`configure`|Shows the platform's settings and sets them, as the shell's `CONFIG` does, without starting the platform.|
 |`rdc export-library <library>`|`xl`|Describes a type library of this machine (a file such as `scrrun.dll`, its identifier, or its name) as a file a project can reference by name. `--dependencies` describes the libraries it depends on too.|
 |`rdc compilation [<path>]`|`cc`|Says, for each procedure, whether it runs compiled, what keeps it in the interpreter, and what the interpreter runs for it when it is compiled.|
 |`rdc bench [<path>]`|`b`|Times a workspace: its parse, its load, its analysis, then each `Public Sub Bench*()` of its standard modules, run by the configured execution engine, with what each case allocates.|
 |`rdc bench-msvba`|`bm`|Writes the MS-VBA reference figures of the benchmark (`msvba.json`, or the file `--out` names). It runs the built-in corpus, the Excel automation cases and the Declare cases in MS-VBA, in a hidden Excel, and in RD-VBA, each in alternated rounds of its own on this machine (`--rounds`, 5; `--excel-rounds`, 3, for the Excel automation cases), runs each case `--runs` times a round (7; `--excel-runs`, 5, for an Excel automation case), and keeps the fastest run of each case on each side. `--only corpus,excel,declare` runs only the sections named and rewrites them in the existing file. It needs Windows, Excel, and Excel's "Trust access to the VBA project object model" setting; the Declare cases need 64-bit Excel. Their section is skipped, with a warning, and the file keeps its figures, when the execution policy does not let their library be called in process ([Declare calls](benchmarks/declare-calls.md#trusted-in-process); [Measuring MS-VBA](benchmarks/index.md#measuring-ms-vba)).|
-|`rdc describe-ext <extension>`|`x`|Writes the manifest of a platform extension (see [Building on RDCore](building-on-rdcore.md)). `--rid` records the runtime identifier the extension was published for, such as `win-x64`.|
+|`rdc describe-ext <extension>`|`x`|Writes the manifest of a platform extension (see [Building on RDCore](building-on-rdcore.md)). `--rid` records the runtime identifier the extension was published for, such as `win-x64`. When the platform cannot load the extension's RDCore.SDK version (missing, or another minor version before 1.0, another major from 1.0), it writes no manifest and exits 1.|
 |`rdc install`||Installs the platform `rdc` runs from for your user account, and puts `rdc` on your PATH (below). It takes no workspace.|
 |`rdc install <package>`||Installs an extension package, the `.zip` an extension's release attaches, into the platform `rdc` runs from (below).|
 |`rdc uninstall <title>`||Removes an installed extension from the platform `rdc` runs from. The extension the platform bundles is not removed.|
@@ -150,13 +167,15 @@ rdc run . -- --seed 42
 rdc run -- --seed 42
 ```
 
+`Ctrl+C` does not stop a program that `rdc run` runs.
+
 The exit code says how the run went:
 
 |Exit code|Meaning|
 |---|---|
 |`0`|The program ended: its entry point returned, it ran an `End`, or it ran a `Stop` in `Release`.|
 |`1`|A run-time error ended it, or a `Stop` in `Debug` interrupted it, with no debugger to stop for. The standard error says which, with the error's number and description, and under them what else the error says, such as the form a run nobody attends left loaded.|
-|`2`|It could not start: no entry point, or a module that does not load.|
+|`2`|It could not start: no entry point, a module that does not load, or a `platform-settings.json` that is refused ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md#a-platform-settings-file-that-cant-be-used)).|
 
 ### Building a program
 
@@ -178,7 +197,9 @@ executable, started again as its external host, which ends with it.
 A built program runs under the stricter of two execution policies: the one the platform gave it when it was built, and the one the
 `platform-settings.json` file in its own folder gives where it runs ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)).
 Neither loosens the other: a call whose category either one sets to `Block` raises run-time error 70, and one whose category either sets to `Halt`
-stops the program with `VBR50003`. Without that file, the program runs under the policy it was built with.
+stops the program with `VBR50003`. That file's `AllowDllImports` and `AllowAutomation` switches, when `false`, block their category in the same way.
+Without that file, the program runs under the policy it was built with. With one that is refused, it does not run: it writes what is wrong to its error
+output, and its exit code is 2.
 The rules that file gives for libraries, entry points and classes apply as the platform's own do; the program writes what is wrong with one to its error
 output when it starts ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
@@ -255,24 +276,49 @@ and BeforeUpdate before Exit, which is not called once `Cancel` is True. A UserF
 Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way under its name with `_Legacy` added, and nothing calls it: Excel never
 raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
 
-It rewrites a length only where the object is shown to be the form or a control of it. It refuses a form, and names each file and line, when the code has one of
-these:
+The port rewrites the use of a member only where it knows that the object is the form or one of its controls. It leaves any other line that RDForms does
+differently as it is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the
+form's description gives a line of the `.frm`, as it was before the port. The first words of a warning about the code say what the line does:
 
-- a position or a size of an object that may not be the form's, such as an `Object` parameter of a public procedure;
-- a control's position or size, when the form or the code sets a `ScaleMode` other than twips;
-- `CallByName` with the name of such a member, or with one the code computes;
-- a VB6 CheckBox's `Value`, an `Appearance`, or an Image's `Stretch`;
-- a VB6 `DblClick` handler;
-- a handler the port would rename that a string or a late-bound call names, or a handler whose new name, or whose name with `_Legacy` added, the module already has;
-- a UserForm handler's `Cancel` used for anything but its value, such as `Cancel.Value` or an argument;
-- a class of the form's library in another module.
+|Warning|Example|
+|---|---|
+|`Does not compile`|`Me.InsideWidth` in a UserForm.|
+|`Fails when it runs`|`Image1.Stretch = True`: the property is `PictureSizeMode` in RDForms.|
+|`Runs, but gives another result`|`x.Left = 120`, where `x` is an `Object` that may be a control of the form: RDForms takes pixels.|
+|`Never runs`|`UserForm_Initialize`: the handler is `Form_Initialize` in RDForms.|
 
-A UserForm is refused when its code has any other member, class or handler that is another in RDForms, such as `Width` or `UserForm_Initialize`. A form is also
-refused when a module of its project has a syntax error, and when a `.rdform` or a `.xaml` of its name exists. An `MDIForm`, a `UserControl` and a
-`PropertyPage` are not ported.
+An RDForms form has members that the old form does not, such as `Zoom` in a VB6 form and `Refresh` in a UserForm. Where the form's code uses one of these
+names for something that is not the form's, such as a procedure of a module, the port writes the name of what declares it in front, as in `Module1.Refresh`.
+Where no name in front reaches it, the line has a warning, and so does a variable that is not declared and has one of these names. A procedure of the form named
+like an event that only the RDForms control has, such as `Text1_Validated`, runs when the control raises it, and has a warning. So does a UserForm's procedure
+named `Form_Load`.
 
-Each form is ported whole or not at all, and a refused form does not keep the others from being ported. The exit code is 0 when every form was ported, and 1
-otherwise. There is no command that takes a ported form back to a `.frm`: commit the project first.
+These lines are the ones to look for in a VB6 form:
+
+- The `Value` of a CheckBox is True, False or Null, where VB6 has 1, 0 and 2. `If Check1.Value = 1` is never true.
+- A `DblClick` handler of a control takes `Cancel As Boolean`.
+- The position and the size of a control stay as they are written when the form or its code sets a `ScaleMode` other than twips. They are right when every
+  scale is in pixels and no code changes it, and have a warning otherwise.
+- A class such as `VB.TextBox` in another module does not take a control of the ported form. Write `RDForms.TextBox`.
+
+In a UserForm, the port moves the Change, Click, BeforeUpdate, AfterUpdate, Enter and Exit handlers as described above. It warns about lengths, which were in
+points, about `UserForm_` handlers, about key and mouse handlers, and about members and classes that RDForms does differently.
+
+A UserForm's `Show` waits until the form closes or hides, unless its `ShowModal` is False. An RDForms form's `Show` does not wait. So that the code still waits,
+the port writes `Board.Show` as `Board.Show vbModal`. A `Show` with an argument stays as it is, as does the `Show` of a UserForm whose `ShowModal` is False. A
+`Show` with no argument, of an object that may be the form, has a warning. In new code, show a form from an explicit instance: `With New Board`, then
+`.Show vbModal`.
+
+A handler the port cannot move, for example because the module already uses its new name, stays as it is, with a warning. A string that names a renamed
+handler, as in `CallByName Me, "Check1_Click", VbMethod`, also stays, with a warning.
+
+A UserForm whose `.frx` is missing is ported with no controls, and a warning says how to port it again.
+
+A form is refused, and nothing of it changes, when a module of its project has a syntax error, when a `.rdform` or a `.xaml` of its name exists, or when the
+form cannot be read. An `MDIForm`, a `UserControl` and a `PropertyPage` are not ported.
+
+A refused form does not keep the others from being ported. The last line gives the number of forms ported and of warnings. The exit code is 0 when every form
+was ported, with or without warnings, and 1 otherwise. There is no command that takes a ported form back to a `.frm`: commit the project first.
 
 ### Installing the platform
 
@@ -358,7 +404,7 @@ nothing, and exits with 1.
 `rdc publish-ext <project> --title <Title>` makes the package of an extension from its host project, the `.csproj` or the folder that
 holds it. It runs `dotnet publish` for one system, framework-dependent, writes the extension's manifest as `rdc describe-ext` does, and packs
 the published folder into `<Title>-<version>-<rid>.zip`. The title is the name of the extension's folder under the platform's `Extensions`
-folder.
+folder. Unlike `describe-ext`, it packs an extension built on any RDCore.SDK version: the platform that installs the package checks it.
 
 |Option|Effect|
 |---|---|

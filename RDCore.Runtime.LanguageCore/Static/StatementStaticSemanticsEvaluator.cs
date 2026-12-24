@@ -52,7 +52,8 @@ public static class StatementStaticSemanticsEvaluator
         var errors = Evaluate(resolved with { Facts = facts, ArgumentFacts = arguments }, block, options, kind);
         var expressions = facts.ToImmutable();
         var argumentFacts = arguments.ToImmutable();
-        var deferred = DeferredSymbolAnalysis.Of(block, expressions, argumentFacts, resolved.Scope);
+        var is64Bit = resolved.Environment?.Is64Bit ?? true;
+        var deferred = DeferredSymbolAnalysis.Of(block, expressions, argumentFacts, resolved.Scope, is64Bit);
         errors = DeferredSymbolAnalysis.OncePerName(errors, deferred);
         return new(procedure, errors)
         {
@@ -60,7 +61,7 @@ public static class StatementStaticSemanticsEvaluator
             IsFullyAnalyzed = errors.IsEmpty && ExpressionCoverage.IsCovered(block, options, facts),
             Arguments = argumentFacts,
             DeferredSymbols = deferred,
-            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts),
+            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts, is64Bit),
         };
     }
 
@@ -78,13 +79,22 @@ public static class StatementStaticSemanticsEvaluator
 
     // a function named without its arguments is reported first, before its statement is evaluated: an Argument not optional at the same place after it,
     // of what an object it returns would need to give a value, is the same error.
+    // So is anything else reported at a property's own name that has no value to read,
+    // and a type mismatch, or an expected function or variable, reported of an expression around that name.
     private static ImmutableArray<VBCompileErrorInfo> OnceAtEachBareFunctionReference(Walk walk)
     {
         var reported = new HashSet<SourceLocation>();
+        var unreadable = walk.Errors
+            .Where(error => error.ErrorId == (int)VBCompileErrorId.InvalidUseOfProperty && walk.BareFunctionReferences.Contains(error.Location))
+            .Select(error => error.Location).ToHashSet();
         return
         [
-            .. walk.Errors.Where(error => error.ErrorId != (int)VBCompileErrorId.ArgumentNotOptional || !walk.BareFunctionReferences.Contains(error.Location)
-                || reported.Add(error.Location)),
+            .. walk.Errors.Where(error => unreadable.Contains(error.Location)
+                ? error.ErrorId == (int)VBCompileErrorId.InvalidUseOfProperty && reported.Add(error.Location)
+                : !(error.ErrorId is (int)VBCompileErrorId.ExpectedFunctionOrVariable or (int)VBCompileErrorId.TypeMismatch
+                        && unreadable.Any(site => site.Uri == error.Location.Uri && error.Location.Range.Contains(site.Range)))
+                    && (error.ErrorId != (int)VBCompileErrorId.ArgumentNotOptional || !walk.BareFunctionReferences.Contains(error.Location)
+                        || reported.Add(error.Location))),
         ];
     }
 
@@ -344,6 +354,49 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
+            // RD-VBAL §5.4.3.8: a Property Let's array parameter is not given an array declared with fixed dimensions, whatever its element type, which a
+            // variable is assigned (MS-VBA, recorded in Excel). A Property Let that takes a Variant is given one. An object that is the target names no
+            // property: it is the Property Let of its default member that is given the value.
+            if (isLet && targetResult.IsSuccess && valueResult.IsSuccess && valueResult.Result is VBFixedSizeArrayType
+                && (LetValueParameterTypeOf(context, assignment)
+                    ?? (targetResult.Result is VBClassType { Symbol: var defaulted }
+                        && (VBProjectSymbol.ResolveClass(context.Resolver, defaulted) ?? defaulted).Members.OfType<VBPropertyLetMemberSymbol>().FirstOrDefault(accessor
+                            => accessor.TryGetProperty(SymbolProperties.UserMemId, out var memberId) && memberId == WellKnownDispIds.Value
+                                && MemberParameters.WithoutMe(accessor.Parameters).Length == 1) is { Parameters: [.., var defaultValue] }
+                        ? defaultValue.ResolvedType
+                        : null)) is VBArrayType)
+            {
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.CantAssignToArray, assignment.Value.SourceLocation,
+                    NameClassificationStaticSemantics.NameOf(assignment.Value)));
+                return;
+            }
+
+            // RD-VBAL §5.4.3.8: the default Property Let of an object a variable holds refuses, as the property named does, a number, a String or a Boolean
+            // where it takes an Object, and an array of numbers or a resizable array of Variants where it takes a number, but a Byte array (MS-VBA, recorded
+            // in Excel). Any other value is given to it when the statement runs.
+            if (letsADefaultMember && valueResult.IsSuccess && DefaultLetValueTypeOf(context, assignment.Target) is { } defaultTakes
+                && (defaultTakes is VBObjectType
+                        && valueResult.Result is VBNumericType or VBBooleanType or (VBStringType and not VBFixedStringType)
+                    || defaultTakes is VBNumericType
+                        && valueResult.Result is VBResizableArrayType { ItemType: VBNumericType or VBVariantType }
+                            or VBFixedSizeArrayType { ItemType: VBNumericType and not VBByteType })
+                && LetCoercionStaticSemantics.Instance.DetermineDeclaredType(context, assignment.Value, valueResult.Result!, defaultTakes) is { IsError: true } mismatch)
+            {
+                CollectError(mismatch, walk);
+                return;
+            }
+
+            // MS-VBAL §5.3.1.11: a Property Let's array parameter takes an array as a ByRef one of a procedure does (ArgumentListStaticSemantics), not as a
+            // Let does: an array of an Enum is not an array of Long there, and is an array of another Enum (observed in Excel).
+            if (isLet && valueResult.IsSuccess && valueResult.Result is VBArrayType { ItemType: var given }
+                && LetValueParameterTypeOf(context, assignment) is VBArrayType { ItemType: var taken }
+                && !VBArrayType.SameElementType(taken, given))
+            {
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, assignment.Target.SourceLocation,
+                    assignment.Value is SimpleNameExpressionNode { IdentifierName: var valueName } ? valueName : string.Empty));
+                return;
+            }
+
             // MS-VBAL §5.4.3.8: a Let of an object is a Let of its default member, which is given the value Let-coerced to what it takes, as the
             // run-time pass coerces it. An Object's default member is found only when it runs; a class that has none raises 438 and takes no value.
             if (letsADefaultMember && valueResult.IsSuccess && (targetResult.Result is VBObjectType
@@ -440,7 +493,15 @@ public static class StatementStaticSemanticsEvaluator
                     RequireNextOfControl(forStatement.ControlExpression, forStatement.NextExpression, walk);
                     break;
                 case ForEachStatementNode forEachStatement:
-                    RequireVariable(context, forEachStatement.ControlExpression, "The control variable of a For Each statement", "5.6.16.6", walk);
+                    if (RequireVariable(context, forEachStatement.ControlExpression, "The control variable of a For Each statement", "5.6.16.6", walk))
+                    {
+                        RequireNoEventsOfControl(context, forEachStatement.ControlExpression, walk);
+                        if (ForEachControlError(context, forEachStatement) is { } refusedControl)
+                        {
+                            walk.Errors.Add(refusedControl);
+                        }
+                    }
+
                     MarkWritten(context, forEachStatement.ControlExpression);
                     RequireNextOfControl(forEachStatement.ControlExpression, forEachStatement.NextExpression, walk);
                     break;
@@ -566,6 +627,11 @@ public static class StatementStaticSemanticsEvaluator
                         ?? ObjectValueStaticSemantics.ArgumentsError(context, parameters, callStatement.Arguments)) is { } argumentError)
                 {
                     walk.Errors.Add(argumentError);
+                }
+
+                if (ParamArrayStaticSemantics.LateBoundArgumentsError(context, callStatement.Callee, callStatement.Arguments) is { } lateBoundError)
+                {
+                    walk.Errors.Add(lateBoundError);
                 }
 
                 if (callStatement.IsExplicitCall && context.Facts is { } explicitFacts && explicitFacts.TryGet(callStatement.Callee.Identity, out var explicitCallee))
@@ -703,6 +769,21 @@ public static class StatementStaticSemanticsEvaluator
             : result;
     }
 
+    // what a For Each loop over an object or a Variant gives each element to is a Variant or an object variable: a number, a String, a Boolean or a Date is a
+    // compile error, where MS-VBAL §5.4.2.4 asks it of an array's only. MS-VBA is observed to refuse a String, a Long and a Double over a Collection; the
+    // other types, and over a Variant or an Object, are not measured. An Enum, and any variable over a declared array, are not measured and are left to run.
+    private static VBCompileErrorInfo? ForEachControlError(StaticEvaluationContext context, ForEachStatementNode forEach)
+    {
+        var unmarked = context with { Facts = null, Bindings = null };
+        return ExpressionStaticSemanticsEvaluator.Evaluate(unmarked, forEach.CollectionExpression).Result is VBVariantType or VBObjectType or VBClassType
+            && ExpressionStaticSemanticsEvaluator.Evaluate(unmarked, forEach.ControlExpression).Result is { } type
+            && type is VBNumericType or VBStringType or VBBooleanType or VBDateType
+                ? VBCompileErrorInfo.For(VBCompileErrorId.ForEachControlVariableMustBeVariantOrObject, forEach.ControlExpression.SourceLocation,
+                    string.Format(Exceptions.VBCompileError_ForEachControl_Verbose,
+                        NameClassificationStaticSemantics.NameOf(forEach.ControlExpression) is { Length: > 0 } name ? name : type.Name, type.Name))
+                : null;
+    }
+
     // MS-VBAL §5.4.2.1: what a call statement calls is a procedure; a variable or a constant is none. MS-VBA says which by where it is declared (observed
     // in Excel), with Call or without: "Expected Sub, Function, or Property" for one of the procedure - a parameter
     // too - and "Expected procedure, not variable" for one of a module, bare or qualified. Without Call, a variable of an object is called on its default
@@ -735,6 +816,11 @@ public static class StatementStaticSemanticsEvaluator
     // take indexes the object it returns, on its default member (MS-VBAL §5.6.13), which is what the statement calls.
     private static VBCompileErrorInfo? PropertyCalledError(StaticEvaluationContext context, CallStatementNode call)
     {
+        if (DefaultPropertyCalledError(context, call) is { } defaultPropertyError)
+        {
+            return defaultPropertyError;
+        }
+
         var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
         var callee = indexed?.Callee ?? call.Callee;
         if (PropertyNamedBy(context, callee) is not { } property
@@ -745,6 +831,52 @@ public static class StatementStaticSemanticsEvaluator
         }
 
         return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, callee.SourceLocation, property.Name);
+    }
+
+    // MS-VBAL §5.4.2.1: a statement with arguments for a variable, or for a field of an object, goes to the default member of its class, and a property is
+    // refused there (recorded in Excel): on a variable it is an invalid use of the property, with Call or without, and on a field, without Call, the field
+    // is no procedure. A library's class is left to run.
+    private static VBCompileErrorInfo? DefaultPropertyCalledError(StaticEvaluationContext context, CallStatementNode call)
+    {
+        var indexed = call.IsExplicitCall ? call.Callee as IndexExpressionNode : null;
+        var callee = indexed?.Callee ?? call.Callee;
+        var arguments = indexed?.Arguments ?? call.Arguments;
+        if (arguments.IsEmpty || IndexExpressionNode.IsEmptyArgumentList(arguments))
+        {
+            return null;
+        }
+
+        var isField = false;
+        Symbol? symbol = null;
+        switch (callee)
+        {
+            case SimpleNameExpressionNode name:
+                symbol = context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol;
+                break;
+            case MemberAccessExpressionNode { Owner: { } owner } access when context.NamespaceOf(owner) is { } qualifier:
+                symbol = context.Resolver.ResolveMember(qualifier, access.Member, context.Scope.Uri).Symbol;
+                break;
+            case MemberAccessExpressionNode { Owner: { } owner } access
+                when !call.IsExplicitCall
+                && ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBClassType ownerClass }:
+                symbol = Expressions.MemberAccessExpressionStaticSemantics.MembersNamed(context, ownerClass, access.Member.IdentifierName)
+                    .FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable);
+                isField = true;
+                break;
+        }
+
+        if (symbol is not ITypedSymbol { ResolvedType: VBClassType type }
+            || symbol is VBProcedureMemberSymbol or VBFunctionMemberSymbol or VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol
+                or VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
+            || SymbolProperties.IsOfALibraryProject(type.Symbol)
+            || CurrentTypes.Of(context.Resolver, type) is not { DefaultMember: VBPropertyGetMemberSymbol property })
+        {
+            return null;
+        }
+
+        return isField
+            ? VBCompileErrorInfo.For(VBCompileErrorId.ExpectedProcedureNotVariable, callee.SourceLocation, symbol.Name)
+            : VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, callee.SourceLocation, property.Name);
     }
 
     private static VBTypeMemberSymbol? PropertyNamedBy(StaticEvaluationContext context, ExpressionNode callee)
@@ -901,6 +1033,17 @@ public static class StatementStaticSemanticsEvaluator
             var parameter = parameters[i];
             if (argumentTypes[i] is not { } argumentType || parameter.ResolvedType is VBUnknownType)
             {
+                continue;
+            }
+
+            // MS-VBAL §5.3.1.11: an event's array parameter takes an array of its element type, every Enum being one, as a procedure's does (observed in
+            // Excel, for an Enum's array and an Integer() given to a Long one).
+            if (parameter is not ParamArrayParameterSymbol && parameter.ResolvedType is VBArrayType { ItemType: var taken }
+                && argumentType is VBArrayType { ItemType: var given }
+                && !VBArrayType.SameElementType(taken, given))
+            {
+                walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, arguments[i].SourceLocation,
+                    arguments[i] is SimpleNameExpressionNode { IdentifierName: var argumentName } ? argumentName : string.Empty));
                 continue;
             }
 
@@ -1105,6 +1248,19 @@ public static class StatementStaticSemanticsEvaluator
         return checks.Errors.IsEmpty;
     }
 
+    // MS-VBA refuses a WithEvents variable, Private or Public, by its name alone, as the control of a For Each (observed in Excel): "Variable required".
+    private static void RequireNoEventsOfControl(StaticEvaluationContext context, ExpressionNode control, Walk walk)
+    {
+        if (control is SimpleNameExpressionNode name
+            && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol
+                is VBModuleFieldVariableMemberSymbol variable
+            && variable.GetProperty(SymbolProperties.WithEvents))
+        {
+            walk.Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.VariableRequired, control.SourceLocation,
+                string.Format(Exceptions.VBCompileError_VariableRequired_WithEventsControl_Verbose, variable.Name)));
+        }
+    }
+
     // the same, for the target of an assignment: a Let statement's may also be a library's function whose declared type is a class, Object or Variant
     // (StatementOperandChecks.RequireLetTarget), and a constant assigned by a Let or a Set statement is MS-VBA's "Assignment to constant not permitted"
     // (StatementOperandChecks.RequireAssignmentTarget).
@@ -1127,18 +1283,20 @@ public static class StatementStaticSemanticsEvaluator
 
     // what the declared type of an assignment's target, or the member it is, cannot be for the kind of assignment, as MS-VBA has it (Excel-verified):
     // the type an As clause states, resolved as seen from the scope it is written in; null for one this pass cannot tell for certain: a name that resolves
-    // to no type, a LongPtr, which is what the environment's pointers are and which a static pass does not know, and a fixed-length String, whose length
-    // is an expression.
+    // to no type, a LongPtr where the pass is given no environment to say what it is an alias of (§2.2), and a fixed-length String, whose length is an
+    // expression.
     private static VBType? StatedTypeOf(StaticEvaluationContext context, AsTypeExpressionNode asType)
     {
-        if (asType.FixedLength is not null || string.Equals(asType.TypeName, Tokens.LongPtr, StringComparison.OrdinalIgnoreCase))
+        if (asType.FixedLength is not null
+            || context.Environment is null && string.Equals(asType.TypeName, Tokens.LongPtr, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
         var name = asType.QualifierName is { Length: > 0 } qualifier ? $"{qualifier}.{asType.TypeName}" : asType.TypeName;
         var resolved = DeclaredTypes.Resolve(
-            context.Resolver, name, context.Scope.Uri, is64Bit: true, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(context.Scope));
+            context.Resolver, name, context.Scope.Uri, context.Environment?.Is64Bit ?? true, ProjectVisibility.Instance,
+            ProjectVisibility.ProjectOf(context.Scope));
         return resolved is { } type and not VBUnknownType ? type : null;
     }
 
@@ -1227,7 +1385,7 @@ public static class StatementStaticSemanticsEvaluator
     private static bool IsSameType(VBType declared, VBType stated)
         => declared is VBClassType { Symbol: var declaredClass } && stated is VBClassType { Symbol: var statedClass }
             ? declaredClass.Uri.AbsoluteUri == statedClass.Uri.AbsoluteUri
-            : declared.GetType() == stated.GetType() && string.Equals(declared.Name, stated.Name, StringComparison.OrdinalIgnoreCase);
+            : declared.Equals(stated) || declared.GetType() == stated.GetType() && string.Equals(declared.Name, stated.Name, StringComparison.OrdinalIgnoreCase);
 
     // the default instance a bare name refers to; a local or field of the same name hides it, and is what the name refers to instead.
     private static VBPredeclaredInstanceSymbol? DefaultInstanceNamedBy(StaticEvaluationContext context, ExpressionNode target)
@@ -1248,7 +1406,20 @@ public static class StatementStaticSemanticsEvaluator
         if (assignment.Kind is not (AssignmentKind.LSet or AssignmentKind.RSet) && HasOnlyAPropertyGet(context, assignment.Target, isSet))
         {
             var property = assignment.Target is SimpleNameExpressionNode { IdentifierName: var named } ? named : name;
-            return VBCompileErrorInfo.For(isSet ? VBCompileErrorId.InvalidUseOfProperty : VBCompileErrorId.CantAssignToReadOnlyProperty, location, property);
+            var error = isSet ? VBCompileErrorId.InvalidUseOfProperty
+                : HasAPrivatePropertyLet(context, assignment.Target) ? VBCompileErrorId.MethodOrDataMemberNotFound
+                : VBCompileErrorId.CantAssignToReadOnlyProperty;
+            return VBCompileErrorInfo.For(error, location, property);
+        }
+
+        // MS-VBAL §5.4.3.8, §5.4.3.9: a Let never calls a Property Set, nor a Set a Property Let, so a property of an object that has only the other one and
+        // cannot be read is an invalid use of the property, whatever is assigned (MS-VBA, observed in Excel).
+        if (assignment.Kind is not (AssignmentKind.LSet or AssignmentKind.RSet)
+            && assignment.Target is MemberAccessExpressionNode { Owner: var holder } && (holder is null || context.NamespaceOf(holder) is null)
+            && AccessorsOf(context, assignment.Target) is { } accessors
+            && PropertyBinding.HasOnlyTheOtherAccessor(accessors, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget))
+        {
+            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, location, name);
         }
 
         // the default instance of a class can be the target of a Set, as it is in MS-VBA (RD-VBAL §5.2.4.1.2), but not an extensible class's - a document
@@ -1358,6 +1529,16 @@ public static class StatementStaticSemanticsEvaluator
             && (isSet ? !SetsThroughWhatItReturns(context, get.ResolvedType) : get.ResolvedType is not (VBClassType or VBObjectType or VBVariantType))
             && !members.Any(member => member.Kind == SymbolKindExt.Field);
 
+    // whether the property an object's member access names has a Property Let that is Private to its class, which the code of the project can't reach: MS-VBA
+    // says that the member is not found, where a property with no Property Let at all is read-only (observed in Excel). Only the
+    // project's own classes are looked at: a Private or Friend one of another project's class, which MS-VBA says is not found too, is still reported as read-only.
+    private static bool HasAPrivatePropertyLet(StaticEvaluationContext context, ExpressionNode target)
+        => target is MemberAccessExpressionNode access && (access.Owner is null || context.NamespaceOf(access.Owner) is null)
+            && ClassOfOwner(context, access) is { Members.IsDefault: false } declared
+            && ProjectVisibility.ProjectOf(context.Scope) is { } project && SymbolProperties.IsDefinedInProject(declared, project)
+            && declared.Members.Any(member => member is VBPropertyLetMemberSymbol { AccessModifier: AccessModifier.Private }
+                && string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase));
+
     // MS-VBAL §5.3.1.7: the declared type of a Property Let or a Property Set is the declared type of its value parameter. A property that can't be read -
     // that has no Property Get - is assigned through its Property Set by a Set statement (§5.4.3.9), and through its Property Let by a Let statement
     // (§5.4.3.8): what is assigned is coerced to that accessor's value parameter. A property that can be read is declared the type its Property Get
@@ -1387,8 +1568,33 @@ public static class StatementStaticSemanticsEvaluator
             : null;
     }
 
-    // the accessors of the property the target names, and whatever else the module declares of the name; none when the target names no property, or names
-    // the procedure it is assigned in.
+    // the declared type of the value parameter of the default Property Let that a Let to a variable of a class of the workspace calls, `h = 5` or
+    // `h(1) = 5`; null when the target is anything else, when the class has no default member that is read, and when the arguments written are not the
+    // ones the Property Let takes: an empty argument list, or arguments that index what a Property Get with no parameter returns.
+    private static VBType? DefaultLetValueTypeOf(StaticEvaluationContext context, ExpressionNode target)
+    {
+        var index = target as IndexExpressionNode;
+        if (index is not null && IndexExpressionNode.IsEmptyArgumentList(index.Arguments)
+            || (index?.Callee ?? target) is not SimpleNameExpressionNode variable
+            || !ObjectValueStaticSemantics.IsAVariable(context.Resolver.ResolveValue(variable, ScopeKind.Local, context.Scope.Uri).Symbol)
+            || ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, variable).Result is not VBClassType holder
+            || SymbolProperties.IsOfALibraryProject(holder.Symbol)
+            || CurrentTypes.Of(context.Resolver, holder).DefaultMember is not { } defaultMember)
+        {
+            return null;
+        }
+
+        var declared = VBProjectSymbol.ResolveClass(context.Resolver, holder.Symbol) ?? holder.Symbol;
+        var accessors = ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
+            .Where(member => string.Equals(member.Name, defaultMember.Name, StringComparison.OrdinalIgnoreCase));
+        return PropertyBinding.Bind(accessors, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol { Parameters: [.., var value] } let
+            && MemberParameters.WithoutMe(let.Parameters).Length == (index?.Arguments.Length ?? 0) + 1
+            ? value.ResolvedType
+            : null;
+    }
+
+    // the accessors of the property the target names, and whatever else the module declares of the name; none when the target names no property, or is the
+    // result of the Property Get it is assigned in: a Property Let and a Property Set have none, and their name is the property.
     internal static VBTypeMemberSymbol[]? AccessorsOf(StaticEvaluationContext context, ExpressionNode target)
     {
         VBTypeMemberSymbol[] members;
@@ -1400,7 +1606,7 @@ public static class StatementStaticSemanticsEvaluator
             var module = context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Module)?.Uri;
             if (context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not VBTypeMemberSymbol { } property
                 || property is not IVBPropertyMemberSymbol
-                || property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri
+                || property is VBPropertyGetMemberSymbol && property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri
                 || module is null
                 || property.ParentUri.AbsoluteUri != module.AbsoluteUri && property.GetProperty(SymbolProperties.ExternalTarget) is { Length: > 0 })
             {
@@ -1418,7 +1624,7 @@ public static class StatementStaticSemanticsEvaluator
             // (MS-VBA, observed in Excel): its accessors are the module's members of the name.
             if (context.Resolver.ResolveMember(qualifier, moduleAccess.Member, context.Scope.Uri).Symbol is not VBTypeMemberSymbol { } property
                 || property is not IVBPropertyMemberSymbol
-                || property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri)
+                || property is VBPropertyGetMemberSymbol && property.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri)
             {
                 return null;
             }
@@ -1434,17 +1640,13 @@ public static class StatementStaticSemanticsEvaluator
         }
         else if (target is MemberAccessExpressionNode access)
         {
-            var owner = access.Owner is { } ownerExpression
-                ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, ownerExpression).Result
-                : context.EnclosingWithTargetType;
-            if (owner is not VBClassType { Symbol: var snapshot })
+            if (ClassOfOwner(context, access) is not { } declared)
             {
                 return null;
             }
 
             // MS-VBAL §5.3.1.1, §5.4.3.8: the accessors the code's project can reach; a Friend Let of another project's class is inaccessible, as a
             // Private one is.
-            var declared = VBProjectSymbol.ResolveClass(context.Resolver, snapshot) ?? snapshot;
             members = [.. ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
                 .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase))];
         }
@@ -1454,6 +1656,15 @@ public static class StatementStaticSemanticsEvaluator
         }
 
         return members;
+    }
+
+    // the class of the object a member access is of, as it is declared now; null when the object is not of a class.
+    private static VBClassModuleSymbol? ClassOfOwner(StaticEvaluationContext context, MemberAccessExpressionNode access)
+    {
+        var owner = access.Owner is { } ownerExpression
+            ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, ownerExpression).Result
+            : context.EnclosingWithTargetType;
+        return owner is VBClassType { Symbol: var snapshot } ? VBProjectSymbol.ResolveClass(context.Resolver, snapshot) ?? snapshot : null;
     }
 
     // a Set of a property that has no Property Set is a Set of the default member of what its Property Get returns (MS-VBA, Excel-measured): an object of a

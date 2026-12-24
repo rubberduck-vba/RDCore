@@ -62,6 +62,9 @@ public sealed class AutomationException : Exception
 /// neutral values: <see langword="null"/> is an <c>Empty</c> and <see cref="DBNull"/> a <c>Null</c>, <see cref="System.Reflection.Missing"/> an omitted
 /// argument, and a server's object is a handle nothing here looks inside. A <c>Currency</c> is a <see cref="System.Runtime.InteropServices.CurrencyWrapper"/>
 /// and an <c>Error</c> an <see cref="System.Runtime.InteropServices.ErrorWrapper"/>, so that a server told apart the types the language tells apart.
+/// An array a server gives has the element type the server gave it: one of <c>Currency</c> is an array of
+/// <see cref="System.Runtime.InteropServices.CurrencyWrapper"/>, one of objects an array of <see cref="System.Runtime.InteropServices.UnknownWrapper"/>, each
+/// holding an object or, for <c>Nothing</c>, none, and one of <c>Variant</c>s an array of <see cref="object"/>.
 /// <para>
 /// The server is also the owner of the objects it made (<see cref="SDK.Runtime.Abstract.Execution.IExternalObjectOwner.Release"/> lets one go): a session outlives
 /// the pipelines that run its programs, so what holds its objects has to be there for all of them, and there is one server to a machine.

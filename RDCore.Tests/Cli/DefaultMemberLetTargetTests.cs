@@ -1,3 +1,4 @@
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -48,4 +49,79 @@ public sealed class DefaultMemberLetTargetTests
     [DataRow("S", DisplayName = "a variable of another module")]
     public async Task ALetOfAValueToAnObjectTarget_AssignsItsDefaultProperty(string target)
         => await AssertInBothEnginesAsync(Program($"{target} = 5", $"Debug.Print {target}.Value"), "5");
+
+    // classes whose default property has a Get and a Let, named for what the Let takes, and one whose default value is a number.
+    private static readonly (string Name, string Source)[] Takers =
+    [
+        Taker("TakesObject", "", "Object"),
+        Taker("TakesObjectAt", "ByVal i As Long", "Object"),
+        Taker("TakesLong", "", "Long"),
+        Taker("TakesDouble", "", "Double"),
+        Taker("TakesVariant", "", "Variant"),
+        ("Num", ClassModule("Num", "Option Explicit",
+            "Public Property Get V() As Long", "Attribute V.VB_UserMemId = 0", "V = 42", "End Property")),
+    ];
+
+    private static (string Name, string Source) Taker(string name, string index, string type)
+        => (name, ClassModule(name, "Option Explicit",
+            $"Public Property Get V({index}) As {type}", "Attribute V.VB_UserMemId = 0", "End Property",
+            $"Public Property Let V({(index.Length > 0 ? index + ", " : "")}ByVal x As {type})", "Attribute V.VB_UserMemId = 0", "End Property"));
+
+    private static string Assigning(string declarations, string assignment)
+        => StandardModule("Program", "Option Explicit", "Public Sub Main()", $"Dim {declarations}", assignment, "End Sub");
+
+    // each row is what MS-VBA does (recorded in Excel 16.0.20625).
+    [TestMethod]
+    [DataRow("h As New TakesObject", "h = 5", "5", DisplayName = "a number, to one that takes an Object")]
+    [DataRow("h As New TakesObjectAt", "h(1) = 5", "5", DisplayName = "a number, to one that takes an index and an Object")]
+    [DataRow("h As New TakesObject, v As Long", "h = v", "v", DisplayName = "a Long variable, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Double", "h = v", "v", DisplayName = "a Double, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Byte", "h = v", "v", DisplayName = "a Byte, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Currency", "h = v", "v", DisplayName = "a Currency, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As String", "h = v", "v", DisplayName = "a String, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Boolean", "h = v", "v", DisplayName = "a Boolean, to one that takes an Object")]
+    [DataRow("h As New TakesLong, a() As Long", "h = a", "a", DisplayName = "a dynamic array, to one that takes a Long")]
+    [DataRow("h As New TakesLong, v() As Double", "h = v", "v", DisplayName = "a dynamic Double array, to one that takes a Long")]
+    [DataRow("h As New TakesLong, v() As Variant", "h = v", "v", DisplayName = "a dynamic Variant array, to one that takes a Long")]
+    [DataRow("h As New TakesLong, v(1) As Long", "h = v", "v", DisplayName = "a fixed-size array, to one that takes a Long")]
+    [DataRow("h As New TakesDouble, v() As Integer", "h = v", "v", DisplayName = "a dynamic Integer array, to one that takes a Double")]
+    public async Task ALetToAnObjectVariable_OfAValueItsDefaultPropertyLetCannotTake_IsATypeMismatchAtTheValue(string declarations, string assignment, string value)
+    {
+        var error = (await ModelAsync(Takers, Assigning(declarations, assignment))).CompileErrors.Single();
+
+        Assert.AreEqual((int)VBCompileErrorId.TypeMismatch, error.ErrorId);
+        Assert.AreEqual(assignment.LastIndexOf(value, StringComparison.Ordinal), error.Location.Range.Start.Character);
+    }
+
+    // what MS-VBA compiles (recorded in Excel 16.0.20625), whatever it raises when it runs.
+    [TestMethod]
+    [DataRow("o As Object", "o = 5", DisplayName = "a number, late bound")]
+    [DataRow("p As Object", "p(1) = 5", DisplayName = "a number, late bound, with an index")]
+    [DataRow("v As Variant", "v = 5", DisplayName = "a number, to a Variant")]
+    [DataRow("h As New TakesVariant", "h = 5", DisplayName = "As Variant, a number")]
+    [DataRow("h As New TakesVariant", "h = \"abc\"", DisplayName = "As Variant, text")]
+    [DataRow("h As New TakesVariant", "h = Empty", DisplayName = "As Variant, Empty")]
+    [DataRow("h As New TakesVariant", "h = CVErr(2042)", DisplayName = "As Variant, an error value")]
+    [DataRow("h As New TakesVariant, a As Variant", "h = a", DisplayName = "As Variant, a Variant that may hold an array")]
+    [DataRow("h As New TakesVariant", "h = Null", DisplayName = "As Variant, Null")]
+    [DataRow("h As New TakesVariant, n As New Num", "h = n", DisplayName = "As Variant, an object")]
+    [DataRow("h As New TakesLong", "h = 5", DisplayName = "As Long, a number")]
+    [DataRow("h As New TakesLong", "h = \"abc\"", DisplayName = "As Long, text")]
+    [DataRow("h As New TakesLong", "h = Empty", DisplayName = "As Long, Empty")]
+    [DataRow("h As New TakesLong", "h = CVErr(2042)", DisplayName = "As Long, an error value")]
+    [DataRow("h As New TakesLong, a As Variant", "h = a", DisplayName = "As Long, a Variant that may hold an array")]
+    [DataRow("h As New TakesLong", "h = Null", DisplayName = "As Long, Null")]
+    [DataRow("h As New TakesLong, n As New Num", "h = n", DisplayName = "As Long, an object")]
+    [DataRow("h As New TakesLong, b() As Byte", "h = b", DisplayName = "As Long, a dynamic Byte array")]
+    public async Task ALetThroughADefaultProperty_OfAValueMsVbaTakes_Compiles(string declarations, string assignment)
+        => Assert.IsEmpty((await ModelAsync(Takers, Assigning(declarations, assignment))).CompileErrors);
+
+    // as the property named is given it, and the same Let late bound (recorded in Excel 16.0.20625).
+    [TestMethod]
+    public async Task ALetOfAnObject_ThroughADefaultPropertyThatTakesAnObject_Compiles()
+        => Assert.IsEmpty((await ModelAsync(Takers, Assigning("h As New TakesObject, n As New Num", "h = n"))).CompileErrors);
+
+    [TestMethod]
+    public async Task ALetToAVariantThatHoldsAnObject_ReplacesTheObject()
+        => await AssertInBothEnginesAsync(Program("Dim V As Variant", "Set V = Q.Item", "V = 5", "Debug.Print TypeName(V) & Q.Item.Value"), "Integer0");
 }

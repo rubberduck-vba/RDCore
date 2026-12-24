@@ -1164,6 +1164,50 @@ public sealed class ProgramDebugAdapterTests
         Assert.AreEqual(0, session.Said("terminated"));
     }
 
+    // a run the host refuses (a platform settings file it refuses) leaves no program that waits: the client is told why, once, and the session is over.
+    [TestMethod]
+    [DataRow(false, DisplayName = "launch")]
+    [DataRow(true, DisplayName = "launch without debugging")]
+    public async Task ALaunch_TheHostRefusesToRun_SaysWhyOnce_AndEndsTheSession(bool noDebug)
+    {
+        await using var session = new Session();
+        var asked = EditStatusAsked(session, 1);
+        session.Workspace.StartAsync(default!, default!, default)
+            .ReturnsForAnyArgs(Task.FromResult(new ExecuteResult { Outcome = ExecutionOutcome.Refused, ErrorMessage = "the settings are refused" }));
+        await session.StartAsync();
+        _ = await session.SendAsync(new ProgramLaunchRequestArguments { Module = "Prog", EntryPoint = "Main", NoDebug = noDebug });
+
+        _ = await session.SendAsync(new ConfigurationDoneArguments());
+
+        // the edits are asked of last, when what the start answered is reported: all that report says is written before the flush's answer.
+        await asked[0].Task.WaitAsync(Patience);
+        await FlushedAsync(session);
+        Assert.AreEqual(1, session.Said("terminated"));
+        Assert.AreEqual(1, session.Said("exited"));
+        Assert.AreEqual(1, session.Said("output", body => ((string?)body?["output"])?.Contains("the settings are refused", StringComparison.Ordinal) == true), "said once");
+        var output = await session.NextAsync<OutputEvent>();
+        Assert.AreEqual("the settings are refused\n", output.Output);
+        Assert.AreEqual(OutputEventCategory.StandardError, output.Category);
+        Assert.AreEqual(1, (await session.NextAsync<ExitedEvent>()).ExitCode);
+    }
+
+    [TestMethod]
+    [DataRow("repl")]
+    [DataRow("watch")]
+    public async Task ARefusedStatementOrExpression_AtAStop_DoesNotEndTheSession(string context)
+    {
+        await using var session = new Session();
+        await StartedAndWaitingAsync(session);
+        session.Debugging.ExecuteAsync(0, "k = 1", Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugEvaluateResult { Error = "refused" }));
+        session.Debugging.EvaluateAsync(0, "k = 1", Arg.Any<CancellationToken>()).Returns(Task.FromResult(new DebugEvaluateResult { Error = "refused" }));
+        var asked = context == "repl" ? EvaluateArgumentsContext.Repl : EvaluateArgumentsContext.Watch;
+
+        _ = await Assert.ThrowsAsync<JsonRpcException>(() => session.SendAsync(new EvaluateArguments { Expression = "k = 1", FrameId = 0, Context = asked }));
+
+        await FlushedAsync(session);
+        Assert.AreEqual(0, session.Said("terminated"));
+    }
+
     // each time the adapter asks which edits the program does not have, in the order it asks.
     private static TaskCompletionSource[] EditStatusAsked(Session session, int count)
     {

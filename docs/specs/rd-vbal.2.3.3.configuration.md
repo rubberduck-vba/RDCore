@@ -6,6 +6,32 @@ deployed `appsettings.json` is never written to. The platform's own settings fil
 defaults they share, the extensions the platform loads among them
 ([`PlatformSettingsConfiguration`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.Configuration.PlatformSettingsConfiguration.html)).
 
+## A platform settings file that can't be used
+
+A `platform-settings.json` that is there is refused as a whole in two cases:
+
+- it can't be read: it can't be opened, it is not JSON, or it does not hold a JSON object. A program that is saving the file may hold it for a moment, so it is
+  tried five times over 0.4 seconds;
+- something of the execution policy, or of its `AllowDllImports` and `AllowAutomation` switches, can't be used: a name or a value that is not one of theirs,
+  a section or a list of the wrong shape (`"TrustedLibraries": "mylib"`), one of their names at the wrong level, a value set twice, or a stricter
+  rule that would be ignored ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
+
+None of the values of a refused file apply, and no code runs: no program, no procedure a test runner or the assistant asks for, and no statement typed in the shell
+([`ExecutionPolicy.RefusedSettings`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.ExecutionPolicy.html)). No other settings file,
+environment variable or argument changes that.
+
+- The editor still opens, with its diagnostics and its navigation, and shows the error once, with the name of the file. The servers write it to their logs.
+- `rdc run`, `rdc build`, `rdc compose` and the benchmarks write it to the standard error, and end with exit code 2. So does a command `rdc` does not have: it
+  may be one of an extension the file allows, which did not load.
+- A built program does the same for the file of its own folder.
+
+Code runs when any other setting is of the wrong type, such as `"Lcid": "0x0409"`, or is set twice: it keeps its default. Something in the execution policy that
+can't be used but has nothing written in it (`null`, `{}` or `[]`), such as `"kernel32": {}`, sets nothing. Each is reported with the name of the file and of the
+setting: as a warning in the platform's log, and on the error output of a built program.
+
+A component reads the file when it starts, and keeps what it read until it ends, whatever becomes of the file. Once a refused file is corrected, code runs when
+the platform is started again. A platform with no such file has the settings' defaults.
+
 ## Settings
 
 The settings of the platform are read off its settings types ([`SettingsSchema`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.Configuration.SettingsSchema.html)): the platform's
@@ -159,7 +185,7 @@ A live setting is set on the object the component reads its settings off, in pla
 |`Server.Verbose`|For the next message the console writes.|
 |`Server.WireErrorDetail`|For the next record forwarded to the client.|
 |`Diagnostics.*`|For the next module the diagnostics extension analyzes. A client that pulls its diagnostics is asked to pull them again (`workspace/diagnostic/refresh`).|
-|`Formatting.*`|For the next line or range the formatter formats; they are read as the formatter arrives ([Formatting](#formatting)).|
+|`Formatting.*`|For the next time code is formatted or completed ([Formatting](#formatting)).|
 |`Analysis.DisabledDiagnostics`|For the next document the language server sends a provider to analyze. A client that pulls its diagnostics is asked to pull them again ([Disabled Diagnostics](#disabled-diagnostics)).|
 
 `rdc config` writes the user's settings without a running platform to tell: what it sets takes effect when the platform next starts, a live setting included.
@@ -189,8 +215,8 @@ The `Formatting` section is what formats and completes code ([`SdkFormattingOpti
 formatting engine is told the options these settings say ([`CodeFormattingOptions`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Formatting.CodeFormattingOptions.html)); the numbers
 are kept to the limits of their settings. The indentation is made of spaces, as VBA code is.
 
-The settings take effect with the formatter, which reads them each time it formats: the platform keeps them and hands them to it as it arrives, and until then they
-change nothing in a document. What the platform does with them today is keep them, and take the editor's tab size as `IndentSpaces` when the user never set one
+The settings are read each time code is formatted or completed: by the language server's formatting, format on type, key edits, completion snippets and
+refactorings, and by the shell as it indents a program. The language server also takes the editor's tab size as `IndentSpaces` when the user never set one
 ([below](#indentation-and-the-editors-tab-size)).
 
 The first twenty-four are Rubberduck's indenter settings, with the names, types, defaults and limits they have there, most of them the Smart Indenter's. A
@@ -225,11 +251,15 @@ RDCore's own:
 
 |Setting|Value|Default|Does|
 |---|---|---|---|
-|`FormatOnType`|Boolean|`True`|Formats the line just finished, and indents the new one, on Enter.|
-|`CompleteBlocks`|Boolean|`True`|On Enter after a block opener with no closer, inserts the closer and leaves the caret in the indented body.|
+|`FormatOnType`|Boolean|`True`|On Enter, formats the line just finished, indents the new one, and [closes the string](rd-vbal.2.0.2.client-server-capabilities.md#textdocumentontypeformatting) the caret is in. When off, a line break brings no edit.|
+|`CompleteBlocks`|Boolean|`True`|On Enter after a block opener with no closer, inserts the closer and leaves the caret in the indented body. When off, the new line is indented all the same.|
+|`SplitStrings`|Boolean|`True`|On Enter or Ctrl+Enter in a string, splits it in two, joined with `&`. On Backspace at the start of the second, [joins them again](rd-vbal.2.0.2.client-server-capabilities.md#rdcoretextdocumentkeyedits).|
 |`Snippets`|Boolean|`True`|Completion offers snippets of blocks, with placeholders.|
 |`SnippetDimPlacement`|`AboveBlock`, `ProcedureTop`|`AboveBlock`|Where the `Dim` a snippet declares goes: right above the block, where it follows the variable's name as it is typed; or at the top of the procedure, where it does not.|
 |`PrettyList`|Boolean|`True`|A finished line is listed back from what it compiled to, as MS-VBA lists it, rather than formatted by rules of spacing and casing.|
+
+> [!NOTE]
+> **Not implemented.** `SnippetDimPlacement` and `PrettyList` change nothing.
 
 ### Indentation and the editor's tab size
 

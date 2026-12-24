@@ -22,7 +22,9 @@ public enum NativeSlot
     /// <summary>64 bits: a <c>LongLong</c>, or a <c>Currency</c> as its scaled integer.</summary>
     Int64,
 
-    /// <summary>A pointer: a <c>LongPtr</c>, or <c>vbNullString</c> and <c>Nothing</c> as a null one.</summary>
+    /// <summary>
+    /// A pointer: the address of what is passed, or a null one for <c>vbNullString</c> and <c>Nothing</c>.
+    /// </summary>
     Pointer,
 
     /// <summary>A 32-bit float: a <c>Single</c>.</summary>
@@ -45,6 +47,13 @@ public enum NativeSlot
 
     /// <summary>The address of a record laid out as <see cref="NativeArgument.Record"/> says: a user-defined type.</summary>
     Record,
+
+    /// <summary>
+    /// The address of a <c>VARIANT</c> given as its bytes: what a <c>Variant</c> given to an <c>As Any</c> parameter is. The argument's value has the 16 bytes
+    /// a value is in as its <see cref="ExternalValue.Bytes"/>, and the characters of a <c>String</c> as its <see cref="ExternalValue.Text"/>, whose pointer
+    /// in the bytes the host makes. What the function left is told the same way, and as a value with no bytes when it is what was given.
+    /// </summary>
+    VariantImage,
 }
 
 /// <summary>
@@ -151,7 +160,7 @@ public sealed record class NativeArgument
     public bool ByReference { get; init; }
 
     /// <summary>
-    /// The value: a number of the slot's type, a string, or the neutral value of a <c>VARIANT</c>.
+    /// The value: a number of the slot's type, a string, the neutral value of a <c>VARIANT</c>, or the bytes of one (<see cref="NativeSlot.VariantImage"/>).
     /// </summary>
     public ExternalValue Value { get; init; } = ExternalValue.Empty;
 

@@ -363,7 +363,8 @@ public static class PrecompilerLiveBranchEvaluator
                 return true;
             }
 
-            Errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, condition.SourceLocation,
+            // a condition that is Null has an error of its own, as in MS-VBA.
+            Errors.Add(VBCompileErrorInfo.For(value is VBNullValue ? VBCompileErrorId.InvalidUseOfNull : VBCompileErrorId.TypeMismatch, condition.SourceLocation,
                 "A conditional-compilation condition is a number or a Boolean."));
             return false;
         }

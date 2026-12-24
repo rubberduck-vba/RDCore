@@ -74,6 +74,25 @@ seulement `INTERRUPTION À LA LIGNE` et le numéro de ligne, ou l'erreur à laqu
 sont listées de chaque côté, à partir du prochain démarrage du _shell_; `0` n'en liste aucune. Lors d'un arrêt, vous pouvez taper des instructions comme
 dans le volet _exécution_ du VBIDE, et modifier le programme avant de reprendre.
 
+Mettre fin à un programme qui attend un appel à une procédure `Declare` ou à l'objet d'un serveur d'automatisation met fin à cet appel une demi-seconde
+plus tard, s'il n'est pas terminé : quand un débogueur met fin au programme (Arrêter dans VS Code). Le programme est
+arrêté sans erreur, et aucun de ses gestionnaires d'erreurs ne s'exécute. Le processus qui fait les appels est arrêté avec l'appel, et l'appel suivant en
+démarre un autre. Tous les objets de ce processus sont perdus : une variable d'une autre session qui en contient un obtient l'erreur 462 à sa prochaine
+utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'erreur 462, ou 49 pour une procédure `Declare`. Une
+application que le programme a démarrée avec `CreateObject` et qui a son propre processus, comme Excel, reste en cours d'exécution, et peut rester ouverte
+sans fenêtre.
+
+Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
+l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
+
+- Un appel qui affiche un formulaire ou qui agit sur sa fenêtre. Un formulaire modal rend la main quand il est masqué.
+- Un appel à une procédure `Declare` d'une [bibliothèque approuvée](specs/rd-vbal.2.3.4.external-host.html#trusted-libraries) qui s'exécute dans le
+  processus.
+- Un appel fait par un espion, ou par une instruction tapée lors d'un arrêt.
+- Un appel fait par une exécution de tests qu'on annule.
+
+`Ctrl+C` dans le _shell_ est une interruption et ne met fin à aucun appel non plus.
+
 Une ligne tapée à l'invite s'exécute sous le débogueur comme avec `RUN` : un `Stop`, un point d'arrêt ou une erreur dans le code qu'elle appelle
 l'arrête là, et `STACK` montre la procédure propre à la ligne sous celle qui s'est arrêtée. Un arrêt dans un module d'un espace de travail liste les
 lignes du module autour de cet arrêt comme `LIST` liste le programme, puis affiche `INTERRUPTION DANS`, le module et sa ligne. Un arrêt à une erreur
@@ -101,13 +120,13 @@ aucun de ses dossiers est refusé, avec la raison pour chacun.
 |`rdc port <chemin>`|`p`|Porte un formulaire VB6 ou un UserForm vers RDForms : un formulaire, ou chaque formulaire du projet dans un dossier (ci-dessous).|
 |`rdc run [<options>] [<chemin>] [<arguments>]`|`r`|Exécute le programme de l'espace de travail (ci-dessous). Ce qui suit le chemin est la ligne de commande du programme, que retourne `Command$`.|
 |`rdc build [<chemin>]`|`bd`|Construit un programme à partir de l'espace de travail : son exécutable et le _runtime_ sur lequel il s'exécute (ci-dessous).|
-|`rdc compose [<chemin>]`|`co`|Compose l'espace de travail pour un hôte qui l'exécute sans analyseur syntaxique : écrit `bin/<configuration>/<projet>.rdcomposition`, ou le fichier que nomme `--output`, avec les descriptions des bibliothèques que son projet référence dans `Symbols` à côté. La composition nomme les bibliothèques d'extensions que le projet référence, dont l'hôte donne le code (voir [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.fr.md)).|
+|`rdc compose [<chemin>]`|`co`|Compose l'espace de travail pour un hôte qui l'exécute sans analyseur syntaxique : écrit `bin/<configuration>/<projet>.rdcomposition`, ou le fichier que nomme `--output`, avec les descriptions des bibliothèques que son projet référence dans `Symbols` à côté. L'hôte lit les lignes actives de chaque module : les constantes du projet et les `#Const` du module choisissent les branches de chaque `#If` quand le programme est composé. La composition nomme les bibliothèques d'extensions que le projet référence, dont l'hôte donne le code (voir [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.fr.md)).|
 |`rdc config`|`configure`|Affiche les paramètres de la plateforme et les modifie, comme le `CONFIG` du _shell_, sans démarrer la plateforme.|
 |`rdc export-library <bibliothèque>`|`xl`|Décrit une bibliothèque de types de cette machine (un fichier comme `scrrun.dll`, son identifiant ou son nom) dans un fichier qu'un projet peut référencer par son nom. `--dependencies` décrit aussi les bibliothèques dont elle dépend.|
 |`rdc compilation [<chemin>]`|`cc`|Indique, pour chaque procédure, si elle s'exécute compilée, ce qui la garde dans l'interpréteur, et ce que l'interpréteur exécute pour elle lorsqu'elle est compilée.|
 |`rdc bench [<chemin>]`|`b`|Chronomètre un espace de travail : son analyse syntaxique, son chargement, son analyse, puis l'exécution de chaque `Public Sub Bench*()` de ses modules standard par le moteur d'exécution configuré, avec ce que chaque cas alloue.|
 |`rdc bench-msvba`|`bm`|Écrit les chiffres de référence MS-VBA des bancs d'essai (`msvba.json`, ou le fichier que nomme `--out`). Il exécute le corpus intégré, les cas d'automatisation d'Excel et les cas Declare dans MS-VBA, dans un Excel masqué, et dans RD-VBA, chacun en tours alternés qui lui sont propres sur cette machine (`--rounds`, 5; `--excel-rounds`, 3, pour les cas d'automatisation d'Excel), exécute chaque cas `--runs` fois par tour (7; `--excel-runs`, 5, pour un cas d'automatisation d'Excel), et retient l'exécution la plus rapide de chaque cas, de chaque côté. `--only corpus,excel,declare` n'exécute que les sections nommées et les réécrit dans le fichier existant. Il requiert Windows, Excel, et le paramètre « Accès approuvé au modèle d'objet du projet VBA » d'Excel; les cas Declare requièrent Excel 64 bits. Leur section est sautée, avec un avertissement, et le fichier conserve ses chiffres, lorsque la politique d'exécution ne permet pas que leur bibliothèque soit appelée dans le processus ([Appels Declare](benchmarks/declare-calls.fr.md#de-confiance-dans-le-processus); [Mesurer MS-VBA](benchmarks/index.fr.md#mesurer-ms-vba)).|
-|`rdc describe-ext <extension>`|`x`|Écrit le manifeste d'une extension de la plateforme (voir [Bâtir sur RDCore](building-on-rdcore.fr.md)). `--rid` y inscrit l'identificateur d'exécution pour lequel l'extension a été publiée, comme `win-x64`.|
+|`rdc describe-ext <extension>`|`x`|Écrit le manifeste d'une extension de la plateforme (voir [Bâtir sur RDCore](building-on-rdcore.fr.md)). `--rid` y inscrit l'identificateur d'exécution pour lequel l'extension a été publiée, comme `win-x64`. Quand la plateforme ne peut pas charger la version de RDCore.SDK de l'extension (absente, ou une autre version mineure avant la 1.0, une autre majeure à partir de la 1.0), la commande n'écrit aucun manifeste et se termine avec le code 1.|
 |`rdc install`||Installe pour votre compte d'utilisateur la plateforme d'où `rdc` est lancé, et met `rdc` dans votre PATH (ci-dessous). Elle ne prend pas d'espace de travail.|
 |`rdc install <package>`||Installe un paquet d'extension, le `.zip` que joint la publication d'une extension, dans la plateforme d'où `rdc` est lancé (ci-dessous).|
 |`rdc uninstall <title>`||Retire une extension installée de la plateforme d'où `rdc` est lancé. L'extension que fournit la plateforme n'est pas retirée.|
@@ -158,13 +177,15 @@ rdc run . -- --seed 42
 rdc run -- --seed 42
 ```
 
+`Ctrl+C` n'arrête pas un programme qu'exécute `rdc run`.
+
 Le code de sortie indique comment s'est passée l'exécution :
 
 |Code de sortie|Signification|
 |---|---|
 |`0`|Le programme s'est terminé : son point d'entrée est revenu, il a exécuté un `End`, ou il a exécuté un `Stop` en `Release`.|
 |`1`|Une erreur d'exécution l'a terminé, ou un `Stop` en `Debug` l'a interrompu, sans débogueur où s'arrêter. La sortie d'erreur indique lequel, avec le numéro et la description de l'erreur, et en dessous ce que l'erreur dit de plus, comme le formulaire qu'une exécution sans surveillance a laissé chargé.|
-|`2`|Il n'a pas pu démarrer : aucun point d'entrée, ou un module qui ne se charge pas.|
+|`2`|Il n'a pas pu démarrer : aucun point d'entrée, un module qui ne se charge pas, ou un fichier `platform-settings.json` refusé ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md#a-platform-settings-file-that-cant-be-used)).|
 
 ### Construire un programme
 
@@ -187,7 +208,9 @@ Un programme construit s'exécute selon la plus stricte de deux politiques d'ex�
 et celle que donne le fichier `platform-settings.json` de son propre dossier là où il s'exécute
 ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)). Aucune n'assouplit l'autre : un appel dont l'une ou l'autre met
 la catégorie à `Block` déclenche l'erreur d'exécution 70, et un appel dont l'une ou l'autre la met à `Halt` arrête le programme avec `VBR50003`.
-Sans ce fichier, le programme s'exécute selon la politique avec laquelle il a été construit.
+Les paramètres `AllowDllImports` et `AllowAutomation` de ce fichier, à `false`, bloquent leur catégorie de la même façon.
+Sans ce fichier, le programme s'exécute selon la politique avec laquelle il a été construit. Si le fichier est refusé, le programme ne s'exécute
+pas : il écrit ce qui ne va pas sur sa sortie d'erreur, et son code de sortie est 2.
 Les règles que ce fichier donne pour des bibliothèques, des points d'entrée et des classes s'appliquent comme celles de la plateforme; le programme écrit
 ce qui ne va pas dans l'une d'elles sur sa sortie d'erreur au démarrage
 ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
@@ -268,24 +291,52 @@ bibliothèque du formulaire les déclenchait : Change avant Click, et BeforeUpda
 n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et rien ne l'appelle : Excel ne le déclenche jamais. Le gestionnaire Click d'une ListBox
 de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
 
-Il ne réécrit une longueur que là où l'objet est assurément le formulaire ou l'un de ses contrôles. Il refuse un formulaire, et nomme chaque fichier et chaque
-ligne, quand le code contient un de ces éléments :
+Le portage ne réécrit l'utilisation d'un membre que là où il sait que l'objet est le formulaire ou l'un de ses contrôles. Il laisse telle quelle toute autre
+ligne que RDForms traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Le numéro de ligne est celui du fichier porté.
+Un avertissement sur la description du formulaire donne une ligne du `.frm`, tel qu'il était avant le portage. Les premiers mots d'un avertissement sur le code
+disent ce que fait la ligne :
 
-- une position ou une taille d'un objet qui peut ne pas être du formulaire, comme un paramètre `Object` d'une procédure publique;
-- la position ou la taille d'un contrôle, quand le formulaire ou le code choisit un `ScaleMode` autre que les twips;
-- `CallByName` avec le nom d'un tel membre, ou avec un nom que le code calcule;
-- la `Value` d'une CheckBox de VB6, une `Appearance` ou le `Stretch` d'une Image;
-- un gestionnaire `DblClick` de VB6;
-- un gestionnaire que le portage renommerait et qu'une chaîne ou un appel à liaison tardive nomme, ou un gestionnaire dont le module a déjà le nouveau nom, ou son nom suivi de `_Legacy`;
-- le `Cancel` d'un gestionnaire d'un UserForm employé autrement que pour sa valeur, comme `Cancel.Value` ou un argument;
-- une classe de la bibliothèque du formulaire dans un autre module.
+|Avertissement|Exemple|
+|---|---|
+|`Ne compile pas`|`Me.InsideWidth` dans un UserForm.|
+|`Échoue à l'exécution`|`Image1.Stretch = True` : la propriété est `PictureSizeMode` dans RDForms.|
+|`S'exécute, mais donne un autre résultat`|`x.Left = 120`, où `x` est un `Object` qui peut être un contrôle du formulaire : RDForms attend des pixels.|
+|`Ne s'exécute jamais`|`UserForm_Initialize` : le gestionnaire est `Form_Initialize` dans RDForms.|
 
-Un UserForm est refusé quand son code contient un autre membre, une autre classe ou un autre gestionnaire qui est autre dans RDForms, comme `Width` ou `UserForm_Initialize`. Un
-formulaire est aussi refusé quand un module de son projet a une erreur de syntaxe, et quand un `.rdform` ou un `.xaml` de son nom existe. Un `MDIForm`, un
-`UserControl` et une `PropertyPage` ne sont pas portés.
+Un formulaire RDForms a des membres que l'ancien n'a pas, comme `Zoom` dans un formulaire VB6 et `Refresh` dans un UserForm. Là où le code du formulaire
+utilise l'un de ces noms pour un élément qui n'appartient pas au formulaire, comme une procédure d'un module, le portage écrit devant le nom de ce qui le déclare,
+comme dans `Module1.Refresh`. Là où aucun nom écrit devant ne l'atteint, la ligne a un avertissement, et une variable non déclarée qui porte l'un de ces noms
+en a un aussi. Une procédure du formulaire nommée comme un événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le
+déclenche, et a un avertissement. Il en va de même d'une procédure d'un UserForm nommée `Form_Load`.
 
-Chaque formulaire est porté en entier ou pas du tout, et un formulaire refusé n'empêche pas de porter les autres. Le code de sortie est 0 quand chaque formulaire a
-été porté, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le projet dans votre gestionnaire de versions.
+Voici les lignes à chercher dans un formulaire VB6 :
+
+- La `Value` d'une CheckBox est True, False ou Null, là où VB6 a 1, 0 et 2. `If Check1.Value = 1` n'est jamais vrai.
+- Un gestionnaire `DblClick` d'un contrôle prend `Cancel As Boolean`.
+- La position et la taille d'un contrôle restent telles qu'elles sont écrites quand le formulaire ou son code choisit un `ScaleMode` autre que les twips.
+  Elles sont justes quand chaque échelle est en pixels et qu'aucun code ne la change, et ont un avertissement sinon.
+- Une classe comme `VB.TextBox` dans un autre module n'accepte pas un contrôle du formulaire porté. Écrivez `RDForms.TextBox`.
+
+Dans un UserForm, le portage déplace les gestionnaires de Change, Click, BeforeUpdate, AfterUpdate, Enter et Exit comme décrit plus haut. Il avertit pour les
+longueurs, qui étaient en points, pour les gestionnaires `UserForm_`, pour ceux du clavier et de la souris, et pour les membres et les classes que RDForms
+traite autrement.
+
+Le `Show` d'un UserForm attend que le formulaire soit fermé ou masqué, sauf si son `ShowModal` est à False. Le `Show` d'un formulaire RDForms n'attend pas. Pour
+que le code attende encore, le portage écrit `Board.Show` sous la forme `Board.Show vbModal`. Un `Show` avec un argument reste tel quel, comme le `Show` d'un
+UserForm dont le `ShowModal` est à False. Un `Show` sans argument, d'un objet qui peut être le formulaire, a un avertissement. Dans du
+nouveau code, affichez un formulaire à partir d'une instance explicite : `With New Board`, puis `.Show vbModal`.
+
+Un gestionnaire que le portage ne peut pas déplacer, par exemple parce que le module utilise déjà son nouveau nom, reste tel quel, avec un avertissement.
+Une chaîne qui nomme un gestionnaire renommé, comme dans `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle, avec un avertissement.
+
+Un UserForm dont le `.frx` est introuvable est porté sans aucun contrôle, et un avertissement dit comment le porter de nouveau.
+
+Un formulaire est refusé, et rien n'y change, quand un module de son projet a une erreur de syntaxe, quand un `.rdform` ou un `.xaml` de son nom existe, ou
+quand le formulaire ne peut pas être lu. Un `MDIForm`, un `UserControl` et une `PropertyPage` ne sont pas portés.
+
+Un formulaire refusé n'empêche pas de porter les autres. La dernière ligne donne le nombre de formulaires portés et d'avertissements. Le code de sortie est 0
+quand chaque formulaire a été porté, avec ou sans avertissement, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le
+projet dans votre gestionnaire de versions.
 
 ### Installer la plateforme
 
@@ -372,7 +423,7 @@ session. Elle ne garde rien et se termine avec le code 1.
 `rdc publish-ext <project> --title <Title>` fait le paquet d'une extension à partir de son projet hôte, le `.csproj` ou le dossier qui le
 contient. Il exécute `dotnet publish` pour un système, dépendant du framework, écrit le manifeste de l'extension comme le fait
 `rdc describe-ext`, et emballe le dossier publié dans `<Title>-<version>-<rid>.zip`. Le titre est le nom du dossier de l'extension sous le
-dossier `Extensions` de la plateforme.
+dossier `Extensions` de la plateforme. Contrairement à `describe-ext`, la commande emballe une extension construite sur n'importe quelle version de RDCore.SDK : la plateforme qui installe le paquet la vérifie.
 
 |Option|Effet|
 |---|---|

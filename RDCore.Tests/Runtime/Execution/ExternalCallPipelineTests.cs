@@ -485,4 +485,47 @@ public sealed class ExternalCallPipelineTests
     [TestMethod]
     public void WithAnInterceptorBesideThePolicy_NoMemberOfTheCollectionIsCalledDirectly()
         => Assert.IsFalse(IsMemberCalledDirectly(new RecordingInterceptor(ExternalCallDecision.Allow)));
+
+    [TestMethod]
+    public void AnAnsweredCall_ReturnsTheAnswer_AndNeverReachesItsProvider()
+    {
+        var provider = new AlwaysProvider();
+
+        var result = Invoke(Session(), LibraryImport(), provider, new RecordingInterceptor(ExternalCallDecision.Answered(ExternalCallAnswer.Returning(new VBLongValue(42)))));
+
+        Assert.AreEqual(42, ((VBLongValue)result.Result!).Value);
+        Assert.IsFalse(provider.Dispatched, "an answered call never reaches a provider");
+    }
+
+    // an index that names no argument is the interceptor's mistake, which the call says rather than going on without the write.
+    [TestMethod]
+    public void AnAnswerThatWritesAnArgumentTheCallHasNot_IsAnInternalError()
+    {
+        var answer = ExternalCallAnswer.Returning(new VBLongValue(42)) with { Assignments = [new ExternalCallAssignment(3, new VBLongValue(1))] };
+
+        var result = Invoke(Session(), LibraryImport(), new AlwaysProvider(), new RecordingInterceptor(ExternalCallDecision.Answered(answer)));
+
+        Assert.AreEqual((int)VBRuntimeErrorId.InternalError, result.ErrorInfo?.ErrorId);
+    }
+
+    // the interceptors after the one that refuses or answers a call don't see it, and the platform's policy is before them all.
+    [TestMethod]
+    [DataRow(true, true, false, DisplayName = "answered, then refused: the answer")]
+    [DataRow(true, false, true, DisplayName = "refused, then answered: the refusal")]
+    [DataRow(false, true, true, DisplayName = "refused by the policy: the refusal")]
+    public void TheFirstToRefuseOrAnswerACall_DecidesIt(bool policyAllows, bool firstAnswers, bool isRefused)
+    {
+        var (answers, refuses) = (ExternalCallDecision.Answered(ExternalCallAnswer.Returning(new VBLongValue(42))), ExternalCallDecision.Block("not here"));
+        var first = new RecordingInterceptor(firstAnswers ? answers : refuses);
+        var second = new RecordingInterceptor(firstAnswers ? refuses : answers);
+        var provider = new AlwaysProvider();
+
+        var result = ExternalCallPipeline.For(Session(allowDllImports: policyAllows), [provider], [first, second])
+            .Invoke(new ExternalCallRequest(LibraryImport(), []), Substitute.For<IRuntimeSymbolResolver>());
+
+        Assert.AreEqual(isRefused ? (int?)VBRuntimeErrorId.PermissionDenied : null, result.ErrorInfo?.ErrorId);
+        Assert.HasCount(policyAllows ? 1 : 0, first.Seen);
+        Assert.IsEmpty(second.Seen);
+        Assert.IsFalse(provider.Dispatched);
+    }
 }

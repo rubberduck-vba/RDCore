@@ -1,5 +1,6 @@
 using Antlr4.Runtime;
 using Antlr4.Runtime.Atn;
+using Antlr4.Runtime.Tree;
 using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
 using RDCore.Parsing.Syntax;
@@ -13,6 +14,7 @@ using RDCore.SDK.Platform;
 using RDCore.Symbols;
 using RDCore.Tests.Cli;
 using RDCore.Runtime.LanguageCore.Errors;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Tests.Parser;
 
@@ -259,6 +261,101 @@ public sealed class ExpressionNestingTests
         var error = Assert.ContainsSingle(pastIt.SyntaxErrors, Describe(pastIt));
         Assert.AreEqual((VBCompileErrorId.ExpressionNestedTooDeeply, directive.StartsWith("#If False") ? 2 : 1), ((VBCompileErrorId)error.ErrorId, error.Location.Range.Start.Line));
         Assert.IsTrue(pastIt.PrecompilerTrivia.SelectMany(node => node.Descendants()).Any(node => node is UnbuiltExpressionTriviaNode), "what is past the limit is an error node");
+    }
+
+    // the directive pass is a parse of its own, and stops at the same ceiling of rules as the main pass, which reads the directives' lines blank. A low ceiling
+    // here: a test that nested a parse as deep as overflows a stack would end the test host if it failed.
+    private const int LowCeiling = 100;
+
+    private static ModuleParseResult ParseAtALowCeiling(string directives)
+        => new ModuleParser { RuleDepthCeiling = LowCeiling }.Parse(TestUri.TestModuleUri(), $"{directives}\r\nPublic Sub Main()\r\nEnd Sub\r\n");
+
+    private static string Repeated(string text, int count) => string.Concat(Enumerable.Repeat(text, count));
+
+    [TestMethod]
+    [DataRow("#Const X = ", "-", "1", "")]
+    [DataRow("#Const X = ", "Not ", "1", "")]
+    [DataRow("#Const X = ", "(", "1", ")")]
+    [DataRow("#If ", "-", "1 Then\r\n#End If", "")]
+    [DataRow("#If False Then\r\n#ElseIf ", "Not ", "1 Then\r\n#End If", "")]
+    [DataRow("", "#If True Then\r\n", "", "#End If\r\n")]
+    public void ADirectiveNestedPastTheDepthTheParseReads_IsTheModuleNestedTooDeeply(string before, string open, string middle, string close)
+    {
+        const int levels = 2 * LowCeiling;
+        var result = ParseAtALowCeiling(before + Repeated(open, levels) + middle + Repeated(close, levels));
+
+        var error = Assert.ContainsSingle(result.SyntaxErrors, Describe(result));
+        Assert.AreEqual((VBCompileErrorId.SyntaxError, RDCore.Parsing.Exceptions.VBCompileError_ModuleNestedTooDeeplyToRead_Verbose),
+            ((VBCompileErrorId)error.ErrorId, error.Verbose), Describe(result));
+        Assert.IsNotNull(result.SyntaxTree);
+        Assert.IsEmpty(result.PrecompilerTrivia);
+    }
+
+    // a line that does not fit its rule is read as text by the directive pass, and parsed again by the rule to say what is wrong with it
+    // (DirectiveStructureScanner), which recurses as far into it.
+    [TestMethod]
+    [DataRow("#Const X = ", "(")]
+    [DataRow("#If ", "-")]
+    public void AMalformedDirectiveNestedPastTheDepthTheParseReads_IsTheModuleNestedTooDeeply(string before, string open)
+    {
+        var result = ParseAtALowCeiling(before + Repeated(open, 2 * LowCeiling) + "1");
+
+        var error = Assert.ContainsSingle(result.SyntaxErrors, Describe(result));
+        Assert.AreEqual(RDCore.Parsing.Exceptions.VBCompileError_ModuleNestedTooDeeplyToRead_Verbose, error.Verbose, Describe(result));
+    }
+
+    // neither a chain of operators nor one directive after another nests the parse.
+    [TestMethod]
+    public void DirectivesThatDoNotNestTheParse_AreReadPastAsManyOfThemAsTheCeiling()
+    {
+        const int count = 2 * LowCeiling;
+        var result = ParseAtALowCeiling($"#Const X = {Chain(count)}\r\n{Repeated("#If X Then\r\n#End If\r\n", count)}");
+
+        Assert.IsTrue(result.IsSuccess, Describe(result));
+        Assert.IsNotEmpty(result.PrecompilerTrivia);
+    }
+
+    // a chain of operators deepens the tree without nesting the parse, and the walks of the tree recurse: each stops before its stack overflows. Asked here at
+    // the end of a small stack, as a tree deep enough to get there would end the test host if a walk did not stop.
+    [TestMethod]
+    public void AWalkOfADirectivesTree_AtTheEndOfItsStack_Stops()
+    {
+        IParseTreeListener[] walks =
+            [new PrecompilerDirectiveListener(TestUri.TestModuleUri(), new ErrorListener(TestUri.TestModuleUri(), default)) { Clock = TimeProvider.System }, new AnchorOffsetListener(default)];
+
+        foreach (var walk in walks)
+        {
+            Assert.IsInstanceOfType<InsufficientExecutionStackException>(ThrownAtTheEndOfTheStack(() => walk.EnterEveryRule(new ParserRuleContext())), walk.GetType().Name);
+        }
+    }
+
+    private static Exception? ThrownAtTheEndOfTheStack(Action action)
+    {
+        Exception? thrown = null;
+        var frames = 0;
+        var thread = new Thread(Descend, maxStackSize: 512 * 1024);
+        thread.Start();
+        thread.Join();
+        return thrown;
+
+        void Descend()
+        {
+            if (RuntimeHelpers.TryEnsureSufficientExecutionStack())
+            {
+                Descend();
+                frames++; // after the call, which is then no tail call.
+                return;
+            }
+
+            try
+            {
+                action();
+            }
+            catch (Exception exception)
+            {
+                thrown = exception;
+            }
+        }
     }
 
     // what MS-VBA runs, RD-VBA runs: on the test's own thread, which is no larger than a thread of the language server.

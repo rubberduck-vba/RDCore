@@ -1,4 +1,6 @@
-﻿using RDCore.Runtime.Execution;
+﻿using RDCore.External.Client;
+using RDCore.Runtime.Execution;
+using System.Collections.Concurrent;
 
 namespace RDCore.Tests.Runtime.Execution;
 
@@ -321,6 +323,61 @@ public sealed class SessionTurnTests
             CollectionAssert.AreEqual(new[] { "the program goes on", "done" }, said);
         }).WaitAsync(Hang);
 
+    // the handler of before the program is done during a call of the program: the event that waits next is not taken for it.
+    [TestMethod]
+    public async Task AProgramThatPumps_HandlesAnEvent_AfterAHandlerOfBeforeItStartedIsDone()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            using var inCall = new ManualResetEventSlim();
+            using var returns = new ManualResetEventSlim();
+            using var waits = new ManualResetEventSlim();
+            var before = Started(() =>
+            {
+                using (turn.Waiting())
+                {
+                    turn.RunEvent(() =>
+                    {
+                        using (turn.Yield())
+                        {
+                            inCall.Set();
+                            returns.Wait();
+                        }
+
+                        said.Add("done");
+                    });
+                }
+            });
+            inCall.Wait();
+
+            turn.Enter();
+            using (turn.Yield())
+            {
+                returns.Set();
+                before.Join();
+            }
+
+            var second = Started(() =>
+            {
+                using (turn.Waiting())
+                {
+                    waits.Set();
+                    turn.RunEvent(() => said.Add("second"));
+                }
+            });
+            waits.Wait();
+            turn.Pump();
+            said.Add("the program goes on");
+            turn.Exit();
+            second.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "done", "second", "the program goes on" }, said);
+    }
+
     [TestMethod]
     public void AProgramThatIsNotInItsTurn_HasNothingToYield_AndNothingToPump()
     {
@@ -547,6 +604,110 @@ public sealed class SessionTurnTests
         }).WaitAsync(Hang);
 
         CollectionAssert.AreEqual(new[] { "program", "event" }, said);
+    }
+
+    // a thread that others ask for calls only it can make, as the windows' thread is.
+    private sealed class AskedThread : ServedThread
+    {
+        private readonly ConcurrentQueue<Action> _calls = new();
+        private readonly AutoResetEvent _asked = new(false);
+
+        public Thread Run(Action run) => Started(() =>
+        {
+            Current = this;
+            run();
+        });
+
+        // on another thread: has the call made, and waits for it.
+        public void Ask(Action call)
+        {
+            using var made = new ManualResetEventSlim();
+            _calls.Enqueue(() =>
+            {
+                call();
+                made.Set();
+            });
+            _ = _asked.Set();
+            made.Wait();
+        }
+
+        public override void Serve()
+        {
+            while (_calls.TryDequeue(out var call))
+            {
+                call();
+            }
+        }
+
+        public override void WaitFor(WaitHandle done)
+        {
+            while (!done.WaitOne(0))
+            {
+                Serve();
+                _ = WaitHandle.WaitAny([done, _asked]);
+            }
+        }
+    }
+
+    // a program calls a control without giving its turn up, while an event of the windows waits for that turn.
+    [TestMethod]
+    public async Task AThreadThatWaitsForTheTurn_MakesTheCallsItIsAskedFor()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            var asked = new AskedThread();
+            turn.Enter();
+            var raising = asked.Run(() => turn.RunEvent(() => said.Add("event")));
+            asked.Ask(() => said.Add("call"));
+            said.Add("program");
+            turn.Exit();
+            raising.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "call", "program", "event" }, said);
+    }
+
+    // a handler of the windows calls DoEvents, and the handler of the event that waited reads a control.
+    [TestMethod]
+    public async Task AThreadThatPumps_MakesTheCallsItIsAskedFor()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            var asked = new AskedThread();
+            using var waits = new ManualResetEventSlim();
+            Thread? other = null;
+            asked.Run(() => turn.RunEvent(() =>
+            {
+                other = Started(() =>
+                {
+                    using (turn.Waiting())
+                    {
+                        waits.Set();
+                        turn.RunEvent(() =>
+                        {
+                            using (turn.Yield())
+                            {
+                                asked.Ask(() => said.Add("call"));
+                            }
+
+                            said.Add("other");
+                        });
+                    }
+                });
+                waits.Wait();
+                turn.Pump();
+                said.Add("goes on");
+            })).Join();
+            other!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "call", "other", "goes on" }, said);
     }
 
     private sealed class Closing(Action close) : IDisposable

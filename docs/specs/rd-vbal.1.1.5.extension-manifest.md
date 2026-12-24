@@ -59,6 +59,8 @@ By default, the environment host may restrict capabilities requested by **unsign
 or that lacks one of them (such as a manifest that has a `Signature` and no `FileHash`), is logged and describes no extension: the extension is not
 started. `rdc.exe describe-ext --overwrite` writes the manifest again.
 
+`rdc.exe describe-ext` writes no manifest, and exits 1, when the extension's `SdkVersion` is one the platform does not load (`IncompatibleSdk`, below). An existing manifest is left as it was.
+
 An extension declares a capability so that `rdc.exe describe-ext` records it in the extension's manifest:
 
 |Capability|Purpose|See|

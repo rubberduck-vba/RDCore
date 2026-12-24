@@ -30,7 +30,7 @@ namespace RDCore.Runtime.LanguageCore.StdLib;
 /// The declarations are the single source of truth: a module's members, their names, their parameters
 /// and their return types are all read back off the signature an implementation has to satisfy, so the
 /// symbol a workspace resolves and the method the runtime invokes cannot drift apart. What a signature
-/// cannot express (an accessor kind, a <c>$</c>-suffixed name, a class or enumeration return type) is
+/// cannot express (an accessor kind, a <c>$</c>-suffixed name, a class, enumeration or <c>LongPtr</c> return type) is
 /// stated by <see cref="StdLibMemberAttribute"/>; and a parameter's default value, unless it is an enumeration
 /// constant, by <see cref="StdLibDefaultAttribute"/>.
 /// <para>
@@ -73,8 +73,8 @@ public sealed class StdLibSymbolReader
     /// </param>
     /// <param name="is64Bit">
     /// The pointer width of the environment the symbols are for, which is the one thing a declaration
-    /// cannot state: <c>LongPtr</c> is a different type in each (<strong>MS-VBAL §3.3.2</strong>), so
-    /// <c>Conversion.CLngPtr</c>'s return type is not knowable from its signature alone. Defaults to
+    /// cannot state: <c>LongPtr</c> is an alias of <c>LongLong</c> in a 64-bit environment and of <c>Long</c> in a 32-bit one
+    /// (<strong>MS-VBAL §2.2</strong>), so <c>Conversion.CLngPtr</c>'s return type is not knowable from its signature alone. Defaults to
     /// <c>true</c>, matching <c>SdkEnvironmentOptions.Is64Bit</c>'s own default: the one configured
     /// value both the language server and the environment host derive their profile from, so this is
     /// that setting rather than a second opinion about it.
@@ -594,8 +594,8 @@ public sealed class StdLibSymbolReader
         MethodInfo method, StdLibMemberAttribute? attribute,
         Dictionary<Type, VBEnumType> enumTypes, Dictionary<Type, VBClassType> classTypes)
     {
-        // a class or an enumeration is not expressible as the result's type argument — every value of
-        // one is an object reference or a Long — so the declaration names it here instead.
+        // a class, an enumeration or LongPtr is not expressible as the result's type argument: every value of
+        // one is an object reference, a Long or a LongLong. The declaration names it here instead.
         if (attribute?.ReturnType is { } named)
         {
             return DeclaredTypeOf(named, method, enumTypes, classTypes);
@@ -623,12 +623,10 @@ public sealed class StdLibSymbolReader
             return classType;
         }
 
-        // LongPtr is the one intrinsic IntrinsicVBTypes deliberately does not resolve, because it is a
-        // different type in each pointer width — and the width is the environment's, not the
-        // declaration's, which is why the reader is told it rather than reading it off a signature.
-        if (declared == typeof(VBLongPtrValue))
+        // LongPtr names LongLong or Long by the bitness of the environment (MS-VBAL §2.2), which a declaration does not say: the reader is told it.
+        if (declared == typeof(StdLibLongPtr))
         {
-            return _is64Bit ? VBLongPtrType_x64.TypeInfo : VBLongPtrType_x86.TypeInfo;
+            return IntrinsicVBTypes.LongPtrOf(_is64Bit);
         }
 
         if (IntrinsicVBTypes.TryResolveValueType(Nullable.GetUnderlyingType(declared) ?? declared, out var intrinsic))

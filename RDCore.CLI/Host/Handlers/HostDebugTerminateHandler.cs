@@ -9,7 +9,9 @@ namespace RDCore.CLI.Host.Handlers;
 /// </summary>
 /// <remarks>
 /// A program that runs is ended at its next instruction. A call outside it that waits on the run's cancellation (a library's, a dialog) is cancelled, and
-/// ends at once; a program in one that does not (a <c>Declare</c>, an automation object) comes to its next instruction when the call returns: the request is
+/// ends at once; one of a <c>Declare</c>d procedure or to an automation object, made in the external host, ends after
+/// <see cref="RDCore.External.Client.ExternalHost.StopGrace"/>. A program in a call that nothing ends, such as a <c>Declare</c> of a trusted library in
+/// this process or the <c>Show</c> of a modal form, comes to its next instruction when the call returns: the request is
 /// answered once the program is ended, or after <see cref="StopWait"/> with the end asked of it, which stands, and says the program is still stopping
 /// (<see cref="DebugAck.Stopping"/>). The request is handled as it arrives (<see cref="SDK.Server.HandledOnArrivalAttribute"/>), and nothing
 /// else bounds it.
