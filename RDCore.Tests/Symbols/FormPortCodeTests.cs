@@ -982,7 +982,13 @@ public sealed class FormPortCodeTests
         => Assert.AreEqual("Fails NotDeclared: Zoom = 5",
             await WarnedFor("Board", ("Board.frm", Board(Procedure("Zoom = 5 | Zoom = 6")).Replace("Option Explicit\r\n", ""))));
 
-    // a member of the old form's class is no variable, whether or not the project references the library the class is of.
+    // ScrollTop is a member that RD-VBA adds to VB.Form: VB6's form does not have it, so VB6's code names a variable.
+    [TestMethod]
+    public async Task AVariableNotDeclared_ThatVisualBasic6sFormHasOnlyAsAnAddition_HasOneWarning()
+        => Assert.AreEqual("AnotherResult NotDeclared: ScrollTop = 5",
+            await WarnedFor("Board", ("Board.frm", Board(Procedure("ScrollTop = 5 | ScrollTop = 6")).Replace("Option Explicit\r\n", ""))));
+
+    // a member of the old form's class is a variable to nobody, whether or not the project references the library the class is of.
     [TestMethod]
     public async Task AFormsOwnMember_WithoutOptionExplicit_HasNoWarning()
         => Assert.AreEqual(string.Empty,

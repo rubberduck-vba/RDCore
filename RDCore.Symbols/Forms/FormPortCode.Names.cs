@@ -20,11 +20,12 @@ internal sealed partial class FormPortCode
 {
     // the members of RDForms' Form, as its library declares them: the ones a name of the ported form's code may find.
     private static readonly Lazy<HashSet<string>> MembersOfAnRDFormsForm
-        = new(() => MembersOf(RDFormsLibraries.RDForms, nameof(ComponentClasses.Form)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+        = new(() => MembersOf(RDFormsLibraries.RDForms, nameof(ComponentClasses.Form), withAdditions: true).ToHashSet(StringComparer.OrdinalIgnoreCase));
 
-    private static IEnumerable<string> MembersOf(string library, string ofClass)
+    private static IEnumerable<string> MembersOf(string library, string ofClass, bool withAdditions)
         => RDFormsLibraries.Instance.TryGet(library, out var description)
-            ? description.Classes.Where(declared => declared.Name == ofClass).SelectMany(declared => declared.Members).Select(member => member.Name)
+            ? description.Classes.Where(declared => declared.Name == ofClass).SelectMany(declared => declared.Members)
+                .Where(member => withAdditions || !member.IsAddition).Select(member => member.Name)
             : [];
 
     // a name written alone, whose meaning the port would change: after its qualifier, or as it is, with a warning, where none reaches it.
@@ -36,8 +37,8 @@ internal sealed partial class FormPortCode
         }
 
         // a member of the old form's class was the form's before the port too. The library says so: a project may not reference it, and its symbols may then
-        // take the name for a variable that is not declared.
-        if (MembersOf(_map.Library, FormClass).Contains(member, StringComparer.OrdinalIgnoreCase))
+        // take the name for a variable that is not declared. What RD-VBA adds to the class, such as VB.Form's ScrollTop, the old form did not have.
+        if (MembersOf(_map.Library, FormClass, withAdditions: false).Contains(member, StringComparer.OrdinalIgnoreCase))
         {
             return null;
         }
