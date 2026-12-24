@@ -423,8 +423,8 @@ keeps the object it holds and goes on handling that object's events, whatever th
 A fixed-length `String` given to a `String` parameter is given as a `String` made of its characters. When the call returns, the
 text is written back, padded with spaces or cut to the length. A call that raises an error writes nothing.
 
-MS-VBA evaluates the argument a second time to write the text back, after the call, and so does RD-VBA. The calls in it run
-twice, and the element written is the one the second evaluation selects (observed in Excel). With `a` an array of `String * 4`
+MS-VBA evaluates an element, or a field of one, twice: the calls in it run twice, and the text is written to the element the
+second evaluation selects (observed in Excel for the calls in the table). RD-VBA does the same. With `a` an array of `String * 4`
 that holds `aaaa`, `bbbb`, `cccc` and `dddd`, `rs` an array of records with the same texts in the field `F`, and `Nxt` a
 function that returns `0`, then `1`:
 
@@ -436,9 +436,11 @@ function that returns `0`, then `1`:
 |`CharUpperA a(Nxt())`|`ByVal`, of a `Declare`|`aaaa`|Twice|`AAAA` to element 1|
 |`Len(a(Nxt()))`|The library's|`aaaa`|Once|Nothing|
 
-An element of an array of variable-length `String`s is evaluated once. The second evaluation sees what the procedure changed: with
-`a(K)`, the text goes to the element `K` selects after the call, and a `K` that is then out of the bounds raises error 9
-(Subscript out of range) when the call returns.
+An element of an array of variable-length `String`s is evaluated once.
+
+RD-VBA makes the second evaluation when the call returns, for a `Declare`'s `ByRef String` too, and it sees what the procedure
+changed: with `a(K)`, the text goes to the element `K` selects after the call, and a `K` that is then out of the bounds raises
+error 9 (Subscript out of range), with nothing written.
 
 A `ByVal` parameter of a procedure of the workspace writes back only an element, or a field of one. A fixed-length variable, and a
 field of a record that a variable holds, are given to it as a copy.

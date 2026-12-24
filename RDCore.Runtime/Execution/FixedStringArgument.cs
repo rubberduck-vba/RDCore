@@ -17,7 +17,7 @@ namespace RDCore.Runtime.Execution;
 /// held until the call returns. A call that raises an error leaves the variable as it was (MS-VBA, observed in Excel for a variable, a field of a record
 /// and an element of an array alike).
 /// An element of an array, or a field, is found again when the call returned: the variable let to is the one <paramref name="target"/> selects then, which
-/// is not the one the text was read from when a subscript changed (MS-VBA, observed in Excel).
+/// is not the one the text was read from when a subscript changed. MS-VBA evaluates the target twice (observed in Excel).
 /// </remarks>
 /// <param name="variable">The cell of the fixed-length <c>String</c> variable; <see langword="null"/> when <paramref name="target"/> finds it.</param>
 /// <param name="length">The variable's length.</param>

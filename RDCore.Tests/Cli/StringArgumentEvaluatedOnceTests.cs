@@ -5,8 +5,8 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// How often a function called in the target of an argument given to a <c>String</c> parameter runs (<strong>MS-VBAL §5.3.1.11</strong>): once for a
 /// <c>String</c> field of a record that is an element, an element of a <c>String</c> array field of one, and a public variable of an object that is an
-/// element; twice for a fixed-length field or element, which is found again to be written when the call returns (observed in Excel). For a <c>Declare</c>'s
-/// <c>ByVal String</c>, a <c>Long</c> field and an element of a <c>Variant</c> field are covered too.
+/// element; twice for a fixed-length field or element, which is found again to be written (observed in Excel, but for a <c>Declare</c>'s
+/// <c>ByRef String</c>). For a <c>Declare</c>'s <c>ByVal String</c>, a <c>Long</c> field and an element of a <c>Variant</c> field are covered too.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]

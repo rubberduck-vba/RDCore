@@ -5,8 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// An element of fixed-length <c>String</c>s, or such a field of an element, given to a <c>String</c> parameter (<strong>MS-VBAL §5.3.1.11</strong>): its text
-/// is read from the element its subscripts select when the call is made, and written to the one they select when the call returned, by reference and by value
-/// alike (observed in Excel). Both engines do so.
+/// is read from the element the first evaluation of its subscripts selects, and written to the one the second selects, by reference and by value alike
+/// (observed in Excel). The second evaluation comes when the call returned. Both engines do so.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
@@ -71,7 +71,7 @@ public sealed class FixedStringTargetFoundAgainTests
             "Private Declare PtrSafe Function CharUpperA Lib \"user32\" (ByVal s As String) As LongPtr");
 
     // the second evaluation comes after the call and sees what the call changed: a subscript the procedure moved, and the error it raises when it is out of
-    // the bounds, with nothing written (recorded in Excel for an element of an Object parameter; expected to be the same for a String).
+    // the bounds, with nothing written (not recorded in Excel for a String).
     [TestMethod]
     [DataRow("PutAndMove a(K), 2", "a({0})", "given [aaaa] after aaaa,bbbb,ZZZZ,dddd", DisplayName = "an element")]
     [DataRow("PutAndMove rs(K).F, 2", "rs({0}).F", "given [aaaa] after aaaa,bbbb,ZZZZ,dddd", DisplayName = "a field of an element")]

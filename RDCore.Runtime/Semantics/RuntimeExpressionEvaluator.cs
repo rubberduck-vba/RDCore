@@ -3085,7 +3085,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             calls.Gives(argumentResult.Value.Result);
 
             // an element of fixed-length Strings, or such a field of an element, given by value is let its text again when the call is over, as one given by
-            // reference is: what the procedure assigned the parameter is not the text (MS-VBA, observed in Excel for an element).
+            // reference is. MS-VBA writes the text that was read, not what the procedure assigned the parameter (observed in Excel for an element).
             if (!external && !anyByAddress && IsUnobserved && parameter.ResolvedType is VBStringType and not VBFixedStringType
                 && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
                 && argumentNode is IndexExpressionNode or MemberAccessExpressionNode { Owner: not null }
@@ -4286,8 +4286,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return session.Errors.Untrappable is { } untrappable ? RuntimeSemanticsEvaluationResult.Error(untrappable) : null;
     }
 
-    // MS-VBA evaluates the target of a fixed-length String argument a second time once the call returned, its subscripts and the calls in them, and writes to
-    // the variable that selects (observed in Excel). What was known of the calls until the call was bound (CallStackFrame.Hoist) is not taken again: a member
+    // MS-VBA evaluates the target of a fixed-length String argument twice, its subscripts and the calls in them, and writes to the variable the second
+    // evaluation selects (observed in Excel). Here the second one comes once the call returned, and sees what the call changed. What was known of the calls until the call was bound (CallStackFrame.Hoist) is not taken again: a member
     // call lets go of it only when it is over.
     private RuntimeSemanticsEvaluationResult? WriteBackTo(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
         Execution.FixedStringArgument passed)
