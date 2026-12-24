@@ -20,7 +20,7 @@ public sealed class FileSystemModuleTests
     // printed values, each followed by |.
     private static (string Printed, MockFileSystem FileSystem) Run(string files, string body)
     {
-        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: Root);
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>(), currentDirectory: new MockFileSystem().Path.GetFullPath(Root));
         fileSystem.Directory.CreateDirectory(Root);
         foreach (var file in files.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
