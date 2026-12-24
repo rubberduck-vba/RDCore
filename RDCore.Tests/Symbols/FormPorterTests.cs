@@ -220,20 +220,42 @@ public sealed class FormPorterTests
 
         Assert.IsFalse(port.IsRefused);
         Assert.IsTrue(files.File.Exists(PathOf("ExampleView.xaml")));
-        Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.missingCompanion"));
+        var warning = Assert.ContainsSingle(port.Findings);
+        Assert.AreEqual("portForm.missingCompanion", warning.Code);
+        foreach (var file in new[] { "ExampleView.frx", "ExampleView.frm", "ExampleView.rdform", "ExampleView.xaml" })
+        {
+            StringAssert.Contains(warning.Message, file);
+        }
+
         Assert.IsFalse(port.Edit.DocumentChanges!.Any(change => change.IsDeleteFile));
     }
 
-    // without the .frx the names of the controls are not known, and neither is whose event a procedure handles.
     [TestMethod]
-    public void AUserFormWhoseFrxIsMissing_IsRefused_WhenAProcedureMayHandleAnEventThatPorts()
+    public async Task AUserFormPortedWithoutItsFrx_IsNotPortedAgain_WhileItsRdformIsThere()
     {
-        var files = Files(("ExampleView.frm", Windows1252.GetBytes(UnattendedRunTests.ExampleView("Private Sub AmountBox_Exit()\r\nEnd Sub\r\n").Source)));
+        var files = Files(("ExampleView.frm", UserForm));
+        await ApplyAsync(files, Port(files, "ExampleView"));
+        files.AddFile(PathOf("ExampleView.frm"), new MockFileData(UserForm));
+        files.AddFile(PathOf("ExampleView.frx"), new MockFileData(UnattendedRunTests.Fixture("ExampleView.frx")));
 
         var port = Port(files, "ExampleView");
 
-        Assert.AreEqual("portForm.codeNotPorted", port.Refusal?.Code);
-        StringAssert.Contains(port.Refusal!.Message, "AmountBox_Exit");
+        AssertRefused(port, "portForm.targetExists");
+        StringAssert.Contains(port.Refusal!.Message, "ExampleView.rdform");
+    }
+
+    // without the .frx the names of the controls are not known, and neither is whose event a procedure handles: what is said of the file stands for them. The
+    // form's own handler is known.
+    [TestMethod]
+    public void AUserFormWhoseFrxIsMissing_WarnsOfNoHandlerOfAControl()
+    {
+        var files = Files(("ExampleView.frm", Windows1252.GetBytes(UnattendedRunTests.ExampleView(
+            "Private Sub AmountBox_Exit(ByVal Cancel As MSForms.ReturnBoolean)\r\nEnd Sub\r\nPrivate Sub UserForm_Initialize()\r\nEnd Sub\r\n").Source)));
+
+        var port = Port(files, "ExampleView");
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        CollectionAssert.AreEqual(new[] { "portForm.missingCompanion", "portForm.handlerOfTheForm" }, port.Findings.Select(finding => finding.Code).ToArray());
     }
 
     [TestMethod]
@@ -286,7 +308,7 @@ public sealed class FormPorterTests
 
         var share = (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length;
         Assert.IsGreaterThan(FormPorter.HistoryThreshold, share, "the fixture keeps most of its text");
-        Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.historyWeak"));
+        Assert.IsFalse(port.Notes.Any(note => note.Code == "portForm.historyWeak"));
     }
 
     [TestMethod]
@@ -298,7 +320,7 @@ public sealed class FormPorterTests
         var port = Port(files, "Intrinsics");
 
         Assert.IsLessThan(FormPorter.HistoryThreshold, (double)FromLine(frm, "Attribute VB_Name").Length / frm.Length, "the fixture keeps little of its text");
-        var weak = port.Findings.Single(finding => finding.Code == "portForm.historyWeak");
+        var weak = port.Notes.Single(note => note.Code == "portForm.historyWeak");
         Assert.AreEqual(RefactorNoticeKind.Note, weak.Kind);
         StringAssert.Contains(weak.Message, "git add -A");
         StringAssert.Contains(weak.Message, "git follows a rename");

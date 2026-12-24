@@ -283,6 +283,9 @@
   <data name="Port_AtLine" xml:space="preserve">
     <value>{0}, line {1}: {2}</value>
   </data>
+  <data name="Port_Done" xml:space="preserve">
+    <value>Forms ported: {0} of {1}. Warnings: {2}.</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>READY.</value>
   </data>
