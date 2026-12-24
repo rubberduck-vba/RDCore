@@ -1,6 +1,8 @@
 using RDCore.External.Native;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External;
+using RDCore.Runtime.Execution.External.Native;
+using RDCore.Runtime.Execution.Memory;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Runtime.InteropServices;
@@ -73,20 +75,21 @@ public sealed partial class CompiledActivation
 
     /// <summary>
     /// Gives the call numbered <paramref name="native"/> its argument at <paramref name="index"/>, the element at <paramref name="flat"/> of
-    /// <paramref name="array"/> passed by reference (<see cref="ArrayOperations.ScalarElement"/> found it): its address in a copy of every element of the
-    /// array, which the function may read and write past it, and which the array is given back whole once the function returned. Two elements of one array
-    /// given to one call are in one copy.
+    /// <paramref name="array"/> passed by reference (<see cref="ArrayOperations.ScalarElement"/> found it): its address in the array, whose other elements
+    /// the function may read and write too. The array is kept from moving only while the function runs (<see cref="CallNative"/>).
     /// </summary>
     /// <param name="native">The number of the call among the body's.</param>
     /// <param name="index">The argument's position, from 0.</param>
     /// <param name="array">The array, which holds its elements as bytes.</param>
     /// <param name="flat">The element's flat index.</param>
-    /// <returns>Whether the elements were copied: when not, the interpreter runs the instruction, nothing called yet.</returns>
+    /// <returns>Whether the array holds the element as bytes: when not, the interpreter runs the instruction, nothing called yet.</returns>
     public bool SetNativeElement(int native, int index, object array, int flat) => _body.NativeSites[native]!.SetElement(index, (VBArrayValue)array, flat);
 
     /// <summary>
     /// Makes the call numbered <paramref name="native"/>, given its arguments: <c>Err.LastDllError</c> is the system error code the function left, and what
-    /// it left in the copy of a <c>String</c> or of an array's elements is the variable's, as the interpreter gives it back.
+    /// it left in the copy of a <c>String</c> is the variable's, as the interpreter gives it back. An element of an array is given where it is in the array,
+    /// whose bytes do not move until the function returned (<see cref="PinnedElement"/>), whatever it returned or raised. In address mode, native code sees
+    /// what the session holds where it was given addresses, and the session what native code wrote there (<see cref="SessionStorage.SyncBeforeNative"/>).
     /// </summary>
     /// <param name="native">The number of the call among the body's.</param>
     /// <param name="integral">What the function returned, of the kind it is declared to return, when that is integral.</param>
@@ -98,7 +101,20 @@ public sealed partial class CompiledActivation
 
         // the function may run code of the program that makes this very call again: it is given another site, and this one is back once the function returned.
         sites[native] = site.Nested;
-        var returned = site.Function!.Call(ref MemoryMarshal.GetArrayDataReference(site.Words), out var lastError);
+        site.Images?.SyncBeforeNative();
+        long returned;
+        int lastError;
+        try
+        {
+            site.PinElements();
+            returned = site.Function!.Call(ref MemoryMarshal.GetArrayDataReference(site.Words), out lastError);
+        }
+        finally
+        {
+            site.ReleaseElements();
+            site.Images?.SyncAfterNative();
+        }
+
         site.Nested = sites[native];
         sites[native] = site;
 
@@ -139,20 +155,22 @@ public sealed partial class CompiledActivation
 }
 
 // a call of a Declare as a session found it (CompiledActivation.BindNative): the function, or none when the interpreter makes the calls; and what a call is
-// given in, each argument a word, then the copy of each number passed by reference (Words), and the ANSI copy of each String and the copy of each array's
-// elements, made again only when what they copy changes. The words and the copies are pinned, so that the function is given their addresses.
+// given in, each argument a word, then the copy of each number passed by reference (Words), the ANSI copy of each String, made again only when the String
+// changes, and where each element of an array is. The words and the copies are pinned, so that the function is given their addresses; an array is pinned
+// while the function runs.
 internal sealed class NativeSite
 {
     private readonly Encoding _ansi;
     private readonly TextCopy?[] _texts;
-    private readonly ElementCopy?[] _elements;
+    private readonly GivenElement[] _elements;
 
     private NativeSite(IRuntimeSession session, CompiledNativeCall call, NativeFunction? function)
     {
         (Session, Call, Function) = (session, call, function);
         Words = GC.AllocateArray<long>(Math.Max(2 * call.Takes.Length, 1), pinned: true);
+        Images = session.Storage is SessionStorage { GivesProcessAddresses: true } addressed ? addressed : null;
         _texts = new TextCopy?[call.Takes.Length];
-        _elements = new ElementCopy?[call.Takes.Length];
+        _elements = new GivenElement[call.Takes.Length];
         _ansi = System.Text.CodePagesEncodingProvider.Instance.GetEncoding(session.Environment.AnsiCodePage) ?? Encoding.Latin1;
     }
 
@@ -161,6 +179,10 @@ internal sealed class NativeSite
     public CompiledNativeCall Call { get; }
 
     public NativeFunction? Function { get; }
+
+    // the session's storage in address mode, whose images native code reads and writes; none outside it. A session that enters address mode compiles its
+    // procedures again (ProcedureCompiler.Compile), so a site is of one mode.
+    public SessionStorage? Images { get; }
 
     public long[] Words { get; }
 
@@ -220,7 +242,7 @@ internal sealed class NativeSite
         }
     }
 
-    // what a call before this one was given is no longer anything's: a call that declined after its first arguments gave back nothing.
+    // what a call before this one was given is no longer anything's: a call that declined after its first arguments gave back nothing, and pinned nothing.
     public void Begin()
     {
         for (var index = 0; index < _texts.Length; index++)
@@ -230,10 +252,7 @@ internal sealed class NativeSite
                 text.Cell = null;
             }
 
-            if (_elements[index] is { } elements)
-            {
-                elements.Array = null;
-            }
+            _elements[index].IsGiven = false;
         }
     }
 
@@ -268,34 +287,53 @@ internal sealed class NativeSite
 
     public bool SetElement(int index, VBArrayValue array, int flat)
     {
-        if (ArrayOperations.BytesKindOf(array) is not { } kind)
+        // a cell of any element says which block the array holds them all in: the one the last call was given is asked for again only of another array, so
+        // that a loop over an array makes one.
+        ref var element = ref _elements[index];
+        if (element.InArray is not { } known || !array.IsCellOfAnElement(known))
         {
-            return false;
-        }
-
-        var width = RecordShape.WidthOf(ScalarKinds.EncodingOf(kind));
-
-        // an element of an array an argument before it gave is in that argument's copy, which is given back once, as the interpreter shares one block.
-        for (var other = 0; other < index; other++)
-        {
-            if (_elements[other] is { Array: { } given } earlier && ReferenceEquals(given, array))
+            if (array.CellAt(flat) is not BlockBytesCell found)
             {
-                Words[index] = (long)Marshal.UnsafeAddrOfPinnedArrayElement(earlier.Buffer, flat * width);
-                return true;
+                return false;
             }
+
+            element.InArray = known = found;
         }
 
-        var copy = _elements[index] ??= new ElementCopy();
-        if (!copy.Take(array, array.Length * width, kind))
-        {
-            return false;
-        }
-
-        Words[index] = (long)Marshal.UnsafeAddrOfPinnedArrayElement(copy.Buffer, flat * width);
+        element.Offset = flat * RecordShape.WidthOf(known.Encoding);
+        element.IsGiven = true;
         return true;
     }
 
-    // what the function left in each copy is its variable's: a String's text, an array's elements, in the order of the arguments.
+    // each element given to the call where it is: its array does not move until ReleaseElements. Two elements of one array are both in it.
+    public void PinElements()
+    {
+        for (var index = 0; index < _elements.Length; index++)
+        {
+            ref var element = ref _elements[index];
+            if (element.IsGiven)
+            {
+                element.Pinned = new PinnedElement(element.InArray!.Block, element.Offset, element.InArray.Encoding);
+                Words[index] = element.Pinned.Address;
+            }
+        }
+    }
+
+    // every array PinElements kept from moving let go of, whether the function returned or not.
+    public void ReleaseElements()
+    {
+        for (var index = 0; index < _elements.Length; index++)
+        {
+            ref var element = ref _elements[index];
+            if (element.IsGiven)
+            {
+                element.Pinned.Release();
+                element.Pinned = default;
+            }
+        }
+    }
+
+    // what the function left in the copy of each String is its variable's, in the order of the arguments.
     public void GiveBack()
     {
         for (var index = 0; index < _texts.Length; index++)
@@ -303,11 +341,6 @@ internal sealed class NativeSite
             if (_texts[index] is { Cell: { } cell } text)
             {
                 text.GiveBack(cell, _ansi);
-            }
-
-            if (_elements[index] is { Array: not null } elements)
-            {
-                elements.GiveBack();
             }
         }
     }
@@ -357,39 +390,13 @@ internal sealed class NativeSite
         }
     }
 
-    // the copy of an array's elements, as the array holds them as bytes, side by side (VBArrayValue.TryCopyElementBytesTo).
-    private sealed class ElementCopy
+    // an argument that is an element of an array: a cell of the array, kept from one call to the next, where the element is in the bytes of its block, whether
+    // the call being made was given it, and what keeps it there while the function runs.
+    private struct GivenElement
     {
-        private int _length;
-        private ScalarKind _kind;
-
-        public byte[] Buffer { get; private set; } = [];
-
-        public VBArrayValue? Array { get; set; }
-
-        public bool Take(VBArrayValue array, int length, ScalarKind kind)
-        {
-            Buffer = AtLeast(Buffer, Math.Max(length, 1));
-            if (!array.TryCopyElementBytesTo(Buffer.AsSpan(0, length)))
-            {
-                return false;
-            }
-
-            (Array, _length, _kind) = (array, length, kind);
-            return true;
-        }
-
-        // every element is what the function left in the copy; a Boolean True for anything but 0, as the interpreter takes it back (NativeRecords).
-        public void GiveBack()
-        {
-            var left = Buffer.AsSpan(0, _length);
-            if (_kind is ScalarKind.Boolean)
-            {
-                Execution.External.Native.NativeRecords.TrueAsMinusOne(left);
-            }
-
-            _ = Array!.TryLetElementBytesFrom(left);
-            Array = null;
-        }
+        public BlockBytesCell? InArray;
+        public int Offset;
+        public bool IsGiven;
+        public PinnedElement Pinned;
     }
 }

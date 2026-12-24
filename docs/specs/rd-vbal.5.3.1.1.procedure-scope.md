@@ -37,6 +37,11 @@ late-bound in its own project, where MS-VBA raises error 438 (recorded in Excel)
 
 Any other `Private` member is error 438.
 
+Where the class of the object is known, a hint reports each of the two differences:
+[RDC11048](../diagnostics/rdc11048.md), a `Friend` member called from its own project, which MS-VBA makes error 438; and
+[RDC11057](../diagnostics/rdc11057.md), an accessor run that **MS-VBAL §5.3.1.1** does not make accessible. Neither is reported for a parameter, an element of
+a collection, what a function declared `Object` or `Variant` returns, or `CallByName`.
+
 > [!NOTE]
 > **Not implemented.** In a `With .Member` block inside another `With` block, the object of the inner block is not treated as late-bound: an accessor
 > the code does not see does not run there.

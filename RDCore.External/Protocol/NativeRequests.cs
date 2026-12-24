@@ -22,7 +22,9 @@ public enum NativeSlot
     /// <summary>64 bits: a <c>LongLong</c>, or a <c>Currency</c> as its scaled integer.</summary>
     Int64,
 
-    /// <summary>A pointer: a <c>LongPtr</c>, or <c>vbNullString</c> and <c>Nothing</c> as a null one.</summary>
+    /// <summary>
+    /// A pointer: the address of what is passed, or a null one for <c>vbNullString</c> and <c>Nothing</c>.
+    /// </summary>
     Pointer,
 
     /// <summary>A 32-bit float: a <c>Single</c>.</summary>

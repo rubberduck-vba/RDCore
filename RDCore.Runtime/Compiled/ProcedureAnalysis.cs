@@ -293,6 +293,7 @@ internal sealed partial class ProcedureAnalysis
             return;
         }
 
+        FindGivenTexts(list);
         foreach (var instruction in list.Items)
         {
             var before = _reasons.Count;
@@ -340,6 +341,8 @@ internal sealed partial class ProcedureAnalysis
             _reasons.AddRange(_stepped);
             _stepped.Clear();
         }
+
+        HoldGivenVariables(list);
     }
 
     // what compiled code does of a body that steps instructions. For each instruction it steps in a loop, the innermost loop around that instruction must

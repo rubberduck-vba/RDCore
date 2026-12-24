@@ -249,6 +249,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         var byRefArguments = DeclarationUsage.ArgumentsOf(declared, procedureModels, arguments);
         var moduleModel = new ModuleSemanticModel(module.Uri, declarationErrors, procedureModels.ToImmutable())
         {
+            Is64Bit = session.Environment.Is64Bit,
             // a language that has no such directive has no fact to state about it.
             OptionExplicit = session.Environment.Language is { HasOptionExplicit: false } ? null : module is VBModuleSymbol { Directives.Explicit: true },
             // the module's, as its parts make them (ModuleAssembly): an option that one part states holds in the code of every part.
@@ -278,7 +279,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
         // facts are added to it when they are ready. The evaluation is given what it needs of the session as it is at this moment, because it is not done here.
         var sweep = sweepable.Count == 0
             ? null
-            : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri, readSubtypes.ToImmutable());
+            : ModuleSweep.Prepare(session, syntaxTree.SourceLocation.Uri, sweepable, errorDetails, syntaxTree, module.Uri,
+                readSubtypes.ToImmutable(), moduleModel.Procedures);
         // and each member with the declarations its annotations are above, which an extension may call it from outside the project by
         // (SemanticModelStore.AcrossProject).
         image.Semantics.Store(moduleModel, sweep is null ? null : sweep.Evaluate, declarationFacts, excludedBranchNames, platforms,
@@ -387,6 +389,7 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                     && type.CreateValue(handle!) is VBArrayValue { IsInitialized: false }
                     && defaults.DefaultValueOf(member) is VBArrayValue { IsInitialized: true } sized:
                     handle!.SetValue(session.Symbols.Resolver, SymbolAddressTable.BoxedValue(sized));
+                    (session.Symbols as SessionSymbols)?.StartsAs(member, sized);
                     break;
 
                 // a record whose fixed-size array field is still without its elements is given the fields it starts with: nothing has run that
@@ -399,6 +402,9 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                     break;
             }
         }
+
+        // what an edit of the bounds is told by, when a program next starts (SessionSymbols.ApplyEditedSizes).
+        (session.Symbols as SessionSymbols)?.NoteSizes(members);
     }
 
     // MS-VBAL §5.2.4.1.2, §5.2.3.1: whether the class has a default instance, and whether its objects - the default instance among them - hold state: a variable

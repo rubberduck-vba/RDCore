@@ -527,9 +527,6 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>the request carried no statement</value>
   </data>
-  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
-    <value>a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute)</value>
-  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Times the interpreter on a workspace, or on the built-in corpus: parse, load, sweep, then each Bench* case.</value>
   </data>
@@ -610,6 +607,9 @@
   </data>
   <data name="Compilation_Reason_OperandPassedByReference" xml:space="preserve">
     <value>a variable read in an expression that also passes it by reference to a call: {0}</value>
+  </data>
+  <data name="Compilation_Reason_ResultGivenToCall" xml:space="preserve">
+    <value>a function result given to a call that may take its address: {0}</value>
   </data>
   <data name="Compilation_Reason_Member" xml:space="preserve">
     <value>a member of an object: {0}</value>

@@ -1,4 +1,5 @@
-﻿using RDCore.Runtime.Semantics.Abstract;
+﻿using RDCore.Runtime.Execution;
+using RDCore.Runtime.Semantics.Abstract;
 using RDCore.Runtime.Semantics.Conversion;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
@@ -30,7 +31,7 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
         {
             VBArrayValue byteArraySource when byteArraySource.ItemType is VBByteType
                 && frame.DestinationTypeDesc.Target is VBResizableByteArrayType
-                    => LetCoercionResult.Success(CopyOf(byteArraySource)),
+                    => CopyOf(byteArraySource) is { } copy ? LetCoercionResult.Success(copy) : OnLetCoercionOutOfMemory(expression, frame),
 
             // MS-VBAL 5.5.1.2.6: "a copy of the implementation-defined binary data used to store the
             // String value, excluding any prefixed length and/or end marker" - the string's own data, which
@@ -55,11 +56,16 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
     // MS-VBAL 5.5.1.2.6: "The result is a copy of the source Byte array" - bounds and rank are
     // preserved exactly (a whole-array Let-assignment implicitly ReDims the destination to the
     // source's own bounds, it does not renumber to 0-based). Its elements are in the cells a declared
-    // Byte array has (ElementCells), as the String's bytes are.
-    private static VBResizableByteArrayValue CopyOf(VBArrayValue source)
+    // Byte array has (ElementCells), as the String's bytes are. A large array is copied in one block; null when there is no memory for it.
+    private static VBResizableByteArrayValue? CopyOf(VBArrayValue source)
     {
         var cells = ElementCells.Of(VBByteType.TypeInfo);
         var copy = new VBResizableByteArrayValue([.. source.Dimensions.Select(d => (d.LowerBound, d.UpperBound))], cells);
+        if (ArrayMemory.TryCopyBlock(source, copy, out var isOutOfMemory) || isOutOfMemory)
+        {
+            return isOutOfMemory ? null : copy;
+        }
+
         foreach (var subscripts in VBByteArrayCoercionHelpers.EnumerateSubscripts(source.Dimensions))
         {
             var value = ((VBByteValue)source[subscripts]!).Value;

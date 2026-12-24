@@ -112,12 +112,29 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true);
 
     /// <summary>
+    /// <see cref="RunProgramFirstAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/> with <paramref name="engine"/>.
+    /// </summary>
+    public static Task<string[]> RunProgramFirstAsync(IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program,
+        VBExecutionEngine engine)
+        => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true, engine: engine);
+
+    /// <summary>
     /// Loads the workspace of <paramref name="classes"/> and the <c>Program</c> standard module the way <see cref="RunAsync"/> does, and gives the
     /// errors that stopped a module from loading, instead of running it.
     /// </summary>
     /// <returns>The errors of every module, one each; empty when every module loaded.</returns>
     public static Task<string[]> LoadErrorsAsync(IReadOnlyList<(string Name, string Source)> classes, string program)
         => RunCoreAsync(classes, program, errorsOnly: true);
+
+    /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, in another environment.
+    /// </summary>
+    /// <param name="classes">The class modules of the workspace.</param>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="environment">What else the environment says, given the profile a workspace is loaded with.</param>
+    public static Task<string[]> LoadErrorsAsync(
+        IReadOnlyList<(string Name, string Source)> classes, string program, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
+        => RunCoreAsync(classes, program, errorsOnly: true, environment: environment);
 
     /// <summary>
     /// The errors that stopped the <c>Program</c> standard module from loading, as <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>

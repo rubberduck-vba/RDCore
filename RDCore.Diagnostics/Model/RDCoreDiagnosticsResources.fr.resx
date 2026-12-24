@@ -168,6 +168,12 @@
   <data name="UnresolvedLateBoundMemberAccess_Message" xml:space="preserve">
     <value>Aucune des classes que l&apos;objet peut avoir n&apos;a de membre &apos;{0}&apos; que ce code peut atteindre : l&apos;accès soulève l&apos;erreur d&apos;exécution 438 quand il s&apos;exécute.</value>
   </data>
+  <data name="LateBoundFriendMemberAccess_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; est un membre Friend : RD-VBA exécute cet appel à liaison tardive, comme le veut MS-VBAL §5.3.1.1, et MS-VBA soulève l&apos;erreur d&apos;exécution 438.</value>
+  </data>
+  <data name="LateBoundInaccessibleAccessor_Message" xml:space="preserve">
+    <value>Ceci exécute le {0} {2} de &apos;{1}&apos;, que MS-VBAL §5.3.1.1 ne rend pas accessible ici. MS-VBA l&apos;exécute aussi, parce que la propriété a un accesseur Public.</value>
+  </data>
   <data name="ImplicitDeclarationsEnabled_Message" xml:space="preserve">
     <value>Option Explicit n'est pas spécifiée; un nom non déclaré n'est pas une erreur, et une variable est créée où il est utilisé. Un nom mal écrit passe inaperçu.</value>
   </data>
@@ -540,6 +546,9 @@
   <data name="NativeCallReachableOnEveryPlatform_Fix" xml:space="preserve">
     <value>Écrire l&apos;instruction Declare dans #If {0} Then</value>
   </data>
+  <data name="LongPtrDependsOnBitness_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; donne un LongPtr, qui est {1} ici, et {2} dans un environnement {3} bits.</value>
+  </data>
   <data name="Win64IsABitnessTest_Message" xml:space="preserve">
     <value>&apos;{0}&apos; vaut 1 sur un Mac 64 bits aussi, comme dans Excel pour Mac. Testez Is64BitEnv pour un environnement 64 bits, ou Win32 And Is64BitEnv pour Windows 64 bits.</value>
   </data>
@@ -818,6 +827,12 @@
   </data>
   <data name="ArgumentOfAConstantOnlyParameterNotConstant_Message" xml:space="preserve">
     <value>La bibliothèque exécute '{0}' comme une commande, et cet argument n&apos;est pas une expression constante : une valeur jointe au texte peut changer ce qu&apos;elle exécute. Écrivez le texte dans une Const, et donnez chaque valeur comme paramètre.</value>
+  </data>
+  <data name="ParenthesesDoNotProtectADeclareString_Message" xml:space="preserve">
+    <value>Les parenthèses ne protègent pas &apos;{0}&apos; dans cet appel : tout ce que la fonction écrit dans un argument ByVal String d&apos;un Declare est rendu à la variable, comme dans MS-VBA. Pour garder ce que contient la variable, passez une copie : {0} &amp; &quot;&quot;</value>
+  </data>
+  <data name="ByValStringOfADeclareIsGivenBack_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; est ByVal, et la fonction peut quand même écrire dans une variable String qui lui est donnée : tout ce qu&apos;elle écrit est rendu à la variable, comme dans MS-VBA. Un Variant, ou une copie comme s &amp; &quot;&quot;, n&apos;est jamais modifié.</value>
   </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copie un enregistrement qui contient un champ String de longueur variable : MS-VBAL §5.4.3.6 le permet, et MS-VBA le refuse (erreur de compilation : incompatibilité de type).</value>

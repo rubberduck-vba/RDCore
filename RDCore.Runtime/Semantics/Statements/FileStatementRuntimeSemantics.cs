@@ -563,9 +563,10 @@ public sealed record class FileStatementRuntimeSemantics(
     }
 
     // "The file-pointer-position is updated to be exactly <record-number> number of bytes from the start of the
-    // file" for Binary, and "(<record-number> * <rec-length>) number of bytes" for Random. Both go through the
-    // channel's own Seek, because a record number and a file-pointer-position are the same quantity - the
-    // statement says so itself when it defaults one to the other - and MS-VBAL 5.4.5.3 counts that from 1.
+    // file" for Binary, and "(<record-number> * <rec-length>) number of bytes" for Random. A record number and a
+    // file-pointer-position are the same quantity - the statement says so itself when it defaults one to the
+    // other - and MS-VBAL 5.4.5.3 counts that from 1. SeekRecord, not Seek: unlike a Seek statement, a record
+    // number leaves EOF as it was.
     private bool SeekToRecord(
         IRuntimeSession session, RuntimeEvaluationContext context, IFileChannel channel,
         ExpressionNode recordNumber, StatementNode statement, out RuntimeExecutionOutcome failure)
@@ -575,7 +576,7 @@ public sealed record class FileStatementRuntimeSemantics(
             return false;
         }
 
-        if (channel.Seek(position) is { } error)
+        if (channel.SeekRecord(position) is { } error)
         {
             failure = Failed(error, statement, $"record {position} of #{channel.FileNumber}");
             return false;

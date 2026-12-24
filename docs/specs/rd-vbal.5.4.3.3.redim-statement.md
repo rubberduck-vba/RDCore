@@ -164,9 +164,31 @@ it (`oracle\s56` D01-D04, D11).
 
 ### The most elements an array holds
 
-An array in RD-VBA holds at most 16,777,216 (2<sup>24</sup>) elements, in every dimension together, whatever their type
-([VBArrayValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBArrayValue.html)`.MaximumLength`). A `ReDim` of more, with `Preserve` or without, is runtime error 7,
-`Out of memory`, before any element is made. A fixed-size array declared with more is the compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_.
+The most elements an array in RD-VBA holds, in every dimension together, depends on their type
+([VBArrayValue](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Intrinsic.VBArrayValue.html)`.MaximumLengthOf`):
+
+|Element type|Most elements|What sets it|
+|---|---|---|
+|`Byte`|2,147,483,591|The elements are the bytes of one block, and a block is at most 2,147,483,591 bytes.|
+|`Integer`, `Boolean`|1,073,741,795|The same block, at 2 bytes an element.|
+|`Long`, `Single`, an `Enum`, a 32-bit `LongPtr`|536,870,897|The same block, at 4 bytes an element.|
+|`LongLong`, `Double`, `Currency`, `Date`, a 64-bit `LongPtr`|268,435,448|The same block, at 8 bytes an element.|
+|A user-defined type|16,777,216 (2<sup>24</sup>), or fewer|As many records as one block holds the fixed-width fields of: 8,134,407 of a record of 33 `Double`s.|
+|`Variant`, `String`, an object|16,777,216 (2<sup>24</sup>)|An element can be an object of the runtime, many times the size of its data.|
+|Any type, in a fixed-size array that is a field of a user-defined type|16,777,216 (2<sup>24</sup>)|The array is part of the record.|
+
+A `ReDim` of more, with `Preserve` or without, is runtime error 7, `Out of memory`, before any element is made. A fixed-size array declared with more is the
+compile error [VBC09380](../diagnostics/vbc09380.md) _Out of memory_, except for an array of records: more than 16,777,216 of them is the compile error, and
+fewer that are still more than one block holds, such as 16,000,000 of a record of 33 `Double`s, compile and are an array there is no memory for.
+
+An array within the limit takes memory that may not be there. The elements of an array of numbers or records that are 16 MB or more are given their memory when
+the array is made, and an array there is no memory for is runtime error 7:
+
+- at the `ReDim`, or at an assignment that copies an array of numbers;
+- for a local or `Static` array, at the call of the procedure that declares it, which does not run, and whose caller handles the error;
+- for an array of a standard module, as the program starts: no code of the program runs, so none can handle the error.
+
+A smaller array takes its memory when its first element is written.
 
 A `ReDim` without `Preserve` that is out of memory has let go of what the variable held: a variable declared as an array loses its dimensions, a local or a
 module's, directly or through a reference parameter, through two calls too; a `Variant` is left `Empty`, a `ByVal` parameter's copy too, and the caller's array
@@ -174,7 +196,8 @@ is untouched. A `ReDim Preserve` that is out of memory keeps what the variable h
 
 > [!NOTE]
 > MS-VBA (64-bit) allocates an array as long as the memory for its data is there: `ReDim b(2147483647) As Byte`, a billion `Long`s, `Dim b(100000000) As Byte`
-> (recorded in Excel, `oracle\s56` I07-I09, B09, C12). The limit is RD-VBA's own, and the error is the one MS-VBA raises for memory it doesn't have. What a
+> (recorded in Excel, `oracle\s56` I07-I09, B09, C12). RD-VBA allocates the last, and not the others: the first is 57
+> bytes more than its largest block, and the `Long`s are 4,000,000,000. The limits are RD-VBA's own, and the error is the one MS-VBA raises for memory it doesn't have. What a
 > `ReDim` that is out of memory leaves is MS-VBA's for an array it can't allocate - 2,147,483,648 `Long`s, 65535³ `Integer`s - with `Preserve` or without
 > (recorded in Excel, `oracle\s68` V10, LA40, BV30, W60, and `oracle\s68b`); for a smaller array that RD-VBA can't hold, it is RD-VBA's choice.
 >

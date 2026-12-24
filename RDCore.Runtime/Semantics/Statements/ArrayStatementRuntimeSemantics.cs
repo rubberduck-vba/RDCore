@@ -127,12 +127,21 @@ public sealed record class ArrayStatementRuntimeSemantics(
             return failure;
         }
 
-        // an array RD-VBA can't hold a cell for each element of is out of memory: MS-VBA (64-bit) allocates the 2,147,483,648 bytes of
-        // `ReDim b(2147483647) As Byte` and a billion Longs (observed in Excel). A ReDim that is out of memory has let go of what
+        var stated = StatedItemTypeOf(session, context, redim, target);
+        var array = Unwrapped(target.Current) as VBArrayValue;
+        // an array that was never dimensioned has no bounds for Preserve to keep, nor an element: MS-VBA dimensions it (observed in Excel),
+        // the first ReDim Preserve of a list that grows as it is added to.
+        var keepsElements = redim.IsPreserve && array is { IsInitialized: true };
+        var itemType = array is null ? stated ?? ItemTypeOf(target.Current)
+            : keepsElements ? array.ItemType
+            : stated ?? (array.IsInitialized ? array.ItemType : DeclaredItemType(target, array.ItemType));
+
+        // an array of more elements than one of its type holds is out of memory, as is one whose elements there is no memory for: MS-VBA (64-bit) allocates
+        // the 2,147,483,648 bytes of `ReDim b(2147483647) As Byte` and a billion Longs (observed in Excel). A ReDim that is out of memory has let go of what
         // the variable held, as MS-VBA's does: a variable declared as an array loses its dimensions, and a Variant is left Empty. A ReDim Preserve keeps it.
-        if (VBArrayValue.LengthOf(bounds) > VBArrayValue.MaximumLength)
+        RuntimeExecutionOutcome OutOfMemory(string detail)
         {
-            var outOfMemory = Failed(redim, VBRuntimeErrorId.OutOfMemory, $"{redim.Name}: more than {VBArrayValue.MaximumLength} elements");
+            var outOfMemory = Failed(redim, VBRuntimeErrorId.OutOfMemory, $"{redim.Name}: {detail}");
             if (redim.IsPreserve || IsAMemberOfAnObject(session, context, target.Expression))
             {
                 return outOfMemory;
@@ -142,31 +151,38 @@ public sealed record class ArrayStatementRuntimeSemantics(
             return discarded == RuntimeExecutionOutcome.Next ? outOfMemory : discarded;
         }
 
+        var most = VBArrayValue.MaximumLengthOf(itemType);
+        if (VBArrayValue.LengthOf(bounds) > most)
+        {
+            return OutOfMemory($"more than {most} elements");
+        }
+
         // the array a ReDim makes is known - whatever the variable held before, and so whether it was known - unless its bounds are not: then
         // it has the shape its type assumes, and nothing that is read from it is known. (Its elements are the declared defaults either way.)
-        VBArrayValue Redimensioned(VBArrayValue array) => boundsKnown ? array : (VBArrayValue)array.AsIndeterminate();
+        VBArrayValue Redimensioned(VBArrayValue made) => boundsKnown ? made : (VBArrayValue)made.AsIndeterminate();
 
-        var stated = StatedItemTypeOf(session, context, redim, target);
-        var held = Unwrapped(target.Current);
-        if (held is not VBArrayValue array)
+        if (array is null && redim.IsPreserve && target.Declared is not VBArrayType)
         {
             // "Runtime Error 13 is raised if the declared type of a redimensioned variable is Variant and its
             // value type is not an array" - which MS-VBA reads as a ReDim Preserve, the one that has the elements of an array to keep: a plain
             // ReDim makes the Variant an array whatever it held, a number, a String, an object or Null (observed in Excel),
             // and a ReDim Preserve of a Variant that holds no array raises 13, the Empty it starts as too, and leaves what it held.
             // A variable declared as an array that holds nothing yet is dimensioned.
-            return redim.IsPreserve && target.Declared is not VBArrayType
-                ? Failed(redim, VBRuntimeErrorId.TypeMismatch, $"{redim.Name} is not an array")
-                : Store(session, context, redim, target, Redimensioned(Resized(session, bounds, stated ?? ItemTypeOf(target.Current))));
+            return Failed(redim, VBRuntimeErrorId.TypeMismatch, $"{redim.Name} is not an array");
         }
 
-        // an array that was never dimensioned has no bounds for Preserve to keep, nor an element: MS-VBA dimensions it (observed in Excel),
-        // the first ReDim Preserve of a list that grows as it is added to.
-        return redim.IsPreserve && array.IsInitialized
-            ? Preserved(session, context, redim, target, array, bounds, boundsKnown)
-            : Store(session, context, redim, target, Redimensioned(
-                Resized(session, bounds, stated ?? (array.IsInitialized ? array.ItemType : DeclaredItemType(target, array.ItemType)))));
+        if (keepsElements)
+        {
+            return Preserved(session, context, redim, target, array!, bounds, boundsKnown);
+        }
+
+        var resized = Resized(session, bounds, itemType);
+        return ArrayMemory.TryReserve(session, resized)
+            ? Store(session, context, redim, target, Redimensioned(resized))
+            : OutOfMemory(NoMemory);
     }
+
+    private const string NoMemory = "no memory for the elements";
 
     // what a ReDim that fails has let go of: a variable declared as an array, or a Variant parameter given one, is left with no dimensions, and a Variant
     // is left Empty.
@@ -190,9 +206,11 @@ public sealed record class ArrayStatementRuntimeSemantics(
         return target.Declared is VBArrayType ? null : ClauseTypeOf(session, context, redim);
     }
 
-    // the same declared type, as a declaration states it: an enumeration is the declared type Long (MS-VBAL §5.2.3.4).
+    // the same declared type, as a declaration states it: an enumeration is the declared type Long (MS-VBAL §5.2.3.4), and a LongPtr is equal to the type
+    // it is an alias of (§2.2).
     private static bool IsSameType(VBType declared, VBType stated)
-        => string.Equals(VBEnumType.AsDeclaredType(declared).Name, VBEnumType.AsDeclaredType(stated).Name, StringComparison.OrdinalIgnoreCase);
+        => VBEnumType.AsDeclaredType(declared).Equals(VBEnumType.AsDeclaredType(stated))
+            || string.Equals(VBEnumType.AsDeclaredType(declared).Name, VBEnumType.AsDeclaredType(stated).Name, StringComparison.OrdinalIgnoreCase);
 
     // the type the As clause or the type character of a ReDim states; null when it states none.
     private static VBType? ClauseTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, RedimDeclarationNode redim)
@@ -393,9 +411,9 @@ public sealed record class ArrayStatementRuntimeSemantics(
         // what the elements held is let go of; each is given a cell of its own holding the default - the type's default value is one value every
         // caller shares, and an element written in place through its handle would write the default of every other. A record element is reset where
         // it is, field by field: its fixed-size array fields keep the bounds its declaration gave them, and an element never made is made as a
-        // declared variable of the type starts (IVariableDefaults.ElementDefaultOf).
+        // declared variable of the type starts (IVariableDefaults.ElementDefaultOf). The bytes of elements held as bytes are cleared.
         var held = ObjectReferences.HeldBy(InvalidBindingHandle.Default, array);
-        if (array.ItemType is VBUserDefinedType)
+        if (array.ItemType is VBUserDefinedType || array.ElementEncoding is not RecordFieldEncoding.None)
         {
             array.ResetElements();
         }
@@ -448,6 +466,10 @@ public sealed record class ArrayStatementRuntimeSemantics(
         }
 
         var resized = Resized(session, bounds, array.ItemType);
+        if (!ArrayMemory.TryReserve(session, resized))
+        {
+            return Failed(redim, VBRuntimeErrorId.OutOfMemory, $"{redim.Name}: {NoMemory}");
+        }
 
         // "If a <redim-statement> containing the keyword Preserve results in more elements in a dimension,
         // each of the extra elements is set to its default data value" - which they already are; and an element

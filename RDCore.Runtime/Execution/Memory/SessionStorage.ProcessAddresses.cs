@@ -2,6 +2,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Shared;
+using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.Execution.Memory;
 
@@ -26,14 +27,7 @@ internal sealed partial class SessionStorage
     }
 
     /// <summary>
-    /// The slots of the variables of the session's modules in address mode, whose cells their addresses are those of (<see cref="Frames.SlotCell"/>);
-    /// <see langword="null"/> outside it. Set with <see cref="GivesProcessAddresses"/>, before any variable is held in a slot.
-    /// </summary>
-    public ModuleSlots? ModuleSlots { get; set; }
-
-    /// <summary>
-    /// The address in the process's memory of the byte at <paramref name="address"/> of the session's: in a variable of a scalar type held in its slot
-    /// (<see cref="Frames.SlotCell"/>), in an element of an array of a fixed-width type, or
+    /// The address in the process's memory of the byte at <paramref name="address"/> of the session's: in an element of an array of a fixed-width type, or
     /// in a record whose bytes are the whole record as MS-VBA lays it out (<see cref="RecordShape.IsLaidOutAs"/>), its record or array element pinned
     /// (<see cref="ValueBlock.TryGetAddress"/>).
     /// </summary>
@@ -51,12 +45,6 @@ internal sealed partial class SessionStorage
         }
 
         var within = (int)(address.Value - found.Address.Value);
-
-        // a variable of a scalar type is in its slot.
-        if (_handleByAddress.TryGetValue(found.Address, out var bound) && bound is Frames.SlotCell slot)
-        {
-            return slot.TryGetProcessAddress(within, out pointer);
-        }
 
         if (_arrayBlocks.TryGetValue(found.Address, out var elements) ? TryPointerIntoElements(elements, within, out pointer)
             : _handleByAddress.TryGetValue(found.Address, out var handle) && RecordOf(handle) is { } record
@@ -104,10 +92,32 @@ internal sealed partial class SessionStorage
             && TryPointerOf(record.Block, record.ByteOffset + within, out pointer);
     }
 
-    private static bool TryPointerOf(ValueBlock block, int offset, out long pointer)
+    private bool TryPointerOf(ValueBlock block, int offset, out long pointer)
     {
         var found = block.TryGetAddress(offset, out var address);
         pointer = address.Value;
+        if (found)
+        {
+            _ = (_givenBlocks ??= []).TryAdd(block, block);
+        }
+
         return found;
+    }
+
+    // the pinned blocks an address in was given, none kept alive by it: native code writes their bytes where they are.
+    private ConditionalWeakTable<ValueBlock, ValueBlock>? _givenBlocks;
+
+    // a field's or an element's cell keeps the value it last read of its block: each reads again what native code may have written in the bytes.
+    private void RereadGivenBlocks()
+    {
+        if (_givenBlocks is null)
+        {
+            return;
+        }
+
+        foreach (var (block, _) in _givenBlocks)
+        {
+            block.Written();
+        }
     }
 }

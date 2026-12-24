@@ -232,19 +232,13 @@ internal sealed partial class SessionStorage
     // where a VARIANT's data begins.
     private const int VariantDataOffset = 8;
 
-    // the type a VARIANT says it holds, as VarType says it (StdInformation): an array's, its elements' and vbArray; an object's, vbObject; a LongPtr's, the
-    // integer a pointer is.
-    private VBVarType VariantTypeOf(VBTypedValue held) => held switch
+    // the type a VARIANT says it holds, as VarType says it (StdInformation): an array's, its elements' and vbArray; an object's, vbObject.
+    private static VBVarType VariantTypeOf(VBTypedValue held) => held switch
     {
-        VBArrayValue array => VBVarType.VBArray | ElementTypeOf(array.ItemType),
+        VBArrayValue array => VBVarType.VBArray | array.ItemType.VarType(),
         VBObjectValue => VBVarType.VBObject,
-        VBLongPtrValue => PointerVarType,
         _ => held.TypeInfo.VarType(),
     };
-
-    private VBVarType ElementTypeOf(VBType type) => type is VBLongPtrType_x64 or VBLongPtrType_x86 ? PointerVarType : type.VarType();
-
-    private VBVarType PointerVarType => pointerSize == sizeof(long) ? VBVarType.VBLongLong : VBVarType.VBLong;
 
     // a Decimal is a DECIMAL over the whole of the VARIANT but its type: its scale at 2, its sign at 3, its high 32 bits at 4 - and the data, its low 64 bits, at 8.
     private static byte[] DecimalData(byte[] image, decimal value)

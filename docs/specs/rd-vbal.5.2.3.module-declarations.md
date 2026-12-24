@@ -260,6 +260,24 @@ This section corresponds to [**MS-VBAL §5.2.3.5** External Procedure Declaratio
 
 An `Alias` that starts with `#` names the function by its ordinal, from 0 to 32767 (**MS-VBAL §5.2.3.5**).
 
+A `String` variable given to a `ByVal String` parameter takes what the function writes in it
+([**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)).
+
+**RD-VBA differs from MS-VBAL:** the variable takes it in parentheses too, however many. **MS-VBAL §5.6.6** makes `(s)` a value, which nothing writes to;
+**MS-VBA** gives `s` what the function wrote (observed in Excel), and so does RD-VBA. [RDC11059](../diagnostics/rdc11059.md) is reported on the parentheses,
+and [RDC11060](../diagnostics/rdc11060.md) on the parameter.
+
+```vb
+Private Declare PtrSafe Function GetWindowsDirectoryA Lib "kernel32" (ByVal Buffer As String, ByVal Size As Long) As Long
+
+Dim s As String * 260
+GetWindowsDirectoryA s, 260          ' s takes the path
+GetWindowsDirectoryA (s), 260        ' so it does here, and with ((s))
+GetWindowsDirectoryA s & "", 260     ' s keeps what it held
+```
+
+This is so of that parameter only. A `Long` in parentheses given to a `ByRef` or an `As Any` parameter is a value (observed in Excel).
+
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
 

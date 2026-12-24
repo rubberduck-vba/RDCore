@@ -1,5 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
+using RDCore.Diagnostics;
+using RDCore.Diagnostics.Analyzers;
 using RDCore.CLI.Host.Handlers;
 using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
@@ -8,6 +10,7 @@ using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
+using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
@@ -461,6 +464,38 @@ public sealed class ReferencedClassMemberTests
 
         Assert.IsEmpty(errors, string.Join("; ", errors));
         Assert.AreEqual(expected, candidates);
+    }
+
+    // MS-VBAL §5.3.1.1, RD-VBAL §5.3.1.1: from the project, a Let of a Public property whose Property Let is Friend runs that Let, which the code cannot
+    // reach early-bound (RDC11057); a read runs the Public Get.
+    [TestMethod]
+    public async Task ALateBoundLetOfAReferencedProjectsFriendAccessor_IsACandidate_AndReportedAsRDC11057()
+    {
+        string[] body = ["    Dim c As Object", "    Dim x As Variant", "    Set c = Recruit()", "    x = c.Grade", "    c.Grade = 1"];
+        var program = ModuleWorkspace.StandardModule("Program", ["Option Explicit", "Public Sub Main()", .. body, "End Sub"]);
+        string[] candidates = [];
+        AnalyzerFinding[] findings = [];
+
+        var (errors, _) = await LoadAsync([], [NavalLib with { Modules = [.. Library, Crew, Barracks] }], run: false, inspect: async provider =>
+        {
+            // the facts of the code are evaluated in the background, after the model is stored.
+            await provider.Image.Semantics.WhenAllEvaluatedAsync();
+            var model = provider.Image.Semantics.All.Single(each => SymbolUri.ModuleNameOf(each.Module) == "Program");
+            candidates = [.. model.Procedures.Single().Runtime!.Operations.OfType<MemberAccessFact>()
+                .Select(access => string.Join(", ", access.LateBoundCandidates!.Value
+                    .Select(candidate => $"{candidate.Member.Fragment.TrimStart('#')} {candidate.Access}")))
+                .Distinct()];
+            var parsed = Parsed(AppRoot, [new Source("Program", ModuleType.StdModule, program)]).Single();
+            findings = [.. new LateBoundAccessibilityAnalyzer().Analyze(new ModuleAnalysisContext(parsed.Uri, parsed.Parse, ModuleSemanticsDto.From(model)))];
+        }, main: body);
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+        CollectionAssert.AreEqual(new[] { "Crew.Grade Public, Crew.Grade]Let Friend" }, candidates);
+        var finding = Assert.ContainsSingle(findings);
+        Assert.AreEqual(RDCoreDiagnosticId.LateBoundInaccessibleAccessor.ToCode(), finding.Code);
+        // three lines open the module and its procedure, and the Let is the body's fifth.
+        Assert.AreEqual(3 + 4, finding.Range.Start.Line);
+        StringAssert.Contains(finding.Message, "Friend");
     }
 
     // the project's class Holder has a field of a Type of the referenced project, and an object of a class of it, which a function of the referenced project
