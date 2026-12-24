@@ -531,7 +531,7 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "handler", "program" }, said);
     }
 
-    // a statement typed at a stop runs until an end of its own: the program's, which came meanwhile, is seen once the statement is over.
+    // a program can run inside another, with an end of its own: the outer one's, which came meanwhile, is seen once the inner one is over.
     [TestMethod]
     [Timeout(HangCap)]
     public async Task AProgramEndedWhileAnotherRuns_DoesNotWaitForAHandlerInACall_OnceTheOtherIsOver()
@@ -571,8 +571,13 @@ public sealed class SessionTurnTests
             var asked = new AskedThread();
             var secondWaits = new ManualResetEventSlim();
             var secondGoesOn = new ManualResetEventSlim();
+            var waitsAgainOrWentOn = new ManualResetEventSlim();
             Thread? second = null;
-            var calling = asked.Run(() => call.CallFromAProgram(stopped: false));
+            var calling = asked.Run(() =>
+            {
+                call.CallFromAProgram(stopped: false);
+                waitsAgainOrWentOn.Set();
+            });
             call.UntilTheCallerWaitsOrWentOn();
             asked.Woken = () =>
             {
@@ -587,10 +592,10 @@ public sealed class SessionTurnTests
                     call.Said.Enqueue("second handler");
                 }));
                 secondWaits.Wait();
+                turn.WaitStarted += waitsAgainOrWentOn.Set;
             };
             call.LetTheHandlerGoOn();
-            secondWaits.Wait();
-            UntilItWaitsOrIsOver(calling);
+            waitsAgainOrWentOn.Wait();
             secondGoesOn.Set();
             calling.Join();
             second!.Join();

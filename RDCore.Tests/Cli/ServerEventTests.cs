@@ -1,7 +1,14 @@
-﻿using RDCore.External.Automation;
+﻿using NSubstitute;
+using RDCore.CLI.Host.Handlers;
+using RDCore.External.Automation;
+using RDCore.External.Interaction;
+using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
@@ -606,6 +613,67 @@ public sealed class ServerEventTests
             _ = await Task.WhenAny(raising);
             _ = await Task.WhenAny(ending);
         }, cancelWhen: byEnd ? null : _ => BeneathTheHandlerAsync(), libraries: Libraries(server), engine: VBExecutionEngine.Interpreter);
+    }
+
+    // the box is answered while the handler is in its call, so the program waits for the handler, and is stopped there.
+    [TestMethod]
+    [Timeout(120_000)]
+    [DataRow(false, DisplayName = "the run's request is cancelled")]
+    [DataRow(true, DisplayName = "the debugger ends the program")]
+    public async Task AStop_OnceAMessageBoxIsAnswered_WhileAHandlerIsInACall_EndsTheProgram(bool debug)
+    {
+        var server = new FakeServer();
+        var raising = Task.CompletedTask;
+        var raises = !debug;
+        var dialogs = Substitute.For<IUserInteraction>();
+        dialogs.ShowMessage(default!, default).ReturnsForAnyArgs(_ =>
+        {
+            // asked on the program's thread, which has given its turn up: the box is closed once the handler that starts meanwhile is in its call.
+            if (raises)
+            {
+                raising = Task.Run(() => server.RaiseAsynchronously(server.Created[^1], "Spilled", [7, false]));
+#pragma warning disable VSTHRD002
+                server.Held.Task.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+            }
+
+            return VBMsgBoxResult.VBOK;
+        });
+        Task WaitsAsync(EnvironmentSessionProvider provider)
+        {
+            var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            ((SessionTurn)provider.Session.Turn).WaitStarted += () => waits.TrySetResult();
+            return waits.Task;
+        }
+
+        await InspectAsync(WatcherThat("    Debug.Print \"told\"", "    Source.Hold"), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "MsgBox \"wait\"",
+            "Debug.Print \"after\""), async (provider, result, runAgain) =>
+        {
+            if (debug)
+            {
+                Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+                raises = true;
+                var waits = WaitsAsync(provider);
+                var running = runAgain();
+                await waits;
+                var ended = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams { Wipe = true }, CancellationToken.None);
+                Assert.IsTrue(ended.Acted);
+                result = await running;
+            }
+
+            Assert.IsFalse(server.LetGo.IsSet, "the handler is still in its call");
+            Assert.AreEqual(debug ? ExecutionOutcome.Halted : ExecutionOutcome.Interrupted, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "told" }, result.Output.Select(line => line.Trim()).ToArray());
+
+            // what the handler of a run that is over does as its call returns is not this test's.
+            server.LetGo.Set();
+            _ = await Task.WhenAny(raising);
+        }, cancelWhen: debug ? null : WaitsAsync, debug: debug, engine: VBExecutionEngine.Interpreter,
+            libraries: Libraries(server) with { Outside = MachineExternal.World with { Automation = server, Interaction = dialogs } });
     }
 
     [TestMethod]
