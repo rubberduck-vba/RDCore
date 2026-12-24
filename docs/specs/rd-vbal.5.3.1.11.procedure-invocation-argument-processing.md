@@ -58,6 +58,19 @@ time, with "Type mismatch: array or user-defined type expected", and so does RD-
 The array parameters of the standard library are checked as a procedure's are: `IRR` given a `Variant`, or a `Double()` in parentheses, is the
 same compile error (`s61` G27, G28), and `IRR(d)` of a `Double()` runs (G29). A `ParamArray` and a `Declare`d procedure's parameter are not checked here.
 
+### A ParamArray given late
+
+A `ParamArray` written as an argument of a member of an `Object` or a `Variant` is a compile error, "Invalid ParamArray use" ([**VBC09305**](../diagnostics/vbc09305.md)),
+though the member's parameters are not known. Each row was recorded in Excel (64-bit, build 16.0.20625), where `p` is `ParamArray p() As Variant`:
+
+|Statement|MS-VBA|
+|---|---|
+|`o.Fill p`, `o` an `Object` or a `Variant`|Compile error|
+|`Call o.Fill(p)`, `x = o.Fn(p)`, `o.Fill a:=p`, `With o: .Fill p: End With`|Compile error|
+|`h.Thing.Fill p`, `o.Two "k", p`, `If o.Fn(p) + 1 > 1`, `o.Item(p) = 1`|Compile error|
+|`o.Fill (p)`: a value, of which the member is given a copy|Runs|
+|`o.One p(0)`: an element|Runs|
+
 ## Runtime Semantics
 
 A procedure invocation runs these steps:

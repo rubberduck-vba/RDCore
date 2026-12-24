@@ -572,6 +572,11 @@ public static class StatementStaticSemanticsEvaluator
                     walk.Errors.Add(argumentError);
                 }
 
+                if (ParamArrayStaticSemantics.LateBoundArgumentsError(context, callStatement.Callee, callStatement.Arguments) is { } lateBoundError)
+                {
+                    walk.Errors.Add(lateBoundError);
+                }
+
                 if (callStatement.IsExplicitCall && context.Facts is { } explicitFacts && explicitFacts.TryGet(callStatement.Callee.Identity, out var explicitCallee))
                 {
                     explicitFacts.Record(explicitCallee with { Flags = explicitCallee.Flags | ValueExpressionSemanticFlags.ExplicitCallKeyword });
