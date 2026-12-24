@@ -927,7 +927,7 @@ A `.rdc` program is given no edit.
 
 ### `rdcore/textDocument/keyEdits`
 
-A key can leave something to do that `textDocument/onTypeFormatting` has no character for. A client asks for it with `rdcore/textDocument/keyEdits` ([`KeyEditsParams`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Platform.Protocol.KeyEditsParams.html)): the document (`textDocument`), the caret as an empty `range`, and the `kind` of key.
+A key can leave something to do that `textDocument/onTypeFormatting` has no character for. A client asks for it with `rdcore/textDocument/keyEdits` ([`KeyEditsParams`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Platform.Protocol.KeyEditsParams.html)): the document (`textDocument`), a `range` (empty, at the caret, except for `wrapped`), and the `kind` of key.
 
 |`kind`|Sent|The edits|
 |---|---|---|

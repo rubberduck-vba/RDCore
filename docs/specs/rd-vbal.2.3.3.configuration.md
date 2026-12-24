@@ -159,7 +159,7 @@ A live setting is set on the object the component reads its settings off, in pla
 |`Server.Verbose`|For the next message the console writes.|
 |`Server.WireErrorDetail`|For the next record forwarded to the client.|
 |`Diagnostics.*`|For the next module the diagnostics extension analyzes. A client that pulls its diagnostics is asked to pull them again (`workspace/diagnostic/refresh`).|
-|`Formatting.*`|For the next line or range the formatter formats; they are read as the formatter arrives ([Formatting](#formatting)).|
+|`Formatting.*`|For the next time code is formatted or completed ([Formatting](#formatting)).|
 |`Analysis.DisabledDiagnostics`|For the next document the language server sends a provider to analyze. A client that pulls its diagnostics is asked to pull them again ([Disabled Diagnostics](#disabled-diagnostics)).|
 
 `rdc config` writes the user's settings without a running platform to tell: what it sets takes effect when the platform next starts, a live setting included.
@@ -189,8 +189,8 @@ The `Formatting` section is what formats and completes code ([`SdkFormattingOpti
 formatting engine is told the options these settings say ([`CodeFormattingOptions`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Formatting.CodeFormattingOptions.html)); the numbers
 are kept to the limits of their settings. The indentation is made of spaces, as VBA code is.
 
-The settings take effect with the formatter, which reads them each time it formats: the platform keeps them and hands them to it as it arrives, and until then they
-change nothing in a document. What the platform does with them today is keep them, and take the editor's tab size as `IndentSpaces` when the user never set one
+The settings are read each time code is formatted or completed: by the language server's formatting, format on type, key edits, completion snippets and
+refactorings, and by the shell as it indents a program. The language server also takes the editor's tab size as `IndentSpaces` when the user never set one
 ([below](#indentation-and-the-editors-tab-size)).
 
 The first twenty-four are Rubberduck's indenter settings, with the names, types, defaults and limits they have there, most of them the Smart Indenter's. A
@@ -231,6 +231,9 @@ RDCore's own:
 |`Snippets`|Boolean|`True`|Completion offers snippets of blocks, with placeholders.|
 |`SnippetDimPlacement`|`AboveBlock`, `ProcedureTop`|`AboveBlock`|Where the `Dim` a snippet declares goes: right above the block, where it follows the variable's name as it is typed; or at the top of the procedure, where it does not.|
 |`PrettyList`|Boolean|`True`|A finished line is listed back from what it compiled to, as MS-VBA lists it, rather than formatted by rules of spacing and casing.|
+
+> [!NOTE]
+> **Not implemented.** `SnippetDimPlacement` and `PrettyList` change nothing.
 
 ### Indentation and the editor's tab size
 
