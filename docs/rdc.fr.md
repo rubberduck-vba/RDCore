@@ -296,6 +296,10 @@ Les premiers mots d'un avertissement disent ce que fait la ligne :
 |`S'exécute, mais donne un autre résultat`|`x.Left = 120`, où `x` est un `Object` qui peut être un contrôle du formulaire : RDForms attend des pixels.|
 |`Ne s'exécute jamais`|`UserForm_Initialize` : le gestionnaire est `Form_Initialize` dans RDForms.|
 
+Un formulaire RDForms a des membres que l'ancien n'a pas, comme `Zoom` dans un formulaire VB6 et `Refresh` dans un UserForm. Là où le code du formulaire
+utilise l'un de ces noms pour un élément du projet, le portage écrit le nom du module devant : `Module1.Refresh`. Une procédure du formulaire nommée comme un
+événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le déclenche, et a un avertissement.
+
 Voici les lignes à chercher dans un formulaire VB6 :
 
 - La `Value` d'une CheckBox est True, False ou Null, là où VB6 a 1, 0 et 2. `If Check1.Value = 1` n'est jamais vrai.

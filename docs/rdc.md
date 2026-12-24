@@ -281,6 +281,10 @@ what the line does:
 |`Runs, but gives another result`|`x.Left = 120`, where `x` is an `Object` that may be a control of the form: RDForms takes pixels.|
 |`Never runs`|`UserForm_Initialize`: the handler is `Form_Initialize` in RDForms.|
 
+An RDForms form has members that the old form does not, such as `Zoom` in a VB6 form and `Refresh` in a UserForm. Where the form's code uses one of these
+names for something of the project, the port writes the module's name in front: `Module1.Refresh`. A procedure of the form named like an event that only the
+RDForms control has, such as `Text1_Validated`, runs when the control raises it, and has a warning.
+
 These lines are the ones to look for in a VB6 form:
 
 - The `Value` of a CheckBox is True, False or Null, where VB6 has 1, 0 and 2. `If Check1.Value = 1` is never true.
