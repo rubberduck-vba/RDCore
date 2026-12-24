@@ -103,11 +103,17 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
                 return null;
             }
 
+            // at each dimension: the product of counts that native code wrote over could pass what a long holds, and be a small number again.
             count *= length;
+            if (count > elements)
+            {
+                return null;
+            }
+
             dimensions[Rank - 1 - dimension] = new VBArrayValue.VBArrayDimension(lower, lower + length - 1);
         }
 
-        return count <= elements ? [.. dimensions] : null;
+        return [.. dimensions];
     }
 
     // what MS-VBA says of the elements (FADF_*, B01-B10): a String's are BSTRs, a Variant's VARIANTs, an object's interfaces - IUnknown's or IDispatch's -

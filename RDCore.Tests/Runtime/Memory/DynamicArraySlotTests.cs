@@ -313,6 +313,10 @@ public sealed class DynamicArraySlotTests
         storage.SyncBeforeNative();
         var found = (ReadInt(count), ReadInt(data + 12), ReadInt(data + 16));
         Write(data + 16, BitConverter.GetBytes(99));
+        storage.SyncAfterNative();
+
+        // a call of its own: the element was written, and read back, while it was past the count.
+        storage.SyncBeforeNative();
         Write(count, BitConverter.GetBytes(5));
         storage.SyncAfterNative();
 
@@ -340,11 +344,34 @@ public sealed class DynamicArraySlotTests
         storage.SyncBeforeNative();
         var text = Marshal.PtrToStringBSTR((nint)ReadPointer(data + 8));
         Write(data + 8, Read(data, 8));
+        storage.SyncAfterNative();
+
+        storage.SyncBeforeNative();
         Write(count, BitConverter.GetBytes(2));
         storage.SyncAfterNative();
 
         Assert.AreEqual("bravo", text);
         Assert.AreEqual("alpha", ((VBRuntimeValue<string>)holder.Array.CellAt(1)!.Value).Value, "its pointer, written while it was past the count");
+    }
+
+    // 2,097,152 is 2 to the 21st: the product of three is 2 to the 63rd, which is a negative number in a long.
+    [TestMethod]
+    public void CountsWhoseProductIsMoreThanALongHolds_AreRefused()
+    {
+        var storage = Storage();
+        var holder = new Holder(storage, isField: false, Longs(true, (0, 1), (0, 1), (0, 1)));
+        storage.SyncBeforeNative();
+        var bounds = ReadPointer(holder.Slot) + BoundsAt;
+
+        for (var dimension = 0; dimension < 3; dimension++)
+        {
+            Write(bounds + 8 * dimension, BitConverter.GetBytes(2_097_152));
+        }
+
+        storage.SyncAfterNative();
+
+        Assert.AreEqual(8, holder.Array.Length);
+        Assert.AreEqual(80, LongAt(holder.Array, 7));
     }
 
     [TestMethod]

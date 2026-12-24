@@ -176,6 +176,11 @@ public sealed class AddressModeDynamicArrayTests
 
                 Assert.AreEqual(expected, ran.Call("Look"));
             }
+
+            if (engine is VBExecutionEngine.Compiled)
+            {
+                Assert.IsNotNull(ran.Compiled("Look")?.Body, "Look is compiled");
+            }
         });
 
     // the gate: a dynamic array is imaged when its elements are. One of Variants or objects keeps the program in the external host.
