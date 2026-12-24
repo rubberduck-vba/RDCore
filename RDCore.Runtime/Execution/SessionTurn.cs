@@ -273,10 +273,21 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         hold.Take();
         if (_begun.Count > 0 && _begun[^1] > lastBegun)
         {
+            // a handler that goes on after its stop has the turn, so it is before the events that waited for that; one above it can be in a call that raised one.
+            Resumed();
             WaitForTheHandlersAbove(hold, lastBegun);
         }
 
         _ = Interlocked.Decrement(ref _yielded);
+    }
+
+    // lets the events go that waited for this thread to have the turn back after its stop. Does nothing for a thread that was at none.
+    private void Resumed()
+    {
+        if (Interlocked.CompareExchange(ref _resuming, null, Thread.CurrentThread) == Thread.CurrentThread)
+        {
+            LookAgain();
+        }
     }
 
     // the code that gave the turn up when lastBegun was the last event goes on. One that is being ended waits for no handler that may never be done, such as one
@@ -755,8 +766,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
             turn._yielder = previousYielder;
             if (waitsAtTheStop)
             {
-                _ = Interlocked.CompareExchange(ref turn._resuming, null, Thread.CurrentThread);
-                turn.LookAgain();
+                turn.Resumed();
             }
         }
     }
