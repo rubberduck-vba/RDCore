@@ -447,8 +447,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
         // "If the external file... does not exist, an attempt is made to create the external file unless
         // <mode> is the keyword Input, in which case an error is generated." In a folder that does not exist it is the open that says so, 76. A name the
-        // disk cannot hold, in a folder that exists, is not found either, nor is a file of a network share that is not there. No row in Excel asks about a
-        // share, and none may: 53 is what RD-VBA has always given for it.
+        // disk cannot hold, in a folder that exists, is not found either, nor is a file of a network share that is not there (not recorded in Excel): the
+        // open itself would raise 75 for it.
         if (mode is VBFileMode.Input && !fileSystem.File.Exists(path) && (ParentExists(path) || IsOnMissingShare(fullPath)))
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();

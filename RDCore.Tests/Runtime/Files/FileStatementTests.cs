@@ -123,8 +123,8 @@ public sealed class FileStatementTests
     [TestMethod]
     public void OpenForInput_TwiceOnOnePath_IsAllowed()
     {
-        // ...and the rule really is only about Append and Output: two readers of one file is fine, and the
-        // specification leaves how they interact implementation-defined rather than forbidding it.
+        // two readers of one file are fine (recorded in Excel), and the specification leaves how they interact
+        // implementation-defined.
         var (session, outcome) = Run(
             WithFile($"{Root}/a.txt"),
             $"Open \"{Root}/a.txt\" For Input As #1",

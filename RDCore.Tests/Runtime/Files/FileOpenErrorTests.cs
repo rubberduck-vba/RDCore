@@ -83,7 +83,7 @@ public sealed class FileOpenErrorTests
         Assert.AreEqual((int)VBRuntimeErrorId.FileAlreadyOpen, outcome.ErrorInfo!.ErrorId);
     }
 
-    // Excel: Binary twice ok. Input twice and Random twice follow it.
+    // Excel: Input twice ok, Binary twice ok. Random twice follows them.
     [TestMethod]
     [DataRow("Binary", "Binary", DisplayName = "Binary twice")]
     [DataRow("Input", "Input", DisplayName = "Input twice")]
