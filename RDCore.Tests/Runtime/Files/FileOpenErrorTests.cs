@@ -64,6 +64,51 @@ public sealed class FileOpenErrorTests
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
     }
 
+    // Excel (FX06): Binary and Random open a read-only file, Get reads it, Put err 75.
+    [TestMethod]
+    [DataRow("Binary", DisplayName = "Binary")]
+    [DataRow("Random", DisplayName = "Random")]
+    public void AReadOnlyFile_OpenedWithNoAccessClause_IsRead_AndRefusesThePut(string mode)
+    {
+        var output = new RuntimeOutputBuffer();
+
+        var (_, outcome) = RuntimeSourceHarness.Run(Files(), [], output, standardLibrary: true,
+        [
+            "On Error Resume Next",
+            "Dim b As Byte",
+            $"Open \"{Root}/readonly.txt\" For {mode} As #1 Len = 1",
+            "Debug.Print Err.Number",
+            "Get #1, 1, b",
+            "Debug.Print b",
+            "Put #1, 1, b",
+            "Debug.Print Err.Number",
+        ]);
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        CollectionAssert.AreEqual(new[] { "0", "120", "75" }, output.Lines.Select(line => line.Trim()).ToArray());
+    }
+
+    // Excel (FX06): Binary Access Read Write err 75; Binary Access Write err 75.
+    [TestMethod]
+    [DataRow("Binary Access Read Write", DisplayName = "Access Read Write")]
+    [DataRow("Binary Access Write", DisplayName = "Access Write")]
+    [DataRow("Random Access Read Write", DisplayName = "Random, Access Read Write")]
+    public void AReadOnlyFile_OpenedWithAnAccessClauseThatWrites_IsPathOrFileAccessError(string mode)
+    {
+        var outcome = Run(Files(), $"Open \"{Root}/readonly.txt\" For {mode} As #1");
+
+        Assert.AreEqual((int)VBRuntimeErrorId.PathOrFileAccessError, outcome.ErrorInfo?.ErrorId);
+    }
+
+    // a Put that the Access clause forbids is still the clause's error, read-only file or not.
+    [TestMethod]
+    public void Put_OfAChannelOpenedWithAccessRead_IsBadFileMode()
+    {
+        var outcome = Run(Files(), "Dim b As Byte", $"Open \"{Root}/readonly.txt\" For Binary Access Read As #1", "Put #1, 1, b");
+
+        Assert.AreEqual((int)VBRuntimeErrorId.BadFileMode, outcome.ErrorInfo?.ErrorId);
+    }
+
     // Excel: Output then Input, Append then Input, Input then Output, Output then Binary, Output then Random, Input then Binary, Input then Random, Binary
     // then Input: err 55. Input then Append follows them.
     [TestMethod]
@@ -186,10 +231,17 @@ public sealed class FileOpenErrorTests
                 "Err.Clear",
                 $"Open \"{readOnly}\" For Append As #1",
                 "Debug.Print Err.Number",
+                "Err.Clear",
+                "Close",
+                "Dim b As Byte",
+                $"Open \"{readOnly}\" For Binary As #1",
+                "Debug.Print Err.Number",
+                "Put #1, 1, b",
+                "Debug.Print Err.Number",
             ]);
 
             Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
-            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0" }, output.Lines.Select(line => line.Trim()).ToArray());
+            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0", "0", refused ? "75" : "0" }, output.Lines.Select(line => line.Trim()).ToArray());
         }
         finally
         {

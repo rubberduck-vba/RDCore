@@ -29,8 +29,9 @@ A `Random` channel whose `Open` statement declares no `Len` clause counts positi
 |The folder the file would be in does not exist.|[76](../diagnostics/vbr00076.md), _Path not found_|
 |`Input` of a file that does not exist, in a folder that does.|[53](../diagnostics/vbr00053.md), _File not found_|
 |`Input` of a file on a network share that does not exist.|53|
+|The path is a zero-length `String`.|76|
 |The path names a folder.|[75](../diagnostics/vbr00075.md), _Path/File access error_|
-|The file refuses the access asked for, as a read-only file does for `Output` and `Append`, and for `Binary` and `Random` without `Access Read`.|75|
+|The file refuses the access asked for, as a read-only file does for `Output` and `Append`, and for `Binary` and `Random` with an `Access` clause that writes.|75|
 |The system refuses otherwise, as for a file another process holds.|75|
 |The file is open already under another number, unless both are `Input`, or each is `Binary` or `Random`.|[55](../diagnostics/vbr00055.md), _File already open_|
 
@@ -40,8 +41,8 @@ Two paths that name the same file are one file. Where they differ by capitals al
 another process holds. MS-VBAL refuses `Output` or `Append` of an open file. RD-VBA also refuses the other pairs of
 modes in the table, as MS-VBA does.
 
-**RD-VBA differs from MS-VBA:** MS-VBA opens a read-only file `For Binary` or `For Random` without an `Access`
-clause, and refuses only to write to it. RD-VBA raises error 75 when it is opened.
+A read-only file opens `For Binary` or `For Random` with no `Access` clause, as in **MS-VBA** (recorded in Excel). `Get` reads it, and `Put` raises
+error 75.
 
 ## Implementation
 

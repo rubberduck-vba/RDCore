@@ -414,6 +414,11 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
     /// <inheritdoc/>
     public RDCoreDiagnosticCode? TryOpen(
         int fileNumber, string path, VBFileMode mode, VBFileAccessMode access, VBFileLockMode @lock, int recordLength)
+        => TryOpen(fileNumber, path, mode, access, @lock, recordLength, accessIsImplied: false);
+
+    // as the Open statement calls it, which knows whether it was written with an Access clause.
+    internal RDCoreDiagnosticCode? TryOpen(
+        int fileNumber, string path, VBFileMode mode, VBFileAccessMode access, VBFileLockMode @lock, int recordLength, bool accessIsImplied)
     {
         // "An error (number 55, 'File already open') is generated if the <file-number> integer value already
         // has an external file association" (MS-VBAL 5.4.5.1).
@@ -463,7 +468,17 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         // MS-VBA raises 75 for a file that refuses the access, as a read-only one does (recorded in Excel).
         return Attempt(() =>
         {
-            var stream = OpenStream(path, mode, access, @lock);
+            Stream stream;
+            try
+            {
+                stream = OpenStream(path, mode, access, @lock);
+            }
+            // MS-VBA opens a file that refuses to be written, For Binary or Random with no Access clause, and refuses only the Put (recorded in Excel).
+            catch (UnauthorizedAccessException) when (accessIsImplied && mode is VBFileMode.Binary or VBFileMode.Random)
+            {
+                stream = OpenStream(path, mode, VBFileAccessMode.Read, @lock);
+            }
+
             _channels[fileNumber] = new Channel(
                 fileNumber, path, mode, access, @lock, recordLength, stream,
                 new ChannelOutput(stream, encoding), new ChannelInput(stream, encoding))
@@ -548,6 +563,9 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             }
         });
     }
+
+    // whether a channel's file refused to be written when it was opened.
+    internal bool RefusesWriting(int fileNumber) => _channels.TryGetValue(fileNumber, out var channel) && !channel.Stream.CanWrite;
 
     private static bool HasWildcard(string path) => path.AsSpan().IndexOfAny('*', '?') >= 0;
 
