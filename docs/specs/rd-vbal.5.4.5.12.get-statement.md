@@ -54,6 +54,13 @@ one statement.
 |A fixed-size array, or a resizable array in `Binary` mode|As many elements as the array's bounds give, into the array. An array that was never sized reads nothing.|
 |A resizable array in `Random` mode|The bounds the record gives. The array is sized to them, then its elements are read as its declared element type.|
 
+### An Array Header From the File
+
+The dimensions and element counts of a resizable array are read from the file. A negative number of dimensions, a negative count, or more elements than an
+array holds ([**RD-VBAL §5.4.3.3** ReDim Statement](rd-vbal.5.4.3.3.redim-statement.md)) is runtime error 7, `Out of memory`, and no array is made.
+After a negative number of dimensions, a record's array field has no dimensions, as in MS-VBA (recorded in Excel).
+A file that ends before the elements do is no error, as below.
+
 ### Past the End of the File
 
 A `Get` that runs past the end of the file raises no error, as in MS-VBA (recorded in Excel). Each byte the file

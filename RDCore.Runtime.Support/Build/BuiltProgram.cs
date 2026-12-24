@@ -1,4 +1,3 @@
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using RDCore.External.Interaction;
 using RDCore.Runtime.Support.Host;
@@ -186,9 +185,10 @@ public static class BuiltProgram
         ILibrarySource? libraries, IReadOnlyList<LoadedExtensionLibrary>? extensions, string settings)
     {
         var image = ImageOf(program);
-        // what is wrong with a rule of the folder's settings is written once, on error, since nothing logs it here; each issue says what the policy does
-        // with it.
-        var deployment = DeploymentPolicyIn(settings, out var issues);
+        // the policy where the program runs: the platform settings file of its folder, which is its platform root; a pass-through policy where the folder
+        // has none. A file that can't be used refuses the run (InvalidDataException). What is wrong with a rule and leaves the policy no less strict is
+        // written once, on error, since nothing logs it here; each issue says what the policy does with it.
+        var deployment = SdkExecutionPolicyOptions.ReadFrom(settings, out var issues);
         foreach (var issue in issues)
         {
             await error.WriteLineAsync(issue.ToString());
@@ -274,16 +274,6 @@ public static class BuiltProgram
         var discovery = new ExtensionsClient(
             options, new ExtensionManifestValidationService(options, fileSystem, environment), fileSystem, environment, NullLogger<ExtensionsClient>.Instance);
         return new ExtensionLibraries(discovery, options, environment, fileSystem, NullLogger<ExtensionLibraries>.Instance);
-    }
-
-    // the execution policy where the program runs: the platform settings file of its folder, which is its platform root, read as the platform reads its own
-    // (only that file sets the policy); a pass-through policy where the folder has none. issues: what is wrong with its rules.
-    private static ExecutionPolicy DeploymentPolicyIn(string settings, out IReadOnlyList<ExecutionPolicyIssue> issues)
-    {
-        var bound = new SdkAppOptions();
-        new ConfigurationBuilder().AddPlatformSettings(settings, SettingsSchema.Platform).Build()
-            .GetSection(SettingsSchema.Root).Bind(bound);
-        return bound.Environment.ExecutionPolicy.ToPolicy(out issues);
     }
 
     internal static BuiltProgramImage ImageOf(Assembly program)

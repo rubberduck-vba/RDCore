@@ -147,6 +147,7 @@ internal sealed class CoreLanguageServerApp(
         builder.WithHandler<Formatting.DocumentFormattingHandler>();
         builder.WithHandler<Formatting.DocumentRangeFormattingHandler>();
         builder.WithHandler<Formatting.DocumentOnTypeFormattingHandler>();
+        builder.WithHandler<Formatting.KeyEditsHandler>();
         builder.WithHandler<CompletionHandler>();
         builder.WithHandler<SignatureHelpHandler>();
         builder.WithHandler<RenameHandler>();

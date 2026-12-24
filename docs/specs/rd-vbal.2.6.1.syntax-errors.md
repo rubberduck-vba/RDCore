@@ -86,8 +86,8 @@ argument are nested in the call and in nothing more. `Debug.Print` takes an outp
 the expression of an assignment is not. **MS-VBAL** leaves the depth of an expression to the implementation.
 
 A directive's expression is nested as a statement's is, but for its parentheses: the directive pass keeps no node for an expression in parentheses (a
-`cc-expression` in parentheses is the expression it holds), so they are not counted, and `#If ((x)) Then` is as deep as `#If x Then`, however many
-there are. A directive's expression past the limit has no value, and neither has a `#Const` set to one, nor a constant set to an expression that names
+`cc-expression` in parentheses is the expression it holds), so they are not counted, and `#If ((x)) Then` is as deep as `#If x Then`, up to the parse's own
+limit (below). A directive's expression past the limit has no value, and neither has a `#Const` set to one, nor a constant set to an expression that names
 one: no branch of a `#If` that such a value decides is excluded, and the error is `VBC00060`, not one of conditional compilation.
 
 An expression past the limit is kept as text, and isn't analyzed. What is nested in more than 2,500 expressions is an error node of the text it is written
@@ -104,9 +104,10 @@ error where MS-VBA crashes: an expression nested in more than 2,500 others.
 
 Apart from the language's limit, the RD-VBA parse has one of its own: it reads a module whose rules nest at most **32,000** deep, and stops past it. The
 module is then a syntax error (`VBC00001`), "This module is nested too deeply to be read", at its start, and nothing of it is analyzed. A syntax error
-found before the parse stopped is reported with it. This is a limit of the implementation, and not of the language: `VBC00060` is the language's error of an
-expression nested too deeply, located at it, with the rest of the module read as usual. The ceiling is more than twice as deep as the deepest expression
-RD-VBA reads:
+found before the parse stopped is reported with it. The limit holds for a directive (`#If`, `#ElseIf`, `#Const`, **MS-VBAL §3.4**) as for code: a
+parenthesis, a unary `-` or a `Not` is one rule, and a nested `#If` block is two. This is a limit of the implementation, and not of the language:
+`VBC00060` is the language's error of an expression nested too deeply, located at it, with the rest of the module read as usual. The ceiling is more than
+twice as deep as the deepest expression RD-VBA reads:
 
 |What is nested|Rules a level|Nested deep enough to stop the parse|
 |---|---|---|

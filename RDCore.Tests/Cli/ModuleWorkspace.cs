@@ -399,10 +399,12 @@ internal static class ModuleWorkspace
     /// <param name="inspect">Given the session provider and the run sessions, once every module is loaded.</param>
     /// <param name="libraries">The libraries the project references; only the standard library when omitted.</param>
     /// <param name="classes">The class modules of the workspace; none when omitted.</param>
+    /// <param name="environment">What else the environment says, given the profile the workspace has; that profile when omitted.</param>
     public static Task WithRunSessionsAsync(
         IReadOnlyList<(string Name, string Source)> modules, string program, Func<EnvironmentSessionProvider, RunSessions, Task> inspect,
-        WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null)
-        => RunCoreAsync(classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect);
+        WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null,
+        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null)
+        => RunCoreAsync(classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect, environment: environment);
 
     /// <summary>
     /// The project file of the workspace every run loads, which a client names the project by.

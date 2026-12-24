@@ -39,8 +39,8 @@ MS-VBA defers argument-type validation to run time: it never rejects an omitted 
 ### Array parameters
 
 An array parameter (`ByRef a() As Long`) is a second name for an array of its element type, which it must be given. MS-VBA refuses anything else at compile
-time, with "Type mismatch: array or user-defined type expected", and so does RD-VBA. Each row was recorded in Excel (64-bit, en-US, `oracle\s57` A05,
-`s58` G01-G12, `s59` G13-G20, `s61` G21-G34); a named argument (`Count(a:=v)`) is checked as a positional one is.
+time, with "Type mismatch: array or user-defined type expected", and so does RD-VBA. Each row was recorded in Excel (64-bit, en-US);
+a named argument (`Count(a:=v)`) is checked as a positional one is.
 
 |Argument, to `a() As Long` unless noted|MS-VBA|
 |---|---|
@@ -56,7 +56,7 @@ time, with "Type mismatch: array or user-defined type expected", and so does RD-
 |An array in parentheses (`Count((c))`, `c` a `Long()`, and the statement `Takes (c)`): a value, and no array variable|Compile error|
 
 The array parameters of the standard library are checked as a procedure's are: `IRR` given a `Variant`, or a `Double()` in parentheses, is the
-same compile error (`s61` G27, G28), and `IRR(d)` of a `Double()` runs (G29). A `ParamArray` is not checked here.
+same compile error, and `IRR(d)` of a `Double()` runs (recorded in Excel). A `ParamArray` is not checked here.
 Of a `Declare`d procedure's parameters, only a `Long()` given an array of an `Enum`, a variable or a record's field, is checked: the same compile error.
 
 ### A ParamArray given late
@@ -436,8 +436,8 @@ With `Public Count As Long` in a class `Box`, `b` a `Box`, and `Sub Bump(ByRef n
 |`Count`|`Box`'s own code|Written: the variable itself.|
 |`Globals.Counter`, `Counter`, a standard module's `Public Counter As Long`|Any module|Written: the variable itself, however it is named.|
 
-What takes the argument makes no difference, and an element of a public `Variant` of an object is passed the same way as the variable is. Recorded in Excel
-(`oracle\s58` B01, F01-F05, `s59` M04), with `Public V As Variant` holding `Array(1, 2)` and `Public Event Changed(ByRef n As Long)` in `Box`:
+What takes the argument makes no difference, and an element of a public `Variant` of an object is passed the same way as the variable is. Recorded in Excel,
+with `Public V As Variant` holding `Array(1, 2)` and `Public Event Changed(ByRef n As Long)` in `Box`:
 
 |Argument|Given to|After the call|
 |---|---|---|
@@ -460,7 +460,7 @@ A field of a variable of a user-defined type is a variable, however it is named.
 one of the With block variable (**MS-VBAL §5.4.2.21**), which is the record variable itself when the `With` expression is one, and a nested `With` block of
 a field of it, or of an element of an array field of it, holds that record itself. With `r` a `TOuter`, `t` an array of them, and
 `Sub BumpLong(ByRef n As Long)`, all of these are written
-(recorded in Excel, `oracle\s58` W01, `oracle\s59` M01-M03):
+(recorded in Excel):
 
 |Argument|Where|
 |---|---|

@@ -333,7 +333,7 @@ public partial class ModuleParser(
                 // the directive pass reads a directive it cannot place as text: what is wrong with the directives is found on their own lines. The main pass
                 // reads the module with each directive's lines blank.
                 var directives = PrecompilerNodePattern().Matches(content).Select(match => (match.Index, match.Length)).ToList();
-                directiveFindings = DirectiveStructureScanner.Scan(content, directives);
+                directiveFindings = DirectiveStructureScanner.Scan(content, directives, RuleDepthCeiling);
                 sanitized = WithoutDirectives(content, directives);
             }
 
@@ -442,7 +442,8 @@ public partial class ModuleParser(
             var salvaged = read?.Tree;
             try
             {
-                salvaged ??= declarations?.BuildModuleNode();
+                // a parse that stopped in the directive pass has read no declaration: its module is empty.
+                salvaged ??= declarations is null ? EmptyModule(uri, module, WholeTextOf(content, anchorOffset)) : declarations.BuildModuleNode();
             }
             catch (Exception salvageFailure)
             {
@@ -814,7 +815,7 @@ public partial class ModuleParser(
         {
             // parse to a tree, then walk it: AddParseListener fires Exit before Enter<Op> on a
             // left-recursive ccExpression (`#If A And B`), desyncing the builder stack. A walk doesn't.
-            var tree = ParseDirectives(new string(sanitized), token);
+            var tree = ParseDirectives(new string(sanitized), RuleDepthCeiling, token);
             AnchorTree(tree, anchorOffset);
             foreach (var listener in listeners)
             {
@@ -822,7 +823,8 @@ public partial class ModuleParser(
             }
             return [.. listeners.SelectMany(provider => provider.SyntaxNodes)];
         }
-        catch (Exception exception) when (!token.IsCancellationRequested)
+        // a directive nested deeper than the parse reads is the module's error, as code nested that deep is: the caller says so.
+        catch (Exception exception) when (!token.IsCancellationRequested && !IsOutOfStack(exception))
         {
             // best-effort: a failure here forfeits this module's precompiler trivia, not the module.
             _logger.LogDebug(exception, "Precompiler-trivia pass failed; trivia forfeited for this module.");
@@ -836,16 +838,16 @@ public partial class ModuleParser(
     // of a JSON parser, and a stack overflow at a few hundred #If blocks - so a module whose directives do not fit the grammar is recovered from in SLL too,
     // for its trivia at their best. What is wrong with a directive is the directive scanner's to report, not this pass's. A cancelled parse is told by the
     // token, never by the exception: SLL's bail is itself an OperationCanceledException.
-    private static VBAConditionalCompilationParser.CompilationUnitContext ParseDirectives(string sanitized, CancellationToken token)
+    private static VBAConditionalCompilationParser.CompilationUnitContext ParseDirectives(string sanitized, int ruleDepthCeiling, CancellationToken token)
     {
-        var bailing = DirectiveParser(sanitized, new BailErrorStrategy(), token);
+        var bailing = DirectiveParser(sanitized, new BailErrorStrategy(), ruleDepthCeiling, token);
         try
         {
             return bailing.compilationUnit();
         }
         catch (Exception exception) when ((exception is ParseCanceledException or RecognitionException) && !token.IsCancellationRequested)
         {
-            var recovering = DirectiveParser(sanitized, new DefaultErrorStrategy(), token);
+            var recovering = DirectiveParser(sanitized, new DefaultErrorStrategy(), ruleDepthCeiling, token);
             try
             {
                 return recovering.compilationUnit();
@@ -900,7 +902,8 @@ public partial class ModuleParser(
         }
     }
 
-    private static VBAConditionalCompilationParser DirectiveParser(string sanitized, IAntlrErrorStrategy errorStrategy, CancellationToken token)
+    private static VBAConditionalCompilationParser DirectiveParser(string sanitized, IAntlrErrorStrategy errorStrategy, int ruleDepthCeiling,
+        CancellationToken token)
     {
         var parser = new VBAConditionalCompilationParser(new LookCountingTokenStream(new VBALexer(new AntlrInputStream(sanitized))))
         {
@@ -908,6 +911,8 @@ public partial class ModuleParser(
         };
         parser.Interpreter.PredictionMode = PredictionMode.Sll;
         parser.RemoveErrorListeners();
+        // its grammar recurses too, once or more for each level of a condition or of a #If block: the same guard as the main pass's.
+        parser.AddParseListener(new StackDepthGuardListener(ruleDepthCeiling));
         if (token.CanBeCanceled)
         {
             parser.AddParseListener(new CancellationListener(token));
@@ -1503,7 +1508,7 @@ public partial class ModuleParser(
 // exhaust the stack past the point of no return. See ParseOnce's remarks for why a walk-time-only
 // guard can't substitute for this.
 // ceiling: how many rules the parse may be inside at once; a module parser's own is MaxRuleDepth.
-internal sealed class StackDepthGuardListener(int ceiling) : VBAParserBaseListener
+internal sealed class StackDepthGuardListener(int ceiling) : IParseTreeListener
 {
     /// <summary>
     /// How many rules the parse may be inside at once: 32,000. Past it, the parse stops, and the module is a syntax error that it is nested too deeply to be read
@@ -1535,7 +1540,7 @@ internal sealed class StackDepthGuardListener(int ceiling) : VBAParserBaseListen
 
     private int _depth;
 
-    public override void EnterEveryRule([NotNull] ParserRuleContext context)
+    public void EnterEveryRule([NotNull] ParserRuleContext context)
     {
         if (++_depth > ceiling)
         {
@@ -1545,7 +1550,11 @@ internal sealed class StackDepthGuardListener(int ceiling) : VBAParserBaseListen
         System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
     }
 
-    public override void ExitEveryRule([NotNull] ParserRuleContext context) => _depth--;
+    public void ExitEveryRule([NotNull] ParserRuleContext context) => _depth--;
+
+    public void VisitTerminal(ITerminalNode node) { }
+
+    public void VisitErrorNode(IErrorNode node) { }
 }
 
 // a parse that is no longer wanted stops at the next rule it enters: registered live, as StackDepthGuardListener is, on the directive pass and on the main
@@ -1714,6 +1723,8 @@ internal sealed class AnchorOffsetListener(SourcePosition anchorOffset) : IParse
 {
     public void EnterEveryRule(ParserRuleContext context)
     {
+        // a walk recurses once for each level of the tree, which a chain of operators deepens without nesting the parse.
+        System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
         if (context is VBABaseParserRuleContext anchored)
         {
             anchored.AnchorAt(anchorOffset);

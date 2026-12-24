@@ -29,7 +29,7 @@ What cannot be carried over is skipped, and the import says what and why:
 - a reference to another project;
 - an ActiveX control: the platform hosts none;
 - a file at an absolute path on another drive than the project's folder;
-- the startup object and the project's type;
+- a startup object other than `Sub Main`, such as a form, and the project's type;
 - a `CondComp` line that VB6 itself refuses.
 
 The complete rules are in [**RD-VBAL §2.2.3.5** Importing a VB6 Project](specs/rd-vbal.2.2.3.projectfile.md#2235-importing-a-vb6-project).
@@ -96,7 +96,8 @@ and an assignment without `Set` raises 438.
 ---
 ## Running a VB6 project
 
-The import does not carry the startup object over. `rdc run` and `rdc build` start the program at the `Sub Main` of its one standard module that declares
+The import makes `Startup="Sub Main"` the project's entry point (`"entryPoint": "Main"`), unless the `.rdproj` already names one. Another startup
+object, such as a form, is not carried over. `rdc run` and `rdc build` start the program at the `Sub Main` of its one standard module that declares
 one, or at the procedure the `.rdproj` names in its `build` section:
 
 ```json

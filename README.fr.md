@@ -33,7 +33,7 @@ Le serveur de langage répond aux requêtes _diagnostics_ (pull et push), _compl
 
 RDCore est publié en [préversions](https://github.com/rubberduck-vba/RDCore/releases) **alpha**, pour évaluation. Il exige le [_runtime_ .NET 11](https://dotnet.microsoft.com/download/dotnet/11.0).
 
-1. Téléchargez l'archive de votre système : `rdcore-<version>-win-x64.zip` pour Windows, ou un `.tar.gz` pour Linux et macOS, et extrayez-la dans un dossier distinct.
+1. Téléchargez dans un dossier vide l'archive de votre système, car les noms de fichiers sont les mêmes à chaque version : `rdcore-win-x64.zip` pour Windows, ou un `.tar.gz` pour Linux et macOS. Extrayez-la dans un nouveau dossier vide. Sa version est le `platformVersion` de `rdcore.json`.
 1. Dans son dossier `RDCore.CLI`, exécutez `.\rdc install` (Windows) ou `./rdc install` (Linux et macOS). La commande installe la plateforme pour votre compte d'utilisateur et ajoute `rdc` à votre PATH.
 
 [Démarrer avec RDCore](https://rubberduck-vba.github.io/RDCore/getting-started.fr.html) couvre chaque système, et la suite.

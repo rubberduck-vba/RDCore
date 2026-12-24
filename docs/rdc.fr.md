@@ -75,7 +75,7 @@ sont listées de chaque côté, à partir du prochain démarrage du _shell_; `0`
 dans le volet _exécution_ du VBIDE, et modifier le programme avant de reprendre.
 
 Mettre fin à un programme qui attend un appel à une procédure `Declare` ou à l'objet d'un serveur d'automatisation met fin à cet appel une demi-seconde
-plus tard, s'il n'est pas terminé : quand un débogueur met fin au programme (Arrêter dans VS Code), ou à un `Ctrl+C` dans `rdc run`. Le programme est
+plus tard, s'il n'est pas terminé : quand un débogueur met fin au programme (Arrêter dans VS Code). Le programme est
 arrêté sans erreur, et aucun de ses gestionnaires d'erreurs ne s'exécute. Le processus qui fait les appels est arrêté avec l'appel, et l'appel suivant en
 démarre un autre. Tous les objets de ce processus sont perdus : une variable d'une autre session qui en contient un obtient l'erreur 462 à sa prochaine
 utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'erreur 462, ou 49 pour une procédure `Declare`. Une
@@ -120,13 +120,13 @@ aucun de ses dossiers est refusé, avec la raison pour chacun.
 |`rdc port <chemin>`|`p`|Porte un formulaire VB6 ou un UserForm vers RDForms : un formulaire, ou chaque formulaire du projet dans un dossier (ci-dessous).|
 |`rdc run [<options>] [<chemin>] [<arguments>]`|`r`|Exécute le programme de l'espace de travail (ci-dessous). Ce qui suit le chemin est la ligne de commande du programme, que retourne `Command$`.|
 |`rdc build [<chemin>]`|`bd`|Construit un programme à partir de l'espace de travail : son exécutable et le _runtime_ sur lequel il s'exécute (ci-dessous).|
-|`rdc compose [<chemin>]`|`co`|Compose l'espace de travail pour un hôte qui l'exécute sans analyseur syntaxique : écrit `bin/<configuration>/<projet>.rdcomposition`, ou le fichier que nomme `--output`, avec les descriptions des bibliothèques que son projet référence dans `Symbols` à côté. La composition nomme les bibliothèques d'extensions que le projet référence, dont l'hôte donne le code (voir [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.fr.md)).|
+|`rdc compose [<chemin>]`|`co`|Compose l'espace de travail pour un hôte qui l'exécute sans analyseur syntaxique : écrit `bin/<configuration>/<projet>.rdcomposition`, ou le fichier que nomme `--output`, avec les descriptions des bibliothèques que son projet référence dans `Symbols` à côté. L'hôte lit les lignes actives de chaque module : les constantes du projet et les `#Const` du module choisissent les branches de chaque `#If` quand le programme est composé. La composition nomme les bibliothèques d'extensions que le projet référence, dont l'hôte donne le code (voir [RDCore.Runtime.Hosting](https://github.com/rubberduck-vba/RDCore/blob/main/RDCore.Runtime.Hosting/README.fr.md)).|
 |`rdc config`|`configure`|Affiche les paramètres de la plateforme et les modifie, comme le `CONFIG` du _shell_, sans démarrer la plateforme.|
 |`rdc export-library <bibliothèque>`|`xl`|Décrit une bibliothèque de types de cette machine (un fichier comme `scrrun.dll`, son identifiant ou son nom) dans un fichier qu'un projet peut référencer par son nom. `--dependencies` décrit aussi les bibliothèques dont elle dépend.|
 |`rdc compilation [<chemin>]`|`cc`|Indique, pour chaque procédure, si elle s'exécute compilée, ce qui la garde dans l'interpréteur, et ce que l'interpréteur exécute pour elle lorsqu'elle est compilée.|
 |`rdc bench [<chemin>]`|`b`|Chronomètre un espace de travail : son analyse syntaxique, son chargement, son analyse, puis l'exécution de chaque `Public Sub Bench*()` de ses modules standard par le moteur d'exécution configuré, avec ce que chaque cas alloue.|
 |`rdc bench-msvba`|`bm`|Écrit les chiffres de référence MS-VBA des bancs d'essai (`msvba.json`, ou le fichier que nomme `--out`). Il exécute le corpus intégré, les cas d'automatisation d'Excel et les cas Declare dans MS-VBA, dans un Excel masqué, et dans RD-VBA, chacun en tours alternés qui lui sont propres sur cette machine (`--rounds`, 5; `--excel-rounds`, 3, pour les cas d'automatisation d'Excel), exécute chaque cas `--runs` fois par tour (7; `--excel-runs`, 5, pour un cas d'automatisation d'Excel), et retient l'exécution la plus rapide de chaque cas, de chaque côté. `--only corpus,excel,declare` n'exécute que les sections nommées et les réécrit dans le fichier existant. Il requiert Windows, Excel, et le paramètre « Accès approuvé au modèle d'objet du projet VBA » d'Excel; les cas Declare requièrent Excel 64 bits. Leur section est sautée, avec un avertissement, et le fichier conserve ses chiffres, lorsque la politique d'exécution ne permet pas que leur bibliothèque soit appelée dans le processus ([Appels Declare](benchmarks/declare-calls.fr.md#de-confiance-dans-le-processus); [Mesurer MS-VBA](benchmarks/index.fr.md#mesurer-ms-vba)).|
-|`rdc describe-ext <extension>`|`x`|Écrit le manifeste d'une extension de la plateforme (voir [Bâtir sur RDCore](building-on-rdcore.fr.md)). `--rid` y inscrit l'identificateur d'exécution pour lequel l'extension a été publiée, comme `win-x64`.|
+|`rdc describe-ext <extension>`|`x`|Écrit le manifeste d'une extension de la plateforme (voir [Bâtir sur RDCore](building-on-rdcore.fr.md)). `--rid` y inscrit l'identificateur d'exécution pour lequel l'extension a été publiée, comme `win-x64`. Quand la plateforme ne peut pas charger la version de RDCore.SDK de l'extension (absente, ou une autre version mineure avant la 1.0, une autre majeure à partir de la 1.0), la commande n'écrit aucun manifeste et se termine avec le code 1.|
 |`rdc install`||Installe pour votre compte d'utilisateur la plateforme d'où `rdc` est lancé, et met `rdc` dans votre PATH (ci-dessous). Elle ne prend pas d'espace de travail.|
 |`rdc install <package>`||Installe un paquet d'extension, le `.zip` que joint la publication d'une extension, dans la plateforme d'où `rdc` est lancé (ci-dessous).|
 |`rdc uninstall <title>`||Retire une extension installée de la plateforme d'où `rdc` est lancé. L'extension que fournit la plateforme n'est pas retirée.|
@@ -175,13 +175,15 @@ rdc run . -- --seed 42
 rdc run -- --seed 42
 ```
 
+`Ctrl+C` n'arrête pas un programme qu'exécute `rdc run`.
+
 Le code de sortie indique comment s'est passée l'exécution :
 
 |Code de sortie|Signification|
 |---|---|
 |`0`|Le programme s'est terminé : son point d'entrée est revenu, il a exécuté un `End`, ou il a exécuté un `Stop` en `Release`.|
 |`1`|Une erreur d'exécution l'a terminé, ou un `Stop` en `Debug` l'a interrompu, sans débogueur où s'arrêter. La sortie d'erreur indique lequel, avec le numéro et la description de l'erreur, et en dessous ce que l'erreur dit de plus, comme le formulaire qu'une exécution sans surveillance a laissé chargé.|
-|`2`|Il n'a pas pu démarrer : aucun point d'entrée, ou un module qui ne se charge pas.|
+|`2`|Il n'a pas pu démarrer : aucun point d'entrée, un module qui ne se charge pas, ou un fichier `platform-settings.json` refusé ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md#a-platform-settings-file-that-cant-be-used)).|
 
 ### Construire un programme
 
@@ -204,7 +206,9 @@ Un programme construit s'exécute selon la plus stricte de deux politiques d'ex�
 et celle que donne le fichier `platform-settings.json` de son propre dossier là où il s'exécute
 ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)). Aucune n'assouplit l'autre : un appel dont l'une ou l'autre met
 la catégorie à `Block` déclenche l'erreur d'exécution 70, et un appel dont l'une ou l'autre la met à `Halt` arrête le programme avec `VBR50003`.
-Sans ce fichier, le programme s'exécute selon la politique avec laquelle il a été construit.
+Les paramètres `AllowDllImports` et `AllowAutomation` de ce fichier, à `false`, bloquent leur catégorie de la même façon.
+Sans ce fichier, le programme s'exécute selon la politique avec laquelle il a été construit. Si le fichier est refusé, le programme ne s'exécute
+pas : il écrit ce qui ne va pas sur sa sortie d'erreur, et son code de sortie est 2.
 Les règles que ce fichier donne pour des bibliothèques, des points d'entrée et des classes s'appliquent comme celles de la plateforme; le programme écrit
 ce qui ne va pas dans l'une d'elles sur sa sortie d'erreur au démarrage
 ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
@@ -385,7 +389,7 @@ d'utilisation, aucune des deux commandes ne la modifie : arrêtez la plateforme,
 `rdc publish-ext <project> --title <Title>` fait le paquet d'une extension à partir de son projet hôte, le `.csproj` ou le dossier qui le
 contient. Il exécute `dotnet publish` pour un système, dépendant du framework, écrit le manifeste de l'extension comme le fait
 `rdc describe-ext`, et emballe le dossier publié dans `<Title>-<version>-<rid>.zip`. Le titre est le nom du dossier de l'extension sous le
-dossier `Extensions` de la plateforme.
+dossier `Extensions` de la plateforme. Contrairement à `describe-ext`, la commande emballe une extension construite sur n'importe quelle version de RDCore.SDK : la plateforme qui installe le paquet la vérifie.
 
 |Option|Effet|
 |---|---|
