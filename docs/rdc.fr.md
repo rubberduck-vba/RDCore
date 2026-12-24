@@ -338,7 +338,7 @@ d'utilisation, aucune des deux commandes ne la modifie : arrêtez la plateforme,
 `rdc publish-ext <project> --title <Title>` fait le paquet d'une extension à partir de son projet hôte, le `.csproj` ou le dossier qui le
 contient. Il exécute `dotnet publish` pour un système, dépendant du framework, écrit le manifeste de l'extension comme le fait
 `rdc describe-ext`, et emballe le dossier publié dans `<Title>-<version>-<rid>.zip`. Le titre est le nom du dossier de l'extension sous le
-dossier `Extensions` de la plateforme. Contrairement à `describe-ext`, la commande emballe une extension bâtie sur n'importe quelle version de RDCore.SDK : la plateforme qui installe le paquet la vérifie.
+dossier `Extensions` de la plateforme. Contrairement à `describe-ext`, la commande emballe une extension construite sur n'importe quelle version de RDCore.SDK : la plateforme qui installe le paquet la vérifie.
 
 |Option|Effet|
 |---|---|
