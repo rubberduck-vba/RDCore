@@ -330,6 +330,24 @@ public sealed class DynamicArraySlotTests
         Assert.AreEqual(30, ReadInt(ReadPointer(inner + DataAt) + 8));
     }
 
+    [TestMethod]
+    public void APointerWrittenInAnElementsField_IsTheArrayItPointsAt()
+    {
+        var storage = Storage();
+        var outer = new VBResizableArrayValue([(0, 1)], RecordOfArray(VBLongType.TypeInfo));
+        var array = Longs(true, (0, 2));
+        Assert.IsTrue(((VBUserDefinedTypeValue)outer.ElementAt(1)!).TrySetFieldAt(0, array));
+        var holder = new Holder(storage, isField: false, outer);
+
+        storage.SyncBeforeNative();
+        var records = ReadPointer(ReadPointer(holder.Slot) + DataAt);
+        Write(records, Read(records + 8, 8));
+        storage.SyncAfterNative();
+
+        Assert.AreSame(array, ((VBUserDefinedTypeValue)outer.ElementAt(0)!).FieldAt(0));
+        Assert.AreSame(array, ((VBUserDefinedTypeValue)outer.ElementAt(1)!).FieldAt(0));
+    }
+
     // FADF_HAVEIID (0x40) says the 16 bytes before the descriptor are an interface identifier (SAFEARRAY, oaidl.h): the session writes none there.
     [TestMethod]
     public void AnArrayOfObjects_DoesNotSayItHasAnInterfaceIdentifier()
@@ -370,7 +388,9 @@ public sealed class DynamicArraySlotTests
                 break;
 
             case "ReDim":
-                holder.Array = Longs(true, (0, 1), (0, 1));
+                // its elements are allocated just after the descriptor is freed: they are too many bytes to fit where it was.
+                holder.Array = Longs(true, (0, 2), (0, 2));
+                Assert.IsGreaterThan(DescriptorSize, holder.Array.Length * 4, "the premise: the descriptor's memory is still free for AllocateAt");
                 storage.SyncBeforeNative();
                 Assert.AreNotEqual(descriptor, ReadPointer(holder.Slot), "a descriptor of two dimensions is a longer one");
                 break;
