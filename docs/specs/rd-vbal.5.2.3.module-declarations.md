@@ -267,7 +267,7 @@ of the `Variant`, which hold its type number: 3 for a `Long` (observed in Excel)
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
 
-Any other argument that can't be passed to a library function, such as an object, and a function declared to return an object, an array or a user-defined type, raise [`VBR50004`](../diagnostics/vbr50004.md): the function isn't called. When a call can't be made as it is declared, with its arguments, it raises [`VBR00048`](../diagnostics/vbr00048.md).
+Any other argument that can't be passed to a library function, such as an object other than `Nothing`, and a function declared to return an object, an array or a user-defined type, raise [`VBR50004`](../diagnostics/vbr50004.md): the function isn't called. When a call can't be made as it is declared, with its arguments, it raises [`VBR00048`](../diagnostics/vbr00048.md).
 
 A `Variant` given to an `As Any` parameter with `ByVal` neither in the call nor in the declaration is passed as the address of a `VARIANT`, as `VarPtr` gives it: 24 bytes where pointers are 64 bits and 16 where they are 32, with the type in the first two bytes and the data 8 bytes in. The function is given a copy. The variable takes what the function left there when that differs from what it was given, and is not assigned otherwise.
 
