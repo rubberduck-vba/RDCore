@@ -224,8 +224,8 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
 
     // the simple data value of an operand that is an object, or a Variant that holds one (ObjectDefaultMember.SimpleDataValueOf), and null for any other. The
     // error of one that has none is raised at the operation, unless its default member raised it somewhere of its own. An object that a default member
-    // returned and that has no value - a Collection too, whose own error is 450 - is error 13 when a Variant holds the operand, and 438 when it is reached
-    // through an Object (both observed in Excel) or its class.
+    // returned and that has no value - a Collection too, whose own error is 450 - is error 13, and 438 when the operand is reached through an Object (observed
+    // in Excel for a Variant and an Object).
     internal static RuntimeSemanticsEvaluationResult? SimpleDataValueOf(IRuntimeSession session, ExpressionNode expression, VBTypedValue operand)
     {
         // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
@@ -234,9 +234,9 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
             return null;
         }
 
-        var returnedWithoutValue = operand is VBVariantValue { ReferencedType: not VBObjectType }
-            ? VBRuntimeErrorId.TypeMismatch
-            : VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod;
+        var returnedWithoutValue = operand is VBVariantValue { ReferencedType: VBObjectType }
+            ? VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod
+            : VBRuntimeErrorId.TypeMismatch;
         var read = ObjectDefaultMember.SimpleDataValueOf(session, operand, returnedWithoutValue, out _);
         return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
             ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
