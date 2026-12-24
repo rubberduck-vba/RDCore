@@ -36,7 +36,9 @@ A `Random` channel whose `Open` statement declares no `Len` clause counts positi
 
 Two paths that name the same file are one file. Where they differ by capitals alone, the file system decides.
 
-**RD-VBA differs from MS-VBAL:** MS-VBAL gives error 75 for any file that cannot be created, and 70 for a file another process holds. MS-VBAL refuses `Output` or `Append` of an open file; RD-VBA also refuses any other mode for a file open for either, as MS-VBA does.
+**RD-VBA differs from MS-VBAL:** MS-VBAL gives error 75 for any file that cannot be created, and 70 for a file
+another process holds. MS-VBAL refuses `Output` or `Append` of an open file. RD-VBA also refuses to open a file again
+in any mode while it is open for either, as MS-VBA does for `Input` and `Binary`.
 
 **RD-VBA differs from MS-VBA:** MS-VBA opens a read-only file `For Binary` without an `Access` clause; RD-VBA raises error 75.
 

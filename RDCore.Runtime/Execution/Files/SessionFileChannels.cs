@@ -432,13 +432,14 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         var fullPath = fileSystem.Path.GetFullPath(path);
 
         // "If <mode> is Append or Output, the path specification MUST NOT identify an external file that
-        // currently has a file number association" - and MS-VBA refuses any mode for a file that is open for Append or Output (recorded in Excel).
+        // currently has a file number association" - and MS-VBA refuses to open a file again that is open for Append or Output (recorded in Excel for Input
+        // and Binary; Random follows them).
         if (_channels.Values.Any(channel => (IsSequentialWrite(mode) || IsSequentialWrite(channel.Mode)) && PathsMatch(channel.FullPath, path)))
         {
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
 
-        // a folder is no file to open (MS-VBA, recorded in Excel for Input and Output).
+        // a folder cannot be opened, in any mode (MS-VBA, recorded in Excel for Input and Output; the other modes follow them).
         if (fileSystem.Directory.Exists(path))
         {
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
