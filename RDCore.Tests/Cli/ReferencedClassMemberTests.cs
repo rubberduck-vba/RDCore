@@ -799,6 +799,21 @@ public sealed class ReferencedClassMemberTests
         Assert.AreNotEqual("0", refused);
     }
 
+    // MS-VBAL §5.3.1.1, §5.4.3.8: from a project that references the class's project, a Let of a property whose Property Let is Friend or Private is "Method
+    // or data member not found", and one with no Property Let is read-only (MS-VBA, observed in Excel).
+    [TestMethod]
+    [DataRow("c.Grade = 1", "Method or data member not found", DisplayName = "a Friend Property Let")]
+    [DataRow("c.Mark = 1", "Method or data member not found", DisplayName = "a Private Property Let")]
+    [DataRow("Widget.Size = 1", "Can't assign to read-only property", DisplayName = "no Property Let, a control")]
+    public async Task ALetOfAReferencedProjectsClassProperty_ThatTheProjectCannotReach_IsRefused(string assignment, string expected)
+    {
+        var (errors, _) = await LoadAsync([], [NavalLib with { Modules = [.. Library, Crew, Barracks] }], run: false,
+            "Dim c As Crew", "Set c = Recruit()", assignment);
+
+        Assert.HasCount(1, errors, string.Join("; ", errors));
+        StringAssert.Contains(errors[0], expected);
+    }
+
     // a class of the referenced project is a type before any of its modules is bound, whatever their order: a function of a module listed before the class,
     // declared as the class, returns an object of it, which the project's code assigns.
     [TestMethod]
