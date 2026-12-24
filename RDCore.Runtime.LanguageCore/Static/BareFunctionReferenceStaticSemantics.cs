@@ -80,8 +80,8 @@ internal static class BareFunctionReferenceStaticSemantics
         {
             // the member is a name, and the object it is a member of is a value.
             case MemberAccessExpressionNode access:
-                // MS-VBA compiles `Kind.KindA` in Property Let Kind where its own module declares the Enum Kind (recorded in Excel, of a class): the name qualifies
-                // the Enum there rather than reading the property. A module's name, or another module's Enum, is refused.
+                // MS-VBA compiles `Kind.KindA` in Property Let Kind where its own module declares the Enum Kind (recorded in Excel, of a class): the name
+                // qualifies the Enum there rather than reading the property. A module's name, or another module's Enum, is refused.
                 if (access.Owner is { } owner && !(OwnPropertyReadError(context, owner) is not null && NamesAnEnumOfTheModule(context, owner)))
                 {
                     Visit(context, owner, isTaken: true, errors, onlyOwnProperty);

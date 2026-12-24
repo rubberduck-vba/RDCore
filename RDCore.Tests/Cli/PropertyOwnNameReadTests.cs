@@ -26,7 +26,7 @@ public sealed class PropertyOwnNameReadTests
         => ["Public Event E(ByVal v As Variant)", "Public Property Let X(ByVal v As Long)", "Dim n As Long, w As Variant, a(1) As Variant",
             .. statements, "End Property"];
 
-    // Excel 16.0.20625: Compile error: Invalid use of property, at X - each of these; through Me, when the code runs, with no selection recorded.
+    // Excel 16.0.20625: Compile error: Invalid use of property, at X - each of these; at .X through Me.
     [TestMethod]
     [DataRow("If v < 0 Then w = X", DisplayName = "into a Variant")]
     [DataRow("If v < 0 Then n = X", DisplayName = "into a Long")]
@@ -58,7 +58,7 @@ public sealed class PropertyOwnNameReadTests
     public Task ASetOnlyPropertysOwnName_WhereItsValueIsRead_IsOneInvalidUseOfProperty(string statement)
         => AssertInvalidUseOfPropertyAsync(["Public Property Set O(ByVal v As Object)", "Dim w As Variant", statement, "End Property"]);
 
-    // the same rule, where Excel has not been asked: one error, though the value would be refused again around the name.
+    // one error, though the value would be refused again around the name. Excel 16.0.20625 refuses the first two at X; it has not been asked the third.
     [TestMethod]
     [DataRow("If v < 0 Then n = (X)", DisplayName = "in parentheses, into a Long")]
     [DataRow("If v < 0 Then n = X(0)", DisplayName = "with an argument list, into a Long")]
