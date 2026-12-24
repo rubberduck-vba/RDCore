@@ -1,0 +1,79 @@
+using NSubstitute;
+using RDCore.External.Forms;
+using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External;
+using RDCore.Runtime.Execution.External.Forms;
+using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime.Abstract.Execution;
+
+namespace RDCore.Tests.Runtime.Execution;
+
+/// <summary>
+/// The forms of a program that ends are hidden by the thread of the event that ended it, once its handler is done: a thread that has no turn to give up.
+/// </summary>
+[TestClass]
+public sealed class SessionFormsTurnTests
+{
+    // a cap on a hang, not a budget: each wait is on the event itself.
+    private static readonly TimeSpan Hang = TimeSpan.FromMinutes(1);
+
+    [TestMethod]
+    public async Task HidingTheForms_AfterAnEvent_LeavesTheProgramTheTurnItHasBack()
+    {
+        // left to the collector: a thread that this test leaves behind when it fails can still wait for one.
+        var asksFirst = new ManualResetEventSlim();
+        var programIsBack = new ManualResetEventSlim();
+        var asksSecond = new ManualResetEventSlim();
+        var programIsOver = new ManualResetEventSlim();
+        static bool Shown(ManualResetEventSlim asks, ManualResetEventSlim until)
+        {
+            asks.Set();
+            until.Wait();
+            return false;
+        }
+
+        var host = Substitute.For<IFormHost>();
+        host.IsShown("Form1").Returns(_ => Shown(asksFirst, programIsBack));
+        host.IsShown("Form2").Returns(_ => Shown(asksSecond, programIsOver));
+
+        var turn = new SessionTurn();
+        var objects = new SessionExternalObjects(turn);
+        var session = Substitute.For<IRuntimeSession>();
+        session.Turn.Returns(turn);
+        session.ExternalObjects.Returns(objects);
+        var forms = new SessionForms();
+        forms.HoldWhileRunning(session, host);
+        foreach (var name in new[] { "Form1", "Form2" })
+        {
+            var form = new VBRuntimeObjectId();
+            objects.Bind(form, Substitute.For<IExternalObjectOwner>(), name);
+            forms.Load(form);
+        }
+
+        var open = true;
+        await Task.Run(() =>
+        {
+            Thread hiding;
+            turn.Enter();
+            using (turn.Yield())
+            {
+                hiding = new Thread(() =>
+                {
+                    turn.RunEvent(() => { });
+                    forms.HideAll(session);
+                }) { IsBackground = true };
+                hiding.Start();
+                asksFirst.Wait();
+            }
+
+            programIsBack.Set();
+            asksSecond.Wait();
+            open = turn.IsOpenForEvents;
+            turn.Exit();
+            programIsOver.Set();
+            hiding.Join();
+        }).WaitAsync(Hang);
+
+        Assert.IsFalse(open, "the turn was open to events while the program had it");
+    }
+}

@@ -1,5 +1,6 @@
 ﻿using RDCore.External.Client;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Diagnostics;
 
 namespace RDCore.Runtime.Execution;
 
@@ -9,6 +10,10 @@ namespace RDCore.Runtime.Execution;
 /// it. What is not the baton is the rule for who may take it: a synchronous event may whenever it is free - which it is, because the program that made the call it was
 /// raised by gave it up - and an asynchronous one only when the session is <see cref="IsOpenForEvents">open to them</see>, which is when no program runs or one pumps. Deciding
 /// which an event is belongs to whatever received it, which knows whether a call was pending.
+/// <para>
+/// Each thread has a hold of its own on the baton (<see cref="Hold"/>), and can give up nothing else. A program starts on the thread of a request and runs on
+/// another, so whatever runs its code, or its end, moves the program's hold to its thread first (<see cref="RunProgramHere"/>).
+/// </para>
 /// <para>
 /// Who a thread runs code for is the turn's to know as well: the program, an event of the program, an event of the session, or code beside a program that waits at a
 /// stop. An event is the program's when the thread that gave the turn up for it was the program's or an event of the program's, and the code's beside the stop when that
@@ -39,11 +44,16 @@ internal sealed class SessionTurn : ISessionTurn
     private readonly ThreadLocal<Role> _role = new();
     private readonly ThreadLocal<Action<TimeSpan>?> _serve = new();
 
+    // what each thread has of the turn, made once. Code beside a stop has the hold it is lent while it runs (Alongside).
+    private readonly ThreadLocal<Hold?> _hold = new();
+
+    // the hold of each program that is not over, the innermost on top. Locked: a program ends on another thread than the one it started on.
+    private readonly Stack<Hold> _programHolds = new();
+
     // the events that wait or are handled on this thread (Waiting), and how many of them _beneath counts.
     private readonly ThreadLocal<(int Waiting, int Counted)> _mine = new();
 
     private int _programs;
-    private int _pumping;
     private int _yielded;
     private int _waiting;
 
@@ -58,19 +68,14 @@ internal sealed class SessionTurn : ISessionTurn
     private int _stopped;
     private long _heldArrived;
     private long _heldHandled;
-    private volatile bool _held;
 
     // who the thread that last gave the turn up runs code for: what the events that take it meanwhile are.
     private volatile int _yielder;
 
-    // the thread that has the turn, when it took it to handle an event or took it back after a call; null when nobody has it, and while a program that made no call
-    // yet does: the thread that starts a program (Enter) is not the one that runs it.
-    private volatile Thread? _holder;
-
-    // the thread that waits at the stop, and whether it gave the turn up to wait; and the one that takes the turn back first once the stop is over, before an
-    // event that waited for it.
+    // the thread that waits at the stop, and its hold, unless it gave the turn up to wait; and the one that takes the turn back first once the stop is over,
+    // before an event that waited for it.
     private volatile Thread? _stoppedThread;
-    private volatile bool _stoppedYielded;
+    private volatile Hold? _stoppedHold;
     private volatile Thread? _resuming;
 
     /// <inheritdoc/>
@@ -78,7 +83,7 @@ internal sealed class SessionTurn : ISessionTurn
 
     /// <inheritdoc/>
     public bool IsOpenForEvents => Volatile.Read(ref _stopped) == 0
-        && (Volatile.Read(ref _programs) == 0 || Volatile.Read(ref _pumping) > 0 || Volatile.Read(ref _yielded) > 0);
+        && (Volatile.Read(ref _programs) == 0 || Volatile.Read(ref _yielded) > 0);
 
     /// <inheritdoc/>
     public event Action<bool>? Running;
@@ -101,11 +106,29 @@ internal sealed class SessionTurn : ISessionTurn
     /// <inheritdoc/>
     public Action<TimeSpan>? ServeOfTheCallingThread => _serve.Value;
 
+    // the hold of the code this thread runs.
+    private Hold Own => _hold.Value ??= new Hold(_baton);
+
+    /// <summary>
+    /// Asserts, in a Debug build, that the session's code may run on this thread. While a program is in progress, code that runs without the turn gives up none
+    /// as it calls, and an event its call raises would wait for ever: what runs it here calls <see cref="RunProgramHere"/> or <see cref="RunEvent(Action)"/>.
+    /// </summary>
+    [Conditional("DEBUG")]
+    internal static void AssertCodeMayRunHere(IRuntimeSession session)
+        => Debug.Assert(
+            session.Turn is not SessionTurn { IsRunning: true } turn || turn.Own.IsIn || turn._role.Value is Role.Alongside or Role.AlongsideEvent,
+            "The session's code runs on a thread that does not have the turn (SessionTurn.RunProgramHere).");
+
     /// <inheritdoc/>
     public void Enter()
     {
-        _baton.Wait();
-        _held = true;
+        var hold = Own;
+        hold.Take();
+        lock (_programHolds)
+        {
+            _programHolds.Push(hold);
+        }
+
         _role.Value = Role.Program;
         if (Interlocked.Increment(ref _programs) != 1)
         {
@@ -124,8 +147,37 @@ internal sealed class SessionTurn : ISessionTurn
         {
             _ = Interlocked.Decrement(ref _programs);
             _role.Value = Role.None;
-            Release();
+            GiveUpTheProgramsHold();
             throw;
+        }
+    }
+
+    /// <summary>
+    /// The code of the program, or what ends it, runs on this thread from now on: the program's hold on the turn is this thread's, and the thread that had it
+    /// can no longer give the turn up. Does nothing when the program does not have the turn, or has it here already.
+    /// </summary>
+    internal void RunProgramHere()
+    {
+        var own = Own;
+        lock (_programHolds)
+        {
+            if (_programHolds.TryPeek(out var hold) && hold != own && hold.TryMoveTo(own))
+            {
+                _ = _programHolds.Pop();
+                _programHolds.Push(own);
+            }
+        }
+    }
+
+    // the innermost program is over: its hold is given up, whatever thread ends it.
+    private void GiveUpTheProgramsHold()
+    {
+        lock (_programHolds)
+        {
+            if (_programHolds.TryPop(out var hold))
+            {
+                _ = hold.GiveUp();
+            }
         }
     }
 
@@ -147,50 +199,44 @@ internal sealed class SessionTurn : ISessionTurn
                 _role.Value = Role.None;
             }
 
-            Release();
+            GiveUpTheProgramsHold();
         }
     }
 
     /// <inheritdoc/>
     public IDisposable Yield()
     {
-        var role = _role.Value;
-        if (!_held)
+        var (role, hold) = (_role.Value, Own);
+        if (!hold.IsIn && role is not (Role.Alongside or Role.AlongsideEvent))
         {
-            // code beside a stop gives up a turn nobody holds - the thread that waits there gave it up - and what its call raises is still its own.
-            return role is Role.Alongside or Role.AlongsideEvent ? Yielding(role) : NoScope.Instance;
+            return NoScope.Instance;
         }
 
         // a program that waits for a call is a thread that receives the calls the server makes meanwhile: the events that waited are handled now.
-        var yielding = Yielding(role);
-        var thread = Thread.CurrentThread;
-        var waitsAtTheStop = thread == _stoppedThread;
-        if (waitsAtTheStop)
-        {
-            _stoppedYielded = true;
-        }
-
-        _ = Interlocked.Increment(ref _yielded);
-        var holder = _holder;
-        Release();
-        return new Scope(() =>
-        {
-            TakeBack(role, holder);
-            _ = Interlocked.Decrement(ref _yielded);
-            yielding.Dispose();
-            if (waitsAtTheStop)
-            {
-                _ = Interlocked.CompareExchange(ref _resuming, null, thread);
-            }
-        });
-    }
-
-    // the events that take the turn while the scope is not disposed are those of the code `role` says.
-    private Scope Yielding(Role role)
-    {
         var previous = _yielder;
         _yielder = (int)role;
-        return new Scope(() => _yielder = previous);
+        var waitsAtTheStop = hold.IsIn && Thread.CurrentThread == _stoppedThread;
+        if (waitsAtTheStop)
+        {
+            _stoppedHold = null;
+        }
+
+        // code beside a stop can find the turn given up - by the thread that waits there, or by other code beside it - and what its call raises is still its own.
+        _ = Interlocked.Increment(ref _yielded);
+        if (hold.GiveUp())
+        {
+            return new YieldScope(this, hold, previous, waitsAtTheStop);
+        }
+
+        _ = Interlocked.Decrement(ref _yielded);
+        return new YieldScope(this, null, previous, waitsAtTheStop);
+    }
+
+    // the one place a turn that was given up is taken back.
+    private void TakeBack(Hold hold)
+    {
+        hold.Take();
+        _ = Interlocked.Decrement(ref _yielded);
     }
 
     /// <inheritdoc/>
@@ -202,30 +248,20 @@ internal sealed class SessionTurn : ISessionTurn
         bool IsDone() => Volatile.Read(ref _waiting) <= (handled ?? Volatile.Read(ref _beneathTheProgram));
 
         // only what holds the turn can open it, and there is nothing to open it for when no other event waits.
-        if (!_held || IsDone())
+        if (!Own.IsIn || IsDone())
         {
             return;
         }
 
-        var (role, holder) = (_role.Value, _holder);
-        using var yielding = Yielding(role);
-        _ = Interlocked.Increment(ref _pumping);
-        try
+        // the events that waited take their turns, and each says it is done by no longer waiting. A handler can need a call of this thread to be done.
+        using (Yield())
         {
-            Release();
-
-            // the events that waited take their turns, and each says it is done by no longer waiting. A handler can need a call of this thread to be done.
             var served = ServedThread.Current;
             SpinWait.SpinUntil(() =>
             {
                 served?.Serve();
                 return IsDone();
             });
-        }
-        finally
-        {
-            TakeBack(role, holder);
-            _ = Interlocked.Decrement(ref _pumping);
         }
     }
 
@@ -250,7 +286,8 @@ internal sealed class SessionTurn : ISessionTurn
     private void Run(Action handle, Action<TimeSpan>? serve)
     {
         // the thread that has the turn gave it up for nobody: what it raises is for whom it runs code itself.
-        var nested = _holder == Thread.CurrentThread;
+        var outer = Own;
+        var nested = outer.IsIn;
         var yielder = nested ? _role.Value : (Role)_yielder;
 
         // an event that a call of code beside a stop raised is that code's; one with no program running is the session's; any other is the program's. None of the
@@ -269,9 +306,13 @@ internal sealed class SessionTurn : ISessionTurn
         {
             // a program that runs prints where it prints; an event that nothing runs for prints where the host says.
             var scope = Volatile.Read(ref _programs) == 0 ? EventScope?.Invoke() : null;
+            var hold = outer;
             if (!nested)
             {
-                Take();
+                // the hold of code beside a stop can be lent to other code beside it, which must not give up the turn of this event.
+                hold = _role.Value is Role.Alongside or Role.AlongsideEvent ? new Hold(_baton) : outer;
+                hold.Take();
+                _hold.Value = hold;
             }
 
             var mine = _mine.Value;
@@ -297,7 +338,8 @@ internal sealed class SessionTurn : ISessionTurn
                 _mine.Value = mine;
                 if (!nested)
                 {
-                    Release();
+                    _ = hold.GiveUp();
+                    _hold.Value = outer;
                 }
 
                 scope?.Dispose();
@@ -341,18 +383,18 @@ internal sealed class SessionTurn : ISessionTurn
     public IDisposable Stopped()
     {
         _stoppedThread = Thread.CurrentThread;
-        _stoppedYielded = false;
+        _stoppedHold = Own;
         _ = Interlocked.Increment(ref _stopped);
         return new Scope(() =>
         {
             // a thread that gave the turn up to wait takes it back before the events that waited: they run after the code it goes on with.
-            if (_stoppedYielded)
+            if (_stoppedHold is null)
             {
                 _resuming = _stoppedThread;
             }
 
             _stoppedThread = null;
-            _stoppedYielded = false;
+            _stoppedHold = null;
             _ = Interlocked.Decrement(ref _stopped);
         });
     }
@@ -360,46 +402,89 @@ internal sealed class SessionTurn : ISessionTurn
     /// <inheritdoc/>
     public IDisposable Alongside()
     {
-        var previous = _role.Value;
-        _role.Value = Role.Alongside;
-        return new Scope(() => _role.Value = previous);
+        // the thread that waits at the stop lends the turn it kept, which the code gives up while it calls and has again afterwards. One that gave it up has
+        // nothing to lend: its hold is in again as it goes on, or as an event is handled on it.
+        var (previous, own) = (_role.Value, Own);
+        (_role.Value, _hold.Value) = (Role.Alongside, _stoppedHold ?? own);
+        return new Scope(() => (_role.Value, _hold.Value) = (previous, own));
     }
 
-    // a thread others ask for calls makes them while it waits: who has the turn may be waiting for one. The turn is never queued for there, so a call made
-    // meanwhile can take it, and it is tried first each time the thread wakes: a thread that gives the turn up, and only then asks for a call, is after it.
-    private void Take()
+    /// <summary>
+    /// A hold on the turn, which is in (it has the turn) or out. Nothing else takes the baton or releases it, and only the change from in to out releases it, so
+    /// there is one release for each time it is taken, whichever threads give the hold up.
+    /// </summary>
+    private sealed class Hold(SemaphoreSlim baton)
     {
-        if (ServedThread.Current is { } served)
+        private int _in;
+
+        public bool IsIn => Volatile.Read(ref _in) != 0;
+
+        // a thread others ask for calls makes them while it waits: who has the turn may be waiting for one. The turn is never queued for there, so a call made
+        // meanwhile can take it, and it is tried first each time the thread wakes: a thread that gives the turn up, and only then asks for a call, is after it.
+        public void Take()
         {
-            while (!_baton.Wait(0))
+            if (ServedThread.Current is { } served)
             {
-                served.WaitFor(_baton.AvailableWaitHandle);
+                while (!baton.Wait(0))
+                {
+                    served.WaitFor(baton.AvailableWaitHandle);
+                }
+            }
+            else
+            {
+                baton.Wait();
+            }
+
+            Volatile.Write(ref _in, 1);
+        }
+
+        public bool GiveUp()
+        {
+            if (Interlocked.Exchange(ref _in, 0) == 0)
+            {
+                return false;
+            }
+
+            _ = baton.Release();
+            return true;
+        }
+
+        // the baton stays taken: it is the other hold's.
+        public bool TryMoveTo(Hold other)
+        {
+            if (Interlocked.Exchange(ref _in, 0) == 0)
+            {
+                return false;
+            }
+
+            Volatile.Write(ref other._in, 1);
+            return true;
+        }
+    }
+
+    // what Yield gives: the events that take the turn until it is disposed are those of the code that gave it up. With no hold, there is no turn to take back.
+    private sealed class YieldScope(SessionTurn turn, Hold? hold, int previousYielder, bool waitsAtTheStop) : IDisposable
+    {
+        private int _disposed;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            if (hold is not null)
+            {
+                turn.TakeBack(hold);
+            }
+
+            turn._yielder = previousYielder;
+            if (waitsAtTheStop)
+            {
+                _ = Interlocked.CompareExchange(ref turn._resuming, null, Thread.CurrentThread);
             }
         }
-        else
-        {
-            _baton.Wait();
-        }
-
-        _held = true;
-        _holder = Thread.CurrentThread;
-    }
-
-    // code beside a stop gives up the turn of the thread that waits there, which has it again afterwards.
-    private void TakeBack(Role role, Thread? holder)
-    {
-        Take();
-        if (role is Role.Alongside)
-        {
-            _holder = holder;
-        }
-    }
-
-    private void Release()
-    {
-        _holder = null;
-        _held = false;
-        _ = _baton.Release();
     }
 
     private sealed class Scope(Action dispose) : IDisposable

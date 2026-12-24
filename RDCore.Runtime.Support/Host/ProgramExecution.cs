@@ -228,6 +228,10 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         }
     }
 
+    // called first by whatever runs code of the program, or its end, on this thread: the program's hold on the turn is this thread's from now on, and a call made
+    // here lets the events it raises in. On a thread that does not call it, the call's event waits for ever.
+    private static void RunProgramHere(IRuntimeSession session) => (session.Turn as SessionTurn)?.RunProgramHere();
+
     // the output of a stretch of the program under a debugger: said as it is printed when the run asked for that and somebody listens, kept for the answer otherwise.
     private RuntimeOutputBuffer NewSegmentOutput()
         => _streaming && provider.OutputStreamed is { } stream
@@ -1250,6 +1254,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     // the error a Terminate left unhandled is reported before the wipe clears the session's error state, which says where it was raised.
     private ExecuteResult ResetToTheStart(IRuntimeSession session, CancellationToken token, Action<IRuntimeSession> first)
     {
+        RunProgramHere(session);
         var output = new RuntimeOutputBuffer();
         provider.Output.Target = output;
         try
@@ -1315,6 +1320,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
     private ExecuteResult RunToTheEnd(IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint, CancellationToken token, ProgramStart? started)
     {
+        RunProgramHere(session);
         // the session is this host's own and outlives the run; the output buffer and the cancellation
         // are this run's, so the pipeline is composed per run and the output routed for its duration.
         var output = started is null ? new RuntimeOutputBuffer() : new RuntimeOutputBuffer(started.Printed);
@@ -1336,6 +1342,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         IRuntimeSession session, RuntimeExecutionPipeline pipeline, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
         CancellationToken token, bool keepsSession)
     {
+        RunProgramHere(session);
         var output = new RuntimeOutputBuffer();
         provider.Output.Target = output;
         try
@@ -1406,7 +1413,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         {
             using var registration = token.Register(() => Pause());
             var arguments = RuntimeProcedureInvoker.ProgramArguments(entryPoint);
-            var stop = await execution.StartAsync(() => pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, end, endsCalls: true));
+            var stop = await execution.StartAsync(() =>
+            {
+                RunProgramHere(session);
+                return pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, end, endsCalls: true);
+            });
             return Segment(session, stop);
         }
         catch
@@ -1431,6 +1442,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         var output = _output;
         if (!stop.IsSuspended)
         {
+            RunProgramHere(session);
             bool ended, wipe;
             RunCalls? calls;
             lock (_sync)
@@ -1521,6 +1533,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         // a program that waits in the handler of an event is in the call that raised it, which may never return once the handler has.
         _calls?.EndTheCall();
         _execution?.Abandon();
+        RunProgramHere(session);
         _execution = null;
         _calls = null;
         if (wipe)
@@ -1540,6 +1553,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
     private void Finished(IRuntimeSession session)
     {
+        RunProgramHere(session);
         provider.Output.Target = NullRuntimeOutput.Instance;
 
         // what the program held for as long as it ran is released, and was freed in the order it was allocated in: the free memory at the end of
