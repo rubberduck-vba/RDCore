@@ -221,7 +221,7 @@ public sealed partial class CompiledActivation : ILightActivation
         var frame = _entered is { } member && _me is { } me
             ? _invoker.CreateMemberFrame(member, _list, _instance!.ObjectId, me)
             : _invoker.CreateCompiledFrame(_procedure!, _list);
-        (frame.Pc, frame.RunsCompiled, frame.ErrorHandler) = (_pc, true, _errorHandler);
+        (frame.Pc, frame.RunsCompiled, frame.ErrorHandler, frame.LetsGoBefore) = (_pc, true, _errorHandler, _letsGoBefore);
         if (_call >= 0)
         {
             _ = frame.EnterCall(_body.Callees[_call].CallLocation);

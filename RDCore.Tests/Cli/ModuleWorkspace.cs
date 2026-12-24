@@ -112,6 +112,13 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true);
 
     /// <summary>
+    /// <see cref="RunProgramFirstAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/> with <paramref name="engine"/>.
+    /// </summary>
+    public static Task<string[]> RunProgramFirstAsync(IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program,
+        VBExecutionEngine engine)
+        => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true, engine: engine);
+
+    /// <summary>
     /// Loads the workspace of <paramref name="classes"/> and the <c>Program</c> standard module the way <see cref="RunAsync"/> does, and gives the
     /// errors that stopped a module from loading, instead of running it.
     /// </summary>
@@ -856,6 +863,7 @@ internal static class ModuleWorkspace
                         WorkspaceRoot = workspaceRoot,
                         ModuleUri = module.Uri,
                         ModuleName = module.Module.Name,
+                        ModuleType = module.Module.Type,
                         Symbols = SymbolDescriptorProjector.Project(symbols, module.Uri),
                         Directives = ModuleKinds.DirectivesOf(module.Module.Type, module.Parse.SyntaxTree!.GetModuleDirectives()),
                         ImplementedInterfaceNames = module.Parse.SyntaxTree!.GetImplementedInterfaceNames(),
@@ -877,6 +885,7 @@ internal static class ModuleWorkspace
                     WorkspaceRoot = workspaceRoot,
                     ModuleUri = module.Uri,
                     ModuleName = module.Module.Name,
+                    ModuleType = module.Module.Type,
                     Directives = ModuleKinds.DirectivesOf(module.Module.Type, module.Parse.SyntaxTree.GetModuleDirectives()),
                     ImplementedInterfaceNames = module.Parse.SyntaxTree!.GetImplementedInterfaceNames(),
                     ImplementedInterfaceLocations = module.Parse.SyntaxTree!.GetImplementedInterfaceLocations(),

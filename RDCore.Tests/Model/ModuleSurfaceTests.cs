@@ -118,6 +118,16 @@ public sealed class ModuleSurfaceTests
         Assert.AreEqual(before.Declarations, after.Declarations);
     }
 
+    // a class is a type the other modules name, and a standard module is not.
+    [TestMethod]
+    public void TheHeaderOfAClass_IsADeclaration()
+    {
+        const string Module = "Public Sub Go()\r\nEnd Sub\r\n";
+        const string Header = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\n";
+
+        Assert.AreNotEqual(SurfaceOf(Module)!.Declarations, SurfaceOf(Header + Module)!.Declarations);
+    }
+
     [TestMethod]
     public void AMembersAttribute_IsADeclaration()
     {

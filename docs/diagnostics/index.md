@@ -75,7 +75,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09312](vbc09312.md)|Exit Do not within Do...Loop|An Exit Do that is not inside a Do loop|
 |[VBC09313](vbc09313.md)|Exit For not within For...Next|An Exit For that is not inside a For or For Each loop|
 |[VBC09314](vbc09314.md)|Exit Function not allowed in Sub or Property|An Exit Function in a Sub, or a Property Let or Set|
-|[VBC09315](vbc09315.md)|Exit Property not allowed in Sub or Function|An Exit Property in a Sub or a Function|
+|[VBC09315](vbc09315.md)|Exit Property not allowed in Function or Sub|An Exit Property in a Sub or a Function|
 |[VBC09316](vbc09316.md)|Method or data member not found|A member is accessed on a type known not to have it|
 |[VBC09317](vbc09317.md)|Invalid use of Me|Me is written where there is no object it could be|
 |[VBC09318](vbc09318.md)|With expression outside With block|A leading-dot member has no enclosing With block|
@@ -150,6 +150,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09387](vbc09387.md)|Duplicate Option statement|A module states an option directive more than once, such as `Option Explicit`|
 |[VBC09388](vbc09388.md)|Module part of another kind|A `Partial Class` block has the name of a standard module|
 |[VBC09389](vbc09389.md)|Module directive stated differently|Two parts of a module state its visibility differently|
+|[VBC09392](vbc09392.md)|For Each control variable must be Variant or Object|A `For Each` loop over a `Collection` gives its items to a `String`|
 
 ### Runtime errors
 
@@ -239,10 +240,10 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00455](vbr00455.md)|Code resource lock error|A code resource cannot be locked|
 |[VBR00457](vbr00457.md)|This key is already associated with an element of this collection|A key is already used by an element of the collection|
 |[VBR00458](vbr00458.md)|Variable uses an Automation type not supported in Visual Basic|A variable uses an Automation type that Visual Basic does not support|
-|[VBR00459](vbr00459.md)|Object or class does not support the set of events.|An object or class does not support the set of events|
+|[VBR00459](vbr00459.md)|Object or class does not support the set of events|An object or class does not support the set of events|
 |[VBR00460](vbr00460.md)|Invalid clipboard format|A clipboard format is not valid|
 |[VBR00461](vbr00461.md)|Method or data member not found|A method or data member is not found|
-|[VBR00462](vbr00462.md)|The remote machine does not exist or is unavailable|The remote server machine does not exist or is unavailable|
+|[VBR00462](vbr00462.md)|The remote server machine does not exist or is unavailable|The remote server machine does not exist or is unavailable|
 |[VBR00463](vbr00463.md)|Class not registered on local machine|A class is not registered on the local machine|
 |[VBR00481](vbr00481.md)|Invalid picture|A picture is not valid|
 |[VBR00482](vbr00482.md)|Printer error|A printer error occurred|

@@ -46,10 +46,10 @@ public sealed class TypeOfIsTypeExpressionTests
     [DataRow("Is VBA", "Expected user-defined type, not project")]
     [DataRow("Is Globals", "A module is not a valid type")]
     [DataRow("Is Program", "A module is not a valid type")]
-    [DataRow("Is Count", "User-defined type (UDT) not defined")]
-    [DataRow("Is SomeSub", "User-defined type (UDT) not defined")]
-    [DataRow("Is Nope", "User-defined type (UDT) not defined")]
-    [DataRow("Is VBA.Object", "User-defined type (UDT) not defined")]
+    [DataRow("Is Count", "User-defined type not defined")]
+    [DataRow("Is SomeSub", "User-defined type not defined")]
+    [DataRow("Is Nope", "User-defined type not defined")]
+    [DataRow("Is VBA.Object", "User-defined type not defined")]
     public async Task ATypeThatIsNoClass_IsTheCompileErrorMSVBAReports(string type, string expected)
     {
         var errors = await LoadErrorsAsync(Classes, Modules, Program("Dim o As Object", $"Debug.Print TypeOf o {type}"));

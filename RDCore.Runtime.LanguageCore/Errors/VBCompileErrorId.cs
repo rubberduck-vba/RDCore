@@ -247,6 +247,9 @@ public enum VBCompileErrorId
     ModulePartOfAnotherKind = 9388,
     // RD-VBAL §5.1: a directive of a module is stated by one of its parts, or the same by each part that states it.
     ModuleDirectiveStatedDifferently = 9389,
+    // MS-VBAL §5.4.2.4 For Each Statement, which asks a Variant of a loop over an array only; MS-VBA
+    // refuses a String, a Long and a Double over a Collection too (observed in Excel).
+    ForEachControlVariableMustBeVariantOrObject = 9392,
 
 
     /***********************************************************************************************

@@ -440,7 +440,12 @@ public static class StatementStaticSemanticsEvaluator
                     RequireNextOfControl(forStatement.ControlExpression, forStatement.NextExpression, walk);
                     break;
                 case ForEachStatementNode forEachStatement:
-                    RequireVariable(context, forEachStatement.ControlExpression, "The control variable of a For Each statement", "5.6.16.6", walk);
+                    if (RequireVariable(context, forEachStatement.ControlExpression, "The control variable of a For Each statement", "5.6.16.6", walk)
+                        && ForEachControlError(context, forEachStatement) is { } refusedControl)
+                    {
+                        walk.Errors.Add(refusedControl);
+                    }
+
                     MarkWritten(context, forEachStatement.ControlExpression);
                     RequireNextOfControl(forEachStatement.ControlExpression, forEachStatement.NextExpression, walk);
                     break;
@@ -701,6 +706,21 @@ public static class StatementStaticSemanticsEvaluator
                 string.Format(Exceptions.VBCompileError_ForEachSource_Verbose,
                     NameClassificationStaticSemantics.NameOf(source) is { Length: > 0 } name ? name : result.Result!.Name, result.Result!.Name)))
             : result;
+    }
+
+    // what a For Each loop over an object or a Variant gives each element to is a Variant or an object variable: a number, a String, a Boolean or a Date is a
+    // compile error, where MS-VBAL §5.4.2.4 asks it of an array's only. MS-VBA is observed to refuse a String, a Long and a Double over a Collection; the
+    // other types, and over a Variant or an Object, are not measured. An Enum, and any variable over a declared array, are not measured and are left to run.
+    private static VBCompileErrorInfo? ForEachControlError(StaticEvaluationContext context, ForEachStatementNode forEach)
+    {
+        var unmarked = context with { Facts = null, Bindings = null };
+        return ExpressionStaticSemanticsEvaluator.Evaluate(unmarked, forEach.CollectionExpression).Result is VBVariantType or VBObjectType or VBClassType
+            && ExpressionStaticSemanticsEvaluator.Evaluate(unmarked, forEach.ControlExpression).Result is { } type
+            && type is VBNumericType or VBStringType or VBBooleanType or VBDateType or VBLongPtrType_x64 or VBLongPtrType_x86
+                ? VBCompileErrorInfo.For(VBCompileErrorId.ForEachControlVariableMustBeVariantOrObject, forEach.ControlExpression.SourceLocation,
+                    string.Format(Exceptions.VBCompileError_ForEachControl_Verbose,
+                        NameClassificationStaticSemantics.NameOf(forEach.ControlExpression) is { Length: > 0 } name ? name : type.Name, type.Name))
+                : null;
     }
 
     // MS-VBAL §5.4.2.1: what a call statement calls is a procedure; a variable or a constant is none. MS-VBA says which by where it is declared (observed
