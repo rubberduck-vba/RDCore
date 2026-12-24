@@ -50,16 +50,17 @@ public sealed record class MidStatementRuntimeSemantics(
     /// <param name="mid">The statement.</param>
     public RuntimeExecutionOutcome Execute(IRuntimeSession session, RuntimeEvaluationContext context, MidStatementNode mid)
     {
-        // the target is one place, read here and assigned below: its subscripts are evaluated once.
+        // the target is one place, read and assigned below: its subscripts are evaluated once, before the operands.
         if (Assignments.EvaluatePlace(session, context, mid.Target, out var place) is { } unresolved)
         {
             return unresolved;
         }
 
-        if (!TryEvaluateString(session, context, mid, mid.Target, place, out var target, out var failure)
-            || !TryEvaluateLong(session, context, mid.Start, out var start, out failure)
+        // the target's text is read last, as MS-VBA reads it: a function called for an operand can change it, and what it then holds is what is replaced.
+        if (!TryEvaluateLong(session, context, mid.Start, out var start, out var failure)
             || !TryEvaluateOptionalLong(session, context, mid.Length, out var length, out failure)
-            || !TryEvaluateString(session, context, mid, mid.Value, null, out var value, out failure))
+            || !TryEvaluateString(session, context, mid, mid.Value, null, out var value, out failure)
+            || !TryEvaluateString(session, context, mid, mid.Target, place, out var target, out failure))
         {
             return failure;
         }
