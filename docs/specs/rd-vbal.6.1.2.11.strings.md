@@ -353,7 +353,8 @@ the character after a `\`). Text in brackets (`[Red]`, `[>100]`, `[h]`) is a lit
 format: `Format(5, "[h]:nn")` is `:00`. What a section formats is read from the characters it uses outside its literals:
 `@`, `&`, `<`, `>` or `!` make it a string section; otherwise a date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`,
 `h`, `n`, `s`, `ttttt`, `AM/PM`, `A/P`, `AMPM`) that no digit placeholder (`0`, `#`) comes before makes it a date section;
-otherwise a digit placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number format whose letters are literals, as in
+otherwise a digit placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number
+format whose letters are literals, as in
 MS-VBA (recorded in Excel).
 
 The first section that is more than literals gives the whole format its kind, whichever section it is:
