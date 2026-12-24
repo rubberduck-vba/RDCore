@@ -141,6 +141,30 @@ public sealed class ProcedureExecutorTests
         Assert.AreEqual(3, session.Symbols.Resolver.GetValue(z).Value.BoxedValue);
     }
 
+    // a program that ended itself has nothing to resume: a handler of it that is under a debugger stops for good, and does not wait there.
+    [TestMethod]
+    public void AProgramThatEndedItself_IsStoppedBeforeItsNextInstruction_AndDoesNotWaitThere()
+    {
+        var list = Lower("x = 1");
+        var x = Local("x", VBLongType.TypeInfo);
+        var session = ComposeSession(x);
+        var frame = PushFrame(session, (x, new VBLongValue(0)));
+        var debugger = Substitute.For<IExecutionGate>();
+        debugger.Suspend(default, default).ReturnsForAnyArgs(SuspensionDecision.Resume);
+        session.Halt.Gate = debugger;
+        var executor = Executor();
+
+        RuntimeExecutionOutcome outcome;
+        using (executor.StopsWith(new CancellationToken(canceled: true)))
+        {
+            outcome = executor.Run(session, frame, list, new RuntimeEvaluationContext(ProcedureUri));
+        }
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Break, outcome.Kind);
+        Assert.AreEqual(0, session.Symbols.Resolver.GetValue(x).Value.BoxedValue);
+        debugger.DidNotReceiveWithAnyArgs().Suspend(default, default);
+    }
+
     [TestMethod]
     public void ASetAssignment_CreatesALiveObject_AndWritesItThroughTheHandle()
         // Sub Foo(): Set obj = New Widget: End Sub
