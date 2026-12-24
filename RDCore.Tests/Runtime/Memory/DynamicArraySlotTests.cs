@@ -375,6 +375,24 @@ public sealed class DynamicArraySlotTests
     }
 
     [TestMethod]
+    public void ALowerBoundWhoseUpperBoundIsNoLong_IsRefused()
+    {
+        var storage = Storage();
+        var holder = new Holder(storage, isField: false, Longs(true, (0, 2)));
+        storage.SyncBeforeNative();
+        var lower = ReadPointer(holder.Slot) + BoundsAt + 4;
+        Write(lower, BitConverter.GetBytes(int.MaxValue - 1));
+        storage.SyncAfterNative();
+        Assert.AreEqual((0, 3), (holder.Array.Dimensions[0].LowerBound, holder.Array.Length), "the last element would be at 2,147,483,648");
+
+        storage.SyncBeforeNative();
+        Write(lower, BitConverter.GetBytes(int.MaxValue - 2));
+        storage.SyncAfterNative();
+
+        Assert.AreEqual((int.MaxValue, 3), (holder.Array.Dimensions[0].UpperBound, holder.Array.Length), "the last element is at the largest Long");
+    }
+
+    [TestMethod]
     public void TheElementsOfAStringArray_AreBstrs()
     {
         var storage = Storage();

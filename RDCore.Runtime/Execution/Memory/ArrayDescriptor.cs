@@ -103,6 +103,12 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
                 return null;
             }
 
+            // an upper bound that is no Long, which would wrap to one below the lower bound.
+            if ((long)lower + length - 1 > int.MaxValue)
+            {
+                return null;
+            }
+
             // at each dimension: the product of counts that native code wrote over could pass what a long holds, and be a small number again.
             count *= length;
             if (count > elements)
