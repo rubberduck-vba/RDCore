@@ -4,11 +4,14 @@
 # collects every failure rather than stopping at the first, prints them, and exits 1; exits 0 with a one-line
 # summary otherwise. -RequireReleaseFiles adds the files the release scripts write and checks release.json against
 # the tree byte for byte, so it runs after New-ReleaseMetadata.ps1 (and again on the extracted zip).
+# the marketplace of platform-settings.json is compared with the RDCORE_MARKETPLACE_* variables of this environment, the ones the publish was given.
+# -AnyMarketplace checks its form alone, for a tree whose variables are not at hand, such as a downloaded release.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$PlatformRoot,
     [string]$ExpectedCommit,
-    [switch]$RequireReleaseFiles
+    [switch]$RequireReleaseFiles,
+    [switch]$AnyMarketplace
 )
 
 $ErrorActionPreference = "Stop"
@@ -294,7 +297,8 @@ if ($Manifest -and $Manifest.hostService -and (Test-RelativePath $Manifest.hostS
     }
 }
 
-# (i) where rdc login signs in (PlatformPublish.ps1): platform-settings.json names all of the marketplace's three settings, or none. Values are not printed.
+# (i) where rdc login signs in (PlatformPublish.ps1): platform-settings.json names all of the marketplace's three settings, or none:
+# those of the variables, trimmed as the publish trims them. Values are not printed.
 $SettingsFile = Join-Path $Root "platform-settings.json"
 if (-not (Test-Path -LiteralPath $SettingsFile -PathType Leaf)) {
     Add-Failure "platform-settings.json is missing."
@@ -302,12 +306,31 @@ if (-not (Test-Path -LiteralPath $SettingsFile -PathType Leaf)) {
 else {
     try {
         $marketplace = (Get-Content -LiteralPath $SettingsFile -Raw | ConvertFrom-Json).Configuration.CLI.Marketplace
-        if ($null -ne $marketplace) {
-            $guid = [guid]::Empty
-            foreach ($setting in "TenantId", "ClientId") {
-                if (-not [guid]::TryParseExact([string]$marketplace.$setting, "D", [ref]$guid)) { Add-Failure "platform-settings.json: the marketplace's $setting is not a GUID." }
+        if ($AnyMarketplace) {
+            if ($null -ne $marketplace) {
+                $guid = [guid]::Empty
+                foreach ($setting in "TenantId", "ClientId") {
+                    if (-not [guid]::TryParseExact([string]$marketplace.$setting, "D", [ref]$guid)) { Add-Failure "platform-settings.json: the marketplace's $setting is not a GUID." }
+                }
+                if ([string]::IsNullOrWhiteSpace([string]$marketplace.Scope)) { Add-Failure "platform-settings.json: the marketplace's Scope is empty." }
             }
-            if ([string]::IsNullOrWhiteSpace([string]$marketplace.Scope)) { Add-Failure "platform-settings.json: the marketplace's Scope is empty." }
+        }
+        else {
+            $given = [ordered]@{
+                TenantId = ([string]$env:RDCORE_MARKETPLACE_TENANT_ID).Trim()
+                ClientId = ([string]$env:RDCORE_MARKETPLACE_CLIENT_ID).Trim()
+                Scope = ([string]$env:RDCORE_MARKETPLACE_SCOPE).Trim()
+            }
+            if (-not ($given.Values -ne "")) {
+                if ($null -ne $marketplace) { Add-Failure "platform-settings.json has a marketplace, and no RDCORE_MARKETPLACE_* variable is set." }
+            }
+            else {
+                foreach ($setting in $given.Keys) {
+                    if (-not $given[$setting] -or [string]$marketplace.$setting -cne $given[$setting]) {
+                        Add-Failure "platform-settings.json: the marketplace's $setting is not the value of its RDCORE_MARKETPLACE_* variable."
+                    }
+                }
+            }
         }
     }
     catch {
