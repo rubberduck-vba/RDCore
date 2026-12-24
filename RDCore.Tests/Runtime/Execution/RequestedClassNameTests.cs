@@ -200,6 +200,7 @@ public sealed class RequestedClassNameTests
             "GetObject(\"new:Lab.Nothing\")", "GetObject(\"new:\")", "GetObject(\"clsid:Lab.Table\")", "GetObject(\"nothing:x\")",
             $"GetObject(\"Elevation:Highest!new:{Table}\")", "GetObject(\"labpath:x!NEW:Lab.Table\")", $"GetObject(\"labpath:x!clsid:{Table}\")",
             $"GetObject(\"clsid:{Table}:!new:Lab.Table\")", "GetObject(\"@new!Lab.Table\")",
+            "GetObject(\"@new/Lab.Table\")", "GetObject(\"labpath:x!new\\:Lab.Table\")", $"GetObject(\"labpath:x!clsid\\ :{Table}\")",
         ];
         var server = new NamedClasses();
 
@@ -227,7 +228,7 @@ public sealed class RequestedClassNameTests
     [TestMethod]
     public async Task AMonikersPrefix_IsRefused_WhereARuleNamesIt()
         => await AssertEachAsync("70", Blocking("labpath"), new NamedClasses(),
-            ["GetObject(\"labpath:\")", "GetObject(\"LabPath:{a=b}!\\\\.\\root:c\")", "GetObject(\"@labpath!x\")"]);
+            ["GetObject(\"labpath:\")", "GetObject(\"LabPath:{a=b}!\\\\.\\root:c\")", "GetObject(\"@labpath!x\")", "GetObject(\"@labpath/x\")"]);
 
     // no other class is refused, one that no name is registered for included.
     [TestMethod]

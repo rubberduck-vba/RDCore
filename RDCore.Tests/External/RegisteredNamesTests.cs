@@ -1,4 +1,5 @@
 using System.Runtime.Versioning;
+using Microsoft.Win32;
 using RDCore.External.Automation;
 using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
@@ -71,5 +72,75 @@ public sealed class RegisteredNamesTests
         using var server = new ComAutomationServer(apartment);
 
         CollectionAssert.Contains(server.RegisteredNamesOf("Microsoft.XMLDOM")!.ToArray(), "MSXML.DOMDocument");
+    }
+
+    // the classes this machine's registry forwards to a class that lists a name: the class, the name it lists that is registered for it where it has one,
+    // and the name of the class it is forwarded to.
+    [SupportedOSPlatform("windows")]
+    private static IEnumerable<(string ClassId, string? Name, string ForwardedTo)> Forwarded()
+    {
+        static string? ValueOf(string path)
+        {
+            using var key = Registry.ClassesRoot.OpenSubKey(path);
+            return key?.GetValue(null) as string;
+        }
+
+        using var classes = Registry.ClassesRoot.OpenSubKey("CLSID")!;
+        foreach (var classId in classes.GetSubKeyNames().Where(name => Guid.TryParseExact(name, "B", out _)))
+        {
+            if (ValueOf($@"CLSID\{classId}\TreatAs") is { } next && ValueOf($@"CLSID\{next}\ProgID") is { } forwardedTo)
+            {
+                var name = ValueOf($@"CLSID\{classId}\ProgID");
+                var isRegistered = name is not null && string.Equals(ValueOf($@"{name}\CLSID"), classId, StringComparison.OrdinalIgnoreCase);
+                yield return (classId, isRegistered ? name : null, forwardedTo);
+            }
+        }
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void AssertNames(ComAutomationServer server, string asked, string expected)
+    {
+        var names = server.RegisteredNamesOf(asked)!;
+
+        Assert.IsTrue(names.Contains(expected, StringComparer.OrdinalIgnoreCase), $"{asked}: {string.Join(", ", names)}, without {expected}");
+    }
+
+    // Windows makes another class for an identifier it forwards: that one's names are the identifier's too. Makes no object.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void OnWindows_AnIdentifierThatIsForwarded_HasTheNamesOfTheClassThatIsMade()
+    {
+        if (Forwarded().FirstOrDefault() is not { ClassId: { } classId, ForwardedTo: { } forwardedTo })
+        {
+            Assert.Inconclusive("this machine forwards no class to one with a name");
+            return;
+        }
+
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+
+        AssertNames(server, classId, forwardedTo);
+    }
+
+    // two names Windows makes one class for are each other's, whichever a rule has and whichever a program gives.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void OnWindows_ANameThatIsForwarded_AndTheNameOfTheClassThatIsMade_AreNamesOfOneClass()
+    {
+        if (Forwarded().FirstOrDefault(known => known.Name is not null) is not { Name: { } name, ForwardedTo: { } forwardedTo })
+        {
+            Assert.Inconclusive("this machine forwards no class with a name to another");
+            return;
+        }
+
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+
+        AssertNames(server, name, forwardedTo);
+        AssertNames(server, forwardedTo, name);
     }
 }

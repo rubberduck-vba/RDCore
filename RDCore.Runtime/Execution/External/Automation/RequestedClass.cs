@@ -47,12 +47,11 @@ internal readonly record struct RequestedClass(IReadOnlyList<string> Names, bool
         };
     }
 
-    // @name!rest, the other way to write a prefix: null when no class has the name, which is then a file's.
+    // @name and the rest, the other way to write a prefix: the name is as long as its characters are a ProgID's. Null when no class has it: a file's name.
     private static RequestedClass? OfMarkedPrefix(string text, IAutomationServer server)
     {
-        var end = text.IndexOfAny(['!', ':']);
-        var (prefix, rest) = end < 0 ? (text[1..], string.Empty) : (text[1..end], text[(end + 1)..]);
-        prefix = prefix.TrimEnd(Ignored);
+        var prefix = string.Concat(text.Skip(1).TakeWhile(character => char.IsLetterOrDigit(character) || character == '.'));
+        var rest = text[(prefix.Length + 1)..];
         if (prefix.Length == 0 || server.RegisteredNamesOf(prefix) is null)
         {
             return null;
@@ -65,6 +64,7 @@ internal readonly record struct RequestedClass(IReadOnlyList<string> Names, bool
     private static RequestedClass OfPrefix(string prefix, string rest, IAutomationServer server)
     {
         var reader = Named(prefix, server);
+        rest = string.Concat(rest.Split(Ignored));
         return rest.Contains("new:", StringComparison.OrdinalIgnoreCase) || rest.Contains("clsid:", StringComparison.OrdinalIgnoreCase)
             ? reader with { IsKnown = false }
             : reader;
