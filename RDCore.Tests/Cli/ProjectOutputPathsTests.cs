@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO.Abstractions.TestingHelpers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -20,7 +19,7 @@ using RDCore.Tests.Workspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// What <c>rdc build</c> and <c>rdc compose</c> write of a project stays in the project's folder, on this machine: a project whose name is no file name
+/// What <c>rdc build</c> and <c>rdc compose</c> write of a project stays in the project's folder, on this machine: a project whose name cannot be a file's
 /// (<see cref="ProjectFilePaths.NamesAFile"/>) and an output folder that leads to another machine are refused, before the file system is asked anything with
 /// either. What the user names is the user's choice.
 /// </summary>
@@ -119,7 +118,7 @@ public sealed class ProjectOutputPathsTests
         Assert.IsTrue(files.File.Exists(FileOf(command, name)), string.Join("; ", files.AllFiles));
     }
 
-    // the name a project is given is no path when the user gives another.
+    // a project's name makes no path when the user gives another.
     [TestMethod]
     [DataRow(Build, "--name", "Mine")]
     [DataRow(Compose, "--output", "Mine.rdcomposition")]
@@ -180,8 +179,8 @@ public sealed class ProjectOutputPathsTests
     [DataRow("Output_LeavesTheMachine")]
     public void EachRefusal_IsTranslated_AndNamesWhatItIsAbout(string name)
     {
-        var english = Resources.ResourceManager.GetString(name, CultureInfo.InvariantCulture)!;
-        var french = Resources.ResourceManager.GetString(name, CultureInfo.GetCultureInfo("fr"))!;
+        var english = CLI.Resources.ResourceManager.GetString(name, CultureInfo.InvariantCulture)!;
+        var french = CLI.Resources.ResourceManager.GetString(name, CultureInfo.GetCultureInfo("fr"))!;
 
         Assert.AreNotEqual(english, french);
         foreach (var item in new[] { "{0}", "{1}" })

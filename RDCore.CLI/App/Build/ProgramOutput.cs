@@ -52,7 +52,7 @@ internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder
             return deeper == 0 || !fileSystem.Directory.Exists(full) ? null
                 : fileSystem.Directory.EnumerateFileSystemEntries(full, "*", EveryEntry)
                     .Select(entry => Refused(fileSystem.Path.Combine(path, fileSystem.Path.GetFileName(entry)), deeper - 1))
-                    .FirstOrDefault(refused => refused is not null);
+                    .FirstOrDefault(found => found is not null);
         }
     }
 
