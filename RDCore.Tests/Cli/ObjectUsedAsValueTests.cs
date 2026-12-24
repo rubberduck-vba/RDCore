@@ -6,7 +6,6 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Text;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -19,8 +18,8 @@ namespace RDCore.Tests.Cli;
 /// in a <c>Variant</c>, interpreted and compiled.
 /// </summary>
 /// <remarks>
-/// A cell states what it expects where MS-VBA's own answer is known (Excel 16.0.20625, 64-bit, en-US). Any other expects what the same statement gives with
-/// the value in a variable: of the declared type of the default member for an object in a variable of its class, and a <c>Variant</c> for one reached through
+/// A cell states what it expects where that is known (MS-VBA, observed in Excel 16.0.20625, 64-bit, en-US). Any other expects what the same statement gives
+/// with the value in a variable: of the declared type of the default member for an object in a variable of its class, and a <c>Variant</c> for one reached through
 /// <c>Object</c> or <c>Variant</c>. A failure lists every cell of its group that is wrong.
 /// </remarks>
 [TestClass]
@@ -145,7 +144,9 @@ public sealed class ObjectUsedAsValueTests
     public Task AnObject_StandsForTheValueOfItsDefaultMember(string family, string value, string side, VBExecutionEngine engine)
         => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), Families[family], engine);
 
-    // each of these is MS-VBA's answer, for an object of a class of the project; the first group's is a Range's too.
+    // the comparisons are MS-VBA's answers for an object of a class of the project, and for a Range holding the number; the dates are its answers for a variable
+    // of the default member's declared type and for a Variant. The sum past an Integer is MS-VBA's answer for a class variable and for an Object; RD-VBA gives
+    // a Variant that holds the object the Long it gives an Object.
     private static readonly IReadOnlyDictionary<string, (string Type, string Literal, Cell[] Cells)> Known = new Dictionary<string, (string, string, Cell[])>
     {
         ["Variant holding 5"] = ("Variant", "5",
@@ -180,11 +181,11 @@ public sealed class ObjectUsedAsValueTests
            from value in Known.Keys
            select new object[] { value, side, engine };
 
-    public static string KnownNameOf(MethodInfo method, object[] row) => $"as MS-VBA: {row[1]}, {row[0]}, {row[2]}";
+    public static string KnownNameOf(MethodInfo method, object[] row) => $"known answer: {row[1]}, {row[0]}, {row[2]}";
 
     [TestMethod]
     [DynamicData(nameof(KnownGrid), DynamicDataDisplayName = nameof(KnownNameOf))]
-    public Task AnObject_GivesTheAnswerOfMsVba(string value, string side, VBExecutionEngine engine)
+    public Task AnObject_GivesTheKnownAnswer(string value, string side, VBExecutionEngine engine)
         => AssertCells(SubjectsOf(side, Known[value].Type, Known[value].Literal), Known[value].Cells, engine);
 
     // Nothing has no value to give: error 91. An object with no default member: error 438.
@@ -282,7 +283,8 @@ public sealed class ObjectUsedAsValueTests
             }
         }
 
-        Assert.IsEmpty(wrong, $"{wrong.Count} of {pairs.Length} cells are wrong ({engine}):\n{string.Join("\n", wrong)}\n");
+        var message = $"{wrong.Count} of {pairs.Length} cells are wrong ({engine}):\n{string.Join("\n", wrong)}\n";
+        Assert.IsEmpty(wrong, message);
         Assert.IsTrue(engine is VBExecutionEngine.Interpreter || compiled > 0, $"nothing ran compiled: {string.Join("; ", notCompiled)}");
     }
 
@@ -394,7 +396,7 @@ public sealed class ObjectUsedAsValueTests
         {
             for (var number = 0; number < procedures[index].Cells.Length; number++)
             {
-                answers[(procedures[index].Subject, procedures[index].Cells[number])] = printed.GetValueOrDefault($"{index}.{number}", "no answer");
+                answers[(procedures[index].Subject, procedures[index].Cells[number])] = printed.GetValueOrDefault($"{index}.{number}", Refused + "no answer");
             }
         }
 
