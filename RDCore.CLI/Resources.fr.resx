@@ -551,7 +551,7 @@
     <value>Rien n'est écrit : « {0} », dans « {1} », mène à une autre machine, ou à un périphérique. Retirez le lien, ou dites où écrire avec --output.</value>
   </data>
   <data name="Output_NameIsNoFileName" xml:space="preserve">
-    <value>Rien n'est écrit : la sortie porte le nom du projet, et « {0} » ne peut pas être le nom d'un fichier. Il contient un caractère que le nom d'un fichier ne peut pas avoir, comme \ ou /, ou c'est un nom que Windows réserve, comme CON ou NUL. Changez le nom du projet dans son fichier de projet, ou utilisez {1}.</value>
+    <value>Rien n'est écrit : la sortie porte le nom du projet, et « {0} » ne peut pas être le nom d'un fichier. Le nom d'un fichier n'est pas vide, n'a pas de caractère comme \ ou /, et n'est pas un nom que Windows réserve, comme CON ou NUL. Changez le nom du projet dans son fichier de projet, ou utilisez {1}.</value>
   </data>
   <data name="Build_NameTaken" xml:space="preserve">
     <value>Un programme ne peut pas s'appeler {0} : le runtime sur lequel il s'exécute a un assembly de ce nom. Nommez-le avec --name.</value>

@@ -115,7 +115,7 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to Nothing is written: the output is named after the project, and '{0}' cannot be the name of a file. It has a character that a file's name cannot have, such as \ or /, or is a name that Windows reserves, such as CON or NUL. Change the project's name in its project file, or use {1}..
+        ///   Looks up a localized string similar to Nothing is written: the output is named after the project, and '{0}' cannot be the name of a file. A file's name is not blank, has no character such as \ or /, and is not a name that Windows reserves, such as CON or NUL. Change the project's name in its project file, or use {1}..
         /// </summary>
         public static string Output_NameIsNoFileName {
             get {

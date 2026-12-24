@@ -558,7 +558,7 @@
     <value>Nothing is written: '{0}', in '{1}', leads to another machine, or to a device. Remove the link, or say where to write with --output.</value>
   </data>
   <data name="Output_NameIsNoFileName" xml:space="preserve">
-    <value>Nothing is written: the output is named after the project, and '{0}' cannot be the name of a file. It has a character that a file's name cannot have, such as \ or /, or is a name that Windows reserves, such as CON or NUL. Change the project's name in its project file, or use {1}.</value>
+    <value>Nothing is written: the output is named after the project, and '{0}' cannot be the name of a file. A file's name is not blank, has no character such as \ or /, and is not a name that Windows reserves, such as CON or NUL. Change the project's name in its project file, or use {1}.</value>
   </data>
   <data name="Build_NameTaken" xml:space="preserve">
     <value>A program cannot be named {0}: the runtime it runs on has an assembly of that name. Name it with --name.</value>

@@ -182,7 +182,7 @@ output when it starts ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.
 
 `rdc build` and `rdc compose` name what they write after the project, and refuse a project whose name cannot be a file's: one with a character such as
 `\` or `/`, or a name that Windows reserves, such as `NUL`. Change the name in the project file, name the program with `--name` (`rdc build`), or name
-the file with `--output` (`rdc compose`). Without `--output`, both also refuse to write when the project's output folder, or something in it, is a link to
+the file with `--output` (`rdc compose`). Without `--output`, both also refuse to write when the project's output folder, or something in it, leads to
 another machine.
 
 The executable is made of the .NET application host for the program's runtime. `rdc` comes with the hosts for `win-x64`, `win-arm64`, `linux-x64`,

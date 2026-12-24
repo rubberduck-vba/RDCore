@@ -20,10 +20,14 @@ internal sealed class GuardedFileSystem(params (string Path, string Target)[] li
     private IDirectory? _directory;
     private IFileInfoFactory? _fileInfo;
 
-    /// <summary>The calls that would have left the machine.</summary>
+    /// <summary>
+    /// The calls that would have left the machine.
+    /// </summary>
     public IReadOnlyCollection<string> Left => _left;
 
-    /// <summary>The paths whose attributes were asked for.</summary>
+    /// <summary>
+    /// The paths whose attributes were asked for.
+    /// </summary>
     public IReadOnlyCollection<string> Asked => _asked;
 
     public override IFile File => _file ??= new GuardedFile(this);
@@ -34,7 +38,9 @@ internal sealed class GuardedFileSystem(params (string Path, string Target)[] li
 
     public override IFileInfoFactory FileInfo => _fileInfo ??= new Links(this);
 
-    /// <summary>Forgets the calls made so far: adding a file under a link resolves its path, which is the test's own call.</summary>
+    /// <summary>
+    /// Forgets the calls made so far: adding a file under a link resolves its path, which is the test's own call.
+    /// </summary>
     public void StartNoting() => _left.Clear();
 
     public void AssertNothingLeft() => Assert.IsEmpty(_left, string.Join("; ", _left));

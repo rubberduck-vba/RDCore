@@ -193,7 +193,7 @@ ce qui ne va pas dans l'une d'elles sur sa sortie d'erreur au démarrage
 `rdc build` et `rdc compose` donnent le nom du projet à ce qu'ils écrivent, et refusent un projet dont le nom ne peut pas être celui d'un fichier : un nom
 qui contient un caractère comme `\` ou `/`, ou que Windows réserve, comme `NUL`. Changez le nom dans le fichier de projet, nommez le programme avec
 `--name` (`rdc build`), ou nommez le fichier avec `--output` (`rdc compose`). Sans `--output`, les deux refusent aussi d'écrire quand le dossier de sortie
-du projet, ou quelque chose qu'il contient, est un lien vers une autre machine.
+du projet, ou quelque chose qu'il contient, mène à une autre machine.
 
 L'exécutable est fait de l'hôte d'application .NET du _runtime_ du programme. `rdc` est livré avec les hôtes de `win-x64`, `win-arm64`, `linux-x64`,
 `osx-x64` et `osx-arm64`, les _runtimes_ pour lesquels la plateforme est publiée : il construit donc un programme pour chacun d'eux, où qu'il
