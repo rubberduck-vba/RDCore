@@ -56,16 +56,26 @@ internal sealed class ArrayBlock
     public bool TryGetArray([NotNullWhen(true)] out VBArrayValue? array) => _array.TryGetTarget(out array);
 
     /// <summary>
+    /// How many elements the block holds: those the array has when the block is made, whatever a count poked since says (<see cref="Retarget"/>).
+    /// </summary>
+    public int Elements { get; }
+
+    /// <summary>
+    /// How many bytes the block is: every element's; 0, which nothing allocates, when they are more than one block of the session's memory.
+    /// </summary>
+    /// <summary>
     /// Makes the block the block of <paramref name="array"/>, another array that is the same elements under other bounds (a <c>SAFEARRAY</c>'s bounds
     /// poked, <see cref="ArrayDescriptor"/>): the elements are where they were.
     /// </summary>
     public void Retarget(VBArrayValue array) => _array.SetTarget(array);
 
     /// <summary>
-    /// The array to read the element at <paramref name="index"/> of the block in: the block's own, or, for an element past a count poked smaller, one that is
+    /// The array to reach the element at <paramref name="index"/> of the block in: the block's own, or, for an element past a count poked smaller, one that is
     /// every element of the block. Such an element is no longer the program's, but it is still in the memory, and it is the array's again once the count is
     /// put back.
     /// </summary>
+    /// <param name="index">The element's index in the block.</param>
+    /// <param name="array">That array.</param>
     /// <returns><see langword="false"/> when the block has no such element, or its array is gone.</returns>
     public bool TryGetElements(int index, [NotNullWhen(true)] out VBArrayValue? array)
     {
@@ -82,8 +92,8 @@ internal sealed class ArrayBlock
         return true;
     }
 
-    // writes an element that is no record. One past the array's count is written in the cell it has, which every view of the elements reads: a cell given to
-    // the view that TryGetElements makes would be that view's alone.
+    // writes an element that is not a record. One past the array's count is written in the cell it has, which every view of the elements reads: a cell
+    // given to the view that TryGetElements makes would be that view's alone.
     private bool TryWriteElement(int index, IRuntimeValue value)
     {
         if (TryGetArray(out var array) && array.TrySetElementAt(index, new ValueBindingHandle(value)))

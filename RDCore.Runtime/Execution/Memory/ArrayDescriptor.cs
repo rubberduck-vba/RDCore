@@ -103,7 +103,7 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
                 return null;
             }
 
-            // an upper bound that is no Long, which would wrap to one below the lower bound.
+            // an upper bound that is not a Long, which would wrap to one below the lower bound.
             if ((long)lower + length - 1 > int.MaxValue)
             {
                 return null;
