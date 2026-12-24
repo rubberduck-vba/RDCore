@@ -89,7 +89,7 @@ internal sealed class WorkspaceProgramLoader(
     }
 
     // MS-VBAL §3.4: the documents of a program that loaded, as its host is given them: a file that has a dead branch is read again from its live lines, so
-    // that an annotation or a declaration of a dead branch is no part of its document, and any other is the parse of its text as written. Live lines that
+    // that an annotation or a declaration of a dead branch is not part of its document, and any other is the parse of its text as written. Live lines that
     // have a syntax error are a problem, named as the module's: the text as written may have none, and its parse is not one of the live lines.
     public IReadOnlyList<RDCoreDocument> DocumentsOfLiveLines(ProgramWorkspace workspace, LoadedProgram loaded, List<string> problems)
     {
@@ -147,7 +147,7 @@ internal sealed class WorkspaceProgramLoader(
             definitions?.Add(request);
             var defined = await define.Handle(request, token);
 
-            // evaluated for each module, as its code is: the #Const of one module of a file is not another's. A referenced project's files are no documents.
+            // evaluated for each module, as its code is: the #Const of one module of a file is not another's. A referenced project's files are not documents.
             if (definition is { Phase: SessionDefinitionPhase.Declare, Referenced: null })
             {
                 dead.AddRange(defined.DeadBranches);
