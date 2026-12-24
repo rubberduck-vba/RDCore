@@ -207,9 +207,10 @@ public sealed class CaseMatchEvaluator(
     // and h = v is True (observed in Excel). An analysis is given the object as it is (AsReached).
     private VBTypedValue AsCompared(
         IRuntimeSession session, VBTypedValue selector, ExpressionNode operand, VBTypedValue value, RuntimeEvaluationContext context)
-        => selector is VBVariantValue && value is VBObjectValue && expressionEvaluator.Observation is null
-            ? new VBVariantValue(value)
-            : expressionEvaluator.AsReached(session, operand, value, context);
+    {
+        var reached = expressionEvaluator.AsReached(session, operand, value, context);
+        return selector is VBVariantValue && reached is VBObjectValue && expressionEvaluator.Observation is null ? new VBVariantValue(reached) : reached;
+    }
 
     private RuntimeSemanticsEvaluationResult EvaluateRange(IRuntimeSession session, VBTypedValue selector, CaseToRangeClauseNode range, RuntimeEvaluationContext context)
     {

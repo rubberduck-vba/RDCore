@@ -753,6 +753,8 @@ public sealed partial class RuntimeExpressionEvaluator
     /// <summary>
     /// An object that is about to be read for its value, as it is reached: in a <c>Variant</c> when it is reached late, through an expression that is not
     /// declared as a class, so that what its default member returns is a <c>Variant</c>'s (<see cref="Execution.ObjectDefaultMember.SimpleDataValueOf"/>).
+    /// The <c>Variant</c> says when the expression is declared <c>Object</c> (<see cref="VBVariantValue.ReferencedType"/>), whose errors are not all a
+    /// <c>Variant</c>'s.
     /// </summary>
     /// <remarks>
     /// An analysis is given the object as it is: it states the conversion of an object operand, which a <c>Variant</c> that holds one is not.
@@ -762,8 +764,8 @@ public sealed partial class RuntimeExpressionEvaluator
     /// <param name="value">What it evaluated to: anything but an object is returned as it is.</param>
     /// <param name="context">The context it was evaluated in.</param>
     internal VBTypedValue AsReached(IRuntimeSession session, ExpressionNode expression, VBTypedValue value, RuntimeEvaluationContext context)
-        => value is VBObjectValue && Observation is null && DeclaredTypeOf(session, expression, context) is not VBClassType
-            ? new VBVariantValue(value)
+        => value is VBObjectValue && Observation is null && DeclaredTypeOf(session, expression, context) is var declared and not VBClassType
+            ? new VBVariantValue(value) { ReferencedType = declared as VBObjectType }
             : value;
 
     // a variable, a field of a record or an element of an array is read through a view of where it is held, which an operation takes the value of when it

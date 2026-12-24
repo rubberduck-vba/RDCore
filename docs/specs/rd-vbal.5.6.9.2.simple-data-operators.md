@@ -9,8 +9,9 @@ A simple data operator - every operator but `Is` - "first evaluates its operands
 is an object, or a `Variant` that holds one, is what its default member returns (**MS-VBAL §5.6.2.2**), before anything
 else. `o + 1.5` of an object whose default member returns `42` is `43.5`, as in MS-VBA. An operand that has no value is
 the operation's error: `Nothing` is `91`, an object with no default member `438`, one whose default member takes an
-argument `450`, and an object a default member returned that has no value `438`: a `Collection` too, whose own error is
-`450` (**MS-VBAL §5.6.2.3** lets an implementation choose; observed in Excel). An operand an analysis assumes is not read.
+argument `450`. An object a default member returned that has no value is `13` when a `Variant` holds the operand, and `438`
+when it is reached through an `Object`: a `Collection` too, whose own error is `450` (**MS-VBAL §5.6.2.3** lets an
+implementation choose; observed in Excel). An operand an analysis assumes is not read.
 
 The value keeps its kind, on which the operation depends. MS-VBA decides it by how the object is reached (observed in Excel):
 

@@ -5,7 +5,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A <c>Select Case</c> compares an object as the value of its default member: in the declared type of the member when the selector is declared as its class,
-/// and as a <c>Variant</c> when the selector is one, or is reached late.
+/// and as a <c>Variant</c> when the selector is one, or is reached late. The object of a <c>Case</c> is compared the same way.
 /// </summary>
 /// <remarks>
 /// Every answer is MS-VBA's, observed in Excel 16.0.20625, for a class of the project.
@@ -20,7 +20,7 @@ public sealed class SelectCaseObjectValueTests
     private static readonly (string Name, string Source)[] Classes = [Box("String"), Box("Integer"), Box("Variant")];
 
     private const string Variables = "Dim h As New StringBox, hi As New IntegerBox, hv As New VariantBox, o As Object, oi As Object, v As Variant|"
-        + "Dim vn As Variant, vt As Variant, sv As Variant, tx As String, i As Integer|Set o = h: Set v = h: Set oi = hi";
+        + "Dim vn As Variant, vt As Variant, sv As Variant, tx As String, total As String, i As Integer|Set o = h: Set v = h: Set oi = hi";
 
     // each comparison is a selector, a Case, and whether it matches; all of them run in one program.
     private static async Task AssertCases(string setup, (string Selector, string Case, bool IsMatch)[] comparisons, VBExecutionEngine engine)
@@ -64,10 +64,11 @@ public sealed class SelectCaseObjectValueTests
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
     public Task AnObjectCase_IsAVariantsWhenTheSelectorIs(VBExecutionEngine engine)
-        => AssertCases("h.Held = \"5\": hi.Held = 5: hv.Held = 5: vn = 5: vt = \"5\": tx = \"5\": i = 5",
+        => AssertCases("h.Held = \"5\": hi.Held = 5: hv.Held = 5: vn = 5: vt = \"5\": tx = \"5\": total = \"Total\": i = 5",
             [
                 ("vn", "tx", true), ("vn", "h", false), ("vn", "h.V", true), ("vt", "i", true), ("vt", "hi", false), ("vt", "oi", false),
                 ("vn", "Is >= tx", true), ("vn", "Is >= h", false), ("vn", "h To 9", false),
+                ("i", "hv", true), ("total", "hv", false),
                 ("oi", "h", false), ("oi", "tx", true), ("hi", "h", true), ("hv", "h", false),
             ], engine);
 }

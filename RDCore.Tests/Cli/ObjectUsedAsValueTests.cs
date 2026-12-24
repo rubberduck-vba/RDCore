@@ -176,6 +176,13 @@ public sealed class ObjectUsedAsValueTests
             // the error is the inner CDate's, whose argument decides it.
             new("x = CDate(IIf(True, CDate({o}), 1))", "error 6", "error 13"),
         ]),
+        ["the text 5 as a Case"] = ("String", "\"5\"",
+            [Is("Select Case v5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else")]),
+        ["5 as a Case"] = ("Variant", "5",
+        [
+            Is("Select Case 5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes"),
+            Is("Select Case \"Total\"\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else"),
+        ]),
     };
 
     public static IEnumerable<object[]> KnownGrid()
@@ -211,13 +218,6 @@ public sealed class ObjectUsedAsValueTests
             Is("Select Case {o}\nCase 1 To 9\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else"),
             Is("Select Case {o}\nCase Is > 4\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes"),
             Is("Select Case {o}\nCase 5\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else"),
-        ]),
-        ["the text 5 as a Case"] = ("String", "\"5\"",
-            [Is("Select Case v5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else")]),
-        ["5 as a Case"] = ("Variant", "5",
-        [
-            Is("Select Case 5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes"),
-            Is("Select Case \"Total\"\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else"),
         ]),
         ["a number past the dates"] = ("Double", "3000000",
         [

@@ -280,6 +280,7 @@ public sealed class RangeUsedAsValueTests
             [new("Object", "o", "p", "Dim o As Object\nSet o = New OuterObjectBox\nSet o.Inner = New Collection", IsLate: true, Twin: null)],
             [
                 Let("Long", "error 450"), Is("Dim k{n} As Variant\nk{n} = {o}\nx = TypeName(k{n})", "String Collection"), .. Are("error 438", "1 + {o}"),
+                Is("Dim w{n} As Variant\nSet w{n} = {o}\nx = 1 + w{n}", Mismatch),
             ], engine, TestContext);
 
     // a function raises what reading the object raises; an index that has no value is a type mismatch.
