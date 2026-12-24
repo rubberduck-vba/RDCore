@@ -317,7 +317,8 @@ traite autrement.
 
 Le `Show` d'un UserForm attend que le formulaire soit fermé ou masqué, sauf si son `ShowModal` est à False. Le `Show` d'un formulaire RDForms n'attend pas. Pour
 que le code attende encore, le portage écrit `Board.Show` sous la forme `Board.Show vbModal`. Un `Show` avec un argument reste tel quel, comme le `Show` d'un
-UserForm dont le `ShowModal` est à False. Un `Show` sans argument, d'un objet qui peut être le formulaire, a un avertissement.
+UserForm dont le `ShowModal` est à False. Un `Show` sans argument, d'un objet qui peut être le formulaire, a un avertissement. Dans du
+nouveau code, affichez un formulaire à partir d'une instance explicite : `With New Board`, puis `.Show vbModal`.
 
 Un gestionnaire que le portage ne peut pas déplacer, par exemple parce que le module utilise déjà son nouveau nom, reste tel quel, avec un avertissement.
 Une chaîne qui nomme un gestionnaire renommé, comme dans `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle, avec un avertissement.
