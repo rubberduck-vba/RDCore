@@ -49,7 +49,7 @@ declarations are checked, whether the procedure is called or not. An event's is 
 
 > [!IMPORTANT]
 > **MS-VBAL §5.3.1.5** sets no such rule: a `ByVal` parameter "defines a local variable", and a record is a value a variable holds. **MS-VBA** refuses the
-> declaration (recorded in Excel, `oracle\s56` I10, C06, C15, D05-D07, E01, E07) and compiles an event's (E03), and so does **RD-VBA**: a module RD-VBA
+> declaration (recorded in Excel) and compiles an event's, and so does **RD-VBA**: a module RD-VBA
 > compiles is one MS-VBA compiles.
 
 What a call gives such a parameter is checked with the call ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)): a record

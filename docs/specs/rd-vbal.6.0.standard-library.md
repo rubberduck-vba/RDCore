@@ -76,8 +76,8 @@ the member:
 |The default member of the object a variable declared `Variant` holds, assigned with arguments (`v(1) = 5`): it is not invoked to have what it returns assigned; a method, or a member given arguments it does not take, is 438|450|None|
 
 The object is reached late-bound through a variable, a parameter or a `With` block declared `Object` or `Variant`, and through what a late-bound call
-returns: `m(0).SubMatches(Null)` is 13, `MatchCollection.Item` being declared `Object`, as the library's own type library declares it. Recorded in Excel
-(`oracle\s26`, grids `grid-lb` to `grid-lb6`), as for Scripting's `Dictionary`.
+returns: `m(0).SubMatches(Null)` is 13, `MatchCollection.Item` being declared `Object`, as the library's own type library declares it. Recorded in Excel,
+as for Scripting's `Dictionary`.
 
 
 ## 6.0.1 Symbol Injection
