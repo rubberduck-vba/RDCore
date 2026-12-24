@@ -11,7 +11,7 @@ internal readonly record struct RequestedClass(IReadOnlyList<string> Names, bool
     // no class named: a file is opened by its own.
     private static readonly RequestedClass None = new([], IsKnown: true);
 
-    // what a prefix is read without at its end: the system finds a name with a backslash after it.
+    // spaces, tabs and backslashes are left out where a moniker's prefixes are read.
     private static readonly char[] Ignored = [' ', '\t', '\\'];
 
     public static RequestedClass Of(ExternalCallRequest request, IAutomationServer server)

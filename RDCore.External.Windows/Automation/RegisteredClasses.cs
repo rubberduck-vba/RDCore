@@ -12,9 +12,8 @@ namespace RDCore.External.Windows.Automation;
 [SupportedOSPlatform("windows")]
 internal static class RegisteredClasses
 {
-    // the names whose own registration says the class: a class can have names its registration doesn't list (MSXML.DOMDocument is Microsoft.XMLDOM's
-    // class). A name is of the class it is registered for and of those Windows forwards that one to. Read once in the life of the process, when the first
-    // name is asked for: there are some thousands.
+    // every name by the class its own registration says, since a class's registration need not list all its names. A name is of the class it is registered
+    // for and of those Windows forwards that one to. Read once in the life of the process, when the first name is asked for: there are some thousands.
     private static readonly Lazy<ILookup<Guid, string>> NamesByClass = new(() => Registry.ClassesRoot.GetSubKeyNames()
         .Where(name => !name.StartsWith('.'))
         .Select(name => (Name: name, IsAClass: Guid.TryParse(ValueOf($@"{name}\CLSID"), out var classId), ClassId: classId))
@@ -22,7 +21,7 @@ internal static class RegisteredClasses
         .SelectMany(known => MadeFor(known.ClassId, out _).Select(classId => (ClassId: classId, known.Name)))
         .ToLookup(known => known.ClassId, known => known.Name));
 
-    // how many times a class is forwarded at most: on the machines looked at, once.
+    // how many times a class is followed to another at most: past it, which class is made is not known.
     private const int MostForwarded = 8;
 
     private const int Unspecified = unchecked((int)0x80004005);
