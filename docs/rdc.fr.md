@@ -315,6 +315,9 @@ Dans un UserForm, le portage déplace les gestionnaires de Change, Click, Before
 longueurs, qui étaient en points, pour les gestionnaires `UserForm_`, pour ceux du clavier et de la souris, et pour les membres et les classes que RDForms
 traite autrement.
 
+`Show` attend qu'un UserForm soit fermé ou masqué, et n'attend pas un formulaire RDForms. Le portage écrit `Board.Show` sous la forme `Board.Show vbModal`,
+sauf si le `ShowModal` du UserForm est à False, et avertit pour un `Show` d'un objet qui peut être le formulaire.
+
 Un gestionnaire que le portage ne peut pas déplacer, par exemple parce que le module utilise déjà son nouveau nom, reste tel quel, avec un avertissement.
 Une chaîne qui nomme un gestionnaire renommé, comme dans `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle, avec un avertissement.
 

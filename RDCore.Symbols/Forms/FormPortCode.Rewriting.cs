@@ -25,6 +25,7 @@ internal sealed partial class FormPortCode
 {
     private const string MoveMethod = "Move";
     private const string ScaleMethod = "Scale";
+    private const string ShowMethod = "Show";
     private static readonly HashSet<string> Extents = new(StringComparer.OrdinalIgnoreCase) { "Left", "Top", "Width", "Height", MoveMethod };
     private static readonly HashSet<string> Scales
         = new(StringComparer.OrdinalIgnoreCase) { "ScaleMode", "ScaleLeft", "ScaleTop", "ScaleWidth", "ScaleHeight" };
@@ -69,6 +70,38 @@ internal sealed partial class FormPortCode
             ? Use(name, name.IdentifierName, edits)
             : Use(name, name.IdentifierName, [],
                 _scale.Value == FormScale.Pixels ? null : new FormCodeWarning(FormCodeEffect.AnotherResult, "Scale", name.IdentifierName));
+    }
+
+    // a call of Show that gives no style: a UserForm's is modal unless its designer's ShowModal is False, and an RDForms form's is modeless, as a VB6 form's is.
+    private FormCodeUse? ShowUse(CallStatementNode call)
+    {
+        // Call Board.Show() gives one argument, which is left out.
+        var empty = call.IsExplicitCall && call.Callee is IndexExpressionNode { Arguments: [] or [MissingArgumentNode] } index ? index : null;
+        var callee = empty?.Callee ?? call.Callee;
+        var (name, receiver) = callee switch
+        {
+            MemberAccessExpressionNode access => (access.Member, ReceiverOf(access)),
+            SimpleNameExpressionNode simple => (simple, null),
+            _ => default,
+        };
+        if (_map.Library == FormsPortMap.VB6.Library || _designer is { ShowModal: false } || !call.Arguments.IsEmpty || name is null
+            || !string.Equals(name.IdentifierName, ShowMethod, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var style = ModalStyle(ScopeOf(call));
+        if (_bindings.Value(callee) is null)
+        {
+            return MayBeOfTheForm(receiver) ? Use(name, name.IdentifierName, [], new(FormCodeEffect.AnotherResult, "ModalShow", style)) : null;
+        }
+
+        // a Show the form's own code declares is not the form object's.
+        var end = callee.SourceLocation.Range.End;
+        return SymbolOf(callee) is { } shown && IsAFormsMember(shown) && IsOfTheForm(shown)
+            ? Use(name, name.IdentifierName, [new(call.SourceLocation.Uri, new SourceRange(end, call.Callee.SourceLocation.Range.End), "", "",
+                call.IsExplicitCall ? $"({style})" : $" {style}")])
+            : null;
     }
 
     // what a length that stays says. read is how the code reads it, null where it gives it a value.

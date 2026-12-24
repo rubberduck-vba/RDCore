@@ -57,6 +57,9 @@
   <data name="LengthInAScale" xml:space="preserve">
     <value>{0} is in pixels in RDForms. If the object is the ported form, write {1}. If it is one of its controls, convert this value from the scale of the form.</value>
   </data>
+  <data name="ModalShow" xml:space="preserve">
+    <value>Show waits for a UserForm to close or hide, and does not wait for an RDForms form. If the object is the ported form, write Show {0}.</value>
+  </data>
   <data name="Scale" xml:space="preserve">
     <value>{0} is in pixels in RDForms, whatever the ScaleMode. Convert this value from the scale of the form.</value>
   </data>

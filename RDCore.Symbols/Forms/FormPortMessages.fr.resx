@@ -57,6 +57,9 @@
   <data name="LengthInAScale" xml:space="preserve">
     <value>{0} est en pixels dans RDForms. Si l'objet est le formulaire porté, écrivez {1}. Si c'est l'un de ses contrôles, convertissez cette valeur depuis l'échelle du formulaire.</value>
   </data>
+  <data name="ModalShow" xml:space="preserve">
+    <value>Show attend qu'un UserForm soit fermé ou masqué, et n'attend pas un formulaire RDForms. Si l'objet est le formulaire porté, écrivez Show {0}.</value>
+  </data>
   <data name="Scale" xml:space="preserve">
     <value>{0} est en pixels dans RDForms, quel que soit le ScaleMode. Convertissez cette valeur depuis l'échelle du formulaire.</value>
   </data>

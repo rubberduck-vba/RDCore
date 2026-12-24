@@ -10,6 +10,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using MemberDeclarationNode = RDCore.SDK.Model.AST.Declarations.MemberDeclarationNode;
+using StandardLibrary = RDCore.SDK.Runtime.StdLib.StandardLibrary;
 
 namespace RDCore.Symbols;
 
@@ -103,8 +104,7 @@ internal sealed partial class FormPortCode
 
         if (symbol.GetProperty(SymbolProperties.Library) is { } library)
         {
-            return Means(library, scope, named => named is VBProjectSymbol
-                && string.Equals(named.GetProperty(SymbolProperties.Library), library, StringComparison.OrdinalIgnoreCase)) ? $"{library}." : null;
+            return QualifierOfLibrary(library, scope);
         }
 
         if (IsOfTheForm(symbol) && symbol is VBEnumConstMemberSymbol)
@@ -127,6 +127,21 @@ internal sealed partial class FormPortCode
         return project is not null && Means(project.Name, scope, named => named is VBProjectSymbol && named.GetProperty(SymbolProperties.Library) is null)
             ? module is null ? $"{project.Name}." : $"{project.Name}.{module.Name}."
             : null;
+    }
+
+    private string? QualifierOfLibrary(string library, Uri scope)
+        => Means(library, scope, named => named is VBProjectSymbol && IsOf(library, named)) ? $"{library}." : null;
+
+    private static bool IsOf(string library, Symbol symbol)
+        => string.Equals(symbol.GetProperty(SymbolProperties.Library), library, StringComparison.OrdinalIgnoreCase);
+
+    // vbModal, after its library where something nearer has its name, and its value where the library's name is hidden too.
+    private string ModalStyle(Uri scope)
+    {
+        const string Modal = "vbModal";
+        return Means(Modal, scope, named => IsOf(StandardLibrary.LibraryName, named)) ? Modal
+            : QualifierOfLibrary(StandardLibrary.LibraryName, scope) is { } qualifier ? $"{qualifier}{Modal}"
+            : "1";
     }
 
     // the first name of a qualifier means what it has to where it is written: neither a member of the ported form nor a declaration nearer hides it.

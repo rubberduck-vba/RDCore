@@ -34,7 +34,8 @@ internal enum FormCodeEffect
 internal sealed record class FormCodeWarning(FormCodeEffect Effect, string Reason, params string[] Arguments)
 {
     // what the code of a warning ends with where it holds only if an object, which the port of the form does not know, is the form's, and the port of the form
-    // the code is in finds the line again: not one of a control's name, which only the port of the control's own form knows.
+    // the code is in finds the line again: not one of a control's name, which only the port of the control's own form knows, nor one of Show, which the port
+    // of a form whose ShowModal is False does not look for.
     public const string UnknownObject = ".unknownObject";
 
     public bool IsOfAnUnknownObject { get; init; }
@@ -218,8 +219,8 @@ internal sealed partial class FormPortCode
                     yield return named;
                     break;
 
-                case CallStatementNode call when NamedUse(call, call.Callee, call.Arguments) is { } named:
-                    yield return named;
+                case CallStatementNode call when (NamedUse(call, call.Callee, call.Arguments) ?? ShowUse(call)) is { } called:
+                    yield return called;
                     break;
 
                 case UnbuiltExpressionTriviaNode unbuilt:

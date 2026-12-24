@@ -585,6 +585,84 @@ public sealed class FormPortCodeTests
     public async Task AUserFormsCode_IsReadByItsOwnLibrarysMap(string statement, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Dialog", ("Dialog.frm", UserForm("Public Sub Run(ByVal x As Object)", statement, "End Sub"))));
 
+    // Show waits for a UserForm, and not for an RDForms form: a call that gives no style gets one, in the form's module and in the others.
+    [TestMethod]
+    [DataRow("Dialog.rdform", "Me.Show", "Me.Show vbModal")]
+    [DataRow("Dialog.rdform", "Show", "Show vbModal")]
+    [DataRow("Helpers.bas", "Dialog.Show", "Dialog.Show vbModal")]
+    [DataRow("Helpers.bas", "Call Dialog.Show", "Call Dialog.Show(vbModal)")]
+    [DataRow("Helpers.bas", "Call Dialog.Show()", "Call Dialog.Show(vbModal)")]
+    [DataRow("Helpers.bas", "If n = 1 Then Dialog.Show Else n = 2", "If n = 1 Then Dialog.Show vbModal Else n = 2")]
+    [DataRow("Helpers.bas", "Dim d As Dialog | Set d = New Dialog | d.Show", "Dim d As Dialog | Set d = New Dialog | d.Show vbModal")]
+    [DataRow("Helpers.bas", "With Dialog | .Show | End With", "With Dialog | .Show vbModal | End With")]
+    [DataRow("Helpers.bas", "With New Dialog | .Show | End With", "With New Dialog | .Show vbModal | End With")]
+    [DataRow("Helpers.bas", "Dialog.Show vbModeless", "Dialog.Show vbModeless")]
+    [DataRow("Helpers.bas", "Dialog.Show 1", "Dialog.Show 1")]
+    [DataRow("Helpers.bas", "Second.Show", "Second.Show", DisplayName = "a UserForm that is not ported")]
+    [DataRow("Helpers.bas", "Dim vbModal As Long | Dialog.Show", "Dim vbModal As Long | Dialog.Show VBA.vbModal")]
+    [DataRow("Helpers.bas", "Dim vbModal As Long, VBA As Long | Dialog.Show", "Dim vbModal As Long, VBA As Long | Dialog.Show 1")]
+    public async Task AShowOfAUserForm_IsWrittenModal(string module, string statements, string written)
+    {
+        var files = ShownFrom(module, statements);
+
+        Assert.AreEqual(written, await Rewritten("Dialog", module, files));
+        Assert.AreEqual(string.Empty, await WarnedFor("Dialog", files));
+    }
+
+    [TestMethod]
+    [DataRow("Dialog.Show")]
+    [DataRow("ctl.Show")]
+    public async Task AShowOfAUserFormWhoseShowModalIsFalse_Stands(string statement)
+    {
+        var files = ShownFrom("Helpers.bas", statement, "Dialog");
+
+        Assert.AreEqual(statement, await Rewritten("Dialog", "Helpers.bas", files));
+        Assert.AreEqual(string.Empty, await WarnedFor("Dialog", files));
+    }
+
+    [TestMethod]
+    [DataRow("ctl.Show", "AnotherResult ModalShow: ctl.Show")]
+    [DataRow("Dim d As Object | Set d = Dialog | d.Show", "AnotherResult ModalShow: d.Show")]
+    [DataRow("ctl.Show 0", "")]
+    [DataRow("Dim w As Widget | w.Show", "")]
+    public async Task AShowOfAnUnknownObject_StaysAsItIs_WithAWarning(string statements, string warned)
+    {
+        var files = ShownFrom("Helpers.bas", statements);
+
+        Assert.AreEqual(statements, await Rewritten("Dialog", "Helpers.bas", files));
+        Assert.AreEqual(warned, await WarnedFor("Dialog", files));
+    }
+
+    [TestMethod]
+    public async Task AShowThatTheUserFormsCodeDeclares_Stands()
+        => Assert.AreEqual("Dialog.Show", await Rewritten("Dialog", "Helpers.bas", ("Dialog.frm", UserForm("Public Sub Show()", "End Sub")),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure("Dialog.Show")]))));
+
+    // the port of a form that is not modal does not look for Show: the warning of the modal form's port, about a line of its code, is kept.
+    [TestMethod]
+    public void AWarningOfAShow_IsKept_WhenTheFormItIsInIsPorted()
+    {
+        var files = ShownFrom("Second.frm", "ctl.Show", "Second");
+        var warning = Port("Dialog", files).Findings.Single(finding => EffectOf(finding) is not null);
+
+        Assert.IsNotNull(Port("Second", files).After(warning));
+    }
+
+    // Dialog, Second, a class and a module; the statements are in the module that is named, and the ShowModal of the form that is named is False.
+    private static (string File, string Source)[] ShownFrom(string module, string statements, string? modeless = null)
+    {
+        string[] CodeOf(string name) => Path.GetFileNameWithoutExtension(module) == name ? Procedure(statements) : [];
+        (string, string) Form(string name)
+        {
+            var form = UserForm(CodeOf(name));
+            form = name == modeless ? form.Replace("   Caption ", "   ShowModal       =   0   'False\r\n   Caption ") : form;
+            return ($"{name}.frm", name == "Dialog" ? form : form.Replace("Dialog", name));
+        }
+
+        return [Form("Dialog"), Form("Second"), ("Widget.cls", Widget + "Public Sub Show()\r\nEnd Sub\r\n"),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. CodeOf("Helpers")]))];
+    }
+
     // a member of a control the form names: the library declares it, and RDForms' class has another, or none.
     [TestMethod]
     [DataRow("TextBox1.Value = \"x\"", "Fails Renamed: TextBox1.Value = \"x\"")]
