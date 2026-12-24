@@ -215,8 +215,8 @@ public sealed class ObjectUsedAsValueTests
     public static IEnumerable<object[]> FewGrid()
         => from engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled }
            from side in new[] { OfTheProject, OfAServer }
-           from group in Few.Keys
-           select new object[] { group, side, engine };
+           from cells in Few.Keys
+           select new object[] { cells, side, engine };
 
     public static string FewNameOf(MethodInfo method, object[] row) => $"{row[0]}: {row[1]}, {row[2]}";
 
