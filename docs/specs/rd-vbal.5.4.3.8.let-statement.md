@@ -70,6 +70,10 @@ A member of an object is held to the same rules, early-bound, as in MS-VBA (reco
 
 A `Sub` named by its bare name compiles in MS-VBA, and is not refused.
 
+A `Let` never calls a `Property Set`. Early-bound, `c.Value = 5` is [`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_ when `Value` has a
+`Property Set` and neither a `Property Let` nor a `Property Get`, whatever is assigned, as in MS-VBA (recorded in Excel). Through an `Object` or a
+`Variant`, it compiles.
+
 ## Runtime Semantics
 
 The executor dispatches a Let-assignment statement to its statement runtime semantics: Let-assignment is one of

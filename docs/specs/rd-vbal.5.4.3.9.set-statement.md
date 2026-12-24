@@ -32,6 +32,14 @@ member that can be Set. As in MS-VBA (recorded in Excel), this holds wherever th
 own module, in another module by its bare name (`Set Fixed = Nothing`), or through its module (`Set Store.Fixed = Nothing`).
 Only a property of a library is called instead, as `Set Now = Nothing` is.
 
+A `Set` never calls a `Property Let`. Early-bound, `Set c.Value = x` is [`VBC09345`](../diagnostics/vbc09345.md) _Invalid use of property_ when `Value` has
+a `Property Let` and neither a `Property Set` nor a `Property Get`, whatever is assigned, as in MS-VBA (recorded in Excel). Through an `Object` or a
+`Variant`, it compiles.
+
+**RD-VBA differs from MS-VBA:** early-bound, `Set h.S = Empty` and `Set h.S = Null` are [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_ when `S`
+is a property with a `Property Set`, or a public variable, declared as a class or `Object`. MS-VBA compiles them, and they can only raise run-time error
+424 (observed in Excel). An error that a statement raises every time it runs may be a compile error in RD-VBA.
+
 The default instance variable of a predeclared class is a valid target of a `Set` assignment, whatever is assigned to it,
 as it is in **MS-VBA**.
 [**MS-VBAL §5.2.4.1.2** Default Instance Variables Static Semantics](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/189fb41b-cc3a-4999-a6d2-ba89f72d2870)

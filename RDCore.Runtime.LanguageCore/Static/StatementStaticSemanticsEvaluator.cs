@@ -1324,6 +1324,16 @@ public static class StatementStaticSemanticsEvaluator
             return VBCompileErrorInfo.For(isSet ? VBCompileErrorId.InvalidUseOfProperty : VBCompileErrorId.CantAssignToReadOnlyProperty, location, property);
         }
 
+        // MS-VBAL §5.4.3.8, §5.4.3.9: a Let never calls a Property Set, nor a Set a Property Let, so a property of an object that has only the other one and
+        // cannot be read is an invalid use of the property, whatever is assigned (MS-VBA, observed in Excel).
+        if (assignment.Kind is not (AssignmentKind.LSet or AssignmentKind.RSet)
+            && assignment.Target is MemberAccessExpressionNode { Owner: var holder } && (holder is null || context.NamespaceOf(holder) is null)
+            && AccessorsOf(context, assignment.Target) is { } accessors
+            && PropertyBinding.HasOnlyTheOtherAccessor(accessors, isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget))
+        {
+            return VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, location, name);
+        }
+
         // the default instance of a class can be the target of a Set, as it is in MS-VBA (RD-VBAL §5.2.4.1.2), but not an extensible class's - a document
         // module, `ThisWorkbook`, `Sheet1` - which is a property of the host that extends it, and which a Set cannot assign (MS-VBA, observed in Excel:
         // "Invalid use of property", whatever is assigned). `Debug` is no target at all: its name is a syntax error (SimpleNameExpressionStaticSemantics).
