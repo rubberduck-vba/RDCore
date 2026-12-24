@@ -193,8 +193,7 @@ public sealed class UnclosedBlockGridTests
         yield return "Tail2";
     }
 
-    // in every run: the rows of the whole grid that were red where the finding is - an Enum, or a Type with a bad line, above a closed one - and a row of each
-    // kind of block those leave out.
+    // in every run: rows with an Enum, or a Type with a bad line, above a closed declaration, and a row of each other kind of block. The whole grid is Slow.
     public static IEnumerable<object[]> RowsOfEveryRun()
     {
         foreach (var line in Lines.Keys.Where(line => line != "bad line, End Type in a comment"))
@@ -205,7 +204,7 @@ public sealed class UnclosedBlockGridTests
             }
         }
 
-        // a Type is red only with its bad line, and after the block too: what ends at the comment loses the procedures.
+        // a Type with a bad line, below a closed declaration too: a Type ended at an End Type in a comment loses the procedures.
         foreach (var position in (string[])["start", "middle"])
         {
             yield return ["Type", "bad line", position, "before"];
