@@ -270,7 +270,7 @@ A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpPr
 |`UserControl`, `PropertyPage`, `UserDocument`|A module: a class module built on the class its designer block names.|
 |`Designer`|A file of the project (`OtherFiles`), which is not compiled; the import says so. Its objects are in its binary `.dsx`, which the platform does not read.|
 |`RelatedDoc`, `ResFile32`|A file of the project.|
-|`Startup="Sub Main"`|The entry point of the `build` section, `"entryPoint": "Main"`. It names no module: a run finds it in the standard modules ([RDC30001](../diagnostics/rdc30001.md), [RDC30002](../diagnostics/rdc30002.md)).|
+|`Startup="Sub Main"`|The entry point of the `build` section, `"entryPoint": "Main"`. It names no module: a run finds it in the standard modules ([RDC30001](../diagnostics/rdc30001.md), [RDC30002](../diagnostics/rdc30002.md)). `(None)` names no startup object.|
 |`Reference` (`*\G{GUID}#version#lcid#path#description`)|A reference to the library the platform ships with that GUID, at the version (written in hexadecimal: `2.a` is 2.10). `VBA`, the standard library, is no reference ([§2.2.3.1](#2231-rdcoreproject)): a `.vbp` line that references VBA's type library adds none.|
 |`CondComp`|The project's `PrecompilerConstants` (`"DEBUG = 1 : TRACE = 0"`): `name = n` arguments separated by colons, spaces optional, each a name and a whole number from -32768 to 32767 with an optional sign. As vb6.exe does, a line with any other argument - a string, `&H10`, `True`, `1.5`, a name without a value, a colon at the end - is refused whole, and the import says so.|
 
