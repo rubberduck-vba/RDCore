@@ -96,18 +96,26 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         get
         {
-            if (Body is not { } body || Pc < 0 || Pc >= body.Items.Length)
+            var pc = LetsGoBefore ?? Pc;
+            if (Body is not { } body || pc < 0 || pc >= body.Items.Length)
             {
                 return null;
             }
 
-            var statement = BreakpointTable.LocationOf(body.Items[Pc]);
-            return _call is { } call && _callPc == Pc && statement is { } at && call.Uri == at.Uri
+            var statement = BreakpointTable.LocationOf(body.Items[pc]);
+            return _call is { } call && _callPc == pc && statement is { } at && call.Uri == at.Uri
                 && call.Range.Start >= at.Range.Start && call.Range.Start <= at.Range.End
                     ? call
                     : statement;
         }
     }
+
+    /// <summary>
+    /// The instruction compiled code is about to run, while it lets go of what the statement at <see cref="Pc"/>, which is over, held: the activation is
+    /// located there (<see cref="CurrentLocation"/>), as the interpreter's is, which lets go of it before that instruction. <see cref="Pc"/> stays at the
+    /// statement, which an edit made meanwhile moves the activation from (<see cref="ApplyPendingRebase"/>).
+    /// </summary>
+    internal int? LetsGoBefore { get; set; }
 
     // the call expression the activation is suspended at, and the instruction it made the call at (EnterCall).
     private SourceLocation? _call;

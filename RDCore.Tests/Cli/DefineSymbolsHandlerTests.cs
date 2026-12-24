@@ -628,6 +628,62 @@ public sealed class DefineSymbolsHandlerTests
         CollectionAssert.AreEqual(new[] { "Point.X: Long", "Point.Y: Long" }, FieldsOf(field.ResolvedType).ToArray(), "the field's own symbol");
     }
 
+    // Points is edited and sent again alone, so Mod1's array still names the Type as it was: its elements are of the Type as it is now.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnArrayOfATypeOfAModuleSentAgain_HasElementsOfTheTypeAsItIsNow(VBExecutionEngine engine)
+    {
+        var (_, output) = await RunMod1AfterPointsIsSentAgainAsync(engine,
+            points: ["Public Type Point", "    X As Long", "End Type"],
+            edited: ["Public Type Point", "    X As Long", "    Y As Long", "End Type"],
+            mod1: ["Public Sub Main()", "    Dim a(1 To 1) As Point", "    Debug.Print LenB(a(1))", "End Sub"]);
+
+        CollectionAssert.AreEqual(new[] { "8" }, output);
+    }
+
+    // the same edit, of the order of the fields: compiled code of Mod1 writes a field where a procedure of Points reads it.
+    [TestMethod]
+    public async Task ACompiledRecordOfATypeOfAModuleSentAgain_HasItsFieldsWhereTheTypeNowHasThem()
+    {
+        CompiledExecutionTests.RequirePayloads();
+        string[] xOf = ["Public Function XOf(p As Point) As Long", "    XOf = p.X", "End Function"];
+
+        var (provider, output) = await RunMod1AfterPointsIsSentAgainAsync(VBExecutionEngine.Compiled,
+            points: ["Public Type Point", "    X As Long", "End Type", .. xOf],
+            edited: ["Public Type Point", "    Y As Long", "    X As Long", "End Type", .. xOf],
+            mod1: ["Public Sub Main()", "    Dim p As Point", "    p.X = 5", "    Debug.Print XOf(p); p.X", "End Sub"]);
+
+        CollectionAssert.AreEqual(new[] { "5  5" }, output);
+        Assert.IsNotNull(CompiledExecutionTests.ByName(provider)["Main"].Body, "premise: Main ran compiled");
+    }
+
+    // Points and Mod1 are defined, then Points alone is sent again as edited, and Mod1.Main runs: what it printed.
+    private static async Task<(EnvironmentSessionProvider Provider, string[] Output)> RunMod1AfterPointsIsSentAgainAsync(
+        VBExecutionEngine engine, string[] points, string[] edited, string[] mod1)
+    {
+        using var running = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
+        var source = Module("Mod1", mod1);
+        var (provider, handler) = WithStandardModules("Points", "Mod1");
+        Assert.IsEmpty(await DefineAgainAsync(handler, sessionModules: false, ("Points", Module("Points", points)), ("Mod1", source)));
+        foreach (var request in RequestsOf(("Points", Module("Points", edited)), ("Mod1", source)).Where(request => request.ModuleName == "Points"))
+        {
+            Assert.IsEmpty((await handler.Handle(request, CancellationToken.None)).CodeErrors);
+        }
+
+        var parse = new RDCore.Parsing.ModuleParser().Parse(new Uri(WorkspaceRoot, "src/Mod1.bas"), source);
+        var result = await new HostExecuteHandler(provider, Substitute.For<IErrorDetailsRecorder>(), NullLogger<HostExecuteHandler>.Instance)
+            .Handle(new HostExecuteParams
+            {
+                Json = PlatformJson.Serialize(new HostExecutePayload(SymbolUri.Module(WorkspaceRoot, "Mod1"), parse)),
+                ModuleName = "Mod1",
+                EntryPoint = "Main",
+            }, CancellationToken.None);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, $"{result.ErrorMessage} {string.Join("; ", result.Diagnostics ?? [])}");
+        return (provider, [.. result.Output.Select(line => line.Trim())]);
+    }
+
     // while a program waits, a module sent again, for an edit of its code, is not an edit of the Types of the others: none of them is held, and a held one
     // would refuse to resume the program.
     [TestMethod]

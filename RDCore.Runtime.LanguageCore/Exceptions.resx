@@ -675,6 +675,12 @@
   <data name="VBCompileError_ModuleDirectiveStatedDifferently_Verbose" xml:space="preserve">
     <value>'{1}' says otherwise than another part of module '{0}': state it in one part, or the same way in each.</value>
   </data>
+  <data name="VBCompileError_ForEachControlVariableMustBeVariantOrObject" xml:space="preserve">
+    <value>For Each control variable must be Variant or Object</value>
+  </data>
+  <data name="VBCompileError_ForEachControl_Verbose" xml:space="preserve">
+    <value>For Each gives each item of a collection to a Variant or to an object variable; '{0}' is of type {1}.</value>
+  </data>
   <data name="VBCompileError_BlockedByExecutionPolicy" xml:space="preserve">
     <value>Blocked by the execution policy</value>
   </data>

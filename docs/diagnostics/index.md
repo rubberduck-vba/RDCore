@@ -151,6 +151,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09388](vbc09388.md)|Module part of another kind|A `Partial Class` block has the name of a standard module|
 |[VBC09389](vbc09389.md)|Module directive stated differently|Two parts of a module state its visibility differently|
 |[VBC09391](vbc09391.md)|ParamArray must be declared as an array of Variant|A parameter is declared `ParamArray values`, with neither `()` nor a type|
+|[VBC09392](vbc09392.md)|For Each control variable must be Variant or Object|A `For Each` loop over a `Collection` gives its items to a `String`|
 
 ### Runtime errors
 

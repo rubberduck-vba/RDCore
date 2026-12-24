@@ -154,7 +154,26 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
         {
             if (!ended && Session.CallStack is RuntimeCallStack stack)
             {
-                stack.AbandonTo(depth);
+                stack.AbandonTo(depth, UncountMe);
+            }
+        }
+    }
+
+    // Me of a member an exception goes by no longer holds its object, which lives for as long as what held it before the call does, whichever engine ran the
+    // member. Nothing is destroyed here, and no Class_Terminate runs.
+    private void UncountMe(CallStackFrame frame)
+    {
+        if (frame.Procedure is not { } procedure || MemberParameters.Of(procedure) is not [{ IsImplicitMe: true } me, ..]
+            || CellOf(frame, me, frame.Layout is { ParameterSlots: [var slot, ..] } ? slot : -1) is not { } cell)
+        {
+            return;
+        }
+
+        foreach (var (holder, instance) in ObjectReferences.HeldIn(Session, cell))
+        {
+            if (Session.Objects.IsHeldBy(instance, holder))
+            {
+                _ = Session.Objects.RemoveRef(instance, holder);
             }
         }
     }

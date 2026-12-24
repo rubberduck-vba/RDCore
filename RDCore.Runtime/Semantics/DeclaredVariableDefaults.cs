@@ -72,7 +72,7 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
         if (type is VBUserDefinedType declaredRecord)
         {
             // each field starts as a variable declared as it is: a fixed-size array field with the dimensions its declaration gives it. The fields are the
-            // type's as the session has it now, not as it was when the variable was bound (CurrentTypes): a nested record's own fields come the same way.
+            // type's as the session has it now, not as it was when the variable was bound (CurrentTypes).
             return new VBUserDefinedTypeValue(CurrentRecordOf(declaredRecord), this);
         }
 
@@ -83,13 +83,13 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
 
         if (array is not VBFixedSizeArrayType)
         {
-            return new VBResizableArrayValue([], array.ItemType);
+            return new VBResizableArrayValue([], CurrentItemOf(array.ItemType));
         }
 
+        var item = CurrentItemOf(array.ItemType);
         return DimensionsOf(session, bounds, variable, OptionBaseOf(variable)) is { } dimensions
-            ? new VBFixedSizeArrayValue(dimensions, array.ItemType, Stopping(((IVariableDefaults)this).ElementDefaultOf(array.ItemType)),
-                Stopping(ElementCellOf(array.ItemType)))
-            : new VBFixedSizeArrayValue([], array.ItemType);
+            ? new VBFixedSizeArrayValue(dimensions, item, Stopping(((IVariableDefaults)this).ElementDefaultOf(item)), Stopping(ElementCellOf(item)))
+            : new VBFixedSizeArrayValue([], item);
     }
 
     // the record type as the session has it now (CurrentTypes), looked up by its name once for each version of the session's table (SymbolTable.Version),
@@ -112,6 +112,9 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
         _currentRecords[declared] = (table.Version, resolver, current);
         return current;
     }
+
+    // the item type of an array, whose elements are laid out from it: a record as the session has it now, any other type as it is.
+    internal VBType CurrentItemOf(VBType item) => item is VBUserDefinedType record ? CurrentRecordOf(record) : item;
 
     private readonly Dictionary<VBUserDefinedType, (int Version, ISymbolResolver? Resolver, VBUserDefinedType Current)> _currentRecords
         = new(ReferenceEqualityComparer.Instance);

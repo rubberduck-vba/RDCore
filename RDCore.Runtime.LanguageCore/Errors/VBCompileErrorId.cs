@@ -249,6 +249,9 @@ public enum VBCompileErrorId
     ModuleDirectiveStatedDifferently = 9389,
     // MS-VBAL §5.3.1.5 Parameter Lists: a ParamArray is an array of Variant.
     ParamArrayMustBeAnArrayOfVariant = 9391,
+    // MS-VBAL §5.4.2.4 For Each Statement, which asks a Variant of a loop over an array only; MS-VBA
+    // refuses a String, a Long and a Double over a Collection too (observed in Excel).
+    ForEachControlVariableMustBeVariantOrObject = 9392,
 
 
     /***********************************************************************************************
