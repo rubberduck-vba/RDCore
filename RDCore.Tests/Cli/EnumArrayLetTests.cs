@@ -226,6 +226,27 @@ public sealed class EnumArrayLetTests
         });
     }
 
+    // MS-VBA 16.0.20625: "Type mismatch: array or user-defined type expected", on the Enum array.
+    [TestMethod]
+    [DataRow("K", true, DisplayName = "an Enum()")]
+    [DataRow("Long", false, DisplayName = "a Long()")]
+    public async Task AnArray_GivenByRaiseEventToALongArray_IsRefusedForAnEnums(string elementType, bool isRefused)
+    {
+        var source = ClassModule("Src", "Public Event Fired(v() As Long)", "Private Enum K", "    kA = 1", "End Enum",
+            "Public Sub Go()", $"    Dim v() As {elementType}", "    RaiseEvent Fired(v)", "End Sub");
+
+        var errors = await LoadErrorsAsync([("Src", source)], Program(""));
+
+        if (isRefused)
+        {
+            StringAssert.Contains(string.Join(" | ", errors), "Type mismatch: array or user-defined type expected");
+        }
+        else
+        {
+            Assert.IsEmpty(errors, string.Join(" | ", errors));
+        }
+    }
+
     [TestMethod]
     public async Task AnArrayOfAnEnum_LetToAnIntegerArray_IsATypeMismatch()
         => StringAssert.Contains(
