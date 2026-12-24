@@ -625,15 +625,8 @@ public sealed class EnvironmentSessionProvider(
 
                 if (released.Outcome is ExecutionOutcome.RuntimeError && logger.IsEnabled(LogLevel.Warning))
                 {
-                    if (released.ErrorLine >= 0)
-                    {
-                        logger.LogWarning("🧹 A Terminate left error {number} unhandled in {module}, line {line}, as a session was let go of.",
-                            released.ErrorNumber, released.ErrorModule, released.ErrorLine + 1);
-                    }
-                    else
-                    {
-                        logger.LogWarning("🧹 A Terminate left error {number} unhandled as a session was let go of.", released.ErrorNumber);
-                    }
+                    logger.LogWarning("🧹 A Terminate left error {number} unhandled in {module}, line {line}, as a session was let go of.",
+                        released.ErrorNumber, released.ErrorModule, released.ErrorLine + 1);
                 }
             }
         }
