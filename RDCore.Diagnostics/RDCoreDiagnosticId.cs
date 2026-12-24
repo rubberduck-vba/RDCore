@@ -110,6 +110,7 @@ public enum RDCoreDiagnosticId
     AnnotationInIncompatibleComponentType = 421, // [RD2:AnnotationInIncompatibleComponentTypeInspection] in a kind of module its declaration excludes
     MissingAnnotationArgument = 422, // [RD2:MissingAnnotationArgumentInspection] fewer arguments than the annotation's required parameters
     SuperfluousAnnotationArgument = 423, // [RD2:SuperfluousAnnotationArgumentInspection] more arguments than the annotation's parameters take
+    UnportedFormUsesAddition = 427, // a member RDForms adds to VB6's Form or to one of its controls: the code does not work in VB6
 
     // symbol traversals [0000]
     UseMeaningfulIdentifierNames = 1001,
