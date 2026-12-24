@@ -11,6 +11,8 @@ namespace RDCore.Tests.Parser;
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL 2.6.1 Syntax Errors")]
+// a row is 17 parses of modules with errors at most, about 60 ms one at a time and ten times that beside each other.
+[DoNotParallelize]
 public sealed class UnclosedBlockGridTests
 {
     private static readonly Dictionary<string, string[]> Unclosed = new()
@@ -60,9 +62,10 @@ public sealed class UnclosedBlockGridTests
         => from kind in Unclosed.Keys
            from line in Lines.Keys
            from position in Positions
-           select new object[] { kind, line, position };
+           from side in (string[])["before", "after"]
+           select new object[] { kind, line, position, side };
 
-    // alone, then before and after each closed declaration, with and without a visibility.
+    // alone, then the block before and after each closed declaration, with and without a visibility.
     private static IEnumerable<(string Name, string[] Before, string[] After)> Neighbours()
     {
         yield return ("alone", [], []);
@@ -194,7 +197,7 @@ public sealed class UnclosedBlockGridTests
 
     [TestMethod]
     [DynamicData(nameof(Grid))]
-    public void NoDeclarationMainKeeps_IsLost(string kind, string line, string position)
+    public void NoDeclarationMainKeeps_IsLost(string kind, string line, string position, string side)
     {
         var codes = MainLoses(kind, line, position);
         var neighbours = Neighbours().ToArray();
@@ -204,6 +207,12 @@ public sealed class UnclosedBlockGridTests
         for (var i = 0; i < neighbours.Length; i++)
         {
             var (neighbour, before, after) = neighbours[i];
+            // alone goes with the rows before.
+            if (neighbour.StartsWith("after", StringComparison.Ordinal) != (side == "after"))
+            {
+                continue;
+            }
+
             var kept = KeptBy(SourceOf(kind, line, position, before, after));
             var missing = Written(kind, position, neighbour).Except(LostByMain[codes[i]]).Except(kept).ToArray();
             if (missing.Length > 0)
