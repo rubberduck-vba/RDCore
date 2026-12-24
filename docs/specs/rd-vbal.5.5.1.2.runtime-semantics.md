@@ -287,7 +287,8 @@ Its `IsNumeric` is `True` for each of them, where MS-VBA's is `False` for `"0E30
 > [!NOTE]
 > **Not implemented.** A date is read by the rules of `date-or-time` whatever `ShortDatePattern` says: month first, with
 > `/`, `-` or `,` between its parts. Under regional settings whose Short Date is `dd.MM.yyyy`, `CStr` writes
-> `15.01.2020`, which does not read back as a date. How MS-VBA reads a day-first date is not recorded yet.
+> `15.01.2020`, which does not read back as a date. MS-VBA goes by the Short Date: where it is `yyyy-MM-dd`, `05-12-31`
+> is 31 December 2005 (recorded in Excel), and RD-VBA reads 12 May 2031. How MS-VBA reads a day-first date is not recorded yet.
 
 What the debugger displays is not a let-coercion: it writes a number and a date the way the VBA editor writes a
 literal, whatever the culture.

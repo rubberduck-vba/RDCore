@@ -1,4 +1,5 @@
 using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Semantics.Conversion;
 using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
@@ -9,6 +10,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -36,19 +38,10 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     private const char Separator = ',';
 
     /// <summary>The <c>Write #</c> spelling of <c>True</c>, which is the only text that reads as it.</summary>
-    private const string True = "TRUE";
-    private const string False = "FALSE";
-    private const string Null = "NULL";
-    private const string Error = "ERROR ";
-
-    // "yyyy-mm-dd hh:mm:ss", and the two halves on their own - the three shapes Write # emits (§5.4.5.9).
-    private static readonly string[] DateFormats =
-        ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd", "HH:mm:ss"];
-
-    /// <summary>
-    /// VBA's date origin, serial <c>0</c> — what a field carrying only a time of day is a time on.
-    /// </summary>
-    private static readonly DateTime DateOrigin = new(1899, 12, 30);
+    private const string True = "#TRUE#";
+    private const string False = "#FALSE#";
+    private const string Null = "#NULL#";
+    private const string Error = "#ERROR ";
 
     /// <summary>
     /// How a field was delimited in the file, which decides what the characters in it mean.
@@ -68,7 +61,9 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         /// <summary>Between two <c>"</c>: a string, whatever it contains.</summary>
         Quoted,
 
-        /// <summary>Between two <c>#</c>: <c>#TRUE#</c>, <c>#NULL#</c>, <c>#ERROR n#</c>, or a date.</summary>
+        /// <summary>
+        /// Starts with a <c>#</c>: <c>#TRUE#</c>, <c>#NULL#</c>, <c>#ERROR n#</c>, a date, or text. Its text has the <c>#</c> signs.
+        /// </summary>
         Delimited,
     }
 
@@ -125,10 +120,11 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                 return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into a {declaredType.Name} variable");
             }
 
-            if (!TryValueOf(field, declaredType, out var value))
+            if (!TryValueOf(field, declaredType, session, out var value))
             {
-                // a number that is an error to the variable's type, or error 6 for a Date variable whose field is not #-delimited.
-                return Failed(field.Error ?? VBRuntimeErrorId.Overflow, statement,
+                // error 13 for a field that starts with a # and holds no value of the variable's type (recorded in Excel), and 6 for a Date variable whose field
+                // starts with anything else; or what a number is to the variable's type.
+                return Failed(field.Error ?? (field.Kind is FieldKind.Delimited ? VBRuntimeErrorId.TypeMismatch : VBRuntimeErrorId.Overflow), statement,
                     $"{field.Text} is not a {declaredType.Name} field");
             }
 
@@ -168,7 +164,8 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             Quote => new(FieldKind.Quoted, ReadUntil(input, Quote)),
             // a String variable takes "all characters read from the file until a ',' is encountered", so a
             // field it reads is never #-delimited - `Input #1, s` on `#TRUE#` assigns the text "#TRUE#".
-            Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadUntil(input, Delimiter)),
+            // To any other type it ends there too, even at a comma between two # (recorded in Excel).
+            Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadBare(input).Trim()),
             _ when NumericTypeOf(declaredType) is var numeric && (numeric is not null || declaredType.Equals(VBVariantType.TypeInfo))
                 => ReadNumberOrText(input, declaredType, numeric),
             _ when declaredType.Equals(VBBooleanType.TypeInfo) => ReadNumberOrFalse(input),
@@ -260,7 +257,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     // String is one of them, VBFixedStringType being a VBStringType.
     private static bool IsTextual(VBType declaredType) => declaredType is VBStringType;
 
-    private static bool TryValueOf(Field field, VBType declaredType, out VBTypedValue? value)
+    private static bool TryValueOf(Field field, VBType declaredType, IRuntimeSession session, out VBTypedValue? value)
     {
         value = null;
         if (IsTextual(declaredType))
@@ -286,6 +283,12 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         if (declaredType.Equals(VBBooleanType.TypeInfo))
         {
             // "it is assigned the value false, unless the sequence of characters read are '#TRUE#'": a number is read before (ReadNumberOrFalse).
+            // A field that starts with a # and is neither #TRUE# nor #FALSE# is an error instead (recorded in Excel).
+            if (field.Kind is FieldKind.Delimited && field.Text is not (True or False))
+            {
+                return false;
+            }
+
             value = field.Kind is FieldKind.Delimited && field.Text == True
                 ? VBBooleanValue.True
                 : VBBooleanValue.False;
@@ -296,7 +299,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         {
             // "If the first character at file-pointer-position is not '#', then error 6 ('Overflow') is
             // generated" - so a Date variable takes a delimited field and nothing else.
-            if (field.Kind is not FieldKind.Delimited || !TryParseDate(field.Text, out var date))
+            if (field.Kind is not FieldKind.Delimited || !TryReadDate(field.Text, session, out var date))
             {
                 return false;
             }
@@ -311,7 +314,9 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             // <input-variable> is not String or Variant, then <input-variable> is set to its default value."
             FieldKind.Quoted when !declaredType.Equals(VBVariantType.TypeInfo) => declaredType.DefaultValue,
             FieldKind.Quoted => new VBStringValue(field.Text),
-            FieldKind.Delimited => DelimitedValue(field.Text),
+            // a number takes no value from a field that starts with a #, a date included (recorded in Excel).
+            FieldKind.Delimited when NumericTypeOf(declaredType) is not null => declaredType.DefaultValue,
+            FieldKind.Delimited => DelimitedValue(field.Text, session),
             // text, to a Variant.
             _ => new VBStringValue(field.Text),
         };
@@ -319,8 +324,8 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         return true;
     }
 
-    // the delimited spellings Write # emits, read back as the values they were written from.
-    private static VBTypedValue DelimitedValue(string text) => text switch
+    // the delimited spellings Write # emits, read back as the values they were written from, and any other date.
+    private static VBTypedValue DelimitedValue(string text, IRuntimeSession session) => text switch
     {
         True => VBBooleanValue.True,
         False => VBBooleanValue.False,
@@ -330,29 +335,21 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         // "If the sequence of characters read from the file are '#ERROR ' followed by a number followed by a
         // '#' then the error number value is Let-coerced into <input-variable>."
         _ when text.StartsWith(Error, StringComparison.Ordinal)
-            && int.TryParse(text[Error.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+            && text.EndsWith(Delimiter)
+            && int.TryParse(text[Error.Length..^1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
             => new VBErrorValue(number),
-        _ when TryParseDate(text, out var date) => date!,
-        // a delimited field that spells none of those is text; the coercion the assignment applies decides
-        // whether the variable it is going into can take it.
+        _ when TryReadDate(text, session, out var date) => date,
+        // a field that spells none of those is text, with its # signs.
         _ => new VBStringValue(text),
     };
 
-    private static bool TryParseDate(string text, out VBDateValue? value)
+    // the date or time between two # signs, read as IsDate reads a String, by the session's regional settings and in the session's year. A number alone, which
+    // CDate takes as a serial, is text here (recorded in Excel).
+    private static bool TryReadDate(string text, IRuntimeSession session, [NotNullWhen(true)] out VBDateValue? date)
     {
-        var parsed = DateTime.TryParseExact(
-            text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment)
-            // a Date starts on January 1, 100: a field with an earlier day is text.
-            && moment.Year >= 100;
-
-        // a field carrying only a time of day parses onto today's date, and VBA counts one from serial 0.
-        if (parsed && moment.Date == DateTime.Today && text.Length == "HH:mm:ss".Length)
-        {
-            moment = DateOrigin + moment.TimeOfDay;
-        }
-
-        value = parsed ? new VBDateValue(moment.ToOADate()) : null;
-        return parsed;
+        date = null;
+        return text is [Delimiter, .. var written, Delimiter]
+            && ValueConversions.TryInterpretDate(written, out date, session.Environment.Regional, session.Clock.Now.Year);
     }
 
     private static RuntimeExecutionOutcome Failed(VBRuntimeErrorId error, StatementNode statement, string detail)

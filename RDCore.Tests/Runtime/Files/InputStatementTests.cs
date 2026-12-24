@@ -7,6 +7,8 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
+using System.Globalization;
 using System.IO.Abstractions.TestingHelpers;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -106,20 +108,259 @@ public sealed class InputStatementTests
         Assert.AreEqual("b", values["B"]);
     }
 
-    // a Date starts on January 1, 100: an earlier one is no date, which a Date variable refuses as it does any field that is none, and a Variant has as text.
+    // recorded in Excel (16.0.20625) into a Date and into a Variant, with yyyy-MM-dd as the machine's Short Date. These read the same under en-US's M/d/yyyy,
+    // which the session has: 05-12-31 and 0005-12-31, which Excel reads there with the year first, are not in the list.
     [TestMethod]
-    [DataRow("0099-12-31")]
-    [DataRow("0001-01-01 12:00:00")]
-    public void Input_ADateBeforeTheYear100_IsNoDate(string field)
+    [DataRow("1999-12-31", "1999-12-31 00:00:00")]
+    [DataRow("0099-12-31", "1999-12-31 00:00:00", DisplayName = "a year below 100, in four digits")]
+    [DataRow("0001-01-01", "2001-01-01 00:00:00", DisplayName = "the year 1")]
+    [DataRow("0049-06-15", "2049-06-15 00:00:00", DisplayName = "the last year of the window")]
+    [DataRow("0100-01-01", "0100-01-01 00:00:00", DisplayName = "the year 100, as it is written")]
+    [DataRow("0099-12-31 10:20:30", "1999-12-31 10:20:30", DisplayName = "a year below 100, and a time")]
+    [DataRow("99-12-31", "1999-12-31 00:00:00", DisplayName = "a year in two digits")]
+    [DataRow("12/31/1999", "1999-12-31 00:00:00", DisplayName = "the month first")]
+    [DataRow("1/2/99", "1999-01-02 00:00:00", DisplayName = "the month first, and a year in two digits")]
+    [DataRow("31/12/1999", "1999-12-31 00:00:00", DisplayName = "a day that can't be a month, first")]
+    [DataRow("13/1/99", "1999-01-13 00:00:00", DisplayName = "a day that can't be a month, and a year in two digits")]
+    [DataRow("0032-12-05", "2032-12-05 00:00:00", DisplayName = "a year that can't be a month, in four digits")]
+    [DataRow("99-1-5", "1999-01-05 00:00:00", DisplayName = "a month and a day in one digit")]
+    [DataRow("12-31-1999", "1999-12-31 00:00:00", DisplayName = "the month first, with -")]
+    [DataRow("31-12-1999", "1999-12-31 00:00:00", DisplayName = "the day first, with -")]
+    [DataRow("Dec 1999", "1999-12-01 00:00:00", DisplayName = "a month name and a year")]
+    [DataRow(" 1999-12-31 ", "1999-12-31 00:00:00", DisplayName = "blanks inside the #")]
+    [DataRow("1:30", "1899-12-30 01:30:00", DisplayName = "a time with no seconds")]
+    [DataRow("10:30:15", "1899-12-30 10:30:15", DisplayName = "a time")]
+    [DataRow("Jan 2 2020", "2020-01-02 00:00:00", DisplayName = "a month name")]
+    [DataRow("2 January 2020", "2020-01-02 00:00:00", DisplayName = "a day and a month name")]
+    [DataRow("1.30", "1899-12-30 01:30:00", DisplayName = "a dot, as in a time")]
+    [DataRow("1.5", "1899-12-30 01:05:00", DisplayName = "a dot and one digit")]
+    [DataRow("1:30 PM", "1899-12-30 13:30:00", DisplayName = "a time with PM")]
+    public void Input_ADateField_IsTheDateMSVBAReads(string field, string expected)
     {
-        var (outcome, _) = RunOne($"#{field}#\r\n", VBDateType.TypeInfo);
-        var (read, value) = RunOne($"#{field}#\r\n", VBVariantType.TypeInfo);
+        foreach (var type in new VBType[] { VBDateType.TypeInfo, VBVariantType.TypeInfo })
+        {
+            var (outcome, value) = RunOne($"#{field}#\r\n", type);
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.AreEqual(expected, Written(value), $"into a {type.Name}");
+        }
+    }
+
+    // the year of a date that says none is the session's, recorded in Excel as the current one.
+    [TestMethod]
+    public void Input_ADateFieldWithNoYear_IsInTheYearOfTheSessionsClock()
+    {
+        foreach (var type in new VBType[] { VBDateType.TypeInfo, VBVariantType.TypeInfo })
+        {
+            var variable = Variable("V", type);
+            var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [Path] = new("#1/2#\r\n") });
+
+            var (session, outcome) = RuntimeSourceHarness.Run(fileSystem, [variable], output: null, standardLibrary: false,
+                arrange: session => ((SessionClock)session.Clock).Source = new ClockIn(2007),
+                $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.AreEqual("2007-01-02 00:00:00", Written(session.Symbols.Resolver.GetValue(variable).Value.BoxedValue), $"into a {type.Name}");
+        }
+    }
+
+    // noon on June 15 of the year, in a zone with no offset: the local year is the one given, on any machine.
+    private sealed class ClockIn(int year) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(year, 6, 15, 12, 0, 0, TimeSpan.Zero);
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    // recorded in Excel: error 13 into a Date, which keeps its value. The field is read all the same, up to the comma or the line end.
+    [TestMethod]
+    [DataRow("#36525#", DisplayName = "a number alone, which CDate reads as a serial")]
+    [DataRow("#TRUE#")]
+    [DataRow("#NULL#")]
+    [DataRow("#ERROR 5#")]
+    [DataRow("#abc#")]
+    [DataRow("#", DisplayName = "one #")]
+    [DataRow("##", DisplayName = "nothing between two #")]
+    [DataRow("#1999-12-31", DisplayName = "no closing #")]
+    [DataRow("#1999-12-31#x", DisplayName = "text after the closing #")]
+    [DataRow("#1999-12-31# x", DisplayName = "a blank and text after the closing #")]
+    [DataRow("#abc#x")]
+    [DataRow("#1.5.99#")]
+    [DataRow("#24:00#")]
+    [DataRow("#1999-02-30#")]
+    [DataRow("##1999-12-31##")]
+    public void Input_AFieldThatStartsWithAHashAndIsNoDate_IntoADate_IsTypeMismatch_AndTheDateKeepsItsValue(string field)
+    {
+        var (outcome, values) = Run($"{field}\r\n", [("V", VBDateType.TypeInfo)], "V = 7", $"Open \"{Path}\" For Input As #1", "Input #1, V");
 
         Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
-        Assert.AreEqual((int)VBRuntimeErrorId.Overflow, outcome.ErrorInfo!.ErrorId);
-        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, read.Kind, read.ErrorInfo?.Verbose);
-        Assert.AreEqual(field, value);
+        Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, outcome.ErrorInfo!.ErrorId);
+        Assert.AreEqual("1900-01-06 00:00:00", Written(values["V"]));
+
+        foreach (var next in new[] { ",5", "\r\n5" })
+        {
+            var (goesOn, after) = Run($"{field}{next}\r\n", [("V", VBDateType.TypeInfo), ("N", VBLongType.TypeInfo)],
+                "On Error Resume Next", $"Open \"{Path}\" For Input As #1", "Input #1, V", "Input #1, N");
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, goesOn.Kind, goesOn.ErrorInfo?.Verbose);
+            Assert.AreEqual(5, after["N"]);
+        }
     }
+
+    // recorded in Excel: a comma ends the field, between two # signs too.
+    [TestMethod]
+    [DataRow("#Jan 2, 2020#", "#Jan 2")]
+    [DataRow("#January 2, 2020 1:30 PM#", "#January 2")]
+    public void Input_ADateFieldWithACommaInIt_EndsAtTheComma(string field, string read)
+    {
+        var (outcome, values) = Run($"{field}\r\n", [("V", VBDateType.TypeInfo)], "V = 7", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
+        Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, outcome.ErrorInfo!.ErrorId);
+        Assert.AreEqual("1900-01-06 00:00:00", Written(values["V"]));
+
+        var (held, text) = RunOne($"{field}\r\n", VBVariantType.TypeInfo);
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, held.Kind, held.ErrorInfo?.Verbose);
+        Assert.AreEqual(read, text);
+    }
+
+    // recorded in Excel: a number, which was -5, is 0 with no error, and a Boolean, which was True, is error 13 and keeps its value.
+    [TestMethod]
+    [DataRow("#1/2/99#")]
+    [DataRow("#31/12/1999#")]
+    [DataRow("#05-12-31#")]
+    [DataRow("#1:30#")]
+    [DataRow("#Dec 1999#")]
+    [DataRow("# 1999-12-31 #")]
+    [DataRow("#1.5.99#", DisplayName = "no date")]
+    [DataRow("##1999-12-31##", DisplayName = "two # on each side")]
+    [DataRow("#Jan 2, 2020#", DisplayName = "a comma")]
+    [DataRow("#NULL#")]
+    [DataRow("#ERROR 5#")]
+    [DataRow("#abc#")]
+    public void Input_AFieldThatStartsWithAHash_IsZeroInANumber_AndTypeMismatchInABoolean(string field)
+    {
+        foreach (var type in new VBType[] { VBLongType.TypeInfo, VBIntegerType.TypeInfo, VBCurrencyType.TypeInfo })
+        {
+            var (read, number) = Run($"{field}\r\n", [("V", type)], "V = -5", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, read.Kind, read.ErrorInfo?.Verbose);
+            Assert.AreEqual(0.0, Convert.ToDouble(number["V"]), $"into a {type.Name}");
+        }
+
+        var (refused, kept) = Run($"{field}\r\n", [("V", VBBooleanType.TypeInfo)], "V = True", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, refused.Kind);
+        Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, refused.ErrorInfo!.ErrorId);
+        Assert.AreEqual(true, Convert.ToBoolean(kept["V"]));
+    }
+
+    // recorded in Excel: #TRUE# is no number either.
+    [TestMethod]
+    [DataRow("#TRUE#")]
+    [DataRow("#FALSE#")]
+    public void Input_TrueOrFalse_IsZeroInALong(string field)
+    {
+        var (outcome, values) = Run($"{field}\r\n", [("V", VBLongType.TypeInfo)], "V = -5", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual(0, values["V"]);
+    }
+
+    // recorded in Excel: without the # signs, text is False and no error.
+    [TestMethod]
+    public void Input_TextWithNoHash_IsFalseInABoolean()
+    {
+        var (outcome, values) = Run("abc\r\n", [("V", VBBooleanType.TypeInfo)], "V = True", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual(false, Convert.ToBoolean(values["V"]));
+    }
+
+    // recorded in Excel: the characters, the # signs included.
+    [TestMethod]
+    [DataRow("#36525#")]
+    [DataRow("#abc#")]
+    [DataRow("#")]
+    [DataRow("##")]
+    [DataRow("#1999-12-31")]
+    [DataRow("#1999-12-31#x")]
+    [DataRow("#1999-12-31# x")]
+    [DataRow("#abc#x")]
+    [DataRow("#1.5.99#")]
+    [DataRow("#24:00#")]
+    [DataRow("#1999-02-30#")]
+    [DataRow("##1999-12-31##")]
+    public void Input_AFieldThatStartsWithAHashAndSpellsNoValue_IsItsText_InAVariant(string field)
+    {
+        foreach (var next in new[] { ",5", "\r\n5" })
+        {
+            var (outcome, values) = Run($"{field}{next}\r\n", [("V", VBVariantType.TypeInfo), ("N", VBLongType.TypeInfo)],
+                $"Open \"{Path}\" For Input As #1", "Input #1, V, N");
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.AreEqual(field, values["V"]);
+            Assert.AreEqual(5, values["N"]);
+        }
+    }
+
+    // recorded in Excel into a Double, which was -5: 0 and no error, whatever is between the # signs. The whole text into a String.
+    [TestMethod]
+    [DataRow("#12/31/1999#")]
+    [DataRow("#Jan 2 2020#")]
+    [DataRow("#2 January 2020#")]
+    [DataRow("#1/2#")]
+    [DataRow("#1.30#")]
+    [DataRow("#1.5#")]
+    [DataRow("#1:30 PM#")]
+    [DataRow("#0005-12-31#")]
+    [DataRow("#0011-10-12 10:20:30#")]
+    [DataRow("#36525#")]
+    [DataRow("#TRUE#")]
+    [DataRow("#NULL#")]
+    [DataRow("#ERROR 5#")]
+    [DataRow("#abc#")]
+    public void Input_AFieldBetweenTwoHashes_IsZeroInADouble_AndItsTextInAString(string field)
+    {
+        var (outcome, values) = Run($"{field}\r\n{field}\r\n", [("N", VBDoubleType.TypeInfo), ("S", VBStringType.TypeInfo)],
+            "N = -5", $"Open \"{Path}\" For Input As #1", "Input #1, N, S");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual(0.0, values["N"]);
+        Assert.AreEqual(field, values["S"]);
+    }
+
+    [TestMethod]
+    public void Input_HashTrue_IntoAVariant_IsTheBooleanTrue()
+        => Assert.AreEqual(-1, RunOne("#TRUE#\r\n", VBVariantType.TypeInfo).Value);
+
+    // the time Write # writes of a Date with no day, which is on day 0.
+    [TestMethod]
+    public void Input_ATimeField_IsATimeOfDayZero()
+        => Assert.AreEqual("1899-12-30 13:45:00", Written(RunOne("#13:45:00#\r\n", VBDateType.TypeInfo).Value));
+
+    // the window is the regional settings': 0049 is 1949 where it ends in 2029.
+    [TestMethod]
+    public void Input_AYearBelow100_IsInTheWindowTheRegionalSettingsSay()
+    {
+        var surroundings = new RuntimeSourceHarness.Surroundings();
+        surroundings = surroundings with
+        {
+            Environment = surroundings.Environment with { RegionalSettings = RegionalSettings.Default with { TwoDigitYearMax = 2029 } },
+        };
+
+        foreach (var type in new VBType[] { VBDateType.TypeInfo, VBVariantType.TypeInfo })
+        {
+            var variable = Variable("V", type);
+            var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [Path] = new("#0049-06-15#\r\n") });
+
+            var (session, outcome) = RuntimeSourceHarness.Run(fileSystem, [variable], output: null, standardLibrary: false, arrange: null, surroundings,
+                $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.AreEqual("1949-06-15 00:00:00", Written(session.Symbols.Resolver.GetValue(variable).Value.BoxedValue), $"into a {type.Name}");
+        }
+    }
+
+    private static string Written(object? date)
+        => DateTime.FromOADate(Convert.ToDouble(date)).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
 
     [TestMethod]
     public void Input_ANumericField_ReadsIntoANumericVariable()

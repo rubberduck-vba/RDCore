@@ -28,6 +28,26 @@ out of range is error 9 before anything is read. Then, for each target in turn, 
 2. Reads the target's field from the file, through the channel's character input surface.
 3. Let-assigns what it read to the target, at the subscripts it evaluated.
 
+What starts with a `#` is read up to the next comma or the end of the line. A comma between two `#` ends it too: `#Jan 2, 2020#` is read as `#Jan 2`.
+
+MS-VBA gives these values (recorded in Excel, where the Short Date is `yyyy-MM-dd`):
+
+|Text|`Date`|`Variant`|`String`|
+|---|---|---|---|
+|A date or a time between two `#`: `#12/31/1999#`, `#Jan 2 2020#`, `#1.5#` (1:05 AM)|The date|The date|The text, with its `#`|
+|`#TRUE#`, `#NULL#`, `#ERROR 5#`|Error 13|`True`, `Null`, `Error 5`|The text, with its `#`|
+|Other text: `#abc#`, `#36525#`, `#1999-12-31`, `#1999-12-31#x`|Error 13|The text, with its `#`|The text, with its `#`|
+
+A variable of a numeric type is set to 0, whatever the text. A `Boolean` is `True` for `#TRUE#` and `False` for `#FALSE#`.
+Any other text that starts with a `#`, a date, `#NULL#` and `#ERROR 5#` included, is error 13.
+
+The text between the two `#` is a date or a time when `IsDate` says that it is one, and it is read by the same regional settings
+([**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md#reading-a-string-as-a-number-or-a-date)). A number alone is not, though
+`CDate` converts it. A year below 100 is in the window of `TwoDigitYearMax`, zeros before it or not: `#0099-12-31#` is in 1999. A date with no year is
+in the current year.
+
+After an error, the variable keeps its value. Text that doesn't start with a `#` is error 6 in a `Date`.
+
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** processes each variable of the list in turn. MS-VBA resolves
 every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of before the statement selects the element.
 
@@ -44,7 +64,7 @@ the file. **MS-VBAL §5.4.5.10** makes such a target invalid. For a variable dec
 > **Not implemented.** An item reached through an array element (`a(0)("k")`) is not read and dropped as in MS-VBA. A
 > key that is not a number is error 13, and with a number as the key the item is assigned.
 
-An item ends with its closing `"` or `#`, or, written without either, before a comma or a line end. `Input #` reads
+An item ends with its closing `"`, or, written without quotes, before a comma or a line end. `Input #` reads
 what follows with the item:
 
 - the spaces after the item;
