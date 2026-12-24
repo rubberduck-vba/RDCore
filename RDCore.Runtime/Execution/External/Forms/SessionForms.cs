@@ -309,8 +309,8 @@ internal sealed class SessionForms
     /// <remarks>
     /// The wait is over when the last VB6 form is unloaded, when a handler ends or stops the program (<see cref="ISessionHalt.Pending"/>), when a handler
     /// fails with an error nothing catches (<see cref="TryFail"/>), or when <paramref name="end"/> is cancelled. When <paramref name="end"/> is cancelled, the
-    /// program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. A handler's error ends the program with that error, its
-    /// forms hidden the same way.
+    /// program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. A handler's error ends the program with that error, and
+    /// the forms are hidden as that handler's event ends, the same way.
     /// </remarks>
     /// <param name="session">The session the program runs in.</param>
     /// <param name="end">Ends the program, as the debugger's End or a cancelled run does.</param>
@@ -355,7 +355,7 @@ internal sealed class SessionForms
                     (_waiting, _failed) = (false, null);
                 }
 
-                // the program hides its forms once it has the turn back, and a handler that shows one can't be done before.
+                // the forms are hidden as the event of the handler that failed ends, and a handler that shows one can't be done before.
                 if (failed is not null && session.Turn is SessionTurn turn)
                 {
                     turn.EndTheProgram();
@@ -367,7 +367,6 @@ internal sealed class SessionForms
 
         if (failed is not null)
         {
-            HideAll(session);
             return failed;
         }
 
@@ -383,13 +382,15 @@ internal sealed class SessionForms
 
     /// <summary>
     /// Ends a program that waits for its forms (<see cref="WaitWhileLoaded"/>) with the error a handler of its forms failed with: an error nothing
-    /// catches ends a Visual Basic 6.0 program, wherever it is raised.
+    /// catches ends a Visual Basic 6.0 program, wherever it is raised. From then on none of the program's code runs, as after an <c>End</c>: the session's halt
+    /// says so, until the program ends with the error (<see cref="RuntimeExecutionPipeline.RunProgram"/>).
     /// </summary>
+    /// <param name="session">The session the program runs in.</param>
     /// <param name="failed">What the handler failed with.</param>
     /// <returns>
     /// Whether a program waits for its forms, and is ended with the error; <see langword="false"/> when none waits, and the error is only told.
     /// </returns>
-    public bool TryFail(RuntimeSemanticsEvaluationResult failed)
+    public bool TryFail(IRuntimeSession session, RuntimeSemanticsEvaluationResult failed)
     {
         lock (_gate)
         {
@@ -399,6 +400,7 @@ internal sealed class SessionForms
             }
 
             _failed ??= failed;
+            (session.Halt as SessionHalt)?.EndTheProgram();
             Monitor.PulseAll(_gate);
             return true;
         }

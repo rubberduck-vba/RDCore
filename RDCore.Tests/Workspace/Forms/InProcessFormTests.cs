@@ -141,6 +141,9 @@ public sealed class InProcessFormTests
         // the forms whose windows are there still: what a program that does not end waits for.
         public string Loaded => string.Join(", ", _created.Where(form => !form.Form.IsDestroyed).Select(form => form.Component.Name));
 
+        // the form of that name, once the program has made it.
+        public RDFormsObject? Named(string name) => _created.FirstOrDefault(form => form.Component.Name == name);
+
         public bool IsAvailable => forms.IsAvailable;
 
         public bool HostsVisualBasic6Forms => forms.HostsVisualBasic6Forms;
@@ -233,8 +236,14 @@ public sealed class InProcessFormTests
 
     private static string Program(string main) => $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{main.Replace(": ", "\r\n")}\r\nEnd Sub\r\n";
 
-    private static async Task<(ExecuteResult Result, string[] Printed)> RunAsync(
+    private static Task<(ExecuteResult Result, string[] Printed)> RunAsync(
         VBExecutionEngine engine, string main, string click, string told, string change, string[] clicks, IAutomationServer? inProcess = null)
+        => RunAsync(engine, main, Forms(click, told, change), (_, form) => Click(form, clicks), inProcess);
+
+    // use: what the user does once the first form is shown.
+    private static async Task<(ExecuteResult Result, string[] Printed)> RunAsync(
+        VBExecutionEngine engine, string main, (string, string, FormDescriptor)[] designed, Action<Used, RDFormsObject> use,
+        IAutomationServer? inProcess = null)
     {
         Assert.IsNull(_hung, "a program of an earlier test hung, and has the windows' thread");
 
@@ -242,7 +251,8 @@ public sealed class InProcessFormTests
         using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
         var servers = new RemoteAutomationServer(host);
         var (automation, hosted) = RDFormsHosting.Compose(inProcess ?? servers, servers, new FormsOptions { Headless = true });
-        var forms = new Used(hosted, form => Click(form, clicks));
+        Used? forms = null;
+        forms = new Used(hosted, form => use(forms!, form));
         var world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance) { Forms = forms, Interaction = RDFormsHosting.DialogsOf(hosted)! };
         ExecuteResult? ran = null;
         try
@@ -252,7 +262,7 @@ public sealed class InProcessFormTests
                 ran = result;
                 return Task.CompletedTask;
             }, libraries: new ModuleWorkspace.WorkspaceLibraries(["VB", "VBRUN", "Outside"], Libraries(), Outside: world), language: SupportedLanguages.VB6, engine: engine,
-                forms: Forms(click, told, change)).WaitAsync(Bound);
+                forms: designed).WaitAsync(Bound);
         }
         catch (TimeoutException)
         {
@@ -407,6 +417,42 @@ public sealed class InProcessFormTests
             var (result, printed) = await RunAsync(engine, "Form1.Show", "Err.Raise 5", "", "", ["Command1"]);
 
             Assert.AreEqual((ExecutionOutcome.RuntimeError, 5, "click"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
+        }
+    }
+
+    // a button of a modal form, which a handler of the other form shows, ends the program: none of the program's code runs after the Show (observed in
+    // Excel, of an error).
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Err.Raise 5", ExecutionOutcome.RuntimeError, 5)]
+    [DataRow("End", ExecutionOutcome.Halted, 0)]
+    public async Task AHandlerOfAModalForm_ThatEndsTheProgram_RunsNothingAfterTheShow(string ends, ExecutionOutcome outcome, int number)
+    {
+        static void ClickOnceShown(Used forms, string name) => Dispatcher.UIThread.Post(() =>
+        {
+            if (forms.Named(name) is { } form && form.Form.Window.IsVisible)
+            {
+                Click(form, ["Command1"]);
+            }
+            else
+            {
+                ClickOnceShown(forms, name);
+            }
+        }, DispatcherPriority.Background);
+
+        var first = Form("Form1", Sub("Command1_Click()", "Debug.Print \"click\": Form2.Show vbModal: Debug.Print \"after\""));
+        var second = Form("Form2", Sub("Command1_Click()", $"Debug.Print \"second\": {ends}: Debug.Print \"after it\""));
+        (string, string, FormDescriptor)[] designed = [("Form1", first, FormDesigner.Read(first)!), ("Form2", second, FormDesigner.Read(second)!)];
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (result, printed) = await RunAsync(engine, "Form1.Show", designed,
+                (forms, form) =>
+                {
+                    Click(form, ["Command1"]);
+                    ClickOnceShown(forms, "Form2");
+                });
+
+            Assert.AreEqual((outcome, number, "click | second"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
         }
     }
 

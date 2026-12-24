@@ -79,7 +79,8 @@ public sealed class SessionFormsTurnTests
         Assert.IsFalse(open, "the turn was open to events while the program had it");
     }
 
-    // the handler's call is a form's modal Show, which returns once the form is hidden, and the program hides its forms once it goes on.
+    // the handler's call is a form's modal Show, which returns once the form is hidden: by the program once it goes on, or as the event of the handler that
+    // failed ends, whose error none of the program's code runs after.
     [TestMethod]
     [Timeout(120_000)]
     [DataRow(false, DisplayName = "an error of another handler ends the program")]
@@ -135,7 +136,9 @@ public sealed class SessionFormsTurnTests
             }
             else
             {
-                Assert.IsTrue(forms.TryFail(RuntimeSemanticsEvaluationResult.InternalError()));
+                Assert.IsTrue(forms.TryFail(session, RuntimeSemanticsEvaluationResult.InternalError()));
+                Assert.AreEqual(RuntimeHaltKind.End, halt.Pending, "another handler's code could run");
+                forms.HideAll(session);
             }
 
             program.Join();

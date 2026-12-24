@@ -115,9 +115,9 @@ internal sealed class ServerEventRouter(
         Forms.SessionForms.Of(session).Wake();
     }
 
-    // a handler that ended the program - an End, or a debugger that stopped it there - ends the wait of the call the program is in, a modal form's Show: the forms
-    // are hidden, and nothing of the program runs as they go (MS-VBAL 5.4.2.20's End is a wipe, SessionWipe). That is part of the event, which the program's end
-    // waits for: the session is not wiped meanwhile.
+    // a handler that ended the program - an End, an error, or a debugger that stopped it there - ends the wait of the call the program is in, a modal form's
+    // Show: the forms are hidden, and nothing of the program runs as they go (MS-VBAL 5.4.2.20's End is a wipe, SessionWipe). That is part of the event,
+    // which the program's end waits for: the session is not wiped meanwhile.
     private void HandleToTheEnd(AutomationEvent raised)
     {
         Handle(raised.Name, raised.Arguments, raised.DispatchId);
@@ -333,7 +333,7 @@ internal sealed class ServerEventRouter(
     // program that waits for its forms ends with the error; any other is only told.
     private void Failed(RuntimeSemanticsEvaluationResult failed)
     {
-        if (session.Halt.Pending is null && !Forms.SessionForms.Of(session).TryFail(failed))
+        if (session.Halt.Pending is null && !Forms.SessionForms.Of(session).TryFail(session, failed))
         {
             Report(failed);
         }

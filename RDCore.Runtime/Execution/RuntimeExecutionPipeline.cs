@@ -141,16 +141,17 @@ public sealed class RuntimeExecutionPipeline
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
-        var succeeded = false;
+        var (succeeded, aHandlerFailed) = (false, false);
         try
         {
-            var result = RunFrom(entryPoint, resolver, arguments, end);
+            var result = RunFrom(entryPoint, resolver, arguments, end, out aHandlerFailed);
             succeeded = result.IsSuccess;
             return result;
         }
         finally
         {
-            WaitForHandlers(failed: endsCalls && !succeeded && _session.Halt.Pending is null, endsCalls, end);
+            // an error of a handler asked for an end, so that no other handler's code runs after it (SessionForms.TryFail).
+            WaitForHandlers(failed: aHandlerFailed || (endsCalls && !succeeded && _session.Halt.Pending is null), endsCalls, end);
         }
     }
 
@@ -172,7 +173,7 @@ public sealed class RuntimeExecutionPipeline
 
         // a stop that was asked for ends what the handlers are in already.
         var endsItself = !end.IsCancellationRequested
-            && (failed || _session.Halt.Pending is RuntimeHaltKind.End || (endsCalls && _session.Halt.Pending is not null));
+            && (failed ? endsCalls : _session.Halt.Pending is RuntimeHaltKind.End || (endsCalls && _session.Halt.Pending is not null));
         using var ending = endsItself && turn.HasHandlers ? EndWhatTheHandlersAreIn() : null;
         turn.WaitForHandlers();
         if (turn.StoppedAHandler)
@@ -181,7 +182,7 @@ public sealed class RuntimeExecutionPipeline
         }
         else if (failed)
         {
-            // a handler that was ended with the program asked for a break: the program ended with its error before that.
+            // the end that the error asked for, or the break of a handler that was ended with the program: the program ended with its error.
             _session.Halt.Clear();
         }
     }
@@ -193,9 +194,11 @@ public sealed class RuntimeExecutionPipeline
         return Calls?.EndsWith(Ended);
     }
 
+    // aHandlerFailed: what is returned is the error of a handler, which ended the program as it waited for its forms.
     private RuntimeSemanticsEvaluationResult RunFrom(
-        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end)
+        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end, out bool aHandlerFailed)
     {
+        aHandlerFailed = false;
         if (_session.Symbols is SessionSymbols symbols && !symbols.TryReserveLargeArrays(_session))
         {
             return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());
@@ -222,6 +225,7 @@ public sealed class RuntimeExecutionPipeline
 
             if (forms.WaitWhileLoaded(_session, end) is { } failed)
             {
+                aHandlerFailed = true;
                 return failed;
             }
         }
