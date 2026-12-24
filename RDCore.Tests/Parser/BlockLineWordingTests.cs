@@ -75,6 +75,31 @@ public sealed class BlockLineWordingTests
     }
 
     [TestMethod]
+    [DataRow("Private Enum E\r\nA\r\n\r\nPublic Enum F\r\nB\r\nEnd Enum", "F", DisplayName = "an Enum typed above another")]
+    [DataRow("Private Enum E\r\nA\r\n1\r\nPublic Enum F\r\nB\r\nEnd Enum", "F", DisplayName = "an Enum with a bad line above an Enum")]
+    [DataRow("Private Enum E\r\nA\r\nEnum F\r\nB\r\nEnd Enum", "F", DisplayName = "above one with no visibility")]
+    [DataRow("Private Enum E\r\nA\r\nPrivate x As Long\r\nPublic Enum F\r\nB\r\nEnd Enum", "x F", DisplayName = "a variable between them")]
+    [DataRow("Private Type T\r\nA As Long\r\n1\r\nPrivate Type F\r\nB As Long\r\nEnd Type", "F", DisplayName = "a Type with a bad line above a Type")]
+    [DataRow("Private Type T\r\nA As Long\r\n1\r\n' End Type\r\nSub F()\r\nEnd Sub", "F", DisplayName = "an End Type in a comment")]
+    [DataRow("Private Enum E\r\nA\r\n' End Enum\r\nSub F()\r\nEnd Sub", "F", DisplayName = "an End Enum in a comment")]
+    [DataRow("Private Enum E\r\n1\r\nRem End Enum\r\nSub F()\r\nEnd Sub", "F", DisplayName = "an End Enum in a comment after a bad line")]
+    public void ADeclarationNotClosed_LeavesTheNextOne(string source, string next)
+    {
+        var tree = new ModuleParser().Parse(TestUri.TestModuleUri(), source + "\r\n").SyntaxTree!;
+
+        var names = tree.Children.Select(node => node switch
+        {
+            SDK.Model.AST.Declarations.MemberDeclarationNode member => member.Name,
+            SDK.Model.AST.Declarations.VariableDeclarationNode variable => variable.Name,
+            _ => null,
+        }).ToHashSet();
+        foreach (var name in next.Split(' '))
+        {
+            Assert.IsTrue(names.Contains(name), name);
+        }
+    }
+
+    [TestMethod]
     public void AnElseIfWithNoIf_IsElseWithoutIf_OverTheLine()
         => AssertTheOneError(InASub("ElseIf x Then"), VBCompileErrorId.ElseWithoutIf, "Else without If", Range(1, 0, 1, 13));
 
@@ -113,6 +138,10 @@ public sealed class BlockLineWordingTests
     [DataRow("Private Type T\r\n1\r\nEnd Type", 1, DisplayName = "a Type's only line")]
     [DataRow("Private Type T\r\n1\r\nA As Long\r\nEnd Type", 1, DisplayName = "before a Type's member")]
     [DataRow("Private Type T\r\nA As Long\r\n1\r\nEnd Type", 2, DisplayName = "after a Type's member")]
+    [DataRow("Private Type T\r\n1\r\nType As Long\r\nEnd Type", 1, DisplayName = "before a member named Type")]
+    [DataRow("Private Type T\r\n1\r\nType (1) As Long\r\nEnd Type", 1, DisplayName = "before an array member named Type")]
+    [DataRow("Private Type T\r\n1\r\nEnum As Long\r\nEnd Type", 1, DisplayName = "before a member named Enum")]
+    [DataRow("Private Enum E\r\n1\r\nType = 1\r\nEnd Enum", 1, DisplayName = "before an Enum's member named Type")]
     public void ALineNoMemberBeginsWith_IsTheOnlyError(string source, int line)
     {
         var errors = ErrorsOf(source + "\r\nPublic Sub S()\r\nEnd Sub\r\n");
