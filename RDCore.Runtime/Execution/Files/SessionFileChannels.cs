@@ -444,7 +444,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
         // "If <mode> is Append or Output, the path specification MUST NOT identify an external file that
         // currently has a file number association" - and MS-VBA opens a file again only as it is open: Input with Input, Binary or Random with either
-        // (recorded in Excel, except Binary with Random).
+        // (recorded in Excel).
         if (_channels.Values.Any(channel => !CanOpenAgain(channel.Mode, mode) && PathsMatch(channel.FullPath, path)))
         {
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
@@ -456,23 +456,20 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
 
-        // what would be in a folder that is not there, or under a file, is 76 in every mode (recorded in Excel). A network share that is not there is left
-        // to what follows.
-        if (!ParentExists(path) && !IsOnMissingShare(fullPath))
-        {
-            return VBRuntimeErrorId.PathNotFound.ToCode();
-        }
+        // a file in a folder that is not there is 76 in every mode, as one under a file is For Input and For Output (recorded in Excel). The folder is looked
+        // for only once the file is not to be had: one may open in a folder that does not show. A network share that is not there is not 76.
+        bool IsInNoFolder() => !ParentExists(path) && !IsOnMissingShare(fullPath);
 
         // "If the external file... does not exist, an attempt is made to create the external file unless
         // <mode> is the keyword Input, in which case an error is generated." A name the disk cannot hold, in a folder that exists, is not found either, nor
         // is a file of a network share that is not there (not recorded in Excel): the open itself would raise 75 for it.
         if (mode is VBFileMode.Input && !fileSystem.File.Exists(path))
         {
-            return VBRuntimeErrorId.FileNotFound.ToCode();
+            return IsInNoFolder() && !IsFileWithSeparator(path) ? VBRuntimeErrorId.PathNotFound.ToCode() : VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
         // MS-VBA raises 75 for a file that refuses the access, as a read-only one does (recorded in Excel).
-        return Attempt(() =>
+        var error = Attempt(() =>
         {
             Stream stream;
             try
@@ -494,7 +491,13 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 FullPath = fullPath,
             };
         }, denied: VBRuntimeErrorId.PathOrFileAccessError);
+
+        return error is not null && IsInNoFolder() ? VBRuntimeErrorId.PathNotFound.ToCode() : error;
     }
+
+    // a path of a file with a separator after its name: 53 to what reads it (not asked of Excel: FX10).
+    private bool IsFileWithSeparator(string path)
+        => Path.EndsInDirectorySeparator(path) && fileSystem.File.Exists(Path.TrimEndingDirectorySeparator(path));
 
     /// <inheritdoc/>
     public RDCoreDiagnosticCode? TryRename(string oldPath, string newPath)

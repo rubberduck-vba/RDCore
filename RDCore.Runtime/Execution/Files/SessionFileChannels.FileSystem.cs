@@ -326,7 +326,8 @@ internal sealed partial class SessionFileChannels
             // the copy of a read-only file, hidden or not, is neither: its attributes are vbArchive (recorded in Excel).
             const FileAttributes notCopied = FileAttributes.ReadOnly | FileAttributes.Hidden;
             var copied = fileSystem.File.GetAttributes(destination);
-            if ((copied & notCopied) != 0)
+            // the copy of a file that is hidden and not read-only stays hidden (not asked of Excel: FX10).
+            if (copied.HasFlag(FileAttributes.ReadOnly))
             {
                 fileSystem.File.SetAttributes(destination, (copied & ~notCopied) | FileAttributes.Archive);
             }
@@ -579,7 +580,8 @@ internal sealed partial class SessionFileChannels
         modified = default;
         if ((Resolve(ref path) ?? TryFind(path, trimsSeparator: false)) is { } missing)
         {
-            return missing;
+            // 53 under a file (not asked of Excel: FX10).
+            return missing == VBRuntimeErrorId.PathNotFound.ToCode() && IsUnderAFile(path) ? VBRuntimeErrorId.FileNotFound.ToCode() : missing;
         }
 
         modified = fileSystem.Directory.Exists(path) ? fileSystem.Directory.GetLastWriteTime(path) : fileSystem.File.GetLastWriteTime(path);
@@ -604,7 +606,7 @@ internal sealed partial class SessionFileChannels
         }
 
         var full = fileSystem.Path.GetFullPath(path);
-        full = trimsSeparator ? Path.TrimEndingDirectorySeparator(full) : full;
+        full = trimsSeparator || IsFileWithSeparator(full) ? Path.TrimEndingDirectorySeparator(full) : full;
 
         // a root that is not there has no folder it would be in, and is no file either.
         var folder = fileSystem.Path.GetDirectoryName(full);
