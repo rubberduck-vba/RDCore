@@ -7,7 +7,6 @@ namespace RDCore.Tests.Runtime.Files;
 /// <strong>MS-VBAL §5.4.5.11</strong> where a <c>Put</c> writes after a <c>Get</c> past the end of the file, and what a <c>Get</c> or a <c>Seek</c> past
 /// the end does to the file, as observed in Excel, against a fake file system. In the expected files, <c>.</c> is a zero byte.
 /// </summary>
-[TestCategory(TestCategories.Wide)]
 [TestClass]
 public sealed class PutAfterGetPastTheEndTests
 {

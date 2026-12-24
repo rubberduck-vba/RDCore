@@ -7,7 +7,6 @@ namespace RDCore.Tests.Runtime.Files;
 /// <strong>MS-VBAL §5.4.5.3</strong>: <c>EOF</c> after a <c>Seek</c> statement and after a record number, and a <c>Seek</c> past the end of a sequential
 /// file, as observed in Excel 16.0.20625, against a fake file system. In the expected files, <c>.</c> is a zero byte.
 /// </summary>
-[TestCategory(TestCategories.Wide)]
 [TestClass]
 public sealed class SeekStatementEofTests
 {
