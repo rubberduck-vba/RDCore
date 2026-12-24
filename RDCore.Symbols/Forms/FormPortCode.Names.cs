@@ -1,0 +1,149 @@
+using RDCore.Forms.Libraries;
+using RDCore.Forms.Model;
+using RDCore.Forms.Porting;
+using RDCore.Runtime.LanguageCore.Refactoring;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.AST.Statements;
+using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
+using MemberDeclarationNode = RDCore.SDK.Model.AST.Declarations.MemberDeclarationNode;
+
+namespace RDCore.Symbols;
+
+// the names the form's code writes alone for something that is not the form's, and that an RDForms form has a member of. A form's members are found before the
+// project's modules and the libraries (MS-VBAL §5.6.10), so the ported form would take each of them: it is written after what declares it, which keeps its
+// meaning. A name that was the form's before the port, or that its code or a control declares, stands.
+internal sealed partial class FormPortCode
+{
+    // the members of RDForms' Form, as its library declares them: the ones a name of the ported form's code may find.
+    private static readonly Lazy<HashSet<string>> MembersOfAnRDFormsForm = new(() => RDFormsLibraries.Instance.TryGet(RDFormsLibraries.RDForms, out var library)
+        ? library.Classes.Where(declared => declared.Name == nameof(ComponentClasses.Form)).SelectMany(form => form.Members).Select(member => member.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase)
+        : []);
+
+    // a name written alone, whose meaning the port would change: after its qualifier, or as it is, with a warning, where none reaches it.
+    private FormCodeUse? NameUse(SimpleNameExpressionNode name)
+    {
+        if (!_isForm || !MembersOfAnRDFormsForm.Value.TryGetValue(name.IdentifierName, out var member) || !IsLookedUpAsAValue(name))
+        {
+            return null;
+        }
+
+        var scope = ScopeOf(name);
+        if (_context.Resolver.ResolveValue(name.IdentifierName, ScopeKind.Local, scope) is not { IsError: false, Symbol: { } symbol })
+        {
+            return null;
+        }
+
+        // the variable a procedure declares by naming it is declared where it first does, and nowhere once the form has the name.
+        if (symbol is VBLocalVariableSymbol { DeclaredBy: LocalDeclarationKind.Implicit } undeclared)
+        {
+            return undeclared.Range.Start == name.SourceLocation.Range.Start
+                ? Use(name, name.IdentifierName, [], new(EffectOfTheFormsMember(member), "NotDeclared", member))
+                : null;
+        }
+
+        // the form's own declarations are found first after the port too, but for the members of its enumerations, which the form's members meet, and the
+        // default instance of the form itself.
+        if (IsOfTheForm(symbol) && symbol is not (VBEnumConstMemberSymbol or VBPredeclaredInstanceSymbol))
+        {
+            return null;
+        }
+
+        if (QualifierOf(symbol, scope) is { } qualifier)
+        {
+            return Use(name, name.IdentifierName, [new(name.SourceLocation.Uri, name.SourceLocation.Range, qualifier, "")]);
+        }
+
+        var isRefused = symbol is VBProjectSymbol or VBStandardModuleSymbol or VBPredeclaredInstanceSymbol or VBEnumMemberSymbol || IsOfTheForm(symbol);
+        return Use(name, name.IdentifierName, [],
+            new(isRefused ? FormCodeEffect.DoesNotCompile : EffectOfTheFormsMember(member), "NameOfTheForm", member));
+    }
+
+    // neither a type, nor the event a RaiseEvent raises, nor a line label: no member of the form hides one.
+    private bool IsLookedUpAsAValue(SimpleNameExpressionNode name)
+    {
+        SyntaxNode written = name;
+        while (_parents[written] is MemberAccessExpressionNode qualified)
+        {
+            written = qualified;
+        }
+
+        return _parents[written] switch
+        {
+            NewExpressionNode => false,
+            TypeOfIsExpressionNode tested => !ReferenceEquals(tested.TypeExpression, written),
+            KeywordStatementNode { Token: Tokens.RaiseEvent, Inputs: [var raised, ..] } => !ReferenceEquals(raised, name),
+            StatementNode statement => !statement.JumpTargets().Any(target => ReferenceEquals(target, name)),
+            _ => true,
+        };
+    }
+
+    // what is written before a name so that it means the symbol where the form has a member of that name; none where nothing written there does.
+    private string? QualifierOf(Symbol symbol, Uri scope)
+    {
+        if (symbol is VBProjectSymbol)
+        {
+            return null;
+        }
+
+        if (symbol.GetProperty(SymbolProperties.Library) is { } library)
+        {
+            return Means(library, scope, named => named is VBProjectSymbol
+                && string.Equals(named.GetProperty(SymbolProperties.Library), library, StringComparison.OrdinalIgnoreCase)) ? $"{library}." : null;
+        }
+
+        if (IsOfTheForm(symbol) && symbol is VBEnumConstMemberSymbol)
+        {
+            return NameOccurrences.SymbolOf(_context, new SemanticId(symbol.ParentUri)) is { } enumeration
+                && Means(enumeration.Name, scope, named => named.SemanticId == enumeration.SemanticId) ? $"{enumeration.Name}." : null;
+        }
+
+        // a class qualifies nothing: what is not a standard module's member is the project's.
+        var module = symbol is VBStandardModuleSymbol or VBPredeclaredInstanceSymbol
+            ? null
+            : NameOccurrences.SymbolOf(_context, new SemanticId(NameOccurrences.ModuleOf(symbol.Uri))) as VBStandardModuleSymbol;
+        if (module is not null && Means(module.Name, scope, named => named.SemanticId == module.SemanticId))
+        {
+            return $"{module.Name}.";
+        }
+
+        var project = _context.ScopeTree.ScopeFor(_module.Module).SelfAndAncestors().SelectMany(outer => outer.Declarations).OfType<VBProjectSymbol>()
+            .FirstOrDefault(declared => declared.GetProperty(SymbolProperties.Library) is null);
+        return project is not null && Means(project.Name, scope, named => named is VBProjectSymbol && named.GetProperty(SymbolProperties.Library) is null)
+            ? module is null ? $"{project.Name}." : $"{project.Name}.{module.Name}."
+            : null;
+    }
+
+    // the first name of a qualifier means what it has to where it is written: neither a member of the ported form nor a declaration nearer hides it.
+    private bool Means(string first, Uri scope, Func<Symbol, bool> isMeant)
+        => !MembersOfAnRDFormsForm.Value.Contains(first)
+            && _context.Resolver.ResolveValue(first, ScopeKind.Local, scope) is { IsError: false, Symbol: { } named } && isMeant(named);
+
+    // what a name does once it is the form's member: RDForms answers for the members of its model, and is taken to fail for any other.
+    private static FormCodeEffect EffectOfTheFormsMember(string member)
+        => ComponentClasses.Form.Property(member) is not null || ComponentClasses.Form.Method(member) is not null
+            ? FormCodeEffect.AnotherResult
+            : FormCodeEffect.Fails;
+
+    // a procedure that was no handler, named like an event that a control has in RDForms and not in the form's library: RDForms runs it.
+    private FormCodeWarning? WarningOfANewHandler(MemberDeclarationNode procedure)
+        => SourcesOf(procedure.Name).Where(source => !source.IsForm)
+            .Select(source => (source.Class, Raised: procedure.Name[(source.Name.Length + 1)..]))
+            .Where(each => IsANewEvent(each.Class, each.Raised))
+            .Select(each => new FormCodeWarning(FormCodeEffect.AnotherResult, "HandlerOfANewEvent", procedure.Name, each.Raised))
+            .FirstOrDefault();
+
+    private bool IsANewEvent(string ofClass, string raised)
+    {
+        bool IsRaised(string name) => string.Equals(name, raised, StringComparison.OrdinalIgnoreCase);
+        return _map.EventOf(ofClass, raised) is null
+            && ModelOf(ofClass) is { } model && model.Events.Any(declared => IsRaised(declared.Name))
+            && RDFormsLibraries.Instance.TryGet(_map.Library, out var legacy)
+            && !legacy.Classes.Where(declaring => declaring.Name == ofClass || declaring.Name == FormsPortMap.ExtenderClass)
+                .Any(declaring => declaring.Events.Any(declared => !declared.IsAddition && IsRaised(declared.Name)));
+    }
+}

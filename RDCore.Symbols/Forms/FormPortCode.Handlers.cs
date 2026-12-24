@@ -64,6 +64,12 @@ internal sealed partial class FormPortCode
             {
                 Stay(procedure, warning, moves);
             }
+            else if (WarningOfANewHandler(procedure) is { } runs)
+            {
+                // it was no handler: the types of its parameters are written again as any other procedure's.
+                moves.Procedures[procedure]
+                    = new(procedure.SourceLocation.Uri, procedure.NameRange ?? procedure.SourceLocation.Range, procedure.Name, [], runs);
+            }
         }
 
         var handlers = procedures.Select(MovedHandlerOf).OfType<Handler>().ToList();

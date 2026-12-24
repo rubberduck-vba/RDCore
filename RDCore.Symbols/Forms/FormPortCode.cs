@@ -162,7 +162,7 @@ internal sealed partial class FormPortCode
                     break;
 
                 case SimpleNameExpressionNode name when !IsMemberName(name):
-                    if ((RenamedUse(name, name, receiver: null, moves) ?? MemberUse(name, name, receiver: null)) is { } own)
+                    if ((NameUse(name) ?? RenamedUse(name, name, receiver: null, moves) ?? MemberUse(name, name, receiver: null)) is { } own)
                     {
                         yield return own;
                     }

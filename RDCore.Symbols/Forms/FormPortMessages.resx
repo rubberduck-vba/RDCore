@@ -114,6 +114,15 @@
   <data name="HandlerNeverRan" xml:space="preserve">
     <value>{0} never ran before the port, and RDForms raises its event. Rename the handler, or remove it.</value>
   </data>
+  <data name="HandlerOfANewEvent" xml:space="preserve">
+    <value>RDForms runs {0} when the control raises {1}, an event the old control does not have. Give the procedure another name to avoid it.</value>
+  </data>
+  <data name="NameOfTheForm" xml:space="preserve">
+    <value>The ported form has its own {0}, which hides the project's. Rename the project's {0}.</value>
+  </data>
+  <data name="NotDeclared" xml:space="preserve">
+    <value>{0} is not declared, and the ported form has its own {0}. To keep the variable, write Dim {0} in the procedure.</value>
+  </data>
   <data name="WindowClass" xml:space="preserve">
     <value>The window of an RDForms form is not of the class {0}, so FindWindow does not find it. To change the form's icon, set its Icon.</value>
   </data>

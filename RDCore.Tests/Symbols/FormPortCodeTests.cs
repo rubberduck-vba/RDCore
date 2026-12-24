@@ -44,9 +44,9 @@ public sealed class FormPortCodeTests
     internal static (WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules) Compose(params (string File, string Source)[] files)
         => Compose([.. files.Select(file => (file.File, file.Source, ReadOnlyMemory<byte>.Empty))]);
 
-    // designers gives a file the designer its parse has, in place of the one its text and companion declare.
+    // designers gives a file the designer its parse has, in place of the one its text and companion declare; project is the project's name.
     internal static (WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules) Compose(
-        IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files, Func<string, FormDescriptor?>? designers = null)
+        IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files, Func<string, FormDescriptor?>? designers = null, string? project = null)
     {
         var modules = files.SelectMany(file =>
         {
@@ -60,7 +60,7 @@ public sealed class FormPortCodeTests
                 : ParsedModules.Of(Root, uri, parse, Path.GetFileNameWithoutExtension(file.File), ModuleKinds.Of(null, file.Source, file.File));
         }).ToArray();
         return (WorkspaceSymbolResolver.ComposeWithScopes(Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(),
-            true, libraries: Libraries.Value), modules);
+            true, project, libraries: Libraries.Value), modules);
     }
 
     private static string Board(params string[] code) => Lines([
@@ -641,7 +641,8 @@ public sealed class FormPortCodeTests
     // where the name of the RDForms event's handler, or the one the port keeps a handler under, is taken, the whole module stays as it is written.
     [TestMethod]
     [DataRow("Private Sub Text1_Change() | End Sub | Private Sub Text1_Changed() | End Sub",
-        "NeverRuns HandlerNameTaken: Private Sub Text1_Change()", DisplayName = "a procedure has the new name")]
+        "NeverRuns HandlerNameTaken: Private Sub Text1_Change(), AnotherResult HandlerOfANewEvent: Private Sub Text1_Changed()",
+        DisplayName = "a procedure has the new name")]
     [DataRow("Private Text1_Changed As Long | Private Sub Text1_Change() | End Sub",
         "NeverRuns HandlerNameTaken: Private Sub Text1_Change()", DisplayName = "a variable has the new name")]
     [DataRow("Private Sub Option1_Click() | End Sub | Public Sub Run() | Option1_Changed 1 | End Sub",
@@ -719,7 +720,8 @@ public sealed class FormPortCodeTests
     [DataRow("Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean) | With Cancel | .Value = True | End With | End Sub",
         "NeverRuns HandlerNotMoved: Private Sub TextBox1_Exit(ByVal Cancel As MSForms.ReturnBoolean)", DisplayName = "Cancel in a With block")]
     [DataRow("Private Sub TextBox1_Change() | End Sub | Private Sub TextBox1_Changed() | End Sub",
-        "NeverRuns HandlerNameTaken: Private Sub TextBox1_Change()", DisplayName = "the new name is taken")]
+        "NeverRuns HandlerNameTaken: Private Sub TextBox1_Change(), AnotherResult HandlerOfANewEvent: Private Sub TextBox1_Changed()",
+        DisplayName = "the new name is taken")]
     [DataRow("Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger) | End Sub",
         "Fails HandlerParameters: Private Sub TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)", DisplayName = "a key")]
     [DataRow("Private Sub TextBox1_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single) | End Sub",
@@ -762,6 +764,165 @@ public sealed class FormPortCodeTests
         return FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), designer, source, FormScale.Twips, modules, composition,
             SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
     }
+
+    // a procedure that handled nothing, named like an event the control has in RDForms alone, starts to run: it is a warning's, and its types are RDForms'.
+    [TestMethod]
+    [DataRow("Private Sub List1_SelectionChanged()", "AnotherResult HandlerOfANewEvent: Private Sub List1_SelectionChanged()")]
+    [DataRow("Private Sub Text1_Validated()", "AnotherResult HandlerOfANewEvent: Private Sub Text1_Validated()")]
+    [DataRow("Private Sub Text1_Validate(Cancel As Boolean)", "", DisplayName = "an event VB6's TextBox has")]
+    [DataRow("Private Sub Text1_Refill()", "", DisplayName = "no event")]
+    [DataRow("Private Sub Nobody_Validated()", "", DisplayName = "no control")]
+    public async Task AProcedureNamedLikeAnEventTheControlGains_HasAWarning(string header, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(header, "End Sub"))));
+
+    [TestMethod]
+    public async Task AUserFormsProcedureNamedLikeAnEventTheControlGains_HasAWarning()
+        => Assert.AreEqual("AnotherResult HandlerOfANewEvent: Private Sub TextBox1_Validated()",
+            await WarnedFor("ExampleView", [ExampleView("Private Sub TextBox1_Validated() | End Sub")]));
+
+    [TestMethod]
+    public async Task AProcedureNamedLikeAnEventTheControlGains_HasTheTypesOfRDForms()
+        => Assert.AreEqual("Private Sub List1_SelectionChanged(ByVal t As RDForms.TextBox) | End Sub",
+            await BoardAfterPort("Private Sub List1_SelectionChanged(ByVal t As VB.TextBox) | End Sub"));
+
+    // a module whose names are members of an RDForms form, and not of a VB6 form.
+    private static readonly (string File, string Source) Module1 = ("Module1.bas", Lines("Attribute VB_Name = \"Module1\"", "Option Explicit",
+        "Public Zoom As Long", "Public Copy() As Long", "Public Const CanUndo As Long = 3", "Public Enum Action", "    Cut", "End Enum",
+        "Public Sub Paste()", "End Sub", "Public Sub Scroll(ByVal x As Long, ByVal y As Long)", "End Sub",
+        "Public Function Repaint(ByVal x As Long) As Long", "End Function"));
+
+    // the form's members are found before the project's: a name of the project that the ported form has a member of is written after its module's.
+    [TestMethod]
+    [DataRow("Paste", "Module1.Paste")]
+    [DataRow("Call Paste", "Call Module1.Paste")]
+    [DataRow("Scroll n, 2", "Module1.Scroll n, 2")]
+    [DataRow("n = Repaint(n)", "n = Module1.Repaint(n)")]
+    [DataRow("Zoom = n", "Module1.Zoom = n")]
+    [DataRow("n = Zoom", "n = Module1.Zoom")]
+    [DataRow("Const c As Long = CanUndo + 1", "Const c As Long = Module1.CanUndo + 1")]
+    [DataRow("n = Cut", "n = Module1.Cut", DisplayName = "an enumeration's member")]
+    [DataRow("ReDim Copy(5)", "ReDim Module1.Copy(5)")]
+    [DataRow("Run ctl, AddressOf Paste, s", "Run ctl, AddressOf Module1.Paste, s")]
+    [DataRow("cmdOK.Left = Zoom + 1", "cmdOK.Left = (Module1.Zoom + 1) / 15", DisplayName = "in a length")]
+    public async Task AProjectsName_TheFormGains_IsQualified(string statement, string written)
+        => Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", ("Board.frm", Board(Procedure(statement))), Module1));
+
+    [TestMethod]
+    [DataRow("Refresh", "Module1.Refresh")]
+    [DataRow("n = Count", "n = Module1.Count")]
+    public async Task AProjectsName_AUserFormGains_IsQualified(string statement, string written)
+        => Assert.AreEqual(written, await Rewritten("Dialog", "Dialog.rdform", ("Dialog.frm", UserForm(Procedure(statement))),
+            ("Module1.bas", Lines("Attribute VB_Name = \"Module1\"", "Public Count As Long", "Public Sub Refresh()", "End Sub"))));
+
+    // the names are the ones the two libraries tell apart, and not a list of the port's.
+    [TestMethod]
+    public async Task EveryNameTheFormGains_IsQualified()
+    {
+        static IEnumerable<string> MembersOfTheForm(string library)
+            => RDCore.Forms.Libraries.RDFormsLibraries.Instance.TryGet(library, out var description)
+                ? description.Classes.Single(declared => declared.Name == "Form").Members.Select(member => member.Name)
+                : [];
+        var gained = MembersOfTheForm(RDCore.Forms.Libraries.RDFormsLibraries.RDForms)
+            .Except(MembersOfTheForm(RDCore.Forms.Libraries.RDFormsLibraries.VB), StringComparer.OrdinalIgnoreCase)
+            .Where(name => !name.StartsWith('_')).ToArray();
+        Assert.Contains("Zoom", gained);
+
+        var written = await Rewritten("Board", "Board.rdform", ("Board.frm", Board(Procedure(string.Join(" | ", gained.Select(name => $"n = {name}"))))),
+            ("Module1.bas", Lines(["Attribute VB_Name = \"Module1\"", .. gained.Select(name => $"Public Const {name} As Long = 1")])));
+
+        Assert.AreEqual(string.Join(" | ", gained.Select(name => $"n = Module1.{name}")), written);
+    }
+
+    // each name of Board's code the port changes or warns about, in a project of the name, or of none that is known.
+    private static string NamesOf(string board, string? project, params (string File, string Source)[] others)
+    {
+        var designer = FormDesigner.Read(board)!;
+        var (composition, modules) = Compose(WithoutCompanions([("Board.frm", board), .. others]), project: project);
+        return string.Join(", ", FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.VB6, ModuleOf("Board"), designer, board, FormScale.Twips, modules, composition)
+            .Select(use => use.Warning is { } warning
+                ? $"{warning.Effect} {warning.Reason}: {use.Written}"
+                : string.Concat(use.Edits.Select(edit => edit.Before)) + use.Written));
+    }
+
+    private static (string File, string Source) ModuleNamed(string name)
+        => ($"{name}.bas", Lines($"Attribute VB_Name = \"{name}\"", "Public Sub Start()", "End Sub", "Public Sub Paste()", "End Sub"));
+
+    // where the module's name means something else in the form, the project's name comes first; where the project's is not known, the name has a warning.
+    [TestMethod]
+    [DataRow("", "n = Zoom", "Module1.Zoom", "Module1.Zoom", DisplayName = "nothing hides it")]
+    [DataRow("", "Dim Module1 As Long | n = Zoom", "Project1.Module1.Zoom", "Fails NameOfTheForm: Zoom", DisplayName = "a local")]
+    [DataRow("Private Module1 As Long", "n = Zoom", "Project1.Module1.Zoom", "Fails NameOfTheForm: Zoom", DisplayName = "a variable of the form")]
+    public void AQualifierThatIsHidden_TakesTheProjects(string declared, string statements, string written, string withoutAProject)
+    {
+        var board = Board([declared, .. Procedure(statements)]);
+
+        Assert.AreEqual(written, NamesOf(board, "Project1", Module1));
+        Assert.AreEqual(withoutAProject, NamesOf(board, null, Module1));
+    }
+
+    [TestMethod]
+    public void AQualifierThatAControlHides_TakesTheProjects()
+        => Assert.AreEqual("Project1.Module1.Zoom", NamesOf(Board(Procedure("n = Zoom")).Replace("Text1", "Module1"), "Project1", Module1));
+
+    [TestMethod]
+    [DataRow("Zoom.Start", "Project1.Zoom", "DoesNotCompile NameOfTheForm: Zoom")]
+    [DataRow("Paste", "Project1.Zoom.Paste", "Fails NameOfTheForm: Paste")]
+    public void AModuleNamedLikeAMemberTheFormGains_TakesTheProjects(string statement, string written, string withoutAProject)
+    {
+        var board = Board(Procedure(statement));
+
+        Assert.AreEqual(written, NamesOf(board, "Project1", ModuleNamed("Zoom")));
+        Assert.AreEqual(withoutAProject, NamesOf(board, null, ModuleNamed("Zoom")));
+    }
+
+    [TestMethod]
+    public void AFormNamedLikeAMemberTheFormGains_TakesTheProjects()
+        => Assert.AreEqual("Project1.Zoom", NamesOf(Board(Procedure("Zoom.Show")), "Project1", ("Zoom.frm", Other().Replace("Other", "Zoom"))));
+
+    // the members of an enumeration of the form's module are not found before the form's: the enumeration's name tells them apart.
+    [TestMethod]
+    [DataRow("n = Copy", "Action.Copy")]
+    [DataRow("Dim Action As Long | n = Copy", "DoesNotCompile NameOfTheForm: Copy")]
+    public void AnEnumerationMemberOfTheForm_IsQualifiedByItsEnumeration(string statements, string written)
+        => Assert.AreEqual(written, NamesOf(Board(["Private Enum Action", "    Copy", "    Paste", "End Enum", .. Procedure(statements)]), "Project1"));
+
+    // what the form's module declares is found before its members, and a type, a label, an event and a member after a dot are looked up apart.
+    [TestMethod]
+    [DataRow("Dim Zoom As Long | Zoom = 5", "", DisplayName = "a local")]
+    [DataRow("Zoom = 5", "Private Zoom As Long", DisplayName = "a variable of the form")]
+    [DataRow("Paste", "Private Sub Paste() | End Sub", DisplayName = "a procedure of the form")]
+    [DataRow("n = Len(Caption)", "", DisplayName = "a member the old form has")]
+    [DataRow("ctl.Zoom = 5", "", DisplayName = "a member of an object")]
+    [DataRow("Set ctl = New Cut", "", DisplayName = "a class after New")]
+    [DataRow("If TypeOf ctl Is Cut Then n = 1", "", DisplayName = "a class after Is")]
+    [DataRow("RaiseEvent Paste", "Public Event Paste()", DisplayName = "an event")]
+    [DataRow("GoTo Paste | Paste: | n = 1", "", DisplayName = "a line label")]
+    public async Task ANameTheFormGains_ThatIsNotLookedUpInTheForm_Stands(string statements, string declared)
+    {
+        // a procedure is written after the module's declarations.
+        string[] code = declared.StartsWith("Private Sub", StringComparison.Ordinal)
+            ? [.. Procedure(statements), .. declared.Split(" | ")]
+            : [declared, .. Procedure(statements)];
+        (string, string)[] files = [("Board.frm", Board(code)), Module1, ("Cut.cls", Widget.Replace("Widget", "Cut"))];
+
+        Assert.AreEqual(statements, await Rewritten("Board", "Board.rdform", files));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", files));
+    }
+
+    [TestMethod]
+    public void AControlNamedLikeAMemberTheFormGains_Stands()
+        => Assert.AreEqual(string.Empty, NamesOf(Board(Procedure("Zoom.Caption = s")).Replace("cmdOK", "Zoom"), "Project1", Module1));
+
+    [TestMethod]
+    public async Task ANameTheFormGains_InAnotherModule_Stands()
+        => Assert.AreEqual("Zoom = 5", await Rewritten("Board", "Helpers.bas", ("Board.frm", Board()), Module1,
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. Procedure("Zoom = 5")]))));
+
+    // without Option Explicit a procedure declares the variable where it first names it: one warning says so.
+    [TestMethod]
+    public async Task AVariableNotDeclared_ThatTheFormGainsAMemberOf_HasOneWarning()
+        => Assert.AreEqual("Fails NotDeclared: Zoom = 5",
+            await WarnedFor("Board", ("Board.frm", Board(Procedure("Zoom = 5 | Zoom = 6")).Replace("Option Explicit\r\n", ""))));
 
     [TestMethod]
     public void AModuleWithASyntaxError_RefusesTheForm_WhoseUsesAreNotAllKnown()

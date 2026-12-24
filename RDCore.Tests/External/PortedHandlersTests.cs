@@ -121,15 +121,16 @@ public sealed class PortedHandlersTests
     private static ModuleWorkspace.WorkspaceLibraries Libraries
         => new ModuleWorkspace.WorkspaceLibraries([], VisualBasicFormLifecycleTests.Shipped) with { Outside = VisualBasicFormLifecycleTests.RDFormsWorld() };
 
-    // the port of Form1: its .rdform's code and the .xaml's form.
-    private static async Task<(string Code, FormDescriptor Designer)> PortedAsync()
+    // the port of Form1, or of another form of its name, in a project of the other modules: its .rdform's code and the .xaml's form.
+    private static async Task<(string Code, FormDescriptor Designer)> PortedAsync(string? form = null, params (string File, string Source)[] others)
     {
+        var source = form ?? Form1;
         var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
-        var (composition, modules) = FormPortCodeTests.Compose(("Form1.frm", Form1));
-        var port = FormPorter.Port(new FormPortRequest(FormPortCodeTests.ModuleOf("Form1"), new Uri(Path.Combine(folder, "Form1.frm")), Form1, false, _ => false, null),
+        var (composition, modules) = FormPortCodeTests.Compose([("Form1.frm", source), .. others]);
+        var port = FormPorter.Port(new FormPortRequest(FormPortCodeTests.ModuleOf("Form1"), new Uri(Path.Combine(folder, "Form1.frm")), source, false, _ => false, null),
             composition, modules);
         Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
-        var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(folder, "Form1.frm")] = new(Form1) });
+        var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(folder, "Form1.frm")] = new(source) });
         var applied = await new WorkspaceEditFiles(files, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
         Assert.IsTrue(applied.Applied, applied.FailureReason);
         return (files.File.ReadAllText(Path.Combine(folder, "Form1.rdform")), FormXamlDocumentReader.DescriptorOf(files.File.ReadAllText(Path.Combine(folder, "Form1.xaml"))));
@@ -157,6 +158,21 @@ public sealed class PortedHandlersTests
 
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), before, "the .frm: " + string.Join(" | ", before));
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), after, "the port: " + string.Join(" | ", after));
+    }
+
+    // Paste is a member of an RDForms form and not of a VB6 form: the form's code still calls the program's.
+    [TestMethod]
+    public async Task TheProgramsProcedure_NamedLikeAMemberTheFormGains_IsCalled_BeforeAndAfterTheFormIsPorted()
+    {
+        var form = Form1.Replace("    Debug.Print \"Load\"", "    Paste");
+        var program = Program("Debug.Print \"loaded\"") + Lines("Public Sub Paste()", "    Debug.Print \"pasted\"", "End Sub");
+
+        var before = await ModuleWorkspace.RunAsync([], program, Libraries, [("Form1", form, FormDesigner.Read(form)!)], SupportedLanguages.VB6);
+        var (code, designer) = await PortedAsync(form, ("Program.bas", program));
+        var after = await ModuleWorkspace.RunAsync([], program, Libraries, [("Form1", code, designer)], SupportedLanguages.VB6);
+
+        CollectionAssert.AreEqual(new[] { "pasted", "loaded" }, before, "the .frm: " + string.Join(" | ", before));
+        CollectionAssert.AreEqual(new[] { "pasted", "loaded" }, after, "the port: " + string.Join(" | ", after));
     }
 
     // UserForm1: a ListBox, with a Click handler that prints what it is. Its designer is the one its .frx gives, without the .frx.
