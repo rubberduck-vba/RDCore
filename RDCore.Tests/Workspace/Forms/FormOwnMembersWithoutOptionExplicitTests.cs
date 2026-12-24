@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using RDCore.Diagnostics.Analyzers;
-using RDCore.Forms.Libraries;
 using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.Parsing;
@@ -36,11 +35,12 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
 
     private static readonly Uri FormUri = SymbolUri.Module(Root, FormName);
 
-    // the symbols of the libraries RDForms describes that a project references: a VB6 project references VB without listing it.
+    // the symbols of the shipped libraries a project references: a VB6 project references VB without listing it. RDForms describes VB, which loads only
+    // with the libraries it depends on.
     private static readonly ConcurrentDictionary<string, IReadOnlyList<Symbol>> Libraries = new();
 
     private static IReadOnlyList<Symbol> LibrariesOf(SupportedLanguage language, params string[] references)
-        => Libraries.GetOrAdd($"{language.Id} {string.Join(" ", references)}", _ => SymbolsOf(RDFormsLibraries.Instance, language, references));
+        => Libraries.GetOrAdd($"{language.Id} {string.Join(" ", references)}", _ => SymbolsOf(ShippedLibrariesTests.Platform, language, references));
 
     private static IReadOnlyList<Symbol> SymbolsOf(ILibrarySource source, SupportedLanguage language, params string[] references)
         => [.. new LibrarySymbolProvider(
@@ -190,7 +190,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
             "local" => ComposeVB6Form(Work("Dim Tag As Long|Tag = 1")),
             "parameter" => ComposeVB6Form(Lines("Public Sub Work(ByVal Tag As Long)", "Tag = 1", "End Sub")),
             "module variable" => ComposeVB6Form(Lines("Private Tag As Long") + Work("Tag = 1")),
-            _ => ComposeVB6Form(Work("Tag = 1"), "   Begin VB.TextBox Tag ", "   End"),
+            _ => ComposeVB6Form(Work("Tag = 1"), "   Begin VB.TextBox Tag ", "      TabIndex        =   0", "   End"),
         };
 
         var bound = form.BoundTo("Tag");
