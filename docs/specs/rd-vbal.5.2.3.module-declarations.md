@@ -249,15 +249,17 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 
 A variable declared as an `Enum` has no members: `c.cRed` is [VBC09354](../diagnostics/vbc09354.md) _Invalid qualifier_.
 
-> [!NOTE]
-> An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
-> `Enum`: the call is refused when the module loads, and so is such an assignment to a `Property Let`. A late-bound
-> call lends an array of an `Enum` to a `Long` array parameter, as MS-VBA does; an array of `Long` given to a
-> parameter that is an array of an `Enum` raises error 13, Type mismatch. A record's field that is an array of one
-> `Enum` is lent to a parameter that is an array of another, and such a field of a function's result is given to it,
-> as MS-VBA does. A function's result that is itself such an array, or a `Property Let` value, is refused. An array of
-> an `Enum`, a variable or a record's field, given to a `Declare`'s `Long` array parameter is refused when the module
-> loads, as MS-VBA does.
+An array of an `Enum` given to an array parameter, or to a `Property Let` that takes an array:
+
+|Given|To|Result|
+|---|---|---|
+|An array of an `Enum`, early bound|An array of `Long`: a `ByRef` parameter, a `Property Let`|Refused when the module loads, as in MS-VBA.|
+|An array of an `Enum`, a variable or a record's field|A `Declare`'s array of `Long`|Refused when the module loads, as in MS-VBA.|
+|An array of an `Enum`, a variable or a record's field, late bound|An array of `Long`|The array itself is given, as in MS-VBA.|
+|An array of one `Enum`, a variable or a record's field|An array of another `Enum`, early bound|The array itself is given, as in MS-VBA.|
+|The field of a record that a function returns|An array of another `Enum`, early bound|Its elements are given, as in MS-VBA.|
+|What a function returns; the value of a `Property Let`|An array of another `Enum`|Refused when the module loads. Not recorded in Excel.|
+|An array of `Long`|An array of an `Enum`|Refused when the module loads, as in MS-VBA. Late bound, error 13, which is not recorded in Excel.|
 
 
 ## 5.2.3.5 External Procedure Declaration

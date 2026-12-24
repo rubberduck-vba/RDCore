@@ -56,7 +56,8 @@ time, with "Type mismatch: array or user-defined type expected", and so does RD-
 |An array in parentheses (`Count((c))`, `c` a `Long()`, and the statement `Takes (c)`): a value, and no array variable|Compile error|
 
 The array parameters of the standard library are checked as a procedure's are: `IRR` given a `Variant`, or a `Double()` in parentheses, is the
-same compile error (`s61` G27, G28), and `IRR(d)` of a `Double()` runs (G29). A `ParamArray` and a `Declare`d procedure's parameter are not checked here.
+same compile error (`s61` G27, G28), and `IRR(d)` of a `Double()` runs (G29). A `ParamArray` is not checked here.
+Of a `Declare`d procedure's parameters, only a `Long()` given an array of an `Enum`, a variable or a record's field, is checked: the same compile error.
 
 ## Runtime Semantics
 
@@ -271,9 +272,10 @@ what the server writes into it is the variable's, as MS-VBA passes it.
 These two shapes (an exact declared-type match, or a `Variant` parameter) are the two that **MS-VBAL §5.3.1.11**
 allows a plain reference binding for without a class/`Object` copy-back. An `Enum` is the declared type `Long`
 ([**RD-VBAL §5.2.3.4**](rd-vbal.5.2.3.module-declarations.md#5234-enum-declarations)), so a variable of an `Enum`
-exactly matches a parameter declared `Long` or as another `Enum`, and a `Long` variable a parameter of an `Enum`. An
+exactly matches a parameter declared `Long` or as another `Enum`, and a `Long` variable a parameter of an `Enum`. Early bound, an
 array of an `Enum` does not match an array parameter of `Long`, nor an array of `Long` one of an `Enum`: the element
-type is not mapped. An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile error; see
+type is not mapped. Late bound, an array of an `Enum` is bound to an array parameter of `Long`, as in MS-VBA.
+An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile error; see
 [Array parameters](#array-parameters).
 
 An array's declared type is an array of its element type, whether it was declared with fixed bounds or none: a
