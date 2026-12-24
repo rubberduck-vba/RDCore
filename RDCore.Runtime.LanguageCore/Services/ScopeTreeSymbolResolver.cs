@@ -127,7 +127,8 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
             ?? SymbolResolutionResult.Unbound;
     }
 
-    private static bool IsAddition(Symbol symbol) => symbol.GetProperty(SymbolProperties.LibraryAddition);
+    // a module's member that is one is looked up after every other scope: what ranks names by their scopes ranks it so too (RenameBinding.ChainIndex).
+    internal static bool IsAddition(Symbol symbol) => symbol.GetProperty(SymbolProperties.LibraryAddition);
 
     // MS-VBAL §5.6.10: each project is a namespace of its own (ScopeTree.Projects). A lookup's project tier is its own project's scope; what another project
     // gives it (a referenced project, whose names are of a library) is in that project's scope, read with the type libraries' at the library tier.
