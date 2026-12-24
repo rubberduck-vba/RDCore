@@ -132,16 +132,19 @@ property after the target would. This holds for a variable, `Me`, a public varia
 A target declared as a class that has no default property, or a `Property Get` or a function declared as one, raises error 438 whenever the statement
 runs (MS-VBA: 91 when it holds `Nothing`). MS-VBA compiles it, and [RDC11050](../diagnostics/rdc11050.md) reports the statement.
 
-A variable declared as a class of the project whose default property has a `Property Get` and a `Property Let` is refused, with or without an index, what
-that `Property Let` can't take: [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_, at the value, as in MS-VBA (recorded in Excel).
+A Let to a variable declared as a class of the project, whose default property has a `Property Get` and a `Property Let`, is refused when that
+`Property Let` can't take the value: [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_, at the value. The examples are what MS-VBA refuses
+(recorded in Excel); RD-VBA refuses the other number types as it does these.
 
 |Value parameter of the default `Property Let`|Value|Example|
 |---|---|---|
-|`Object`|A number|`h = 5`, `h(1) = 5`|
-|A number|A resizable array of numbers, but a `Byte()`|`h = a` after `Dim a() As Long`|
+|`Object`|A number|`h = 5`, `h(1) = 5`; `h = v` with `v` a `Byte`, `Long`, `Currency` or `Double`|
+|`Object`|A `String` or a `Boolean`|`h = v` with `v` a `String` or a `Boolean`|
+|A number|A resizable array of numbers or of `Variant`, but a `Byte()`|`h = a` after `Dim a() As Long`, `As Double` or `As Variant` (to a `Long`), `As Integer` (to a `Double`)|
+|A number|A fixed-size array of numbers, but one of `Byte`|`h = a` after `Dim a(1) As Long` (to a `Long`)|
 
-A `Variant`, text, `Empty`, `Null` and an object compile, and so does any value when the target is an `Object`: what the `Property Let` can't take raises
-its error when the statement runs.
+A `Variant`, `Empty`, `Null` and an object compile, and so does text given to a number, or any value when the target is an `Object`: what the `Property
+Let` can't take raises its error when the statement runs.
 
 A default `Property Get` with no `Property Let` is assigned as [Members of an object](#members-of-an-object) describes: when it returns an object, that
 object's default member is assigned.

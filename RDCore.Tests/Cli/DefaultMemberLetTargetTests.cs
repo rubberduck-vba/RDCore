@@ -56,6 +56,7 @@ public sealed class DefaultMemberLetTargetTests
         Taker("TakesObject", "", "Object"),
         Taker("TakesObjectAt", "ByVal i As Long", "Object"),
         Taker("TakesLong", "", "Long"),
+        Taker("TakesDouble", "", "Double"),
         Taker("TakesVariant", "", "Variant"),
         ("Num", ClassModule("Num", "Option Explicit",
             "Public Property Get V() As Long", "Attribute V.VB_UserMemId = 0", "V = 42", "End Property")),
@@ -73,7 +74,17 @@ public sealed class DefaultMemberLetTargetTests
     [TestMethod]
     [DataRow("h As New TakesObject", "h = 5", "5", DisplayName = "a number, to one that takes an Object")]
     [DataRow("h As New TakesObjectAt", "h(1) = 5", "5", DisplayName = "a number, to one that takes an index and an Object")]
+    [DataRow("h As New TakesObject, v As Long", "h = v", "v", DisplayName = "a Long variable, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Double", "h = v", "v", DisplayName = "a Double, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Byte", "h = v", "v", DisplayName = "a Byte, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Currency", "h = v", "v", DisplayName = "a Currency, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As String", "h = v", "v", DisplayName = "a String, to one that takes an Object")]
+    [DataRow("h As New TakesObject, v As Boolean", "h = v", "v", DisplayName = "a Boolean, to one that takes an Object")]
     [DataRow("h As New TakesLong, a() As Long", "h = a", "a", DisplayName = "a dynamic array, to one that takes a Long")]
+    [DataRow("h As New TakesLong, v() As Double", "h = v", "v", DisplayName = "a dynamic Double array, to one that takes a Long")]
+    [DataRow("h As New TakesLong, v() As Variant", "h = v", "v", DisplayName = "a dynamic Variant array, to one that takes a Long")]
+    [DataRow("h As New TakesLong, v(1) As Long", "h = v", "v", DisplayName = "a fixed-size array, to one that takes a Long")]
+    [DataRow("h As New TakesDouble, v() As Integer", "h = v", "v", DisplayName = "a dynamic Integer array, to one that takes a Double")]
     public async Task ALetToAnObjectVariable_OfAValueItsDefaultPropertyLetCannotTake_IsATypeMismatchAtTheValue(string declarations, string assignment, string value)
     {
         var error = (await ModelAsync(Takers, Assigning(declarations, assignment))).CompileErrors.Single();
@@ -101,8 +112,14 @@ public sealed class DefaultMemberLetTargetTests
     [DataRow("h As New TakesLong, a As Variant", "h = a", DisplayName = "As Long, a Variant that may hold an array")]
     [DataRow("h As New TakesLong", "h = Null", DisplayName = "As Long, Null")]
     [DataRow("h As New TakesLong, n As New Num", "h = n", DisplayName = "As Long, an object")]
+    [DataRow("h As New TakesLong, b() As Byte", "h = b", DisplayName = "As Long, a dynamic Byte array")]
     public async Task ALetThroughADefaultProperty_OfAValueMsVbaTakes_Compiles(string declarations, string assignment)
         => Assert.IsEmpty((await ModelAsync(Takers, Assigning(declarations, assignment))).CompileErrors);
+
+    // as the property named is given it, and the same Let late bound.
+    [TestMethod]
+    public async Task ALetOfAnObject_ThroughADefaultPropertyThatTakesAnObject_Compiles()
+        => Assert.IsEmpty((await ModelAsync(Takers, Assigning("h As New TakesObject, n As New Num", "h = n"))).CompileErrors);
 
     [TestMethod]
     public async Task ALetToAVariantThatHoldsAnObject_ReplacesTheObject()
