@@ -7,7 +7,8 @@ namespace RDCore.Tests.Cli;
 /// MS-VBAL §5.3.1.11: MS-VBA refuses a number or a <c>String</c> given to a parameter declared as a class or as <c>Object</c> at compile time.
 /// </summary>
 /// <remarks>
-/// Each expected outcome is what MS-VBA reported, or did, for the same code in Excel (64-bit).
+/// Each refused form, and each run-time error, is what MS-VBA reported for it in Excel (64-bit). The array elements that compile are not observed there:
+/// they are the neighbours of the refused element, and compile as they did before it was refused.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]

@@ -184,8 +184,8 @@ internal static class ArgumentListStaticSemantics
     // MS-VBAL §5.3.1.11: a variable given to a ByRef parameter is aliased to it, and is of its declared type. MS-VBA refuses one of another type
     // (Excel-verified): "ByRef argument type mismatch". An array parameter is ArrayError's; a Variant parameter takes any; a parenthesized argument is a
     // value, which is copied (§5.6.6). A parameter of a class takes no Variant variable; of a parameter of Object, and of a Long variable given to either,
-    // the same is refused of a procedure of the workspace, and so is an element of a Variant array given to either (observed in Excel). What a library's
-    // object parameter takes is not recorded.
+    // the same is refused of a procedure of the workspace, and so is an element of a Variant array given to either (observed in Excel). A library's
+    // object parameter is not held to these.
     private static VBCompileErrorInfo? ByRefError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
         if (parameter.ParameterKind is not (ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef) || parameter is ParamArrayParameterSymbol
@@ -323,7 +323,7 @@ internal static class ArgumentListStaticSemantics
         return refused ? VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.SourceLocation, parameter.Name) : null;
     }
 
-    // a procedure the workspace declares: no Declare, and no member of a library, whose parameters take what MS-VBA has not been observed to take.
+    // a procedure the workspace declares: no Declare, and and no member of a library.
     private static bool IsOfTheWorkspace(VBTypeMemberSymbol procedure)
         => procedure is not (VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
             && procedure.GetProperty(SymbolProperties.ExternalTarget) is null && !SymbolProperties.IsOfALibraryProject(procedure);
