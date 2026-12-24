@@ -1,5 +1,5 @@
 using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Model.Symbols;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
