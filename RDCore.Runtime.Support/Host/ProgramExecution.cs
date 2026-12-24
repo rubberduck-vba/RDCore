@@ -409,8 +409,10 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             _inTurn = true;
         }
 
-        // a program starts as one that was never stopped, whatever the one before it did: what a Stop left of its activations is let go of.
+        // a program starts as one that was never stopped, whatever the one before it did: what a Stop left of its activations is let go of, and the error that
+        // ended it, or that a Class_Terminate left as it was let go of.
         session.Halt.Clear();
+        session.Errors.ClearUntrappable();
         SessionWipe.Abandon(session);
 
         // an edit of an array's bounds applies now; one made while it runs or waits takes no value from it (HeldDefinitions).

@@ -216,6 +216,12 @@ public sealed record class ExternalCallPipeline(
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
+        // so does one whose handler left an error, with that error.
+        if (Session.Errors.Untrappable is { } untrappable)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(untrappable);
+        }
+
         // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
         // an object a library made for it (CreateObject's, an enumerator) lives until whatever it is assigned to holds it.
         if (result.IsSuccess)

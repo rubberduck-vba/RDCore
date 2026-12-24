@@ -224,6 +224,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         {
             if (Interlocked.Decrement(ref _programs) == 0)
             {
+                // an error can end the program between two procedures it runs, where no run is there to put back what it says (RunsUntil).
+                _isOver = false;
                 Running?.Invoke(false);
             }
         }

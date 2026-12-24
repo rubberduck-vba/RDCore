@@ -3,6 +3,8 @@ using RDCore.External.Forms;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.External.Forms;
+using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
@@ -100,6 +102,7 @@ public sealed class SessionFormsTurnTests
         var session = Substitute.For<IRuntimeSession>();
         session.Turn.Returns(turn);
         session.Halt.Returns(halt);
+        session.Errors.Returns(new SessionErrorState(Substitute.For<ICallStack>()));
         session.ExternalObjects.Returns(objects);
         var forms = new SessionForms();
         forms.HoldWhileRunning(session, host);
@@ -108,14 +111,13 @@ public sealed class SessionFormsTurnTests
         forms.LoadVisualBasic6(session, form);
 
         using var end = new CancellationTokenSource();
-        var failed = await Task.Run(() =>
+        await Task.Run(() =>
         {
             using var running = turn.RunsUntil(end.Token);
-            RuntimeSemanticsEvaluationResult? result = null;
             var program = new Thread(() =>
             {
                 turn.Enter();
-                result = forms.WaitWhileLoaded(session, end.Token);
+                _ = forms.WaitWhileLoaded(session, end.Token);
                 turn.Exit();
             }) { IsBackground = true };
             program.Start();
@@ -136,16 +138,14 @@ public sealed class SessionFormsTurnTests
             }
             else
             {
-                Assert.IsTrue(forms.TryFail(session, RuntimeSemanticsEvaluationResult.InternalError()));
-                Assert.AreEqual(RuntimeHaltKind.End, halt.Pending, "another handler's code could run");
-                forms.HideAll(session);
+                session.Errors.RaiseUntrappable(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidProcedureCallOrArgument, default, string.Empty));
+                forms.HideAllIfEnded(session);
             }
 
             program.Join();
             handler.Join();
-            return result;
         }).WaitAsync(Hang);
 
-        Assert.AreEqual(stopped, failed is null);
+        Assert.AreEqual(stopped ? RuntimeHaltKind.End : (RuntimeHaltKind?)null, halt.Pending, "an error is no End: the program ends with it");
     }
 }

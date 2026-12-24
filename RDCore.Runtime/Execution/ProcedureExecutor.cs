@@ -175,8 +175,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // whether a breakpoint's condition gives an address of the session's own (IsMet), by the condition it is.
     private readonly ConditionalWeakTable<ExpressionNode, StrongBox<bool>> _givesAnAddress = [];
 
-    // whether a breakpoint's condition is being evaluated: an error a procedure it calls leaves unhandled is the condition's, and ends no program.
-    internal bool EvaluatesACondition => _conditionDepth > 0;
+    // whether what runs is the debugger's and not the program's: a breakpoint's condition, or what is evaluated while the program waits at a stop. An error it
+    // leaves unhandled ends no program.
+    internal bool RunsBesideTheProgram(IRuntimeSession session) => _conditionDepth > 0 || SuspendableExecution.WaitsAtAStop(session);
 
     // Whether the program waits at a breakpoint that was reached: always for one with no condition, and for one with a condition when it is True. A condition that
     // raises an error waits the program as well - a breakpoint that is passed over because its condition is wrong is one the person never learns is wrong - and the
@@ -544,8 +545,8 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                 activation.WaitedAt = activation.Pc;
             }
 
-            // an error a Class_Terminate left unhandled stops the program after the statement that let go of the object, and no handler handles it
-            // (ISessionErrorState.Untrappable).
+            // an error a Class_Terminate left unhandled stops the program after the statement that let go of the object, and one an event's handler left after
+            // the statement the event came in; no handler handles it (ISessionErrorState.Untrappable).
             if (session.Errors.Untrappable is { } untrappable)
             {
                 return RuntimeExecutionOutcome.Error(untrappable);
@@ -2009,7 +2010,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // updated - the loop keeps running); returns `outcome` otherwise (no active handler, or a non-Error
     // outcome - propagate/stop exactly as if this interception point didn't exist), its error given the
     // faulting statement's location when it had none.
-    private static RuntimeExecutionOutcome? InterceptError(
+    private RuntimeExecutionOutcome? InterceptError(
         IRuntimeSession session, CallStackFrame activation, InstructionList list, int faultOffset, RuntimeExecutionOutcome outcome)
     {
         if (outcome.Kind != RuntimeExecutionOutcomeKind.Error)
@@ -2032,8 +2033,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // A program moved while it waits goes on from where it was moved to, the error not given to it either. Err keeps the error
         // in both. The code may be edited while it waits: the activation is then moved into its edited body (CallStackFrame.TryRebase) - to the
         // statement that raised the error, as it now is.
+        // The error of an event's handler is handled above the event's floor or not at all: no On Error beneath the event handles it.
         var body = activation.Body;
-        var handled = session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled);
+        var floor = RunsBesideTheProgram(session) ? null : (session.CallStack as RuntimeCallStack)?.EventFloor;
+        var handled = session.CallStack.Frames.OfType<CallStackFrame>()
+            .Take(floor is { } beneath ? session.CallStack.Depth - beneath : int.MaxValue)
+            .Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled);
         (activation.WaitsAtAnError, activation.WaitsAtAHandledError) = (true, handled);
         bool waited;
         try
@@ -2055,7 +2060,15 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             (list, faultOffset) = (rebased, activation.Pc);
         }
 
-        // an error a Class_Terminate left unhandled is handled by nothing: it ends the program, from whichever activation it reaches (MS-VBA, observed in Excel).
+        // an error that leaves an event ends the program (MS-VBA, observed in Excel): it is recorded here, where it was raised, before anything is unwound. The
+        // outermost event of a session no program runs in ends no program: its error is only told (ServerEventRouter).
+        if (!handled && (floor > 0 || floor is not null && session.Turn.IsRunning) && session.Halt.Pending is null)
+        {
+            session.Errors.RaiseUntrappable(outcome.ErrorInfo!);
+        }
+
+        // an error a Class_Terminate or an event's handler left unhandled is handled by nothing: it ends the program, from whichever activation it reaches
+        // (MS-VBA, observed in Excel).
         var handler = session.Errors.Untrappable is null ? activation.ErrorHandler : ErrorHandlerState.Disabled;
         switch (handler.Mode)
         {

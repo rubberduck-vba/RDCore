@@ -496,6 +496,36 @@ public sealed class EventHandlerBreakTests
             Assert.IsEmpty(said, $"no handler ran after the terminate: {string.Join(" | ", said)}");
         });
 
+    // the program's On Error doesn't handle a handler's error: a debugger that stops at the errors nothing handles stops there, and the program ends with the
+    // error as it is resumed.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnErrorInAHandler_IsUnhandled_ThoughTheProgramHasAnOnError(VBExecutionEngine engine)
+    {
+        using var server = new Apartment();
+        var clicked = server.Shown.Task.WaitAsync(Patience).ContinueWith(_ => server.Click(server.Created.Single()), TaskScheduler.Default).Unwrap();
+        var program = Program.Replace("    pane.Show\r\n", "    On Error Resume Next\r\n    pane.Show\r\n", StringComparison.Ordinal);
+
+        // the pane is closed once it has been clicked, whatever came of the click: its Show returns, and the program is over in every case.
+        var closed = clicked.ContinueWith(_ => server.Close(server.Created.Single()), TaskScheduler.Default);
+        await InspectAsync(Classes("Err.Raise 1000"), program, async (provider, stopped, _) =>
+        {
+            Assert.AreEqual((ExecutionOutcome.Suspended, StopLine), (stopped.Outcome, stopped.ErrorLine), stopped.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "click 1" }, Lines(stopped.Output));
+
+            var ended = await Resume(provider);
+
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (ended.Outcome, ended.ErrorNumber), ended.ErrorMessage);
+            Assert.IsEmpty(ended.Output, string.Join(" | ", ended.Output));
+            await closed.WaitAsync(Patience);
+        }, debug: true, libraries: Libraries(server), engine: engine, afterLoading: provider =>
+        {
+            provider.Session.Halt.BreakOnErrors = ErrorBreakMode.Unhandled;
+            return Task.CompletedTask;
+        });
+    }
+
     // the debugger's End of a program that waits for the answer of its message box closes it when a handler is what is stopped, as it does when the program runs.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
