@@ -27,7 +27,8 @@ internal sealed record class ProgramCompositionImage(
 {
     // the version of the format this platform writes, and the only one it reads. Version 2 names the extension libraries the project references.
     // Version 3 marks the implicit Me of a class member in the symbols it defines. Version 4 records the text left over after an annotation, without which
-    // a host reads the annotation as one that has effect.
+    // a host reads the annotation as one that has effect, and the parse of each document is of the file's live lines (MS-VBAL §3.4): what a dead branch
+    // writes is only in the parse of the text as written (ModuleParseResult.First).
     public const int CurrentFormatVersion = 4;
 
     // the extension of a composition file, as rdc compose names it.

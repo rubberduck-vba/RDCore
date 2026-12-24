@@ -7,7 +7,9 @@ using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Runtime.Support.Host;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Platform.Components;
@@ -18,6 +20,7 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.Semantics;
 using RDCore.Symbols;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO.Abstractions;
 using RDCore.SDK.Runtime;
@@ -25,10 +28,12 @@ using RDCore.SDK.Runtime;
 namespace RDCore.Runtime.Composer;
 
 // a workspace loaded to be run: the session it was loaded in, the modules that loaded, how long each step took, what kept a module from being parsed or
-// loaded, the libraries the project references, and the documents of the project's own files that parsed, each with its parse.
+// loaded, the libraries the project references, the documents of the project's own files that parsed, each with its parse, and the branches of those files
+// that are dead, as the session evaluated them for each module (MS-VBAL §3.4).
 internal sealed record class LoadedProgram(
     EnvironmentSessionProvider Provider, IReadOnlyList<ParsedModule> Loaded, TimeSpan Parse, TimeSpan Symbols, TimeSpan Load, TimeSpan Sweep,
-    IReadOnlyList<string> Problems, IReadOnlyList<LibraryDescription> Libraries, IReadOnlyList<RDCoreDocument> Documents);
+    IReadOnlyList<string> Problems, IReadOnlyList<LibraryDescription> Libraries, IReadOnlyList<RDCoreDocument> Documents,
+    ImmutableArray<SourceLocation> DeadBranches);
 
 // a workspace parsed and composed: the modules of the project that parsed, the projects it references with theirs, the libraries it references, the
 // composition of its names, the implicit declaration scope of its language, and the handler that chooses the live branches of a #If and defines symbols in
@@ -83,6 +88,30 @@ internal sealed class WorkspaceProgramLoader(
         return ComposeWorkspace(provider, workspace, workspace.RootUri, problems, documents: null);
     }
 
+    // MS-VBAL §3.4: the documents of a program that loaded, as its host is given them: a file that has a dead branch is read again from its live lines, so
+    // that an annotation or a declaration of a dead branch is no part of its document, and any other is the parse of its text as written. Live lines that
+    // have a syntax error are a problem, named as the module's: the text as written may have none, and its parse is not one of the live lines.
+    public IReadOnlyList<RDCoreDocument> DocumentsOfLiveLines(ProgramWorkspace workspace, LoadedProgram loaded, List<string> problems)
+    {
+        var modules = workspace.Modules.ToDictionary(workspace.DocumentOf);
+        var documents = new List<RDCoreDocument>();
+        foreach (var document in loaded.Documents)
+        {
+            var module = modules[document.File];
+            ModuleParseResult? live = null;
+            var parse = LiveParse.OfLiveLines(document.Parse.First ?? document.Parse, module.Source, loaded.DeadBranches,
+                text => live = new ModuleParser(workspaceOptions: _workspace).Parse(document.File, text));
+            if (live is { IsSuccess: false })
+            {
+                problems.Add($"{module.Name}: {string.Join("; ", live.SyntaxErrors.Select(error => error.Description))}");
+            }
+
+            documents.Add(document with { Parse = parse });
+        }
+
+        return documents;
+    }
+
     private EnvironmentSessionProvider NewSession(ProgramWorkspace workspace, RuntimeEnvironmentProfile profile, ExternalWorld? outside)
         => new(InTheLanguageOf(workspace, profile), fileSystem, loggers.CreateLogger<EnvironmentSessionProvider>(), libraries, outside, options: options);
 
@@ -101,6 +130,7 @@ internal sealed class WorkspaceProgramLoader(
         var stopwatch = Stopwatch.StartNew();
         var symbolsTime = TimeSpan.Zero;
         var loaded = new List<ParsedModule>();
+        var dead = ImmutableArray.CreateBuilder<SourceLocation>();
         foreach (var definition in SessionDefinitions.Of(root, own, composition.Resolver, scope, replace: true, projects))
         {
             if (definition.ToRequest() is not { } request)
@@ -116,6 +146,13 @@ internal sealed class WorkspaceProgramLoader(
 
             definitions?.Add(request);
             var defined = await define.Handle(request, token);
+
+            // evaluated for each module, as its code is: the #Const of one module of a file is not another's. A referenced project's files are no documents.
+            if (definition is { Phase: SessionDefinitionPhase.Declare, Referenced: null })
+            {
+                dead.AddRange(defined.DeadBranches);
+            }
+
             if (definition.Phase is not SessionDefinitionPhase.Code)
             {
                 continue;
@@ -141,7 +178,8 @@ internal sealed class WorkspaceProgramLoader(
 
         // the libraries are the session's: a referenced project's own references are among them, and a built program composes its session with them too.
         return new LoadedProgram(
-            provider, loaded, parseTime, symbolsTime, loadTime, sweepTime, problems, provider.Composed?.Libraries ?? referenced.Libraries, documents);
+            provider, loaded, parseTime, symbolsTime, loadTime, sweepTime, problems, provider.Composed?.Libraries ?? referenced.Libraries, documents,
+            dead.ToImmutable());
     }
 
     // the workspace parsed and composed, in the environment of the composed session: each module of the project and of the projects it references parsed, then
