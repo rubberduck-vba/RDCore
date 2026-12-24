@@ -78,7 +78,7 @@
   href: vbc09313.md
 - name: "VBC09314: Exit Function not allowed in Sub or Property"
   href: vbc09314.md
-- name: "VBC09315: Exit Property not allowed in Sub or Function"
+- name: "VBC09315: Exit Property not allowed in Function or Sub"
   href: vbc09315.md
 - name: "VBC09316: Method or data member not found"
   href: vbc09316.md

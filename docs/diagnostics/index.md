@@ -75,7 +75,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09312](vbc09312.md)|Exit Do not within Do...Loop|An Exit Do that is not inside a Do loop|
 |[VBC09313](vbc09313.md)|Exit For not within For...Next|An Exit For that is not inside a For or For Each loop|
 |[VBC09314](vbc09314.md)|Exit Function not allowed in Sub or Property|An Exit Function in a Sub, or a Property Let or Set|
-|[VBC09315](vbc09315.md)|Exit Property not allowed in Sub or Function|An Exit Property in a Sub or a Function|
+|[VBC09315](vbc09315.md)|Exit Property not allowed in Function or Sub|An Exit Property in a Sub or a Function|
 |[VBC09316](vbc09316.md)|Method or data member not found|A member is accessed on a type known not to have it|
 |[VBC09317](vbc09317.md)|Invalid use of Me|Me is written where there is no object it could be|
 |[VBC09318](vbc09318.md)|With expression outside With block|A leading-dot member has no enclosing With block|

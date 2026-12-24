@@ -229,7 +229,7 @@
     <value>Label not defined</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeNotDefined" xml:space="preserve">
-    <value>User-defined type (UDT) not defined</value>
+    <value>User-defined type not defined</value>
   </data>
   <data name="VBCompileError_ExitDoNotWithinDoLoop" xml:space="preserve">
     <value>Exit Do not within Do...Loop</value>
@@ -238,10 +238,10 @@
     <value>Exit For not within For...Next</value>
   </data>
   <data name="VBCompileError_ExitFunctionNotAllowedInSubOrProperty" xml:space="preserve">
-    <value>Exit Function not allowed in Sub or Property (Let/Set)</value>
+    <value>Exit Function not allowed in Sub or Property</value>
   </data>
   <data name="VBCompileError_ExitPropertyNotAllowedInSubOrFunction" xml:space="preserve">
-    <value>Exit Property not allowed in Sub or Function</value>
+    <value>Exit Property not allowed in Function or Sub</value>
   </data>
   <data name="VBCompileError_AmbiguousName" xml:space="preserve">
     <value>Ambiguous name detected:</value>
@@ -253,7 +253,7 @@
     <value>Method or data member not found</value>
   </data>
   <data name="VBCompileError_WithExpressionOutsideWithBlock" xml:space="preserve">
-    <value>Implicit With-reference outside a With block</value>
+    <value>Invalid or unqualified reference</value>
   </data>
   <data name="VBCompileError_DuplicateLabelDefinition" xml:space="preserve">
     <value>Label already defined in this procedure</value>
