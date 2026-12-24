@@ -864,7 +864,12 @@ public sealed class ServerEventTests
                 Assert.IsNotNull(queued, "the event came before the stop");
 
                 // read by event 7's handler, if it runs.
-                clock.Source = new ReadClock(settled.Set);
+                var handlerRan = false;
+                clock.Source = new ReadClock(() =>
+                {
+                    handlerRan = true;
+                    settled.Set();
+                });
                 server.Raising = settled.Wait;
                 var raising = Task.CompletedTask;
                 if (pumps)
@@ -893,6 +898,7 @@ public sealed class ServerEventTests
                 }
 
                 await Task.Run(() => queued!.Join()).WaitAsync(AnswerGuard);
+                Assert.AreEqual(!ends, handlerRan, "event 7's handler runs after Continue, and none of it after Stop");
                 await raising.WaitAsync(AnswerGuard);
             }, debug: true, libraries: Libraries(server), engine: engine);
         }

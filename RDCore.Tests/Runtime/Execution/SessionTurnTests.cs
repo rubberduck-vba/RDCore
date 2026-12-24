@@ -1301,6 +1301,57 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "stopped", "second, inside the wait of the first", "first" }, said);
     }
 
+    // the stop is over, and two events that waited for it haven't begun yet when a third is raised on the thread of the second. It waited for nothing, so it is
+    // handled at once, and the first two still begin in the order they came.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AnEventRaisedAfterAStop_OnTheThreadOfOneThatWaitedForIt_LeavesItItsPlace()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim firstWaits = new(), firstLooksAgain = new(), secondWaits = new(), stopIsOver = new(), thirdIsDone = new();
+            Thread first, second;
+            turn.Enter();
+            using (turn.Stopped())
+            {
+                first = Started(() => turn.RunEvent(() => said.Enqueue("first"), _ =>
+                {
+                    firstWaits.Set();
+                    firstLooksAgain.Wait();
+                }));
+                firstWaits.Wait();
+                second = Started(() => turn.RunEvent(() => said.Enqueue("second"), _ =>
+                {
+                    secondWaits.Set();
+                    if (stopIsOver.IsSet && !thirdIsDone.IsSet)
+                    {
+                        turn.RunEvent(() => said.Enqueue("third"));
+                        thirdIsDone.Set();
+                    }
+
+                    Thread.Yield();
+                }));
+                secondWaits.Wait();
+            }
+
+            stopIsOver.Set();
+            using (turn.Yield())
+            {
+                thirdIsDone.Wait();
+                firstLooksAgain.Set();
+                first.Join();
+                second.Join();
+            }
+
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "third", "first", "second" }, said);
+    }
+
     // only code beside the stop does: a program whose call returns meanwhile still waits for the handlers above it, one in a call and one at the stop.
     [TestMethod]
     [Timeout(HangCap)]
@@ -1452,7 +1503,7 @@ public sealed class SessionTurnTests
         Ends,
         Fails,
         EndsTheProgram,
-        FailsBeforeItBegins,
+        FailsBeforeItsHandler,
         Calls,
     }
 
@@ -1463,7 +1514,7 @@ public sealed class SessionTurnTests
     [DataRow(FirstHandler.Ends)]
     [DataRow(FirstHandler.Fails)]
     [DataRow(FirstHandler.EndsTheProgram)]
-    [DataRow(FirstHandler.FailsBeforeItBegins)]
+    [DataRow(FirstHandler.FailsBeforeItsHandler)]
     [DataRow(FirstHandler.Calls)]
     public async Task TheEventsThatWaitedForAStop_BeginInTheOrderTheyCame(FirstHandler first)
     {
@@ -1484,8 +1535,8 @@ public sealed class SessionTurnTests
                 _ = Interlocked.Decrement(ref running);
             }
 
-            // only an event of the session has a scope, which can fail before the event begins.
-            var programRuns = first is not FirstHandler.FailsBeforeItBegins;
+            // only an event of the session has a scope, which can fail before the handler begins.
+            var programRuns = first is not FirstHandler.FailsBeforeItsHandler;
             var program = Started(() =>
             {
                 if (programRuns)
@@ -1522,7 +1573,7 @@ public sealed class SessionTurnTests
                 }
             }
 
-            var fails = first is FirstHandler.FailsBeforeItBegins;
+            var fails = first is FirstHandler.FailsBeforeItsHandler;
             turn.EventScope = () => new Closing(() => { });
             Thread[] StopWhileTheyCome(params Action[] handlers)
             {
@@ -1570,7 +1621,7 @@ public sealed class SessionTurnTests
             Assert.AreEqual(1, together, "handlers that ran at the same moment");
         }).WaitAsync(Hang);
 
-        string[] begun = first is FirstHandler.FailsBeforeItBegins ? ["2", "3"] : first is FirstHandler.Calls ? ["1", "2", "3", "1 goes on"] : ["1", "2", "3"];
+        string[] begun = first is FirstHandler.FailsBeforeItsHandler ? ["2", "3"] : first is FirstHandler.Calls ? ["1", "2", "3", "1 goes on"] : ["1", "2", "3"];
         CollectionAssert.AreEqual(new[] { "stop" }.Concat(begun).Concat(["stop", "4"]).ToArray(), said);
     }
 
