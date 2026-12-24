@@ -1,11 +1,15 @@
 using NSubstitute;
+using RDCore.Forms.Xaml;
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Forms;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.Tests.Cli;
 
@@ -187,4 +191,70 @@ public sealed class SessionEventStopTests
             Assert.AreEqual(ExecutionOutcome.Completed, (await provider.Execution.ResumeAsync(step: null, CancellationToken.None).WaitAsync(Patience)).Outcome);
             await second.WaitAsync(Patience);
         });
+
+    // the pause is asked for while the program waits for its form, with no instruction left to stop before: it is over with the program it was asked of.
+    [TestMethod]
+    public async Task APauseOfAProgramThatEndsFirst_StopsNoLaterEvent()
+        => await ModuleWorkspace.InspectAsync([], Handler.Replace("    Stop\r\n", string.Empty, StringComparison.Ordinal), async (provider, ran, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, ran.Outcome, ran.ErrorMessage);
+            var session = provider.Session;
+
+            // a loaded form that no host shows: the program waits for it once its Main is over. Its designer is declared, as a program that has a form has one.
+            var forms = SessionForms.Of(session);
+            var form = new VBRuntimeObjectId();
+            forms.Declare(new Dictionary<string, FormDescriptor>
+            {
+                ["file:///c:/ws/Form1.rdform"] = FormXamlDocumentReader.DescriptorOf(
+                    "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Form1\" />\n"),
+            });
+            forms.LoadVisualBasic6(session, form);
+
+            var told = Takes(provider);
+            var (running, handled) = (Task.CompletedTask, Task.CompletedTask);
+            try
+            {
+                var inItsTurn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                void Started(bool isRunning)
+                {
+                    if (isRunning)
+                    {
+                        inItsTurn.TrySetResult();
+                    }
+                }
+
+                session.Turn.Running += Started;
+                var run = runAgain();
+                running = run;
+                await inItsTurn.Task.WaitAsync(Patience);
+                session.Turn.Running -= Started;
+
+                // Main makes no call: the one place the program gives its turn up, which lets this event in, is where it waits for its form.
+                await Task.Factory.StartNew(
+                    () => session.Turn.RunEvent(() => { }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default).WaitAsync(Patience);
+                Assert.IsTrue(provider.Execution.Pause(), "the program runs, waiting for its form");
+                forms.EndUnload(form, unloaded: true);
+                var ended = await run.WaitAsync(Patience);
+                Assert.AreEqual(ExecutionOutcome.Completed, ended.Outcome, ended.ErrorMessage);
+
+                handled = RaiseAsync(provider);
+                var came = await Task.WhenAny(told.Task, handled).WaitAsync(Patience);
+
+                Assert.AreSame(handled, came, "a stop was told that nobody asked of this event");
+                await handled;
+                Assert.AreEqual(111, Total(session));
+            }
+            finally
+            {
+                // lets go of whatever still waits: the program for its form, and the handler at the stop it was told of.
+                forms.EndUnload(form, unloaded: true);
+                if (told.Task.IsCompleted)
+                {
+                    _ = await provider.Execution.TerminateAsync(wipe: false).WaitAsync(Patience);
+                }
+
+                await Task.WhenAll(running, handled).WaitAsync(Patience).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                provider.SessionStopped = null;
+            }
+        }, debug: true);
 }
