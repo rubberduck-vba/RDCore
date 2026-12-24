@@ -238,15 +238,15 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // of range, as it is for an array; a key that is not there is not a subscript at all, and is an invalid argument. A collection with no member has no
     // position at all, and any is an invalid argument, as MS-VBA has it: c(1), c.Item(1), c(0) and c.Remove 1 of an empty one raise 5, where a position
     // past the end of one that has members raises 9 (observed in Excel). An object is the value of its default member: c(Range("A1")) is the fifth member
-    // where the cell holds 5 (observed in Excel).
+    // where the cell holds 5 (observed in Excel). Nothing, and an object with no default member, are neither a position nor a key.
     private IVBRaisableError? Locate(Members members, VBVariantValue index, out int position)
     {
         position = -1;
         var given = Unwrapped(index);
-        if (given is VBObjectValue)
+        if (given is VBObjectValue reference && ObjectDefaultMember.Call(session, reference) is { } called)
         {
-            var read = ObjectDefaultMember.ValueOf(session, given);
-            if (read.Result is not { } value)
+            var read = called is { IsSuccess: true, Result: { } returned } ? ObjectDefaultMember.ValueOf(session, returned) : called;
+            if (read is not { IsSuccess: true, Result: { } value })
             {
                 return read.ErrorInfo ?? Error(VBRuntimeErrorId.InternalError, "The default member of the index gave no answer.");
             }
