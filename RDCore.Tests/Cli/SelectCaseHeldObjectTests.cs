@@ -59,6 +59,20 @@ public sealed class SelectCaseHeldObjectTests
             "    End Select",
             "    Next"));
 
+    // no Case compares it: it is let go of before the statement after the block, not when the procedure returns.
+    [TestMethod]
+    [DataRow("    Case Else: Debug.Print \"else\"", "else,terminated", VBExecutionEngine.Interpreter)]
+    [DataRow("    Case Else: Debug.Print \"else\"", "else,terminated", VBExecutionEngine.Compiled)]
+    [DataRow("", "terminated", VBExecutionEngine.Interpreter)]
+    [DataRow("", "terminated", VBExecutionEngine.Compiled)]
+    public async Task ASelectorNoCaseCompares_IsLetGoOfBeforeTheStatementAfterTheBlock(string otherwise, string before, VBExecutionEngine engine)
+    {
+        var lines = await RunLinesAsync(engine, "    Select Case Make(5)", otherwise, "    End Select", "    Debug.Print \"after\"");
+
+        Assert.AreEqual("after", lines[^1], string.Join(", ", lines));
+        CollectionAssert.AreEquivalent(before.Split(','), lines[..^1]);
+    }
+
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
