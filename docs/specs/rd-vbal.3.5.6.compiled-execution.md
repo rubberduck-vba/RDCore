@@ -595,7 +595,7 @@ Compiled code calls a `Sub` or a `Function` declared with `Declare` (MS-VBAL §5
 
 A call statement, or a `Function` whose whole result is assigned to a scalar variable or to the function's own result, is compiled. The arguments are evaluated right to left, as the interpreter evaluates arguments that call nothing. An argument is one of:
 
-- a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter;
+- a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter, which takes a `Single`, a `Double` or a `Date` as an integer of the same bits;
 - a variable of the procedure passed by reference, which the function can write, or a value passed by reference in a copy of its own;
 - an element of an array of numbers passed by reference, where the function is given the element's address in the array;
 - a `String` variable of variable length passed by value, as an ANSI copy of its text that the variable is given back.

@@ -835,6 +835,9 @@
   <data name="ByValStringOfADeclareIsGivenBack_Message" xml:space="preserve">
     <value>&apos;{0}&apos; is ByVal, and the function may still write to a String variable given to it: anything it writes is given back to the variable, as in MS-VBA. A Variant, or a copy such as s &amp; &quot;&quot;, is never written to.</value>
   </data>
+  <data name="ByValVariantGivenToAsAny_Message" xml:space="preserve">
+    <value>MS-VBA gives the library the type number of the Variant '{0}' here (3 for a Long, 8 for a String), not its value. RD-VBA gives the value. CLng({0}), CLngPtr or CStr, whichever fits, gives the value in both.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch).</value>
   </data>

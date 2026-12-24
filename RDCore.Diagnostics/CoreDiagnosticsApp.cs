@@ -187,6 +187,7 @@ internal class CoreDiagnosticsApp(
         services.AddSingleton<IModuleAnalyzer, ConstantOnlyArgumentAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ParenthesizedDeclareStringAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ByValStringOfADeclareAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, ByValVariantToAsAnyAnalyzer>();
 
         // what the host vouches for about a member, and the names a module chooses.
         services.AddSingleton<IModuleAnalyzer, ImplementationsShouldBePrivateAnalyzer>();

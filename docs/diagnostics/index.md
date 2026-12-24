@@ -252,7 +252,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
 |[VBR50002](vbr50002.md)|Unusable dialog answer|The client that shows a program's dialogs answers one with what it can't be answered with, or can't be reached (untrappable)|
 |[VBR50003](vbr50003.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts (untrappable)|
-|[VBR50004](vbr50004.md)|Argument that a library in another process can't use|An address from `VarPtr` or `StrPtr` is passed by value to a library that runs in the external host|
+|[VBR50004](vbr50004.md)|Argument that a library in another process can't use|An address from `VarPtr` or `StrPtr` is passed by value to a library that runs in the external host, a value such as `Null` is passed by value to an `As Any` parameter, or a `Declare` has an argument or a result no library function can take or return|
 
 ### Rubberduck Core diagnostics
 
@@ -414,6 +414,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11057](rdc11057.md)|Late-bound call of an accessor that is not accessible|A `Private` accessor run from outside its class, or a `Friend` one from another project, of a property with a `Public` one: MS-VBA runs it, MS-VBAL does not make it accessible|
 |[RDC11059](rdc11059.md)|Parentheses do not protect a Declare's String|`GetWindowsDirectoryA (s), 260`: what the function writes is given back to `s`, as without the parentheses|
 |[RDC11060](rdc11060.md)|ByVal String of a Declare is given back|`Declare Function F Lib "x" (ByVal s As String)`: the function may still write to a `String` variable given to `s`|
+|[RDC11061](rdc11061.md)|ByVal Variant given to an As Any parameter|`F ByVal v`, `v` a `Variant`: MS-VBA gives the library the `Variant`'s type number, RD-VBA its value|
 |[RDC20001](rdc20001.md)|Edit not applied to the waiting program|Made while it waits in the debugger, which can't go on with it|
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one entry point answers (a `Sub Main` in more than one standard module, more than one script, or a name that is a script's module and a procedure), and the `.rdproj` does not say which|

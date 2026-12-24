@@ -202,6 +202,7 @@ public enum RDCoreDiagnosticId
     LateBoundInaccessibleAccessor = 11057, // o.N = 5, a Private Let beside a Public Get: MS-VBA runs it; MS-VBAL §5.3.1.1 does not allow it
     ParenthesesDoNotProtectADeclareString = 11059, // GetWindowsDirectoryA (s), 260: MS-VBA gives s what the function wrote; MS-VBAL §5.6.6 has (s) a value
     ByValStringOfADeclareIsGivenBack = 11060, // Declare Function F Lib "x" (ByVal s As String): a variable given to s takes what the function writes in it
+    ByValVariantGivenToAsAny = 11061, // F ByVal v, v a Variant, Declare Sub F (a As Any): MS-VBA gives the library the Variant's type number, RD-VBA its value
 
     /*
      * [20000-20999]: the debugger and edit-and-continue, issued by the language server while a program waits

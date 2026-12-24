@@ -212,6 +212,7 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.LateBoundInaccessibleAccessor, 11057),
         (RDCoreDiagnosticId.ParenthesesDoNotProtectADeclareString, 11059),
         (RDCoreDiagnosticId.ByValStringOfADeclareIsGivenBack, 11060),
+        (RDCoreDiagnosticId.ByValVariantGivenToAsAny, 11061),
         (RDCoreDiagnosticId.NoEntryPoint, 30001),
         (RDCoreDiagnosticId.AmbiguousEntryPoint, 30002),
         (RDCoreDiagnosticId.CircularProjectReference, 31001),

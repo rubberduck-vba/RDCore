@@ -29,6 +29,15 @@ public sealed class NativeValuesTests
         Assert.AreEqual(string.Empty, text.Value);
     }
 
+    // where pointers are 32 bits every argument is on the stack: a floating-point number takes there what its bits take, 4 bytes or 8, and an address 4.
+    [TestMethod]
+    public void ByValueAsAny_Of32Bits_IsAsWideAsTheNumber()
+    {
+        Assert.AreEqual((NativeSlot.Int32, (object)1069547520), NativeValues.ByValueAsAny(new VBSingleValue(1.5f), pointerWidth: 4)!.Value);
+        Assert.AreEqual((NativeSlot.Int64, (object)4609434218613702656L), NativeValues.ByValueAsAny(new VBDoubleValue(1.5), pointerWidth: 4)!.Value);
+        Assert.AreEqual((NativeSlot.Pointer, (object)0L), NativeValues.ByValueAsAny(VBEmptyValue.Empty, pointerWidth: 4)!.Value);
+    }
+
     // each value a Variant holds, the bytes of its VARIANT (its type at 0, its data at 8), and the type of the value they are read as.
     private static IEnumerable<object[]> Variants()
     {
