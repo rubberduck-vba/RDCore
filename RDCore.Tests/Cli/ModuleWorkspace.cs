@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging.Abstractions;
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.Runtime.Support.Host;
@@ -526,8 +527,9 @@ internal static class ModuleWorkspace
         VBExecutionEngine? engine = null, bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source)>? modules = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IHostInteractionChannel? interaction = null,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, bool unattended = false,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false)
-        => RunCoreAsync(classes, program, errorsOnly: false, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false,
+        ILogger<EnvironmentSessionProvider>? logger = null)
+        => RunCoreAsync(classes, program, errorsOnly: false, logger: logger, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
             configuration: configuration, engine: engine, releaseDropsDebugStatements: releaseDropsDebugStatements, modules: modules, environment: environment,
             interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks);
 
@@ -604,7 +606,8 @@ internal static class ModuleWorkspace
         bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool unattended = false,
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
-        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null)
+        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null,
+        ILogger<EnvironmentSessionProvider>? logger = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -655,7 +658,7 @@ internal static class ModuleWorkspace
         var outside = libraries?.Outside ?? (libraries?.Automation is { } automation ? MachineExternal.World with { Automation = automation } : null);
         // let go of once the test has the run's result: the files its program left open close with the session.
         using var sessionProvider = new EnvironmentSessionProvider(
-            hostProfile, moduleFiles, NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
+            hostProfile, moduleFiles, logger ?? NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
             // the real disk: the programs these tests run do their file I/O on real temporary files, which the modules' file system does not hold.
             sessionFileSystem: new System.IO.Abstractions.FileSystem());
         sessionProvider.InProcessLibraries = libraries?.InProcessLibraries;
