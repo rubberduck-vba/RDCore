@@ -93,12 +93,13 @@ public sealed class NameStatementTests
         AssertFailed(outcome, VBRuntimeErrorId.FileNotFound);
     }
 
+    // Excel: from no folder err 53.
     [TestMethod]
-    public void ADirectoryThatIsNotThere_IsError76()
+    public void ANameInADirectoryThatIsNotThere_IsError53()
     {
         var (_, outcome) = Run($"Name \"{Root}/nowhere/old.txt\" As \"{Root}/new.txt\"");
 
-        AssertFailed(outcome, VBRuntimeErrorId.PathNotFound);
+        AssertFailed(outcome, VBRuntimeErrorId.FileNotFound);
     }
 
     [TestMethod]
@@ -111,14 +112,63 @@ public sealed class NameStatementTests
         Assert.AreEqual("taken", files.File.ReadAllText($"{Root}/taken.txt"));
     }
 
+    // Excel: to no folder err 53.
     [TestMethod]
-    public void ANewNameInADirectoryThatIsNotThere_IsError76_BecauseNameCreatesNothing()
+    public void ANewNameInADirectoryThatIsNotThere_IsError53_BecauseNameCreatesNothing()
     {
         var (files, outcome) = Run($"Name \"{Root}/old.txt\" As \"{Root}/nowhere/old.txt\"");
 
-        AssertFailed(outcome, VBRuntimeErrorId.PathNotFound);
+        AssertFailed(outcome, VBRuntimeErrorId.FileNotFound);
         Assert.IsTrue(files.File.Exists($"{Root}/old.txt"));
         Assert.IsFalse(files.Directory.Exists($"{Root}/nowhere"));
+    }
+
+    // Excel was asked about a file only: a directory keeps its error.
+    [TestMethod]
+    public void ADirectoryGivenANameInADirectoryThatIsNotThere_IsError76()
+    {
+        var (files, outcome) = Run($"Name \"{Root}/dir\" As \"{Root}/nowhere/dir\"");
+
+        AssertFailed(outcome, VBRuntimeErrorId.PathNotFound);
+        Assert.IsTrue(files.Directory.Exists($"{Root}/dir"));
+    }
+
+    // Excel: itself ok.
+    [TestMethod]
+    public void AFile_GivenItsOwnName_IsLeftAsItIs()
+    {
+        var (files, outcome) = Run($"Name \"{Root}/old.txt\" As \"{Root}/old.txt\"");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual("hello", files.File.ReadAllText($"{Root}/old.txt"));
+    }
+
+    // Excel: case only ok. Where the disk keeps capitals apart this is an ordinary rename, and the directory lists the same.
+    [TestMethod]
+    public void AFile_GivenOtherCapitals_IsListedByThem()
+    {
+        var (files, outcome) = Run($"Name \"{Root}/old.txt\" As \"{Root}/OLD.TXT\"");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        var listed = files.DirectoryInfo.New(Root).EnumerateFiles().Select(file => file.Name).Where(name => name.StartsWith("old", StringComparison.OrdinalIgnoreCase));
+        CollectionAssert.AreEqual(new[] { "OLD.TXT" }, listed.ToArray());
+    }
+
+    [TestMethod]
+    public void AFile_GivenTheNameOfAnotherThatDiffersByCapitalsAlone_IsError58_WhereTheDiskKeepsThemApart()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [$"{Root}/old.txt"] = new("hello") });
+        if (fileSystem.File.Exists($"{Root}/OLD.TXT"))
+        {
+            Assert.Inconclusive("this file system cannot hold two files whose names differ by capitals alone");
+        }
+
+        fileSystem.AddFile($"{Root}/OLD.TXT", new MockFileData("taken"));
+
+        var (_, outcome) = RuntimeSourceHarness.Run(fileSystem, [], $"Name \"{Root}/old.txt\" As \"{Root}/OLD.TXT\"");
+
+        AssertFailed(outcome, VBRuntimeErrorId.FileAlreadyExists);
+        Assert.AreEqual("hello", fileSystem.File.ReadAllText($"{Root}/old.txt"));
     }
 
     [TestMethod]

@@ -484,7 +484,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         var isDirectory = !isFile && fileSystem.Directory.Exists(oldPath);
         if (!isFile && !isDirectory)
         {
-            return ParentExists(oldPath) ? VBRuntimeErrorId.FileNotFound.ToCode() : VBRuntimeErrorId.PathNotFound.ToCode();
+            // MS-VBA raises 53 whether the file or its folder is missing (recorded in Excel).
+            return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
         // "Using Name on an open file produces an error. You must close an open file before renaming it." A directory
@@ -494,16 +495,24 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
 
+        // a file given its own name, or other capitals of it, is not a name that exists already: MS-VBA renames it (recorded in Excel).
+        var isSameFile = isFile && PathsMatch(oldPath, newPath);
+        if (isSameFile && string.Equals(fileSystem.Path.GetFullPath(oldPath), fileSystem.Path.GetFullPath(newPath), StringComparison.Ordinal))
+        {
+            return null;
+        }
+
         // "The file name specified by newpathname can't already exist."
-        if (fileSystem.File.Exists(newPath) || fileSystem.Directory.Exists(newPath))
+        if (!isSameFile && Exists(newPath))
         {
             return VBRuntimeErrorId.FileAlreadyExists.ToCode();
         }
 
-        // "Name cannot create a new file, directory, or folder": the folder the new name is in is not made for it.
+        // "Name cannot create a new file, directory, or folder": the folder the new name is in is not made for it. MS-VBA raises 53 for a file (recorded
+        // in Excel).
         if (!ParentExists(newPath))
         {
-            return VBRuntimeErrorId.PathNotFound.ToCode();
+            return isFile ? VBRuntimeErrorId.FileNotFound.ToCode() : VBRuntimeErrorId.PathNotFound.ToCode();
         }
 
         // "Name can move a file across drives, but it can only rename an existing directory or folder when both
