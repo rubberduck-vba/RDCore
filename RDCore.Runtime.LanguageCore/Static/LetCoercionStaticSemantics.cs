@@ -1,9 +1,7 @@
 ﻿using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
-using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -41,11 +39,6 @@ public record class LetCoercionStaticSemantics : StaticSemantics
 
         if (destinationType is VBVariantType)
         {
-            if (sourceType is VBVoidType && OwnPropertyReadError(context, expression) is { } unreadable)
-            {
-                return StaticSemanticsEvaluationResult.Error(unreadable);
-            }
-
             ObjectValueStaticSemantics.MarkLetCoerced(context.Facts, expression);
         }
 
@@ -80,16 +73,6 @@ public record class LetCoercionStaticSemantics : StaticSemantics
             ? StaticSemanticsEvaluationResult.Success(destinationType)
             : StaticSemanticsEvaluationResult.Error(GetStaticCoercionTypeMismatchErrorInfo(expression, operandDeclaredTypes));
     }
-
-    // MS-VBAL §5.3.1.7: a property with no Property Get has no value to read. Its bare name inside its own Property Let is the property, and giving that
-    // to a Variant is an invalid use of the property (MS-VBA, recorded in Excel).
-    private static VBCompileErrorInfo? OwnPropertyReadError(StaticEvaluationContext context, ExpressionNode expression)
-        => expression is SimpleNameExpressionNode name
-            && StatementStaticSemanticsEvaluator.AccessorsOf(context, name) is { } accessors
-            && !accessors.OfType<VBPropertyGetMemberSymbol>().Any()
-            && accessors.OfType<VBPropertyLetMemberSymbol>().Any(let => let.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri)
-                ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, name.SourceLocation, name.IdentifierName)
-                : null;
 
     public static string? RecordOf(VBType type) => type switch
     {

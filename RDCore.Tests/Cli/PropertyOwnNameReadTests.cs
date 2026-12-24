@@ -1,87 +1,133 @@
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// Reading a property's own name where the property has no <c>Property Get</c>: inside its own <c>Property Let</c> the name is the property, which has no
-/// value to give (<strong>MS-VBAL §5.3.1.7</strong>).
+/// Reading a property's own name where the property has no <c>Property Get</c>: inside its own <c>Property Let</c> or <c>Property Set</c> the name is the
+/// property, which has no value to give (<strong>MS-VBAL §5.3.1.7</strong>).
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.7 Property Declarations")]
 public sealed class PropertyOwnNameReadTests
 {
-    private static readonly string Program = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "End Sub");
+    private static readonly string Empty = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "End Sub");
 
-    private static Task<string[]> LoadAsync(params string[] classBody)
-        => ModuleWorkspace.LoadErrorsAsync([("C1", ModuleWorkspace.ClassModule("C1", classBody))], Program);
-
-    // Excel 16.0.20625: Compile error: Invalid use of property, at X
-    [TestMethod]
-    public async Task ALetOnlyPropertysOwnName_GivenToAVariant_InItsPropertyLet_IsAnInvalidUseOfProperty()
+    private static async Task AssertInvalidUseOfPropertyAsync(string[] classBody)
     {
-        var errors = await LoadAsync(
-            "Public Property Let X(ByVal v As Long)",
-            "Dim w As Variant",
-            "If v < 0 Then w = X",
-            "End Property");
+        var model = await ModuleWorkspace.ModelAsync([("C1", ModuleWorkspace.ClassModule("C1", classBody))], Empty, "C1");
 
-        StringAssert.StartsWith(Assert.ContainsSingle(errors), "Invalid use of property");
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray(),
+            string.Join(" / ", model.CompileErrors.Select(error => error.ErrorId)));
     }
 
-    // Excel 16.0.20625: the same form; a Property Set beside the Let gives the name no value either.
-    [TestMethod]
-    public async Task APropertyWithALetAndASet_AndNoGet_HasNoValueInItsPropertyLetEither()
-    {
-        var errors = await LoadAsync(
-            "Public Property Let X(ByVal v As Long)",
-            "Dim w As Variant",
-            "If v < 0 Then w = X",
-            "End Property",
-            "Public Property Set X(ByVal v As Object)",
-            "End Property");
+    private static string[] Let(params string[] statements)
+        => ["Public Event E(ByVal v As Variant)", "Public Property Let X(ByVal v As Long)", "Dim n As Long, w As Variant, a(1) As Variant",
+            .. statements, "End Property"];
 
-        StringAssert.StartsWith(Assert.ContainsSingle(errors), "Invalid use of property");
+    // Excel 16.0.20625: Compile error: Invalid use of property, at X - each of these.
+    [TestMethod]
+    [DataRow("If v < 0 Then w = X", DisplayName = "into a Variant")]
+    [DataRow("If v < 0 Then n = X", DisplayName = "into a Long")]
+    [DataRow("If v < 0 Then w = X + 1", DisplayName = "as an operand")]
+    [DataRow("If v < 0 Then w = CStr(X)", DisplayName = "as an argument")]
+    [DataRow("If v < 0 Then w = Me.X", DisplayName = "through Me")]
+    [DataRow("If v < 0 Then RaiseEvent E(X)", DisplayName = "raised with an event")]
+    [DataRow("If v < 0 Then Let a(0) = X", DisplayName = "into an element of an array")]
+    public Task ALetOnlyPropertysOwnName_WhereItsValueIsRead_IsOneInvalidUseOfProperty(string statement)
+        => AssertInvalidUseOfPropertyAsync(Let(statement));
+
+    // the same rule, where Excel has not been asked.
+    [TestMethod]
+    [DataRow("If v < 0 Then Debug.Print X", DisplayName = "printed")]
+    [DataRow("If v < 0 Then w = (X)", DisplayName = "in parentheses")]
+    [DataRow("If v < 0 Then a(X) = 1", DisplayName = "as a subscript")]
+    [DataRow("If v < 0 Then ReDim b(X)", DisplayName = "as a bound of a ReDim")]
+    public Task ALetOnlyPropertysOwnName_InAnyOtherPlaceThatTakesAValue_IsOneInvalidUseOfProperty(string statement)
+        => AssertInvalidUseOfPropertyAsync(Let(statement));
+
+    // Excel 16.0.20625: Compile error: Invalid use of property, at O.
+    [TestMethod]
+    public Task ASetOnlyPropertysOwnName_ReadInItsPropertySet_IsOneInvalidUseOfProperty()
+        => AssertInvalidUseOfPropertyAsync(
+            ["Public Property Set O(ByVal v As Object)", "Dim w As Object", "If v Is Nothing Then Set w = O", "End Property"]);
+
+    // Excel 16.0.20625: Compile error: Invalid use of property, at X.
+    [TestMethod]
+    public Task APropertyWithALetAndASet_AndNoGet_HasNoValueInItsPropertyLetEither()
+        => AssertInvalidUseOfPropertyAsync(
+            ["Public Property Let X(ByVal v As Variant)", "Dim w As Variant", "If IsNull(v) Then w = X", "End Property",
+                "Public Property Set X(ByVal v As Object)", "End Property"]);
+
+    // Excel 16.0.20625: Compile error: Invalid use of property, at X.
+    [TestMethod]
+    [DataRow("If v < 0 Then w = X", DisplayName = "by its name")]
+    [DataRow("If v < 0 Then w = Program.X", DisplayName = "through the module's name, where Excel has not been asked")]
+    public async Task AStandardModulesLetOnlyProperty_ReadInItsPropertyLet_IsOneInvalidUseOfProperty(string statement)
+    {
+        var program = ModuleWorkspace.StandardModule("Program",
+            "Public Sub Main()", "End Sub", "Public Property Let X(ByVal v As Long)", "Dim w As Variant", statement, "End Property");
+
+        var model = await ModuleWorkspace.ModelAsync([], program);
+
+        CollectionAssert.AreEqual(new[] { (int)VBCompileErrorId.InvalidUseOfProperty }, model.CompileErrors.Select(error => error.ErrorId).ToArray());
+    }
+
+    private static readonly (string, string) Valid = ("C1", ModuleWorkspace.ClassModule("C1",
+        "Private m As Long",
+        "Public Trail As String",
+        "Public Property Let R(ByVal v As Long)",
+        "If v > 0 Then", "Trail = Trail & \"R\" & v & \" \"", "R = v - 1", "End If",
+        "End Property",
+        "Public Property Let G(ByVal v As Long)",
+        "Dim w As Variant",
+        "m = v", "w = G", "Trail = Trail & \"G\" & w & \" \"", "w = Me.G", "Trail = Trail & \"Me\" & w & \" \"",
+        "End Property",
+        "Public Property Get G() As Long",
+        "G = m",
+        "End Property",
+        "Public Property Let L(ByVal v As Long)",
+        "Dim R As Long, w As Variant",
+        "R = v", "w = R", "Trail = Trail & \"local\" & w & \" \"",
+        "End Property",
+        "Public Property Let P(ByVal R As Long)",
+        "Dim w As Variant",
+        "w = R", "Trail = Trail & \"parameter\" & w & \" \"",
+        "End Property",
+        "Public Function F() As Long",
+        "Dim w As Variant",
+        "F = 2", "w = F", "Trail = Trail & \"F\" & w",
+        "End Function"));
+
+    private static readonly string UsesValid = ModuleWorkspace.StandardModule("Program",
+        "Public Sub Main()", "Dim c As New C1, n As Long", "c.R = 2", "c.G = 3", "c.L = 4", "c.P = 5", "n = c.F", "Debug.Print c.Trail", "End Sub");
+
+    [TestMethod]
+    public async Task ANameThatIsAssigned_OrHasAValue_IsNoErrorToTheAnalysis()
+    {
+        var model = await ModuleWorkspace.ModelAsync([Valid], UsesValid, "C1");
+
+        Assert.IsEmpty(model.CompileErrors, string.Join(" / ", model.CompileErrors.Select(error => error.ErrorId)));
     }
 
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
-    public async Task ANameThatHasAValue_IsStillReadIntoAVariant(VBExecutionEngine engine)
+    public async Task ANameThatIsAssigned_OrHasAValue_Runs(VBExecutionEngine engine)
     {
-        var source = ModuleWorkspace.ClassModule("C1",
-            "Private m As Long",
-            "Public Property Get X() As Long",
-            "Dim w As Variant",
-            "X = 1", "w = X", "Debug.Print \"Get \" & w",
-            "End Property",
-            "Public Property Let X(ByVal v As Long)",
-            "Dim w As Variant",
-            "m = v", "w = X", "Debug.Print \"Let \" & w",
-            "End Property",
-            "Public Function F() As Long",
-            "Dim w As Variant",
-            "F = 2", "w = F", "Debug.Print \"Function \" & w",
-            "End Function",
-            "Public Property Let Y(ByVal v As Long)",
-            "Dim X As Long, w As Variant",
-            "X = v", "w = X", "Debug.Print \"local \" & w",
-            "End Property");
-        var program = ModuleWorkspace.StandardModule("Program",
-            "Public Sub Main()", "Dim c As New C1, n As Long", "c.X = 5", "n = c.F", "c.Y = 3", "End Sub");
+        var printed = string.Join(" | ", await ModuleWorkspace.RunAsync([Valid], UsesValid, engine));
 
-        var printed = string.Join(" | ", await ModuleWorkspace.RunAsync([("C1", source)], program, engine));
-
-        // the Let's own read goes through the Get, which prints first.
-        Assert.AreEqual("Get 1 | Let 1 | Function 2 | local 3", printed, $"printed: {printed}");
+        Assert.AreEqual("R2 R1 G3 Me3 local4 parameter5 F2", printed, $"printed: {printed}");
     }
 
     // Excel 16.0.20625: a Let-only property read through an Object compiles.
     [TestMethod]
     public async Task ALetOnlyProperty_ReadThroughAnObject_Compiles()
     {
-        var errors = await ModuleWorkspace.LoadErrorsAsync(
-            [("C1", ModuleWorkspace.ClassModule("C1", "Public Property Let X(ByVal v As Long)", "End Property"))],
-            ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "Dim o As Object, w As Variant", "Set o = New C1", "w = o.X", "End Sub"));
+        var program = ModuleWorkspace.StandardModule("Program", "Public Sub Main()", "Dim o As Object, w As Variant", "Set o = New C1", "w = o.X", "End Sub");
+        var source = ModuleWorkspace.ClassModule("C1", "Public Property Let X(ByVal v As Long)", "Dim o As Object, w As Variant", "w = o.X", "End Property");
+
+        var errors = await ModuleWorkspace.LoadErrorsAsync([("C1", source)], program);
 
         Assert.IsEmpty(errors, string.Join(" / ", errors));
     }

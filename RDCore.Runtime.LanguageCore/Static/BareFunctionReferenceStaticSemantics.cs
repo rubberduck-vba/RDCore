@@ -32,8 +32,19 @@ internal static class BareFunctionReferenceStaticSemantics
             Visit(context, operand, !notTaken.Contains(operand), errors);
         }
 
+        // a ReDim's bounds are no operand of the statement, and are read all the same: only the name of a property with no value is looked for there.
+        foreach (var bound in BoundsOf(statement))
+        {
+            Visit(context, bound, isTaken: true, errors, onlyOwnProperty: true);
+        }
+
         return errors;
     }
+
+    private static IEnumerable<ExpressionNode> BoundsOf(StatementNode statement) => statement is RedimDeclarationNode redim
+        ? redim.Children.OfType<RedimBoundsNode>().SelectMany(bounds => bounds.Dimensions)
+            .SelectMany(dimension => new[] { dimension.LowerBound, dimension.UpperBound }).OfType<ExpressionNode>()
+        : [];
 
     // the operands of a statement that name what the statement does something to, rather than a value it takes.
     private static IEnumerable<ExpressionNode> NotTakenOperandsOf(StatementNode statement) => statement switch
@@ -50,9 +61,16 @@ internal static class BareFunctionReferenceStaticSemantics
         _ => StatementStaticSemanticsEvaluator.ReadIntoBy(statement),
     };
 
-    private static void Visit(StaticEvaluationContext context, ExpressionNode expression, bool isTaken, List<VBCompileErrorInfo> errors)
+    private static void Visit(
+        StaticEvaluationContext context, ExpressionNode expression, bool isTaken, List<VBCompileErrorInfo> errors, bool onlyOwnProperty = false)
     {
-        if (isTaken && expression is SimpleNameExpressionNode or MemberAccessExpressionNode && ErrorOf(context, expression) is { } error)
+        // the callee of an index expression is not taken by itself: its value is read when the index expression's is.
+        var read = expression is IndexExpressionNode indexed ? indexed.Callee : expression;
+        if (isTaken && OwnPropertyReadError(context, read) is { } unreadable)
+        {
+            errors.Add(unreadable);
+        }
+        else if (isTaken && !onlyOwnProperty && expression is SimpleNameExpressionNode or MemberAccessExpressionNode && ErrorOf(context, expression) is { } error)
         {
             errors.Add(error);
         }
@@ -63,39 +81,72 @@ internal static class BareFunctionReferenceStaticSemantics
             case MemberAccessExpressionNode access:
                 if (access.Owner is { } owner)
                 {
-                    Visit(context, owner, isTaken: true, errors);
+                    Visit(context, owner, isTaken: true, errors, onlyOwnProperty);
                 }
                 break;
             // so is the name after the "!" of a dictionary access (MS-VBAL §5.6.14), which is the String the default member is given.
             case DictionaryAccessExpressionNode dictionary:
                 if (dictionary.Owner is { } dictionaryOwner)
                 {
-                    Visit(context, dictionaryOwner, isTaken: true, errors);
+                    Visit(context, dictionaryOwner, isTaken: true, errors, onlyOwnProperty);
                 }
                 break;
             case IndexExpressionNode index:
-                Visit(context, index.Callee, isTaken: false, errors);
+                Visit(context, index.Callee, isTaken: false, errors, onlyOwnProperty);
                 foreach (var argument in index.Arguments)
                 {
-                    Visit(context, argument, isTaken: true, errors);
+                    Visit(context, argument, isTaken: true, errors, onlyOwnProperty);
                 }
                 break;
             case AddressOfExpressionNode addressOf:
-                Visit(context, addressOf.Target, isTaken: false, errors);
+                Visit(context, addressOf.Target, isTaken: false, errors, onlyOwnProperty);
                 break;
             // the type a New or a TypeOf names is not evaluated.
             case NewExpressionNode:
                 break;
             case TypeOfIsExpressionNode typeOf:
-                Visit(context, typeOf.Operand, isTaken: true, errors);
+                Visit(context, typeOf.Operand, isTaken: true, errors, onlyOwnProperty);
                 break;
             default:
                 foreach (var operand in expression.Inputs.OfType<ExpressionNode>())
                 {
-                    Visit(context, operand, isTaken: true, errors);
+                    Visit(context, operand, isTaken: true, errors, onlyOwnProperty);
                 }
                 break;
         }
+    }
+
+    private static VBCompileErrorInfo? OwnPropertyReadError(StaticEvaluationContext context, ExpressionNode expression)
+    {
+        var name = expression switch
+        {
+            // a local or a parameter of the name is what the name is there.
+            SimpleNameExpressionNode simple when context.Resolver.ResolveValue(simple, ScopeKind.Local, context.Scope.Uri).Symbol is IVBPropertyMemberSymbol
+                => simple.IdentifierName,
+            MemberAccessExpressionNode { Owner: not null } access => access.Member.IdentifierName,
+            _ => null,
+        };
+        if (name is null)
+        {
+            return null;
+        }
+
+        var declared = context.Scope.SelfAndAncestors().SelectMany(scope => scope.DeclaredAs(name)).OfType<VBTypeMemberSymbol>().ToArray();
+        var own = declared.FirstOrDefault(member => member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol
+            && member.Uri.AbsoluteUri == context.Scope.Uri.AbsoluteUri);
+        if (own is null || declared.Any(member => member is VBPropertyGetMemberSymbol && member.ParentUri.AbsoluteUri == own.ParentUri.AbsoluteUri))
+        {
+            return null;
+        }
+
+        // through Me a Private member is not found at all; another object, even of this class, is not the property the code is in.
+        var isTheProperty = expression switch
+        {
+            MemberAccessExpressionNode { Owner: InstanceExpressionNode } => own.AccessModifier != AccessModifier.Private,
+            MemberAccessExpressionNode { Owner: { } owner } => context.NamespaceOf(owner) is { } qualifier && qualifier.Uri.AbsoluteUri == own.ParentUri.AbsoluteUri,
+            _ => true,
+        };
+        return isTheProperty ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, expression.SourceLocation, name) : null;
     }
 
     private static VBCompileErrorInfo? ErrorOf(StaticEvaluationContext context, ExpressionNode expression)
