@@ -618,6 +618,11 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
                 : !declared.Contains(name) ? outer : null;
         }
 
+        // MS-VBAL §3.4: where the procedure alone declares a name in the branches of #If blocks, and live code declares it outside the procedure, a use or a
+        // ReDim of the name is of that declaration when those branches are dead: the procedure declares nothing by it. A name the module declares only in
+        // #If branches is in conditionalOuter, and is declared by its use or its ReDim for when each of those is dead too.
+        bool IsOfTheLiveOuter(string name, Func<bool> matches) => conditionalOuter?.ContainsKey(name) is not true && (outerScopeNames.Contains(name) || matches());
+
         Symbol Redimmed(RedimDeclarationNode redim) => ofTheModule ? BuildRedimModuleVariable(redim) : BuildRedimLocal(redim, procedureUri);
 
         // a declaration nested in an If/ElseIf/Else branch still parents to the procedure symbol —
@@ -671,6 +676,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             var usedBefore = valueNames.Any(used => used.SourceLocation.Range.Start < redim.SourceLocation.Range.Start
                 && string.Equals(used.IdentifierName, redim.Name, StringComparison.OrdinalIgnoreCase));
             if (redim.IsSimpleName && !usedBefore && UnlessLiveOf(redim.Name) is { } unlessLive
+                && !IsOfTheLiveOuter(redim.Name, () => redim.Target is SimpleNameExpressionNode matched && MatchesARedimTarget(matched, procedureUri))
                 && !(redim.Target is SimpleNameExpressionNode redimmed && IsBoundBeyondTheModule(redimmed, asRedimTarget: true)))
             {
                 declared.Add(redim.Name);
@@ -703,7 +709,9 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             {
                 // where the environment declares an implicit variable at module level, it is a site of the module's name beside the dead declarations: the
                 // host defines the live one of them (WorkspaceSymbol.LiveDeclaration), and this language server's scopes leave it out.
-                if (UnlessLiveOf(reference.IdentifierName) is { } unlessLive && !IsBoundBeyondTheModule(reference, asRedimTarget: false))
+                if (UnlessLiveOf(reference.IdentifierName) is { } unlessLive
+                    && !IsOfTheLiveOuter(reference.IdentifierName, () => IsBoundToNoModuleData(reference))
+                    && !IsBoundBeyondTheModule(reference, asRedimTarget: false))
                 {
                     declared.Add(reference.IdentifierName);
                     declaredUnlessLive.Add(reference.IdentifierName);
@@ -774,6 +782,15 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             && variable.GetProperty(SymbolProperties.ImplicitlyDeclared)
             && variable.ParentUri.AbsoluteUri == moduleUri.AbsoluteUri;
 
+    // whether a name is bound, past the procedure's own declarations, to what is no variable or constant: a procedure or a property of this module, the one
+    // being read among them (a Function's or a Property Get's result). The module's variables and constants are among the outer names, and the ones a
+    // lookup finds besides are a script's own, or an earlier pass's: neither answers for the live code.
+    private bool IsBoundToNoModuleData(SimpleNameExpressionNode name)
+    {
+        var resolved = resolver.ResolveValue(name, ScopeKind.Local, moduleUri);
+        return !resolved.IsUnbound && resolved.Symbol is not (VBModuleFieldVariableMemberSymbol or VBConstantMemberSymbol);
+    }
+
     // whether a name the module declares only in #If branches is bound where the module's own declarations are not seen - a Public of another module, a member
     // of a library - so that where those are dead it binds there, and the procedure declares nothing by it. Of a ReDim's target, only a variable or a
     // constant is a match (MatchesARedimTarget). A lookup that is ambiguous is a match too, which the reference has to qualify.
@@ -791,7 +808,8 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     private bool MatchesARedimTarget(SimpleNameExpressionNode target, Uri procedureUri)
     {
         var resolved = resolver.ResolveValue(target, ScopeKind.Local, procedureUri);
-        if (IsOwnLocal(resolved, procedureUri))
+        // a local constant it resolves to is the procedure's own too: one of a dead #If branch keeps the ReDim from nothing (MS-VBAL §3.4).
+        if (IsOwnLocal(resolved, procedureUri) || resolved.Symbol is VBLocalConstantSymbol)
         {
             resolved = resolver.ResolveValue(target, ScopeKind.Local, moduleUri);
         }

@@ -1,3 +1,5 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
+
 namespace RDCore.Tests.Cli;
 
 /// <summary>
@@ -58,5 +60,136 @@ public sealed class LocalDeclaredInADeadBranchTests
             "End Sub"));
 
         CollectionAssert.AreEqual(new[] { "Integer 5" }, printed, string.Join(" | ", printed));
+    }
+
+    [TestMethod]
+    [DataRow("", "False", "    Dim Total As Long", "    Total = 1", "1", DisplayName = "the dead branch leaves the module's variable")]
+    [DataRow("Option Explicit", "False", "    Dim Total As Long", "    Total = 1", "1", DisplayName = "the same under Option Explicit")]
+    [DataRow("", "True", "    Dim Total As Long", "    Total = 1", "0", DisplayName = "a live local hides it")]
+    [DataRow("", "False", "    Dim Other As Long|#Else|    Dim Total As Long", "    Total = 1", "0", DisplayName = "a local of the live #Else hides it")]
+    [DataRow("", "False", "    Dim Total As Long|    Total = 1", "", "0", DisplayName = "a use only the dead branch has")]
+    public async Task ADeadLocal_DoesNotHideTheModulesVariable(string option, string condition, string branch, string use, string expected)
+        => await AssertBothEnginesAsync([expected], ModuleWorkspace.StandardModule("Program",
+            [option, "Private Total As Long", "Private Sub Work()", $"#If {condition} Then", .. branch.Split('|'), "#End If", use, "End Sub",
+                "Public Sub Main()", "    Work", "    Debug.Print Total", "End Sub"]));
+
+    [TestMethod]
+    public async Task ADeadLocal_DoesNotHideTheModulesConstant()
+        => await AssertBothEnginesAsync(["7"], ModuleWorkspace.StandardModule("Program",
+            "Private Const Total As Long = 7",
+            "Public Sub Main()",
+            "#If False Then",
+            "    Dim Total As Long",
+            "#End If",
+            "    Debug.Print Total",
+            "End Sub"));
+
+    [TestMethod]
+    public async Task ADeadLocal_DoesNotHideAParameter()
+        => await AssertBothEnginesAsync(["1"], ModuleWorkspace.StandardModule("Program",
+            "Private Sub Work(ByRef Total As Long)",
+            "#If False Then",
+            "    Dim Total As Long",
+            "#End If",
+            "    Total = 1",
+            "End Sub",
+            "Public Sub Main()",
+            "    Dim n As Long",
+            "    Work n",
+            "    Debug.Print n",
+            "End Sub"));
+
+    [TestMethod]
+    public async Task AReDimBesideADeadLocal_ReDimensionsTheModulesArray()
+        => await AssertBothEnginesAsync(["1"], ModuleWorkspace.StandardModule("Program",
+            "Private Total() As Long",
+            "Private Sub Work()",
+            "#If False Then",
+            "    Dim Total() As Long",
+            "#End If",
+            "    ReDim Total(1)",
+            "End Sub",
+            "Public Sub Main()",
+            "    Work",
+            "    Debug.Print UBound(Total)",
+            "End Sub"));
+
+    [TestMethod]
+    public async Task ADeadLocal_DoesNotHideTheFunctionsResult()
+        => await AssertBothEnginesAsync(["1", "2"], ModuleWorkspace.StandardModule("Program",
+            "Private Function Number() As Long",
+            "#If False Then",
+            "    Dim Number As Long",
+            "#End If",
+            "    Number = 1",
+            "End Function",
+            "Private Function Items() As Long()",
+            "#If False Then",
+            "    Dim Items() As Long",
+            "#End If",
+            "    ReDim Items(2)",
+            "End Function",
+            "Public Sub Main()",
+            "    Debug.Print Number",
+            "    Debug.Print UBound(Items)",
+            "End Sub"));
+
+    [TestMethod]
+    public async Task AReDimBesideADeadLocalConstant_DeclaresItsArray()
+        => await AssertBothEnginesAsync(["2"], ModuleWorkspace.StandardModule("Program",
+            "Public Sub Main()",
+            "#If False Then",
+            "    Const Items As Long = 1",
+            "#End If",
+            "    ReDim Items(2)",
+            "    Debug.Print UBound(Items)",
+            "End Sub"));
+
+    [TestMethod]
+    [DataRow("True", "True", new[] { "Long 1", "0" }, DisplayName = "both live")]
+    [DataRow("True", "False", new[] { "Long 1", "1" }, DisplayName = "the module's live, the local dead")]
+    [DataRow("False", "True", new[] { "Long 1" }, DisplayName = "the module's dead, the local live")]
+    [DataRow("False", "False", new[] { "Integer 1" }, DisplayName = "both dead")]
+    public async Task AModuleVariableOfABranch_AndALocalOfOne_AreEachDeclaredWhereLive(string module, string local, string[] expected)
+        => await AssertBothEnginesAsync(expected, ModuleWorkspace.StandardModule("Program",
+            $"#Const AT_MODULE = {module}",
+            $"#Const IN_WORK = {local}",
+            "#If AT_MODULE Then",
+            "Private Total As Long",
+            "#End If",
+            "Private Sub Work()",
+            "#If IN_WORK Then",
+            "    Dim Total As Long",
+            "#End If",
+            "    Total = 1",
+            "    Debug.Print TypeName(Total); Total",
+            "End Sub",
+            "Public Sub Main()",
+            "    Work",
+            "#If AT_MODULE Then",
+            "    Debug.Print Total",
+            "#End If",
+            "End Sub"));
+
+    [TestMethod]
+    public async Task ADeadLocal_DoesNotHideAnotherModulesVariable()
+        => await AssertBothEnginesAsync(["1"], ModuleWorkspace.StandardModule("Program",
+                "Public Sub Main()",
+                "#If False Then",
+                "    Dim Total As Long",
+                "#End If",
+                "    Total = 1",
+                "    Debug.Print Other.Total",
+                "End Sub"),
+            ("Other", ModuleWorkspace.StandardModule("Other", "Public Total As Long")));
+
+    private static async Task AssertBothEnginesAsync(string[] expected, string program, params (string Name, string Source)[] modules)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await ModuleWorkspace.RunAsync([], modules, program, engine);
+
+            CollectionAssert.AreEqual(expected, printed, $"{engine}: {string.Join(" | ", printed)}");
+        }
     }
 }
