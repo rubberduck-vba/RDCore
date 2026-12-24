@@ -124,7 +124,8 @@ public sealed class StuckHandlerStopTests
 /// <c>Raise</c> returns, and then <c>Told</c> is raised; <c>RaiseOnceItWaits</c> does the same once the program waits for its forms, so that the event finds
 /// none of the program's code still in a call. <c>CallBack</c> returns, and then the member <c>Telling</c> of the object it was given is
 /// called. <c>Wait</c> returns once the test lets it (<see cref="Let"/>), while <see cref="Holds"/> is set. <c>AskThenWait</c> raises <c>Asked</c>, and does
-/// as <c>Wait</c> does once it is handled. <c>Meet</c>, which needs no apartment, returns once a call of <c>Wait</c> is held, or once the event is handled.
+/// as <c>Wait</c> does once it is handled. <c>AskOnceHeld</c> returns, and <c>Asked</c> is raised once a call of <c>Wait</c> is held. <c>Meet</c>, which
+/// needs no apartment, returns once a call of <c>Wait</c> is held, or once the event is handled.
 /// <c>Linger</c> returns once the test lets it (<see cref="LetOthers"/>): it is another session's.
 /// </remarks>
 internal sealed class EventfulServer : IDisposable
@@ -135,6 +136,9 @@ internal sealed class EventfulServer : IDisposable
     private readonly ManualResetEventSlim _met = new();
     private volatile bool _holds;
     private volatile bool _releaseWaits;
+
+    // the event that is raised once a call is held.
+    private Action? _onceHeld;
 
     public static ILibrarySource Libraries { get; } = new CompositeLibrarySource(new InMemoryLibrarySource(new LibraryDescription
     {
@@ -148,7 +152,7 @@ internal sealed class EventfulServer : IDisposable
                 IsCreatable = true,
                 Members =
                 [
-                    Method("Raise"), Method("RaiseOnceItWaits"), Method("Wait"), Method("AskThenWait"), Method("Meet"),
+                    Method("Raise"), Method("RaiseOnceItWaits"), Method("Wait"), Method("AskThenWait"), Method("AskOnceHeld"), Method("Meet"),
                     new MemberDescription
                     {
                         Name = "CallBack",
@@ -222,6 +226,7 @@ internal sealed class EventfulServer : IDisposable
         {
             _met.Set();
             Called.TrySetResult();
+            Interlocked.Exchange(ref _onceHeld, null)?.Invoke();
             _ = Let.Wait(Cap);
         }
     }
@@ -316,6 +321,13 @@ internal sealed class EventfulServer : IDisposable
                         break;
                     case "Linger":
                         _ = owner.LetOthers.Wait(Cap);
+                        break;
+                    case "AskOnceHeld":
+                        // on a thread of its own, without the apartment, which the held call has.
+                        var asked = _sinks[target];
+                        owner._onceHeld = () => _ = Task.Factory.StartNew(
+                            () => asked.OnEvent(new AutomationEvent("Asked", [], isSynchronous: false, Thread.Sleep)),
+                            CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                         break;
                     case "AskThenWait":
                         _sinks[target].OnEvent(new AutomationEvent("Asked", [], isSynchronous: true, Thread.Sleep));

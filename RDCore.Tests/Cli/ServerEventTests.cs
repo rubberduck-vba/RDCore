@@ -590,12 +590,10 @@ public sealed class ServerEventTests
         return atItsEnd.Task;
     }
 
-    // the handler's call is let go of only once the program that was ended went on beneath it, and waits for it at its end.
+    // nothing ends a call of this server: it is let go of only once the program that was stopped went on beneath the handler, and waits for it at its end.
     [TestMethod]
     [Timeout(120_000)]
-    [DataRow(false, DisplayName = "the run is cancelled")]
-    [DataRow(true, DisplayName = "another handler runs End")]
-    public async Task AProgramThatIsEnded_GoesToItsEnd_AndIsOverOnceTheHandlerInACallIs(bool byEnd)
+    public async Task AProgramThatIsStopped_GoesToItsEnd_AndIsOverOnceTheHandlerInACallIs()
     {
         var server = new FakeServer();
         var waited = false;
@@ -613,15 +611,9 @@ public sealed class ServerEventTests
             await server.ReturnFromTheGateAsync();
         }
 
-        var ending = byEnd ? Task.Run(async () =>
-        {
-            await BeneathTheHandlerAsync();
-            server.RaiseAsynchronously(server.Created.Single(), "Spilled", [8, false]);
-        }) : Task.CompletedTask;
-
         try
         {
-            await InspectAsync(WatcherThat("    If Amount = 8 Then End", "    Source.Hold", "    Debug.Print \"answered\""), Program(
+            await InspectAsync(WatcherThat("    Source.Hold", "    Debug.Print \"answered\""), Program(
                 "Dim valve As New Rig.Valve",
                 "Dim watcher As New Watcher",
                 "watcher.Watch valve",
@@ -632,8 +624,7 @@ public sealed class ServerEventTests
                 Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
                 Assert.IsEmpty(result.Output);
                 await raising;
-                await ending;
-            }, cancelWhen: byEnd ? null : _ => BeneathTheHandlerAsync(), libraries: Libraries(server), engine: VBExecutionEngine.Interpreter,
+            }, cancelWhen: _ => BeneathTheHandlerAsync(), libraries: Libraries(server), engine: VBExecutionEngine.Interpreter,
                 afterLoading: provider =>
                 {
                     _ = LetGoAtItsEndAsync(provider);
@@ -644,6 +635,45 @@ public sealed class ServerEventTests
         {
             server.LetGo.Set();
         }
+    }
+
+    // nobody answers the box: only the end of the program, by another handler, closes it.
+    [TestMethod]
+    [Timeout(120_000)]
+    public async Task AProgramThatAHandlerEnds_ClosesTheMessageBoxOfAnother()
+    {
+        var server = new FakeServer();
+        var raising = Task.Run(() => RaiseOnceGatedAsync(server));
+        var shown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var closed = false;
+        var dialogs = Substitute.For<IUserInteraction>();
+        dialogs.ShowMessage(default!, default).ReturnsForAnyArgs(call =>
+        {
+            shown.TrySetResult();
+            closed = call.Arg<CancellationToken>().WaitHandle.WaitOne(AnswerGuard);
+            return VBMsgBoxResult.VBOK;
+        });
+        var ending = Task.Run(async () =>
+        {
+            await shown.Task;
+            await server.ReturnFromTheGateAsync();
+            server.RaiseAsynchronously(server.Created.Single(), "Spilled", [8, false]);
+        });
+
+        await InspectAsync(WatcherThat("    If Amount = 8 Then End", "    MsgBox \"wait\"", "    Debug.Print \"answered\""), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "valve.Gate",
+            "Debug.Print \"after\""), async (_, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
+            Assert.IsTrue(closed, "the box is closed by the end of the program");
+            Assert.IsEmpty(result.Output);
+            await raising;
+            await ending;
+        }, engine: VBExecutionEngine.Interpreter,
+            libraries: Libraries(server) with { Outside = MachineExternal.World with { Automation = server, Interaction = dialogs } });
     }
 
     // the box is answered while the handler is in its call, so the program waits for the handler, and is stopped there: it goes on to its end, and is over once

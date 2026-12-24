@@ -7,6 +7,8 @@ using RDCore.External.Client;
 using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
 using RDCore.External.Native;
+using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
@@ -22,7 +24,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A program that is stopped while a handler of a server's event, and not its own code, is in a call that does not return is over once that call is ended
-/// or returns: however it is stopped, its session is free, and its next run calls the server again.
+/// or returns: however it is stopped, its session is free, and its next run calls the server again. A program that another handler ends is over the same way.
 /// </summary>
 [TestClass]
 [TestCategory("External host")]
@@ -32,7 +34,7 @@ public sealed class StopEndsAHandlersCallTests
     private static readonly TimeSpan Bound = TimeSpan.FromMinutes(1);
 
     // a class that handles the events of a server it holds: what the handlers do is said by the test.
-    private static (string, string)[] Listener(string told, string raise = "Source.Raise") =>
+    private static (string, string)[] Listener(string told, string raise = "Source.Raise", string asked = "Stop") =>
     [
         ("Listener", ClassModule("Listener",
         [
@@ -57,7 +59,7 @@ public sealed class StopEndsAHandlersCallTests
             "End Sub",
             "Private Sub Source_Asked()",
             "Debug.Print \"asked\"",
-            "Stop",
+            asked,
             "End Sub",
         ])),
     ];
@@ -217,6 +219,85 @@ public sealed class StopEndsAHandlersCallTests
         await EndsAsync(inspecting, lab);
     }
 
+    // a handler ends the program while another is in its call, which only that end, or its own return, ends.
+    [TestMethod]
+    [DataRow(false, false, DisplayName = "with no debugger")]
+    [DataRow(true, false, DisplayName = "under a debugger")]
+    [DataRow(false, true, DisplayName = "the call returns during its grace")]
+    public async Task AProgramThatAHandlerEnds_IsOverOnceTheCallOfAnotherHandlerIs(bool debug, bool returns)
+    {
+        using var lab = new EventfulServer { Holds = true };
+        var clock = new HeldExternalHost.ArmedClock();
+        using var host = HostOf(lab, clock);
+        var over = clock.Armed.Task.ContinueWith(_ =>
+        {
+            if (returns)
+            {
+                lab.Let.Set();
+            }
+            else
+            {
+                clock.PassTheGrace();
+            }
+        }, TaskScheduler.Default);
+        var running = InspectAsync(Listener("Source.Wait", "Source.AskOnceHeld\r\nSource.Raise", asked: "End"), Program(), async (_, first, runAgain) =>
+        {
+            await over.WaitAsync(Bound);
+            AssertRan(first, ExecutionOutcome.Halted, "told|asked");
+            Assert.AreEqual(returns ? 1 : null, host.Running?.Number);
+
+            lab.Holds = false;
+            AssertRan(await runAgain().WaitAsync(Bound), ExecutionOutcome.Completed, "told|answered|done");
+        }, debug: debug, libraries: LibrariesOf(host));
+
+        await EndsAsync(running, lab);
+    }
+
+    // as rdc run and a built program run it. The grace never passes here, so the handler's call goes on: it is one that nothing ends.
+    [TestMethod]
+    public async Task AProgramThatAHandlerEnds_IsWaitedForUntilTheBound_WhenNothingEndsTheCallOfAnother()
+    {
+        using var lab = new EventfulServer();
+        using var host = HostOf(lab, new HeldExternalHost.ArmedClock());
+        var inspecting = InspectAsync(Listener("Source.Wait", "Source.AskOnceHeld\r\nSource.Raise", asked: "End"), Program(), async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            var idle = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            provider.Execution.StateChanged += state =>
+            {
+                if (state is ProgramState.Idle)
+                {
+                    idle.TrySetResult();
+                }
+            };
+            var main = ProgramRunner.EntryPointOf(provider.Session, ["Program"], null, out var refusal);
+            Assert.IsNotNull(main, refusal);
+            var clock = new HeldExternalHost.ArmedClock();
+            var error = new StringWriter();
+            lab.Holds = true;
+            var running = ProgramRunner.RunAsync(provider, main.Value.Procedure, [], Substitute.For<IErrorDetailsRecorder>(), TextWriter.Null, error,
+                unattended: false, CancellationToken.None, clock);
+            try
+            {
+                await clock.Armed.Task.WaitAsync(Bound);
+                Assert.IsFalse(running.IsCompleted, "the call has the time of the bound to return");
+                clock.Pass(ProgramExecution.StopWait);
+
+                Assert.AreEqual(ProgramRunner.Failed, await running.WaitAsync(Bound));
+                Assert.AreEqual(
+                    string.Format(RDCore.Runtime.Support.Resources.Run_CallNotStopped, ProgramExecution.StopWait.TotalSeconds), error.ToString().Trim());
+            }
+            finally
+            {
+                // the program that was left behind is over before its session is.
+                lab.Let.Set();
+                await idle.Task.WaitAsync(Bound);
+            }
+        }, libraries: LibrariesOf(host));
+
+        await EndsAsync(inspecting, lab);
+    }
+
     // the pause is at the handler's next line, once its call returns.
     [TestMethod]
     public async Task APause_EndsNoCallOfAHandler()
@@ -306,11 +387,52 @@ public sealed class StopEndsAHandlersCallTests
             EventfulServer lab, ExternalHost host, bool inProcess, string told,
             Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect,
             Func<EnvironmentSessionProvider, Task>? cancelWhen = null, VBExecutionEngine? engine = null)
+            => await RunAsync(lab, host, inProcess, Listener(told, "Source.RaiseOnceItWaits"), debug: cancelWhen is null, inspect, cancelWhen, engine);
+
+        private static async Task RunAsync(
+            EventfulServer lab, ExternalHost host, bool inProcess, (string, string)[] listener, bool debug,
+            Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect,
+            Func<EnvironmentSessionProvider, Task>? cancelWhen = null, VBExecutionEngine? engine = null)
             => await EndsAsync(
-                InspectAsync(Listener(told, "Source.RaiseOnceItWaits"), Waiting, inspect, cancelWhen,
-                    debug: cancelWhen is null, libraries: LibrariesOf(host, inProcess),
+                InspectAsync(listener, Waiting, inspect, cancelWhen, debug: debug, libraries: LibrariesOf(host, inProcess),
                     language: SupportedLanguages.VB6, forms: [("Form1", Form, FormDesigner.Read(Form)!)], engine: engine),
                 lab);
+
+        // an error of a handler ends a program that waits for its forms, as an End does: the program ends as that handler ended it, whatever the other does.
+        [TestMethod]
+        [TestCategory(TestCategories.Slow)]
+        [DataRow("End", ExecutionOutcome.Halted, false, false, DisplayName = "an End")]
+        [DataRow("Err.Raise 5", ExecutionOutcome.RuntimeError, false, false, DisplayName = "an error")]
+        [DataRow("Err.Raise 5", ExecutionOutcome.RuntimeError, true, true, DisplayName = "an error under a debugger, and the call returns during its grace")]
+        public async Task AProgramThatAHandlerEnds_IsOverOnceTheCallOfAnotherHandlerIs_AndEndsAsItWasEnded(
+            string asked, ExecutionOutcome outcome, bool debug, bool returns)
+        {
+            using var lab = new EventfulServer { Holds = true, HostsForms = true };
+            var clock = new HeldExternalHost.ArmedClock();
+            using var host = HostOf(lab, clock);
+            var over = clock.Armed.Task.ContinueWith(_ =>
+            {
+                if (returns)
+                {
+                    lab.Let.Set();
+                }
+                else
+                {
+                    clock.PassTheGrace();
+                }
+            }, TaskScheduler.Default);
+            var listener = Listener("Source.Wait\r\nUnload Form1", "Source.AskOnceHeld\r\nSource.RaiseOnceItWaits", asked);
+            await RunAsync(lab, host, inProcess: false, listener, debug, async (_, first, runAgain) =>
+            {
+                await over.WaitAsync(Bound);
+                AssertRan(first, outcome, "told|asked");
+                Assert.AreEqual(outcome is ExecutionOutcome.RuntimeError ? 5 : 0, first.ErrorNumber);
+
+                lab.Holds = false;
+                Assert.AreEqual(ExecutionOutcome.Completed, (await runAgain().WaitAsync(Bound)).Outcome);
+                Assert.AreEqual(returns ? 1 : 2, host.Running?.Number);
+            });
+        }
 
         [TestMethod]
         [TestCategory(TestCategories.Slow)]
