@@ -22,6 +22,20 @@ The statement/mode/access table of **MS-VBAL §5.4.5.1** is held once, for every
 A `Random` channel whose `Open` statement declares no `Len` clause counts positions in 128-byte records
 (**MS-VBAL §5.4.5.1**); see [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md).
 
+### Errors
+
+|`Open`|Run-time error|
+|---|---|
+|The folder the file would be in does not exist.|[76](../diagnostics/vbr00076.md), _Path not found_|
+|`Input` of a file that does not exist, in a folder that does.|[53](../diagnostics/vbr00053.md), _File not found_|
+|The path names a folder.|[75](../diagnostics/vbr00075.md), _Path/File access error_|
+|The file refuses the access asked for, as a read-only file does for `Output` and `Append`, and for `Binary` and `Random` without `Access Read`.|75|
+|The system refuses otherwise, as for a file another process holds.|75|
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL gives error 75 for any file that cannot be created, and 70 for a file another process holds.
+
+**RD-VBA differs from MS-VBA:** MS-VBA opens a read-only file `For Binary` without an `Access` clause; RD-VBA raises error 75.
+
 ## Implementation
 
 |Name|Role|

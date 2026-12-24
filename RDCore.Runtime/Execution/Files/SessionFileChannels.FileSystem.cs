@@ -524,17 +524,26 @@ internal sealed partial class SessionFileChannels
             : fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path) ? null
             : VBRuntimeErrorId.FileNotFound.ToCode();
 
-    // what refuses an operation the checks let through: access, 70; anything else about the path or the device, 75.
-    private static RDCoreDiagnosticCode? Attempt(Action operation)
+    // what refuses an operation the checks let through: a file that is not there, 53; a folder that is not there, 76; access, 70 unless the statement has
+    // its own number for it (MS-VBA's Open raises 75); anything else about the path or the device, 75.
+    private static RDCoreDiagnosticCode? Attempt(Action operation, VBRuntimeErrorId denied = VBRuntimeErrorId.PermissionDenied)
     {
         try
         {
             operation();
             return null;
         }
+        catch (FileNotFoundException)
+        {
+            return VBRuntimeErrorId.FileNotFound.ToCode();
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return VBRuntimeErrorId.PathNotFound.ToCode();
+        }
         catch (UnauthorizedAccessException)
         {
-            return VBRuntimeErrorId.PermissionDenied.ToCode();
+            return denied.ToCode();
         }
         catch (IOException)
         {

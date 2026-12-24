@@ -1,0 +1,120 @@
+using RDCore.Runtime.Execution;
+using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using System.IO.Abstractions;
+using System.IO.Abstractions.TestingHelpers;
+using RDCore.Runtime.LanguageCore.Errors;
+
+namespace RDCore.Tests.Runtime.Files;
+
+/// <summary>
+/// <strong>MS-VBAL §5.4.5.1</strong> the errors <c>Open</c> raises: what MS-VBA raises (recorded in Excel 16.0.20625).
+/// </summary>
+/// <remarks>
+/// Against a fake file system; the one test on a real disk is <c>Slow</c>. Paths are rooted because the platform's CI runs on Linux.
+/// </remarks>
+[TestClass]
+[TestCategory("RD-VBAL 5.4.5.1 Open")]
+public sealed class FileOpenErrorTests
+{
+    private const string Root = "/ws";
+
+    private static MockFileSystem Files()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData>
+        {
+            [$"{Root}/a.txt"] = new("x"),
+            [$"{Root}/readonly.txt"] = new("x") { Attributes = FileAttributes.ReadOnly },
+        });
+        fileSystem.AddDirectory($"{Root}/folder");
+        return fileSystem;
+    }
+
+    private static RuntimeExecutionOutcome Run(IFileSystem fileSystem, params string[] body)
+        => RuntimeSourceHarness.Run(fileSystem, [], body).Outcome;
+
+    // Excel: Input err 76; Output err 76; Append err 76; Binary err 76; no file err 53. Read-only: Output 75, Append 75, Input ok. A folder: Input 75,
+    // Output 75.
+    [TestMethod]
+    [DataRow("Input", "nodir/a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "Input, a missing folder")]
+    [DataRow("Output", "nodir/a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "Output, a missing folder")]
+    [DataRow("Append", "nodir/a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "Append, a missing folder")]
+    [DataRow("Binary", "nodir/a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "Binary, a missing folder")]
+    [DataRow("Random", "nodir/a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "Random, a missing folder")]
+    [DataRow("Input", "none.txt", VBRuntimeErrorId.FileNotFound, DisplayName = "Input, a missing file")]
+    [DataRow("Output", "readonly.txt", VBRuntimeErrorId.PathOrFileAccessError, DisplayName = "Output, a read-only file")]
+    [DataRow("Append", "readonly.txt", VBRuntimeErrorId.PathOrFileAccessError, DisplayName = "Append, a read-only file")]
+    [DataRow("Input", "folder", VBRuntimeErrorId.PathOrFileAccessError, DisplayName = "Input, a folder")]
+    [DataRow("Output", "folder", VBRuntimeErrorId.PathOrFileAccessError, DisplayName = "Output, a folder")]
+    public void Open_ThatCannotBeMade_RaisesVbasError(string mode, string name, VBRuntimeErrorId expected)
+    {
+        var outcome = Run(Files(), $"Open \"{Root}/{name}\" For {mode} As #1");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
+        Assert.AreEqual((int)expected, outcome.ErrorInfo!.ErrorId);
+    }
+
+    [TestMethod]
+    [DataRow("Input", "readonly.txt", DisplayName = "Input of a read-only file")]
+    [DataRow("Append", "new.txt", DisplayName = "Append to a new file in a folder that exists")]
+    public void Open_ThatTheFileAllows_Succeeds(string mode, string name)
+    {
+        var outcome = Run(Files(), $"Open \"{Root}/{name}\" For {mode} As #1");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+    }
+
+    // the proof that a disk raises what the fake one does. Whether a read-only file refuses the process is the disk's to say: it does not refuse root.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public void OnARealDisk_TheErrorsAreTheSame()
+    {
+        var folder = Directory.CreateTempSubdirectory("rdcore-open-").FullName;
+        var readOnly = Path.Combine(folder, "readonly.txt");
+        try
+        {
+            File.WriteAllText(readOnly, "x");
+            File.SetAttributes(readOnly, FileAttributes.ReadOnly);
+            var refused = IsRefused(readOnly);
+
+            var output = new RuntimeOutputBuffer();
+            var (_, outcome) = RuntimeSourceHarness.Run(new FileSystem(), [], output, standardLibrary: true,
+            [
+                "On Error Resume Next",
+                $"Open \"{Path.Combine(folder, "nodir", "a.txt")}\" For Input As #1",
+                "Debug.Print Err.Number",
+                "Err.Clear",
+                $"Open \"{folder}\" For Input As #1",
+                "Debug.Print Err.Number",
+                "Err.Clear",
+                // a name a Windows disk cannot hold, and no file's name elsewhere.
+                $"Open \"{Path.Combine(folder, "*.txt")}\" For Input As #1",
+                "Debug.Print Err.Number",
+                "Err.Clear",
+                $"Open \"{readOnly}\" For Append As #1",
+                "Debug.Print Err.Number",
+            ]);
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            CollectionAssert.AreEqual(new[] { "76", "75", "53", refused ? "75" : "0" }, output.Lines.Select(line => line.Trim()).ToArray());
+        }
+        finally
+        {
+            File.SetAttributes(readOnly, FileAttributes.Normal);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    private static bool IsRefused(string path)
+    {
+        try
+        {
+            File.Open(path, FileMode.Open, FileAccess.ReadWrite).Dispose();
+            return false;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return true;
+        }
+    }
+}

@@ -440,15 +440,22 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
 
+        // a folder is no file to open (MS-VBA, recorded in Excel for Input and Output).
+        if (fileSystem.Directory.Exists(path))
+        {
+            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
+        }
+
         // "If the external file... does not exist, an attempt is made to create the external file unless
-        // <mode> is the keyword Input, in which case an error is generated."
-        var exists = fileSystem.File.Exists(path);
-        if (!exists && mode is VBFileMode.Input)
+        // <mode> is the keyword Input, in which case an error is generated." In a folder that does not exist it is the open that says so, 76. A name the
+        // disk cannot hold, in a folder that exists, is not found either.
+        if (mode is VBFileMode.Input && !fileSystem.File.Exists(path) && ParentExists(path))
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
-        try
+        // MS-VBA raises 75 for a file that refuses the access, as a read-only one does (recorded in Excel).
+        return Attempt(() =>
         {
             var stream = OpenStream(path, mode, access, @lock);
             _channels[fileNumber] = new Channel(
@@ -458,21 +465,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 Origin = mode is VBFileMode.Append ? stream.Position : 0,
                 FullPath = fullPath,
             };
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // the lock could not be had, or the file refuses the access: "an error (number 70, 'Permission
-            // denied') is generated".
-            return VBRuntimeErrorId.PermissionDenied.ToCode();
-        }
-        catch (IOException)
-        {
-            // already held by another process is also 70; anything else about the path or the device is
-            // "number 75, 'Path/File access error'". IOException covers both, and a sharing violation is the
-            // one worth telling apart, since a program can retry it.
-            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
-        }
+        }, denied: VBRuntimeErrorId.PathOrFileAccessError);
     }
 
     /// <inheritdoc/>
@@ -523,7 +516,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.CantRenameWithDifferentDrive.ToCode();
         }
 
-        try
+        return Attempt(() =>
         {
             if (isFile)
             {
@@ -533,17 +526,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             {
                 fileSystem.Directory.Move(oldPath, newPath);
             }
-
-            return null;
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return VBRuntimeErrorId.PermissionDenied.ToCode();
-        }
-        catch (IOException)
-        {
-            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
-        }
+        });
     }
 
     private static bool HasWildcard(string path) => path.AsSpan().IndexOfAny('*', '?') >= 0;
