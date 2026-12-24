@@ -54,7 +54,7 @@ and a resizable array - declared (`Dim a() As Long`), or implicitly by a `ReDim`
 `Dim a() As Variant` is refused. A `Variant` that holds no array is error 13 when the statement runs.
 
 The array parameter of a `Property Let` isn't given a fixed-size array either, whatever its element type (`h.P = f` after `Dim f(1) As Long`), where a
-resizable array variable is (`d = f`): [`VBC09360`](../diagnostics/vbc09360.md), at the value, as in MS-VBA (recorded in Excel). A `Property Let` that
+resizable array variable is (`d = f`); nor is the default property's `Property Let` (`h = f`): [`VBC09360`](../diagnostics/vbc09360.md), at the value, as in MS-VBA (recorded in Excel). A `Property Let` that
 takes a `Variant` is given one, and so is a `ByRef` array parameter of a `Sub` or a `Function`. Late bound (`o.P = f` with `o As Object`), the
 `Property Let` is given one.
 
