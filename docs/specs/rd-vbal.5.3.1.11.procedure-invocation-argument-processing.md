@@ -357,6 +357,7 @@ its bounds kept.
 |---|---|---|
 |`ByVal`|Any|A fresh, Let-coerced [ValueBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.ValueBindingHandle.html), which never aliases the caller's storage.|
 |`ByRef`|An addressable, writable variable whose declared type exactly matches the parameter's: a name (`x`), that name through its module (`Module1.x`), or an element of an array a variable holds (`arr(1)`, `v(1)`)|A reference binding.|
+|`ByRef String`|A fixed-length `String` variable, field or element|A `String` of its own, which is written back when the call returns; see [A fixed-length String](#a-fixed-length-string).|
 |`ByRef`|A public variable of an object, named as its member (`obj.Count`, `Me.Count`, `.Count`), or an element of one (`obj.V(0)`)|A copy, as **MS-VBA** passes it; see [A public variable of an object](#a-public-variable-of-an-object).|
 |`ByRef`, declared `Variant`|An addressable, writable variable, of either of those|A reference binding.|
 |`ByRef`, declared as a class or `Object`|A variable of a different declared type, a class or `Object`, without `WithEvents`|A variable of the parameter's own, which the argument is Set to when the call returns; see [An object variable of another type](#an-object-variable-of-another-type).|
@@ -416,6 +417,31 @@ that is Set (recorded in Excel).
 
 A variable of a different declared type that is declared `WithEvents` is passed as a copy instead, as **MS-VBA** passes it (recorded in Excel): it
 keeps the object it holds and goes on handling that object's events, whatever the parameter is Set to.
+
+#### A fixed-length String
+
+A fixed-length `String` given to a `String` parameter is given as a `String` made of its characters. When the call returns, the
+text is written back, padded with spaces or cut to the length. A call that raises an error writes nothing.
+
+MS-VBA evaluates the argument a second time to write the text back, after the call, and so does RD-VBA. The calls in it run
+twice, and the element written is the one the second evaluation selects (observed in Excel). With `a` an array of `String * 4`
+that holds `aaaa`, `bbbb`, `cccc` and `dddd`, `rs` an array of records with the same texts in the field `F`, and `Nxt` a
+function that returns `0`, then `1`:
+
+|Call|The parameter|Given|`Nxt` runs|Written|
+|---|---|---|---|---|
+|`Fill a(Nxt())`, `Fill rs(Nxt()).F`|`ByRef`, assigned `"ZZZZ"`|`aaaa`|Twice|`ZZZZ` to element 1|
+|`Look a(Nxt())`|`ByRef`, not assigned|`aaaa`|Twice|`aaaa` to element 1|
+|`Fill2 a(Nxt())`|`ByVal`, assigned `"ZZZZ"`|`aaaa`|Twice|`aaaa` to element 1|
+|`CharUpperA a(Nxt())`|`ByVal`, of a `Declare`|`aaaa`|Twice|`AAAA` to element 1|
+|`Len(a(Nxt()))`|The library's|`aaaa`|Once|Nothing|
+
+An element of an array of variable-length `String`s is evaluated once. The second evaluation sees what the procedure changed: with
+`a(K)`, the text goes to the element `K` selects after the call, and a `K` that is then out of the bounds raises error 9
+(Subscript out of range) when the call returns.
+
+A `ByVal` parameter of a procedure of the workspace writes back only an element, or a field of one. A fixed-length variable, and a
+field of a record that a variable holds, are given to it as a copy.
 
 #### A public variable of an object
 
