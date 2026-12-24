@@ -30,7 +30,7 @@ out of range is error 9 before anything is read. Then, for each target in turn, 
 
 What starts with a `#` is read up to the next comma or the end of the line. A comma between two `#` ends it too: `#Jan 2, 2020#` is read as `#Jan 2`.
 
-MS-VBA gives these values (recorded in Excel):
+MS-VBA gives these values (recorded in Excel, where the Short Date is `yyyy-MM-dd`):
 
 |Text|`Date`|`Variant`|`String`|
 |---|---|---|---|
@@ -38,8 +38,8 @@ MS-VBA gives these values (recorded in Excel):
 |`#TRUE#`, `#NULL#`, `#ERROR 5#`|Error 13|`True`, `Null`, `Error 5`|The text, with its `#`|
 |Other text: `#abc#`, `#36525#`, `#1999-12-31`, `#1999-12-31#x`|Error 13|The text, with its `#`|The text, with its `#`|
 
-A variable of a numeric type is set to 0, whatever the text. A `Boolean` is `True` for `#TRUE#`, `False` for `#FALSE#`, and any other text that starts with
-a `#` is error 13.
+A variable of a numeric type is set to 0, whatever the text. A `Boolean` is `True` for `#TRUE#` and `False` for `#FALSE#`, `#NULL#` and `#ERROR 5#`.
+A date, or any other text that starts with a `#`, is error 13.
 
 The text between the two `#` is a date or a time when `IsDate` says that it is one, and it is read by the same regional settings
 ([**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md#reading-a-string-as-a-number-or-a-date)). A number alone is not, though

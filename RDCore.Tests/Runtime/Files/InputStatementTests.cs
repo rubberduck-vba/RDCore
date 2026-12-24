@@ -250,6 +250,18 @@ public sealed class InputStatementTests
         Assert.AreEqual(true, Convert.ToBoolean(kept["V"]));
     }
 
+    // not recorded in Excel yet.
+    [TestMethod]
+    [DataRow("#NULL#")]
+    [DataRow("#ERROR 5#")]
+    public void Input_NullOrAnError_IsFalseInABoolean(string field)
+    {
+        var (outcome, values) = Run($"{field}\r\n", [("V", VBBooleanType.TypeInfo)], "V = True", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual(false, Convert.ToBoolean(values["V"]));
+    }
+
     // recorded in Excel: the characters, the # signs included.
     [TestMethod]
     [DataRow("#36525#")]

@@ -211,8 +211,8 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                 return false;
             }
 
-            // a field that starts with a # and is neither #TRUE# nor #FALSE# is an error instead (recorded in Excel).
-            if (field.Kind is FieldKind.Delimited && field.Text is not (True or False))
+            // a field that starts with a # and spells no value is an error instead (recorded in Excel). #NULL# and #ERROR n# are False: no answer of Excel's yet.
+            if (field.Kind is FieldKind.Delimited && field.Text is not (True or False or Null) && !field.Text.StartsWith(Error, StringComparison.Ordinal))
             {
                 return false;
             }
