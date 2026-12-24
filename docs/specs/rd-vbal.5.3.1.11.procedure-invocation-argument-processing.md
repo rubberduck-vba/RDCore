@@ -97,7 +97,8 @@ A procedure invocation runs these steps:
 ### Order of Evaluation
 
 **MS-VBAL §5.3.1.11** binds the parameters left to right and does not say when the expression of each argument is evaluated.
-RD-VBA evaluates the arguments of a call in the order MS-VBA does (observed in Excel). The arguments are counted by the parameters
+RD-VBA evaluates the arguments of a call in the order MS-VBA does (observed in Excel). A `RaiseEvent` has
+[an order of its own](#arguments-of-a-raiseevent). The arguments are counted by the parameters
 they are given to, named arguments included, and the last argument is the last one given.
 
 1. The arguments that are calls are made first, left to right, except the last argument. The calls inside an argument that is an
@@ -155,6 +156,36 @@ With `Bump` adding 10 to the variable it is given by reference, and `a` at `1`:
 
 In a call statement, `B.KidS(i).KidS(m).Take2 j, v`, where `i`, `m`, `j` and `v` are calls and `i` and `m` return `1` and `2`,
 evaluates `j`, `m`, `i` and `v` in that order, then the target's `KidS(1)` and `KidS(2)`, then calls `Take2`.
+
+#### Arguments of a RaiseEvent
+
+The arguments of a `RaiseEvent` are evaluated left to right, in place of steps 1 and 3 (observed in Excel). The first one that raises
+an error stops the rest.
+
+- An argument given to a `ByVal` parameter is evaluated and converted at its place, so a call in an argument after it doesn't change what the
+  handlers are given.
+- A variable, an element or a field given to a `ByRef` parameter is found at its place and passed as itself, so the handlers read what later
+  calls leave in it.
+- [An object variable of another type](#an-object-variable-of-another-type) and a fixed-length `String` given to a `ByRef` parameter are copied
+  at their place, and set back after the last handler returns. The variable then holds what the handlers leave in the parameter, whatever a call
+  in a later argument assigned to it.
+- Any other argument of a `ByRef` parameter is evaluated at its place, and the handlers share a copy of it. A
+  [public variable named as a member](#a-public-variable-of-an-object), such as `Me.M`, is one.
+
+With `F` adding 1 to the variable it is given by reference and returning it, and `i` at `0`:
+
+|Code|Parameters|Given|
+|---|---|---|
+|`RaiseEvent V(i, F(i))`|`ByVal Long`|`0`, `1`|
+|`RaiseEvent R(i, F(i))`|`ByRef Long`|`1`, `1`|
+|`Two i, F(i)`, a call|`ByVal Long`|`1`, `1`|
+
+**RD-VBA differs from MS-VBA** for a `String`, `Variant`, object or class variable given to a `ByVal` parameter, when a call in a later
+argument assigns the variable. MS-VBA can give the handler memory the call freed: a `String` reads as another text, and a `Variant` or an
+object can end the program. RD-VBA gives the text, value or object the variable held before the call.
+
+An object given to a handler is not destroyed before the last handler returns, even when a later argument or a handler lets go of every
+variable that holds it.
 
 ### Argument Mapping
 

@@ -12,6 +12,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
@@ -23,10 +24,11 @@ namespace RDCore.Runtime.Semantics;
 public sealed partial class RuntimeExpressionEvaluator
 {
     // MS-VBAL §5.3.1.11 does not say when an argument is evaluated: the order MS-VBA evaluates them in (ArgumentOrder), of the arguments as they are bound
-    // with the call, or as they are mapped to the parameters.
-    private ArgumentOrder OrderOf(IRuntimeSession session, RuntimeEvaluationContext context, int count, ImmutableArray<BoundArgument> given,
-        ArgumentMapResult? map, ExpressionNode? reachedThrough)
+    // with the call, or as they are mapped to the parameters. raisesEvent: they are a RaiseEvent's, which are mapped.
+    private ArgumentOrder OrderOf(IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters,
+        ImmutableArray<BoundArgument> given, ArgumentMapResult? map, ExpressionNode? reachedThrough, bool raisesEvent)
     {
+        var count = parameters.Length;
         if (!given.IsDefault)
         {
             return ArgumentOrder.Of(given);
@@ -54,11 +56,23 @@ public sealed partial class RuntimeExpressionEvaluator
                 last = Math.Max(last, i);
                 var value = WrittenValueOf(argument);
                 values[i] = value is AddressOfExpressionNode ? null : BoundTreeOf(session, value, context);
+                if (raisesEvent && values[i] is { } node && RunsCode(node, parameters[i]))
+                {
+                    map.LastToRunCode = i;
+                }
             }
 
-            return IsLateBound(session, context, reachedThrough) ? ArgumentOrder.InWrittenOrder(values) : ArgumentOrder.Of(values, last);
+            return raisesEvent ? ArgumentOrder.LeftToRight(count)
+                : IsLateBound(session, context, reachedThrough) ? ArgumentOrder.InWrittenOrder(values)
+                : ArgumentOrder.Of(values, last);
         }
     }
+
+    // whether giving a parameter an argument runs code, which can let go of an object: a call, the Class_Initialize of an object New makes, or the default
+    // member of an object given to a parameter that takes a value.
+    private static bool RunsCode(BoundNode value, VBParameterSymbol parameter)
+        => ArgumentOrder.ContainsCall(value) || ArgumentOrder.ContainsNew(value)
+            || DeclaredTypeOf(value) is VBClassType or VBObjectType && !ObjectReferences.CanHoldAnObject(parameter.ResolvedType);
 
     // MS-VBA evaluates the target of a member call after its arguments (observed in Excel): the calls among them are made, and the objects they make with
     // New are made, in the order the arguments are evaluated in, before the target is; what they evaluated to is known when they are bound. A target that
