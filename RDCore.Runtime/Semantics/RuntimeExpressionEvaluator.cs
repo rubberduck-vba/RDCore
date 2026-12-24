@@ -4287,8 +4287,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // MS-VBA evaluates the target of a fixed-length String argument twice, its subscripts and the calls in them, and writes to the variable the second
-    // evaluation selects (observed in Excel). Here the second one comes once the call returned, and sees what the call changed. What was known of the calls until the call was bound (CallStackFrame.Hoist) is not taken again: a member
-    // call lets go of it only when it is over.
+    // evaluation selects (observed in Excel). Here the second one comes once the call returned, and sees what the call changed. What was known of the calls
+    // until the call was bound (CallStackFrame.Hoist) is not taken again: a member call lets go of it only when it is over.
     private RuntimeSemanticsEvaluationResult? WriteBackTo(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
         Execution.FixedStringArgument passed)
     {
