@@ -63,10 +63,84 @@ target is assigned the default value of its declared type: `""` for a `String`, 
 empty item for an empty line, and gives error 6 for every `Date` item that doesn't start with `#`. RD-VBA follows
 MS-VBA: it reads the line end with the item, and an empty line gives a `Date` day `0`.
 
+### Numbers
+
+An item written without quotes or `#`, read into a numeric variable or a `Variant`, is read as the number it starts with.
+The decimal sign is a point, whatever the regional settings. `e` and `d` start an exponent, `&H` and `&O` a hexadecimal or
+octal number, and a type-declaration character may end the number.
+
+An item that starts with a number ends at its first space, tab, comma or line end. What follows the number up to there is
+dropped, and the next item starts after the blank:
+
+|Item|Number read|What the next item starts at|
+|---|---|---|
+|`1 2`|`1`|`2`|
+|`12abc,7`|`12`|`7`|
+|`12abc def`|`12`|`def`|
+|`1.2.3`|`1.2`|the next line|
+|`12/31/1999`|`12`|the next line|
+|`1e`, `1-`|`1`|the next line|
+
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** makes a number of digits and the characters `.`, `e`, `E`, `+` and `-`, and
+let-coerces their text to the declared type, so that a `Variant` would hold a `String`. The next item starts at the first
+other character. It says nothing of an item that starts with no number. RD-VBA follows MS-VBA (recorded in Excel): a `Variant` holds a
+number, the text after a number is dropped up to a blank or a comma, `d`, `&H`, `&O` and a type-declaration character are part of a
+number, and an item with no number is `0` in a numeric variable. An item that starts with a decimal number is error 6 in a `Boolean`
+whatever follows the number, and one with a type-declaration character, `&H` or `&O` is converted.
+
+#### Into a numeric variable
+
+The variable is assigned the number converted to its type: `1.5` and `2.5` are `2` in an `Integer`. A number that is too large is
+error 6 (`Overflow`), and the variable keeps its value. An item that starts with no number (`abc`, `$5`, `(5)`, `&H`) is `0`,
+with no error, and ends at its first blank too: `- 5` is `0`, then `5`.
+
+A hexadecimal or octal number is the one `Val` reads
+([**RD-VBAL §6.1.2.3** Conversion Module](rd-vbal.6.1.2.3.conversion-module.md)): `&HFFFF` is `-1`, and `&H123456789`
+is its low 32 bits, converted to the variable's type. An exponent past the range of a `Long` makes the number `0`:
+`1e99999999999` is `0`, where `1e400` is error 6.
+
+#### Into a Variant
+
+The `Variant` is assigned a number of the type its text gives it. The type goes by the number's value, so zeros
+before it or at the end of its decimals don't count.
+
+|Number|Type|
+|---|---|
+|Whole (`7`, `007`, `1.0`)|The first of `Integer`, `Long`, `Double` (up to 15 digits) and `Decimal` that holds it; a `Double` when it is too large for a `Decimal`.|
+|With a fraction (`1.5`, `1.23456`)|`Currency` when it has up to four decimals and is in the range of one, otherwise `Decimal`, rounded to the digits it holds.|
+|With an exponent (`1e3`, `1d2`)|`Double`.|
+|`&H` or `&O`|`Integer` when it converts to one, otherwise `Long`: `&HFFFF` and `&HFFFFFFFF` are both the `Integer` `-1`, `&H12345` is a `Long`, and `&H123456789` is the `Integer` of its low 16 bits.|
+
+An item that starts with no number is a `String`: all of its text up to the comma or the line end, spaces included (`- 5`). So is a
+number that no type holds, such as `1e400`.
+
+#### Type-declaration characters
+
+A number followed by `%`, `&`, `^`, `!`, `#` or `@` has the type of the character: `5&` is a `Long`, and `1.5!` a `Single`. A number that
+the type doesn't hold is a `String` in a `Variant`, and an error in a numeric variable, whatever the variable's type:
+
+|Number|Error|
+|---|---|
+|Out of the type's range (`40000%`)|6 (`Overflow`)|
+|With decimals that `%`, `&`, `^` or `@` doesn't hold (`1.5%`, `1.23456@`)|13 (`Type mismatch`)|
+
+#### Into a Boolean
+
+A `Boolean` is `True` for `#TRUE#`. For an item written without quotes or `#`, it depends on what the item starts with:
+
+|Item starts with|Result|
+|---|---|
+|A decimal number, `1` and `0` included (`1.5`, `1e2`, `12abc`)|Error 6 (`Overflow`), and the variable keeps its value.|
+|A hexadecimal or octal number, or one with a type-declaration character (`&H1`, `5%`)|The number converted: `True` unless it is zero.|
+|No number (`abc`, `$5`, `- 5`, `True` without its `#`)|`False`|
+
+The item goes on to its comma or the line end, blanks included.
+
 ## Implementation
 
 |Name|Role|
 |---|---|
 |[IFileChannelInput](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.IFileChannelInput.html)|The character input surface of a channel, shared with `Line Input #` ([**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md)).|
+|`InputNumber`|Reads the number an item starts with.|
 |`LetAssignmentEvaluator.ResolveTarget`|Evaluates the subscripts of a target before the first field is read.|
 |`LetAssignmentEvaluator.AssignResolved`|Let-assigns each field to its resolved target.|

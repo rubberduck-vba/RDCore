@@ -467,7 +467,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
 
     // the length of the number text begins with, 0 for none: an optional sign, then digits with an optional decimal point after them or among them, or a
     // decimal point and digits, then an exponent of e, E, d or D with an optional sign, read only when digits follow it. The digits are the ASCII ones.
-    private static int LeadingNumberLength(ReadOnlySpan<char> text)
+    // Input # reads the number an item starts with by it too (InputNumber).
+    internal static int LeadingNumberLength(ReadOnlySpan<char> text)
     {
         var index = text is ['+' or '-', ..] ? 1 : 0;
         var integral = index;
