@@ -11,8 +11,6 @@ namespace RDCore.Tests.Parser;
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL 2.6.1 Syntax Errors")]
-// a row is 17 parses of modules with errors at most, about 60 ms one at a time and ten times that beside each other.
-[DoNotParallelize]
 public sealed class UnclosedBlockGridTests
 {
     private static readonly Dictionary<string, string[]> Unclosed = new()
@@ -195,9 +193,46 @@ public sealed class UnclosedBlockGridTests
         yield return "Tail2";
     }
 
+    // in every run: the rows of the whole grid that were red where the finding is - an Enum, or a Type with a bad line, above a closed one - and a row of each
+    // kind of block those leave out.
+    public static IEnumerable<object[]> RowsOfEveryRun()
+    {
+        foreach (var line in Lines.Keys.Where(line => line != "bad line, End Type in a comment"))
+        {
+            foreach (var position in (string[])["start", "middle"])
+            {
+                yield return ["Enum", line, position, "before"];
+            }
+        }
+
+        // a Type is red only with its bad line, and after the block too: what ends at the comment loses the procedures.
+        foreach (var position in (string[])["start", "middle"])
+        {
+            yield return ["Type", "bad line", position, "before"];
+            yield return ["Type", "bad line, End Type in a comment", position, "before"];
+            yield return ["Type", "bad line, End Type in a comment", position, "after"];
+        }
+
+        foreach (var kind in Unclosed.Keys.Where(kind => kind is not ("Enum" or "Type")))
+        {
+            yield return [kind, "bad line", "start", "before"];
+        }
+    }
+
+    // one row at a time: beside each other the parses take ten times as long.
     [TestMethod]
+    [DoNotParallelize]
+    [DynamicData(nameof(RowsOfEveryRun))]
+    public void NoDeclarationMainKeeps_IsLost_WhereItWasLost(string kind, string line, string position, string side)
+        => AssertNoneIsLost(kind, line, position, side);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(Grid))]
     public void NoDeclarationMainKeeps_IsLost(string kind, string line, string position, string side)
+        => AssertNoneIsLost(kind, line, position, side);
+
+    private static void AssertNoneIsLost(string kind, string line, string position, string side)
     {
         var codes = MainLoses(kind, line, position);
         var neighbours = Neighbours().ToArray();
