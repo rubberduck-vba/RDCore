@@ -214,7 +214,10 @@ the same with Set-coercion, and lets go of the object the element held and takes
 
 What is indexed can be an object - or a `Variant` holding one - rather than an array: `c(1) = value` assigns the object's default member with the
 arguments, as `c.Item(1) = value` does, and `Set c(1) = obj` its `Property Set` ([**RD-VBAL §5.6.13** Object
-Callee](rd-vbal.5.6.13.index-expressions.md#object-callee)).
+Callee](rd-vbal.5.6.13.index-expressions.md#object-callee)). So it is when what is indexed is what a function of a module returns: of a
+`Function GetO() As Object`, which declares no parameters, `GetO(1) = value` calls `GetO` once and assigns the default member of the object it returns
+with the argument, as `GetO().Item(1) = value` does (observed in Excel). A function that declares parameters is given the arguments instead, and is
+assigned through what it returns.
 
 Some members of an object have no `Property Let` to assign through: a function; a `Property Get` declared a class, `Object` or `Variant`, given the
 arguments it takes (`c.Item(1) = 5` of a `Property Get Item(ByVal i As Long) As Slot`); and a `Property Get` that takes no argument, given arguments
