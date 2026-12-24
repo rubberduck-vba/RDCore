@@ -298,8 +298,9 @@ These lines are the ones to look for in a VB6 form:
 In a UserForm, the port moves the Change, Click, BeforeUpdate, AfterUpdate, Enter and Exit handlers as described above. It warns about lengths, which were in
 points, about `UserForm_` handlers, about key and mouse handlers, and about members and classes that RDForms does differently.
 
-`Show` waits for a UserForm to close or hide, and does not wait for an RDForms form. The port writes `Board.Show` as `Board.Show vbModal`, unless the UserForm's
-`ShowModal` is False, and warns about a `Show` of an object that may be the form.
+A UserForm's `Show` waits until the form closes or hides, unless its `ShowModal` is False. An RDForms form's `Show` does not wait. So that the code still waits,
+the port writes `Board.Show` as `Board.Show vbModal`. A `Show` with an argument stays as it is, as does the `Show` of a UserForm whose `ShowModal` is False. A
+`Show` with no argument, of an object that may be the form, has a warning.
 
 A handler the port cannot move, for example because the module already uses its new name, stays as it is, with a warning. A string that names a renamed
 handler, as in `CallByName Me, "Check1_Click", VbMethod`, also stays, with a warning.
