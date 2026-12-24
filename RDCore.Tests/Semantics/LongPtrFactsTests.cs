@@ -344,4 +344,24 @@ public sealed class LongPtrFactsTests
         Assert.AreEqual("LongPtr", SymbolNamed("pointer").Resolved);
         Assert.IsEmpty(SymbolNamed("choice").Candidates);
     }
+
+    // MS-VBAL §2.2: a parameter's LongPtr is the one of the environment the code is read for, and one candidate with the type it is an alias of there.
+    [TestMethod]
+    [DataRow(true, DisplayName = "64-bit")]
+    [DataRow(false, DisplayName = "32-bit")]
+    public async Task ANameGivenTheTypeLongPtrIsAnAliasOf_AndPassedToALongPtrParameter_IsALongPtr(bool is64Bit)
+    {
+        var model = await ModelAsync(ModuleWorkspace.StandardModule("Program",
+            "Private Sub Take(ByVal given As LongPtr)",
+            "End Sub",
+            "Public Sub Main()",
+            $"    Dim own As {OwnTypeOf(is64Bit)}",
+            "    pointer = own",
+            "    Take pointer",
+            "End Sub"), is64Bit);
+        var pointer = model.Procedures.SelectMany(procedure => procedure.DeferredSymbols ?? []).Single();
+
+        CollectionAssert.AreEqual(new DeclaredTypeFact[] { new("LongPtr", false, true) }, pointer.CandidateTypes!.Value.ToArray());
+        Assert.AreEqual("LongPtr", pointer.Resolved);
+    }
 }
