@@ -102,10 +102,19 @@ public sealed class AFormIsAFormTests
     private static ModuleWorkspace.WorkspaceLibraries VB6Libraries
         => new([], VisualBasicFormLifecycleTests.Shipped, Outside: VisualBasicFormLifecycleTests.RDFormsWorld());
 
+    // the program has the two procedures that PlainForm's GiveMe calls: each takes a form, one by its bare class name and one by its qualified name.
     private static async Task<string[]> RunAsync(VBExecutionEngine engine, bool vb6, params string[] program)
     {
         using var running = CompiledExecution.Running(engine);
-        var source = ModuleWorkspace.StandardModule("Program", ["Option Explicit", .. program]);
+        var (bare, qualified) = vb6 ? ("Form", "VB.Form") : ("UserForm", "MSForms.UserForm");
+        var source = ModuleWorkspace.StandardModule(
+            "Program",
+            [
+                "Option Explicit",
+                $"Public Sub ByReference(F As {bare}, ByVal how As String)", "    Debug.Print how & \" \" & F.Caption", "End Sub",
+                $"Public Sub ByValue(ByVal F As {qualified}, ByVal how As String)", "    Debug.Print how & \" \" & F.Caption", "End Sub",
+                .. program,
+            ]);
         return vb6
             ? await ModuleWorkspace.RunAsync(Taker("Form"), source, VB6Libraries, VB6Forms(), SupportedLanguages.VB6)
             : await ModuleWorkspace.RunAsync(
@@ -124,8 +133,6 @@ public sealed class AFormIsAFormTests
     {
         var printed = await RunAsync(
             engine, vb6,
-            $"Public Sub ByReference(F As {bare}, ByVal how As String)", "    Debug.Print how & \" \" & F.Caption", "End Sub",
-            $"Public Sub ByValue(ByVal F As {qualified}, ByVal how As String)", "    Debug.Print how & \" \" & F.Caption", "End Sub",
             $"Private Function Found() As {bare}", "    Set Found = PlainForm", "End Function",
             "Public Sub Main()",
             $"    Dim F As {bare}, Q As {qualified}, P As PlainForm, A(1) As {bare}",
