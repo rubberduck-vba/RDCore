@@ -39,7 +39,7 @@ public sealed class SelectCaseObjectValueTests
         CollectionAssert.AreEqual(comparisons.Select(row => $"{row.Selector}, Case {row.Case}: {row.IsMatch}").ToArray(), lines, string.Join("; ", lines));
     }
 
-    // the text "20" is from "1" to "9" and is not greater than "4", and the number is neither; "Total" is greater than any number.
+    // as text, "20" is from "1" to "9" and is not greater than "4"; the number 20 is the other way around. "Total" is greater than any number.
     [TestMethod]
     [DataRow("5", true, true, true, true, true, VBExecutionEngine.Interpreter)]
     [DataRow("5", true, true, true, true, true, VBExecutionEngine.Compiled)]
