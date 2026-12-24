@@ -82,9 +82,9 @@ A call into an extension's library runs in the process that runs the program, wi
 and a run that then ends with the library's error ends as interrupted, with no run-time error.
 
 These calls are not ended, and the run ends once they return. Under a debugger, a run that is not over after 5 seconds is said to be still stopping, and ends
-when the call returns. A program that a handler ended is still running under a debugger until then, and can be stopped. With no debugger, the program's process
-ends 5 seconds after a handler ended the program, or an exception in the windows of its forms did, if the call has not returned. It says so on standard error,
-and its exit code is 1.
+when the call returns. A program that a handler ended is still running under a debugger until then, and can be stopped. With `rdc run` or a built program, the
+process ends 5 seconds after a handler ended the program, or an exception in the windows of its forms did, if the call has not returned. It says why on standard
+error, and its exit code is 1.
 
 - A call that acts on a form's window (the `forms` methods of the channel). The `Show` of a modal form ends all the same: the end of the run hides the form.
   A member call on a form object is a call to an object, and is ended.

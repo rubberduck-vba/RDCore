@@ -693,7 +693,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
     // hides the form a stopped run shows, unless its Show is over, on a thread of its own: the thread the windows are on can be waiting for a call of a
     // handler, and what ends that call is told of the same cancellation after this. The program is not over before the form is hidden, or its host is ended:
-    // the form can be shown again by the next run.
+    // the next run can show the same form, which a late Hide must not hide.
     private void HideStopped(object hosted, StrongBox<bool> isOver)
     {
         IDisposable? keeping;

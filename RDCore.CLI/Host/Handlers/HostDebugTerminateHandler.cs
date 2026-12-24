@@ -18,7 +18,9 @@ namespace RDCore.CLI.Host.Handlers;
 /// </remarks>
 internal sealed class HostDebugTerminateHandler(IEnvironmentSessionProvider sessionProvider) : RDCoreRequestHandler<HostDebugTerminateParams, DebugAck>
 {
-    /// <summary>How long the request waits for the program to be over.</summary>
+    /// <summary>
+    /// How long the request waits for the program to be over.
+    /// </summary>
     internal static readonly TimeSpan StopWait = ProgramExecution.StopWait;
 
     protected override async Task<DebugAck> HandleAsync(HostDebugTerminateParams request, CancellationToken token)
