@@ -138,6 +138,19 @@ public sealed class VarPtrTests
         StringAssert.StartsWith(errors[0], "Type mismatch");
     }
 
+    [TestMethod]
+    [DataRow("Dim r As TDyn, b As Long ;; RtlMove r.A(), b, 0", "A")]
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove (a), b, 0", "a")]
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove ByVal a, b, 0", "a")]
+    [DataRow("Dim b As Long ;; RtlMove Longs(), b, 0", "Longs")]
+    public async Task AnArrayGivenToADeclaresAsAny_IsNamedInTheError(string body, string name)
+    {
+        var errors = await ErrorsOf(body);
+
+        Assert.HasCount(1, errors);
+        StringAssert.Contains(errors[0], string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBArgument_ArrayToAsAny_Verbose, name));
+    }
+
     // R26: an element of one it takes, and what a Variant holds.
     [TestMethod]
     [DataRow("Dim a(1) As Long, b As Long ;; RtlMove a(0), b, 0", DisplayName = "an element")]
