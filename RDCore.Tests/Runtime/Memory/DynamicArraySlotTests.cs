@@ -295,6 +295,58 @@ public sealed class DynamicArraySlotTests
         Assert.AreEqual(2550, LongAt(holder.Array, 254));
     }
 
+    // the elements past a smaller count stay in the memory, where native code reads and writes them, and are the program's again when the count is put back.
+    [TestMethod]
+    [DataRow(true, DisplayName = "pinned")]
+    [DataRow(false, DisplayName = "not pinned")]
+    public void ACountNativeCodePutsBack_GivesTheArrayItsElementsBack(bool pinned)
+    {
+        var storage = Storage();
+        var holder = new Holder(storage, isField: false, Longs(pinned, (0, 4)));
+        storage.SyncBeforeNative();
+        var count = ReadPointer(holder.Slot) + BoundsAt;
+        var data = ReadPointer(ReadPointer(holder.Slot) + DataAt);
+        Write(count, BitConverter.GetBytes(2));
+        storage.SyncAfterNative();
+        Assert.AreEqual(2, holder.Array.Length);
+
+        storage.SyncBeforeNative();
+        var found = (ReadInt(count), ReadInt(data + 12), ReadInt(data + 16));
+        Write(data + 16, BitConverter.GetBytes(99));
+        Write(count, BitConverter.GetBytes(5));
+        storage.SyncAfterNative();
+
+        Assert.AreEqual((2, 40, 50), found, "the count, and two elements past it");
+        Assert.AreEqual(5, holder.Array.Length);
+        Assert.AreEqual((40, 99), (LongAt(holder.Array, 3), LongAt(holder.Array, 4)));
+        storage.SyncBeforeNative();
+        Assert.AreEqual((5, 99), (ReadInt(count), ReadInt(data + 16)));
+    }
+
+    [TestMethod]
+    public void AStringPastTheCount_IsStillWhereNativeCodeFindsIt()
+    {
+        var storage = Storage();
+        var array = new VBResizableArrayValue([(0, 1)], VBStringType.TypeInfo);
+        Assert.IsTrue(array.TrySetElementAt(0, new ValueBindingHandle(new VBRuntimeValue<string>("alpha"))));
+        Assert.IsTrue(array.TrySetElementAt(1, new ValueBindingHandle(new VBRuntimeValue<string>("bravo"))));
+        var holder = new Holder(storage, isField: false, array);
+        storage.SyncBeforeNative();
+        var count = ReadPointer(holder.Slot) + BoundsAt;
+        var data = ReadPointer(ReadPointer(holder.Slot) + DataAt);
+        Write(count, BitConverter.GetBytes(1));
+        storage.SyncAfterNative();
+
+        storage.SyncBeforeNative();
+        var text = Marshal.PtrToStringBSTR((nint)ReadPointer(data + 8));
+        Write(data + 8, Read(data, 8));
+        Write(count, BitConverter.GetBytes(2));
+        storage.SyncAfterNative();
+
+        Assert.AreEqual("bravo", text);
+        Assert.AreEqual("alpha", ((VBRuntimeValue<string>)holder.Array.CellAt(1)!.Value).Value, "its pointer, written while it was past the count");
+    }
+
     [TestMethod]
     public void TheElementsOfAStringArray_AreBstrs()
     {

@@ -130,12 +130,17 @@ internal sealed partial class SessionStorage
         return descriptor.Image(array, elements, LocksOf?.Invoke(array) ?? 0, pointerSize, forNativeCode: GivesProcessAddresses);
     }
 
-    // a POKE into a descriptor: a lower bound moves the elements to other subscripts, a count makes the array shorter, its elements where they are (A11, A12);
-    // anything else is refused - the address of the elements would be memory that is not the array's, which is what the session has no way to be.
+    // a POKE into a descriptor: a lower bound moves the elements to other subscripts, a count makes the array shorter, or as long as it was, its elements
+    // where they are (A11, A12); anything else is refused - the address of the elements would be memory that is not the array's, which is what the session has
+    // no way to be.
     private bool TryPokeDescriptor(ArrayDescriptor descriptor, byte[] image)
     {
         var array = CurrentArrayOf(descriptor);
-        if (descriptor.Reshaped(array, image, DescriptorImage(descriptor), pointerSize) is not { } dimensions)
+
+        // the image is what gives the elements their block.
+        var was = DescriptorImage(descriptor);
+        var elements = _blockOfArray.TryGetValue(array, out var start) ? _arrayBlocks[start.Value].Elements : array.Length;
+        if (descriptor.Reshaped(array, elements, image, was, pointerSize) is not { } dimensions)
         {
             return false;
         }

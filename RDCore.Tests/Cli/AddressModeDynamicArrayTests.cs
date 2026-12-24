@@ -149,6 +149,35 @@ public sealed class AddressModeDynamicArrayTests
             }
         });
 
+    // a count native code writes in the descriptor is the array's for all the program does with it, and so is the count it had, put back by a second call.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ACountNativeCodeWrites_IsWhatTheProgramFinds_AndCanBePutBack(VBExecutionEngine engine)
+        => await AddressModeCompiledTests.RunAsync(Program(
+            "Private m() As Long",
+            "Public Function Fill() As String",
+            "    Dim i As Long", "    ReDim m(1 To 5)", "    For i = 1 To 5", "        m(i) = i * 10", "    Next", "    Fill = CStr(UBound(m))",
+            "End Function",
+            "Public Function Look() As String",
+            "    Dim v As Variant, total As Long", "    For Each v In m", "        total = total + v", "    Next",
+            "    Look = CStr(UBound(m)) & \"|\" & CStr(total)",
+            "End Function"), engine, ran =>
+        {
+            ran.EnterAddressMode();
+            Assert.IsTrue(ran.Storage.TryGetProcessAddress(ran.AddressOf("m"), out var slot));
+            Assert.AreEqual("5", ran.Call("Fill"));
+
+            foreach (var (count, expected) in new[] { (3, "3|60"), (5, "5|150") })
+            {
+                ran.Storage.SyncBeforeNative();
+                Assert.IsTrue(ProcessAddressSpace.Instance.TryWriteRange(new MemoryAddress(Read(slot) + 24), BitConverter.GetBytes(count)));
+                ran.Storage.SyncAfterNative();
+
+                Assert.AreEqual(expected, ran.Call("Look"));
+            }
+        });
+
     // the gate: a dynamic array is imaged when its elements are. One of Variants or objects keeps the program in the external host.
     [TestMethod]
     [DataRow("Long", null)]

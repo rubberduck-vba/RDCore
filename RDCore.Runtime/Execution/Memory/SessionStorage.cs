@@ -340,7 +340,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
         var offset = (int)(address.Value - found.Address.Value);
         if (_arrayBlocks.TryGetValue(found.Address, out var block))
         {
-            return block.TryGetArray(out var array)
+            return block.TryGetElements(offset / block.ElementWidth, out var array)
                 && RecordPlaces.TryFindElement(array, block.ElementWidth, offset, type, pointerSize, FieldOfRecord, out handle);
         }
 

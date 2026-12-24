@@ -74,10 +74,18 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
 
     /// <summary>
     /// The dimensions <paramref name="image"/> says <paramref name="array"/> has, when they are the only bytes of it that a <c>POKE</c> changed and they do
-    /// not make the array more elements than it has (A11, A12): a lower bound moves the elements to other subscripts, a count makes the array shorter.
+    /// not make the array more elements than it was made with (A11, A12): a lower bound moves the elements to other subscripts, a count makes the array
+    /// shorter, or gives it back elements that a smaller count took from it.
     /// </summary>
-    /// <returns><see langword="null"/> when the change is to anything else, or makes the array more elements than it has, which would be memory it is not.</returns>
-    public System.Collections.Immutable.ImmutableArray<VBArrayValue.VBArrayDimension>? Reshaped(VBArrayValue array, byte[] image, byte[] was, int pointerWidth)
+    /// <param name="array">The array.</param>
+    /// <param name="elements">How many elements there are where the array's are (<see cref="ArrayBlock.Elements"/>).</param>
+    /// <param name="image">The descriptor's bytes, changed.</param>
+    /// <param name="was">The descriptor's bytes for <paramref name="array"/>.</param>
+    /// <param name="pointerWidth">The session's pointer width.</param>
+    /// <returns><see langword="null"/> when the change is to anything else, or makes the array more elements than there are, which would be memory it is
+    /// not.</returns>
+    public System.Collections.Immutable.ImmutableArray<VBArrayValue.VBArrayDimension>? Reshaped(
+        VBArrayValue array, int elements, byte[] image, byte[] was, int pointerWidth)
     {
         var bounds = SafeArrayLayout.BoundsOffset(pointerWidth);
         if (!image.AsSpan(0, bounds).SequenceEqual(was.AsSpan(0, bounds)) || array.Rank != Rank || !SafeArrayLayout.TryRead(image, pointerWidth, out var header))
@@ -99,7 +107,7 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
             dimensions[Rank - 1 - dimension] = new VBArrayValue.VBArrayDimension(lower, lower + length - 1);
         }
 
-        return count <= array.Length ? [.. dimensions] : null;
+        return count <= elements ? [.. dimensions] : null;
     }
 
     // what MS-VBA says of the elements (FADF_*, B01-B10): a String's are BSTRs, a Variant's VARIANTs, an object's interfaces - IUnknown's or IDispatch's -
