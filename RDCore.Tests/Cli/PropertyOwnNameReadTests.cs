@@ -26,7 +26,7 @@ public sealed class PropertyOwnNameReadTests
         => ["Public Event E(ByVal v As Variant)", "Public Property Let X(ByVal v As Long)", "Dim n As Long, w As Variant, a(1) As Variant",
             .. statements, "End Property"];
 
-    // Excel 16.0.20625: Compile error: Invalid use of property, at X - each of these.
+    // Excel 16.0.20625: Compile error: Invalid use of property, at X - each of these; through Me, when the code runs, with no selection recorded.
     [TestMethod]
     [DataRow("If v < 0 Then w = X", DisplayName = "into a Variant")]
     [DataRow("If v < 0 Then n = X", DisplayName = "into a Long")]

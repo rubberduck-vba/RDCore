@@ -117,6 +117,8 @@ internal static class BareFunctionReferenceStaticSemantics
         }
     }
 
+    // MS-VBAL §5.3.1.7: a property with no Property Get has no value to read. Inside its own Property Let or Property Set its name is the property, and
+    // reading it is an invalid use of the property (MS-VBA, recorded in Excel).
     private static VBCompileErrorInfo? OwnPropertyReadError(StaticEvaluationContext context, ExpressionNode expression)
     {
         // a script reads the name as Empty: a module of a VBScript project, or a .vbs file of any project, and a class one declares.

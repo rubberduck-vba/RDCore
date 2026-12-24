@@ -77,8 +77,9 @@ public static class StatementStaticSemanticsEvaluator
     }
 
     // a function named without its arguments is reported first, before its statement is evaluated: an Argument not optional at the same place after it,
-    // of what an object it returns would need to give a value, is the same error. So is anything else at a property's own name that has no value to read,
-    // and what parentheses or an argument list around that name, which give the lack of a value on, would be refused for.
+    // of what an object it returns would need to give a value, is the same error.
+    // So is anything else reported at a property's own name that has no value to read,
+    // and a type mismatch, or an expected function or variable, reported of an expression around that name.
     private static ImmutableArray<VBCompileErrorInfo> OnceAtEachBareFunctionReference(Walk walk)
     {
         var reported = new HashSet<SourceLocation>();
