@@ -3259,7 +3259,7 @@ namespace RDCore.CLI {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to The sign-in worked, but this system could not keep it: you are signed out again.
+        ///   Looks up a localized string similar to The sign-in worked, but this system could not keep it: it ended with this command.
         /// </summary>
         public static string Login_NotKept {
             get {

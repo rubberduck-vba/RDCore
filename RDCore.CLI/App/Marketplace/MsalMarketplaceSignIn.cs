@@ -68,7 +68,7 @@ internal sealed class MsalMarketplaceSignIn(MarketplaceOptions options, ISignInS
             }
 
             var signedIn = (await acquire(application)).Account?.HomeAccountId?.Identifier;
-            return keeps && await KeepOnlyAsync(application, signedIn);
+            return keeps && await KeepOnlyAsync(signedIn);
         }
         catch (SignInException)
         {
@@ -82,17 +82,40 @@ internal sealed class MsalMarketplaceSignIn(MarketplaceOptions options, ISignInS
         }
     }
 
-    // one account at a time: signing in with another replaces the first, once it succeeded. The library reads the store again to list the accounts, and says
-    // nothing when it could not write it: an account that is not in the list was not kept.
-    private static async Task<bool> KeepOnlyAsync(IPublicClientApplication application, string? signedIn)
+    // the library says nothing when it could not write the store, and the application that signed in lists the account from its own memory all the same. So
+    // the store is read as the next command will: by an application that remembers nothing. One account at a time: another one is removed once this one is kept.
+    private async Task<bool> KeepOnlyAsync(string? signedIn)
     {
-        var accounts = (await application.GetAccountsAsync()).ToArray();
-        foreach (var other in accounts.Where(account => account.HomeAccountId?.Identifier != signedIn))
+        var next = Application();
+        store.Attach(next.UserTokenCache);
+        var accounts = (await next.GetAccountsAsync()).ToArray();
+        var kept = accounts.FirstOrDefault(account => account.HomeAccountId?.Identifier == signedIn);
+        if (kept is null || !await WorksAsync(next, kept))
         {
-            await application.RemoveAsync(other);
+            return false;
         }
 
-        return accounts.Any(account => account.HomeAccountId?.Identifier == signedIn);
+        foreach (var other in accounts.Where(account => account != kept))
+        {
+            await next.RemoveAsync(other);
+        }
+
+        return true;
+    }
+
+    // the store can hold an earlier sign-in of the same account, which may have ended. The one just made has its token there: the network is not asked.
+    private async Task<bool> WorksAsync(IPublicClientApplication application, IAccount account)
+    {
+        try
+        {
+            await application.AcquireTokenSilent([options.Scope], account).ExecuteAsync();
+            return true;
+        }
+        catch (Exception)
+        {
+            // whatever it is, the next command would not be signed in.
+            return false;
+        }
     }
 
     // it logs nothing: the library writes to no log it isn't given.

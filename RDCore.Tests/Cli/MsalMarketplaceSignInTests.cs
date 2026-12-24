@@ -27,11 +27,13 @@ public sealed class MsalMarketplaceSignInTests
     {
         public string Person { get; set; } = "person-1";
         public string? TokenError { get; init; }
+        public bool RefusesToRenew { get; init; }
+        public int ExpiresIn { get; init; } = 3600;
         public Exception? Failure { get; init; }
 
         public HttpClient GetHttpClient() => new(this, disposeHandler: false);
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (Failure is not null)
             {
@@ -39,7 +41,8 @@ public sealed class MsalMarketplaceSignInTests
             }
 
             var path = request.RequestUri!.AbsolutePath;
-            return Task.FromResult(path switch
+            var asked = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+            return path switch
             {
                 _ when path.EndsWith("/discovery/instance", StringComparison.Ordinal) => Json(new
                 {
@@ -60,9 +63,11 @@ public sealed class MsalMarketplaceSignInTests
                 }),
                 _ when path.EndsWith("/token", StringComparison.Ordinal) && TokenError is not null
                     => Json(new { error = TokenError, error_description = $"{AccountName} was refused" }, HttpStatusCode.BadRequest),
+                _ when path.EndsWith("/token", StringComparison.Ordinal) && RefusesToRenew && asked.Contains("grant_type=refresh_token", StringComparison.Ordinal)
+                    => Json(new { error = "invalid_grant", error_description = "ended" }, HttpStatusCode.BadRequest),
                 _ when path.EndsWith("/token", StringComparison.Ordinal) => Json(new
                 {
-                    token_type = "Bearer", scope = Options.Scope, expires_in = 3600, access_token = "access-secret", refresh_token = "refresh-secret",
+                    token_type = "Bearer", scope = Options.Scope, expires_in = ExpiresIn, access_token = "access-secret", refresh_token = "refresh-secret",
                     id_token = $"{Encoded(new { alg = "none" })}.{Encoded(new
                     {
                         oid = Person, sub = Person, tid = Options.TenantId, preferred_username = AccountName, aud = Options.ClientId,
@@ -71,7 +76,7 @@ public sealed class MsalMarketplaceSignInTests
                     client_info = Encoded(new { uid = Person, utid = Options.TenantId }),
                 }),
                 _ => new HttpResponseMessage(HttpStatusCode.NotFound) { Content = new StringContent(string.Empty) },
-            });
+            };
         }
 
         private static HttpResponseMessage Json(object body, HttpStatusCode status = HttpStatusCode.OK)
@@ -101,8 +106,11 @@ public sealed class MsalMarketplaceSignInTests
         }
     }
 
-    private sealed class MemoryStore(bool opens = true, bool writes = true) : ISignInStore
+    // like the system's, it says nothing of what it did not write or could not read.
+    private sealed class MemoryStore(bool opens = true, bool reads = true) : ISignInStore
     {
+        public Func<string, bool> Takes { get; set; } = _ => true;
+
         public byte[] Kept { get; private set; } = [];
 
         public Task<bool> OpenAsync() => Task.FromResult(opens);
@@ -110,12 +118,18 @@ public sealed class MsalMarketplaceSignInTests
         public void Attach(ITokenCache cache)
         {
             Assert.IsTrue(opens, "a store that is not there");
-            cache.SetBeforeAccess(access => access.TokenCache.DeserializeMsalV3(Kept, shouldClearExistingCache: true));
+            cache.SetBeforeAccess(access =>
+            {
+                if (reads)
+                {
+                    access.TokenCache.DeserializeMsalV3(Kept, shouldClearExistingCache: true);
+                }
+            });
             cache.SetAfterAccess(access =>
             {
-                if (access.HasStateChanged && writes)
+                if (access.HasStateChanged && access.TokenCache.SerializeMsalV3() is var content && Takes(Encoding.UTF8.GetString(content)))
                 {
-                    Kept = access.TokenCache.SerializeMsalV3();
+                    Kept = content;
                 }
             });
         }
@@ -175,10 +189,40 @@ public sealed class MsalMarketplaceSignInTests
     }
 
     [TestMethod]
-    [DataRow(false, true, DisplayName = "no store")]
-    [DataRow(true, false, DisplayName = "a store that does not take it")]
-    public async Task ASignInThatCouldNotBeKept_IsNotSaidToBe(bool opens, bool writes)
-        => Assert.IsFalse(await BrowserAsync(new MemoryStore(opens, writes), new Service(), new Browser()));
+    [DataRow(false, true, true, DisplayName = "no store")]
+    [DataRow(true, false, true, DisplayName = "a store that does not take it")]
+    [DataRow(true, true, false, DisplayName = "a store that does not give it back")]
+    public async Task ASignInThatCouldNotBeKept_IsNotSaidToBe(bool opens, bool writes, bool reads)
+        => Assert.IsFalse(await BrowserAsync(new MemoryStore(opens, reads) { Takes = _ => writes }, new Service(), new Browser()));
+
+    [TestMethod]
+    public async Task ASignInThatCouldNotBeKept_LeavesTheOneOfAnotherAccount()
+    {
+        var store = new MemoryStore { Takes = content => !content.Contains("person-2", StringComparison.Ordinal) };
+        var service = new Service { Person = "person-1" };
+        Assert.IsTrue(await BrowserAsync(store, service, new Browser()));
+
+        service.Person = "person-2";
+        Assert.IsFalse(await BrowserAsync(store, service, new Browser()));
+
+        StringAssert.Contains(store.Text, "person-1");
+    }
+
+    [TestMethod]
+    [DataRow(true, false, DisplayName = "the service no longer renews it")]
+    [DataRow(false, true, DisplayName = "the service still renews it")]
+    public async Task AnEarlierSignInOfTheSameAccount_CountsOnlyWhileItWorks(bool refusesToRenew, bool signedIn)
+    {
+        var store = new MemoryStore();
+        // its token is good for one second, which the library takes for expired.
+        await BrowserAsync(store, new Service { ExpiresIn = 1 }, new Browser());
+        StringAssert.Contains(store.Text, "refresh-secret");
+
+        store.Takes = _ => false;
+        var again = await BrowserAsync(store, new Service { RefusesToRenew = refusesToRenew }, new Browser());
+
+        Assert.AreEqual(signedIn, again);
+    }
 
     [TestMethod]
     [DataRow("access_denied", "Declined", "access_denied")]

@@ -1340,7 +1340,7 @@
     <value>You are signed in. rdc logout signs you out.</value>
   </data>
   <data name="Login_NotKept" xml:space="preserve">
-    <value>The sign-in worked, but this system could not keep it: you are signed out again.</value>
+    <value>The sign-in worked, but this system could not keep it: it ended with this command.</value>
   </data>
   <data name="Login_Cancelled" xml:space="preserve">
     <value>Cancelled. Nothing changed.</value>
