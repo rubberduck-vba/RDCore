@@ -201,6 +201,17 @@ public sealed class ObjectUsedAsValueTests
             [Is("Select Case {o}\nCase \"Total\"\nx = \"total\"\nCase 5\nx = \"five\"\nCase Else\nx = \"else\"\nEnd Select", "String five")]),
         ["Total compared with a number"] = ("Variant", "\"Total\"", [Is("x = ({o} = 5)", "Boolean False"), Is("x = (5 < {o})", "Boolean True")]),
         ["an Integer that overflows"] = ("Integer", "32767", [new("x = ({o} + 1)", "error 6", "Long 32768")]),
+        ["the text 20 as a selector"] = ("String", "\"20\"",
+        [
+            new("Select Case {o}\nCase 1 To 9\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes", "String else"),
+            new("Select Case {o}\nCase Is > 4\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else", "String yes"),
+        ]),
+        ["the text Total as a selector"] = ("String", "\"Total\"",
+        [
+            Is("Select Case {o}\nCase 1 To 9\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else"),
+            Is("Select Case {o}\nCase Is > 4\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes"),
+            Is("Select Case {o}\nCase 5\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else"),
+        ]),
         ["the text 5 as a Case"] = ("String", "\"5\"",
             [Is("Select Case v5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else")]),
         ["5 as a Case"] = ("Variant", "5",

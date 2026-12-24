@@ -201,32 +201,42 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         public static readonly TContext Context = new();
     }
 
-    // replaces each operand that is an object, or a Variant that holds one, with its simple data value (ObjectDefaultMember.SimpleDataValueOf); the
-    // error of the first that has none, raised at the operation unless its default member raised it somewhere of its own. An object that a default
-    // member returned and that has no value is error 438, a Collection too, whose own error is 450 (observed in Excel).
+    // replaces each operand that is an object with its simple data value (SimpleDataValueOf); the error of the first that has none.
     private static RuntimeSemanticsEvaluationResult? SimpleDataValues(IRuntimeSession session, ExpressionNode expression, VBTypedValue[] operands)
     {
         for (var index = 0; index < operands.Length; index++)
         {
-            // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
-            if (operands[index] is not (VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue }) || operands[index].IsIndeterminate)
+            if (SimpleDataValueOf(session, expression, operands[index]) is not { } read)
             {
                 continue;
             }
 
-            var read = ObjectDefaultMember.SimpleDataValueOf(
-                session, operands[index], VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, out _);
             if (!read.IsSuccess)
             {
-                return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
-                    ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
-                    : read;
+                return read;
             }
 
             operands[index] = read.Result!;
         }
 
         return null;
+    }
+
+    // the simple data value of an operand that is an object, or a Variant that holds one (ObjectDefaultMember.SimpleDataValueOf), and null for any other. The
+    // error of one that has none is raised at the operation, unless its default member raised it somewhere of its own. An object that a default member
+    // returned and that has no value is error 438, a Collection too, whose own error is 450 (observed in Excel).
+    internal static RuntimeSemanticsEvaluationResult? SimpleDataValueOf(IRuntimeSession session, ExpressionNode expression, VBTypedValue operand)
+    {
+        // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
+        if (operand is not (VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue }) || operand.IsIndeterminate)
+        {
+            return null;
+        }
+
+        var read = ObjectDefaultMember.SimpleDataValueOf(session, operand, VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, out _);
+        return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
+            ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
+            : read;
     }
 
     // an operand that is an object is converted to its simple data value, a value its default member gives that the code does not name: an implicit

@@ -179,6 +179,19 @@ public sealed class CaseMatchEvaluator(
             return operandResult;
         }
 
+        // an object selector is compared as its value is: as a Variant when it is a Variant's, and otherwise in the type its default member is declared to
+        // return, as a variable of that type is. With h of a class whose default member is the String "20", Case 1 To 9 matches h, and does not match an
+        // Object that holds it (observed in Excel). An analysis states the conversion of the object, which the comparison makes.
+        if (expressionEvaluator.Observation is null && OperatorRuntimeSemanticsProvider.SimpleDataValueOf(session, operand, selector) is { } read)
+        {
+            if (!read.IsSuccess)
+            {
+                return read;
+            }
+
+            selector = read.Result!;
+        }
+
         var value = AsCompared(session, selector, operand, operandResult.Result!, context);
         var converted = ConvertToSelectorType(session, clause, selector, operand, value);
         if (!converted.IsSuccess)
