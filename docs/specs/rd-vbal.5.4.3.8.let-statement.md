@@ -203,9 +203,13 @@ its own type is converted from its 80 bits where the type that takes it holds it
 (observed in Excel).
 
 > [!NOTE]
-> **Not implemented.** MS-VBA converts the value before it evaluates the object: a value past the member's type raises error 6 though the object is
-> `Nothing`, where RD-VBA can raise 91. So does an index or an argument past its parameter's type but not its own, as a `Double` product given to a
-> `Long`. In a `With` block of an object nested in another, MS-VBA converts the value once, and RD-VBA stores it in the type of its expression first.
+> **Not implemented.** MS-VBA converts the value and the arguments before it evaluates the object: one past the type that takes it raises error 6
+> though the object is `Nothing`. RD-VBA evaluates the object first, and can raise 91, for one that is within its own type (a `Double` product given
+> to a `Long`), and in a statement that makes no call. MS-VBA also converts the value once in the two cases below, where RD-VBA stores it in the type
+> of its expression first:
+>
+> - a `With` block nested in another whose own expression starts with a dot, on an object (`With .Child`);
+> - an indexed `Property Let` with no `Get`, named without its object (`Di(1) = x`).
 
 #### An object as the value of a property
 

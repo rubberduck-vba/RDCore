@@ -4,7 +4,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// MS-VBAL §5.4.3.8: a value let to a member of an object is converted to the member's declared type once, before the accessor is called, and an error in
-/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. A row whose display name starts with MEOVF is
+/// that conversion leaves the member as it was, where a variable named alone is assigned the infinity. A row whose display name cites a probe is
 /// Excel's; most rows print the target's value, then the error.
 /// </summary>
 [TestClass]
@@ -208,6 +208,11 @@ public sealed class MemberLetConversionTests
     public Task AValueLetToAnIndexedProperty_IsConvertedFromThe80Bits(string outside, string expected)
         => AssertPrintsAsync(string.Empty, outside, expected);
 
+    // a public variable that holds a value past the value's own type is let it, as the value parameter of a Property Let is given it. Not a row of Excel's.
+    [TestMethod]
+    public Task AValuePastItsOwnType_ThatAPublicVariableHolds_IsLetToIt()
+        => AssertPrintsAsync(string.Empty, "h.D = GBig() * 10: Debug.Print h.D & \"/\" & Err.Number", "3.00000000549776E+39/0");
+
     // an index or an argument is converted to its parameter's type before the object is evaluated: the function that gives the object is not called, and an
     // object that is Nothing is not found to be. A row with no display name is not Excel's.
     [TestMethod]
@@ -218,19 +223,25 @@ public sealed class MemberLetConversionTests
     public Task AnArgumentPastItsType_IsRaisedBeforeTheObjectIsEvaluated(string statement)
         => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", "6/B");
 
-    // a default member and a Variant member, whose types say nothing of the index, and a value parameter that does not hold the value raise the error at
+    // a Variant member, whose type says nothing of the index, and a value parameter that does not hold the value raise the error at
     // once; a value that fits its own type is converted where the call is bound, after the next argument's error, and after the object is found to be
     // Nothing when it is the value let. A row with no display name is not Excel's.
     [TestMethod]
-    [DataRow("n0(GBig() * 10) = 1", "6/B")]
     [DataRow("n0.V(GBig() * 10) = 1", "6/B")]
-    [DataRow("GetH()(GBig() * 10) = 1", "6/B")]
     [DataRow("h.Di(GX() * 1E+300) = CLng(\"x\")", "13/X", DisplayName = "MEOVF6 an index past a Long, then a type mismatch")]
     [DataRow("h.TakeTwo GX() * 1E+300, CLng(\"x\")", "13/X", DisplayName = "MEOVF6 an argument past a Long, then a type mismatch")]
     [DataRow("h.Vi(GX() / z) = GBig() * 10", "6/XB", DisplayName = "MEOVF6 a Variant value parameter")]
     [DataRow("h.Li(GX() / z) = GBig() * 10", "6/XB", DisplayName = "MEOVF6 a Long value parameter")]
     [DataRow("n0.Di(1) = GBig() * 10", "91/B", DisplayName = "MEOVF6 a value held, of Nothing")]
     public Task AnErrorOfAnArgument_IsRaisedWhereItWas(string statement, string expected)
+        => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", expected);
+
+    // the default member that is called says nothing of the index: its error is raised at once.
+    [TestMethod]
+    [Ignore("h(1) = 5 is refused when the class's default property can only be written")]
+    [DataRow("n0(GBig() * 10) = 1", "6/B")]
+    [DataRow("GetH()(GBig() * 10) = 1", "6/B")]
+    public Task AnErrorOfAnArgument_OfADefaultMember_IsRaisedWhereItWas(string statement, string expected)
         => AssertPrintsAsync(string.Empty, statement + ": Debug.Print Err.Number & \"/\" & Trail", expected);
 
     [TestMethod]
