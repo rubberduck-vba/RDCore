@@ -12,15 +12,23 @@ This section corresponds to [**MS-VBAL §5.3.1.1** Procedure Scope](https://lear
 
 A `Friend` procedure of a standard module is [VBC09384](../diagnostics/vbc09384.md) _Only valid in object module_.
 
-A property whose `Property Get` is `Public` and whose `Property Let` or `Property Set` is `Friend` is read-only to the early-bound code of a referencing
-project, as it is with a `Private` `Property Let` or `Property Set`. That code reads the property, and an assignment of it is refused as the
-[**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md) and [**RD-VBAL §5.4.3.9** Set Statement](rd-vbal.5.4.3.9.set-statement.md)
-refuse an assignment of a read-only property.
+A property whose `Property Get` is `Public` and whose `Property Let` or `Property Set` is `Friend` or `Private` can be read by a referencing
+project. A `Set` of it is refused as the [**RD-VBAL §5.4.3.9** Set Statement](rd-vbal.5.4.3.9.set-statement.md) refuses a `Set` of a read-only property.
+A `Let` of it is refused as below.
 
-In the class's own project, an early-bound `Let` through an object of a property whose `Property Get` returns neither a `Variant` nor an object, and
-whose `Property Let` is `Private`, is [`VBC09316`](../diagnostics/vbc09316.md) _Method or data member not found_, as in MS-VBA (recorded in Excel).
-This includes `Me` and another object of the class, inside the class. The bare name inside the class calls the `Property Let`. A property that has no
-`Property Let` is read-only ([`VBC09341`](../diagnostics/vbc09341.md)).
+An early-bound `Let` of a property that has a `Property Get` and a `Property Let` the code cannot reach is a compile error, as in MS-VBA (recorded in
+Excel), whatever the `Property Get` returns. Through an object, this is so of a target written with arguments too, unless the property takes none and
+returns a `Variant` or an object, whose result the arguments may index.
+
+|`Property Let` the code cannot reach|Error|
+|---|---|
+|A `Private` one, through an object, from any code. This includes `Me` and another object of the class, inside the class.|[`VBC09316`](../diagnostics/vbc09316.md) _Method or data member not found_|
+|A `Friend` one of another project's class, through an object.|`VBC09316`|
+|A `Private` one of a standard module, named through the module from another module.|`VBC09316`|
+|A `Private` one of a standard module, by its bare name from another module that states `Option Explicit`.|[`VBC09302`](../diagnostics/vbc09302.md) _Variable not defined_|
+
+The bare name inside the class or the module calls the `Property Let`. A property that has no `Property Let` is read-only
+([`VBC09341`](../diagnostics/vbc09341.md)).
 
 ## Runtime Semantics
 
