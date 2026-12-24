@@ -106,7 +106,7 @@ Who is asked:
 |`Make`|object, optional|What Visual Basic 6.0's Make tab has ([`ProjectMake`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectMake.html)): the program's `Title`, its version as `Major`, `Minor` and `Revision`, and its six version strings `Comments`, `CompanyName`, `FileDescription`, `LegalCopyright`, `LegalTrademarks` and `ProductName`, each named as the `App` property that gives it. Each member is optional, and written only when it is set. A version number is read only as a whole number from 0 to 9999, the range Visual Basic 6.0 takes, and a title or a version string only as a string; any other value is ignored, and a project file is never refused for it. A `Make` that is not an object is ignored. A member the platform does not know is kept. Absent for a project that has none. Added in the format `1.2`.|
 
 > [!IMPORTANT]
-> The `Name` of a project **must** be a valid _identifier name_. It **should not** be `VBA`, or any other _reserved identifier_ name.
+> The `Name` of a project **must** be a valid _identifier name_. It **should not** be `VBA`, or any other _reserved identifier_ name. A project whose `Name` cannot be the name of a file (`..\App`, `NUL`) opens and runs, and `rdc build` and `rdc compose` refuse to write under that name.
 
 The rule is worded "should not" because whether a _source project_ can reference a _different project_ that has the same name is explicitly specified as _host-dependent_ behavior. An RD-VBA _host environment_ **should** explicitly deny the addition of any such ambiguous project reference.
 
