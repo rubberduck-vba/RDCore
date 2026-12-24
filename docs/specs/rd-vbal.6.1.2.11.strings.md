@@ -355,10 +355,15 @@ the character after a `\`). What a section formats is read from the characters i
 placeholder, a separator, `%` or an exponent makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number
 format whose letters are literals, as in MS-VBA (recorded in Excel).
 
-When the first section is a number format, or has only literals, every later section is a number section. The date and
-time symbols there are plain text, and so are `@`, `&`, `<`, `>` and `!`: `Format(0, "0;-0;zero")` is `zero`,
-`Format(-5, "0;minus")` is `minus` and `Format(0, "0;-0;@")` is `@`. An `e` that ends the format is not written there
-either: `Format(0, "0;-0;none")` is `non`, as in MS-VBA (recorded in Excel).
+When the first section is a number format, every later section is a number section. The date and time symbols there are
+plain text, and so are `@`, `&`, `<`, `>` and `!`: `Format(0, "0;-0;zero")` is `zero`, `Format(-5, "0;minus")` is `minus`
+and `Format(0, "0;-0;@")` is `@`. An `e` that ends the format is not written there either: `Format(0, "0;-0;none")` is
+`non`. In a number section, `[Red]` and `[Blue]` write nothing: `Format(-5, "0;[Red]-0")` is `-5`.
+
+A first section of literals only, or an empty one, is followed the same way, unless the next section that is more than
+literals has date or time symbols: the first section then writes every value, with no minus sign (`Format(-5, """a"";none")`
+is `a`, `Format(-5, ";hh:nn")` is zero-length). An empty first section followed by a string section writes any value as
+its `String`: `Format(-5, ";@")` is `-5`. All of this is as in MS-VBA (recorded in Excel).
 
 - A **number section** writes `Expression`'s magnitude rounded half away from zero on its decimal digits: a whole number,
   a `Currency` and a `Decimal` exactly, a `Single` to 7 significant digits and a `Double` to 15, as a Let-coercion to

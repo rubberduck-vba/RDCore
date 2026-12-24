@@ -103,6 +103,19 @@ internal static class FormatExpression
             return null;
         }
 
+        // after a first section of literals, or an empty one, the next that is more than literals says what the format is (MS-VBA).
+        if (sections[0].Kind is FormatSectionKind.Literal)
+        {
+            switch (FormatSections.KindAfterLiterals(format, sections))
+            {
+                case FormatSectionKind.Date:
+                    return WriteSection(ref output, sections[0], format, value, number, signed: false, settings);
+                case FormatSectionKind.Text when sections[0].IsEmpty:
+                    TextFormatting.WriteSection(ref output, default, TextOf(value, settings), settings.Culture.TextInfo);
+                    return null;
+            }
+        }
+
         var sign = number.Sign;
         var chosen = sign < 0 && sections.Length >= 2 && !sections[1].IsEmpty ? 1
             : sign == 0 && sections.Length >= 3 && !sections[2].IsEmpty ? 2

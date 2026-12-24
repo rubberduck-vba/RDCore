@@ -93,6 +93,22 @@ internal static class FormatSections
         return count;
     }
 
+    /// <summary>
+    /// What the first section after the first that is more than literals formats, by its own characters; literals when none is.
+    /// </summary>
+    public static FormatSectionKind KindAfterLiterals(ReadOnlySpan<char> format, ReadOnlySpan<FormatSection> sections)
+    {
+        for (var i = 1; i < sections.Length; i++)
+        {
+            if (KindOf(sections[i].Of(format)) is var kind && kind is not FormatSectionKind.Literal)
+            {
+                return kind;
+            }
+        }
+
+        return FormatSectionKind.Literal;
+    }
+
     // the first section says what the format is: after a number, or literals only, every later section is a number section, whose date and text
     // symbols are plain text (MS-VBA, observed in Excel).
     private static void Add(ReadOnlySpan<char> format, int start, int end, Span<FormatSection> sections, ref int count)

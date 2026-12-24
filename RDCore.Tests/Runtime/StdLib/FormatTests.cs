@@ -174,6 +174,48 @@ public sealed class FormatTests
     public void ANull_IsWrittenByAFourthSectionOfDateLetters_AsText(string format, string expected)
         => Assert.AreEqual(expected, Formatted(VNull, format));
 
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    [DataRow(0d, "0;-0;n/a", "n/a")]
+    [DataRow(0d, "0;-0;N/A", "N/A")]
+    [DataRow(0d, "0;-0;n.a.", "n.a.")]
+    [DataRow(-5d, "0;n/a", "n/a")]
+    [DataRow(-5d, "0;n.a.", "n5.a.")]
+    [DataRow(0d, "0.00;-0.00;n/a", "n/a")]
+    [DataRow(0d, "0;-0;\"n/a\"", "n/a")]
+    [DataRow(0d, "0;-0;-", "-")]
+    [DataRow(0d, "0;-0;1/2", "1/2")]
+    [DataRow(0d, "0;-0;&&", "&&")]
+    [DataRow(0d, "0;-0;<abc", "<abc")]
+    [DataRow(0d, "0;-0;!abc", "!abc")]
+    [DataRow(-5d, "0;&&&", "&&&")]
+    [DataRow(-5d, "0;<", "<")]
+    [DataRow(-5d, "#,##0;[Red]-#,##0", "-5")]
+    [DataRow(0d, "#,##0;[Red]-#,##0;[Blue]0", "0")]
+    [DataRow(0d, "0%;-0%;n/a", "n/a")]
+    [DataRow(0d, "#,##0;(#,##0);-", "-")]
+    [DataRow(5d, "yyyy-mm-dd;@", "1900-01-04")]
+    [DataRow(-5d, "\"a\";none", "a")]
+    [DataRow(5d, "\"a\";none", "a")]
+    [DataRow(-5d, "\"a\";0", "5")]
+    [DataRow(-5d, "\"a\";\"b\"", "b")]
+    [DataRow(5d, ";@", "5")]
+    [DataRow(-5d, ";@", "-5")]
+    [DataRow(0d, ";@", "0")]
+    [DataRow(5d, ";hh:nn", "")]
+    [DataRow(-5d, ";hh:nn", "")]
+    [DataRow(0d, ";;none", "")]
+    public void TheFirstSections_SayWhatTheLaterOnesAre(double number, string format, string expected)
+        => Assert.AreEqual(expected, Formatted(V(number), format));
+
+    // Excel 16.0 build 20625.
+    [TestMethod]
+    [DataRow("0;-0;@")]
+    [DataRow("0;@")]
+    [DataRow("@;none")]
+    public void AStringThatIsNoNumber_IsWrittenAsItIs(string format)
+        => Assert.AreEqual("abc", Formatted(V("abc"), format));
+
     // the converse: a date letter before the digit placeholder makes a date format, whose "0" is a literal (observed in Excel).
     [TestMethod]
     public void ADateLetterBeforeADigitPlaceholder_IsADateFormat()
