@@ -1076,6 +1076,333 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "raised", "second", "first" }, said);
     }
 
+    // the program stopped while an event waited for the turn, whose handler runs once code beside the stop calls. The event the handler's own call raises waits for
+    // the stop, which can't be over before that code is done.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task CodeBesideAStop_GoesOn_WhileTheHandlerAboveItIsInACall_WhoseEventWaitsForTheStop()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim calls = new(), waits = new();
+            turn.WaitStarted += waits.Set;
+            var asked = new AskedThread();
+            turn.Enter();
+            var handler = asked.Run(() => turn.RunEvent(() =>
+            {
+                using (turn.Yield())
+                {
+                    calls.Set();
+                    waits.Wait();
+                    Started(() => turn.RunEvent(() => said.Enqueue("raised"))).Join();
+                }
+
+                said.Enqueue("handler");
+            }));
+            asked.Waits.Wait();
+            using (turn.Stopped())
+            {
+                Started(() =>
+                {
+                    using (turn.Alongside())
+                    {
+                        using (turn.Yield())
+                        {
+                            calls.Wait();
+                        }
+
+                        said.Enqueue("beside the stop");
+                    }
+                }).Join();
+            }
+
+            using (turn.Yield())
+            {
+                handler.Join();
+            }
+
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "beside the stop", "raised", "handler" }, said);
+    }
+
+    // only code beside the stop does: a program whose call returns meanwhile still waits for the handlers above it, one in a call and one at the stop.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AProgramBeneathAHandlerInACall_StillWaits_WhileAnEventWaitsForAStop()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim calls = new(), stops = new(), held = new(), waitsOrWentOn = new(), resumes = new(), returns = new();
+            Thread? handler = null, stopped = null, raised = null;
+            var program = Started(() =>
+            {
+                turn.Enter();
+                using (turn.Yield())
+                {
+                    handler = Started(() => turn.RunEvent(() =>
+                    {
+                        using (turn.Yield())
+                        {
+                            calls.Set();
+                            returns.Wait();
+                        }
+
+                        said.Enqueue("handler");
+                    }));
+                    calls.Wait();
+                    stopped = Started(() => turn.RunEvent(() =>
+                    {
+                        var stop = turn.Stopped();
+                        using (turn.Yield())
+                        {
+                            stops.Set();
+                            resumes.Wait();
+                            stop.Dispose();
+                        }
+
+                        said.Enqueue("stopped");
+                    }));
+                    stops.Wait();
+
+                    // an event serves its thread once it waits for the stop.
+                    raised = Started(() => turn.RunEvent(() => said.Enqueue("raised"), _ => held.Set()));
+                    held.Wait();
+                    turn.WaitStarted += waitsOrWentOn.Set;
+                }
+
+                said.Enqueue("program");
+                waitsOrWentOn.Set();
+                turn.Exit();
+            });
+            waitsOrWentOn.Wait();
+            resumes.Set();
+            stopped!.Join();
+            raised!.Join();
+            returns.Set();
+            handler!.Join();
+            program.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "stopped", "raised", "handler", "program" }, said);
+    }
+
+    // the event waited for a first stop, and its handler is in a call, or its call returned, as another handler stops: what a call above it raises waits for that
+    // stop, and for no more.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(false, DisplayName = "its own call raises it")]
+    [DataRow(true, DisplayName = "its call returned, and the call of a handler above it raises it")]
+    public async Task AnEventThatWaitedForAStop_IsDone_ThoughACallAboveItRaisesOneThatWaitsForAnother(bool aboveAHandler)
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim returns = new();
+            var program = Started(() =>
+            {
+                turn.Enter();
+                using (turn.Yield())
+                {
+                    returns.Wait();
+                }
+
+                turn.Exit();
+            });
+            SpinWait.SpinUntil(() => turn.IsRunning && turn.IsOpenForEvents);
+
+            // an event serves its thread once it waits for the stop, which is then over.
+            Thread StopUntilOneWaits(string name, Action raise)
+            {
+                ManualResetEventSlim held = new();
+                Thread? raised = null;
+                turn.RunEvent(() =>
+                {
+                    var stop = turn.Stopped();
+                    using (turn.Yield())
+                    {
+                        raised = Started(() => turn.RunEvent(raise, _ => held.Set()));
+                        held.Wait();
+                        stop.Dispose();
+                    }
+
+                    said.Enqueue(name);
+                });
+                return raised!;
+            }
+
+            var waited = StopUntilOneWaits("first stop", () =>
+            {
+                void Calls() => StopUntilOneWaits("second stop", () => said.Enqueue("raised by a call")).Join();
+                using (turn.Yield())
+                {
+                    if (aboveAHandler)
+                    {
+                        ManualResetEventSlim calls = new(), waits = new();
+                        _ = Started(() => turn.RunEvent(() =>
+                        {
+                            using (turn.Yield())
+                            {
+                                calls.Set();
+                                waits.Wait();
+                                Calls();
+                            }
+                        }));
+                        calls.Wait();
+                        turn.WaitStarted += waits.Set;
+                    }
+                    else
+                    {
+                        Calls();
+                    }
+                }
+
+                said.Enqueue("waited");
+            });
+            waited.Join();
+            returns.Set();
+            program.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "first stop", "second stop", "raised by a call", "waited" }, said);
+    }
+
+    public enum FirstHandler
+    {
+        Ends,
+        Fails,
+        EndsTheProgram,
+        FailsBeforeItBegins,
+        Calls,
+    }
+
+    // each begins once the one before it began, whatever becomes of that one, and has the turn to itself. One that waits for a later stop is let go as well, so
+    // each let the next go once, and no more.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(FirstHandler.Ends)]
+    [DataRow(FirstHandler.Fails)]
+    [DataRow(FirstHandler.EndsTheProgram)]
+    [DataRow(FirstHandler.FailsBeforeItBegins)]
+    [DataRow(FirstHandler.Calls)]
+    public async Task TheEventsThatWaitedForAStop_BeginInTheOrderTheyCame(FirstHandler first)
+    {
+        var halt = new SessionHalt();
+        var turn = new SessionTurn(halt);
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim returns = new(), lastIsDone = new();
+            var running = 0;
+            var together = 0;
+            void Runs(string what)
+            {
+                _ = Interlocked.Exchange(ref together, Math.Max(together, Interlocked.Increment(ref running)));
+                said.Enqueue(what);
+                Thread.SpinWait(20_000);
+                _ = Interlocked.Decrement(ref running);
+            }
+
+            // only an event of the session has a scope, which can fail before the event begins.
+            var programRuns = first is not FirstHandler.FailsBeforeItBegins;
+            var program = Started(() =>
+            {
+                if (programRuns)
+                {
+                    turn.Enter();
+                    using (turn.Yield())
+                    {
+                        returns.Wait();
+                    }
+
+                    turn.Exit();
+                }
+            });
+            SpinWait.SpinUntil(() => turn.IsRunning == programRuns && turn.IsOpenForEvents);
+
+            void HandleTheFirst()
+            {
+                Runs("1");
+                switch (first)
+                {
+                    case FirstHandler.Fails:
+                        throw new InvalidOperationException();
+                    case FirstHandler.EndsTheProgram:
+                        halt.Request(RuntimeHaltKind.End);
+                        break;
+                    case FirstHandler.Calls:
+                        using (turn.Yield())
+                        {
+                            lastIsDone.Wait();
+                        }
+
+                        Runs("1 goes on");
+                        break;
+                }
+            }
+
+            var fails = first is FirstHandler.FailsBeforeItBegins;
+            turn.EventScope = () => new Closing(() => { });
+            Thread[] StopWhileTheyCome(params Action[] handlers)
+            {
+                var raised = new Thread[handlers.Length];
+                turn.RunEvent(() =>
+                {
+                    var stop = turn.Stopped();
+                    using (turn.Yield())
+                    {
+                        for (var i = 0; i < handlers.Length; i++)
+                        {
+                            var handle = handlers[i];
+                            ManualResetEventSlim held = new();
+                            raised[i] = Started(() =>
+                            {
+                                try
+                                {
+                                    turn.RunEvent(handle, _ => held.Set());
+                                }
+                                catch (InvalidOperationException)
+                                {
+                                    // the first one's, of a row where it fails.
+                                }
+                            });
+                            held.Wait();
+                        }
+
+                        turn.EventScope = () => Interlocked.Exchange(ref fails, false) ? throw new InvalidOperationException() : new Closing(() => { });
+                        stop.Dispose();
+                    }
+
+                    Runs("stop");
+                });
+                return raised;
+            }
+
+            foreach (var raised in StopWhileTheyCome(HandleTheFirst, () => Runs("2"), () => { Runs("3"); lastIsDone.Set(); }))
+            {
+                raised.Join();
+            }
+
+            StopWhileTheyCome(() => Runs("4"))[0].Join();
+            returns.Set();
+            program.Join();
+            Assert.AreEqual(1, together, "handlers that ran at the same moment");
+        }).WaitAsync(Hang);
+
+        string[] begun = first is FirstHandler.FailsBeforeItBegins ? ["2", "3"] : first is FirstHandler.Calls ? ["1", "2", "3", "1 goes on"] : ["1", "2", "3"];
+        CollectionAssert.AreEqual(new[] { "stop" }.Concat(begun).Concat(["stop", "4"]).ToArray(), said);
+    }
+
     // a debugger reads an object while a handler waits at a stop with the turn kept: the handler's thread has the turn again once the stop is over.
     [TestMethod]
     public async Task AHandlerThatStopped_StillHasItsTurn_AfterCodeBesideTheStopGaveItUp()
