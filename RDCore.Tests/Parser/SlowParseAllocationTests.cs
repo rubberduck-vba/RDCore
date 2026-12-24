@@ -6,7 +6,9 @@ namespace RDCore.Tests.Parser;
 /// <summary>
 /// A module the fast prediction can't read is read slowly without allocating in proportion to every indented line, over and over.
 /// </summary>
+// another test that parses slowly between the two reads would take the tables that the first one filled.
 [TestClass]
+[DoNotParallelize]
 public sealed class SlowParseAllocationTests
 {
     private static readonly Uri Module = new("file:///c:/ws/Module1.bas");
