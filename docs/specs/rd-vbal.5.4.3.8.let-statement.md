@@ -273,7 +273,8 @@ floating-point operation, and RD-VBA follows MS-VBA. As text, an infinity is `in
 
 `ReDim`, `Erase`, `Mid`, `LSet` and `RSet` evaluate the subscripts of their target once, with one exception. A target indexed through a `Variant`
 (`v(1)(F())`, `Module1.v(F())`, or `Recs(F()).V(1)` where the field `V` is a `Variant`) calls `F` more than once. An element of the array that a `Variant`
-variable holds, `v(F())`, calls `F` once. A `Mid` statement with a target of the first kind raises error 9, for an index past the end, after its operands are evaluated.
+variable holds, `v(F())`, calls `F` once. A `Mid` statement with a target of the first
+kind raises error 9, for an index past the end, after its operands are evaluated.
 
 ## Implementation
 
