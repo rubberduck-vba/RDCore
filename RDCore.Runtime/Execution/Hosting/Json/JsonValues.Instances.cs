@@ -34,8 +34,8 @@ internal sealed partial class JsonValues
     private static Raised Unwound(IVBRaisableError? error, string verbose)
         => new(error ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.ApplicationDefinedOrObjectDefinedError, default, verbose));
 
-    // a class of a project of the workspace: a library's class, a late-bound object's among them, has members the platform gives it, and no JSON value.
-    private static bool IsWorkspaceClass(VBClassModuleSymbol classModule) => classModule.GetProperty(SymbolProperties.Library) is null;
+    // a class of a project of the workspace, a referenced one's too: a library's class, a late-bound object's among them, has members the platform gives it, and no JSON value.
+    private static bool IsWorkspaceClass(VBClassModuleSymbol classModule) => !SymbolProperties.IsOfALibraryProject(classModule);
 
     // a variable, whichever symbol declares it, as CallByName finds one: by its kind.
     private static bool IsVariable(VBTypeMemberSymbol member) => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable;
