@@ -300,8 +300,11 @@ Read, the element is a `Variant` holding the variable's value as its declared ty
 `Long`. The element's cell is a [VariantReferenceBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.VariantReferenceBindingHandle.html)
 over the variable's own cell. An assignment to the element is coerced to the type it gives
 (`VariantReferenceBindingHandle.DeclaredTypeOf`), and an object the variable holds is the variable's to let go of, not the
-array's. A variable that is an array, a record or a fixed-length `String` is still given as a copy: MS-VBA's behaviour
-with one is not recorded yet.
+array's. A variable that is an array or a record is still given as a copy: MS-VBA's behaviour with one is not recorded yet.
+
+> [!NOTE]
+> **Not implemented.** A fixed-length `String` given to a `ParamArray` is a copy: what the procedure assigns to the element does not reach the variable.
+> MS-VBA writes it back (observed in Excel).
 
 A member of a server called late-bound takes its arguments as a `ParamArray` ([**RD-VBAL §6.0**](rd-vbal.6.0.standard-library.md#late-bound-calls)).
 An element that is a variable is given to the server by reference (`VT_BYREF`), as the type the variable is declared, and
