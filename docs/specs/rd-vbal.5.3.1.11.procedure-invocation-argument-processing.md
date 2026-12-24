@@ -372,6 +372,9 @@ own for as long as the call runs (**MS-VBAL §5.3.1.11**):
 The variable can be a local, a module variable, a parameter, a field of a record, an element of an array, or the result variable of the
 function that makes the call. A procedure that ends with an error does not set the variable back.
 
+The procedure can resize the array of an element it is given so, with a `ReDim Preserve` that keeps the element: the element of the resized array is the one
+that is Set (recorded in Excel).
+
 A variable of a different declared type that is declared `WithEvents` is passed as a copy instead, as **MS-VBA** passes it (recorded in Excel): it
 keeps the object it holds and goes on handling that object's events, whatever the parameter is Set to.
 
