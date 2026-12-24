@@ -337,6 +337,12 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     /// </summary>
     internal event Action? WaitStarted;
 
+    /// <summary>
+    /// Raised, with nothing locked, once something that says whether the program is over changed: a handler is done and no longer counted
+    /// (<see cref="HasHandlers"/>), or the end of the program was asked for. What waits for that without <see cref="WaitUntil"/> looks again.
+    /// </summary>
+    internal event Action? Changed;
+
     // something that a waiter's condition reads changed: the threads whose condition is met go on.
     private void LookAgain()
     {
@@ -350,6 +356,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
                 }
             }
         }
+
+        Changed?.Invoke();
     }
 
     // what is waited for can need a call that only this thread makes.
