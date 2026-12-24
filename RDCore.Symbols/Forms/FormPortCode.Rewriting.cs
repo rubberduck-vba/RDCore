@@ -92,7 +92,7 @@ internal sealed partial class FormPortCode
                 _ => FormPorter.Format("AValue"),
             };
 
-    // none for what is no Let of a length, no call of Move and no read.
+    // none for what is not a Let of a length, a call of Move or a read.
     private IReadOnlyList<FormCodeEdit>? LengthEdits(ExpressionNode node, string member, Placed of)
     {
         if (string.Equals(member, MoveMethod, StringComparison.OrdinalIgnoreCase))

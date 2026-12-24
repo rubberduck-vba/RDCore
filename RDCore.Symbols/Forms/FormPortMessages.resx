@@ -61,7 +61,7 @@
     <value>{0} is in pixels in RDForms, whatever the ScaleMode. Convert this value from the scale of the form.</value>
   </data>
   <data name="Values" xml:space="preserve">
-    <value>{0} has other values in RDForms: {1}.</value>
+    <value>{0} has other values in RDForms (old = new): {1}.</value>
   </data>
   <data name="Renamed" xml:space="preserve">
     <value>{0} is {1} in RDForms. Write {1}.</value>
@@ -70,7 +70,7 @@
     <value>{0} is {1} in RDForms. If the object is the ported form or one of its controls, write {1}.</value>
   </data>
   <data name="RenamedValues" xml:space="preserve">
-    <value>{0} is {1} in RDForms, with other values: {2}.</value>
+    <value>{0} is {1} in RDForms, with other values (old = new): {2}.</value>
   </data>
   <data name="NotInRDForms" xml:space="preserve">
     <value>RDForms has no {0}. Remove the line, or do it another way.</value>
@@ -88,7 +88,7 @@
     <value>The ported form is not a {0}. For it, write {1}.</value>
   </data>
   <data name="ComputedName" xml:space="preserve">
-    <value>{0} is given a name the port cannot read. If the name can be one of these, see what RDForms has: {1}.</value>
+    <value>{0} is given a name the port cannot read. RDForms does these differently: {1}. Check whether the name can be one of them.</value>
   </data>
   <data name="HandlerRenamed" xml:space="preserve">
     <value>The port renamed the handler {0} to {1}. Write {1}.</value>
@@ -103,7 +103,7 @@
     <value>The handlers of an RDForms form start with Form_. Write {0}.</value>
   </data>
   <data name="HandlerNameTaken" xml:space="preserve">
-    <value>RDForms calls {0} for this event, and the module already uses that name. Free the name, then rename this handler {0}.</value>
+    <value>RDForms calls {0} for this event, and the module already uses that name. Free the name, then write {0}, and call this handler from it.</value>
   </data>
   <data name="HandlerNotMoved" xml:space="preserve">
     <value>RDForms calls {0} for this event. Write that handler, and call this one from it.</value>

@@ -276,7 +276,7 @@ internal sealed partial class FormPortCode
         return NameOccurrences.SymbolOf(_context, binding) is { } own && IsAFormsMember(own) && IsOfTheForm(own) && _map.MemberOf(FormClass, name) is not null;
     }
 
-    // the map gives a member of every control to a class it has no member of: one it does not port, as VB's Screen, is no control, and its Width stands.
+    // the map gives a member of every control to a class it has no member of: one it does not port, as VB's Screen, is not a control, and its Width stands.
     private bool IsPortedMemberOf(VBClassModuleSymbol type, string name)
         => IsOfLibrary(type) && _map.TypeOf(type.Name) is not null && _map.MemberOf(type.Name, name) is not null;
 

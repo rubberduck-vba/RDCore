@@ -421,7 +421,7 @@ internal sealed partial class FormPortCode
             return new(name.SourceLocation.Uri, name.SourceLocation.Range, name.IdentifierName, [new(name.SourceLocation.Uri, name.SourceLocation.Range, "", "", newName)]);
         }
 
-        // an unqualified name that is bound to nothing in another module is no procedure of the form.
+        // an unqualified name that is bound to nothing in another module is not a procedure of the form.
         return (node is MemberAccessExpressionNode ? MayBeOfTheForm(receiver) : _isForm)
             ? Use(name, name.IdentifierName, [], Renamed(name.IdentifierName, moves))
             : null;

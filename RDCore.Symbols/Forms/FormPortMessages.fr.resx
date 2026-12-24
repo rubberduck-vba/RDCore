@@ -61,7 +61,7 @@
     <value>{0} est en pixels dans RDForms, quel que soit le ScaleMode. Convertissez cette valeur depuis l'échelle du formulaire.</value>
   </data>
   <data name="Values" xml:space="preserve">
-    <value>{0} a d'autres valeurs dans RDForms : {1}.</value>
+    <value>{0} a d'autres valeurs dans RDForms (ancienne = nouvelle) : {1}.</value>
   </data>
   <data name="Renamed" xml:space="preserve">
     <value>{0} s'appelle {1} dans RDForms. Écrivez {1}.</value>
@@ -70,7 +70,7 @@
     <value>{0} s'appelle {1} dans RDForms. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {1}.</value>
   </data>
   <data name="RenamedValues" xml:space="preserve">
-    <value>{0} s'appelle {1} dans RDForms, avec d'autres valeurs : {2}.</value>
+    <value>{0} s'appelle {1} dans RDForms, avec d'autres valeurs (ancienne = nouvelle) : {2}.</value>
   </data>
   <data name="NotInRDForms" xml:space="preserve">
     <value>RDForms n'a pas de {0}. Retirez la ligne, ou faites autrement.</value>
@@ -88,7 +88,7 @@
     <value>Le formulaire porté n'est pas un {0}. Pour lui, écrivez {1}.</value>
   </data>
   <data name="ComputedName" xml:space="preserve">
-    <value>{0} reçoit un nom que le portage ne peut pas lire. Si ce nom peut être l'un de ceux-ci, voyez ce que RDForms a : {1}.</value>
+    <value>{0} reçoit un nom que le portage ne peut pas lire. RDForms traite ceux-ci autrement : {1}. Vérifiez si ce nom peut être l'un d'eux.</value>
   </data>
   <data name="HandlerRenamed" xml:space="preserve">
     <value>Le portage a renommé le gestionnaire {0} en {1}. Écrivez {1}.</value>
@@ -103,7 +103,7 @@
     <value>Les gestionnaires d'un formulaire RDForms commencent par Form_. Écrivez {0}.</value>
   </data>
   <data name="HandlerNameTaken" xml:space="preserve">
-    <value>RDForms appelle {0} pour cet événement, et le module utilise déjà ce nom. Libérez le nom, puis renommez ce gestionnaire {0}.</value>
+    <value>RDForms appelle {0} pour cet événement, et le module utilise déjà ce nom. Libérez le nom, puis écrivez {0} et appelez ce gestionnaire à partir de lui.</value>
   </data>
   <data name="HandlerNotMoved" xml:space="preserve">
     <value>RDForms appelle {0} pour cet événement. Écrivez ce gestionnaire, et appelez celui-ci à partir de lui.</value>
