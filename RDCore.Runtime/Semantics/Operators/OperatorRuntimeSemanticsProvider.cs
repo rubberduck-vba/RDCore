@@ -201,30 +201,46 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         public static readonly TContext Context = new();
     }
 
-    // replaces each operand that is an object, or a Variant that holds one, with its simple data value (ObjectDefaultMember.ValueOf); the error of the
-    // first that has none, raised at the operation unless its default member raised it somewhere of its own.
+    // replaces each operand that is an object with its simple data value (SimpleDataValueOf); the error of the first that has none.
     private static RuntimeSemanticsEvaluationResult? SimpleDataValues(IRuntimeSession session, ExpressionNode expression, VBTypedValue[] operands)
     {
         for (var index = 0; index < operands.Length; index++)
         {
-            // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
-            if (operands[index] is not (VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue }) || operands[index].IsIndeterminate)
+            if (SimpleDataValueOf(session, expression, operands[index]) is not { } read)
             {
                 continue;
             }
 
-            var read = ObjectDefaultMember.ValueOf(session, operands[index]);
             if (!read.IsSuccess)
             {
-                return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
-                    ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
-                    : read;
+                return read;
             }
 
             operands[index] = read.Result!;
         }
 
         return null;
+    }
+
+    // the simple data value of an operand that is an object, or a Variant that holds one (ObjectDefaultMember.SimpleDataValueOf), and null for any other. The
+    // error of one that has none is raised at the operation, unless its default member raised it somewhere of its own. An object that a default member
+    // returned and that has no value - a Collection too, whose own error is 450 - is error 13, and 438 when the operand is reached through an Object (observed
+    // in Excel for a Variant and an Object).
+    internal static RuntimeSemanticsEvaluationResult? SimpleDataValueOf(IRuntimeSession session, ExpressionNode expression, VBTypedValue operand)
+    {
+        // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
+        if (operand is not (VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue }) || operand.IsIndeterminate)
+        {
+            return null;
+        }
+
+        var returnedWithoutValue = operand is VBVariantValue { ReferencedType: VBObjectType }
+            ? VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod
+            : VBRuntimeErrorId.TypeMismatch;
+        var read = ObjectDefaultMember.SimpleDataValueOf(session, operand, returnedWithoutValue, out _);
+        return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
+            ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
+            : read;
     }
 
     // an operand that is an object is converted to its simple data value, a value its default member gives that the code does not name: an implicit
@@ -306,9 +322,6 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         where TContext : SemanticContext<TFlags>, new()
         where TFlags : struct, Enum
     {
-        // a Variant operand is one before its simple data value is read: the operation is declared Variant whatever the object's default member returns.
-        var isDeclaredVariant = IsDeclaredVariantBy(token) && operands.Any(operand => operand is VBVariantValue);
-
         // MS-VBAL 5.6.9.2: a simple data operator - every operator but Is, which compares references - "first evaluates its operands as simple data
         // values": an object is what its default member returns (MS-VBAL 5.6.2.2), before the operation is planned on what its operands are. An operand
         // that has no value is the operation's error, which is stated as the operation's like any other.
@@ -320,6 +333,9 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         {
             ObserveObjectOperands(session, reading, expression, site, written, operands, unreadable);
         }
+
+        // the operands say it once they are read: the value of an object is a Variant's, or of the type its default member is declared to return.
+        var isDeclaredVariant = IsDeclaredVariantBy(token) && operands.Any(operand => operand is VBVariantValue);
 
         // an operation nothing observes is evaluated by its plan when it can be, and by the pipeline otherwise. An observed operation
         // always goes through the pipeline, which is what describes the conversions of its operands.

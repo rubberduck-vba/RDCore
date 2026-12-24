@@ -44,6 +44,9 @@ leaves `Case "1"` to match, as in MS-VBA.
 An object selector is read at each comparison: its default member is called each time, and a `Case` that sets the object
 variable to another object changes what is compared from then on.
 
+An object nothing else holds is held until a `Case` matches or none is left to compare: `Select Case Make()`, where the function `Make` returns a
+new object, compares the value of that object.
+
 ### Case Header
 
 The executor dispatches `ConditionalBranch` separately for a `Case` header: a `Case` header has
@@ -56,7 +59,8 @@ condition.
 3. Otherwise, match the header's range clauses against the selector, as a comparison or logical expression, with
    the value of each clause converted to the declared type of the selector (see
    [The Value of a Clause Is Converted to the Selector's Type](#the-value-of-a-clause-is-converted-to-the-selectors-type)).
-   A `Variant` selector is compared as the `Variant` it is.
+   A `Variant` selector is compared as the `Variant` it is, and an object as the value its default member returns
+   ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)).
 4. On a match, fall through into the branch's body. Otherwise, go to the header's `Else` offset: the next header in
    the chain, the first instruction of the `Case Else` body, or the `End Select` closer.
 5. After the branch's body runs, the synthesized trailing `Jump` goes to the `End Select` closer, where a step or a
@@ -118,6 +122,12 @@ Neither **MS-VBAL §5.4.2.10** nor Microsoft Learn's `Select Case` page says so.
 - So is a selector that is an expression over a `Variant`, which is declared `Variant`: with `v` holding `1`, `Select Case v + 1`
   does not match `Case "2.0"`, where `Select Case n + 1` of a `Long` `n` converts `"2.0"` to `2` and does. With `v` holding
   `"2.5"`, `Case 2` matches neither `v` nor `v + 0`, as a `String` and a number are compared as `Double` values.
+- An object selector is compared as its value is. A variable of a class whose default member is declared `As String` is a `String` selector: when the
+  member returns `"20"`, `Case 1 To 9` matches it and `Case Is > 4` does not. The same object in an `Object` or a `Variant`, or one whose default
+  member returns a `Variant`, is a `Variant` selector: `Case Is > 4` matches it and `Case 1 To 9` does not (observed in Excel).
+- An object given as a `Case` of a `Variant` selector is compared as a `Variant`, even when it is declared as its class: with `v` holding `5`
+  and `h` of a class whose default member is declared `As String` and returns `"5"`, `Case h` does not match, although `h = v` is `True`
+  (observed in Excel).
 
 **MS-VBAL §5.4.2.10** says only that a single value "is compared with the value of select-expression", so `Case 1.7`
 has nothing to depart from. For the two other forms it states the expression that is evaluated:

@@ -2,6 +2,7 @@ using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -131,7 +132,40 @@ internal static class ObjectDefaultMember
     /// <param name="argument">The argument, as the function was given it.</param>
     /// <returns>The value, never an object or a <c>Variant</c>; or the error reading it raised.</returns>
     public static RuntimeSemanticsEvaluationResult ValueOf(IRuntimeSession session, VBTypedValue argument)
+        => Read(session, argument, VBRuntimeErrorId.TypeMismatch, out _, out _);
+
+    /// <summary>
+    /// The simple data value of <paramref name="value"/> (<strong>MS-VBAL §5.5.1.2.13</strong>), of its own kind: held in a <c>Variant</c> when it is a
+    /// <c>Variant</c>'s, and otherwise of the type the default member is declared to return.
+    /// </summary>
+    /// <remarks>
+    /// What an operation does with a value depends on whether a <c>Variant</c> holds it: a number compared with text is a type mismatch, and a <c>Variant</c>
+    /// holding the number is not. The value is a <c>Variant</c>'s where the default member returns one, and where the object is reached late: MS-VBA adds 1
+    /// to an <c>Object</c> whose default member is the <c>Integer</c> 32767 as it does to a <c>Variant</c>, and raises an overflow for a variable of the
+    /// class (observed in Excel). A reference does not say how the object is reached: a caller that knows it is reached late gives it in a <c>Variant</c>.
+    /// </remarks>
+    /// <param name="session">The session the object lives in.</param>
+    /// <param name="value">The object, or a <c>Variant</c> that holds it or that it was reached through; any other value is its own.</param>
+    /// <param name="returnedWithoutValue">
+    /// The error of an object that a default member returned and that has no value: <see langword="null"/> for the one it raises when it is read itself.
+    /// </param>
+    /// <param name="called">The default member that was called last, which is the one that failed when a call did.</param>
+    /// <returns>The value, never an object; or the error reading it raised (<see cref="ValueOf"/>).</returns>
+    public static RuntimeSemanticsEvaluationResult SimpleDataValueOf(
+        IRuntimeSession session, VBTypedValue value, VBRuntimeErrorId? returnedWithoutValue, out VBReturningMemberSymbol? called)
     {
+        var read = Read(session, value, returnedWithoutValue, out var isVariant, out called);
+        return isVariant && read is { IsSuccess: true, Result: { } held }
+            ? RuntimeSemanticsEvaluationResult.Success(held.IsIndeterminate ? new VBVariantValue(held).AsIndeterminate() : new VBVariantValue(held))
+            : read;
+    }
+
+    // the simple data value, out of any Variant, and whether it is a Variant's.
+    private static RuntimeSemanticsEvaluationResult Read(
+        IRuntimeSession session, VBTypedValue argument, VBRuntimeErrorId? returnedWithoutValue, out bool isVariant, out VBReturningMemberSymbol? member)
+    {
+        member = null;
+        isVariant = argument is VBVariantValue;
         var value = Unwrapped(argument);
         for (var depth = 0; value is VBObjectValue reference; depth++)
         {
@@ -147,9 +181,9 @@ internal static class ObjectDefaultMember
                     $"A default member returned an object whose default member returned an object, {DeepestDefaultMember} times."));
             }
 
-            if (Call(session, reference) is not { } called)
+            if (Call(session, reference, out member) is not { } called)
             {
-                return RuntimeSemanticsEvaluationResult.Error(NoValue(session, reference, returnedByADefaultMember: depth > 0));
+                return RuntimeSemanticsEvaluationResult.Error(NoValue(session, reference, depth > 0 ? returnedWithoutValue : null));
             }
 
             if (!called.IsSuccess)
@@ -157,6 +191,8 @@ internal static class ObjectDefaultMember
                 return called;
             }
 
+            // an object that a default member declared Object returned is reached late in its turn.
+            isVariant |= called.Result is VBVariantValue || member?.ResolvedType is VBVariantType or VBObjectType;
             value = Unwrapped(called.Result!);
         }
 
@@ -176,28 +212,38 @@ internal static class ObjectDefaultMember
     /// <param name="enclosed">The object.</param>
     /// <returns>What its default member returned; or error 91 for <c>Nothing</c>, and 438 or 450 for an object that has no default member to read.</returns>
     public static RuntimeSemanticsEvaluationResult EnclosedValueOf(IRuntimeSession session, VBObjectValue enclosed)
+        => EnclosedValueOf(session, enclosed, out _);
+
+    /// <inheritdoc cref="EnclosedValueOf(IRuntimeSession, VBObjectValue)"/>
+    /// <param name="called">The default member that was called, or <see langword="null"/>.</param>
+    public static RuntimeSemanticsEvaluationResult EnclosedValueOf(IRuntimeSession session, VBObjectValue enclosed, out VBReturningMemberSymbol? called)
     {
+        called = null;
         if (enclosed.IsNothing())
         {
             return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, default,
                 "Nothing has no value."));
         }
 
-        return Call(session, enclosed) ?? RuntimeSemanticsEvaluationResult.Error(NoValue(session, enclosed, returnedByADefaultMember: false));
+        return Call(session, enclosed, out called) ?? RuntimeSemanticsEvaluationResult.Error(NoValue(session, enclosed));
     }
 
     /// <summary>
-    /// The error of an object that has no simple data value (<strong>MS-VBAL §5.6.2.2</strong>, <strong>§5.6.2.3</strong>): 13 for one a default member
-    /// returned; otherwise 450 when its default member takes an argument, and 438 when it has none.
+    /// The error of an object that has no simple data value (<strong>MS-VBAL §5.6.2.2</strong>, <strong>§5.6.2.3</strong>): 450 when its default member takes
+    /// an argument, and 438 when it has none, unless what reads it raises another for one that a default member returned.
     /// </summary>
+    /// <remarks>
+    /// Such an object is error 13 for a function of the library, 438 for an operand, a <c>Collection</c> included, and its own error where it is Let-coerced to
+    /// a declared type: <c>n = o</c>, where the default member of <c>o</c> returns a <c>Collection</c>, is error 450 (observed in Excel).
+    /// </remarks>
     /// <param name="session">The session the object lives in.</param>
     /// <param name="reference">The object, which is not <c>Nothing</c>.</param>
-    /// <param name="returnedByADefaultMember">Whether the object is what a default member returned, rather than the value that was read.</param>
-    public static VBRuntimeErrorInfo NoValue(IRuntimeSession session, VBObjectValue reference, bool returnedByADefaultMember)
+    /// <param name="returnedWithoutValue">The error, when the object is what a default member returned and it is not the object's own.</param>
+    private static VBRuntimeErrorInfo NoValue(IRuntimeSession session, VBObjectValue reference, VBRuntimeErrorId? returnedWithoutValue = null)
     {
-        if (returnedByADefaultMember)
+        if (returnedWithoutValue is { } error)
         {
-            return VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, default,
+            return VBRuntimeErrorInfo.For(error, default,
                 "A default member returned an object that has no value of its own (MS-VBAL 5.6.2.3).");
         }
 
@@ -228,12 +274,16 @@ internal static class ObjectDefaultMember
     /// What the default member returned, or the error it or an omitted argument's declared default raised; <see langword="null"/> when the object
     /// has no default member that can be called with no arguments, or the session cannot run one.
     /// </returns>
-    public static RuntimeSemanticsEvaluationResult? Call(IRuntimeSession session, VBObjectValue value)
+    public static RuntimeSemanticsEvaluationResult? Call(IRuntimeSession session, VBObjectValue value) => Call(session, value, out _);
+
+    // the member is the default member that was called, null when there is none to call.
+    private static RuntimeSemanticsEvaluationResult? Call(IRuntimeSession session, VBObjectValue value, out VBReturningMemberSymbol? member)
     {
+        member = null;
         if (value.IsNothing()
             || session.Callables is not { } callables
             || !session.Symbols.TryGetInstance(value.Value, out var instance)
-            || !TryFind(instance.ClassModule, out var member))
+            || !TryFind(instance.ClassModule, out member))
         {
             return null;
         }

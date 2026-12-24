@@ -27,6 +27,9 @@ MS-VBA refuses some of these at compile time: a `Nothing` literal ("Invalid use 
 member takes an argument, such as a `Collection` ("Argument not optional"), and, given to `CInt`, an object whose
 default member is declared `As Object` ("Type mismatch") - which `Abs` takes, and raises error 51 for at run time.
 
+`CDate` of a number that no `Date` holds is error 6 when the argument is declared of a numeric type, and error 13 when the number is a `Variant`'s or an
+object's reached late, as let-coercing it is ([**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md); observed in Excel).
+
 `Error` of a number that is no run-time error is "Application-defined or object-defined error", without the period
 that ends the specification's sentence (MS-VBA, recorded in Excel).
 

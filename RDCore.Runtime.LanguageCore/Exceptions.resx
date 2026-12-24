@@ -201,6 +201,9 @@
   <data name="VBCompileError_DeclaredTypeIsAProceduralModule_Verbose" xml:space="preserve">
     <value>The declared type '{0}' is a procedural module, not a type.</value>
   </data>
+  <data name="VBCompileError_InvalidUseOfNull" xml:space="preserve">
+    <value>Invalid use of Null</value>
+  </data>
   <data name="VBCompileError_InvalidUseOfObject" xml:space="preserve">
     <value>Invalid use of object</value>
   </data>

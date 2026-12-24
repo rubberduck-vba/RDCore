@@ -72,7 +72,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
         => Unwrapped(expression) is VBErrorValue
             // MS-VBAL 6.1.2.3.1.4: "If the value of Expression is an Error data value then raise error 13".
             ? Fail<VBDateValue>(VBRuntimeErrorId.TypeMismatch, "An error value cannot be converted to a Date.")
-            : Convert<VBDateValue>(expression, source => ValueConversions.ToDate(source, session.Environment.Regional), "Date", errorAsCode: false);
+            : Convert<VBDateValue>(expression, source => ValueConversions.ToDate(source, session.Environment.Regional), "Date", errorAsCode: false,
+                overflow: static error => new NoDateHoldsTheNumber(error));
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> CVDate(VBVariantValue expression)
@@ -763,7 +764,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     // Error, so `CInt(CVErr(13))` is 13, not a type mismatch.
     // An object is converted as its simple data value (MS-VBAL 5.5.1.2.13), as Let-coercing it would be.
     private RuntimeSemanticsEvaluationResult<TValue> Convert<TValue>(
-        VBVariantValue expression, Func<VBTypedValue, ValueConversionResult> conversion, string destinationName, bool errorAsCode)
+        VBVariantValue expression, Func<VBTypedValue, ValueConversionResult> conversion, string destinationName, bool errorAsCode,
+        Func<VBRuntimeErrorInfo, VBRuntimeErrorInfo>? overflow = null)
         where TValue : VBTypedValue
     {
         var read = ObjectDefaultMember.ValueOf(session, expression);
@@ -785,7 +787,9 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
         }
 
         // a pair of types with no conversion between them is what a Let-coercion reports as a type mismatch.
-        return Fail<TValue>(converted.Error ?? VBRuntimeErrorId.TypeMismatch,
+        var failure = VBRuntimeErrorInfo.For(converted.Error ?? VBRuntimeErrorId.TypeMismatch, default,
             $"A value of type {source.TypeInfo.Name} cannot be converted to {destinationName}.");
+        return RuntimeSemanticsEvaluationResult<TValue>.Error(
+            converted.Error is VBRuntimeErrorId.Overflow && overflow is not null ? overflow(failure) : failure);
     }
 }

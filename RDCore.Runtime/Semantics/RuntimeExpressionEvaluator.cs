@@ -655,8 +655,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// <returns>Its value, or <c>null</c> when it could not be reduced.</returns>
     /// <remarks>
     /// For a caller that holds a declared constant expression but has no evaluation of its own to fold
-    /// it into — an omitted <c>Optional</c> argument on a default-member call, which
-    /// <c>VBObjectLetCoercionRuntimeSemantics</c> fills in itself. It shares this evaluator's memo, so a
+    /// it into, as for an omitted <c>Optional</c> argument on a default-member call. It shares this evaluator's memo, so a
     /// constant expression is reduced once however many callers ask for it.
     /// </remarks>
     public VBTypedValue? Fold(IRuntimeSession session, Symbol owner, ExpressionNode constantExpression)

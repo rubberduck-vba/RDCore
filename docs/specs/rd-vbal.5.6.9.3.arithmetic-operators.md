@@ -72,6 +72,13 @@ When an operand is declared `Variant`, an overflowing result is evaluated again 
 `Date` is that `Double`, even where a `Long` would hold it (`#12/31/9999#` in a `Variant`, plus 1, is the `Double` 2958466), as in MS-VBAL §5.6.9.3 and in
 MS-VBA.
 
+An operand that is an object has the value its default member returns, and is a `Variant` operand when an `Object` or a `Variant` holds the
+object, or the default member returns a `Variant` ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)).
+
+**RD-VBA differs from MS-VBA:** where a `Variant` holds an object whose default member returns a `Variant` holding the `Integer` 32767,
+`v + 1` is the `Long` 32768. In MS-VBA it is the `Integer` 32767, with no error: the addition is lost. With the same object, an `Object`
+variable or a variable of the class gives 32768 in both.
+
 A `LongLong` result that overflows, with an operand declared `Variant`, is what MS-VBA 64-bit gives (observed in Excel,
 64-bit). A `LongLong` operation of typed operands that overflows is 6.
 

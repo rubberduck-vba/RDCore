@@ -6,6 +6,7 @@ using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
@@ -273,11 +274,24 @@ internal sealed class StdCollection : IStdCollectionClass, IStdLibReceiverBound
     // correspond to the Key argument specified when the member referred to was added to the collection." A position that is not there is a subscript out
     // of range, as it is for an array; a key that is not there is not a subscript at all, and is an invalid argument. A collection with no member has no
     // position at all, and any is an invalid argument, as MS-VBA has it: c(1), c.Item(1), c(0) and c.Remove 1 of an empty one raise 5, where a position
-    // past the end of one that has members raises 9 (observed in Excel).
-    private VBRuntimeErrorInfo? Locate(Members members, VBVariantValue index, out int position)
+    // past the end of one that has members raises 9 (observed in Excel). An object is the value of its default member: c(Range("A1")) is the fifth member
+    // where the cell holds 5 (observed in Excel). Nothing, and an object with no default member, are neither a position nor a key.
+    private IVBRaisableError? Locate(Members members, VBVariantValue index, out int position)
     {
         position = -1;
-        switch (Unwrapped(index))
+        var given = Unwrapped(index);
+        if (given is VBObjectValue reference && ObjectDefaultMember.Call(session, reference) is { } called)
+        {
+            var read = called is { IsSuccess: true, Result: { } returned } ? ObjectDefaultMember.ValueOf(session, returned) : called;
+            if (read is not { IsSuccess: true, Result: { } value })
+            {
+                return read.ErrorInfo ?? Error(VBRuntimeErrorId.InternalError, "The default member of the index gave no answer.");
+            }
+
+            given = value;
+        }
+
+        switch (given)
         {
             case VBStringValue text:
                 var key = text.Value;

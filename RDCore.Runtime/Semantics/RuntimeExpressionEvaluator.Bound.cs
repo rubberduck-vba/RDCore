@@ -718,7 +718,7 @@ public sealed partial class RuntimeExpressionEvaluator
             }
 
             var left = EvaluateBoundNode(session, binary.Left, context);
-            return left.IsSuccess ? OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, left.Result!, right.Result!) : Unvalued(left);
+            return left.IsSuccess ? OperateBinary(session, binary, left.Result!, right.Result!, context) : Unvalued(left);
         }
 
         // an operand that raised an error raises it with no value: a Variant operation of it assigns nothing (MS-VBA: e = s * 10 + v leaves e - observed in Excel).
@@ -739,8 +739,34 @@ public sealed partial class RuntimeExpressionEvaluator
             return Unvalued(rightResult);
         }
 
-        return OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, leftResult.Result!, rightResult.Result!);
+        return OperateBinary(session, binary, leftResult.Result!, rightResult.Result!, context);
     }
+
+    // Is compares its operands as the references they are: every other operator reads the value of an object.
+    private RuntimeSemanticsEvaluationResult OperateBinary(
+        IRuntimeSession session, BoundBinary binary, VBTypedValue left, VBTypedValue right, RuntimeEvaluationContext context)
+        => binary.Operation.Token == Tokens.CompareIsOp
+            ? OperatorProvider.EvaluateBinaryOperator(session, binary.Operation, left, right)
+            : OperatorProvider.EvaluateBinaryOperator(session, binary.Operation,
+                AsReached(session, binary.Left.Expression, left, context), AsReached(session, binary.Right.Expression, right, context));
+
+    /// <summary>
+    /// An object that is about to be read for its value, as it is reached: in a <c>Variant</c> when it is reached late, through an expression that is not
+    /// declared as a class, so that what its default member returns is a <c>Variant</c>'s (<see cref="Execution.ObjectDefaultMember.SimpleDataValueOf"/>).
+    /// The <c>Variant</c> says when the expression is declared <c>Object</c> (<see cref="VBVariantValue.ReferencedType"/>), whose errors are not all a
+    /// <c>Variant</c>'s.
+    /// </summary>
+    /// <remarks>
+    /// An analysis is given the object as it is: it states the conversion of an object operand, which a <c>Variant</c> that holds one is not.
+    /// </remarks>
+    /// <param name="session">The session the object lives in.</param>
+    /// <param name="expression">The expression that was evaluated.</param>
+    /// <param name="value">What it evaluated to: anything but an object is returned as it is.</param>
+    /// <param name="context">The context it was evaluated in.</param>
+    internal VBTypedValue AsReached(IRuntimeSession session, ExpressionNode expression, VBTypedValue value, RuntimeEvaluationContext context)
+        => value is VBObjectValue && Observation is null && DeclaredTypeOf(session, expression, context) is var declared and not VBClassType
+            ? new VBVariantValue(value) { ReferencedType = declared as VBObjectType }
+            : value;
 
     // a variable, a field of a record or an element of an array is read through a view of where it is held, which an operation takes the value of when it
     // is computed - after its right operand, which may call a procedure that changes it. MS-VBA reads an operand of an integral type or Currency where it is
@@ -808,8 +834,8 @@ public sealed partial class RuntimeExpressionEvaluator
         => IsWide(call) ? EvaluateStored(session, call, context)
             : EvaluateWideConversion(session, call, context) is { } converted ? converted
             : call.Procedure is VBTypeMemberSymbol procedure && !ReturnsToBeIndexed(procedure, call.Call.Arguments)
-                ? OfResultType(call, AbsOfTheLeast(call,
-                    InvokeProcedure(session, context, procedure, call.Call.Arguments, boundArguments: call.BoundArguments, call: call.Call)))
+                ? OfResultType(call, DateOfAVariant(session, call, context, AbsOfTheLeast(call,
+                    InvokeProcedure(session, context, procedure, call.Call.Arguments, boundArguments: call.BoundArguments, call: call.Call))))
                 : EvaluateLate(session, call.Expression, context);
 
     // the absolute value of the least value of a type is no value of it, which the standard library's Abs raises as an overflow: as MS-VBA does for a
@@ -842,6 +868,39 @@ public sealed partial class RuntimeExpressionEvaluator
                 => RuntimeSemanticsEvaluationResult.Success(new VBVariantValue(new VBDoubleValue(9223372036854775808d))),
             _ => Unvalued(returned),
         };
+    }
+
+    // CDate of a number no Date holds is an overflow, and a type mismatch when the number is a Variant's, as Let-coercing it to a Date is (observed in Excel):
+    // CDate is given a Variant whatever it is called with, and the argument's declared type is the call's to say. A plain error is given back either way,
+    // so that the call of CDate it goes through next - CDate(IIf(a, CDate(d), b)) - doesn't take it for its own.
+    private RuntimeSemanticsEvaluationResult DateOfAVariant(IRuntimeSession session, BoundCall call, RuntimeEvaluationContext context,
+        RuntimeSemanticsEvaluationResult returned)
+    {
+        if (returned.ErrorInfo is not StdLib.NoDateHoldsTheNumber overflow
+            || call.Procedure is not VBFunctionMemberSymbol { Name: var name } function
+            || !(string.Equals(name, "CDate", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "CVDate", StringComparison.OrdinalIgnoreCase))
+            || !SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(function)
+            || call.Call.Arguments is not [var argument])
+        {
+            return returned;
+        }
+
+        var ofAVariant = GivesAVariant(session, argument is NamedArgumentNode { Value: var named } ? named : argument, context);
+        return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+            ofAVariant ? VBRuntimeErrorId.TypeMismatch : VBRuntimeErrorId.Overflow, overflow.Location, overflow.Verbose));
+    }
+
+    // whether the value of an expression is a Variant's: it is declared Variant, or it is an object whose value is (ObjectDefaultMember.SimpleDataValueOf).
+    private bool GivesAVariant(IRuntimeSession session, ExpressionNode expression, RuntimeEvaluationContext context)
+    {
+        var type = DeclaredTypeOf(session, expression, context);
+        for (var depth = 0; depth < Execution.ObjectDefaultMember.DeepestDefaultMember && type is VBClassType { Symbol: var declared }; depth++)
+        {
+            var current = VBProjectSymbol.ResolveClass(session.Symbols.Resolver, declared) ?? declared;
+            type = Execution.ObjectDefaultMember.TryFind(current, out var member) ? member.ResolvedType : null;
+        }
+
+        return type is VBVariantType or VBObjectType;
     }
 
     // what a member reached late-bound returns is a Variant (BoundMember.IsLateBound): a scalar it returns is held by one. An object, an array, a record,
@@ -879,7 +938,9 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         return operandResult.IsSuccess
-            ? OperatorProvider.EvaluateUnaryOperator(session, unary.Operation, operandResult.Result!)
+            ? OperatorProvider.EvaluateUnaryOperator(session, unary.Operation, unary.Operation.Token is Tokens.NegationOp or Tokens.LogicalNotOp
+                ? AsReached(session, unary.Operand.Expression, operandResult.Result!, context)
+                : operandResult.Result!)
             : operandResult;
     }
 }

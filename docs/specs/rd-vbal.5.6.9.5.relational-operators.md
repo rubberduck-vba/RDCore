@@ -102,6 +102,10 @@ RD-VBA runs the code as MS-VBA does. The analysis states the departure as a fact
 (`ComparisonOperatorSemanticFlags.IsVariantComparedWithStringAsText`), and RDCore.Diagnostics reports it as
 [`RDC11013`](../diagnostics/rdc11013.md), a warning that stands in for the type mismatch the specification raises.
 
+An operand that is an object is compared as the value its default member returns, which is a `Variant`'s when an `Object` or a `Variant` holds
+the object, or the default member returns a `Variant` ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)):
+`Range("A1") = "Total"` is `False` when the cell holds `5`, as MS-VBA gives (observed in Excel).
+
 ### A Variant String compared with a number
 
 The other way around: one operand is a `Variant` holding a `String`, and the other a number, a `Date` or a `Boolean` that

@@ -407,10 +407,6 @@ public sealed class RuntimeExecutionPipeline
         expressions.Bindings = bindings;
         expressions.AssumesVariables = mode is PipelineMode.Sweep;
         expressions.Observation = observation;
-        // a default member is invoked the same way any member is, and it was reaching neither engine before:
-        // nothing assigned these, so every default-member Let-coercion reported an internal error.
-        objectCoercion.ProcedureInvoker = invoker;
-        objectCoercion.Bindings = bindings;
         objectCoercion.Expressions = expressions;
         objectCoercion.Session = session;
         expressions.LetCoercionProvider = letCoercion;

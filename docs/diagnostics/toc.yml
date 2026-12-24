@@ -232,6 +232,8 @@
   href: vbc09391.md
 - name: "VBC09392: For Each control variable must be Variant or Object"
   href: vbc09392.md
+- name: "VBC09393: Invalid use of Null"
+  href: vbc09393.md
 - name: "VBR-0001: Application-defined or object-defined error"
   href: vbr-0001.md
 - name: "VBR00003: Return without GoSub"

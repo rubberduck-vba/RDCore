@@ -37,7 +37,7 @@ A key is a `String`, and is the same key whatever the case of its letters. A mem
 |A key that no member has.|5, `Invalid procedure call or argument`.|
 |A key that a member already has (`Add`).|457, `This key is already associated with an element of this collection`. Nothing is added.|
 |Both `Before` and `After` given (`Add`).|5.|
-|A key that is not a `String`, an index that is neither a number nor a `String`, a user-defined type as a member.|13, `Type mismatch`.|
+|A key that is not a `String`, an index that is neither a number nor a `String`, nor an object whose value is one, a user-defined type as a member.|13, `Type mismatch`.|
 
 ## Enumeration
 
