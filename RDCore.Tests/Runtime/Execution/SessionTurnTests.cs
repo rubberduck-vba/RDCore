@@ -642,6 +642,132 @@ public sealed class SessionTurnTests
             }
         }).WaitAsync(Hang);
 
+    // code whose program is stopped goes on beneath a handler in a call, but only to the program's end: the session is the handler's until it is done.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(true, DisplayName = "the program was stopped")]
+    [DataRow(false, DisplayName = "the program ended itself")]
+    public async Task TheEndOfAProgram_WaitsForAHandlerInACall(bool stopped)
+    {
+        var halt = new SessionHalt();
+        var turn = new SessionTurn(halt);
+        var said = new ConcurrentQueue<string>();
+        using var end = new CancellationTokenSource();
+        var interrupted = false;
+
+        await Task.Run(() =>
+        {
+            // left to the collector: a thread that this test leaves behind when it fails can still wait for one.
+            var inCall = new ManualResetEventSlim();
+            var returns = new ManualResetEventSlim();
+            Thread? handler = null;
+            var program = Started(() =>
+            {
+                using var running = turn.RunsUntil(end.Token);
+                turn.Enter();
+                using (turn.Yield())
+                {
+                    handler = Started(() => turn.RunEvent(() =>
+                    {
+                        using (turn.Yield())
+                        {
+                            inCall.Set();
+                            returns.Wait();
+                        }
+
+                        said.Enqueue("handler");
+                    }));
+                    inCall.Wait();
+                    if (stopped)
+                    {
+                        end.Cancel();
+                    }
+                    else
+                    {
+                        halt.Request(RuntimeHaltKind.End);
+                    }
+                }
+
+                turn.WaitStarted += returns.Set;
+                turn.WaitForHandlers();
+                said.Enqueue("over");
+                interrupted = turn.StoppedAHandler;
+                turn.Exit();
+            });
+            program.Join();
+            returns.Set();
+            handler!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handler", "over" }, said);
+        Assert.AreEqual(stopped, interrupted, "only a stop interrupts a handler");
+    }
+
+    // an event that comes as the program goes to its end is the program's, and waits for the turn that the program has.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task TheEndOfAProgram_WaitsForAnEventThatWaitsForItsTurn()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            var asked = new AskedThread();
+            turn.Enter();
+            var raising = asked.Run(() => turn.RunEvent(() => said.Enqueue("handler")));
+            asked.Waits.Wait();
+            turn.WaitForHandlers();
+            said.Enqueue("over");
+            turn.Exit();
+            raising.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handler", "over" }, said);
+    }
+
+    /// <summary>
+    /// When a program is stopped, for one of its handlers.
+    /// </summary>
+    public enum StopComes
+    {
+        BeforeTheEvent,
+        DuringTheHandler,
+        AfterTheHandler,
+    }
+
+    // hiding the forms of a program that is stopped raises events too: none of them is what the stop interrupted.
+    [TestMethod]
+    [DataRow(StopComes.BeforeTheEvent, false)]
+    [DataRow(StopComes.DuringTheHandler, true)]
+    [DataRow(StopComes.AfterTheHandler, false)]
+    public void AStop_InterruptsAHandler_OnlyWhenItIsInProgress(StopComes when, bool interrupts)
+    {
+        var turn = new SessionTurn();
+        using var end = new CancellationTokenSource();
+        void StopWhen(StopComes now)
+        {
+            if (now == when)
+            {
+                end.Cancel();
+            }
+        }
+
+        bool interrupted;
+        turn.Enter();
+        using (turn.RunsUntil(end.Token))
+        {
+            StopWhen(StopComes.BeforeTheEvent);
+            turn.RunEvent(() => StopWhen(StopComes.DuringTheHandler));
+            StopWhen(StopComes.AfterTheHandler);
+            interrupted = turn.StoppedAHandler;
+        }
+
+        Assert.AreEqual(interrupts, interrupted);
+        Assert.IsFalse(turn.StoppedAHandler, "the next program was not stopped");
+        turn.Exit();
+    }
+
     // a click handler shows a modal form, and a statement typed meanwhile calls DoEvents: the handler is not the statement's to wait for.
     [TestMethod]
     public async Task AProgramThatPumps_DoesNotWaitForAHandlerOfBeforeItStarted()

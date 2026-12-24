@@ -10,7 +10,8 @@ using RDCore.SDK.Runtime.Shared;
 namespace RDCore.Tests.Runtime.Execution;
 
 /// <summary>
-/// The forms of a program that ends are hidden by the thread of the event that ended it, once its handler is done: a thread that has no turn to give up.
+/// The forms of a program that ends are hidden by whichever thread ends it, one that has no turn to give up included, and a handler that shows one of them
+/// is done then.
 /// </summary>
 [TestClass]
 public sealed class SessionFormsTurnTests

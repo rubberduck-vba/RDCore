@@ -96,8 +96,8 @@ internal sealed class ServerEventRouter(
         // waits at a stop itself.
         if (raised.IsSynchronous)
         {
-            session.Turn.RunEvent(() => Handle(raised.Name, raised.Arguments, raised.DispatchId), raised.Serve);
-            Ended();
+            session.Turn.RunEvent(() => HandleToTheEnd(raised), raised.Serve);
+            Forms.SessionForms.Of(session).Wake();
             return;
         }
 
@@ -108,22 +108,23 @@ internal sealed class ServerEventRouter(
                 raised.Serve(TimeSpan.FromMilliseconds(10));
             }
 
-            session.Turn.RunEvent(() => Handle(raised.Name, raised.Arguments, raised.DispatchId), raised.Serve);
+            session.Turn.RunEvent(() => HandleToTheEnd(raised), raised.Serve);
         }
 
-        Ended();
+        // a program that waits for its forms looks again once the handler is done.
+        Forms.SessionForms.Of(session).Wake();
     }
 
     // a handler that ended the program - an End, or a debugger that stopped it there - ends the wait of the call the program is in, a modal form's Show: the forms
-    // are hidden, and nothing of the program runs as they go (MS-VBAL 5.4.2.20's End is a wipe, SessionWipe).
-    private void Ended()
+    // are hidden, and nothing of the program runs as they go (MS-VBAL 5.4.2.20's End is a wipe, SessionWipe). That is part of the event, which the program's end
+    // waits for: the session is not wiped meanwhile.
+    private void HandleToTheEnd(AutomationEvent raised)
     {
+        Handle(raised.Name, raised.Arguments, raised.DispatchId);
         if (session.Halt.Pending is RuntimeHaltKind.End)
         {
             Forms.SessionForms.Of(session).HideAll(session);
         }
-
-        Forms.SessionForms.Of(session).Wake();
     }
 
     private void Handle(string name, object?[] arguments, int? dispatchId)

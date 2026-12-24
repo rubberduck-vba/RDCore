@@ -371,9 +371,10 @@ internal sealed class SessionForms
             return failed;
         }
 
-        if (end.IsCancellationRequested && session.Halt.Pending is null)
+        // a handler whose call the end cut asks for a break, before the program looks or after: it is ended all the same.
+        if (end.IsCancellationRequested)
         {
-            session.Halt.Request(RuntimeHaltKind.End);
+            (session.Halt as SessionHalt)?.EndTheProgram();
             HideAll(session);
         }
 

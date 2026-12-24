@@ -28,6 +28,10 @@ namespace RDCore.Runtime.Execution;
 /// The activations of every thread are on the one call stack, so code whose call returned goes on only once the handlers that began above it are done, whether
 /// they wait at a stop or for a call of their own. A program that is being ended runs no more code, and waits only for a handler that is at a stop.
 /// </para>
+/// <para>
+/// The program is over once every handler of its events is done, however it ended (<see cref="WaitForHandlers"/>): until then a handler can still use the
+/// session, and what it does is of that program.
+/// </para>
 /// </remarks>
 /// <param name="halt">Says whether the session's program is being ended; <see langword="null"/> when nothing does.</param>
 internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
@@ -85,6 +89,15 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     // waiters locked, on threads without the turn too. It is one reference, so it is read whole, and a program locks the waiters after the write, as it waits.
     private CancellationToken _end;
     private volatile bool _isOver;
+
+    // the calls of the program that runs, which its handlers make on threads of their own. Written and read with the turn.
+    private RunCalls? _calls;
+
+    // the handlers of the program's events that are not done, from when the event came: one can still wait for the turn. Of those, the ones that came before the
+    // end of the program was asked for (_end), and whether one of them was done only after it. Read and written with the waiters locked.
+    private int _handlers;
+    private int _handlersToStop;
+    private bool _stoppedAHandler;
     private long _heldArrived;
     private long _heldHandled;
 
@@ -361,19 +374,66 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
     /// <summary>
     /// Says what ends the program that runs, until what is returned is disposed of: once <paramref name="end"/> is cancelled, the program doesn't wait for a
-    /// handler that is in a call.
+    /// handler that is in a call before it goes on to its end.
     /// </summary>
     /// <param name="end">Cancelled when the program is ended, and not when it is paused.</param>
+    /// <param name="calls">The calls the program makes to the external host, which its handlers make too; <see langword="null"/> when it makes none.</param>
     /// <returns>What says the program is over.</returns>
-    internal IDisposable RunsUntil(CancellationToken end)
+    internal IDisposable RunsUntil(CancellationToken end, RunCalls? calls = null)
     {
-        var (previousEnd, previousIsOver) = (_end, _isOver);
-        (_end, _isOver) = (end, false);
+        var (previousEnd, previousIsOver, previousCalls, previouslyStopped) = (_end, _isOver, _calls, _stoppedAHandler);
+        (_end, _isOver, _calls, _stoppedAHandler) = (end, false, calls, false);
         var registration = end.UnsafeRegister(static turn => ((SessionTurn)turn!).LookAgain(), this);
         return new Scope(() =>
         {
             registration.Dispose();
-            (_end, _isOver) = (previousEnd, previousIsOver);
+            (_end, _isOver, _calls, _stoppedAHandler) = (previousEnd, previousIsOver, previousCalls, previouslyStopped);
+            LookAgain();
+        });
+    }
+
+    /// <summary>
+    /// Whether the end that was asked of the program (<see cref="RunsUntil"/>) interrupted a handler of its events: one that was not done yet as it was asked.
+    /// </summary>
+    internal bool StoppedAHandler
+    {
+        get
+        {
+            lock (_waiters)
+            {
+                return _end.IsCancellationRequested && (_handlersToStop > 0 || _stoppedAHandler);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Waits, with the turn given up, until no handler of an event of the program is in progress: the last thing a program does, on the thread that has its turn.
+    /// </summary>
+    internal void WaitForHandlers() => WaitUntil(Own, () => _handlers == 0);
+
+    // a handler of an event of the program, from when the event came to when its handlers are done and gave the turn up.
+    private Scope Handling()
+    {
+        bool canBeStopped;
+        lock (_waiters)
+        {
+            canBeStopped = !_end.IsCancellationRequested;
+            _handlers++;
+            _handlersToStop += canBeStopped ? 1 : 0;
+        }
+
+        return new Scope(() =>
+        {
+            lock (_waiters)
+            {
+                _handlers--;
+                if (canBeStopped)
+                {
+                    _handlersToStop--;
+                    _stoppedAHandler |= _end.IsCancellationRequested;
+                }
+            }
+
             LookAgain();
         });
     }
@@ -443,6 +503,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         var role = yielder is Role.Alongside or Role.AlongsideEvent ? Role.AlongsideEvent
             : Volatile.Read(ref _programs) == 0 ? Role.SessionEvent
             : Role.ProgramEvent;
+        using var handling = role is Role.ProgramEvent ? Handling() : null;
         var held = !nested && role is Role.ProgramEvent or Role.SessionEvent
             && (Volatile.Read(ref _stopped) > 0 || _resuming is { } resuming && resuming != Thread.CurrentThread);
         if (held)
@@ -474,7 +535,11 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
             (_role.Value, _serve.Value) = (role, serve);
             try
             {
-                handle();
+                // what the handler lets go of between its calls is of the program's run, as what its calls let go of is.
+                using (RunCalls.OnThisThread(role is Role.ProgramEvent ? _calls : null))
+                {
+                    handle();
+                }
             }
             finally
             {

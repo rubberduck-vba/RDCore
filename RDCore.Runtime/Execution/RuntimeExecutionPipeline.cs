@@ -113,17 +113,56 @@ public sealed class RuntimeExecutionPipeline
     /// What the entry point answered, <c>VBR50001</c> for a program run unattended that left a VB6 form loaded, or the error a handler of its forms failed
     /// with while it waited. When a handler of its forms ends or stops the program, or <paramref name="end"/> ends it, the session's halt says so.
     /// </returns>
+    /// <remarks>
+    /// Returns once every handler of the program's events is done, whatever ended the program. When <paramref name="end"/> interrupted one, wherever it was,
+    /// the program is ended as an <c>End</c> ends it (<see cref="RuntimeHaltKind.End"/>): the handler left the session part of the way through what it did.
+    /// </remarks>
     public RuntimeSemanticsEvaluationResult RunProgram(
         VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default, bool endsCalls = false)
     {
         SessionTurn.AssertCodeMayRunHere(_session);
         using var making = RunCalls.OnThisThread(Calls);
         using var ending = endsCalls ? Calls?.EndsWith(end) : null;
-        using var running = (_session.Turn as SessionTurn)?.RunsUntil(end);
+        using var running = (_session.Turn as SessionTurn)?.RunsUntil(end, Calls);
 
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
+        try
+        {
+            return RunFrom(entryPoint, resolver, arguments, end);
+        }
+        finally
+        {
+            WaitForHandlers();
+        }
+    }
+
+    // the one place that decides whether a stop ended the program, on the program's own thread: its handlers are done, and nothing of it changes that any more.
+    private void WaitForHandlers()
+    {
+        if (_session.Turn is not SessionTurn turn)
+        {
+            return;
+        }
+
+        if (turn.StoppedAHandler)
+        {
+            // a handler can be waiting in the Show of a modal form, which returns once the form is hidden.
+            (_session.Halt as SessionHalt)?.EndTheProgram();
+            SessionForms.Of(_session).HideAll(_session);
+        }
+
+        turn.WaitForHandlers();
+        if (turn.StoppedAHandler)
+        {
+            (_session.Halt as SessionHalt)?.EndTheProgram();
+        }
+    }
+
+    private RuntimeSemanticsEvaluationResult RunFrom(
+        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end)
+    {
         if (_session.Symbols is SessionSymbols symbols && !symbols.TryReserveLargeArrays(_session))
         {
             return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());

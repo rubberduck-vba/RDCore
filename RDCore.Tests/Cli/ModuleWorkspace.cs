@@ -539,6 +539,7 @@ internal static class ModuleWorkspace
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>); none when omitted.</param>
     /// <param name="blocks">Whether a module file may hold blocks, whose parts of one name are one module (RD-VBAL §5.1); it may not when omitted.</param>
     /// <param name="sessionFileSystem">The file system the program's file statements act on; the real disk when omitted.</param>
+    /// <param name="afterLoading">Given the session before the program starts, once its code is loaded; nothing when omitted.</param>
     public static Task InspectAsync(
         IReadOnlyList<(string Name, string Source)> classes, string program,
         Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect, Func<EnvironmentSessionProvider, Task>? cancelWhen = null,
@@ -547,8 +548,9 @@ internal static class ModuleWorkspace
         VBExecutionEngine? engine = null, bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source)>? modules = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IHostInteractionChannel? interaction = null,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, bool unattended = false,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false, IFileSystem? sessionFileSystem = null)
-        => RunCoreAsync(classes, program, errorsOnly: false, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false, IFileSystem? sessionFileSystem = null,
+        Func<EnvironmentSessionProvider, Task>? afterLoading = null)
+        => RunCoreAsync(classes, program, errorsOnly: false, afterLoading, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
             configuration: configuration, engine: engine, releaseDropsDebugStatements: releaseDropsDebugStatements, modules: modules, environment: environment,
             interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks,
             sessionFileSystem: sessionFileSystem);
@@ -745,6 +747,11 @@ internal static class ModuleWorkspace
         // without a debugger, a program runs to its end inside the request.
         sessionProvider.Interaction = interaction;
         using var cancellation = new CancellationTokenSource();
+        if (afterLoading is not null)
+        {
+            await afterLoading(sessionProvider);
+        }
+
         var reached = cancelWhen?.Invoke(sessionProvider);
         var running = Task.Run(() => Execute(cancellation.Token));
         if (reached is not null)

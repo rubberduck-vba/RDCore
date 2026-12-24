@@ -576,15 +576,37 @@ public sealed class ServerEventTests
         await raising.WaitAsync(AnswerGuard);
     }
 
-    // the handler's call can be one that never returns: a run that is ended is over without it.
+    // completes once a program that is ended waits, at its end, for its handlers: the wait that a program goes on after is one that nothing ended yet.
+    private static Task AtItsEndAsync(EnvironmentSessionProvider provider)
+    {
+        var atItsEnd = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        ((SessionTurn)provider.Session.Turn).WaitStarted += () =>
+        {
+            if (provider.Session.Halt.Pending is RuntimeHaltKind.End)
+            {
+                atItsEnd.TrySetResult();
+            }
+        };
+        return atItsEnd.Task;
+    }
+
+    // the handler's call is let go of only once the program that was ended went on beneath it, and waits for it at its end.
     [TestMethod]
     [Timeout(120_000)]
     [DataRow(false, DisplayName = "the run is cancelled")]
     [DataRow(true, DisplayName = "another handler runs End")]
-    public async Task AProgramThatIsEnded_IsOver_WhileAHandlerIsInACall(bool byEnd)
+    public async Task AProgramThatIsEnded_GoesToItsEnd_AndIsOverOnceTheHandlerInACallIs(bool byEnd)
     {
         var server = new FakeServer();
+        var waited = false;
         var raising = Task.Run(() => RaiseOnceGatedAsync(server));
+        async Task LetGoAtItsEndAsync(EnvironmentSessionProvider provider)
+        {
+            await AtItsEndAsync(provider);
+            waited = true;
+            server.LetGo.Set();
+        }
+
         async Task BeneathTheHandlerAsync()
         {
             await server.Held.Task;
@@ -597,25 +619,35 @@ public sealed class ServerEventTests
             server.RaiseAsynchronously(server.Created.Single(), "Spilled", [8, false]);
         }) : Task.CompletedTask;
 
-        await InspectAsync(WatcherThat("    If Amount = 8 Then End", "    Source.Hold"), Program(
-            "Dim valve As New Rig.Valve",
-            "Dim watcher As New Watcher",
-            "watcher.Watch valve",
-            "valve.Gate",
-            "Debug.Print \"after\""), async (_, result, _) =>
+        try
         {
-            Assert.IsFalse(server.LetGo.IsSet);
-            Assert.AreNotEqual(ExecutionOutcome.Completed, result.Outcome);
-            Assert.IsEmpty(result.Output);
-
-            // what the handler of a run that is over does as its call returns is not this test's.
+            await InspectAsync(WatcherThat("    If Amount = 8 Then End", "    Source.Hold", "    Debug.Print \"answered\""), Program(
+                "Dim valve As New Rig.Valve",
+                "Dim watcher As New Watcher",
+                "watcher.Watch valve",
+                "valve.Gate",
+                "Debug.Print \"after\""), async (_, result, _) =>
+            {
+                Assert.IsTrue(waited, "the run was over before its handler");
+                Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
+                Assert.IsEmpty(result.Output);
+                await raising;
+                await ending;
+            }, cancelWhen: byEnd ? null : _ => BeneathTheHandlerAsync(), libraries: Libraries(server), engine: VBExecutionEngine.Interpreter,
+                afterLoading: provider =>
+                {
+                    _ = LetGoAtItsEndAsync(provider);
+                    return Task.CompletedTask;
+                });
+        }
+        finally
+        {
             server.LetGo.Set();
-            _ = await Task.WhenAny(raising);
-            _ = await Task.WhenAny(ending);
-        }, cancelWhen: byEnd ? null : _ => BeneathTheHandlerAsync(), libraries: Libraries(server), engine: VBExecutionEngine.Interpreter);
+        }
     }
 
-    // the box is answered while the handler is in its call, so the program waits for the handler, and is stopped there.
+    // the box is answered while the handler is in its call, so the program waits for the handler, and is stopped there: it goes on to its end, and is over once
+    // the handler is.
     [TestMethod]
     [Timeout(120_000)]
     [DataRow(false, DisplayName = "the run's request is cancelled")]
@@ -625,6 +657,7 @@ public sealed class ServerEventTests
         var server = new FakeServer();
         var raising = Task.CompletedTask;
         var raises = !debug;
+        var waited = false;
         var dialogs = Substitute.For<IUserInteraction>();
         dialogs.ShowMessage(default!, default).ReturnsForAnyArgs(_ =>
         {
@@ -643,37 +676,49 @@ public sealed class ServerEventTests
         {
             var waits = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             ((SessionTurn)provider.Session.Turn).WaitStarted += () => waits.TrySetResult();
+            _ = LetGoAtItsEndAsync(provider);
             return waits.Task;
         }
 
-        await InspectAsync(WatcherThat("    Debug.Print \"told\"", "    Source.Hold"), Program(
-            "Dim valve As New Rig.Valve",
-            "Dim watcher As New Watcher",
-            "watcher.Watch valve",
-            "MsgBox \"wait\"",
-            "Debug.Print \"after\""), async (provider, result, runAgain) =>
+        async Task LetGoAtItsEndAsync(EnvironmentSessionProvider provider)
         {
-            if (debug)
-            {
-                Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
-                raises = true;
-                var waits = WaitsAsync(provider);
-                var running = runAgain();
-                await waits;
-                var ended = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams { Wipe = true }, CancellationToken.None);
-                Assert.IsTrue(ended.Acted);
-                result = await running;
-            }
-
-            Assert.IsFalse(server.LetGo.IsSet, "the handler is still in its call");
-            Assert.AreEqual(debug ? ExecutionOutcome.Halted : ExecutionOutcome.Interrupted, result.Outcome, result.ErrorMessage);
-            CollectionAssert.AreEqual(new[] { "told" }, result.Output.Select(line => line.Trim()).ToArray());
-
-            // what the handler of a run that is over does as its call returns is not this test's.
+            await AtItsEndAsync(provider);
+            waited = true;
             server.LetGo.Set();
-            _ = await Task.WhenAny(raising);
-        }, cancelWhen: debug ? null : WaitsAsync, debug: debug, engine: VBExecutionEngine.Interpreter,
-            libraries: Libraries(server) with { Outside = MachineExternal.World with { Automation = server, Interaction = dialogs } });
+        }
+
+        try
+        {
+            await InspectAsync(WatcherThat("    Debug.Print \"told\"", "    Source.Hold", "    Debug.Print \"answered\""), Program(
+                "Dim valve As New Rig.Valve",
+                "Dim watcher As New Watcher",
+                "watcher.Watch valve",
+                "MsgBox \"wait\"",
+                "Debug.Print \"after\""), async (provider, result, runAgain) =>
+            {
+                if (debug)
+                {
+                    Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+                    raises = true;
+                    var waits = WaitsAsync(provider);
+                    var running = runAgain();
+                    await waits;
+                    var ended = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams { Wipe = true }, CancellationToken.None);
+                    Assert.IsTrue(ended.Acted);
+                    result = await running;
+                }
+
+                Assert.IsTrue(waited, "the run was over before its handler");
+                Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
+                CollectionAssert.AreEqual(new[] { "told" }, result.Output.Select(line => line.Trim()).ToArray());
+                await raising;
+            }, cancelWhen: debug ? null : WaitsAsync, debug: debug, engine: VBExecutionEngine.Interpreter,
+                libraries: Libraries(server) with { Outside = MachineExternal.World with { Automation = server, Interaction = dialogs } });
+        }
+        finally
+        {
+            server.LetGo.Set();
+        }
     }
 
     [TestMethod]
