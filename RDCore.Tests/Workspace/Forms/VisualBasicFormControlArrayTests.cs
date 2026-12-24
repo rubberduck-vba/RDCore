@@ -1,7 +1,12 @@
+using RDCore.External.Automation;
+using RDCore.External.Forms;
+using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
+using System.Globalization;
 
 namespace RDCore.Tests.Workspace.Forms;
 
@@ -187,4 +192,62 @@ public sealed class VisualBasicFormControlArrayTests
     [DataRow("Debug.Print Form4.txt.Index", "343", DisplayName = "the index of a control that is in no array")]
     public Task WhatVB6Refuses_RaisesWhatVB6Raises(string statement, string number)
         => AssertPrintsAsync([number, "1"], "On Error Resume Next", statement, "Debug.Print Err.Number", "Debug.Print Form4.picCell.Count");
+
+    // an element that has the focus loses it as it is unloaded, and the thread its form is on takes the turn to raise that: a program that kept its turn would
+    // wait for that thread, while the thread waits for it. The second run is the one recorded, in the session the first ran in.
+    [TestMethod]
+    public async Task LoadAndUnloadOfAnElement_AreMadeWithTheProgramsTurnGivenUp()
+    {
+        EnvironmentSessionProvider? recording = null;
+        var world = VisualBasicFormLifecycleTests.RDFormsWorld();
+        var server = new TurnRecorded(world.Automation, () => recording?.Session.Turn);
+        var form4 = Form4();
+
+        await ModuleWorkspace.InspectAsync([], Program(["Load Form4.picCell(1)", "Unload Form4.picCell(1)", "Unload Form4"]), async (provider, first, again) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            recording = provider;
+            var second = await again();
+            Assert.AreEqual(ExecutionOutcome.Completed, second.Outcome, second.ErrorMessage);
+        }, libraries: Libraries with { Outside = world with { Automation = server } }, language: SupportedLanguages.VB6,
+            forms: [("Form4", form4, FormDesigner.Read(form4)!)]);
+
+        CollectionAssert.AreEqual(new[] { (FormControlArrayMembers.Load, true), (FormControlArrayMembers.Unload, true) }, server.Calls);
+    }
+
+    // the server of a world, which records each Load and Unload of an element, and whether the program's turn was given up for it.
+    private sealed class TurnRecorded(IAutomationServer server, Func<ISessionTurn?> turn) : IAutomationServer
+    {
+        public List<(string Member, bool TurnGivenUp)> Calls { get; } = [];
+
+        public bool IsAvailable => server.IsAvailable;
+
+        public object CreateObject(string progId) => server.CreateObject(progId);
+
+        public object? Invoke(object target, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference, CultureInfo culture)
+        {
+            if (turn() is { } running && member is FormControlArrayMembers.Load or FormControlArrayMembers.Unload)
+            {
+                Calls.Add((member, running.IsOpenForEvents));
+            }
+
+            return server.Invoke(target, member, invocation, arguments, byReference, culture);
+        }
+
+        public string? ClassNameOf(object target) => server.ClassNameOf(target);
+
+        public bool IsFormHostObject(object target) => server.IsFormHostObject(target);
+
+        public bool? IsInstanceOf(object target, string library, string className) => server.IsInstanceOf(target, library, className);
+
+        public bool MoveNext(object enumerator, out object? current) => server.MoveNext(enumerator, out current);
+
+        public void Reset(object enumerator) => server.Reset(enumerator);
+
+        public void Advise(object source, IAutomationEventSink sink) => server.Advise(source, sink);
+
+        public void Unadvise(object source) => server.Unadvise(source);
+
+        public void Release(object handle) => server.Release(handle);
+    }
 }

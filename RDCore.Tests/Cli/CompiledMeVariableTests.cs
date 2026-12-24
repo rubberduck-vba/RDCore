@@ -234,27 +234,43 @@ public sealed class CompiledMeVariableTests
     public async Task AnErrorNothingHandles_IsRaisedAtItsStatement(string work, string error)
         => await AssertWorkAsync(work, error);
 
-    // a Double product past the range of a Double: the variable is left what the interpreter leaves it, which is not the same for a value that reads a
-    // member of an object, evaluated ahead of the assignment, and for one that does not.
+    // MS-VBAL §5.4.3.8: a Double operation past the range of a Double leaves a variable named alone infinite, and a member of an object as it was.
+    // observed in Excel.
     [TestMethod]
-    [DataRow("Me.D = Me.D * 10")]
-    [DataRow("Me.D = D * 10")]
-    [DataRow("D = Me.D * 10")]
+    [DataRow("Me.D = Me.D * 10", "6/1E+308/20")]
+    [DataRow("Me.D = D * 10", "6/1E+308/20")]
+    [DataRow("D = Me.D * 10", "6/inf/20")]
+    [DataRow("D = D * 10", "6/inf/20")]
+    [DataRow("Me.D = D / Z", "11/1E+308/20")]
+    public async Task ADoubleThatOverflows_IsStoredInAVariable_AndNotInAMember(string let, string expected)
+        => await AssertWorkAsync(Overflowing(let), $"Completed | {expected} ; gone");
+
+    // no row of Excel's for these: the two engines agree on them. Bump() adds one to N, once.
+    [TestMethod]
     [DataRow("Me.D = D * 10 * Bump()")]
     [DataRow("Me.D = (Me.D * 10)")]
     [DataRow("Me.D = Me.D / Z")]
-    [DataRow("Me.D = D / Z")]
-    public async Task ADoubleThatOverflows_LeavesTheVariableWhatTheInterpreterLeavesIt(string let)
-        => await AssertWorkAsync($"Dim Z As Double\nOn Error Resume Next\nMe.D = 1E+308\n{let}\nDebug.Print Err.Number & \"/\" & (Me.D > 1E+308) & \"/\" & N",
-            expected: null);
+    public async Task ADoubleThatOverflows_IsTheSameInCompiledCode(string let)
+        => await AssertWorkAsync(Overflowing(let), expected: null);
+
+    private static string Overflowing(string let)
+        => $"Dim Z As Double\nOn Error Resume Next\nMe.D = 1E+308\n{let}\nDebug.Print Err.Number & \"/\" & D & \"/\" & N";
 
     // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: a Long let the one is 3, and let the other 4 (MS-VBAL §5.5.1.2.1.1).
+    // observed in Excel.
     [TestMethod]
     [DataRow("Me.N = Me.D * E")]
     [DataRow("Me.N = D * E")]
-    [DataRow("N = Me.D * E")]
-    public async Task AProductRoundedToALong_IsRoundedAsTheInterpreterRoundsIt(string let)
-        => await AssertWorkAsync($"Dim E As Double\nMe.D = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\n{let}\nDebug.Print \"v\" & N", expected: null);
+    [DataRow("N = D * E")]
+    public async Task AProductUnderThreeAndAHalf_IsThreeAsALong(string let)
+        => await AssertWorkAsync(Rounding(let), "Completed | v3 ; gone");
+
+    // no row of Excel's: the two engines agree.
+    [TestMethod]
+    public async Task AProductOfAMemberOfMe_LetToAVariable_IsTheSameInCompiledCode()
+        => await AssertWorkAsync(Rounding("N = Me.D * E"), expected: null);
+
+    private static string Rounding(string let) => $"Dim E As Double\nMe.D = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\n{let}\nDebug.Print \"v\" & N";
 
     // the same product, given to a Property Let whose parameter is a Long.
     [TestMethod]

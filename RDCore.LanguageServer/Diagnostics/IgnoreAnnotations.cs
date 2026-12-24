@@ -16,7 +16,8 @@ namespace RDCore.LanguageServer.Diagnostics;
 // module is the whole file. In a file that has blocks, '@IgnoreModule suppresses in the module it is in, and '@Ignore only on the comment lines directly
 // above a block's header, in that block's module; elsewhere in such a file it suppresses nothing. An annotation with no argument suppresses every code that
 // can be disabled; a language error (VBC, VBR, VBA) is never suppressed. The annotations are read as the platform's catalogue declares them
-// (AnnotationCatalogue.Bind): a name and a string are one argument, and one that no extension of the platform declares suppresses nothing.
+// (AnnotationCatalogue.Bind): a name and a string are one argument, and one that no extension of the platform declares suppresses nothing. Nor does one with
+// text left over after it, which has no effect (RDC00425).
 internal static class IgnoreAnnotations
 {
     // RDC00418, which the language server reports itself: the core extension's registry of RDC codes names it IgnoreNamesNoDiagnostic.
@@ -37,10 +38,14 @@ internal static class IgnoreAnnotations
         }
 
         IReadOnlyList<Diagnostic> all = !phase.HasFlag(AnalysisPhase.Static) || disabled.Contains(NamesNoDiagnostic) ? found
-            : [.. found, .. annotations.Select(catalogue.Bind).OfType<BoundAnnotation>().SelectMany(NamingNothing)];
+            : [.. found, .. InEffect(annotations, catalogue).SelectMany(NamingNothing)];
         var scopes = ScopesOf(file, parse, catalogue);
         return scopes.Count == 0 ? all : [.. all.Where(diagnostic => !scopes.Any(scope => scope.Suppresses(diagnostic)))];
     }
+
+    // the annotations as the catalogue reads them. An argument of the wrong kind names nothing, and the others are read.
+    private static IEnumerable<BoundAnnotation> InEffect(IEnumerable<AnnotationTriviaNode> annotations, AnnotationCatalogue catalogue)
+        => annotations.Where(annotation => annotation.Leftover is null).Select(catalogue.Bind).OfType<BoundAnnotation>();
 
     // the module an annotation suppresses findings in (none: the whole file), and the codes it suppresses (none: every code that can be disabled).
     private sealed record Scope(RDCoreDocument? Document, Uri? Module, IReadOnlySet<RDCoreDiagnosticCode>? Codes)
@@ -57,14 +62,13 @@ internal static class IgnoreAnnotations
     {
         if (!parse.BlockModules.Any())
         {
-            return [.. parse.GetSuppressionAnnotations(fileHasBlocks: false).Select(catalogue.Bind).OfType<BoundAnnotation>()
-                .Select(bound => new Scope(null, null, CodesOf(bound)))];
+            return [.. InEffect(parse.GetSuppressionAnnotations(fileHasBlocks: false), catalogue).Select(bound => new Scope(null, null, CodesOf(bound)))];
         }
 
         // a block's module has the comment lines directly above its header, whose annotations are its module's (Annotations.GetHeaderAnnotations).
         var document = new RDCoreDocument(file, parse);
-        return [.. document.ModuleUris.SelectMany(module => (document.ParseOf(module)?.GetSuppressionAnnotations(fileHasBlocks: true) ?? [])
-            .Select(catalogue.Bind).OfType<BoundAnnotation>().Select(bound => new Scope(document, module, CodesOf(bound))))];
+        return [.. document.ModuleUris.SelectMany(module => InEffect(document.ParseOf(module)?.GetSuppressionAnnotations(fileHasBlocks: true) ?? [], catalogue)
+            .Select(bound => new Scope(document, module, CodesOf(bound))))];
     }
 
     // every code that can be disabled when the annotation names none; the codes its arguments name otherwise, which are none when no argument names any.

@@ -283,6 +283,9 @@
   <data name="Port_AtLine" xml:space="preserve">
     <value>{0}, line {1}: {2}</value>
   </data>
+  <data name="Port_Done" xml:space="preserve">
+    <value>Forms ported: {0} of {1}. Warnings: {2}.</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>READY.</value>
   </data>
@@ -527,9 +530,6 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>the request carried no statement</value>
   </data>
-  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
-    <value>a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute)</value>
-  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Times the interpreter on a workspace, or on the built-in corpus: parse, load, sweep, then each Bench* case.</value>
   </data>
@@ -610,6 +610,9 @@
   </data>
   <data name="Compilation_Reason_OperandPassedByReference" xml:space="preserve">
     <value>a variable read in an expression that also passes it by reference to a call: {0}</value>
+  </data>
+  <data name="Compilation_Reason_ResultGivenToCall" xml:space="preserve">
+    <value>a function result given to a call that may take its address: {0}</value>
   </data>
   <data name="Compilation_Reason_Member" xml:space="preserve">
     <value>a member of an object: {0}</value>
@@ -1006,6 +1009,17 @@
   </data>
   <data name="BenchMsVba_DeclareNeeds64Bit" xml:space="preserve">
     <value>The Declare cases need 64-bit Excel, and this Excel is {0}: the declare section was not run, and the file keeps the one it has.</value>
+  </data>
+  <data name="BenchMsVba_DeclareNotTrusted" xml:space="preserve">
+    <value>The Declare cases are run only when kernel32 is called in process: the execution policy does not allow it, so the declare section was not run, and the file keeps the one it has. Trust the library with Environment.ExecutionPolicy.LibraryImports.TrustedLibraries.</value>
+  </data>
+  <data name="BenchMsVba_Spread" xml:space="preserve">
+    <value>Cases whose rounds are more than {0} times apart (the fastest run of the slowest round, divided by that of the fastest round):</value>
+    <comment>{0}: the ratio above which a case is listed.</comment>
+  </data>
+  <data name="BenchMsVba_SpreadCase" xml:space="preserve">
+    <value>  {0}: MS-VBA {1:0.00}, RD-VBA {2:0.00}</value>
+    <comment>{0}: the case. {1}: MS-VBA's ratio. {2}: RD-VBA's ratio.</comment>
   </data>
   <data name="BenchMsVba_NeedsWindows" xml:space="preserve">
     <value>rdc bench-msvba runs MS-VBA in Excel, and automating Excel needs Windows: nothing was run.</value>

@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Facts;
 using RDCore.Runtime.Semantics;
 using System.Collections.Immutable;
@@ -43,10 +44,12 @@ public sealed class ModuleSweep
     private readonly ModuleNode _syntaxTree;
     private readonly Uri _module;
     private readonly IReadOnlyDictionary<SyntaxNodeId, VBType>? _readSubtypes;
+    private readonly IReadOnlyList<ProcedureSemanticModel> _models;
 
     private ModuleSweep(
         IRuntimeSession analysis, Uri document, IReadOnlyList<(VBTypeMemberSymbol Procedure, InstructionList Body)> procedures,
-        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes)
+        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes,
+        IReadOnlyList<ProcedureSemanticModel> models)
     {
         _analysis = analysis;
         _document = document;
@@ -55,6 +58,7 @@ public sealed class ModuleSweep
         _syntaxTree = syntaxTree;
         _module = module;
         _readSubtypes = readSubtypes;
+        _models = models;
     }
 
     /// <summary>
@@ -71,10 +75,15 @@ public sealed class ModuleSweep
     /// path (<see cref="VariantSubtypeAnalysis"/>): the one subtype that reaches it, or <c>Variant</c> when that is not known. A read that is not here, and
     /// every read when this is <see langword="null"/>, keeps the subtype of what the variable holds.
     /// </param>
+    /// <param name="models">
+    /// What the static pass found out about the procedures. A conversion names the type its source is declared as, <c>LongPtr</c> (<strong>MS-VBAL
+    /// §2.2</strong>) included, where the value alone says the type it is an alias of. It names that type when this is <see langword="null"/>.
+    /// </param>
     public static ModuleSweep Prepare(
         IRuntimeSession session, Uri document, IReadOnlyList<(VBTypeMemberSymbol Procedure, InstructionList Body)> procedures,
-        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes = null)
-        => new(RuntimeSessionComposer.ComposeForAnalysis(session), document, procedures, errorDetails, syntaxTree, module, readSubtypes);
+        IErrorDetailsRecorder errorDetails, ModuleNode syntaxTree, Uri module, IReadOnlyDictionary<SyntaxNodeId, VBType>? readSubtypes = null,
+        IReadOnlyList<ProcedureSemanticModel>? models = null)
+        => new(RuntimeSessionComposer.ComposeForAnalysis(session), document, procedures, errorDetails, syntaxTree, module, readSubtypes, models ?? []);
 
     /// <summary>
     /// Evaluates the procedures.
@@ -98,14 +107,17 @@ public sealed class ModuleSweep
         var collector = new AnalysisFactCollector();
         var nodes = new Lazy<IReadOnlyDictionary<SyntaxNodeId, SyntaxNode>>(
             () => _syntaxTree.Descendants().DistinctBy(node => node.Identity).ToDictionary(node => node.Identity));
+        var declared = new DeclaredConversionTypes(nodes);
+        var models = _models.DistinctBy(model => model.Procedure).ToDictionary(model => model.Procedure);
         var bodies = _procedures.ToDictionary(entry => entry.Procedure.SemanticId, entry => entry.Body);
-        var pipeline = RuntimeExecutionPipeline.CreateForSweep(_analysis, bodies, _errorDetails, new FactsOfTheDocument(_document, collector), cancellation);
+        var pipeline = RuntimeExecutionPipeline.CreateForSweep(_analysis, bodies, _errorDetails, new FactsOfTheDocument(_document, declared, collector), cancellation);
         pipeline.Expressions.ReadSubtypes = _readSubtypes;
 
         foreach (var (procedure, _) in _procedures)
         {
             cancellation.ThrowIfCancellationRequested();
 
+            declared.Enter(models.GetValueOrDefault(procedure.SemanticId));
             var complete = false;
             try
             {
@@ -127,14 +139,14 @@ public sealed class ModuleSweep
         return facts.ToImmutable();
     }
 
-    // tells the collector of each fact located in the module's document, and of none located in another.
-    private sealed class FactsOfTheDocument(Uri document, IAnalysisObserver collector) : IAnalysisObserver
+    // tells the collector of each fact located in the module's document, and of none located in another. A conversion is told with the types the code declares.
+    private sealed class FactsOfTheDocument(Uri document, DeclaredConversionTypes declared, IAnalysisObserver collector) : IAnalysisObserver
     {
         public void OnConversion(ConversionFact fact)
         {
             if (IsInTheDocument(fact.Location))
             {
-                collector.OnConversion(fact);
+                collector.OnConversion(declared.Of(fact));
             }
         }
 

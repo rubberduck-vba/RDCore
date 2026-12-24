@@ -293,6 +293,7 @@ internal sealed partial class ProcedureAnalysis
             return;
         }
 
+        FindGivenTexts(list);
         foreach (var instruction in list.Items)
         {
             var before = _reasons.Count;
@@ -340,6 +341,8 @@ internal sealed partial class ProcedureAnalysis
             _reasons.AddRange(_stepped);
             _stepped.Clear();
         }
+
+        HoldGivenVariables(list);
     }
 
     // what compiled code does of a body that steps instructions. For each instruction it steps in a loop, the innermost loop around that instruction must
@@ -1280,7 +1283,7 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
+            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind, site is { IsLateBound: true }) is not { } value)
             {
                 return null;
             }
@@ -1298,8 +1301,9 @@ internal sealed partial class ProcedureAnalysis
         // the call is given itself, an object a call returned or New made, is let go of after what the calls and the members inside the arguments and the
         // target were given, in the order of the parameters, then the target's (ObjectReferences.SettleCall). Compiled code lets go of them in the order they
         // were made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
-        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call that makes a call inside an
-        // argument that is not a call ahead of a call after it, or whose target's member calls make calls among their arguments, is the interpreter's.
+        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call given an argument whose calls,
+        // made ahead of the rest of it, the interpreter would evaluate again (EvaluatesAgainAfterACall), and one whose target's member calls make calls among
+        // their arguments, are the interpreter's.
         // a call bound late evaluates its arguments as the interpreter does (ArgumentOrder.InWrittenOrder): one compiled code makes has no named or omitted
         // argument, so its arguments by parameter are its arguments as written.
         var order = site is { IsLateBound: true }
@@ -1308,9 +1312,25 @@ internal sealed partial class ProcedureAnalysis
         var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null });
         var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode or NewNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
-        if (CallsAheadOfACall(order) || returnedObjects > 0 && use is CallUse.Object || site is { Owner: { } owner } && TargetArgumentsCall(owner))
+        if (EvaluatesAgainAfterACall(order, values, holdsObjects: holdingObjects + targetReturned > 0)
+            || returnedObjects > 0 && use is CallUse.Object
+            || site is { Owner: { } owner } && TargetArgumentsCall(owner))
         {
             return null;
+        }
+
+        var ahead = order.AnyHoisted ? new IReadOnlyList<CallAhead>[values.Count] : [];
+        for (var i = 0; i < ahead.Length; i++)
+        {
+            if (order.Hoists(i))
+            {
+                if (arguments[i].Value is not { } hoisted || CallsAheadOf(hoisted, values[i]) is not { } made)
+                {
+                    return null;
+                }
+
+                ahead[i] = made;
+            }
         }
 
         // the variables passed by reference are held in cells from the start of the activation, which the call is made with.
@@ -1318,6 +1338,7 @@ internal sealed partial class ProcedureAnalysis
         Callees.Add(new CompiledCallee(procedure, kinds, resultKind, byReference)
         {
             Order = order,
+            CallsAhead = ahead,
             Site = site,
             DefaultOf = defaultOf,
             CallsOwnMember = site is null && defaultOf is null && receiver is not null,
@@ -1351,14 +1372,16 @@ internal sealed partial class ProcedureAnalysis
     internal static VBType? ReturnedType(VBTypeMemberSymbol procedure)
         => procedure is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol ? ((VBReturningMemberSymbol)procedure).ResolvedType : null;
 
-    // whether an argument that is no call makes a call that is made ahead of the rest of it, before a call made after it: the last argument's is made in
-    // place, after it.
-    private static bool CallsAheadOfACall(ArgumentOrder order)
+    // whether an argument left of a call has calls made ahead of the rest of it (ArgumentOrder.Hoists) that give the interpreter, handed the statement after
+    // that call, what it would evaluate again, not being given it known (a text, a member of an object of the standard library), or that return objects and
+    // Variants, let go of in an order of their own.
+    private static bool EvaluatesAgainAfterACall(ArgumentOrder order, List<PayloadNode> values, bool holdsObjects)
     {
         var callAfter = order.LastCalls;
         for (var i = order.Count - 1; i >= 0; i--)
         {
-            if (order.Hoists(i) && callAfter)
+            if (callAfter && order.Hoists(i)
+                && (holdsObjects || Within(values[i]).Any(static part => part is TextNode or CallValueNode or LibraryMemberNode)))
             {
                 return true;
             }
@@ -1424,16 +1447,22 @@ internal sealed partial class ProcedureAnalysis
     // cell of a variable of the activation of that very kind, for one passed by reference that is given it. A variable of another kind, or of another
     // activation (a field, an element), is the interpreter's to pass. An optional parameter the call leaves out is given its default (OmittedArgumentOf).
 
-    private PayloadNode? ArgumentOf(BoundArgument argument, ScalarKind kind)
+    private PayloadNode? ArgumentOf(BoundArgument argument, ScalarKind kind, bool lateBound)
     {
+        // a call bound late is given an extended intermediate stored in the type of its expression, and converted from that (observed in Excel).
+        PayloadNode? Taken(BoundNode given)
+            => !lateBound || !IsExtended(given) ? PayloadAs(given, kind)
+                : PayloadAs(given, ExtendedKindOf(given)!.Value) is { } stored ? Converted(stored, kind)
+                : null;
+
         switch (argument)
         {
             case { Passing: ArgumentPassing.Omitted } when OmittedArgumentOf(argument.Parameter, kind) is { } omitted:
                 return BoundArgument.IsByRef(argument.Parameter) ? new TemporaryNode(omitted) : omitted;
             case { Passing: ArgumentPassing.Value, Value: { } given } when BoundArgument.IsByRef(argument.Parameter):
-                return PayloadAs(given, kind) is { } copied ? new TemporaryNode(copied) : null;
+                return Taken(given) is { } copied ? new TemporaryNode(copied) : null;
             case { Passing: ArgumentPassing.Value, Value: { } given }:
-                return PayloadAs(given, kind);
+                return Taken(given);
             case { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when SlotOf(variable) is { } slot && _slots[slot] == kind:
                 return new ReferenceNode(slot, kind);
             default:
@@ -1847,8 +1876,10 @@ internal sealed partial class ProcedureAnalysis
         return new ConvertNode(payload, destination);
     }
 
+    private PayloadNode? Payload(BoundNode node) => Called(node, PayloadOf(node));
+
     // TryEvaluatePayload, case for case.
-    private PayloadNode? Payload(BoundNode node)
+    private PayloadNode? PayloadOf(BoundNode node)
     {
         switch (node)
         {
@@ -2006,9 +2037,11 @@ internal sealed partial class ProcedureAnalysis
         }
     }
 
+    private VariantNode? Dynamic(BoundNode node) => Called(node, DynamicOf(node));
+
     // TryEvaluatePayload of what a Variant is: a Variant variable of the activation; an operation of a Variant operand, whose plan is
     // deferred - each operand evaluated on payloads, then planned for their types (PlanFor); and anything else evaluated on payloads, of its own kind.
-    private VariantNode? Dynamic(BoundNode node)
+    private VariantNode? DynamicOf(BoundNode node)
     {
         switch (node)
         {
@@ -2033,6 +2066,11 @@ internal sealed partial class ProcedureAnalysis
             // a Boolean is.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp }:
                 return Payload(node) is { } compared ? new VariantOfNode(compared) : null;
+
+            // MS-VBAL §5.6.9.5: what an & of a Variant makes, compared with a String: two Strings, compared as Payload compares two (CompareText). & is not an
+            // operation on payloads, so its result is not an operand of a Variant operation.
+            case BoundBinary { Plan: { IsDeferred: true } } joined when ComparesJoinedText(joined):
+                return CompareText(joined) is { } textComparison ? new VariantOfNode(textComparison) : null;
 
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
                 // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.

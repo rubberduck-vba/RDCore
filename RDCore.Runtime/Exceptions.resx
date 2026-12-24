@@ -163,7 +163,7 @@
     <value>A bound of the array '{0}' is past the range of a Long, which every bound is.</value>
   </data>
   <data name="VBCompileError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
-    <value>The array '{0}' is declared with more than {1:N0} elements, the most an array holds in RD-VBA.</value>
+    <value>The array '{0}' is declared with more than {1:N0} elements, the most it can hold in RD-VBA.</value>
   </data>
   <data name="VBCompileError_BlockNotClosedInItsBranch_Verbose" xml:space="preserve">
     <value>A block opened in a #If branch is not closed in it.</value>
@@ -268,6 +268,9 @@
   <data name="VBProcedureCall_OutOfMemory_Temporary_Verbose" xml:space="preserve">
     <value>The session's memory has no room left for the temporary this argument is passed in.</value>
   </data>
+  <data name="VBRuntimeError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
+    <value>There is not enough memory for the elements of the array.</value>
+  </data>
   <data name="VBArgument_NullThroughDispatch_Verbose" xml:space="preserve">
     <value>The object is called late-bound, through its IDispatch, which converts each argument to the type of its parameter: Null converts to no type but Variant.</value>
   </data>
@@ -367,6 +370,9 @@
   <data name="JsonValues_NotIsoDate_Verbose" xml:space="preserve">
     <value>The text '{0}' is not an ISO 8601 date and time with no offset.</value>
   </data>
+  <data name="JsonValues_DateTooEarly_Verbose" xml:space="preserve">
+    <value>The date {0} is before January 1, 100, the first day a Date holds.</value>
+  </data>
   <data name="JsonValues_ValueNotType_Verbose" xml:space="preserve">
     <value>The JSON value is not a '{0}'.</value>
   </data>
@@ -406,11 +412,34 @@
   <data name="JsonValues_NotJsonText_Verbose" xml:space="preserve">
     <value>The text is not JSON (line {0}, position {1}).</value>
   </data>
+  <data name="JsonValues_NotUnicodeText_Verbose" xml:space="preserve">
+    <value>The JSON has a string or a key that is not valid Unicode text.</value>
+  </data>
   <data name="JsonValues_NotAHandling_Verbose" xml:space="preserve">
     <value>{0} is not a JsonMemberHandling value.</value>
   </data>
   <data name="VBDeclare_HostStopped_Verbose" xml:space="preserve">
     <value>{0} stopped the process that called it: the function is probably declared wrongly - its parameters, their types, or how they are passed.</value>
+  </data>
+  <data name="VBDeclare_AddressInExternalHost_Verbose" xml:space="preserve">
+    <value>{0} was not called: the argument for {2} is an address that VarPtr or StrPtr returned, and {1} runs in another process, where that address means nothing.</value>
+    <comment>{0}: the call; {1}: the library; {2}: the parameter's name.</comment>
+  </data>
+  <data name="VBDeclare_ValueNotPassed_Verbose" xml:space="preserve">
+    <value>{0} was not called: the argument for {1} is a value of type {2}, which can't be passed by value to an As Any parameter.</value>
+    <comment>{0}: the call; {1}: the parameter's name; {2}: the type of the value, as the language names it.</comment>
+  </data>
+  <data name="VBDeclare_ArgumentNotPassed_Verbose" xml:space="preserve">
+    <value>{0} was not called: the argument for {1} is a value of type {2}, which can't be passed to a library function.</value>
+    <comment>{0}: the call; {1}: the parameter's name; {2}: the type of the value, as the language names it.</comment>
+  </data>
+  <data name="VBDeclare_ResultNotReturned_Verbose" xml:space="preserve">
+    <value>{0} was not called: a library function can't return a value of type {1}.</value>
+    <comment>{0}: the call; {1}: the declared type of the result.</comment>
+  </data>
+  <data name="VBDeclare_NotCalled_Verbose" xml:space="preserve">
+    <value>{0} in {1} could not be called as it is declared, with these arguments.</value>
+    <comment>{0}: the call; {1}: the library.</comment>
   </data>
   <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">
     <value>{0} is trusted, but runs in the external host: the program's profile is {1}-bit, and RDCore's process is {2}-bit.</value>
@@ -427,6 +456,9 @@
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>An object cannot be passed to or from a function of a native library yet.</value>
   </data>
+  <data name="VBDeclare_VariantNotHeld_Verbose" xml:space="preserve">
+    <value>'{0}' was called, and left in the Variant given to parameter '{1}' a value RD-VBA has no Variant of: an object, an array, or a type the language does not have. The variable keeps the value it had.</value>
+  </data>
   <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
     <value>RDCore cannot pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called.</value>
   </data>
@@ -441,5 +473,14 @@
   </data>
   <data name="VBLoadPicture_MetafileStatesNoSize_Verbose" xml:space="preserve">
     <value>{0}: the metafile states no size.</value>
+  </data>
+  <data name="VBMemberAssignment_OtherAccessorOnly_Verbose" xml:space="preserve">
+    <value>The object's {0} property has no accessor for this assignment: it has a Property Set and is being let, or a Property Let and is being set.</value>
+  </data>
+  <data name="VBMemberAssignment_SetOfNoObject_Verbose" xml:space="preserve">
+    <value>The object's {0} property has a Property Let and no Property Set, and what is being set into it is not an object.</value>
+  </data>
+  <data name="VBMemberAssignment_HeldObjectRefuses_Verbose" xml:space="preserve">
+    <value>The object the {0} variable holds cannot be assigned this value through a default member.</value>
   </data>
 </root>

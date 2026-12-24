@@ -48,8 +48,9 @@ public sealed record class ArrayStatementRuntimeSemantics(
 
     // what a statement acts on: the symbol a simple name resolves to, or the expression that a member access or an index is, the type it is
     // declared as when that is known, and the value it holds now. A Variant reference parameter given a variable of another type is declared as that
-    // variable is (IsReferenced).
-    private readonly record struct Target(Symbol? Symbol, ExpressionNode? Expression, VBType? Declared, VBTypedValue? Current, bool IsReferenced = false);
+    // variable is (IsReferenced). An expression's subscripts are evaluated once for the statement (Place, LetAssignmentEvaluator.EvaluatePlace).
+    private readonly record struct Target(Symbol? Symbol, ExpressionNode? Expression, VBType? Declared, VBTypedValue? Current, bool IsReferenced = false,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? Place = null);
 
     /// <summary>
     /// Executes a <c>ReDim</c> statement (<strong>MS-VBAL §5.4.3.3</strong>).
@@ -64,6 +65,15 @@ public sealed record class ArrayStatementRuntimeSemantics(
     public RuntimeExecutionOutcome ExecuteRedim(
         IRuntimeSession session, RuntimeEvaluationContext context, RedimDeclarationNode redim)
     {
+        // MS-VBA evaluates every bound before it looks at the target, a simple name too (observed in Excel): a call in a bound runs before the target's
+        // subscripts and before error 10 of a locked array, and what it does to the array is what the ReDim then acts on. Inverted bounds are acted on
+        // below, as what they do depends on the target.
+        var hasBounds = TryEvaluateBounds(session, context, redim, out var bounds, out var boundsKnown, out var inverted, out var oneBelow, out var failure);
+        if (!hasBounds && !inverted)
+        {
+            return failure;
+        }
+
         // a simple name is the symbol it resolves to; anything else - a member access - is an expression.
         if (!TryResolveTarget(session, context, redim.IsSimpleName ? null : redim.Target, redim.Name, out var target, out var targetFailure))
         {
@@ -93,7 +103,7 @@ public sealed record class ArrayStatementRuntimeSemantics(
             return Failed(redim, VBRuntimeErrorId.ThisArrayIsFixedOrTemporarilyLocked, $"{redim.Name} is fixed");
         }
 
-        if (!TryEvaluateBounds(session, context, redim, out var bounds, out var boundsKnown, out var inverted, out var oneBelow, out var failure))
+        if (!hasBounds)
         {
             // bounds whose upper is below their lower (MS-VBA, observed in Excel):
             // - a ReDim Preserve raises 9 and keeps the array, or 13 first for a Variant that holds no array;
@@ -126,12 +136,21 @@ public sealed record class ArrayStatementRuntimeSemantics(
             return failure;
         }
 
-        // an array RD-VBA can't hold a cell for each element of is out of memory: MS-VBA (64-bit) allocates the 2,147,483,648 bytes of
-        // `ReDim b(2147483647) As Byte` and a billion Longs (observed in Excel). A ReDim that is out of memory has let go of what
+        var stated = StatedItemTypeOf(session, context, redim, target);
+        var array = Unwrapped(target.Current) as VBArrayValue;
+        // an array that was never dimensioned has no bounds for Preserve to keep, nor an element: MS-VBA dimensions it (observed in Excel),
+        // the first ReDim Preserve of a list that grows as it is added to.
+        var keepsElements = redim.IsPreserve && array is { IsInitialized: true };
+        var itemType = array is null ? stated ?? ItemTypeOf(target.Current)
+            : keepsElements ? array.ItemType
+            : stated ?? (array.IsInitialized ? array.ItemType : DeclaredItemType(target, array.ItemType));
+
+        // an array of more elements than one of its type holds is out of memory, as is one whose elements there is no memory for: MS-VBA (64-bit) allocates
+        // the 2,147,483,648 bytes of `ReDim b(2147483647) As Byte` and a billion Longs (observed in Excel). A ReDim that is out of memory has let go of what
         // the variable held, as MS-VBA's does: a variable declared as an array loses its dimensions, and a Variant is left Empty. A ReDim Preserve keeps it.
-        if (VBArrayValue.LengthOf(bounds) > VBArrayValue.MaximumLength)
+        RuntimeExecutionOutcome OutOfMemory(string detail)
         {
-            var outOfMemory = Failed(redim, VBRuntimeErrorId.OutOfMemory, $"{redim.Name}: more than {VBArrayValue.MaximumLength} elements");
+            var outOfMemory = Failed(redim, VBRuntimeErrorId.OutOfMemory, $"{redim.Name}: {detail}");
             if (redim.IsPreserve || IsAMemberOfAnObject(session, context, target.Expression))
             {
                 return outOfMemory;
@@ -141,31 +160,38 @@ public sealed record class ArrayStatementRuntimeSemantics(
             return discarded == RuntimeExecutionOutcome.Next ? outOfMemory : discarded;
         }
 
+        var most = VBArrayValue.MaximumLengthOf(itemType);
+        if (VBArrayValue.LengthOf(bounds) > most)
+        {
+            return OutOfMemory($"more than {most} elements");
+        }
+
         // the array a ReDim makes is known - whatever the variable held before, and so whether it was known - unless its bounds are not: then
         // it has the shape its type assumes, and nothing that is read from it is known. (Its elements are the declared defaults either way.)
-        VBArrayValue Redimensioned(VBArrayValue array) => boundsKnown ? array : (VBArrayValue)array.AsIndeterminate();
+        VBArrayValue Redimensioned(VBArrayValue made) => boundsKnown ? made : (VBArrayValue)made.AsIndeterminate();
 
-        var stated = StatedItemTypeOf(session, context, redim, target);
-        var held = Unwrapped(target.Current);
-        if (held is not VBArrayValue array)
+        if (array is null && redim.IsPreserve && target.Declared is not VBArrayType)
         {
             // "Runtime Error 13 is raised if the declared type of a redimensioned variable is Variant and its
             // value type is not an array" - which MS-VBA reads as a ReDim Preserve, the one that has the elements of an array to keep: a plain
             // ReDim makes the Variant an array whatever it held, a number, a String, an object or Null (observed in Excel),
             // and a ReDim Preserve of a Variant that holds no array raises 13, the Empty it starts as too, and leaves what it held.
             // A variable declared as an array that holds nothing yet is dimensioned.
-            return redim.IsPreserve && target.Declared is not VBArrayType
-                ? Failed(redim, VBRuntimeErrorId.TypeMismatch, $"{redim.Name} is not an array")
-                : Store(session, context, redim, target, Redimensioned(Resized(session, bounds, stated ?? ItemTypeOf(target.Current))));
+            return Failed(redim, VBRuntimeErrorId.TypeMismatch, $"{redim.Name} is not an array");
         }
 
-        // an array that was never dimensioned has no bounds for Preserve to keep, nor an element: MS-VBA dimensions it (observed in Excel),
-        // the first ReDim Preserve of a list that grows as it is added to.
-        return redim.IsPreserve && array.IsInitialized
-            ? Preserved(session, context, redim, target, array, bounds, boundsKnown)
-            : Store(session, context, redim, target, Redimensioned(
-                Resized(session, bounds, stated ?? (array.IsInitialized ? array.ItemType : DeclaredItemType(target, array.ItemType)))));
+        if (keepsElements)
+        {
+            return Preserved(session, context, redim, target, array!, bounds, boundsKnown);
+        }
+
+        var resized = Resized(session, bounds, itemType);
+        return ArrayMemory.TryReserve(session, resized)
+            ? Store(session, context, redim, target, Redimensioned(resized))
+            : OutOfMemory(NoMemory);
     }
+
+    private const string NoMemory = "no memory for the elements";
 
     // what a ReDim that fails has let go of: a variable declared as an array, or a Variant parameter given one, is left with no dimensions, and a Variant
     // is left Empty.
@@ -176,9 +202,12 @@ public sealed record class ArrayStatementRuntimeSemantics(
             : StoreValue(session, context, redim, target, new VBVariantValue(VBEmptyValue.Empty));
 
     // an array of the new bounds, each element its default data value: a record's as a declared variable of it starts, in the cell the runtime keeps an
-    // element of its type in (IVariableDefaults).
+    // element of its type in (IVariableDefaults). A record's type is the one the session has now (DeclaredVariableDefaults.CurrentRecordOf).
     private static VBResizableArrayValue Resized(IRuntimeSession session, (int LBound, int UBound)[] bounds, VBType itemType)
-        => new(bounds, itemType, session.Symbols.Defaults?.ElementDefaultOf(itemType), session.Symbols.Defaults?.ElementCellOf(itemType));
+    {
+        var item = (session.Symbols.Defaults as DeclaredVariableDefaults)?.CurrentItemOf(itemType) ?? itemType;
+        return new(bounds, item, session.Symbols.Defaults?.ElementDefaultOf(item), session.Symbols.Defaults?.ElementCellOf(item));
+    }
 
     // MS-VBAL 5.4.3.3: a <redim-untyped-dcl> "has the same static semantics as if the text of its elements were parsed as an <untyped-variable-dcl>",
     // and a <redim-typed-variable-dcl> as a <typed-variable-dcl>: the As clause, or the type character, is the type of the elements. A variable declared
@@ -189,9 +218,11 @@ public sealed record class ArrayStatementRuntimeSemantics(
         return target.Declared is VBArrayType ? null : ClauseTypeOf(session, context, redim);
     }
 
-    // the same declared type, as a declaration states it: an enumeration is the declared type Long (MS-VBAL §5.2.3.4).
+    // the same declared type, as a declaration states it: an enumeration is the declared type Long (MS-VBAL §5.2.3.4), and a LongPtr is equal to the type
+    // it is an alias of (§2.2).
     private static bool IsSameType(VBType declared, VBType stated)
-        => string.Equals(VBEnumType.AsDeclaredType(declared).Name, VBEnumType.AsDeclaredType(stated).Name, StringComparison.OrdinalIgnoreCase);
+        => VBEnumType.AsDeclaredType(declared).Equals(VBEnumType.AsDeclaredType(stated))
+            || string.Equals(VBEnumType.AsDeclaredType(declared).Name, VBEnumType.AsDeclaredType(stated).Name, StringComparison.OrdinalIgnoreCase);
 
     // the type the As clause or the type character of a ReDim states; null when it states none.
     private static VBType? ClauseTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, RedimDeclarationNode redim)
@@ -342,15 +373,20 @@ public sealed record class ArrayStatementRuntimeSemantics(
         var qualified = expression is MemberAccessExpressionNode access ? Expressions.ResolveNamespaceQualified(session, context, access) : null;
         if (expression is not null && qualified is null)
         {
-            var evaluated = Expressions.Evaluate(session, expression, context);
+            if (Assignments.EvaluatePlace(session, context, expression, out var place) is { } unresolved)
+            {
+                failure = unresolved;
+                return false;
+            }
+
+            var evaluated = Assignments.EvaluateResolved(session, context, expression, place);
             if (!evaluated.IsSuccess)
             {
                 failure = evaluated.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(evaluated.ErrorInfo!);
                 return false;
             }
 
-            Assignments.TryGetDeclaredType(session, context, expression, out var declaredType);
-            target = new(null, expression, declaredType, evaluated.Result);
+            target = new(null, expression, DeclaredTypeAt(session, context, expression, place), evaluated.Result, Place: place);
             return true;
         }
 
@@ -365,11 +401,23 @@ public sealed record class ArrayStatementRuntimeSemantics(
         VBType? referenced = null;
         var isReferenced = session.CallStack.Current is { } frame && frame.TryGetReferencedType(symbol, out referenced);
         var declared = isReferenced ? referenced : (symbol as ITypedSymbol)?.ResolvedType;
-        var current = declared?.CreateValue(session.Symbols.Resolver.GetValue(symbol).ForReading());
+
+        // the result variable of the function the statement is in is its activation's, and no symbol's storage (MS-VBAL §5.3.1).
+        var current = LetAssignmentEvaluator.ResultFrameOf(session, context, symbol) is { } resultFrame
+            ? resultFrame.ReturnValue
+            : declared?.CreateValue(session.Symbols.Resolver.GetValue(symbol).ForReading());
 
         target = new(symbol, null, declared, current, isReferenced);
         return true;
     }
+
+    // the type a target that is an expression is declared as, which the owner it is read from says. A member of an object is not written back (StoreValue):
+    // its type decides nothing, and its owner, which can be a call, is not evaluated again for it.
+    private VBType? DeclaredTypeAt(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode expression,
+        List<RuntimeExpressionEvaluator.EvaluatedSubscripts>? place)
+        => IsAMemberOfAnObject(session, context, expression)
+            ? null
+            : Assignments.AtPlace(place, uses: 1, () => Assignments.TryGetDeclaredType(session, context, expression, out var declared) ? declared : null);
 
     // "Each element in the array is reset to the default value for its data type" - in place, the array
     // itself keeping the identity and the bounds its declaration gave it.
@@ -379,9 +427,9 @@ public sealed record class ArrayStatementRuntimeSemantics(
         // what the elements held is let go of; each is given a cell of its own holding the default - the type's default value is one value every
         // caller shares, and an element written in place through its handle would write the default of every other. A record element is reset where
         // it is, field by field: its fixed-size array fields keep the bounds its declaration gave them, and an element never made is made as a
-        // declared variable of the type starts (IVariableDefaults.ElementDefaultOf).
+        // declared variable of the type starts (IVariableDefaults.ElementDefaultOf). The bytes of elements held as bytes are cleared.
         var held = ObjectReferences.HeldBy(InvalidBindingHandle.Default, array);
-        if (array.ItemType is VBUserDefinedType)
+        if (array.ItemType is VBUserDefinedType || array.ElementEncoding is not RecordFieldEncoding.None)
         {
             array.ResetElements();
         }
@@ -434,6 +482,10 @@ public sealed record class ArrayStatementRuntimeSemantics(
         }
 
         var resized = Resized(session, bounds, array.ItemType);
+        if (!ArrayMemory.TryReserve(session, resized))
+        {
+            return Failed(redim, VBRuntimeErrorId.OutOfMemory, $"{redim.Name}: {NoMemory}");
+        }
 
         // "If a <redim-statement> containing the keyword Preserve results in more elements in a dimension,
         // each of the extra elements is set to its default data value" - which they already are; and an element
@@ -470,7 +522,13 @@ public sealed record class ArrayStatementRuntimeSemantics(
         // a target that is an expression is written the way an assignment to it is: through the field of the record, or the element of the array.
         if (target.Expression is { } expression)
         {
-            return Assignments.Assign(session, context, statement, expression, expression, stored);
+            return Assignments.AssignResolved(session, context, statement, expression, target.Place, expression, stored);
+        }
+
+        if (LetAssignmentEvaluator.ResultFrameOf(session, context, target.Symbol!) is Execution.Frames.CallStackFrame resultFrame)
+        {
+            resultFrame.ReturnValue = ObjectReferences.AssignResult(session, resultFrame.ResultCell, stored);
+            return RuntimeExecutionOutcome.Next;
         }
 
         // the elements the variable held are let go of, and the ones it holds now - kept by Preserve - are held by it (MS-VBAL §5.3.1.10).

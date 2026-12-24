@@ -192,11 +192,44 @@ public sealed partial class CompiledActivation
     /// Ends the statement <see cref="BeginStatement"/> began, once it assigned what it assigns: what its calls returned is let go of, as the interpreter
     /// lets go of a statement's temporaries before the next instruction, which is where an object only they held is destroyed.
     /// </summary>
-    public void EndStatement()
+    /// <param name="next">The offset of the next instruction, where the activation is located meanwhile.</param>
+    public void EndStatement(int next)
     {
         _inStatement = false;
-        ObjectReferences.ReleaseTemporaries(_session, _statementTemporaries);
+        LetGoBefore(next, _statementTemporaries);
     }
+
+    // the temporaries above mark let go of before the instruction at next: a Class_Terminate that runs sees the activation there
+    // (CallStackFrame.LetsGoBefore).
+    private void LetGoBefore(int next, int mark)
+    {
+        if (_session.Objects.TemporaryCount <= mark)
+        {
+            return;
+        }
+
+        LocateBefore(next);
+        try
+        {
+            ObjectReferences.ReleaseTemporaries(_session, mark);
+        }
+        finally
+        {
+            LocateBefore(null);
+        }
+    }
+
+    // the frame says it, or says it once the activation has one (MakeFrame).
+    private void LocateBefore(int? next)
+    {
+        _letsGoBefore = next;
+        if (_frame is { } frame)
+        {
+            frame.LetsGoBefore = next;
+        }
+    }
+
+    private int? _letsGoBefore;
 
     // whether a statement compiled code began is not over: one handed to the interpreter is the interpreter's to end.
     private bool _inStatement;
@@ -216,7 +249,8 @@ public sealed partial class CompiledActivation
     {
         if (called.HoldsWhatItReturns && failed.Kind is not (RuntimeExecutionOutcomeKind.Break or RuntimeExecutionOutcomeKind.Halt))
         {
-            EndStatement();
+            _inStatement = false;
+            ObjectReferences.ReleaseTemporaries(_session, _statementTemporaries);
         }
     }
 

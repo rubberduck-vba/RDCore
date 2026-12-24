@@ -195,8 +195,9 @@ public static class DeclaredSizeStaticSemantics
         }
     }
 
-    // an array of more elements than RD-VBA holds (VBArrayValue.MaximumLength) is out of memory, its bounds reduced: one whose bounds are all literals is
-    // ConstantExpressionStaticSemantics's to report. A dimension with no lower bound starts at the Option Base, as the array the runtime makes of it does.
+    // an array of more elements than one of its type holds (VBArrayValue.MaximumLengthOf) is out of memory, its bounds reduced: one whose bounds
+    // are all literals is ConstantExpressionStaticSemantics's to report. A dimension with no lower bound starts at the Option Base, as the array the
+    // runtime makes of it does.
     private static VBCompileErrorInfo? SizeError(IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol array, int optionBase)
     {
         if (!array.TryGetProperty(SymbolProperties.ArrayBounds, out var declared) || declared.IsDefaultOrEmpty
@@ -222,9 +223,10 @@ public static class DeclaredSizeStaticSemantics
             dimensions.Add((lower, upper));
         }
 
-        return VBArrayValue.LengthOf(dimensions) > VBArrayValue.MaximumLength
+        var most = VBArrayValue.MaximumLengthOf(array);
+        return VBArrayValue.LengthOf(dimensions) > most
             ? VBCompileErrorInfo.For(VBCompileErrorId.OutOfMemory, last.SourceLocation,
-                string.Format(Exceptions.VBCompileError_OutOfMemory_ArrayElements_Verbose, array.Name, VBArrayValue.MaximumLength))
+                string.Format(Exceptions.VBCompileError_OutOfMemory_ArrayElements_Verbose, array.Name, most))
             : null;
     }
 

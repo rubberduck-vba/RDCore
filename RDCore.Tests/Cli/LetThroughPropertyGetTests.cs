@@ -29,6 +29,8 @@ public sealed class LetThroughPropertyGetTests
         ("OuterSlotVar", ModuleWorkspace.ClassModule("OuterSlotVar", "Private mS As Slot", "Public Property Get S() As Variant", "Attribute S.VB_UserMemId = 0",
             "If mS Is Nothing Then Set mS = New Slot", "Set S = mS", "End Property")),
         ("OuterLong", ModuleWorkspace.ClassModule("OuterLong", "Public Property Get N() As Long", "Attribute N.VB_UserMemId = 0", "N = 7", "End Property")),
+        ("OuterTold", ModuleWorkspace.ClassModule("OuterTold", "Public Property Get N() As Long", "Attribute N.VB_UserMemId = 0", "Debug.Print \"get\"",
+            "End Property")),
         ("OuterVarLong", ModuleWorkspace.ClassModule("OuterVarLong", "Public Property Get N() As Variant", "Attribute N.VB_UserMemId = 0", "N = 7", "End Property")),
         ("OuterSlotIdx", ModuleWorkspace.ClassModule("OuterSlotIdx", "Private mS As Slot", "Public Property Get Item(ByVal i As Long) As Slot",
             "Attribute Item.VB_UserMemId = 0", "If mS Is Nothing Then Set mS = New Slot", "Set Item = mS", "End Property")),
@@ -51,6 +53,7 @@ public sealed class LetThroughPropertyGetTests
     [DataRow("Dim ov As New OuterSlotVar ;; ov = 5 ;; Debug.Print ov.S.V", "5|e0", DisplayName = "the default member returns a Variant that holds an object")]
     [DataRow("Dim sd As New SelfMeDefault ;; sd.Assign ;; Debug.Print sd.S.V", "5|e0", DisplayName = "Me, in the class")]
     [DataRow("Dim ol As New OuterLong ;; ol = 5 ;; Debug.Print ol.N", "7|e451", DisplayName = "the default member returns a Long")]
+    [DataRow("Dim ot As New OuterTold ;; ot = 5", "e451", DisplayName = "the default member returns a Long, and is not run")]
     // MS-VBAL §5.4.3.8 raises 451 here. MS-VBA raises 424 for the same property named (`ovl.N = 5`), as RD-VBA does for both.
     [DataRow("Dim ovl As New OuterVarLong ;; ovl = 5 ;; Debug.Print ovl.N", "7|e424", DisplayName = "the default member returns a Variant that holds a number")]
     public async Task ALetToAnObjectWhoseDefaultMemberHasNoPropertyLet_AssignsThroughWhatItReturns(string body, string printed)

@@ -63,6 +63,8 @@ and RDCore reads them as a suppression of the codes they list:
 - In a file of `Class` and `Module` blocks, either annotation written on the comment lines directly above a block's header covers that block's
   module. Elsewhere, `'@IgnoreModule` covers the module it is written in, and `'@Ignore` covers nothing.
 - An annotation with no argument covers every code that can be disabled. A compile error or a run-time error is still reported.
+- A comment after either annotation starts with a colon: `'@Ignore RDC01001 : legacy code`. With text after it and no colon, the annotation covers
+  nothing, and [`RDC00425`](diagnostics/rdc00425.md) is reported.
 
 The analyzers still run, and only their findings for those codes are left out. An argument that names nothing is
 [`RDC00418`](diagnostics/rdc00418.md). See [**RD-VBAL §2.6.4** Suppression](specs/rd-vbal.2.6.4.rubberduck-core-diagnostics.md#suppression) for the

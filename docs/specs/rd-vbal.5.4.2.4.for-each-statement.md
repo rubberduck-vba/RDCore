@@ -25,6 +25,10 @@ refuses, RD-VBA refuses the same way (recorded in Excel):
 |A value of an intrinsic type, or a record|`For Each v In n`, of a `Long`; `For Each v In LongFn()`; `For Each v In q`, of a `Type`|[VBC09379](../diagnostics/vbc09379.md) _For Each may only iterate over a collection object or an array_|
 |A project, a module or an Enum type|`For Each v In Strings`, `For Each v In Color`|`VBC09379`|
 
+**MS-VBA** also refuses a `WithEvents` variable, written by its name alone, as the control variable
+(`For Each Source In c`): [VBC09333](../diagnostics/vbc09333.md) _Variable required_, at the name. Loop with another
+variable, and `Set` the `WithEvents` variable from it.
+
 A `Variant` is iterated as what it holds when the loop runs: one that holds no array and no object is run-time error
 13, and a `Next` reached after it is run-time error 92 (see [Errors](#errors)).
 
@@ -53,8 +57,8 @@ run-time error.
       **MS-VBAL §5.4.2.4**'s "if the array has no elements".
    3. Otherwise, assign the first element to the control variable, store a
       [ForEachState](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Shared.ForEachState.html), and fall through into the body. The
-      assignment is a Set-assignment when the array's item type is `Object`, and a Let-assignment otherwise
-      (**MS-VBAL §5.4.2.4**'s rule).
+      assignment is a Set-assignment when the array's item type is `Object` or a class, or when the element holds an
+      object; it is a Let-assignment otherwise. The same rule applies to each later element.
 4. When the collection is `Nothing`, raise error 424 (Object required), as MS-VBA does.
 5. When the collection is a live object whose class exposes a member with `VB_UserMemId = -4` (commonly `_NewEnum`),
    invoke that member and store a `ForEachState` holding the *enumerator* object it returns (see *Object enumeration*
@@ -71,6 +75,18 @@ run-time error.
    enumerator is exhausted, empty the control variable and fall through past the loop.
 3. Otherwise, assign the next element to the control variable, and branch back to the body's first instruction
    (`Instruction.Target`).
+
+**RD-VBA differs from MS-VBAL:** MS-VBAL §5.4.2.4 Set-assigns only when the declared type of the array is `Object`.
+MS-VBA also Set-assigns an element that is an object whatever the array is declared as, such as in a `Variant` array,
+and so does RD-VBA.
+
+### What the loop holds
+
+- An array is locked while a `For Each` over it runs: a `ReDim` of it is run-time error 10
+  ([**RD-VBAL §5.4.3.3** ReDim Statement](rd-vbal.5.4.3.3.redim-statement.md#runtime-semantics)).
+- What a collection expression other than a variable's name gives, such as a function's result, is held until the procedure
+  returns or the loop starts again, as in MS-VBA (observed in Excel). The objects of an array that a function returned
+  outlive the loop.
 
 ### Object enumeration
 
@@ -94,7 +110,7 @@ runs: the loop reaches every member, and the variable still refers to the object
 [RDC11035](../diagnostics/rdc11035.md) warns at such a `Set`.
 
 A member is Set-assigned to the control variable when it is an object and the control variable can hold one, and
-Let-assigned otherwise: a `Long` control is Let-coerced from a member that is a number.
+Let-assigned otherwise.
 
 `IUnknown` is a library class (`IStdUnknownClass`), the root interface: an object of any class is one in a `Set`
 assignment, as it is an `Object`, which is what lets `Property Get NewEnum() As IUnknown` be written as it always has
@@ -123,12 +139,15 @@ variable, a local and a `Static` local, and for a `Variant` declared `As Variant
 [RDC11032](../diagnostics/rdc11032.md) warns where the control variable is read after a loop that can only have run
 out ([**RD-VBAL §2.6.4** Rubberduck Core Diagnostics](rd-vbal.2.6.4.rubberduck-core-diagnostics.md)).
 
-MS-VBA also refuses a control variable of any type other than `Variant` and `Object`: `For Each s In c`, with `s` a
-`String` and `c` a `Collection`, is the compile error _For Each control variable must be Variant or Object_. MS-VBAL asks
-for a `Variant` only when the collection is declared as an array.
+### The type of the control variable
 
-> [!NOTE]
-> **Not implemented.** RD-VBA accepts a control variable of another type, and empties it with a Let-assignment of `Empty`.
+`For Each s In c`, with `s` a `String` and `c` a `Collection`, is the compile error
+[VBC09392](../diagnostics/vbc09392.md) _For Each control variable must be Variant or Object_, as in MS-VBA, where it
+is observed for a `String`, a `Long` and a `Double` over a `Collection`. In RD-VBA a number, a `String`, a `Boolean` or a
+`Date` is the error over any object or `Variant`. A variable of a class is an object variable, and is
+valid. MS-VBAL asks for a `Variant` only when the collection is declared as an array.
+
+RD-VBA accepts a control variable of an `Enum` type, and one of any type over a collection declared as an array.
 
 ### Errors
 

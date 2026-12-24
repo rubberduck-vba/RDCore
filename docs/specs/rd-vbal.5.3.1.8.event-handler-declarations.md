@@ -22,3 +22,17 @@ the same type here: a handler whose parameter is declared `Long` handles an even
 ## Runtime Semantics
 
 A handler is invoked by `RaiseEvent` ([**RD-VBAL §5.4.2.20**](rd-vbal.5.4.2.20.raiseevent-statement.md)) on the object that holds the event's source in the `WithEvents` variable, with that object as its target: its `Me` is the object that owns the variable, not the source.
+
+An event of an automation server's object runs its handlers with the arguments the server passes. What the handlers leave in a `ByRef` parameter is what the server finds in its argument when the last one returns:
+
+|Parameter|What the server finds|
+|---|---|
+|A number, a `Boolean`, a `Date`, a `String`, an enumeration|The value, as the type the server passed.|
+|An object|The object the parameter refers to, or `Nothing`.|
+|A `Variant`|The value, with the type it has in the `Variant`.|
+|A parameter that still holds what the server passed, unless it holds an array|The argument as the server passed it: nothing is written.|
+
+A value the server cannot be given, such as a `Dictionary` of the platform's own, leaves its argument as the server passed it. The program's output tells the error (13, _Type mismatch_), and the other parameters are written.
+
+> [!NOTE]
+> **Not implemented.** A parameter that is an array (`Parts() As Long`) gives nothing back to the server. When the server's `Variant` argument holds a reference to a variable, a value a handler leaves replaces the `Variant`, and the variable is unchanged.

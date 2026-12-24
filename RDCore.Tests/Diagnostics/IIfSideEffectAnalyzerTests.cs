@@ -55,7 +55,7 @@ public sealed class IIfSideEffectAnalyzerTests
             "End Function",
         ];
         var source = ModuleWorkspace.StandardModule("Program", lines);
-        var payload = await ModuleWorkspace.SemanticsAsync([Counter, LetFirst, SetFirst, GetFirst, Props], source);
+        var payload = await ModuleWorkspace.SemanticsAsync([Counter, LetFirst, SetFirst, GetFirst], source, modules: [Props]);
         var model = payload.Modules.Single(module => module.Module.Fragment.TrimStart('#') == "Program");
         var uri = new Uri(Path.Combine(ModuleWorkspace.Root, "Program.bas"));
         var parsed = new ModuleParser().Parse(uri, source);

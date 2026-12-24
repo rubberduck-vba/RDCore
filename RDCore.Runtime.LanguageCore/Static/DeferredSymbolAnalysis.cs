@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using static RDCore.Runtime.LanguageCore.Static.DeferredUses;
@@ -20,10 +21,11 @@ namespace RDCore.Runtime.LanguageCore.Static;
 public static class DeferredSymbolAnalysis
 {
     public static ImmutableArray<DeferredSymbolFact> Of(
-        StatementBlock block, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, IReadOnlyList<ArgumentFact> arguments, LexicalScope? scope)
+        StatementBlock block, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, IReadOnlyList<ArgumentFact> arguments, LexicalScope? scope,
+        bool is64Bit)
     {
         var implicitLocals = ImplicitLocalsOf(scope);
-        var parameterTypes = ParameterTypesOf(arguments);
+        var parameterTypes = ParameterTypesOf(arguments, is64Bit);
         var roles = RolesOf(block, facts);
 
         var names = new Dictionary<string, Builder>(StringComparer.OrdinalIgnoreCase);
@@ -40,7 +42,7 @@ public static class DeferredSymbolAnalysis
                 names[name.IdentifierName] = builder = new Builder(name.WrittenName, name.SourceLocation, local);
             }
 
-            builder.Uses.Add(Use(role, name.SourceLocation, builder.Candidates, parameterTypes, name.Identity));
+            builder.Uses.Add(Use(role, name.SourceLocation, builder.Candidates, parameterTypes, name.Identity, facts));
         }
 
         return [.. names.Values.OrderBy(builder => builder.Location.Range.Start).Select(builder => builder.ToFact())];
@@ -64,8 +66,8 @@ public static class DeferredSymbolAnalysis
             .ToDictionary(local => local.SemanticId)
             ?? [];
 
-    internal static Dictionary<SyntaxNodeId, string> ParameterTypesOf(IReadOnlyList<ArgumentFact> arguments)
-        => arguments.GroupBy(argument => argument.Argument).ToDictionary(group => group.Key, group => group.First().ParameterType);
+    internal static Dictionary<SyntaxNodeId, VBType?> ParameterTypesOf(IReadOnlyList<ArgumentFact> arguments, bool is64Bit)
+        => arguments.GroupBy(argument => argument.Argument).ToDictionary(group => group.Key, group => ParameterTypeOf(group.First(), is64Bit));
 
     internal static bool IsUndeclared(
         ExpressionFact fact, DeferredUseKind kind, IReadOnlyDictionary<SemanticId, VBLocalVariableSymbol> implicitLocals, out VBLocalVariableSymbol? local)
@@ -93,6 +95,7 @@ public static class DeferredSymbolAnalysis
         {
             Variable = local?.Uri,
             Resolved = Candidates.Resolved,
+            CandidateTypes = Candidates.Types,
         };
     }
 }

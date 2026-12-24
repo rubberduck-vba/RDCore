@@ -521,19 +521,57 @@ internal class DeclarationNodeBuilder(Uri rootUri, SyntaxNodeId nodeId) : NodeBu
 
     // `assignment` is the control variable's `i = 1` clause, captured as one expression (the grammar
     // refactored `expression EQ expression` into a single `expression` for SLL — see EnterForNextStmt's
-    // remarks) — split into Control/Start off the top-level `=` node it must produce. `step` is
+    // remarks) — split into Control/Start at its first `=` (ControlAndStart). `step` is
     // already the resolved Step expression (or null: no Step clause, MS-VBAL's implicit default of 1
     // is a runtime concern, not this node's).
     public SyntaxNode? BuildForStatement(VBAParser.ForNextStmtContext context, ExpressionNode? assignment, ExpressionNode? end, ExpressionNode? step, ExpressionNode? next = null)
     {
-        if (assignment is not VBBinaryOperatorExpressionNode { Token: Tokens.CompareEqualOp } assignmentOp || end is null)
+        if (ControlAndStart(assignment) is not { } assigned || end is null)
         {
             // recovery: the control-variable assignment or the end-value didn't resolve.
             return null;
         }
 
         var body = new StatementBlock([.. _children]);
-        return new ForStatementNode(NodeId, context.GetSourceLocation(_rootUri), assignmentOp.Left, assignmentOp.Right, end, step, body) { NextExpression = next };
+        return new ForStatementNode(NodeId, context.GetSourceLocation(_rootUri), assigned.Control, assigned.Start, end, step, body) { NextExpression = next };
+    }
+
+    /// <summary>
+    /// The control variable of a <c>For</c> and the value it starts at, of the one expression the grammar reads the two as; none when it assigns nothing.
+    /// </summary>
+    /// <remarks>
+    /// The first <c>=</c> is the assignment, and all that is written after it is the value: an operator that binds no tighter than <c>=</c> does has read the
+    /// assignment as its left operand (<c>i = a Or b</c> is read as <c>(i = a) Or b</c>), and the value is put back together as <c>a Or b</c>.
+    /// </remarks>
+    /// <param name="assignment">
+    /// The expression written before the <c>To</c>.
+    /// </param>
+    internal static (ExpressionNode Control, ExpressionNode Start)? ControlAndStart(ExpressionNode? assignment)
+    {
+        var operations = new List<VBBinaryOperatorExpressionNode>();
+        for (var operand = assignment; operand is VBBinaryOperatorExpressionNode operation; operand = operation.Left)
+        {
+            operations.Add(operation);
+        }
+
+        var first = operations.FindLastIndex(operation => operation.Token == Tokens.CompareEqualOp);
+        if (first < 0)
+        {
+            return null;
+        }
+
+        var start = operations[first].Right;
+        for (var index = first - 1; index >= 0; index--)
+        {
+            var operation = operations[index];
+            var range = new SourceRange(start.SourceLocation.Range.Start, operation.SourceLocation.Range.End);
+            start = new VBBinaryOperatorExpressionNode(operation.Token, operation.Identity, new SourceLocation(operation.SourceLocation.Uri, range), start, operation.Right)
+            {
+                OperatorLocation = operation.OperatorLocation,
+            };
+        }
+
+        return (operations[first].Left, start);
     }
 
     public SyntaxNode? BuildForEachStatement(VBAParser.ForEachStmtContext context, ExpressionNode? control, ExpressionNode? collection, ExpressionNode? next = null)
@@ -568,7 +606,10 @@ internal class DeclarationNodeBuilder(Uri rootUri, SyntaxNodeId nodeId) : NodeBu
         => new CaseElseClauseStatementNode(NodeId, context.GetClauseLocation(_rootUri), new StatementBlock([.. _children]));
 
     public AnnotationTriviaNode BuildAnnotationTriviaNode(VBAParser.AnnotationContext context, SourceLocation location)
-        => new(NodeId, location, context.annotationName()?.GetText() ?? string.Empty, [.. _children]);
+        => new(NodeId, location, context.annotationName()?.GetText() ?? string.Empty, [.. _children])
+        {
+            HasParentheses = context.annotationArgList()?.LPAREN() is not null,
+        };
 
     public SyntaxNode BuildEnumConstDeclaration(VBAParser.EnumerationStmt_ConstantContext context)
     {

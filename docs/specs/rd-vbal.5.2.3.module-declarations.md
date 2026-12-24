@@ -36,9 +36,12 @@ The default instance variable of a predeclared class is created as if declared `
 
 This section corresponds to [**MS-VBAL §5.2.3.1.2** WithEvents Variable Declarations](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/f41f8ec5-7a2d-4797-8ba9-0e3b52113b9e).
 
-A `WithEvents` variable is a variable of a class module whose declared type is a class with events. The symbol of such a variable has the `WithEvents` property (`SymbolProperties.WithEvents`), which the language server sets from the `WithEvents` keyword and sends to the environment host in its descriptor (`SymbolDescriptor.IsWithEvents`). The procedures of the module named `VariableName_EventName` handle that event of the object the variable holds ([**RD-VBAL §5.3.1.8**](rd-vbal.5.3.1.8.event-handler-declarations.md)).
+A `WithEvents` variable is a variable of a class module whose declared type is a class with events. The symbol of such a variable has the `WithEvents` property (`SymbolProperties.WithEvents`), which the language server sets from the `WithEvents` keyword and sends to the environment host in its descriptor (`SymbolDescriptor.IsWithEvents`). The procedures of the module named `VariableName_EventName` handle that event of the object the variable holds ([**RD-VBAL §5.3.1.8**](rd-vbal.5.3.1.8.event-handler-declarations.md)). `WithEvents` in a standard module is [VBC09384](../diagnostics/vbc09384.md) _Only valid in object module_.
 
 Assigning the variable with `Set` attaches its handlers to the object it is given, and detaches them from the object it held ([**RD-VBAL §5.4.3.9**](rd-vbal.5.4.3.9.set-statement.md)).
+
+A `WithEvents` variable, written by its name alone, can't be the control variable of a `For Each` statement
+([**RD-VBAL §5.4.2.4**](rd-vbal.5.4.2.4.for-each-statement.md)): [VBC09333](../diagnostics/vbc09333.md) _Variable required_.
 
 The declared type must be a specific class with at least one event, and must not be the class of the module containing the
 declaration; `ClassModuleEventSemantics` reports one
@@ -118,16 +121,12 @@ what is no length (recorded in Excel):
 |Length|Example|Outcome|
 |---|---|---|
 |1 to 65526, written or given by a constant or an `Enum` member|`String * 10`, `String * &H10`, `String * Red`|Valid.|
+|A constant whose value is an expression|`Const K = 1 + 2: … String * K`|Valid: `3`.|
 |A constant whose value is a fraction or a numeric `String`|`Const K = 2.5`, `Const K = "3"`|Valid: `2` and `3`, as Let-coercion to `Long` has them.|
 |Less than 1, or more than 65526|`String * 0`, `String * 65527`, `Const K = 70000: … String * K`|[VBC09375](../diagnostics/vbc09375.md) _Invalid length for fixed-length string_|
 |A number written past 65535, or no integer|`String * 65536`, `String * 1.5`|[VBC00001](../diagnostics/vbc00001.md) _Syntax error_|
 |A name that is no constant|`String * n`, a variable|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|
 |A name nothing declares, under `Option Explicit`|`String * NoSuch`|[VBC09302](../diagnostics/vbc09302.md) _Variable not defined_|
-
-> [!NOTE]
-> **Not implemented.** A constant whose value is an expression (`Const K = 1 + 2`) is reduced to report a length that
-> is invalid, but the variable `String * K` declares is a variable-length `String`: its type is decided before the
-> constants are folded.
 
 **MS-VBAL §5.2.3.1.4**: the type specified in an `As New` clause must be a named class, and must be creatable unless
 it is declared in the same project. `DeclarationStaticSemanticsEvaluator` checks every declaration that has an
@@ -164,16 +163,26 @@ object.
 
 This section corresponds to [**MS-VBAL §5.2.3.1.5** Implicit Type Determination](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/6df70c22-dc30-45d0-b8a7-9a0fb4f068b3).
 
-> [!NOTE]
-> Reserved. This section has no content yet.
+A variable, a parameter, or the result of a `Function` or a `Property Get`, declared with no `As` clause and no type character, has the
+type of the `Def<Type>` directive that covers the first letter of its name, and is a `Variant` when none does
+([**RD-VBAL §5.2.2** Implicit Definition Directives](rd-vbal.5.2.2.implicit-definition-directives.md)).
 
 
 ## 5.2.3.2 Const Declarations
 
 This section corresponds to [**MS-VBAL §5.2.3.2** Const Declarations](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/ffa99fa9-28da-4512-85eb-db376cab0711).
 
-> [!NOTE]
-> Reserved. This section has no content yet.
+A constant's value is a constant expression, reduced when the module is compiled. A constant can name other constants.
+A constant with no `As` clause has the type of its value.
+
+|Value|Compile error|
+|---|---|
+|Names a variable or calls a function, or names itself, directly or through other constants|[VBC09350](../diagnostics/vbc09350.md) _Constant expression required_|
+|`Nothing`|[VBC09351](../diagnostics/vbc09351.md) _Invalid data type for constant_|
+|Outside the range of its type, or an operation that overflows|[VBC09352](../diagnostics/vbc09352.md) _Overflow_|
+|Divides by zero|[VBC09353](../diagnostics/vbc09353.md) _Division by zero_|
+
+`Len` and `LenB` are described in [§5.2.3.1.3](#52313-array-dimensions-and-bounds).
 
 
 ## 5.2.3.3 User Defined Type Declarations
@@ -223,8 +232,8 @@ field, a parameter or a function's result declared as an `Enum` - of the enclosi
 it is let-coerced to `Long` (`c = 1.7` stores 2). The type is `VBEnumType`, whose value is a `Long`. An `Enum` symbol
 carries its type, with its members, whether a library or the workspace declares it: the environment host reads an
 `Enum` of the workspace with its type (`SymbolDescriptorReader`). A member's value is read from its own symbol, not from
-the type. A declaration that names an `Enum` of the workspace has the type only once the host has defined the module
-that declares the `Enum` (below).
+the type. The host declares the types of every module before it binds any declaration, so a declaration can name an `Enum` of a module
+defined after its own.
 
 Since an `Enum`'s name means the declared type `Long`, an `Enum` and `Long`, or two `Enum`s, of the workspace or of a
 library, are the same declared type where these match two declared types (`VBEnumType.AsDeclaredType`: `Long` for
@@ -241,30 +250,78 @@ type (below). A record stores a field of an `Enum` as the `Long` it holds, four 
 between records copies ([**RD-VBAL §5.4.3.6**](rd-vbal.5.4.3.6.lset-statement.md)), and in a file, which `Put`
 writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.md)).
 
-> [!NOTE]
-> **Not implemented.** A member of an `Enum` the workspace declares has no value yet, so reading one stops the run
-> ([**RD-VBAL §6.1.1** Predefined Enums](rd-vbal.6.1.1.predefined-enums.md)); a variable of the `Enum` holds what is
-> assigned to it.
->
-> A member of a variable of an `Enum` (`c.cRed`) is not refused when the module loads, though the variable is a `Long`,
-> which has no members: it stops the run, as a member of a `Long` variable does.
->
-> The host defines the modules of the workspace one at a time, so a declaration that names an `Enum` of the workspace,
-> bare or qualified, in a module the host defines before the module that declares the `Enum` keeps no type: assigning
-> to it raises error 13, Type mismatch, and reading it raises error 51, Internal error, where a variable of a
-> user-defined type of such a module stops the run.
->
-> An array's element type is not mapped: an array of an `Enum` given to a `ByRef` array parameter of `Long`, or an
-> array of `Long` given to one of an `Enum`, is not bound to the parameter, and copying it to the parameter raises
-> error 13, Type mismatch.
+A variable declared as an `Enum` has no members: `c.cRed` is [VBC09354](../diagnostics/vbc09354.md) _Invalid qualifier_.
+
+An array of an `Enum` given to an array parameter, an event's included, or to a `Property Let` that takes an array:
+
+|Given|To|Result|
+|---|---|---|
+|An array of an `Enum`, early bound|An array of `Long`: a `ByRef` parameter, a `Property Let`|Refused when the module loads, as in MS-VBA.|
+|An array of an `Enum`, a variable or a record's field|A `Declare`'s array of `Long`|Refused when the module loads, as in MS-VBA.|
+|An array of an `Enum`, by `RaiseEvent`|An event's array of `Long`|Refused when the module loads, as in MS-VBA.|
+|An array of `Long`, by `RaiseEvent`|An event's array of an `Enum`|Refused when the module loads. Not recorded in Excel.|
+|An array of an `Enum`, a variable or a record's field, late bound|An array of `Long`|The array itself is given, as in MS-VBA.|
+|An array of one `Enum`, a variable or a record's field|An array of another `Enum`|The array itself is given, as in MS-VBA.|
+|What a function returns, or a field of the record it returns|An array of another `Enum`; late bound, an array of `Long`|Its elements are given, as in MS-VBA.|
+|The value of a `Property Let`|An array of another `Enum`|Its elements are given, as in MS-VBA.|
+|An array of `Long`, early bound|An array of an `Enum`|Refused when the module loads, as in MS-VBA.|
+|An array of `Long`, a variable or a record's field, late bound|An array of an `Enum`|The array itself is given, as in MS-VBA.|
+|A `Variant` that holds an array of an `Enum`, late bound|An array of `Long`, or of another `Enum`|Error 13, as in MS-VBA.|
 
 
 ## 5.2.3.5 External Procedure Declaration
 
 This section corresponds to [**MS-VBAL §5.2.3.5** External Procedure Declaration](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/75679e90-7e14-420d-af11-f83ffaf60418).
 
+An `Alias` that starts with `#` names the function by its ordinal, from 0 to 32767 (**MS-VBAL §5.2.3.5**).
+
+A `String` variable given to a `ByVal String` parameter takes what the function writes in it
+([**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)).
+
+**RD-VBA differs from MS-VBAL:** the variable takes it in parentheses too, however many. **MS-VBAL §5.6.6** makes `(s)` a value, which nothing writes to;
+**MS-VBA** gives `s` what the function wrote (observed in Excel), and so does RD-VBA. [RDC11059](../diagnostics/rdc11059.md) is reported on the parentheses,
+and [RDC11060](../diagnostics/rdc11060.md) on the parameter.
+
+```vb
+Private Declare PtrSafe Function GetWindowsDirectoryA Lib "kernel32" (ByVal Buffer As String, ByVal Size As Long) As Long
+
+Dim s As String * 260
+GetWindowsDirectoryA s, 260          ' s takes the path
+GetWindowsDirectoryA (s), 260        ' so it does here, and with ((s))
+GetWindowsDirectoryA s & "", 260     ' s keeps what it held
+```
+
+This is so of that parameter only. A `Long` in parentheses given to a `ByRef` or an `As Any` parameter is a value (observed in Excel).
+
+**RD-VBA differs from MS-VBA:** a `Variant` written `ByVal` for an `As Any` parameter (`F ByVal v`) gives the library its value. **MS-VBA** gives it the first bytes
+of the `Variant`, which hold its type number: 3 for a `Long` (observed in Excel). `CLng(v)`, `CLngPtr(v)` or `CStr(v)`, whichever fits, gives the value in both.
+[RDC11061](../diagnostics/rdc11061.md) is reported on the argument.
+
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
+
+Any other argument that can't be passed to a library function, such as an object other than `Nothing`, and a function declared to return an object, an array or a user-defined type, raise [`VBR50004`](../diagnostics/vbr50004.md): the function isn't called. When a call can't be made as it is declared, with its arguments, it raises [`VBR00048`](../diagnostics/vbr00048.md).
+
+A `Variant` given to an `As Any` parameter with `ByVal` neither in the call nor in the declaration is passed as the address of a `VARIANT`, as `VarPtr` gives it: 24 bytes where pointers are 64 bits and 16 where they are 32, with the type in the first two bytes and the data 8 bytes in. The function is given a copy. The variable takes what the function left there when that differs from what it was given, and is not assigned otherwise.
+
+- A `String` in the copy is a string of its own, whose pointer is good for the length of the call. A function that replaces or moves that pointer leaves the string unfreed.
+- When the function leaves a value RD-VBA has no `Variant` of (an object, an array, or a type the language does not have), the variable keeps the value it had and the call raises error 5, _Invalid procedure call or argument_. The other arguments take what the function left in them.
+- A `ByRef` parameter declared `Variant`, or an element of a `ParamArray`, that refers to a variable of another type is passed as a `VARIANT` that holds the variable's value. What the function writes there is not written to the variable. An array, a user-defined type and a fixed-length `String` are excepted.
+
+> [!NOTE]
+> **Not implemented.** A `Variant` that holds an array, a user-defined type or an object other than `Nothing` is not passed to an `As Any` parameter as a `VARIANT`: the call raises [`VBR50004`](../diagnostics/vbr50004.md) and the function is not called. An element of an array of `Variant`s is passed as that one `VARIANT`: the elements after it are not passed with it.
+
+An argument passed by value to an `As Any` parameter, written `ByVal` in the call or in the declaration, is passed as the value it is, and a `Variant` as the value it holds:
+
+|Value|What the function is given|
+|---|---|
+|A `Byte`, `Integer`, `Long`, `LongLong`, `LongPtr`, `Boolean` or `Currency`|The integer it is stored as.|
+|A `Single`, a `Double` or a `Date`|An integer of the same bits, where the calling convention passes an integer. A parameter declared `As Single`, `As Double` or `As Date` takes the number in a floating-point register instead, where the convention has them.|
+|A `String`|The address of an ANSI copy of it; a null pointer for `vbNullString`.|
+|`Empty` or `Nothing`|Zero, as wide as a pointer.|
+|`Null`, a `Decimal`, an error value, an array, or an object other than `Nothing`|Nothing: the call raises [`VBR50004`](../diagnostics/vbr50004.md) and the function isn't called.|
+
+**RD-VBA differs from MS-VBA:** for an object variable written `ByVal` in the call, MS-VBA gives the function the address of the variable itself, the place that holds the object's pointer, so the number isn't zero even when the variable is `Nothing` (observed in Excel, 64-bit). RD-VBA gives zero for `Nothing` and raises error 50004 for any other object.
 
 A `Declare`d function runs in the external host, or in the process that runs the program when the execution policy trusts its library and the program's code and its `Declare`s allow it
 ([**RD-VBAL §2.3.4** Trusted libraries](rd-vbal.2.3.4.external-host.md#trusted-libraries)).
@@ -286,5 +343,5 @@ statements, enumerations and user-defined types, all together. The 10,001st is [
 
 > [!NOTE]
 > MS-VBAL sets no limit. MS-VBA compiles a module of 10,800 such names, and not one of 11,000, whatever their kind or the length of their names, and reports
-> "Out of memory" (recorded in Excel). 10,000 is RD-VBA's cap, below that by the author's ruling, so that a module RD-VBA compiles is one MS-VBA compiles; the
+> "Out of memory" (recorded in Excel). RD-VBA's cap is 10,000, below that, so that a module RD-VBA compiles is one MS-VBA compiles; the
 > message is MS-VBA's. How many lines a module has is not limited.

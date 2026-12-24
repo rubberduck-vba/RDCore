@@ -66,6 +66,29 @@ public static class ParamArrayStaticSemantics
         return null;
     }
 
+    // a member of an object bound late: its parameters are not known, and MS-VBA refuses a ParamArray written as an argument of it all the same, whatever
+    // the object is (observed in Excel). In parentheses it is a value, which it takes.
+    public static VBCompileErrorInfo? LateBoundArgumentsError(StaticEvaluationContext context, ExpressionNode callee, IEnumerable<ExpressionNode> arguments)
+    {
+        if (!ObjectVariableArgumentStaticSemantics.IsCalledLate(context, callee))
+        {
+            return null;
+        }
+
+        foreach (var argument in arguments)
+        {
+            var value = argument is NamedArgumentNode named ? named.Value : argument;
+            if (value is SimpleNameExpressionNode name
+                && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is ParamArrayParameterSymbol paramArray)
+            {
+                return VBCompileErrorInfo.For(VBCompileErrorId.InvalidParamArrayUse, value.SourceLocation,
+                    string.Format(Exceptions.VBCompileError_InvalidParamArrayUse_LateBound_Verbose, paramArray.Name));
+            }
+        }
+
+        return null;
+    }
+
     // `ReDim p(5)`, `ReDim Preserve p(5)`, `Erase p`: a ParamArray has the dimensions of the arguments the call collected, which MS-VBA refuses to change
     // ("Invalid ParamArray use", observed in Excel), where another array assigned to it runs (MS-VBAL §5.3.1.5: a resizable array).
     public static VBCompileErrorInfo? DimensionsError(StaticEvaluationContext context, ExpressionNode target, string statement)

@@ -1,3 +1,4 @@
+using NSubstitute;
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
@@ -83,6 +84,35 @@ public sealed class SessionSymbolsStorageAllocationTests
         var symbols = Compose(field);
 
         Assert.ThrowsExactly<KeyNotFoundException>(() => symbols.Resolver.GetValue(field));
+    }
+
+    // an array of one Double more than any holds is never given memory, so what a run is told says whether it asked for that array's: none is allocated.
+    [TestMethod]
+    public void ALargeArrayOfAModule_IsReservedByTheRunsAfterItsVariableIsGivenIt()
+    {
+        var module = Module("Mod1");
+        var field = new VBModuleFieldVariableMemberSymbol(
+            Root, module.Uri, "Big", ScopeKind.Module, new VBFixedSizeArrayType(VBDoubleType.TypeInfo), R, R, AccessModifier.Implicit);
+        var session = ComposeSession(module, field);
+        var symbols = (SessionSymbols)session.Symbols;
+        var defaults = Substitute.For<IVariableDefaults>();
+        symbols.Defaults = defaults;
+        void StartAgainWith(int length)
+        {
+            var array = new VBFixedSizeArrayValue([(1, length)], VBDoubleType.TypeInfo);
+            defaults.DefaultValueOf(Arg.Any<Symbol>()).Returns(array);
+            symbols.ResetStorage();
+        }
+
+        StartAgainWith(10);
+        Assert.IsTrue(symbols.TryReserveLargeArrays(session));
+
+        StartAgainWith((int)VBArrayValue.MaximumLengthOf(VBDoubleType.TypeInfo) + 1);
+        Assert.IsFalse(symbols.TryReserveLargeArrays(session));
+        Assert.IsFalse(symbols.TryReserveLargeArrays(session), "a run that did not start leaves the array to the next one");
+
+        StartAgainWith(10);
+        Assert.IsTrue(symbols.TryReserveLargeArrays(session), "the variable no longer holds the large array");
     }
 
     [TestMethod]

@@ -52,7 +52,7 @@ public sealed class StaticSemanticsGoldenMasterTests : LetCoercionRuntimeSemanti
     // every type a variable, a parameter or a function can be declared as - and Decimal, Error, Null and Empty, which a library's member can be.
     private static VBType[] DeclaredTypes() =>
     [
-        VBByteType.TypeInfo, VBBooleanType.TypeInfo, VBIntegerType.TypeInfo, VBLongType.TypeInfo, VBLongLongType.TypeInfo, VBLongPtrType_x64.TypeInfo,
+        VBByteType.TypeInfo, VBBooleanType.TypeInfo, VBIntegerType.TypeInfo, VBLongType.TypeInfo, VBLongLongType.TypeInfo, VBLongLongType.LongPtr,
         VBSingleType.TypeInfo, VBDoubleType.TypeInfo, VBCurrencyType.TypeInfo, VBDecimalType.TypeInfo, VBDateType.TypeInfo,
         VBStringType.TypeInfo, new VBFixedStringType(3),
         VBVariantType.TypeInfo, VBObjectType.TypeInfo, VBErrorType.TypeInfo, VBNullType.TypeInfo, VBEmptyType.TypeInfo,

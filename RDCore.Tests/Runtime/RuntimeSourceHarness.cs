@@ -298,7 +298,7 @@ internal static class RuntimeSourceHarness
                 ModuleName = ModuleName,
                 Symbols = SymbolDescriptorProjector.Project(declared, module.Uri),
             },
-            typeName => IntrinsicVBTypes.TryResolve(typeName, out var type) ? type : null).ToArray();
+            typeName => IntrinsicVBTypes.TryResolve(typeName, is64Bit: true, out var type) ? type : null).ToArray();
         var procedure = reconstructed.OfType<VBProcedureMemberSymbol>().Single(symbol => symbol.Name == ProcedureName);
 
         // the library's provider goes first, the way the platform composes it: a project always has these

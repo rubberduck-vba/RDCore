@@ -168,6 +168,12 @@
   <data name="UnresolvedLateBoundMemberAccess_Message" xml:space="preserve">
     <value>Aucune des classes que l&apos;objet peut avoir n&apos;a de membre &apos;{0}&apos; que ce code peut atteindre : l&apos;accès soulève l&apos;erreur d&apos;exécution 438 quand il s&apos;exécute.</value>
   </data>
+  <data name="LateBoundFriendMemberAccess_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; est un membre Friend : RD-VBA exécute cet appel à liaison tardive, comme le veut MS-VBAL §5.3.1.1, et MS-VBA soulève l&apos;erreur d&apos;exécution 438.</value>
+  </data>
+  <data name="LateBoundInaccessibleAccessor_Message" xml:space="preserve">
+    <value>Ceci exécute le {0} {2} de &apos;{1}&apos;, que MS-VBAL §5.3.1.1 ne rend pas accessible ici. MS-VBA l&apos;exécute aussi, parce que la propriété a un accesseur Public.</value>
+  </data>
   <data name="ImplicitDeclarationsEnabled_Message" xml:space="preserve">
     <value>Option Explicit n'est pas spécifiée; un nom non déclaré n'est pas une erreur, et une variable est créée où il est utilisé. Un nom mal écrit passe inaperçu.</value>
   </data>
@@ -490,7 +496,7 @@
     <value>Le caractère de type de cette fonction ne correspond pas à son type déclaré ({1}) : MS-VBAL rend ce nom invalide, et MS-VBA ignore le caractère. Écrivez &apos;{0}&apos; sans lui.</value>
   </data>
   <data name="ProcedureConstantLength_Message" xml:space="preserve">
-    <value>La valeur de la constante &apos;{0}&apos; appelle Len : MS-VBA l&apos;accepte dans une procédure, mais la refuse dans un module (Expression constante requise), et son exécution n&apos;est pas fiable. Écrivez la longueur elle-même.</value>
+    <value>La valeur de la constante &apos;{0}&apos; appelle Len : MS-VBA l&apos;accepte dans une procédure, mais la refuse dans un module (Constante requise), et son exécution n&apos;est pas fiable. Écrivez la longueur elle-même.</value>
   </data>
   <data name="ReDimOfAnImplicitVariant_Message" xml:space="preserve">
     <value>&apos;{0}&apos; a été déclaré implicitement, là où il est utilisé pour la première fois : MS-VBAL et VB6 le redimensionnent ici, alors que MS-VBA refuse ce ReDim à la compilation (ReDim incorrect). Déclarez &apos;{0}&apos; avec Dim avant de l&apos;utiliser.</value>
@@ -539,6 +545,9 @@
   </data>
   <data name="NativeCallReachableOnEveryPlatform_Fix" xml:space="preserve">
     <value>Écrire l&apos;instruction Declare dans #If {0} Then</value>
+  </data>
+  <data name="LongPtrDependsOnBitness_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; donne un LongPtr, qui est {1} ici, et {2} dans un environnement {3} bits.</value>
   </data>
   <data name="Win64IsABitnessTest_Message" xml:space="preserve">
     <value>&apos;{0}&apos; vaut 1 sur un Mac 64 bits aussi, comme dans Excel pour Mac. Testez Is64BitEnv pour un environnement 64 bits, ou Win32 And Is64BitEnv pour Windows 64 bits.</value>
@@ -819,6 +828,15 @@
   <data name="ArgumentOfAConstantOnlyParameterNotConstant_Message" xml:space="preserve">
     <value>La bibliothèque exécute '{0}' comme une commande, et cet argument n&apos;est pas une expression constante : une valeur jointe au texte peut changer ce qu&apos;elle exécute. Écrivez le texte dans une Const, et donnez chaque valeur comme paramètre.</value>
   </data>
+  <data name="ParenthesesDoNotProtectADeclareString_Message" xml:space="preserve">
+    <value>Les parenthèses ne protègent pas &apos;{0}&apos; dans cet appel : tout ce que la fonction écrit dans un argument ByVal String d&apos;un Declare est rendu à la variable, comme dans MS-VBA. Pour garder ce que contient la variable, passez une copie : {0} &amp; &quot;&quot;</value>
+  </data>
+  <data name="ByValStringOfADeclareIsGivenBack_Message" xml:space="preserve">
+    <value>&apos;{0}&apos; est ByVal, et la fonction peut quand même écrire dans une variable String qui lui est donnée : tout ce qu&apos;elle écrit est rendu à la variable, comme dans MS-VBA. Un Variant, ou une copie comme s &amp; &quot;&quot;, n&apos;est jamais modifié.</value>
+  </data>
+  <data name="ByValVariantGivenToAsAny_Message" xml:space="preserve">
+    <value>MS-VBA donne ici à la bibliothèque le numéro de type du Variant '{0}' (3 pour un Long, 8 pour une String), et non sa valeur. RD-VBA donne la valeur. CLng({0}), CLngPtr ou CStr, selon la valeur, la donne avec MS-VBA comme avec RD-VBA.</value>
+  </data>
   <data name="LSetOfARecordWithAString_Message" xml:space="preserve">
     <value>LSet copie un enregistrement qui contient un champ String de longueur variable : MS-VBAL §5.4.3.6 le permet, et MS-VBA le refuse (erreur de compilation : incompatibilité de type).</value>
   </data>
@@ -928,10 +946,10 @@
     <value>Rien ne suit le deux-points après Then : cette ligne s&apos;exécute comme un If sans instruction, comme dans VB6, et les lignes qui la suivent s&apos;exécutent quelle que soit la condition. MS-VBAL §5.4.2.9 ne donne aucune lecture de cette ligne.</value>
   </data>
   <data name="SetToAnIncompatibleClass_Message" xml:space="preserve">
-    <value>Aucun objet de la classe &apos;{0}&apos; n&apos;est un objet de la classe &apos;{1}&apos; ni d&apos;une classe qui l&apos;implémente : erreur d&apos;exécution 13 (Type incompatible) chaque fois que ce Set s&apos;exécute avec un objet.</value>
+    <value>Aucun objet de la classe &apos;{0}&apos; n&apos;est un objet de la classe &apos;{1}&apos; ni d&apos;une classe qui l&apos;implémente : erreur d&apos;exécution 13 (Incompatibilité de type) chaque fois que ce Set s&apos;exécute avec un objet.</value>
   </data>
   <data name="ArgumentOfAnIncompatibleClass_Message" xml:space="preserve">
-    <value>Aucun objet de la classe &apos;{0}&apos; n&apos;est un objet de la classe &apos;{1}&apos; du paramètre ni d&apos;une classe qui l&apos;implémente : erreur d&apos;exécution 13 (Type incompatible) chaque fois que cet appel est fait avec un objet.</value>
+    <value>Aucun objet de la classe &apos;{0}&apos; n&apos;est un objet de la classe &apos;{1}&apos; du paramètre ni d&apos;une classe qui l&apos;implémente : erreur d&apos;exécution 13 (Incompatibilité de type) chaque fois que cet appel est fait avec un objet.</value>
   </data>
   <data name="UnrecognizedAnnotation_Message" xml:space="preserve">
     <value>Rien de ce que cette plateforme charge ne déclare &apos;@{0}&apos; : le nom est mal écrit, ou l&apos;annotation appartient à une extension qui n&apos;est pas installée ou qui n&apos;est pas autorisée à se charger.</value>
@@ -980,5 +998,35 @@
   </data>
   <data name="SuperfluousAnnotationArgument_NoParameter" xml:space="preserve">
     <value>&apos;@{0}&apos; ne prend aucun argument.</value>
+  </data>
+  <data name="TextAfterAnnotation_Message" xml:space="preserve">
+    <value>{0} est sans effet : le texte qui suit n&apos;est ni un argument ni une autre annotation. Un commentaire après une annotation commence par un deux-points.</value>
+  </data>
+  <data name="TextAfterAnnotation_SeveralMessage" xml:space="preserve">
+    <value>{0} sont sans effet : le texte qui suit n&apos;est ni un argument ni une autre annotation. Un commentaire après une annotation commence par un deux-points.</value>
+  </data>
+  <data name="TextAfterAnnotation_Fix" xml:space="preserve">
+    <value>Commencer le commentaire par un deux-points</value>
+  </data>
+  <data name="AnnotationArgumentOfTheWrongKind_Message" xml:space="preserve">
+    <value>&apos;@{0}&apos; prend {2} pour son paramètre {1}.</value>
+  </data>
+  <data name="AnnotationArgumentKind_Text" xml:space="preserve">
+    <value>une chaîne ou un nom</value>
+  </data>
+  <data name="AnnotationArgumentKind_Number" xml:space="preserve">
+    <value>un nombre</value>
+  </data>
+  <data name="AnnotationArgumentKind_Identifier" xml:space="preserve">
+    <value>un nom</value>
+  </data>
+  <data name="AnnotationArgumentKind_Literal" xml:space="preserve">
+    <value>une valeur littérale</value>
+  </data>
+  <data name="AnnotationArgumentKind_ErrorNumber" xml:space="preserve">
+    <value>le code ou le numéro d&apos;une erreur d&apos;exécution</value>
+  </data>
+  <data name="AnnotationArgumentKind_Expression" xml:space="preserve">
+    <value>une expression constante</value>
   </data>
 </root>

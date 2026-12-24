@@ -72,7 +72,7 @@ internal sealed partial class ProcedureAnalysis
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a member of an object (IsMemberOfAnObject), as AssignValue assigns it: the value
     // evaluated, then the object, and the member found on it assigned the value let-coerced - a field - or called with it - a Property Let. What a call
     // returns is assigned so once the call returned (AssignedCallOf), except to a member of an object that a field of an element of an array of records
-    // holds, for the reason given at AnalyzeFieldLet; any other value is one compiled code evaluates on payloads, of its own type.
+    // holds, for the reason given at AnalyzeFieldLet; any other value is one compiled code evaluates on payloads (MemberValueOf).
     private CompiledStep? MemberLetOf(int offset, AssignmentStatementNode assignment)
     {
         var assigned = Bind(assignment.Value);
@@ -91,7 +91,7 @@ internal sealed partial class ProcedureAnalysis
             return field;
         }
 
-        return Dynamic(assigned) is { } value ? new MemberLetStep(offset, value) : null;
+        return MemberValueOf(assignment, assigned) is { } value ? new MemberLetStep(offset, value) : null;
     }
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a member of an object compiled code does not reach (IsMemberOfAnObject says not): of
@@ -201,7 +201,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var ownSlot = own is null ? null : SlotOf(own);
-        if ((ownSlot is null ? PayloadAs(assigned, kind) : OwnPayloadAs(assigned, kind)) is not { } value)
+        if (PayloadAs(assigned, kind) is not { } value)
         {
             ForgetReasonsSince(mark);
             return null;
@@ -209,7 +209,7 @@ internal sealed partial class ProcedureAnalysis
 
         if (ownSlot is { } slot)
         {
-            return new LetStep(offset, slot, value);
+            return new LetStep(offset, slot, value) { IsMember = true };
         }
 
         var number = _memberFields.Count;
@@ -217,14 +217,25 @@ internal sealed partial class ProcedureAnalysis
         return new MemberFieldLetStep(offset, number, receiver.Slot, value) { WithAt = receiver.WithAt, ReceiverField = receiver.Field };
     }
 
-    // the value let to a variable named through Me, of the variable's kind. The interpreter assigns the variable as it calls an accessor, the value its
-    // argument (WithAccessorArgumentsFirst): a value that makes a call, which reading Me.D is (ArgumentOrder.IsCall), is evaluated ahead of the assignment
-    // and stored as the type of its expression, then let-coerced to the variable's - and an error in it ends the statement, nothing assigned, where a
-    // Single or a Double named alone is assigned what IEEE 754 arithmetic made of it. Any other value is converted from its 80 bits, as PayloadAs does.
-    private PayloadNode? OwnPayloadAs(BoundNode assigned, ScalarKind kind)
-        => IsExtended(assigned) && ArgumentOrder.ContainsCall(assigned)
-            ? Payload(assigned) is { } stored ? new ConvertNode(stored, kind) : null
-            : PayloadAs(assigned, kind);
+    // a value the interpreter's assignment is given (MemberLetStep): of its own type, but an extended intermediate let to a member of a scalar type, which
+    // is converted to it here, once, from its 80 bits (MS-VBAL §5.6.9.3), as the interpreter converts it. The member is the Property Let's value parameter,
+    // or else the public variable; with neither, the statement is the interpreter's.
+    private VariantNode? MemberValueOf(AssignmentStatementNode assignment, BoundNode assigned)
+    {
+        if (!IsExtended(assigned))
+        {
+            return Dynamic(assigned);
+        }
+
+        var target = (BoundMember)Bind(assignment.Target);
+        var type = (target.DeclaredClass ?? DeclaredClassOf(target)) is { } declared
+            && AccessorOf(declared, target.Access.Member.IdentifierName, isSet: false) is { } accessor
+                ? MemberParameters.Of(accessor) is [.., var value] ? value.ResolvedType : null
+                : (target.Member as VBModuleFieldVariableMemberSymbol)?.ResolvedType;
+        return type is null ? null
+            : ScalarKinds.Of(type) is not { } kind ? Dynamic(assigned)
+            : PayloadAs(assigned, kind) is { } converted ? new VariantOfNode(converted) : null;
+    }
 
     // MS-VBAL §5.4.3.8, §5.4.3.9 with a <member-access-expression> target that is a property of an object variable of the activation, of Me, of the object an
     // object field of one of its records holds, or of the object of the enclosing With block, declared as a class: its Property Let, or its Property Set,

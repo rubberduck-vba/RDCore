@@ -201,6 +201,9 @@
   <data name="VBCompileError_DeclaredTypeIsAProceduralModule_Verbose" xml:space="preserve">
     <value>The declared type '{0}' is a procedural module, not a type.</value>
   </data>
+  <data name="VBCompileError_InvalidUseOfNull" xml:space="preserve">
+    <value>Invalid use of Null</value>
+  </data>
   <data name="VBCompileError_InvalidUseOfObject" xml:space="preserve">
     <value>Invalid use of object</value>
   </data>
@@ -229,7 +232,7 @@
     <value>Label not defined</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeNotDefined" xml:space="preserve">
-    <value>User-defined type (UDT) not defined</value>
+    <value>User-defined type not defined</value>
   </data>
   <data name="VBCompileError_ExitDoNotWithinDoLoop" xml:space="preserve">
     <value>Exit Do not within Do...Loop</value>
@@ -238,10 +241,10 @@
     <value>Exit For not within For...Next</value>
   </data>
   <data name="VBCompileError_ExitFunctionNotAllowedInSubOrProperty" xml:space="preserve">
-    <value>Exit Function not allowed in Sub or Property (Let/Set)</value>
+    <value>Exit Function not allowed in Sub or Property</value>
   </data>
   <data name="VBCompileError_ExitPropertyNotAllowedInSubOrFunction" xml:space="preserve">
-    <value>Exit Property not allowed in Sub or Function</value>
+    <value>Exit Property not allowed in Function or Sub</value>
   </data>
   <data name="VBCompileError_AmbiguousName" xml:space="preserve">
     <value>Ambiguous name detected:</value>
@@ -253,7 +256,7 @@
     <value>Method or data member not found</value>
   </data>
   <data name="VBCompileError_WithExpressionOutsideWithBlock" xml:space="preserve">
-    <value>Implicit With-reference outside a With block</value>
+    <value>Invalid or unqualified reference</value>
   </data>
   <data name="VBCompileError_DuplicateLabelDefinition" xml:space="preserve">
     <value>Label already defined in this procedure</value>
@@ -299,6 +302,9 @@
   </data>
   <data name="VBCompileError_VariableRequired" xml:space="preserve">
     <value>Variable required - can't assign to this expression</value>
+  </data>
+  <data name="VBCompileError_VariableRequired_WithEventsControl_Verbose" xml:space="preserve">
+    <value>'{0}' is a WithEvents variable, which cannot be the control variable of a For Each statement. Loop with another variable, and Set '{0}' from it.</value>
   </data>
   <data name="VBCompileError_FileAccessNotValidForMode" xml:space="preserve">
     <value>Access not valid for the file mode</value>
@@ -347,6 +353,9 @@
   </data>
   <data name="VBCompileError_InvalidParamArrayUse_ByRef_Verbose" xml:space="preserve">
     <value>ParamArray {0} is passed to ByRef parameter {1}: a ParamArray is an array of the values the call collected, not a variable a reference parameter can be a second name for (MS-VBAL §5.3.1.11). Pass it ByVal, or pass an element of it.</value>
+  </data>
+  <data name="VBCompileError_InvalidParamArrayUse_LateBound_Verbose" xml:space="preserve">
+    <value>ParamArray {0} is an argument of a late-bound call, whose parameters are not known before it runs: a ParamArray is an array of the values the call collected, not a variable a reference parameter can be a second name for (MS-VBAL §5.3.1.11). Pass it in parentheses to pass a copy, or pass an element of it.</value>
   </data>
   <data name="VBCompileError_InvalidParamArrayUse_Dimensions_Verbose" xml:space="preserve">
     <value>{0} of ParamArray {1}: a ParamArray has the dimensions of the arguments the call collected, which nothing changes. Copy it into a Variant to resize the copy.</value>
@@ -595,7 +604,7 @@
     <value>The module declares more than {0:N0} names at module level: variables, constants, procedures, properties, Declare statements, enumerations and types, all together. Move some of them to another module.</value>
   </data>
   <data name="VBCompileError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
-    <value>The array '{0}' is declared with more than {1:N0} elements, the most an array holds in RD-VBA.</value>
+    <value>The array '{0}' is declared with more than {1:N0} elements, the most it can hold in RD-VBA.</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeMayNotBePassedByVal" xml:space="preserve">
     <value>User-defined type may not be passed ByVal</value>
@@ -620,6 +629,21 @@
   </data>
   <data name="VBCompileError_OnlyValidInObjectModule_Verbose" xml:space="preserve">
     <value>'{0}' is declared Friend, which only a procedure of a class module can be: declare it Public or Private.</value>
+  </data>
+  <data name="VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose" xml:space="preserve">
+    <value>'{0}' is declared WithEvents, which only a variable of a class module can be: declare it in a class module.</value>
+  </data>
+  <data name="VBCompileError_OnlyValidInObjectModule_Implements_Verbose" xml:space="preserve">
+    <value>Implements names an interface of a class, and this module is not a class module: write it in a class module.</value>
+  </data>
+  <data name="VBCompileError_OnlyValidInObjectModule_Event_Verbose" xml:space="preserve">
+    <value>'{0}' is an event, which only a class module can declare: declare it in a class module.</value>
+  </data>
+  <data name="VBCompileError_ParamArrayMustBeAnArrayOfVariant" xml:space="preserve">
+    <value>ParamArray must be declared as an array of Variant</value>
+  </data>
+  <data name="VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose" xml:space="preserve">
+    <value>'{0}' is a ParamArray, which is an array: declare it ParamArray {0}() As Variant.</value>
   </data>
   <data name="VBCompileError_NotALegalObjectName" xml:space="preserve">
     <value>Not a legal object name</value>
@@ -653,6 +677,12 @@
   </data>
   <data name="VBCompileError_ModuleDirectiveStatedDifferently_Verbose" xml:space="preserve">
     <value>'{1}' says otherwise than another part of module '{0}': state it in one part, or the same way in each.</value>
+  </data>
+  <data name="VBCompileError_ForEachControlVariableMustBeVariantOrObject" xml:space="preserve">
+    <value>For Each control variable must be Variant or Object</value>
+  </data>
+  <data name="VBCompileError_ForEachControl_Verbose" xml:space="preserve">
+    <value>For Each gives each item of a collection to a Variant or to an object variable; '{0}' is of type {1}.</value>
   </data>
   <data name="VBCompileError_BlockedByExecutionPolicy" xml:space="preserve">
     <value>Blocked by the execution policy</value>
@@ -1051,7 +1081,7 @@
     <comment>The description of the run-time error VariableUsesAutomationTypeNotSupported: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_ObjectOrClassDoesNotSupportSetOfEvents" xml:space="preserve">
-    <value>Object or class does not support the set of events.</value>
+    <value>Object or class does not support the set of events</value>
     <comment>The description of the run-time error ObjectOrClassDoesNotSupportSetOfEvents: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_InvalidClipboardFormat" xml:space="preserve">
@@ -1063,7 +1093,7 @@
     <comment>The description of the run-time error MethodOrDataMemberNotFound: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_RemoteMachineNotAvailable" xml:space="preserve">
-    <value>The remote machine does not exist or is unavailable</value>
+    <value>The remote server machine does not exist or is unavailable</value>
     <comment>The description of the run-time error RemoteMachineNotAvailable: Err.Description and the Error function's text.</comment>
   </data>
   <data name="RuntimeError_ClassNotRegistered" xml:space="preserve">
@@ -1101,5 +1131,9 @@
   <data name="RuntimeError_BlockedByExecutionPolicy" xml:space="preserve">
     <value>Blocked by the execution policy: the program stops</value>
     <comment>The description of the run-time error BlockedByExecutionPolicy: the error a program stops with, which no handler catches.</comment>
+  </data>
+  <data name="RuntimeError_ArgumentNotForExternalHost" xml:space="preserve">
+    <value>Argument that a library in another process can't use</value>
+    <comment>The description of the run-time error ArgumentNotForExternalHost: Err.Description and the Error function's text.</comment>
   </data>
 </root>
