@@ -21,6 +21,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Runtime.StdLib;
+using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Errors;
 using static RDCore.SDK.Runtime.Libraries.MemberKind;
@@ -46,6 +47,10 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// <para>
 /// The standard library's <c>Load</c> and <c>Unload</c> are answered here too: <c>Unload</c> asks the form (<c>QueryClose</c>), terminates it, destroys its
 /// window and lets its default instance go, and leaves an object whose designer's members fail (<see cref="SessionForms"/>).
+/// </para>
+/// <para>
+/// The <c>ItemsSource</c> of an RDForms <c>DataGrid</c> is answered here as well: the program assigns it a two-dimensional array, the session keeps a copy,
+/// and the grid is sent the text of each cell.
 /// </para>
 /// <para>
 /// A Visual Basic 6.0 form follows VB6's lifecycle. The use of its name makes its instance without loading it; any member of its form, <c>Load</c>, <c>Show</c>
@@ -110,12 +115,28 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     // Forms itself would remove it.
     private const string RemoveKey = FormDesigner.MSFormsLibrary + ".Controls.Remove/method";
 
+    // a DataGrid's ItemsSource, which the session answers: a cell's text is what a Let to String gives it, which the form host cannot make.
+    private const string ItemsSourceMember = "ItemsSource";
+
+    private const string DataGridClass = "RDForms.DataGrid";
+
     /// <inheritdoc/>
     public bool CanDispatch(ExternalCallRequest request)
         => FormObject.IsDeclaredBy(request.Member)
         || request.Member.GetProperty(SymbolProperties.ExternalTarget) is { } key
             && (key == LoadKey || key == UnloadKey || key == LoadElementKey || key == UnloadElementKey || key == FormsKey
-                || key == RemoveKey && DesignedNamesOf(request) is not null);
+                || key == RemoveKey && DesignedNamesOf(request) is not null)
+        || GridOf(request) is not null;
+
+    // the grid, when the request is its ItemsSource: matched by the member's name, as a late-bound call's key has the name as the program wrote it. The name is
+    // tested first: asking the server the receiver's class can cross to the external host.
+    private object? GridOf(ExternalCallRequest request)
+        => string.Equals(request.Member.Name, ItemsSourceMember, StringComparison.OrdinalIgnoreCase)
+            && request.Arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var receiver }, ..]
+            && session.ExternalObjects.TryGet(receiver, out var owner, out var handle) && ReferenceEquals(owner, outside.Automation)
+            && Hosted(() => outside.Automation.ClassNameOf(handle)) == DataGridClass
+            ? handle
+            : null;
 
     // the names a hosted form's designer declares, when the receiver of a request is that form's Controls collection.
     private IReadOnlySet<string>? DesignedNamesOf(ExternalCallRequest request)
@@ -128,6 +149,11 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
         var key = request.Member.GetProperty(SymbolProperties.ExternalTarget)!;
+        if (GridOf(request) is { } grid)
+        {
+            return ItemsSource(grid, request, resolver);
+        }
+
         if (key == LoadKey || key == UnloadKey)
         {
             return LoadOrUnload(request, resolver, unload: key == UnloadKey);
@@ -224,6 +250,78 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
             // what fails here is the form being hosted - a platform that hosts none, a machine without Microsoft Forms - which is a class that cannot be created (429).
             return RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, request.CallSite, request.Describe(), creating: true));
         }
+    }
+
+    // ItemsSource of a DataGrid. An assignment keeps a copy of the array and sends the window its texts; a read gives a copy of the array kept.
+    private RuntimeSemanticsEvaluationResult ItemsSource(object grid, ExternalCallRequest request, IRuntimeSymbolResolver resolver)
+    {
+        if (!LibrarySymbolReader.TryParseExternalTarget(request.Member.GetProperty(SymbolProperties.ExternalTarget), out var target))
+        {
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        // a late-bound call gives the arguments that are not the value as a ParamArray. With any of them it is not this property: the server refuses it.
+        var assigns = target.Kind is PropertyLet or PropertySet;
+        var others = request.Arguments.Length - 1 - (assigns ? 1 : 0);
+        if (others != 0 && !(others == 1 && IsEmptyParamArray(request)))
+        {
+            return automation.Dispatch(request, resolver);
+        }
+
+        if (!assigns)
+        {
+            return RuntimeSemanticsEvaluationResult.Success(
+                new VBVariantValue(GridRows.Of(grid) is { } assigned ? (VBTypedValue)assigned.DataCopy() : VBEmptyValue.Empty));
+        }
+
+        var value = AssignedValue(request.Arguments[^1], resolver);
+        VBArrayValue? rows = null;
+        string[,]? texts = null;
+        if (value is VBArrayValue array && GridRows.TryTextsOf(array, session.Environment.Culture, session.Environment.Regional, out texts))
+        {
+            rows = array.DataCopy();
+        }
+        else if (value is not VBEmptyValue && !(value is VBObjectValue reference && reference.IsNothing()))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(VBRuntimeErrorId.InvalidPropertyValue, request.CallSite,
+                $"{request.Describe()}: the rows are a two-dimensional array of values that have a text."));
+        }
+
+        // kept before the call, so that the Grid_Changed it raises reads the new rows.
+        var previous = GridRows.Of(grid);
+        GridRows.Keep(grid, rows);
+        try
+        {
+            using (session.Turn.Yield())
+            {
+                _ = outside.Automation.Invoke(grid, ItemsSourceMember, AutomationInvocation.Let, [texts], [false], session.Environment.Culture);
+            }
+        }
+        catch (AutomationException failure)
+        {
+            GridRows.Keep(grid, previous);
+            return RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, request.CallSite, request.Describe()));
+        }
+
+        return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+    }
+
+    private static bool IsEmptyParamArray(ExternalCallRequest request)
+        => MemberParameters.Of(request.Member) is [_, ParamArrayParameterSymbol collected, ..]
+            && collected.ResolvedType.CreateValue(new ValueBindingHandle(request.Arguments[1])) is VBArrayValue { Length: 0 };
+
+    // the value assigned: of the declared type of the variable, when the argument is one passed by reference, and out of the Variant that holds it.
+    private static VBTypedValue AssignedValue(IRuntimeValue argument, IRuntimeSymbolResolver resolver)
+    {
+        VBType? referenced = null;
+        while (argument is VBRuntimeReference reference && resolver.TryRead(reference, VBVariantType.TypeInfo, out var cell))
+        {
+            referenced ??= reference.DeclaredType;
+            argument = cell.Value;
+        }
+
+        var value = (referenced ?? VBVariantType.TypeInfo).CreateValue(new ValueBindingHandle(argument));
+        return value is VBVariantValue variant ? variant.TypedValue : value;
     }
 
     // a control the program added is removed, as Microsoft Forms removes it; one the form's designer declares - by its name, or at its position - is not.
