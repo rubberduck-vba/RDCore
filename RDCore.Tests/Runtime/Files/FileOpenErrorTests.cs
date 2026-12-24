@@ -105,8 +105,8 @@ public sealed class FileOpenErrorTests
 
     // a disk with no network shares reads such a path as one from its root, in folders that are not there.
     [TestMethod]
-    [DataRow("//server/share/a.txt", VBRuntimeErrorId.FileNotFound, DisplayName = "a share that is not there")]
-    [DataRow("//server/there/nodir/a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "a missing folder of a share that is there")]
+    [DataRow(@"\\server\share\a.txt", VBRuntimeErrorId.FileNotFound, DisplayName = "a share that is not there")]
+    [DataRow(@"\\server\there\nodir\a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "a missing folder of a share that is there")]
     public void Open_ForInput_OnANetworkShare_RaisesTheErrorOfWhatIsMissing(string path, VBRuntimeErrorId expected)
     {
         var fileSystem = Files();
