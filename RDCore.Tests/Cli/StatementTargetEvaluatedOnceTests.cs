@@ -155,8 +155,8 @@ public sealed class StatementTargetEvaluatedOnceTests
 
     // MS-VBAL §5.4.3.5: which error a Mid statement raises, and what it has evaluated by then, as recorded in Excel 16.0.20625: the start, the length and the
     // value are evaluated before a Null target is refused and before the start is checked against the target; an index past the end of the target's array is
-    // refused before all of them. A number in a Variant is left a String, and so is Empty, though the statement fails. The MidB rows and the Variant's array
-    // follow from them.
+    // refused before all of them. A Mid that succeeds on a number in a Variant leaves a String; one that fails on Empty leaves a String too. The MidB
+    // rows and the row of a Variant's array follow from them.
     [TestMethod]
     [DataRow("v = Null: Mid(v, 1, 1) = F(\"v\")", "\"\"", "94 [v]", DisplayName = "a Null target, after the value")]
     [DataRow("v = Null: Mid(v, 1, 1) = F(\"v\", 5)", "\"\"", "5 [v]", DisplayName = "a Null target, the value raises first")]
