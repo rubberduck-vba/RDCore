@@ -15,6 +15,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.Semantics.Operators;
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
@@ -174,8 +175,9 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// (<see cref="KnownOperands.Hoist"/>), until <see cref="Unhoist"/>.
     /// </summary>
     /// <param name="call">The call expression.</param>
-    /// <param name="value">What it returned.</param>
-    internal void Hoist(SyntaxNode call, VBTypedValue value)
+    /// <param name="value">What it returned; <see langword="null"/> when only <paramref name="extended"/> is known.</param>
+    /// <param name="extended">The 80 bits of an extended intermediate, <paramref name="value"/> being what it is stored as.</param>
+    internal void Hoist(SyntaxNode call, VBTypedValue? value, WideValue? extended = null)
     {
         if (Known is null)
         {
@@ -183,7 +185,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             _knowsHoistsOnly = true;
         }
 
-        Known!.Hoist(call, value);
+        Known!.Hoist(call, value, extended);
     }
 
     /// <summary>

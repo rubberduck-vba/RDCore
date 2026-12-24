@@ -1153,6 +1153,21 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 : (returned, false);
     }
 
+    // what a member access, or the call of one, evaluates to on an owner already evaluated, which an assignment through what the member returns has in hand.
+    internal RuntimeSemanticsEvaluationResult EvaluateMemberOf(IRuntimeSession session, RuntimeEvaluationContext context,
+        MemberAccessExpressionNode memberAccess, IndexExpressionNode? call, VBTypedValue owner)
+    {
+        var assumedBefore = AssumedSoFar;
+        var name = memberAccess.Member.IdentifierName;
+        var (result, isCall) = call is null
+            ? (AccessMember(session, context, memberAccess, owner, name), true)
+            : CallMember(session, context, call, memberAccess, owner);
+        ObserveMemberAccess(session, context, memberAccess, Tokens.MemberAccess, memberAccess.Owner, owner, name,
+            MemberAccessOperationSemanticFlags.Explicit | (isCall && call is not null ? MemberAccessOperationSemanticFlags.ArgumentList : 0),
+            assumedBefore, result);
+        return isCall || call is null ? result : IndexValue(session, context, call, call, result);
+    }
+
     private RuntimeSemanticsEvaluationResult AccessMember(
         IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode memberAccess, VBTypedValue owner, string memberName)
     {
@@ -1694,7 +1709,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         // the value parameter is the last one, and the ones before it are what the property is indexed by.
         var valueParameter = parameters[^1];
         if (BindArguments(session, context, parameters.RemoveAt(parameters.Length - 1), indexArguments, out var arguments, out _, borrowed,
-                dispatchedThrough: dispatchedThrough) is { } bindingError)
+                dispatchedThrough: dispatchedThrough, indexedThrough: reachedThrough) is { } bindingError)
         {
             return bindingError;
         }
@@ -2601,9 +2616,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // whether a member of an object is reached through an expression declared Object or Variant, whatever its object is: MS-VBA's late-bound call, through
     // the object's IDispatch. Asked of an error, as AsDispatched asks, and once for the order of a call site with no bound arguments (OrderOf), so that a
-    // call that binds pays for the static evaluation at most once for its call site.
+    // call that binds pays for the static evaluation at most once for its call site. The owner is typed in a With
+    // block of a class as in one of a record (StaticContextOf).
     private static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
-        => reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
+        => reachedThrough is not null && ExpressionStaticSemanticsEvaluator.Evaluate(
+            StaticContextOf(session, new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []), context), reachedThrough).Result
+            is VBObjectType or VBVariantType;
 
     // MS-VBA calls a member of an object of the standard library that is reached late-bound - through an expression declared Object or Variant - by the
     // object's IDispatch, which is given each argument as a Variant and converts it to the type of the parameter with VariantChangeType: Null converts to
@@ -2828,12 +2846,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// is, a value other than an object given to a parameter of a class or <c>Object</c> is a type mismatch (<see cref="IsLateBound"/>).
     /// </param>
     /// <param name="called">With <paramref name="reachedThrough"/>, the member that is called (<see cref="GivesNothing"/>).</param>
+    /// <param name="indexedThrough">
+    /// For the index arguments of a <c>Property Let</c> or <c>Property Set</c> of an object, the expression the object was reached through: what says
+    /// whether they are given as to a call bound late.
+    /// </param>
     /// <returns>The error that stopped the binding, or <see langword="null"/> when every argument was bound.</returns>
     private RuntimeSemanticsEvaluationResult? BindArguments(
         IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<VBParameterSymbol> parameters,
         ImmutableArray<ExpressionNode> argumentNodes, out IRuntimeValue[] arguments, out bool isKnown, List<MemoryAddress> borrowed, bool external = false,
         bool cellReferences = false, ImmutableArray<BoundArgument>? boundArguments = null, bool anyByAddress = false, ExpressionNode? dispatchedThrough = null,
-        ExpressionNode? reachedThrough = null, VBTypeMemberSymbol? called = null)
+        ExpressionNode? reachedThrough = null, VBTypeMemberSymbol? called = null, ExpressionNode? indexedThrough = null)
     {
         arguments = [];
         isKnown = true;
@@ -2856,7 +2878,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         try
         {
             if (BindArgumentsInOrder(session, context, parameters, order, given, mapResult, bound, calls, ref isKnown, borrowed, external, cellReferences,
-                    anyByAddress, dispatchedThrough, reachedThrough, called) is { } error)
+                    anyByAddress, dispatchedThrough, reachedThrough, called, takenThrough: reachedThrough ?? indexedThrough) is { } error)
             {
                 return error;
             }
@@ -2877,7 +2899,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private RuntimeSemanticsEvaluationResult? BindArgumentsInOrder(IRuntimeSession session, RuntimeEvaluationContext context,
         ImmutableArray<VBParameterSymbol> parameters, ArgumentOrder order, ImmutableArray<BoundArgument> given, ArgumentMapResult? mapResult,
         IRuntimeValue[] bound, ArgumentCalls calls, ref bool isKnown, List<MemoryAddress> borrowed, bool external, bool cellReferences, bool anyByAddress,
-        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough, VBTypeMemberSymbol? called)
+        ExpressionNode? dispatchedThrough, ExpressionNode? reachedThrough, VBTypeMemberSymbol? called, ExpressionNode? takenThrough)
     {
         var mapped = mapResult?.Mapped;
         foreach (var step in order)
@@ -3000,7 +3022,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             // a scalar passed by value, evaluated on payloads and let-coerced to the parameter's type exactly, is passed as that.
             if (!aliased && !external
-                && TryEvaluateArgumentUnboxed(session, argumentNode, value, parameter.ResolvedType, context, out var payloadArgument))
+                && TryEvaluateArgumentUnboxed(session, argumentNode, value, parameter.ResolvedType, context, out var payloadArgument,
+                    value is null ? takenThrough : null))
             {
                 bound[i] = payloadArgument;
                 continue;
@@ -3009,7 +3032,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             // an argument is evaluated once: what binding it by reference already evaluated is what is passed, and not evaluated again. A Single, Double or
             // Date expression is converted to the parameter's type from the extended format it is computed in (MS-VBAL §5.6.9.3).
             var argumentResult = evaluatedInstead
-                ?? (value is null ? EvaluateIndexArgument(session, argumentNode, context)
+                ?? (value is null ? EvaluateUnboundArgument(session, argumentNode, parameter.ResolvedType, context, takenThrough)
                     : IsWide(value) ? EvaluateLetCoercedTo(session, value, parameter.ResolvedType, context)
                     : EvaluateBoundArgument(session, value, context));
             if (argumentResult is { } evaluated && !evaluated.IsSuccess)
@@ -4436,6 +4459,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // type - which is the variable it hands on when it is passed by reference again.
     private static VBType DeclaredTypeOf(IRuntimeSession session, Symbol symbol, VBType declared)
         => session.CallStack.Current is { } current && current.TryGetReferencedType(symbol, out var referenced) ? referenced : declared;
+
+    // an argument not bound with the call is converted as one that was is: from its 80 bits by a call bound early, from what it stores by one bound late.
+    private RuntimeSemanticsEvaluationResult? EvaluateUnboundArgument(
+        IRuntimeSession session, ExpressionNode argument, VBType destination, RuntimeEvaluationContext context, ExpressionNode? takenThrough)
+    {
+        var written = argument is NamedArgumentNode named ? named.Value : argument;
+        return written is not (MissingArgumentNode or AddressOfExpressionNode) && BoundTreeOf(session, written, context) is var node && IsWide(node)
+            && !(takenThrough is not null && IsTakenLate(session, context, argument, takenThrough))
+                ? EvaluateLetCoercedTo(session, node, destination, context)
+                : EvaluateIndexArgument(session, argument, context);
+    }
 
     // MissingArgumentNode is a placeholder, not a value - element access needs every subscript, so it
     // reports as unresolved rather than being silently skipped the way the static evaluator's own
