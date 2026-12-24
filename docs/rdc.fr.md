@@ -286,8 +286,9 @@ n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et r
 de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
 
 Le portage ne réécrit une ligne que là où il sait que l'objet est le formulaire ou l'un de ses contrôles. Il laisse telle quelle toute autre ligne que RDForms
-traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Les numéros de ligne sont ceux des fichiers portés.
-Les premiers mots d'un avertissement disent ce que fait la ligne :
+traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Le numéro de ligne est celui du fichier porté.
+Un avertissement sur la description du formulaire donne une ligne du `.frm`, tel qu'il était avant le portage. Les premiers mots d'un avertissement sur le code
+disent ce que fait la ligne :
 
 |Avertissement|Exemple|
 |---|---|
@@ -308,11 +309,12 @@ Voici les lignes à chercher dans un formulaire VB6 :
   Elles sont justes quand chaque échelle est en pixels et qu'aucun code ne la change, et ont un avertissement sinon.
 - Une classe comme `VB.TextBox` dans un autre module n'accepte pas un contrôle du formulaire porté. Écrivez `RDForms.TextBox`.
 
-Dans un UserForm, le portage déplace les gestionnaires ci-dessus, et avertit pour les longueurs, qui étaient en points, pour les gestionnaires `UserForm_`,
-pour ceux du clavier et de la souris, et pour les membres et les classes qui ont un autre nom dans RDForms.
+Dans un UserForm, le portage déplace les gestionnaires de Change, Click, BeforeUpdate, AfterUpdate, Enter et Exit comme décrit plus haut. Il avertit pour les
+longueurs, qui étaient en points, pour les gestionnaires `UserForm_`, pour ceux du clavier et de la souris, et pour les membres et les classes que RDForms
+traite autrement.
 
-Un gestionnaire reste tel quel, avec un avertissement, quand le module utilise déjà son nouveau nom. Une chaîne qui nomme un gestionnaire renommé, comme dans
-`CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle.
+Un gestionnaire que le portage ne peut pas déplacer, par exemple parce que le module utilise déjà son nouveau nom, reste tel quel, avec un avertissement.
+Une chaîne qui nomme un gestionnaire renommé, comme dans `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle, avec un avertissement.
 
 Un UserForm dont le `.frx` est introuvable est porté sans aucun contrôle, et un avertissement dit comment le porter de nouveau.
 

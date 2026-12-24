@@ -200,6 +200,37 @@ public sealed class PortCommandTests
         StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", "Board.cmdOK.Value = 1"));
     }
 
+    // only Board's port knows Board's Check1: what it says of the code of Options stands whichever form is ported first. A control of Options' own, named by
+    // Me, is for the port of Options alone.
+    [TestMethod]
+    [DataRow("f.Check1 = 1", "cmdOK", true)]
+    [DataRow("f.Check1 = 1", "cmdOK", false)]
+    [DataRow("f!Check1 = 1", "cmdOK", true)]
+    [DataRow("f!Check1 = 1", "cmdOK", false)]
+    [DataRow("f.Controls(\"Check1\") = 1", "cmdOK", true)]
+    [DataRow("f.Controls(\"Check1\") = 1", "cmdOK", false)]
+    [DataRow("With f | !Check1 = 1 | End With", "cmdOK", true)]
+    [DataRow("With f | !Check1 = 1 | End With", "cmdOK", false)]
+    [DataRow("Me!Check1 = 1", "Check1", true)]
+    [DataRow("Me!Check1 = 1", "Check1", false)]
+    public async Task AWarningAboutAControlOfAnotherForm_IsWrittenOnce_InEitherOrder(string statements, string checkBoxOfOptions, bool boardFirst)
+    {
+        var lines = statements.Split(" | ");
+        static string WithACheckBox(string form, string name) => form.Replace("VB.CommandButton cmdOK ", $"VB.CheckBox {name} ");
+        var fileSystem = Files((".rdproj", Project(boardFirst ? "\"Board.frm\", \"Options.frm\"" : "\"Options.frm\", \"Board.frm\"")),
+            ("Board.frm", WithACheckBox(Form("Board"), "Check1")),
+            ("Options.frm", WithACheckBox(Form("Options"), checkBoxOfOptions)
+                + $"Public Sub Tick(ByVal f As Object)\r\n{string.Join("\r\n", lines)}\r\nEnd Sub\r\n"));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var warning = Assert.ContainsSingle(Of(written, MessageKind.Warning));
+        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", lines.Single(line => line.EndsWith(" = 1", StringComparison.Ordinal))));
+        Assert.AreEqual((MessageKind.Information, Done(ported: 2, forms: 2, warnings: 1)), written[^1]);
+        StringAssert.Contains(Of(written, MessageKind.Success)[0], boardFirst ? "Board.frm" : "Options.frm", "the form that is ported first");
+    }
+
     [TestMethod]
     public async Task AFormWhoseFilesCannotBeWritten_IsLeftAsItWas_WithItsProject()
     {

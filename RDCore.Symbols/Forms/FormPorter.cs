@@ -35,7 +35,8 @@ public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Uns
 /// <param name="Findings">
 /// What the reader has to look at: what the form's designer read reports, a companion that is kept, and each line of code the port leaves that RDForms does
 /// differently, where it is once the edit is made. Each is a <see cref="RefactorNoticeKind.Note"/> whose code is <c>portForm.</c> and the finding's kind,
-/// and <c>.unknownObject</c> after them where it holds only if the object of the code is the form or a control of it.
+/// and <c>.unknownObject</c> after them where it holds only if the object of the code is the form or a control of it, and the port of the form the code is in
+/// finds the line again.
 /// </param>
 /// <param name="Notes">What the port did, for information: the code it rewrote, and how much of the file git can follow. Each is as a finding is.</param>
 public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IReadOnlyList<RefactorNotice> Findings, IReadOnlyList<RefactorNotice> Notes)
@@ -237,7 +238,7 @@ public static class FormPorter
         notices.AddRange(uses.Where(use => use.Warning is not null).Select(use => new RefactorNotice
         {
             Code = use.Warning!.Code, Kind = RefactorNoticeKind.Note,
-            Message = Format($"Effect{use.Warning.Effect}", Format(use.Warning.Reason, use.Warning.Arguments)),
+            Message = Format($"Effect{use.Warning.Effect}", use.Warning.Text),
             Location = port.LocationAfter(new SourceLocation(use.Document, use.Range)),
         }));
         return port;

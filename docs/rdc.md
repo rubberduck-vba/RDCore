@@ -271,8 +271,8 @@ Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the s
 raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
 
 The port rewrites a line only where it knows that the object is the form or one of its controls. It leaves any other line that RDForms does differently as it
-is, and writes a warning with the file, the line and what to write instead. The line numbers are those of the ported files. The first words of a warning say
-what the line does:
+is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the form's
+description gives a line of the `.frm`, as it was before the port. The first words of a warning about the code say what the line does:
 
 |Warning|Example|
 |---|---|
@@ -293,11 +293,11 @@ These lines are the ones to look for in a VB6 form:
   scale is in pixels and no code changes it, and have a warning otherwise.
 - A class such as `VB.TextBox` in another module does not take a control of the ported form. Write `RDForms.TextBox`.
 
-In a UserForm, the port moves the handlers above, and warns about lengths, which were in points, about `UserForm_` handlers, about key and mouse handlers,
-and about members and classes that have another name in RDForms.
+In a UserForm, the port moves the Change, Click, BeforeUpdate, AfterUpdate, Enter and Exit handlers as described above. It warns about lengths, which were in
+points, about `UserForm_` handlers, about key and mouse handlers, and about members and classes that RDForms does differently.
 
-A handler stays as it is, with a warning, when the module already uses its new name. A string that names a renamed handler, as in
-`CallByName Me, "Check1_Click", VbMethod`, stays too.
+A handler the port cannot move, for example because the module already uses its new name, stays as it is, with a warning. A string that names a renamed
+handler, as in `CallByName Me, "Check1_Click", VbMethod`, also stays, with a warning.
 
 A UserForm whose `.frx` is missing is ported with no controls, and a warning says how to port it again.
 

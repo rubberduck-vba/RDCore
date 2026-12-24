@@ -291,6 +291,7 @@ public sealed class FormPortCodeTests
     [DataRow("n = ctl.Left", "AnotherResult LengthRead: n = ctl.Left")]
     [DataRow("ctl.Move 5, 6", "AnotherResult LengthGiven: ctl.Move 5, 6")]
     [DataRow("With ctl | .Left = 5 | End With", "AnotherResult LengthGiven: .Left = 5")]
+    [DataRow("With ctl | !cmdOK.Left = 5 | End With", "AnotherResult LengthGiven: !cmdOK.Left = 5")]
     [DataRow("Dim c As Object | Set c = cmdOK | Set c = ctl | c.Left = 5", "AnotherResult LengthGiven: c.Left = 5")]
     public async Task APositionOfWhatMayNotBeTheForms_StaysAsItIs_WithAWarning(string statements, string warned)
         => Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", Board(Procedure(statements)))));
@@ -309,6 +310,28 @@ public sealed class FormPortCodeTests
         Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", form));
         var warning = Port("Board", form).Findings.Single(finding => EffectOf(finding) is not null);
         StringAssert.Contains(warning.Message, advice.Replace("(value)", FormPorter.Format("AValue")));
+    }
+
+    // VB's Screen and Printer have a Width and a Height in twips, which no port changes: only the form's own length is converted beside them.
+    [TestMethod]
+    [DataRow("Board.rdform", "n = Screen.Width", "n = Screen.Width")]
+    [DataRow("Board.rdform", "n = Printer.Height", "n = Printer.Height")]
+    [DataRow("Board.rdform", "With Screen | n = .Width | End With", "With Screen | n = .Width | End With")]
+    [DataRow("Board.rdform", "Me.Left = (Screen.Width - Me.Width) / 2", "Me.Left = (Screen.Width - CSng(Me.Width * 15)) / 30")]
+    [DataRow("Board.rdform", "Me.Left = Screen.Width", "Me.Left = Screen.Width / 15")]
+    [DataRow("Helpers.bas", "n = Screen.Width", "n = Screen.Width")]
+    [DataRow("Helpers.bas", "n = Printer.Width", "n = Printer.Width")]
+    [DataRow("Helpers.bas", "Board.Left = (Screen.Width - Board.Width) / 2", "Board.Left = (Screen.Width - CSng(Board.Width * 15)) / 30")]
+    public async Task ALengthOfTheScreen_StaysInTwips_WithNoWarning(string module, string statements, string written)
+    {
+        (string, string)[] files =
+        [
+            ("Board.frm", Board(module == "Board.rdform" ? Procedure(statements) : [])),
+            ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. module == "Helpers.bas" ? Procedure(statements) : []])),
+        ];
+
+        Assert.AreEqual(written, await Rewritten("Board", module, files));
+        Assert.AreEqual(string.Empty, await WarnedFor("Board", files));
     }
 
     // a string names a member as the code does, and has the member's own warning; a computed one may name any.
@@ -362,6 +385,7 @@ public sealed class FormPortCodeTests
     [DataRow("Me!Check1 = 1", "AnotherResult Values: Me!Check1 = 1")]
     [DataRow("Me.Controls(\"Check1\") = 1", "AnotherResult Values: Me.Controls(\"Check1\") = 1")]
     [DataRow("ctl.Value = 1", "AnotherResult OfAClass: ctl.Value = 1")]
+    [DataRow("With ctl | !Check1 = 1 | End With", "AnotherResult OfAClass: !Check1 = 1")]
     [DataRow("s = CStr(Check1)", "AnotherResult Values: s = CStr(Check1)")]
     [DataRow("Run Check1, n, s", "")]
     [DataRow("Image1.Stretch = True", "Fails RenamedValues: Image1.Stretch = True")]
@@ -510,6 +534,30 @@ public sealed class FormPortCodeTests
         {
             StringAssert.EndsWith(Port("Dialog", files).Findings.Single(finding => EffectOf(finding) is not null).Message, said);
         }
+    }
+
+    // the handler that the warning says to write gets X and Y in twips, where the code expects points: the warning says that too, where the event has them.
+    [TestMethod]
+    [DataRow("UserForm_MouseDown(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
+        "NeverRuns HandlerOfTheForm", "Private Sub Form_MouseDown(Button As Integer, Shift As Integer, X As Single, Y As Single).", true)]
+    [DataRow("UserForm_MouseMove(ByVal Button As Integer, ByVal Shift As Integer, ByVal X As Single, ByVal Y As Single)",
+        "NeverRuns HandlerOfTheForm", "Private Sub Form_MouseMove(Button As Integer, Shift As Integer, X As Single, Y As Single).", true)]
+    [DataRow("UserForm_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
+        "NeverRuns HandlerOfTheForm", "Private Sub Form_KeyPress(KeyAscii As Integer).", false)]
+    [DataRow("TextBox1_BeforeDragOver(ByVal Cancel As MSForms.ReturnBoolean, ByVal Data As MSForms.DataObject, ByVal X As Single, ByVal Y As Single, "
+        + "ByVal DragState As MSForms.fmDragState, ByVal Effect As MSForms.ReturnEffect, ByVal Shift As Integer)",
+        "Fails HandlerParameters", "Private Sub TextBox1_BeforeDragOver(Cancel As Boolean, ", true)]
+    [DataRow("TextBox1_KeyPress(ByVal KeyAscii As MSForms.ReturnInteger)",
+        "Fails HandlerParameters", "Private Sub TextBox1_KeyPress(KeyAscii As Integer).", false)]
+    public async Task AWarningOfAHandlerToWrite_SaysThatXAndYChangeUnit_WhereItHasThem(string header, string warned, string written, bool hasCoordinates)
+    {
+        var form = ExampleView($"Private Sub {header} | End Sub");
+        var (port, _) = await Ported("ExampleView", [form]);
+
+        Assert.AreEqual($"{warned}: Private Sub {header}", await WarnedFor("ExampleView", [form]));
+        var message = port.Findings.Single(finding => EffectOf(finding) is not null).Message;
+        StringAssert.Contains(message, written);
+        Assert.AreEqual(hasCoordinates, message.Contains("X / 20", StringComparison.Ordinal), message);
     }
 
     // a UserForm's lengths are in points, and its classes, ProgIDs and members are MSForms'. What names no control of the form stands.
