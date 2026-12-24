@@ -1,5 +1,6 @@
 ﻿using RDCore.External.Client;
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Collections.Concurrent;
 
 namespace RDCore.Tests.Runtime.Execution;
@@ -17,6 +18,7 @@ public sealed class SessionTurnTests
 
     // a cap on a hang too, for the tests of code that would wait for itself: nothing they wait for takes any time.
     private static readonly TimeSpan Hang = TimeSpan.FromMinutes(1);
+    private const int HangCap = 120_000;
 
     // an event as a server raises it: on a thread of its own, waiting until the session is open to it, and handled then. Waits says when it waits: from then on
     // the session knows of it, which is what a program that pumps needs to have to handle it.
@@ -258,43 +260,381 @@ public sealed class SessionTurnTests
             CollectionAssert.AreEqual(new[] { "raised by the handler's call", "done", "the program goes on" }, said);
         }).WaitAsync(Hang);
 
-    // the program's own call returned while a handler was in the middle of one: DoEvents still waits for the handler.
-    [TestMethod]
-    public async Task AProgramThatPumps_WaitsForAHandlerThatIsInTheMiddleOfACall()
-        => await Task.Run(async () =>
-        {
-            var turn = new SessionTurn();
-            var said = new List<string>();
-            using var inCall = new ManualResetEventSlim();
-            using var returns = new ManualResetEventSlim();
+    // code in a call, with a handler above it that has given its own turn up: at a stop, or for a call. Everything a failed test leaves behind is left to the
+    // collector, since a thread can still wait for it.
+    private sealed class CallWithAHandlerAbove(SessionTurn turn)
+    {
+        private readonly ManualResetEventSlim _handlerWaits = new();
+        private readonly ManualResetEventSlim _callerWaitsOrWentOn = new();
+        private readonly ManualResetEventSlim _handlerGoesOn = new();
 
-            // a program runs on another thread than the one that starts it.
-            Started(turn.Enter).Join();
-            turn.RunProgramHere();
-            Task raised;
+        public ConcurrentQueue<string> Said { get; } = new();
+
+        public Thread? Handler { get; private set; }
+
+        // on the thread of the code that calls, which has the turn: the call returns once the handler waits.
+        public void Call(bool stopped)
+        {
             using (turn.Yield())
             {
-                raised = Raise(turn, () =>
+                Handler = Started(() => turn.RunEvent(() => Handle(stopped)));
+                _handlerWaits.Wait();
+                turn.WaitStarted += _callerWaitsOrWentOn.Set;
+            }
+
+            Said.Enqueue("caller");
+            _callerWaitsOrWentOn.Set();
+        }
+
+        public void CallFromAProgram(bool stopped)
+        {
+            turn.Enter();
+            Call(stopped);
+            turn.Exit();
+        }
+
+        private void Handle(bool stopped)
+        {
+            var stop = stopped ? turn.Stopped() : null;
+            using (turn.Yield())
+            {
+                _handlerWaits.Set();
+                _handlerGoesOn.Wait();
+                stop?.Dispose();
+            }
+
+            Said.Enqueue("handler");
+        }
+
+        // the caller's call has returned, and the caller waits for the handler, or went on.
+        public void UntilTheCallerWaitsOrWentOn() => _callerWaitsOrWentOn.Wait();
+
+        public void LetTheHandlerGoOn() => _handlerGoesOn.Set();
+    }
+
+    // the activations of all of them are on one call stack: code that went on beneath a handler would take the handler's off it.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(false, false, DisplayName = "a program, beneath a handler in a call")]
+    [DataRow(false, true, DisplayName = "a program, beneath a handler at a stop")]
+    [DataRow(true, false, DisplayName = "a handler, beneath a handler in a call")]
+    [DataRow(true, true, DisplayName = "a handler, beneath a handler at a stop")]
+    public async Task CodeWhoseCallReturns_GoesOnOnceTheHandlerAboveItIsDone(bool isAHandler, bool stopped)
+    {
+        var turn = new SessionTurn();
+        var call = new CallWithAHandlerAbove(turn);
+
+        await Task.Run(() =>
+        {
+            var calling = isAHandler ? Started(() => turn.RunEvent(() => call.Call(stopped))) : Started(() => call.CallFromAProgram(stopped));
+            call.UntilTheCallerWaitsOrWentOn();
+            call.LetTheHandlerGoOn();
+            call.Handler!.Join();
+            calling.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handler", "caller" }, call.Said);
+    }
+
+    // a handler above, or a debugger that reads a form at its stop, can need a call of the very thread that waits for the handler.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(false, DisplayName = "asked by the handler, of the windows' thread")]
+    [DataRow(true, DisplayName = "asked beside the handler's stop, of the windows' thread")]
+    public async Task AThreadThatWaitsForAHandlerAboveIt_MakesTheCallsItIsAskedFor(bool besideAStop)
+    {
+        var turn = new SessionTurn();
+        var call = new CallWithAHandlerAbove(turn);
+
+        await Task.Run(() =>
+        {
+            var asked = new AskedThread();
+            var calling = asked.Run(() => call.CallFromAProgram(besideAStop));
+            call.UntilTheCallerWaitsOrWentOn();
+            if (besideAStop)
+            {
+                using (turn.Alongside())
+                using (turn.Yield())
+                {
+                    asked.Ask(() => call.Said.Enqueue("asked"));
+                }
+            }
+            else
+            {
+                asked.Ask(() => call.Said.Enqueue("asked"));
+            }
+
+            call.LetTheHandlerGoOn();
+            calling.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "asked", "handler", "caller" }, call.Said);
+    }
+
+    // the thread of an event is the one its objects are called on: it is served while its handler waits for another above it.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AHandlerThatWaitsForAnotherAboveIt_ServesItsThread()
+    {
+        var turn = new SessionTurn();
+        var call = new CallWithAHandlerAbove(turn);
+        var served = new ManualResetEventSlim();
+
+        await Task.Run(() =>
+        {
+            var calling = Started(() => turn.RunEvent(() => call.Call(stopped: false), _ =>
+            {
+                served.Set();
+                Thread.Yield();
+            }));
+            served.Wait();
+            call.LetTheHandlerGoOn();
+            calling.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handler", "caller" }, call.Said);
+    }
+
+    /// <summary>
+    /// What ends a program that waits for a handler.
+    /// </summary>
+    public enum Ending
+    {
+        Cancelled,
+        FailedHandler,
+        EndStatement,
+    }
+
+    // the handler can be in a call that never returns, or show a form that the program hides only as it ends: it can't be waited for.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(Ending.Cancelled)]
+    [DataRow(Ending.FailedHandler)]
+    [DataRow(Ending.EndStatement)]
+    public async Task AProgramThatIsEnded_DoesNotWaitForAHandlerInACall(Ending ending)
+    {
+        var halt = new SessionHalt();
+        var turn = new SessionTurn(halt);
+        var call = new CallWithAHandlerAbove(turn);
+        using var end = new CancellationTokenSource();
+
+        await Task.Run(() =>
+        {
+            using var running = turn.RunsUntil(end.Token);
+            var calling = Started(() => call.CallFromAProgram(stopped: false));
+            call.UntilTheCallerWaitsOrWentOn();
+            switch (ending)
+            {
+                case Ending.Cancelled:
+                    end.Cancel();
+                    break;
+                case Ending.FailedHandler:
+                    turn.EndTheProgram();
+                    break;
+                default:
+                    Started(() => turn.RunEvent(() => halt.Request(RuntimeHaltKind.End))).Join();
+                    break;
+            }
+
+            calling.Join();
+            call.LetTheHandlerGoOn();
+            call.Handler!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "caller", "handler" }, call.Said);
+    }
+
+    // the debugger is told where the program waits, and lets the handler there go first.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AProgramThatIsEnded_StillWaitsForAHandlerAtAStop()
+    {
+        var turn = new SessionTurn();
+        var call = new CallWithAHandlerAbove(turn);
+        using var end = new CancellationTokenSource();
+
+        await Task.Run(() =>
+        {
+            using var running = turn.RunsUntil(end.Token);
+            var calling = Started(() => call.CallFromAProgram(stopped: true));
+            call.UntilTheCallerWaitsOrWentOn();
+            end.Cancel();
+            UntilItWaitsOrIsOver(calling);
+            call.LetTheHandlerGoOn();
+            call.Handler!.Join();
+            calling.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handler", "caller" }, call.Said);
+    }
+
+    // the handler has the turn first once its stop is over, and can be in a call that never returns after that.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(false, DisplayName = "the handler gave its turn up at the stop")]
+    [DataRow(true, DisplayName = "the handler kept its turn at the stop")]
+    public async Task AProgramThatIsEnded_GoesOnBeneathAHandler_OnceItsStopIsOver(bool keepsTheTurn)
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+        using var end = new CancellationTokenSource();
+
+        await Task.Run(() =>
+        {
+            var handlerWaits = new ManualResetEventSlim();
+            var handlerStops = new ManualResetEventSlim();
+            var programIsOver = new ManualResetEventSlim();
+            using var running = turn.RunsUntil(end.Token);
+            void Handle()
+            {
+                using (turn.Yield())
+                {
+                    handlerWaits.Set();
+                    handlerStops.Wait();
+                }
+
+                var stop = turn.Stopped();
+                using (keepsTheTurn ? null : turn.Yield())
+                {
+                    end.Cancel();
+                    stop.Dispose();
+                }
+
+                said.Enqueue("handler");
+                using (turn.Yield())
+                {
+                    programIsOver.Wait();
+                }
+            }
+
+            Thread? handler = null;
+            var asked = new AskedThread();
+            var program = asked.Run(() =>
+            {
+                turn.Enter();
+                using (turn.Yield())
+                {
+                    handler = Started(() => turn.RunEvent(Handle));
+                    handlerWaits.Wait();
+                }
+
+                said.Enqueue("program");
+                turn.Exit();
+                programIsOver.Set();
+            });
+            asked.Waits.Wait();
+            handlerStops.Set();
+            program.Join();
+            handler!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handler", "program" }, said);
+    }
+
+    // a statement typed at a stop runs until an end of its own: the program's, which came meanwhile, is seen once the statement is over.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AProgramEndedWhileAnotherRuns_DoesNotWaitForAHandlerInACall_OnceTheOtherIsOver()
+    {
+        var turn = new SessionTurn();
+        var call = new CallWithAHandlerAbove(turn);
+        using var end = new CancellationTokenSource();
+
+        await Task.Run(() =>
+        {
+            using var running = turn.RunsUntil(end.Token);
+            var calling = Started(() => call.CallFromAProgram(stopped: false));
+            call.UntilTheCallerWaitsOrWentOn();
+            using (turn.RunsUntil(CancellationToken.None))
+            {
+                end.Cancel();
+            }
+
+            calling.Join();
+            call.LetTheHandlerGoOn();
+            call.Handler!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "caller", "handler" }, call.Said);
+    }
+
+    // between the end of the handler above and the program's turn, another event can take the turn.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AProgramThatWaitedForAHandler_WaitsForTheOneThatBeganSinceToo()
+    {
+        var turn = new SessionTurn();
+        var call = new CallWithAHandlerAbove(turn);
+
+        await Task.Run(() =>
+        {
+            var asked = new AskedThread();
+            var secondWaits = new ManualResetEventSlim();
+            var secondGoesOn = new ManualResetEventSlim();
+            Thread? second = null;
+            var calling = asked.Run(() => call.CallFromAProgram(stopped: false));
+            call.UntilTheCallerWaitsOrWentOn();
+            asked.Woken = () =>
+            {
+                second = Started(() => turn.RunEvent(() =>
                 {
                     using (turn.Yield())
                     {
-                        inCall.Set();
-                        returns.Wait();
+                        secondWaits.Set();
+                        secondGoesOn.Wait();
                     }
 
-                    said.Add("done");
-                });
-                inCall.Wait();
+                    call.Said.Enqueue("second handler");
+                }));
+                secondWaits.Wait();
+            };
+            call.LetTheHandlerGoOn();
+            secondWaits.Wait();
+            UntilItWaitsOrIsOver(calling);
+            secondGoesOn.Set();
+            calling.Join();
+            second!.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handler", "second handler", "caller" }, call.Said);
+    }
+
+    // whichever is first, nothing is left waiting: a lock-up is what fails this test.
+    [TestMethod]
+    [Timeout(HangCap)]
+    [DataRow(false, DisplayName = "a handler in a call")]
+    [DataRow(true, DisplayName = "a handler at a stop")]
+    public async Task AProgramEndedAsItsHandlerGoesOn_IsOver_AndTheTurnIsFree(bool stopped)
+        => await Task.Run(() =>
+        {
+            for (var round = 0; round < 50; round++)
+            {
+                var halt = new SessionHalt();
+                var turn = new SessionTurn(halt);
+                var call = new CallWithAHandlerAbove(turn);
+                using var end = new CancellationTokenSource();
+                using var running = turn.RunsUntil(end.Token);
+                using var together = new Barrier(3);
+                var calling = Started(() => call.CallFromAProgram(stopped));
+                call.UntilTheCallerWaitsOrWentOn();
+                Thread[] all =
+                [
+                    Started(() => { together.SignalAndWait(); end.Cancel(); }),
+                    Started(() => { together.SignalAndWait(); halt.Request(RuntimeHaltKind.End); turn.EndTheProgram(); }),
+                    Started(() => { together.SignalAndWait(); call.LetTheHandlerGoOn(); }),
+                ];
+                foreach (var thread in all)
+                {
+                    thread.Join();
+                }
+
+                calling.Join();
+                call.Handler!.Join();
+                Assert.HasCount(2, call.Said);
+                Assert.IsTrue(turn.IsOpenForEvents);
+                turn.Enter();
+                turn.Exit();
             }
-
-            // the program has the turn: the handler's call returns, and the handler waits for the turn to go on.
-            returns.Set();
-            turn.Pump();
-            said.Add("the program goes on");
-            turn.Exit();
-            await raised;
-
-            CollectionAssert.AreEqual(new[] { "done", "the program goes on" }, said);
         }).WaitAsync(Hang);
 
     // a click handler shows a modal form, and a statement typed meanwhile calls DoEvents: the handler is not the statement's to wait for.
@@ -515,7 +855,7 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "meanwhile", "nested", "outer", "later" }, said);
     }
 
-    // two handlers: one waits at a stop with its turn given up, and the other, which has the turn, raises an event inside itself.
+    // two handlers: one waits at a stop with its turn given up, and the other, which waited for that turn as the stop began, raises an event inside itself.
     [TestMethod]
     public async Task AnEventRaisedInsideAHandler_WhileAnotherHandlerWaitsAtAStop_IsHandledAtOnce()
     {
@@ -524,33 +864,24 @@ public sealed class SessionTurnTests
 
         await Task.Run(() =>
         {
-            using var stopped = new ManualResetEventSlim();
-            using var resumed = new ManualResetEventSlim();
-            Thread? stopping = null;
+            var asked = new AskedThread();
             turn.RunEvent(() =>
             {
+                var other = asked.Run(() => turn.RunEvent(() =>
+                {
+                    turn.RunEvent(() => said.Add("nested"));
+                    said.Add("outer");
+                }));
+                asked.Waits.Wait();
+                var stop = turn.Stopped();
                 using (turn.Yield())
                 {
-                    stopping = Started(() => turn.RunEvent(() =>
-                    {
-                        var stop = turn.Stopped();
-                        using (turn.Yield())
-                        {
-                            stopped.Set();
-                            resumed.Wait();
-                            stop.Dispose();
-                        }
-
-                        said.Add("resumed");
-                    }));
-                    stopped.Wait();
+                    other.Join();
+                    stop.Dispose();
                 }
 
-                turn.RunEvent(() => said.Add("nested"));
-                said.Add("outer");
+                said.Add("resumed");
             });
-            resumed.Set();
-            stopping!.Join();
         }).WaitAsync(Hang);
 
         CollectionAssert.AreEqual(new[] { "nested", "outer", "resumed" }, said);
@@ -826,6 +1157,17 @@ public sealed class SessionTurnTests
         private readonly ConcurrentQueue<Action> _calls = new();
         private readonly AutoResetEvent _asked = new(false);
 
+        private Action? _woken;
+
+        // done once, on the thread, as its next wait is over.
+        public Action? Woken
+        {
+            set => _woken = value;
+        }
+
+        // set once the thread waits for something.
+        public ManualResetEventSlim Waits { get; } = new();
+
         public Thread Run(Action run) => Started(() =>
         {
             Current = this;
@@ -855,11 +1197,14 @@ public sealed class SessionTurnTests
 
         public override void WaitFor(WaitHandle done)
         {
+            Waits.Set();
             while (!done.WaitOne(0))
             {
                 Serve();
                 _ = WaitHandle.WaitAny([done, _asked]);
             }
+
+            Interlocked.Exchange(ref _woken, null)?.Invoke();
         }
     }
 

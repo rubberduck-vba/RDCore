@@ -1,4 +1,7 @@
 ﻿using RDCore.External.Automation;
+using RDCore.Runtime.Execution.Frames;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
@@ -39,6 +42,7 @@ public sealed class ServerEventTests
                         Name = "Offer", Kind = MemberKind.Method, Type = "String",
                         Parameters = [new ParameterDescription { Name = "Item", Type = "Object", IsByVal = true }],
                     },
+                    new MemberDescription { Name = "Hold", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Ask", Kind = MemberKind.Method, Type = "String" },
                     new MemberDescription { Name = "AskWithAList", Kind = MemberKind.Method, Type = "String" },
                 ],
@@ -99,6 +103,10 @@ public sealed class ServerEventTests
         }
 
         public void Gate() => Gating?.Invoke();
+
+        public Action? Holding { get; set; }
+
+        public void Hold() => Holding?.Invoke();
     }
 
     private sealed class FakeServer : IAutomationServer
@@ -114,6 +122,26 @@ public sealed class ServerEventTests
         /// <summary>Set once the program is in a call to <c>Gate</c>, and waits for it.</summary>
         public TaskCompletionSource Gated { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
+        /// <summary>
+        /// Set once a handler is in a call to <c>Hold</c>, which returns once <see cref="LetGo"/> is set.
+        /// </summary>
+        public TaskCompletionSource Held { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public ManualResetEventSlim LetGo { get; } = new();
+
+        private readonly ManualResetEventSlim _returned = new();
+        private volatile Thread? _gatedThread;
+
+        /// <summary>
+        /// Has the call to <c>Gate</c> return, and completes once the program waits again, or went on and is over.
+        /// </summary>
+        public Task ReturnFromTheGateAsync() => Task.Run(() =>
+        {
+            Delivered.Set();
+            _returned.Wait();
+            SpinWait.SpinUntil(() => !_gatedThread!.IsAlive || (_gatedThread.ThreadState & ThreadState.WaitSleepJoin) != 0);
+        });
+
         public bool IsAvailable => true;
 
         public object CreateObject(string progId)
@@ -123,8 +151,15 @@ public sealed class ServerEventTests
             valve.Gating = () =>
             {
                 // a call that takes as long as the server needs to raise an event of its own accord, and returns when that has been handled: no time decides it.
+                _gatedThread = Thread.CurrentThread;
                 Gated.TrySetResult();
                 Delivered.Wait();
+                _returned.Set();
+            };
+            valve.Holding = () =>
+            {
+                Held.TrySetResult();
+                LetGo.Wait();
             };
 
             Created.Add(valve);
@@ -439,6 +474,138 @@ public sealed class ServerEventTests
 
         CollectionAssert.AreEqual(new[] { "event 7", "called" }, output);
         await raising;
+    }
+
+    private static (string, string)[] WatcherThat(params string[] handles) =>
+    [
+        ("Watcher", ClassModule("Watcher",
+        [
+            "Private WithEvents Source As Rig.Valve",
+            "Public Sub Watch(ByVal valve As Rig.Valve)",
+            "    Set Source = valve",
+            "End Sub",
+            "Private Sub Source_Spilled(ByVal Amount As Long, Cancel As Boolean)",
+            .. handles,
+            "End Sub",
+        ])),
+    ];
+
+    private static async Task RaiseOnceGatedAsync(FakeServer server)
+    {
+        await server.Gated.Task;
+        server.RaiseAsynchronously(server.Created.Single(), "Spilled", [7, false]);
+    }
+
+    // the call the program waits in returns while a debugger is at the handler's stop: the program is as the stop left it until the handler is done.
+    [TestMethod]
+    [Timeout(300_000)]
+    [DataRow(false, DisplayName = "the program then ends")]
+    [DataRow(true, DisplayName = "the program then stops too")]
+    public async Task AProgramWhoseCallReturns_WhileAHandlerIsStopped_GoesOnOnceTheHandlerIsDone(bool stops)
+    {
+        var server = new FakeServer();
+        var raising = Task.Run(() => RaiseOnceGatedAsync(server));
+
+        await InspectAsync(WatcherThat("    Stop", "    Debug.Print \"handled\""), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "valve.Gate",
+            stops ? "Stop" : "Debug.Print \"no stop\"",
+            "Debug.Print \"after\""), async (provider, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, result.Outcome, result.ErrorMessage);
+            string Frames() => string.Join(" < ", provider.Session.CallStack.Frames.OfType<CallStackFrame>().Select(frame => frame.Procedure!.Name));
+            var atTheStop = Frames();
+            StringAssert.Contains(atTheStop, "Source_Spilled");
+
+            await server.ReturnFromTheGateAsync().WaitAsync(AnswerGuard);
+            Assert.AreEqual(atTheStop, Frames(), "the call stack is as the stop left it");
+
+            var next = await provider.Execution.ResumeAsync(null, CancellationToken.None).WaitAsync(AnswerGuard);
+            var printed = new List<string>(next.Output);
+            if (stops)
+            {
+                Assert.AreEqual(ExecutionOutcome.Suspended, next.Outcome, "the program's own Stop");
+                next = await provider.Execution.ResumeAsync(null, CancellationToken.None).WaitAsync(AnswerGuard);
+                printed.AddRange(next.Output);
+            }
+
+            Assert.AreEqual(ExecutionOutcome.Completed, next.Outcome, next.ErrorMessage);
+            CollectionAssert.AreEqual(
+                stops ? new[] { "handled", "after" } : new[] { "handled", "no stop", "after" }, printed.Select(line => line.Trim()).ToArray());
+        }, debug: true, libraries: Libraries(server));
+        await raising.WaitAsync(AnswerGuard);
+    }
+
+    // with no debugger: the handler is in a call of its own when the program's call returns.
+    [TestMethod]
+    [Timeout(300_000)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AProgramWhoseCallReturns_WhileAHandlerIsInACall_GoesOnOnceTheHandlerIsDone(VBExecutionEngine engine)
+    {
+        var server = new FakeServer();
+        var raising = Task.Run(() => RaiseOnceGatedAsync(server));
+        var returning = Task.Run(async () =>
+        {
+            await server.Held.Task;
+            await server.ReturnFromTheGateAsync();
+            server.LetGo.Set();
+        });
+
+        await InspectAsync(WatcherThat("    Debug.Print \"told\"", "    Source.Hold", "    Debug.Print \"answered\""), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "valve.Gate",
+            "Settle",
+            "Debug.Print \"after\""), async (_, result, _) =>
+        {
+            await returning.WaitAsync(AnswerGuard);
+            Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "told", "answered", "after" }, result.Output.Select(line => line.Trim()).ToArray());
+        }, libraries: Libraries(server), engine: engine);
+        await raising.WaitAsync(AnswerGuard);
+    }
+
+    // the handler's call can be one that never returns: a run that is ended is over without it.
+    [TestMethod]
+    [Timeout(120_000)]
+    [DataRow(false, DisplayName = "the run is cancelled")]
+    [DataRow(true, DisplayName = "another handler runs End")]
+    public async Task AProgramThatIsEnded_IsOver_WhileAHandlerIsInACall(bool byEnd)
+    {
+        var server = new FakeServer();
+        var raising = Task.Run(() => RaiseOnceGatedAsync(server));
+        async Task BeneathTheHandlerAsync()
+        {
+            await server.Held.Task;
+            await server.ReturnFromTheGateAsync();
+        }
+
+        var ending = byEnd ? Task.Run(async () =>
+        {
+            await BeneathTheHandlerAsync();
+            server.RaiseAsynchronously(server.Created.Single(), "Spilled", [8, false]);
+        }) : Task.CompletedTask;
+
+        await InspectAsync(WatcherThat("    If Amount = 8 Then End", "    Source.Hold"), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "valve.Gate",
+            "Debug.Print \"after\""), async (_, result, _) =>
+        {
+            Assert.IsFalse(server.LetGo.IsSet);
+            Assert.AreNotEqual(ExecutionOutcome.Completed, result.Outcome);
+            Assert.IsEmpty(result.Output);
+
+            // what the handler of a run that is over does as its call returns is not this test's.
+            server.LetGo.Set();
+            _ = await Task.WhenAny(raising);
+            _ = await Task.WhenAny(ending);
+        }, cancelWhen: byEnd ? null : _ => BeneathTheHandlerAsync(), libraries: Libraries(server), engine: VBExecutionEngine.Interpreter);
     }
 
     [TestMethod]

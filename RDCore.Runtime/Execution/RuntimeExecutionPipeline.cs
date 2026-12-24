@@ -119,6 +119,7 @@ public sealed class RuntimeExecutionPipeline
         SessionTurn.AssertCodeMayRunHere(_session);
         using var making = RunCalls.OnThisThread(Calls);
         using var ending = endsCalls ? Calls?.EndsWith(end) : null;
+        using var running = (_session.Turn as SessionTurn)?.RunsUntil(end);
 
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
