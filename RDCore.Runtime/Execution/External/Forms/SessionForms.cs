@@ -310,9 +310,9 @@ internal sealed class SessionForms
     /// <remarks>
     /// The wait is over when no VB6 form is loaded and no handler is running, when a handler ends or stops the program (<see cref="ISessionHalt.Pending"/>),
     /// when a handler fails with an error nothing catches while a form is loaded (<see cref="TryFail"/>), or when <paramref name="end"/> is cancelled. When
-    /// <paramref name="end"/> is cancelled, the program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. A handler's error
-    /// that ends the wait ends the program with that error, and the forms are hidden as that handler's event ends, the same way. A program run unattended
-    /// (<see cref="IRuntimeSession.RunsUnattended"/>) waits for its handlers only: nobody is there to unload a form they leave loaded, which is an error.
+    /// <paramref name="end"/> is cancelled, the program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. A handler's
+    /// error that ends the wait ends the program with that error, and the forms are hidden as that handler's event ends, the same way. A program run
+    /// unattended (<see cref="IRuntimeSession.RunsUnattended"/>) waits for its handlers only: nobody is there to unload a form they leave loaded, which is an error.
     /// </remarks>
     /// <param name="session">The session the program runs in.</param>
     /// <param name="end">Ends the program, as the debugger's End or a cancelled run does.</param>
