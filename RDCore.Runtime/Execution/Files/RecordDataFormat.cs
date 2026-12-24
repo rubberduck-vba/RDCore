@@ -173,8 +173,8 @@ internal static class RecordDataFormat
     /// <c>String</c> read in <see cref="VBFileMode.Binary"/> takes: "the number of bytes to read is the number
     /// of characters in <c>variable</c>".</param>
     /// <param name="value">The value read.</param>
-    /// <param name="defaults">What a variable of the session starts as, which gives an element of an array the read makes the fixed-size arrays its
-    /// declaration has.</param>
+    /// <param name="defaults">What a variable of the session starts as. It gives each element of an array that the read makes the fixed-size arrays the
+    /// element's type declares.</param>
     /// <returns><c>false</c> for a declared type this format has no row for.</returns>
     public static bool TryRead(
         Stream stream, VBType declaredType, VBFileMode mode, int currentLength, out VBTypedValue? value, IVariableDefaults? defaults = null)
