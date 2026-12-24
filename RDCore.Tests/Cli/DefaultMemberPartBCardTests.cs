@@ -238,6 +238,8 @@ public sealed class DefaultMemberPartBCardTests
         ("Holder", ClassModule("Holder",
             "Public O As Object",
             "Public I As IThing",
+            "Public Inner As Holder",
+            "Public Sub AssignThroughMe()", "Me.I.V = 7", "End Sub",
             "Public Sub ThroughMe()", "On Error Resume Next", "Dim x As Variant", "x = Me.O.P(1)", "Debug.Print Err.Number", "End Sub")),
         ("Plain", ClassModule("Plain", "Public Property Get P() As Long", "P = 5", "End Property")),
         ("IThing", ClassModule("IThing", "Public Property Let V(ByVal x As Long)", "End Property", "Public Property Get V() As Long", "End Property")),
@@ -281,4 +283,18 @@ public sealed class DefaultMemberPartBCardTests
     public async Task AMemberOfAnInnerWithBlock_IsTheDeclaredInterfaces(VBExecutionEngine engine, string statement, string printed)
         => Assert.AreEqual(printed, await Printed(engine,
             "Set c.I = New Thing", "Dim x As Long", "With c", "With .I", statement, "End With", "End With"));
+
+    // the same for an object reached through a member with no object before the dot, through Me, and in a block two blocks deep.
+    [TestMethod]
+    [DataRow("With c: .I.V = 7: End With", DisplayName = "a member of the block's object")]
+    [DataRow("c.AssignThroughMe", DisplayName = "a member of Me")]
+    [DataRow("With c: With .Inner: With .I: .V = 7: End With: End With: End With", DisplayName = "three blocks")]
+    public async Task AnAssignmentThroughAnInterfaceField_IsTheInterfaces_HoweverItsObjectIsWritten(string statement)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            Assert.AreEqual("interface let", await Printed(engine,
+                "Set c.I = New Thing", "Set c.Inner = New Holder", "Set c.Inner.I = c.I", statement), engine.ToString());
+        }
+    }
 }

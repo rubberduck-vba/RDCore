@@ -127,6 +127,26 @@ public sealed class CompiledWithOpenerTests
             "    End With",
             "End Function"), "Nested", "33 gone 3;gone 30;", recoveries: 0);
 
+    // the Property Let of a member of the inner block's object: compiled code makes the call, the inner block's expression typed in the block around it.
+    [TestMethod]
+    public async Task ALetOfAMemberOfANestedBlocksObject_IsMadeByCompiledCode()
+        => await AssertWithAsync(Program(
+            "Public Sub Main()",
+            "    Debug.Print Nested() & \" \" & Log",
+            "End Sub",
+            "Private Function Nested() As Long",
+            "    Dim P As Item",
+            "    Set P = New Item",
+            "    P.N = 3",
+            "    With P",
+            "        With .Child",
+            "            .N = 5",
+            "            Nested = .N",
+            "        End With",
+            "        Nested = Nested + .N",
+            "    End With",
+            "End Function"), "Nested", "8 gone 3;gone 5;", recoveries: 0);
+
     // an Exit Function from inside a With block of an object made with New: the block holds it until the activation lets go of what it holds, as it
     // returns, where its Terminate runs, before the caller goes on. Nothing is handed to the interpreter.
     [TestMethod]

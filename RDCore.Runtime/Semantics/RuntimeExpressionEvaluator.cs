@@ -518,25 +518,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static bool IsAnObject(VBTypedValue? value) => value is VBObjectValue or VBVariantValue { TypedValue: VBObjectValue };
 
     // the declared type of an expression, as the static semantics read it - without evaluating it, which a caller that only needs to classify an
-    // expression must not do a second time (a call in it would be made twice). In a With block of a record, nested or not, the With block variable is of
-    // the record's type (RecordBlockTypeOf): the block's own expression is, and a member with no object before the dot is a member of that type.
+    // expression must not do a second time (a call in it would be made twice). It is typed where it is written (ScopeOf), in its With blocks
+    // (StaticContextOf): a member with no object before the dot, and Me, are typed as any other expression.
     internal static VBType? DeclaredTypeOfOwner(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
-    {
-        if (ownerExpression is null)
-        {
-            return null;
-        }
+        => ownerExpression is null ? null : DeclaredTypeIn(StaticContextOf(session, ScopeOf(session, context), context), ownerExpression, context);
 
-        var blockType = RecordBlockTypeOf(context);
-        if (blockType is not null && ReferenceEquals(ownerExpression, context.EnclosingWithTargetExpression))
-        {
-            return blockType;
-        }
-
-        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
-        return ExpressionStaticSemanticsEvaluator.EvaluateReceiver(
-            new StaticEvaluationContext(session.Symbols.Resolver, scope, blockType), ownerExpression).Result;
-    }
+    // the scope the session has for the procedure an expression is written in, an empty one where it has none: its names are found by the resolver all the same.
+    private static LexicalScope ScopeOf(IRuntimeSession session, RuntimeEvaluationContext context)
+        => session.Symbols.Scopes.TryGetScope(context.Scope, out var known) ? known : new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
 
     // the type of the enclosing With block when its target is a record: the record's type, which is the declared type of the block's expression. The
     // static pass types a nested block's expression (.P) from the blocks around it; the record the block holds gives the same type without that walk.
@@ -544,7 +533,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     internal static VBType? RecordBlockTypeOf(RuntimeEvaluationContext context)
         => context.EnclosingWithTarget is VBUserDefinedTypeValue { TypeInfo: var record } ? record : null;
 
-    // whether an expression names a control of a form, as the static semantics read it.
+    // whether an expression names a control of a form (Ok, Me.Ok, or .Ok in a With block of the form), as the static semantics read it where it is written:
+    // the block's own expression is written in the blocks around it.
     private static bool IsControl(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
     {
         if (ownerExpression is null)
@@ -552,8 +542,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
-        return ObjectValueStaticSemantics.DesignerControlOf(new StaticEvaluationContext(session.Symbols.Resolver, scope), ownerExpression) is not null;
+        if (ReferenceEquals(ownerExpression, context.EnclosingWithTargetExpression))
+        {
+            var blocks = context.EnclosingWithExpressions;
+            context = new RuntimeEvaluationContext(context.Scope, EnclosingWithExpressions: blocks.IsDefaultOrEmpty ? default : blocks.RemoveAt(blocks.Length - 1));
+        }
+
+        return ObjectValueStaticSemantics.DesignerControlOf(StaticContextOf(session, ScopeOf(session, context), context), ownerExpression) is not null;
     }
 
     // a variable declared As New is made by a New, which a form's class refuses where no host can make its form; a default instance is the form's own, made by
@@ -1358,21 +1353,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         var project = ProjectVisibility.ProjectOf(session.Symbols, context.Scope);
         var reached = ProjectVisibility.MembersReachedLate(classModule, memberName, project);
         VBTypeMemberSymbol[] seen = [.. ProjectVisibility.MembersSeenFrom(reached, classModule, project)];
-        return seen.Length == reached.Count || IsReachedLate(session, context, reachedThrough) ? reached : seen;
-    }
-
-    // whether the expression an object is reached through is declared Object or Variant, one written with no object before its dot (`.Kid`) included: it is
-    // typed in the With block it is written in, which IsLateBound doesn't type it in. The expression of a block inside another (`With .Kid`) isn't typed.
-    internal static bool IsReachedLate(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
-    {
-        if (reachedThrough is null)
-        {
-            return false;
-        }
-
-        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
-        return ExpressionStaticSemanticsEvaluator.Evaluate(StaticContextOf(session, scope, context) with { Facts = null, Bindings = null }, reachedThrough).Result
-            is VBObjectType or VBVariantType;
+        return seen.Length == reached.Count || IsLateBound(session, context, reachedThrough) ? reached : seen;
     }
 
     // a member of a class's own interface that a read or a call invokes by name. A Property Let or Set derives from the subroutine's symbol and is not one:
@@ -1562,20 +1543,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     private static VBClassModuleSymbol? DeclaredInterfaceOf(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBClassModuleSymbol actual)
     {
-        // a with-relative member (`.Area`) is a member of the target of the With block, which is declared as whatever its expression is.
-        ownerExpression ??= context.EnclosingWithTargetExpression;
-
         var lifecycle = ClassLifecycleInterface.Interface.Uri.AbsoluteUri;
-        if (ownerExpression is null || !actual.ImplementedInterfaces.Any(implemented => implemented.Uri.AbsoluteUri != lifecycle))
-        {
-            return null;
-        }
-
-        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
-        var declared = ExpressionStaticSemanticsEvaluator.Evaluate(new StaticEvaluationContext(session.Symbols.Resolver, scope), ownerExpression);
-        return declared.Result is VBClassType { Symbol: var declaredClass }
-            ? actual.ImplementedInterfaces.FirstOrDefault(implemented => implemented.Uri.AbsoluteUri == declaredClass.Uri.AbsoluteUri)
-            : null;
+        return actual.ImplementedInterfaces.Any(implemented => implemented.Uri.AbsoluteUri != lifecycle)
+            && DeclaredClassOf(session, context, ownerExpression) is { } declaredClass
+                ? actual.ImplementedInterfaces.FirstOrDefault(implemented => implemented.Uri.AbsoluteUri == declaredClass.Uri.AbsoluteUri)
+                : null;
     }
 
     // the class whose members the names of an access are: the object's own, and the base class where the object is reached by the base class's name (With
@@ -1592,17 +1564,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // (IsReachedThroughLibraryClass): an assignment and a default member, as a read is.
     private static VBClassModuleSymbol? DeclaredLibraryClassOf(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression, VBClassModuleSymbol actual)
-    {
-        ownerExpression ??= context.EnclosingWithTargetExpression;
-        if (ownerExpression is null || actual.BaseClass is null && !Execution.External.Automation.LateBinding.IsLateBound(actual))
-        {
-            return null;
-        }
+        => (actual.BaseClass is not null || Execution.External.Automation.LateBinding.IsLateBound(actual))
+            && DeclaredClassOf(session, context, ownerExpression) is { } declared && IsReachedThroughLibraryClass(actual, declared) ? declared : null;
 
-        var scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
-        return ExpressionStaticSemanticsEvaluator.EvaluateReceiver(new StaticEvaluationContext(session.Symbols.Resolver, scope), ownerExpression).Result
-            is VBClassType { Symbol: var declared } && IsReachedThroughLibraryClass(actual, declared) ? declared : null;
-    }
+    // the class an expression an object is reached through is declared as; a with-relative member (`.Area`) is a member of the target of the With block,
+    // which is declared as whatever its expression is.
+    private static VBClassModuleSymbol? DeclaredClassOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? ownerExpression)
+        => DeclaredTypeOfOwner(session, context, ownerExpression ?? context.EnclosingWithTargetExpression) is VBClassType { Symbol: var declared } ? declared : null;
 
     /// <summary>
     /// What a member of an object that is assigned to is: a field, which is the storage of the object it is a field of, or a
@@ -2697,12 +2665,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // whether a member of an object is reached through an expression declared Object or Variant, whatever its object is: MS-VBA's late-bound call, through
     // the object's IDispatch. Asked of an error, as AsDispatched asks, and once for the order of a call site with no bound arguments (OrderOf), so that a
-    // call that binds pays for the static evaluation at most once for its call site. The owner is typed in a With
-    // block of a class as in one of a record (StaticContextOf).
-    private static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
-        => reachedThrough is not null && ExpressionStaticSemanticsEvaluator.Evaluate(
-            StaticContextOf(session, new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []), context), reachedThrough).Result
-            is VBObjectType or VBVariantType;
+    // call that binds pays for the static evaluation at most once for its call site.
+    internal static bool IsLateBound(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? reachedThrough)
+        => reachedThrough is not null && DeclaredTypeOfOwner(session, context, reachedThrough) is VBObjectType or VBVariantType;
 
     // MS-VBA calls a member of an object that is reached late-bound - through an expression declared Object or Variant - by the object's IDispatch, which is
     // given each argument as a Variant and converts it to the type of the parameter with VariantChangeType: Null converts to none, a type mismatch (13),

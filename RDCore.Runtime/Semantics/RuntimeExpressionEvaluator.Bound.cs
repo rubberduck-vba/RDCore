@@ -82,7 +82,7 @@ public sealed partial class RuntimeExpressionEvaluator
     /// blocks it is written in, outermost first: a member written with no object before the dot is a member of the innermost block's, which is typed in the
     /// blocks around it, as the static pass types it (<c>ReferenceQuery.MayBePassedByRef</c>).
     /// </summary>
-    internal BoundNode BindInProcedure(IRuntimeSession session, ExpressionNode expression, Symbol procedure, IReadOnlyList<ExpressionNode> withTargets)
+    internal BoundNode BindInProcedure(IRuntimeSession session, ExpressionNode expression, Symbol procedure, ImmutableArray<ExpressionNode> withTargets)
     {
         var context = new RuntimeEvaluationContext(procedure.Uri);
         if (!session.Symbols.Scopes.TryGetScope(context.Scope, out var scope))
@@ -90,26 +90,41 @@ public sealed partial class RuntimeExpressionEvaluator
             scope = new LexicalScope(context.Scope, LexicalScopeKind.Procedure, null, []);
         }
 
-        var inBlocks = withTargets.Aggregate(StaticContextOf(session, scope, context), (outer, with) => outer with
-        {
-            EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.EvaluateReceiver(outer with { Facts = null, Bindings = null }, with).Result,
-        });
+        var inBlocks = InBlocks(StaticContextIn(session, scope), withTargets.AsSpan(), null);
         return ExpressionBinder.Bind(inBlocks, expression, FrameLayout.For(procedure)).NodeOf(expression) ?? new BoundLate(expression);
     }
 
     // a member written with no object before the dot is a member of the target of the enclosing With block, typed as the static pass types it: by the
-    // declared type of the block's expression, or for a block of a record, by the record's (RecordBlockTypeOf): the expression of a nested block (.P)
-    // has no type of its own.
+    // declared type of the block's expression, which is typed in the blocks around it (InBlocks), or for a block of a record, by the record's
+    // (RecordBlockTypeOf).
     private static StaticEvaluationContext StaticContextOf(IRuntimeSession session, LexicalScope scope, RuntimeEvaluationContext context)
     {
-        var staticContext = new StaticEvaluationContext(session.Symbols.Resolver, scope, Environment: new StaticEnvironment(session.Environment.Is64Bit));
-        return context.EnclosingWithTargetExpression is { } withTarget
-            ? staticContext with
-            {
-                EnclosingWithTargetType = RecordBlockTypeOf(context)
-                    ?? ExpressionStaticSemanticsEvaluator.EvaluateReceiver(staticContext with { Facts = null, Bindings = null }, withTarget).Result,
-            }
-            : staticContext;
+        var staticContext = StaticContextIn(session, scope);
+        var blocks = context.EnclosingWithExpressions;
+        if (blocks.IsDefaultOrEmpty && context.EnclosingWithTargetExpression is { } innermost)
+        {
+            blocks = [innermost];
+        }
+
+        return blocks.IsDefaultOrEmpty ? staticContext : InBlocks(staticContext, blocks.AsSpan(), RecordBlockTypeOf(context));
+    }
+
+    private static StaticEvaluationContext StaticContextIn(IRuntimeSession session, LexicalScope scope)
+        => new(session.Symbols.Resolver, scope, Environment: new StaticEnvironment(session.Environment.Is64Bit));
+
+    // the context of the innermost of the With blocks, outermost first: each block's expression (.P) is a member of the block around it, so it is typed in
+    // that one. The innermost type is given when it is already known, which a block of a record is (RecordBlockTypeOf).
+    private static StaticEvaluationContext InBlocks(StaticEvaluationContext context, ReadOnlySpan<ExpressionNode> blocks, VBType? innermostType)
+    {
+        for (var block = 0; block < blocks.Length; block++)
+        {
+            var type = block == blocks.Length - 1 && innermostType is not null
+                ? innermostType
+                : ExpressionStaticSemanticsEvaluator.EvaluateReceiver(context with { Facts = null, Bindings = null }, blocks[block]).Result;
+            context = context with { EnclosingWithTargetType = type };
+        }
+
+        return context;
     }
 
     /// <summary>
@@ -117,10 +132,13 @@ public sealed partial class RuntimeExpressionEvaluator
     /// </summary>
     /// <returns><see langword="null"/> when the session defines no scope there, or the expression has no declared type.</returns>
     internal VBType? DeclaredTypeOf(IRuntimeSession session, ExpressionNode expression, RuntimeEvaluationContext context)
-        => session.Symbols.Scopes.TryGetScope(context.Scope, out var scope)
-            ? ExpressionStaticSemanticsEvaluator.EvaluateReceiver(
-                StaticContextOf(session, scope, context) with { Facts = null, Bindings = null }, expression).Result
-            : null;
+        => session.Symbols.Scopes.TryGetScope(context.Scope, out var scope) ? DeclaredTypeIn(StaticContextOf(session, scope, context), expression, context) : null;
+
+    // the block's own expression is written in the blocks around it, and StaticContextOf has typed it so; any other expression is typed in the block.
+    private static VBType? DeclaredTypeIn(StaticEvaluationContext inBlocks, ExpressionNode expression, RuntimeEvaluationContext context)
+        => ReferenceEquals(expression, context.EnclosingWithTargetExpression)
+            ? inBlocks.EnclosingWithTargetType
+            : ExpressionStaticSemanticsEvaluator.EvaluateReceiver(inBlocks with { Facts = null, Bindings = null }, expression).Result;
 
     // a variable of the current activation is read through its slot; any other - a Static variable, a field, a variable of an activation the slot is not
     // of - is looked up, as a name that is not bound is.
