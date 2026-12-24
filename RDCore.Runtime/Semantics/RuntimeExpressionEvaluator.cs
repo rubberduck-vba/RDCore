@@ -1749,7 +1749,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             coerced = letResult.Result!;
         }
 
-        IRuntimeValue[] callArguments = receiver is null ? [.. arguments, coerced.RuntimeValue] : [receiver, .. arguments, coerced.RuntimeValue];
+        // an assignment copies an array or a record, and nothing has bound that copy yet: it is boxed around itself, as a cell stores one.
+        var assignedValue = ObjectReferences.Boxed(coerced);
+        IRuntimeValue[] callArguments = receiver is null ? [.. arguments, assignedValue] : [receiver, .. arguments, assignedValue];
         return Bindings is { } bindings
             ? bindings.ForMember(accessor).Call(session.Symbols.Resolver, callArguments)
             : ProcedureInvoker.Invoke(accessor, session.Symbols.Resolver, callArguments);
