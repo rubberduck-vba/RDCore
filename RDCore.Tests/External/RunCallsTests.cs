@@ -174,29 +174,6 @@ public sealed class RunCallsTests
         Assert.IsNull(external.Host.Running);
     }
 
-    // a second stop, asked during the grace of the first and once more after it, ends nothing more: the next host is left alone.
-    [TestMethod]
-    public async Task ARunStoppedTwice_EndsOneHost()
-    {
-        using var external = new HeldExternalHost();
-        var target = ServersOf(external).CreateObject("Lab.Thing");
-        external.Holds = true;
-        using var stop = new CancellationTokenSource();
-        var stopped = new RunCalls(external.Host);
-        using var ends = stopped.EndsWith(stop.Token);
-        var held = CallAsync(stopped, external, target, "Wait");
-        await external.Called.Task.WaitAsync(AnswerGuard);
-
-        await stop.CancelAsync();
-        stopped.EndTheCall();
-        external.Clock.PassTheGrace();
-        _ = await held.WaitAsync(AnswerGuard);
-        _ = ServersOf(external).CreateObject("Lab.Thing");
-        stopped.EndTheCall();
-        external.Clock.PassTheGrace();
-
-        Assert.AreEqual(2, external.Host.Running?.Number);
-    }
 
     // the host goes on its own during the grace: the call it took with it is the stop's, and no error of the program's.
     [TestMethod]

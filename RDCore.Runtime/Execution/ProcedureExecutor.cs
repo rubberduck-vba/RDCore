@@ -99,8 +99,9 @@ namespace RDCore.Runtime.Execution;
 /// </remarks>
 public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider statements, ConditionEvaluator conditions, WithTargetEvaluator withTargets, CaseMatchEvaluator cases, ForLoopEvaluator forLoop, ForEachEvaluator forEach, JumpTableEvaluator jumpTable, ErrorHandlingEvaluator errorHandling, CancellationToken cancellation = default, AnalysisObservation? observation = null)
 {
-    // set once a program that waited for the cancellation was resumed: a cancelled token stays cancelled, and it was one break.
-    private bool _cancellationAcknowledged;
+    // set once a program that waited for the cancellation was resumed, or is over: a cancelled token stays cancelled, and it was one break. Set on the thread
+    // that ends the program, and read by the handlers of what it left in the session.
+    private volatile bool _cancellationAcknowledged;
 
     /// <summary>
     /// Whether the program is to stop between two instructions: what stops it is cancelled, and that is not a break the program was already
@@ -113,6 +114,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     /// once the program was resumed from the break it made, which the call is not to end again.
     /// </summary>
     internal CancellationToken CallCancellation => _cancellationAcknowledged ? CancellationToken.None : cancellation;
+
+    /// <summary>
+    /// The program is over: what stopped it stops nothing that runs with this executor later, such as a handler of an object the program left in the session. A
+    /// program that nothing stopped leaves its handlers what can still stop them.
+    /// </summary>
+    internal void LeaveTheCancellation() => _cancellationAcknowledged |= cancellation.IsCancellationRequested;
 
     /// <summary>The observation of the analysis the instructions are evaluated for, if they are: an analysis runs no compiled code.</summary>
     internal AnalysisObservation? Observation => observation;
