@@ -25,9 +25,9 @@ procedure, a function of a library, a module or a project is no match, as **MS-V
 
 |Target name|Example|The `ReDim` statement is|
 |---|---|---|
-|A resizable array or a `Variant`, of the procedure, the module or another module, bare or qualified|`ReDim Items(3)` of another module's `Public Items() As Long`|A re-dimension of that array.|
+|A resizable array or a `Variant`, of the procedure, the module or another module, bare or qualified; the result of the function the `ReDim` is in, when it is declared as either|`ReDim Items(3)` of another module's `Public Items() As Long`|A re-dimension of that array.|
 |A fixed-size array|`ReDim Grid(3)` of `Public Grid(2) As Long`|[VBC09357](../diagnostics/vbc09357.md) _Array already dimensioned_.|
-|A variable of another type, a constant, a member of an enumeration, the function's own result|`ReDim Count(1)` of a `Long`, `ReDim vbCrLf(1)`, `ReDim Red(1)`|[VBC09307](../diagnostics/vbc09307.md) _Expected array_.|
+|A variable of another type, a constant, a member of an enumeration, the function's own result when it is declared as another type|`ReDim Count(1)` of a `Long`, `ReDim vbCrLf(1)`, `ReDim Red(1)`|[VBC09307](../diagnostics/vbc09307.md) _Expected array_.|
 |Nothing that matches: no name, a procedure, a function of a library, a module|`ReDim Totals(12)`, `ReDim Left(1)`|An implicit declaration of a new array, which hides what the name otherwise is.|
 |A name with no declaration that the procedure uses before its first `ReDim`: written, read, or on a line that never runs|`y = 5`, then `ReDim y(2)`|A re-dimension of the variable that earlier use declared implicitly (**MS-VBAL §5.6.10**), a `Variant`, with [RDC11022](../diagnostics/rdc11022.md) (Warning).|
 

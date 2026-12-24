@@ -365,7 +365,11 @@ public sealed record class ArrayStatementRuntimeSemantics(
         VBType? referenced = null;
         var isReferenced = session.CallStack.Current is { } frame && frame.TryGetReferencedType(symbol, out referenced);
         var declared = isReferenced ? referenced : (symbol as ITypedSymbol)?.ResolvedType;
-        var current = declared?.CreateValue(session.Symbols.Resolver.GetValue(symbol).ForReading());
+
+        // the result variable of the function the statement is in is its activation's, and no symbol's storage (MS-VBAL §5.3.1).
+        var current = LetAssignmentEvaluator.ResultFrameOf(session, context, symbol) is { } resultFrame
+            ? resultFrame.ReturnValue
+            : declared?.CreateValue(session.Symbols.Resolver.GetValue(symbol).ForReading());
 
         target = new(symbol, null, declared, current, isReferenced);
         return true;
@@ -471,6 +475,12 @@ public sealed record class ArrayStatementRuntimeSemantics(
         if (target.Expression is { } expression)
         {
             return Assignments.Assign(session, context, statement, expression, expression, stored);
+        }
+
+        if (LetAssignmentEvaluator.ResultFrameOf(session, context, target.Symbol!) is Execution.Frames.CallStackFrame resultFrame)
+        {
+            resultFrame.ReturnValue = ObjectReferences.AssignResult(session, resultFrame.ResultCell, stored);
+            return RuntimeExecutionOutcome.Next;
         }
 
         // the elements the variable held are let go of, and the ones it holds now - kept by Preserve - are held by it (MS-VBAL §5.3.1.10).
