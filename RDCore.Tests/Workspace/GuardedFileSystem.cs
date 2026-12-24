@@ -131,6 +131,24 @@ internal sealed class GuardedFileSystem(params (string Path, string Target)[] li
             base.WriteAllText(path, contents);
         }
 
+        public override void WriteAllBytes(string path, byte[] bytes)
+        {
+            files.Note(path, follows: true);
+            base.WriteAllBytes(path, bytes);
+        }
+
+        public override Task WriteAllTextAsync(string path, string? contents, CancellationToken cancellationToken = default)
+        {
+            files.Note(path, follows: true);
+            return base.WriteAllTextAsync(path, contents, cancellationToken);
+        }
+
+        public override void Delete(string path)
+        {
+            files.Note(path, follows: false);
+            base.Delete(path);
+        }
+
         public override FileAttributes GetAttributes(string path)
         {
             files.Note(path, follows: false);
@@ -144,6 +162,18 @@ internal sealed class GuardedFileSystem(params (string Path, string Target)[] li
         {
             files.Note(path, follows: true);
             return base.Exists(path);
+        }
+
+        public override IDirectoryInfo CreateDirectory(string path)
+        {
+            files.Note(path, follows: true);
+            return base.CreateDirectory(path);
+        }
+
+        public override IEnumerable<string> EnumerateFileSystemEntries(string path, string searchPattern, EnumerationOptions enumerationOptions)
+        {
+            files.Note(path, follows: true);
+            return base.EnumerateFileSystemEntries(path, searchPattern, enumerationOptions);
         }
 
         public override IEnumerable<string> EnumerateFiles(string path)
