@@ -441,7 +441,7 @@ public sealed class LetAssignmentEvaluator(
     /// <summary>
     /// Whether <paramref name="target"/> is a call of a function, given arguments - by its name, or qualified by its module - outside the function's own body:
     /// what an assignment to it assigns through is what it returns (<see cref="AssignThroughFunction"/>). Arguments given to a function that declares none are
-    /// not the call's: they index what it returns (<strong>MS-VBAL §5.6.13</strong>), and <c>GetO(1) = 5</c> assigns <c>GetO().Item(1)</c>.
+    /// not the call's: they index what it returns (<strong>MS-VBAL §5.6.13</strong>), so <c>GetO(1) = 5</c> assigns element 1 of what <c>GetO</c> returns.
     /// </summary>
     public bool IsACallOfAFunction(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
         => CalleeOf(session, context, target) is VBFunctionMemberSymbol function && function.Uri.AbsoluteUri != context.Scope.AbsoluteUri
