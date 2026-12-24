@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -377,9 +378,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         }
 
         // "if the variable name is a Variant, Len/LenB treats it the same as a String": a number, a Boolean or a Date a Variant holds is
-        // measured as its text, what Let-coercion to String writes, and so is the value an Object variable's default member returns.
-        // A variable declared as another type has no such text, only its size.
-        if (expression.ReferencedType is null or VBObjectType && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
+        // measured as its text, what Let-coercion to String writes, and so is the value the default member of
+        // an object returns, whether its variable is declared Object or as its class. A variable declared as another type has no such text, only its size.
+        if (expression.ReferencedType is null or VBObjectType or VBClassType && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
         {
             var text = ValueConversions.ToText(value, session.Environment.Culture, session.Environment.Regional);
             if (text.Value is VBStringValue converted)
