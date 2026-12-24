@@ -313,7 +313,7 @@ public sealed class ProgramRunnerTerminateTests
 
 /// <summary>
 /// What a session logs as it closes (<see cref="EnvironmentSessionProvider.DisposeAsync(IErrorDetailsRecorder, Action{IRuntimeSession})"/>): the number and
-/// the place of an error a <c>Class_Terminate</c> leaves unhandled, and how many lines the objects printed; no text the program wrote.
+/// the place of an error a <c>Class_Terminate</c> leaves unhandled, and how many lines the objects printed; not their text or the error's description.
 /// </summary>
 [TestClass]
 public sealed class SessionCloseLogTests
