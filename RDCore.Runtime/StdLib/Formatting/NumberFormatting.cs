@@ -62,11 +62,14 @@ internal static class NumberFormatting
         int Percents,
         bool Scientific,
         bool HasExponentDigits,
-        int MinimumExponentDigits);
+        int MinimumExponentDigits)
+    {
+        public bool HasPlaceholders => IntegerPlaceholders + FractionPlaceholders > 0;
+    }
 
     /// <summary>
     /// Writes <paramref name="number"/> by a number section: the digits of its magnitude, with a minus sign before everything when
-    /// <paramref name="signed"/> (a negative number written by the first section). When the section
+    /// <paramref name="signed"/> (a negative number written by the first section) unless it rounds to zero. When the section
     /// <paramref name="endsFormat"/>, an <c>e</c> or <c>E</c> outside a literal that ends it is not written.
     /// </summary>
     public static void WriteSection(ref TextBuilder output, ReadOnlySpan<char> section, in NumberValue number, bool signed, in FormatSettings settings, bool endsFormat = false)
@@ -74,10 +77,7 @@ internal static class NumberFormatting
         var layout = LayoutOf(section);
         Span<byte> buffer = stackalloc byte[DigitCapacity];
         var digits = new DecimalDigits(buffer);
-        number.WriteTo(ref digits);
-
-        // "%" multiplies by 100 each, and a thousand separator that ends the whole part divides by 1000 each: "##0,," writes millions.
-        digits.Scale(2 * layout.Percents - 3 * layout.Thousands);
+        ReadDigits(ref digits, number, layout);
 
         var exponent = 0;
         int integerDigits;
@@ -100,7 +100,8 @@ internal static class NumberFormatting
         var numbers = settings.Numbers;
         var groups = new Grouping(layout.Grouped ? SizesOf(numbers).Number : [], numbers.NumberGroupSeparator);
 
-        if (signed)
+        // zero has no sign (MS-VBA). A section with no digit placeholder writes no number, so none of it rounded to zero.
+        if (signed && !(digits.IsZero && layout.HasPlaceholders))
         {
             output.Append('-');
         }
@@ -205,6 +206,34 @@ internal static class NumberFormatting
                     break;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a number section with digit placeholders writes <paramref name="number"/> as zero. One with an exponent never does
+    /// for a number that is not zero.
+    /// </summary>
+    public static bool RoundsToZero(ReadOnlySpan<char> section, in NumberValue number)
+    {
+        var layout = LayoutOf(section);
+        if (!number.IsFinite || layout.Scientific || !layout.HasPlaceholders)
+        {
+            return false;
+        }
+
+        Span<byte> buffer = stackalloc byte[DigitCapacity];
+        var digits = new DecimalDigits(buffer);
+        ReadDigits(ref digits, number, layout);
+        digits.Round(layout.FractionPlaceholders);
+        return digits.IsZero;
+    }
+
+    // the digits a section writes, before rounding.
+    private static void ReadDigits(ref DecimalDigits digits, in NumberValue number, in Layout layout)
+    {
+        number.WriteTo(ref digits);
+
+        // "%" multiplies by 100 each, and a thousand separator that ends the whole part divides by 1000 each: "##0,," writes millions.
+        digits.Scale(2 * layout.Percents - 3 * layout.Thousands);
     }
 
     /// <summary>
