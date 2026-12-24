@@ -62,13 +62,13 @@ public sealed class AFormIsAFormTests
                     "   End",
                 ],
                 "Public Sub Announce()", "    Debug.Print \"announce \" & Me.Name", "End Sub",
-                "Public Sub GiveMe()", "    ByValue Me, \"Me\"", "End Sub"),
+                "Public Sub GiveMe()", "    ByValue Me, \"Me\"", "    ByReference Me, \"Me ByRef\"", "End Sub"),
             Form("Begin VB.Form", "OtherForm", ["   ClientHeight    =   3195"]),
         ];
 
     private static (string Name, string Source, FormDescriptor Designer)[] UserForms()
         => [
-            Form(UserFormHeader, "PlainForm", [], "Public Sub GiveMe()", "    ByValue Me, \"Me\"", "End Sub"),
+            Form(UserFormHeader, "PlainForm", [], "Public Sub GiveMe()", "    ByValue Me, \"Me\"", "    ByReference Me, \"Me ByRef\"", "End Sub"),
             Form(UserFormHeader, "OtherForm", []),
         ];
 
@@ -128,12 +128,13 @@ public sealed class AFormIsAFormTests
             $"Public Sub ByValue(ByVal F As {qualified}, ByVal how As String)", "    Debug.Print how & \" \" & F.Caption", "End Sub",
             $"Private Function Found() As {bare}", "    Set Found = PlainForm", "End Function",
             "Public Sub Main()",
-            $"    Dim F As {bare}, Q As {qualified}, A(1) As {bare}",
+            $"    Dim F As {bare}, Q As {qualified}, P As PlainForm, A(1) As {bare}",
             "    Dim O As Object, V As Variant, C As Collection, T As Taker, L As Object",
             "    On Error Resume Next",
             $"    Debug.Print \"TypeOf \" & (TypeOf PlainForm Is {bare}) & \" \" & (TypeOf PlainForm Is {qualified})",
             "    ByReference PlainForm, \"ByRef\"",
             "    ByValue PlainForm, \"ByVal\"",
+            "    Set P = PlainForm", "    ByReference P, \"its own class, ByRef\"",
             "    Set F = PlainForm", "    Debug.Print \"Set \" & F.Caption",
             "    Set Q = PlainForm", "    Debug.Print \"Set, qualified \" & Q.Caption",
             "    Set F = Nothing", "    Set F = Found()", "    Debug.Print \"function \" & F.Caption",
@@ -158,9 +159,9 @@ public sealed class AFormIsAFormTests
         CollectionAssert.AreEqual(
             new[]
             {
-                "TypeOf True True", "ByRef PlainForm", "ByVal PlainForm", "Set PlainForm", "Set, qualified PlainForm", "function PlainForm",
+                "TypeOf True True", "ByRef PlainForm", "ByVal PlainForm", "its own class, ByRef PlainForm", "Set PlainForm", "Set, qualified PlainForm", "function PlainForm",
                 "from an Object PlainForm", "an Object given PlainForm", "a Variant given PlainForm", "TypeOf an Object True True", "array PlainForm",
-                "Collection PlainForm", $"{loaded} PlainForm", "Me PlainForm", "early bound PlainForm", "late bound PlainForm", "CallByName PlainForm",
+                "Collection PlainForm", $"{loaded} PlainForm", "Me PlainForm", "Me ByRef PlainForm", "early bound PlainForm", "late bound PlainForm", "CallByName PlainForm",
                 "New PlainForm False", "Nothing True",
             },
             printed, string.Join(" | ", printed));
@@ -271,6 +272,7 @@ public sealed class AFormIsAFormTests
             Root, LibrarySymbolProvider.Load(VisualBasicFormLifecycleTests.Shipped, references, language), true).ProvideSymbols()];
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Begin VB.Form", "VB.Form")]
     [DataRow("Begin VB.MDIForm", "VB.MDIForm")]
     [DataRow(UserFormHeader, "MSForms.UserForm")]
