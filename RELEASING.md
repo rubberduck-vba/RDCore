@@ -81,6 +81,24 @@ If the job's *NuGet login* step fails, check the policy's details and `NUGET_USE
 
 ---
 
+## Where `rdc login` signs in
+
+A release build takes it from three **Actions variables**, set on the organization (**Settings → Secrets and variables → Actions → Variables**) with this repository among those that can read them:
+
+|Variable|Value|
+|---|---|
+|`RDCORE_MARKETPLACE_TENANT_ID`|The tenant people sign in to, a GUID.|
+|`RDCORE_MARKETPLACE_CLIENT_ID`|The identifier of `rdc` in that tenant, a GUID.|
+|`RDCORE_MARKETPLACE_SCOPE`|The scope `rdc` asks for, one line.|
+
+They are variables rather than secrets: whoever downloads `rdc` can read them.
+
+`PlatformPublish.ps1` reads them from its environment and writes them in the platform's `platform-settings.json`. With none set, the build has no marketplace to sign in to, and `rdc login` says so. With only some set, or a malformed value, the publish fails. `rdc` never reads these variables itself.
+
+The release workflow gives them to every build except a pull request's. A fork's run reads the fork's own variables.
+
+---
+
 ## Cutting a release
 
 1. **Dry run the commit you will tag** ([Dry run](#dry-run)), and check its archives. Some breakage only shows up on the release path: a package bump that the notices' exact-version overrides don't know yet, or a reworded log line the language-server smoke test waits for. A pull request only runs this workflow when it touches the paths it watches.

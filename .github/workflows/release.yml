@@ -347,6 +347,11 @@ jobs:
       - name: Publish the platform tree
         env:
           VERSION_SUFFIX: ${{ needs.prepare.outputs.suffix }}
+          # where rdc login signs in: variables, not secrets, since whoever downloads rdc can read them. A fork's run reads the fork's own variables,
+          # and a pull request's build gets none.
+          RDCORE_MARKETPLACE_TENANT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_TENANT_ID || '' }}
+          RDCORE_MARKETPLACE_CLIENT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_CLIENT_ID || '' }}
+          RDCORE_MARKETPLACE_SCOPE: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_SCOPE || '' }}
         run: |
           $publish = @{ Silent = $true; Configuration = 'Release'; RuntimeIdentifier = $env:RID; PlatformRoot = "$env:RUNNER_TEMP/platform" }
           if ($env:VERSION_SUFFIX) { $publish.VersionSuffix = $env:VERSION_SUFFIX }
