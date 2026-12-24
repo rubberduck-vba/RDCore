@@ -434,18 +434,13 @@ internal static class NumberFormatting
         }
 
         // a colour of a cell's format, which a String has none of: MS-VBA writes nothing for it.
-        if (character is '[')
+        var colour = FormatSections.ColourLength(section, index);
+        if (colour > 0 && section.Slice(index + 1, colour - 2) is var name
+            && (name.Equals("Red", StringComparison.OrdinalIgnoreCase) || name.Equals("Blue", StringComparison.OrdinalIgnoreCase)))
         {
-            var rest = section[index..];
-            var colour = rest.StartsWith("[Red]", StringComparison.OrdinalIgnoreCase) ? 5
-                : rest.StartsWith("[Blue]", StringComparison.OrdinalIgnoreCase) ? 6
-                : 0;
-            if (colour > 0)
-            {
-                index += colour;
-                literal = [];
-                return Token.Literal;
-            }
+            index += colour;
+            literal = [];
+            return Token.Literal;
         }
 
         literal = section.Slice(index++, 1);

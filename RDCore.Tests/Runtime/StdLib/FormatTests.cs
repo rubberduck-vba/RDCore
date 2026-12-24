@@ -164,8 +164,12 @@ public sealed class FormatTests
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
     [TestMethod]
-    public void AfterAFirstSectionOfLiterals_TheFourthSectionsLettersAreStillLetters()
-        => Assert.AreEqual("n", Formatted(VNull, "\\a;;;n"));
+    public void AfterAFirstSectionOfLiterals_DateLettersMakeADateFormat_WhichWritesNoNull()
+        => Assert.AreEqual(string.Empty, Formatted(VNull, "\\a;;;n"));
+
+    [TestMethod]
+    public void AColourName_IsNoDateSymbol()
+        => Assert.AreEqual("5", Formatted(V(5d), "[Red]0"));
 
     // Excel 16.0 build 20625.
     [TestMethod]
@@ -205,6 +209,8 @@ public sealed class FormatTests
     [DataRow(5d, ";hh:nn", "")]
     [DataRow(-5d, ";hh:nn", "")]
     [DataRow(0d, ";;none", "")]
+    [DataRow(0d, "hh;-0;0", "00")]
+    [DataRow(-5d, "yyyy;0", "1899")]
     public void TheFirstSections_SayWhatTheLaterOnesAre(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 

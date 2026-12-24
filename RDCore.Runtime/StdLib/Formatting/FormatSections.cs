@@ -18,8 +18,8 @@ internal enum FormatSectionKind
     Text,
 }
 
-/// <summary>A section of a user-defined format: where it is in the format, and what it formats.</summary>
-internal readonly record struct FormatSection(int Start, int Length, FormatSectionKind Kind)
+/// <summary>A section of a user-defined format: where it is in the format.</summary>
+internal readonly record struct FormatSection(int Start, int Length)
 {
     public bool IsEmpty => Length == 0;
 
@@ -63,11 +63,18 @@ internal static class FormatSections
     /// Splits <paramref name="format"/> at each semicolon outside a literal, into at most <see cref="Most"/> sections, and gives how many
     /// there are. 👉 A semicolon after the fourth section ends it, and what follows is no section.
     /// </summary>
-    public static int Split(ReadOnlySpan<char> format, Span<FormatSection> sections)
+    /// <param name="format">The user-defined format.</param>
+    /// <param name="sections">Where the sections are written.</param>
+    /// <param name="kind">
+    /// What the whole format formats: what the first of its sections that is more than literals does, whichever it is, and literals when
+    /// none is (MS-VBA, observed in Excel).
+    /// </param>
+    public static int Split(ReadOnlySpan<char> format, Span<FormatSection> sections, out FormatSectionKind kind)
     {
         var count = 0;
         var start = 0;
         var index = 0;
+        kind = FormatSectionKind.Literal;
         while (index < format.Length)
         {
             if (TryReadLiteral(format, ref index, out _))
@@ -77,7 +84,7 @@ internal static class FormatSections
 
             if (format[index] == ';')
             {
-                Add(format, start, index, sections, ref count);
+                Add(format, start, index, sections, ref count, ref kind);
                 if (count == Most)
                 {
                     return count;
@@ -89,35 +96,53 @@ internal static class FormatSections
             index++;
         }
 
-        Add(format, start, Math.Min(index, format.Length), sections, ref count);
+        Add(format, start, Math.Min(index, format.Length), sections, ref count, ref kind);
         return count;
     }
 
-    /// <summary>
-    /// What the first section after the first that is more than literals formats, by its own characters; literals when none is.
-    /// </summary>
-    public static FormatSectionKind KindAfterLiterals(ReadOnlySpan<char> format, ReadOnlySpan<FormatSection> sections)
+    private static void Add(ReadOnlySpan<char> format, int start, int end, Span<FormatSection> sections, ref int count, ref FormatSectionKind kind)
     {
-        for (var i = 1; i < sections.Length; i++)
+        if (kind is FormatSectionKind.Literal)
         {
-            if (KindOf(sections[i].Of(format)) is var kind && kind is not FormatSectionKind.Literal)
+            kind = KindOf(format[start..end]);
+        }
+
+        sections[count++] = new(start, end - start);
+    }
+
+    /// <summary>
+    /// The length of the colour of a cell's format at <paramref name="index"/>, brackets included, in any case: one of the eight names, or
+    /// <c>Color</c> and a number; 0 for none. Its letters are no date symbols.
+    /// </summary>
+    public static int ColourLength(ReadOnlySpan<char> section, int index)
+    {
+        if (section[index] != '[')
+        {
+            return 0;
+        }
+
+        var rest = section[(index + 1)..];
+        var close = rest.IndexOf(']');
+        if (close < 0)
+        {
+            return 0;
+        }
+
+        var name = rest[..close];
+        foreach (var colour in Colours)
+        {
+            if (name.Equals(colour, StringComparison.OrdinalIgnoreCase))
             {
-                return kind;
+                return close + 2;
             }
         }
 
-        return FormatSectionKind.Literal;
+        return name.StartsWith("Color", StringComparison.OrdinalIgnoreCase) && name.Length > 5 && !name[5..].ContainsAnyExceptInRange('0', '9')
+            ? close + 2
+            : 0;
     }
 
-    // after a number, or literals only, every later section is read as a number section, whose date and text symbols are plain text (MS-VBA, observed
-    // in Excel). What a format that begins with literals is, KindAfterLiterals says.
-    private static void Add(ReadOnlySpan<char> format, int start, int end, Span<FormatSection> sections, ref int count)
-    {
-        var kind = count > 0 && sections[0].Kind is FormatSectionKind.Number or FormatSectionKind.Literal
-            ? FormatSectionKind.Number
-            : KindOf(format[start..end]);
-        sections[count++] = new(start, end - start, kind);
-    }
+    private static readonly string[] Colours = ["Black", "Blue", "Cyan", "Green", "Magenta", "Red", "White", "Yellow"];
 
     /// <summary>
     /// What a section formats. A character placeholder, a case or a fill order makes it a string format; otherwise a date or time
@@ -133,6 +158,12 @@ internal static class FormatSections
         {
             if (TryReadLiteral(section, ref index, out _))
             {
+                continue;
+            }
+
+            if (ColourLength(section, index) is > 0 and var colour)
+            {
+                index += colour;
                 continue;
             }
 
