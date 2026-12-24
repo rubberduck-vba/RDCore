@@ -125,6 +125,9 @@ Negating the least value of a declared `Integer`, `Long` or `LongLong` overflows
 > [!NOTE]
 > This section describes the implementation of [**MS-VBAL §5.6.9.3.2** + Operator](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/91621d4b-3da3-4fe9-9581-adda857efe05).
 
+Two `String` operands are concatenated, and so are a `String` and `Empty`, in either order: `Empty + "5"` is the `String` `5`.
+RD-VBA follows MS-VBA here (observed in Excel), where MS-VBAL adds a `String` and `Empty` as `Double` values.
+
 MS-VBAL's grammar has no unary `+`. The VBE removes one from the code, whether it is typed or imported, and RD-VBA reads
 and erases it the same way, as a language core extension ([**RD-VBAL §1.1.2** Language Core Extensions](rd-vbal.1.1.2.language-core-extensions.md)).
 A program runs as the code the VBE keeps:

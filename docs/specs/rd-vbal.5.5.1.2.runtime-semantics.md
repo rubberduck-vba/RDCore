@@ -109,6 +109,7 @@ When the source value is outside that range, it raises `Overflow`. Otherwise:
 |Widening|The value is copied, converted to the destination's representation.|
 |Narrowing to a wider-or-equal integral type|The value is copied, converted to the destination's representation.|
 |Floating-point or fixed-point value → integral type (narrowing)|The value is rounded to the nearest integer ([**RD-VBAL §5.5.1.2.1.1** Banker's rounding](#551211-bankers-rounding)) before conversion. The whole number it rounds to is the one that must be within the destination's range, as **MS-VBA** checks it (recorded in Excel, `oracle\s58` K01, K02): `CInt(32767.3)` is `32767`, `CInt(-32768.5)` is `-32768`, `CByte(-0.5)` is `0`, and `CInt(32767.5)` and `CByte(255.5)` overflow. A `C*` function and an implicit Let-coercion check it alike, from a `Single`, a `Double`, a `Currency`, a `Decimal` or a `String`.|
+|`Decimal` or `String` → `Currency`|The value is rounded to four decimals, ties to even, and the rounded value is the one that must be within the range of a `Currency`, as **MS-VBA** checks it (observed in Excel), where MS-VBAL checks the value itself: `CCur(CDec("922337203685477.58074"))` is `922337203685477.5807`, and `922337203685477.58076` overflows.|
 |Integral → floating-point|A plain widening copy. RD-VBA differs from MS-VBAL here (see the note below).|
 |`Single` → `Decimal`|The value to 7 significant digits, ties to even, as **MS-VBA** has it: `CDec(CSng(0.1))` is `0.1`, a `Single` of `16777217` is `16777220` (recorded in Excel). A `Double` keeps 15 digits; a `Currency` is the exact value.|
 
@@ -249,7 +250,9 @@ What is read is what MS-VBA reads (recorded in Excel), which is more than §5.5.
 
 - a number may have a sign before it or after it (`1-`), or parentheses around it (`(1)`), never two of them; the currency symbol before it or after it,
   the sign on either side of it (`-$1`, `$-1`); the digit grouping symbol anywhere after its first digit, ignored (`1,000.5,0` is 1000.5); and an exponent,
-  `e` or `d`, after all of it;
+  `e` or `d`, after all of it. A number with an exponent is read as one number: the nearest `Double` to it, to a
+  `Single` or a `Double` (`CDbl("4.35e2")` is 435), and every digit a `Decimal` holds, to any other numeric type (`CDec("1.2345678901234567890123E5")` is
+  123456.78901234567890123);
 - a hexadecimal or octal literal is a number too (`&H10`, `&O7`), with no sign and no type character, and what it is depends on the type it is converted
   to:
   - an `Integer`: up to 16 bits are the `Integer` they are (`&HFFFF` is -1), up to 32 the `Long` they are (`&H80000000` overflows it), and more their
@@ -264,6 +267,19 @@ What is read is what MS-VBA reads (recorded in Excel), which is more than §5.5.
   - more than 64 bits of hexadecimal are a Type mismatch to a `Byte`, an `Integer` and a `Long`, and an Overflow (6) to any other type;
 - a date and a time are read by the grammar of a date literal, `date-or-time` (**MS-VBAL §3.3.3**), without its `#` delimiters: which number is the month
   is decided by which can be, a comma is a date separator, a dot a time separator (`1.5` is 1:05), and a date that says no year is in the current one.
+
+**RD-VBA differs from MS-VBA:** a number whose digits are all zero is 0 in every numeric type, whatever its exponent. MS-VBA depends on the type and the
+exponent (observed in Excel):
+
+|Text|RD-VBA|MS-VBA|
+|---|---|---|
+|`"0E20"`|0|0 to a `Single`, a `Double`, a `Decimal` or a `Date`, and so `False` to a `Boolean`; Overflow (6) to a `Byte`, an `Integer`, a `Long`, a `LongLong` or a `Currency`|
+|`"0E29"`|0|0 to a `Single` or a `Double`; Overflow to a `Long`, a `LongLong`, a `Currency` or a `Decimal`|
+|`"0E308"`|0|0 to a `Single`; 1.28822975391943E-231 to a `Double` or a `Date`, and so `True` to a `Boolean`; Overflow to a `Byte`, an `Integer`, a `Long`, a `LongLong`, a `Currency` or a `Decimal`|
+|`"0E309"`|0|Overflow to every numeric type and to a `Boolean`; Type mismatch (13) to a `Date`|
+
+RD-VBA gives `False` to a `Boolean` and the date 0 to a `Date` for each of these texts.
+Its `IsNumeric` is `True` for each of them, where MS-VBA's is `False` for `"0E309"`.
 
 > [!NOTE]
 > **Not implemented.** A date is read by the rules of `date-or-time` whatever `ShortDatePattern` says: month first, with

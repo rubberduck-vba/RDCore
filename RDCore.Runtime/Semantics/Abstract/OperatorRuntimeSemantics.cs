@@ -406,7 +406,7 @@ where TFlags : struct, Enum
     protected virtual VBType ResultTypeOf(VBType effectiveType) => effectiveType;
 
     // a Variant an analysis knows nothing of but that it is a Variant.
-    private static bool HasUnknownSubtype(VBTypedValue operand) => operand is VBVariantValue { IsSubtypeKnown: false };
+    private protected static bool HasUnknownSubtype(VBTypedValue operand) => operand is VBVariantValue { IsSubtypeKnown: false };
 
     private VBTypedValue IndeterminateResultOf(OperatorEvaluationFrame frame, RuntimeSemanticsEvaluationResult result, VBType? effectiveType)
     {
