@@ -175,72 +175,53 @@ public sealed class EventByReferenceArgumentTests
         Assert.AreEqual(left, memory.TakeText(0));
     }
 
-    // the server's old text is freed, and the new one is the server's. A block of 4 MB is a region of memory of its own, which Windows takes back as it is freed:
-    // it is MEM_FREE unless something else is given the address first. The last old text is freed after every new text is made, so nothing the write allocates
-    // takes it, and no other test runs beside this one; one free address of the eight is enough.
+    // the server's old text is let go of, once, and the new one is the server's. What frees it is given here: Windows does not say what becomes of a freed block.
     [TestMethod]
-    [DoNotParallelize]
     [OSCondition(OperatingSystems.Windows)]
-    public void ATextWritten_FreesTheServersOldText_AndNotTheNewOne()
+    [DataRow("old", "new", DisplayName = "another text")]
+    [DataRow("old", "", DisplayName = "an empty text")]
+    [DataRow(null, "new", DisplayName = "a text where there was none")]
+    public void ATextWritten_LetsGoOfTheServersOldText_Once_AndNotOfTheNewOne(string? held, string written)
     {
-        const int Texts = 8;
-        const int Length = 2 << 20;
-        var large = new string('b', Length);
-        using var memory = new ServerMemory(Texts);
-        var replaced = new IntPtr[Texts];
-        for (var index = 0; index < Texts; index++)
+        using var memory = new ServerMemory(1).Pass(0, Text);
+        var old = Marshal.StringToBSTR(held);
+        Marshal.WriteIntPtr(memory.Location(0), old);
+        var letGo = new List<IntPtr>();
+
+        ByReferenceArgument.Write(written, memory.Argument(0), RecordAndFree(letGo));
+
+        // a null address is no text.
+        IntPtr[] expected = held is null ? [] : [old];
+        CollectionAssert.AreEqual(expected, letGo.Where(address => address != IntPtr.Zero).ToArray());
+        Assert.AreEqual(written, memory.TakeText(0));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ATextThatCannotBeMade_LetsGoOfNothing_AndLeavesTheArgumentAsItWas()
+    {
+        using var memory = new ServerMemory(1).Pass(0, Text);
+        var old = Marshal.StringToBSTR("old");
+        Marshal.WriteIntPtr(memory.Location(0), old);
+        var letGo = new List<IntPtr>();
+
+        _ = Assert.ThrowsExactly<AutomationException>(() => ByReferenceArgument.Write(new object(), memory.Argument(0), RecordAndFree(letGo)));
+
+        Assert.IsEmpty(letGo);
+        Assert.AreEqual(old, Marshal.ReadIntPtr(memory.Location(0)));
+        Assert.AreEqual("old", memory.TakeText(0));
+    }
+
+    // a text given a second time is recorded and not freed again, so that the test fails and the process's memory is not damaged.
+    private static Action<IntPtr> RecordAndFree(List<IntPtr> letGo) => text =>
+    {
+        var first = !letGo.Contains(text);
+        letGo.Add(text);
+        if (first)
         {
-            replaced[index] = Marshal.StringToBSTR(new string('a', Length));
-            Marshal.WriteIntPtr(memory.Location(index), replaced[index]);
-            _ = memory.Pass(index, Text);
+            Marshal.FreeBSTR(text);
         }
-
-        Assert.IsFalse(replaced.Any(IsFree));
-
-        var status = memory.Raise(arguments =>
-        {
-            for (var index = 0; index < Texts; index++)
-            {
-                // the last is written last, and is as large as the old ones.
-                arguments[index] = index == Texts - 1 ? large : "short";
-            }
-        });
-
-        // asked before anything else is allocated here.
-        var freed = replaced.Count(IsFree);
-
-        Assert.AreEqual(0, status);
-        Assert.IsGreaterThan(0, freed, "none of the server's old texts was freed");
-        Assert.IsFalse(IsFree(Marshal.ReadIntPtr(memory.Location(Texts - 1))), "the server's new text was freed");
-        Assert.AreEqual(large, memory.TakeText(Texts - 1));
-        for (var index = 0; index < Texts - 1; index++)
-        {
-            Assert.AreEqual("short", memory.TakeText(index));
-        }
-    }
-
-    private static bool IsFree(IntPtr address)
-    {
-        const uint Free = 0x10000; // MEM_FREE
-        Assert.AreNotEqual(0, VirtualQuery(address, out var region, Marshal.SizeOf<MemoryRegion>()));
-        return region.State == Free;
-    }
-
-    // MEMORY_BASIC_INFORMATION.
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryRegion
-    {
-        public IntPtr BaseAddress;
-        public IntPtr AllocationBase;
-        public uint AllocationProtect;
-        public IntPtr RegionSize;
-        public uint State;
-        public uint Protect;
-        public uint Type;
-    }
-
-    [DllImport("kernel32.dll")]
-    private static extern nint VirtualQuery(IntPtr address, out MemoryRegion region, nint length);
+    };
 
     // an argument passed by value has no location: its value is not an address to write at, even when it could be one, as here, where it is memory of the test's.
     [TestMethod]
