@@ -238,7 +238,7 @@ internal static class ObjectDefaultMember
     /// <param name="session">The session the object lives in.</param>
     /// <param name="reference">The object, which is not <c>Nothing</c>.</param>
     /// <param name="returnedWithoutValue">The error, when the object is what a default member returned and it is not the object's own.</param>
-    public static VBRuntimeErrorInfo NoValue(IRuntimeSession session, VBObjectValue reference, VBRuntimeErrorId? returnedWithoutValue = null)
+    private static VBRuntimeErrorInfo NoValue(IRuntimeSession session, VBObjectValue reference, VBRuntimeErrorId? returnedWithoutValue = null)
     {
         if (returnedWithoutValue is { } error)
         {

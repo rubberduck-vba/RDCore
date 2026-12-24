@@ -153,13 +153,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         return false;
     }
 
-    // how many default members an argument is read through before it is taken for a chain that never ends in a value.
-    private const int MostDefaultMembers = 64;
-
-    // a Variant argument's value, out of any Variant: an object is its "simple data value" (MS-VBAL 5.5.1.2.13), what its default
-    // member returns when it is called with no arguments, read again while that is an object. Nothing is error 91; what has no value
-    // is the error ObjectDefaultMember.NoValue says (438, 450, or 13 for an object a default member returned); what the default member
-    // raises is its error; and a chain of default members that does not end in a value is out of stack space, as it is to Let-coercion.
+    // a Variant argument's value, out of any Variant: an object is its simple data value, or the error reading it raises (ObjectDefaultMember.ValueOf).
     // refusesAnObjectResult: Len and LenB raise error 458 when a default member returns an object, where the others read on to its own default member
     // (measured in Excel).
     private bool TryReadValue(
@@ -167,44 +161,31 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         bool refusesAnObjectResult = false)
     {
         value = Unwrapped(argument);
-        for (var depth = 0; value is VBObjectValue reference; depth++)
+        var read = refusesAnObjectResult && value is VBObjectValue reference
+            ? ObjectDefaultMember.EnclosedValueOf(session, reference)
+            : ObjectDefaultMember.ValueOf(session, value);
+        if (!read.IsSuccess)
         {
-            if (reference.IsNothing())
+            // an error with no location is the reading's own, and the function's: any other is what the default member raised.
+            error = read.ErrorInfo switch
             {
-                error = Failure(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, member, $"{parameter} is Nothing");
-                return false;
-            }
-
-            if (depth > 0 && refusesAnObjectResult)
-            {
-                error = Failure(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, member, $"{parameter}'s default member returns an object");
-                return false;
-            }
-
-            if (depth == MostDefaultMembers)
-            {
-                error = Failure(VBRuntimeErrorId.OutOfStackSpace, member, $"{parameter}'s default members never return a value that is not an object");
-                return false;
-            }
-
-            if (ObjectDefaultMember.Call(session, reference) is not { } called)
-            {
-                var noValue = ObjectDefaultMember.NoValue(session, reference, depth > 0 ? VBRuntimeErrorId.TypeMismatch : null);
-                error = Failure((VBRuntimeErrorId)noValue.ErrorId, member, $"{parameter}: {noValue.Verbose}");
-                return false;
-            }
-
-            if (called.ErrorInfo is { } raised)
-            {
-                error = raised;
-                return false;
-            }
-
-            value = Unwrapped(called.Result!);
+                null => VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, default, $"{member}: {parameter} is an object whose default member gave no answer."),
+                VBRuntimeErrorInfo { Location: var location } own when location == default
+                    => Failure((VBRuntimeErrorId)own.ErrorId, member, $"{parameter}: {own.Verbose}"),
+                var raised => raised,
+            };
+            return false;
         }
 
-        error = null;
-        return true;
+        value = Unwrapped(read.Result!);
+        error = value switch
+        {
+            VBObjectValue returned when returned.IsNothing()
+                => Failure(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, member, $"{parameter}'s default member returned Nothing"),
+            VBObjectValue => Failure(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, member, $"{parameter}'s default member returns an object"),
+            _ => null,
+        };
+        return error is null;
     }
 
     // an explicit Compare is vbBinaryCompare, vbTextCompare, vbDatabaseCompare where the member takes it, or the identifier of a locale, whose text comparison
