@@ -170,7 +170,7 @@ internal sealed class ImportProjectCommand(
             throw new ServerCommandRefusedException(VbpImportText.NoProject(string.Empty));
         }
 
-        if (!fileSystem.Directory.Exists(path))
+        if (IsProjectElsewhere(path) || !fileSystem.Directory.Exists(path))
         {
             return path;
         }
@@ -192,6 +192,12 @@ internal sealed class ImportProjectCommand(
             ? projects[index]
             : throw new ServerCommandRefusedException(VbpImportText.Cancelled(path));
     }
+
+    // whether a path names a .vbp that leads to another machine. Whether it is there, or is a folder, is not asked: that asks the machine. Another path is a
+    // folder, opened wherever it is: whoever names it chose it.
+    private bool IsProjectElsewhere(string path)
+        => string.Equals(fileSystem.Path.GetExtension(path), VbpExtension, StringComparison.OrdinalIgnoreCase)
+            && ProjectFilePaths.LeavesTheMachine(fileSystem, fileSystem.Path.GetDirectoryName(path) ?? path, fileSystem.Path.GetFileName(path));
 
     // a refusal the client shows its user on one line, and the whole of what caused it in the server's log.
     private ServerCommandRefusedException Refused(string message, Exception cause)

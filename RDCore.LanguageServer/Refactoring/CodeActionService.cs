@@ -1366,7 +1366,10 @@ internal sealed class CodeActions(
     private IEnumerable<CodeAction> ImportProjectActions()
     {
         var root = documents.WorkspaceRoot;
-        if (string.IsNullOrEmpty(root) || !fileSystem.Directory.Exists(root) || fileSystem.File.Exists(fileSystem.Path.Combine(root, ProjectFile.FileName)))
+
+        // a project file that is a link to another machine is there, and is not followed.
+        if (string.IsNullOrEmpty(root) || !fileSystem.Directory.Exists(root) || ProjectFilePaths.LeavesTheMachine(fileSystem, root, ProjectFile.FileName)
+            || fileSystem.File.Exists(fileSystem.Path.Combine(root, ProjectFile.FileName)))
         {
             return [];
         }

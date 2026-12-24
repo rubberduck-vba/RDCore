@@ -241,7 +241,10 @@ internal class WorkspaceService(IServerStateProvider serverStateProvider,
         catch (InvalidDataException exception) when (ask is not null)
         {
             var path = ioPath.Combine(workspaceRoot, ProjectFile.FileName);
-            var backup = ProjectFileRegeneration.BackupPathOf(path, ioFile.Exists);
+
+            // a name that a link to another machine has is taken, and the link is not followed.
+            var backup = ProjectFileRegeneration.BackupPathOf(path, name =>
+                ProjectFilePaths.LeavesTheMachine(ioPath.FileSystem, workspaceRoot, ioPath.GetFileName(name)) || ioFile.Exists(name));
             if (!await ProjectFileRegeneration.AskAsync(path, backup, exception, TextOf(path), ask, token))
             {
                 logger.LogWarning("⚠️ The project file can't be read, and was not regenerated: the workspace will not be loaded.");

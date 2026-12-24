@@ -145,6 +145,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     /// (<see cref="ModuleKinds.ModulesOf(RDCoreModule, string?, SdkWorkspaceOptions)"/>); the defaults when they are not given.
     /// </param>
     /// <exception cref="FileNotFoundException">There is no such file or folder.</exception>
+    /// <exception cref="ProjectFileRefusedException">The file at <paramref name="path"/>, or one the project is read from, leads to another machine.</exception>
     /// <exception cref="InvalidOperationException">
     /// A reference of the project to a project names no project of the workspace, or more than one; or a module of it leads to another machine
     /// (<see cref="ProjectFilePaths"/>).
@@ -156,9 +157,17 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         workspace ??= new SdkWorkspaceOptions();
         var full = fileSystem.Path.GetFullPath(path);
 
+        // a project file or a module named by itself may be a link: one that leads to another machine is refused before the file system is asked whether it is
+        // there. A folder is opened wherever it is: whoever names it chose it.
+        var isProjectFile = string.Equals(fileSystem.Path.GetFileName(full), ProjectFile.FileName, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(fileSystem.Path.GetExtension(full), ".vbp", StringComparison.OrdinalIgnoreCase);
+        if (isProjectFile || SupportedLanguages.All.Any(each => each.IsModuleFile(full)))
+        {
+            ProjectFilePaths.ThrowIfRefused(fileSystem, fileSystem.Path.GetDirectoryName(full) ?? full, fileSystem.Path.GetFileName(full));
+        }
+
         // a project file is read as the folder it is in, which is its project's: a file is otherwise a module.
-        if (fileSystem.File.Exists(full) && (string.Equals(fileSystem.Path.GetFileName(full), ProjectFile.FileName, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(fileSystem.Path.GetExtension(full), ".vbp", StringComparison.OrdinalIgnoreCase)))
+        if (isProjectFile && fileSystem.File.Exists(full))
         {
             full = fileSystem.Path.GetDirectoryName(full)!;
         }

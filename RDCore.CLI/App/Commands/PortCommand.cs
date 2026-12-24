@@ -45,6 +45,20 @@ internal sealed class PortCommand(
     protected override async Task<int> ExecuteAsync(PortCommandOptions options, CancellationToken token)
     {
         var given = fileSystem.Path.GetFullPath(options.Path);
+
+        // a file named by itself is checked before the file system is asked whether it is there: that asks the machine it leads to.
+        if (IsProjectFile(given) || string.Equals(fileSystem.Path.GetExtension(given), FormExtension, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                ProjectFilePaths.ThrowIfRefused(fileSystem, fileSystem.Path.GetDirectoryName(given) ?? given, fileSystem.Path.GetFileName(given));
+            }
+            catch (ProjectFileRefusedException refused)
+            {
+                return Failed(refused.Message);
+            }
+        }
+
         var (folder, file) = fileSystem.Directory.Exists(given) ? (given, null)
             : IsProjectFile(given) ? (fileSystem.Path.GetDirectoryName(given)!, null)
             : (fileSystem.Path.GetDirectoryName(given)!, given);
@@ -98,7 +112,7 @@ internal sealed class PortCommand(
         var form = workspace.Modules.First(module => WorkspacePaths.Same(workspace.DocumentOf(module).LocalPath, path));
         var port = FormPorter.Port(
             new FormPortRequest(SymbolUri.Module(workspace.RootUri, form.Name), workspace.DocumentOf(form), form.Source, Unsaved: false,
-                uri => fileSystem.File.Exists(uri.LocalPath) || fileSystem.Directory.Exists(uri.LocalPath),
+                uri => IsTaken(uri.LocalPath),
                 form.Companion.IsEmpty ? null : form.Companion.ToArray()),
             composed.Composition, composed.Own);
         if ((port.Refusal?.Message ?? await ApplyAsync(workspace, path, port, token)) is { } refused)
@@ -217,6 +231,11 @@ internal sealed class PortCommand(
 
         return listing;
     }
+
+    // whether the port cannot write a file, for its name is taken: a link to another machine takes it, and is not followed.
+    private bool IsTaken(string path)
+        => ProjectFilePaths.LeavesTheMachine(fileSystem, fileSystem.Path.GetDirectoryName(path)!, fileSystem.Path.GetFileName(path))
+            || fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path);
 
     // a listed path that leads to another machine is none of the files that are ported, and is not resolved.
     private bool IsAt(string folder, RDCoreFile listed, string path)
