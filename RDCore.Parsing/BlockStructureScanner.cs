@@ -32,10 +32,10 @@ internal static class BlockStructureScanner
         Replaced,
 
         /// <summary>
-        /// The header of a <c>For</c> or a <c>Select Case</c> that is not closed: where the grammar cannot read the header itself, its error stays and the
-        /// block error is not reported.
+        /// A block not closed: where the grammar cannot read the header of a block open there, or a line after it in the procedure, its error at the first such
+        /// line stays and the block error is not reported.
         /// </summary>
-        KeptInAMalformedHeader,
+        GivesWayToALineThatCannotBeRead,
 
         /// <summary>
         /// The block error is reported where MS-VBA marks the grammar's error.
@@ -47,7 +47,18 @@ internal static class BlockStructureScanner
     /// A block error, with the extent of its statement: its first token, the end of its last one, and the token that ends it (a line end or a colon).
     /// </summary>
     public readonly record struct BlockError(
-        VBSyntaxErrorInfo Error, GrammarError Grammar, SourcePosition Start, SourcePosition End, SourcePosition Terminator);
+        VBSyntaxErrorInfo Error, GrammarError Grammar, SourcePosition Start, SourcePosition End, SourcePosition Terminator)
+    {
+        /// <summary>
+        /// Of a block not closed: where the outermost block open with it starts.
+        /// </summary>
+        public SourcePosition OutermostStart { get; init; }
+
+        /// <summary>
+        /// Of a block not closed: where the statement that ends its procedure starts.
+        /// </summary>
+        public SourcePosition ProcedureEnd { get; init; }
+    }
 
     private readonly record struct Statement(List<IToken> Tokens, bool Modified, IToken? Terminator);
 
@@ -83,8 +94,11 @@ internal static class BlockStructureScanner
                 case VBALexer.END_SUB or VBALexer.END_FUNCTION or VBALexer.END_PROPERTY:
                     if (!broken && open.Count > 0 && Unclosed(open.Peek().Block) is { } unclosed)
                     {
-                        var grammar = open.Peek().Block is Block.For or Block.Select ? GrammarError.KeptInAMalformedHeader : GrammarError.Replaced;
-                        errors.Add(Error(uri, open.Peek().At, unclosed, grammar, anchorOffset));
+                        errors.Add(Error(uri, open.Peek().At, unclosed, GrammarError.GivesWayToALineThatCannotBeRead, anchorOffset) with
+                        {
+                            OutermostStart = StartOf(open.Last().At.Tokens[0], anchorOffset),
+                            ProcedureEnd = StartOf(first, anchorOffset),
+                        });
                     }
                     else if (!broken && open.Count == 0 && first.Type == VBALexer.END_FUNCTION && module is { InProcedure: true, Opener: VBALexer.SUB })
                     {
@@ -282,11 +296,14 @@ internal static class BlockStructureScanner
         _ => null,
     };
 
+    private static SourcePosition StartOf(IToken token, SourcePosition anchorOffset)
+        => new SourcePosition(token.Line - 1, token.Column).AnchoredAt(anchorOffset);
+
     private static BlockError Error(Uri uri, Statement statement, VBCompileErrorId id, GrammarError grammar, SourcePosition anchorOffset)
     {
         var first = statement.Tokens[0];
         var last = statement.Tokens[^1];
-        var start = PositionOf(first.Line, first.Column);
+        var start = StartOf(first, anchorOffset);
         var end = PositionOf(last.Line, last.Column + last.Text.Length);
         var terminator = statement.Terminator is { } ending ? PositionOf(ending.Line, ending.Column) : end;
         var error = VBSyntaxErrorInfo.For(id, new SourceLocation(uri, new SourceRange(start, start)), first.Text);

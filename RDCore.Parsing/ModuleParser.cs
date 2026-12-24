@@ -1941,8 +1941,8 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
 
     /// <summary>
     /// Replaces what the grammar says of a module whose blocks do not match with what MS-VBA says of them (<see cref="BlockStructureScanner"/>): the
-    /// grammar's errors from the first block error on are its consequences, and the ones before it are kept. A block error whose statement the grammar
-    /// cannot read itself is not reported, and the grammar's error stays (<see cref="BlockStructureScanner.GrammarError"/>).
+    /// grammar's errors from the first block error on are its consequences, and the ones before it are kept. The error of a block not closed is not reported
+    /// where a line of it cannot be read, and the grammar's error there stays (<see cref="BlockStructureScanner.GrammarError"/>).
     /// </summary>
     public void ReplaceGrammarErrorsWith(ImmutableArray<BlockStructureScanner.BlockError> blockErrors)
     {
@@ -1958,11 +1958,9 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         {
             switch (block.Grammar)
             {
-                // where the parse found them is compared, not where they are told: a told range is the whole line. An error with a StatementStart is that
-                // of a block that is not closed.
-                case BlockStructureScanner.GrammarError.KeptInAMalformedHeader when _errors.Find(error => IsGrammarErrorIn(error, block)
-                    && error.StatementStart is null && error.Location.Range.Start.CompareTo(block.Start) > 0) is { } header:
-                    kept.Add(header);
+                case BlockStructureScanner.GrammarError.GivesWayToALineThatCannotBeRead
+                    when _errors.Where(error => IsALineThatCannotBeRead(error, block)).MinBy(error => error.Location.Range.Start) is { } line:
+                    kept.Add(line);
                     break;
                 case BlockStructureScanner.GrammarError.GivesItsPlace:
                     var range = _errors.Find(error => IsGrammarErrorIn(error, block)) is { } own && _inTheVBEsWords.TryGetValue(own, out var told)
@@ -1985,6 +1983,12 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         static bool IsGrammarErrorIn(VBSyntaxErrorInfo error, BlockStructureScanner.BlockError block)
             => error.ErrorId == (int)VBCompileErrorId.SyntaxError && error.Location.Range.Start.CompareTo(block.Start) >= 0
                 && error.Location.Range.Start.CompareTo(block.Terminator) <= 0;
+
+        // where the parse found the error is compared, not where it is told: a told range is the whole line. An error with a StatementStart is that of a block
+        // that is not closed, but in the block's own header (Select Case a b).
+        static bool IsALineThatCannotBeRead(VBSyntaxErrorInfo error, BlockStructureScanner.BlockError block)
+            => error.ErrorId == (int)VBCompileErrorId.SyntaxError && error.Location.Range.Start.CompareTo(block.OutermostStart) > 0
+                && error.Location.Range.Start.CompareTo(block.ProcedureEnd) < 0 && (error.StatementStart is null || IsGrammarErrorIn(error, block));
     }
 
     // reports what is wrong at a token, in place of what the grammar said there: its error at the token, if it has one, is the consequence.

@@ -46,8 +46,32 @@ public sealed class BlockLineWordingTests
     [DataRow("For Each x In", DisplayName = "E13")]
     [DataRow("Select x", DisplayName = "E43")]
     [DataRow("Next 1", DisplayName = "E81")]
+    [DataRow("Select Case", DisplayName = "BW02")]
+    [DataRow("Select Case a b", DisplayName = "BW03")]
+    [DataRow("Do x", DisplayName = "BW12")]
     public void AMalformedBlockLine_IsASyntaxError_OverTheLine(string line)
         => AssertTheOneError(InASub(line), VBCompileErrorId.SyntaxError, SyntaxError, Range(1, 0, 1, line.Length));
+
+    [TestMethod]
+    [DataRow("For i = 1 To 2\r\nx = 1 +", 2, 7, DisplayName = "BW08")]
+    [DataRow("For i = 1 To 2\r\nFor j = 1\r\nNext", 2, 9, DisplayName = "BW07")]
+    [DataRow("For i = 1 To 2\r\nx = 1 +\r\nDo", 2, 7, DisplayName = "a line before an inner block, not closed either")]
+    public void ALineThatCannotBeRead_InABlockNotClosed_IsTheOnlyError(string body, int line, int length)
+        => AssertTheOneError(InASub(body), VBCompileErrorId.SyntaxError, SyntaxError, Range(line, 0, line, length));
+
+    [TestMethod]
+    public void AnElseIfInItsIf_BesideALineThatCannotBeRead_IsNotAnError()
+        => AssertTheOneError(InASub("If a Then\r\nElseIf b Then\r\nEnd If\r\nx = 1 +"), VBCompileErrorId.SyntaxError, SyntaxError, Range(4, 0, 4, 7));
+
+    [TestMethod]
+    [DataRow("Private Enum E\r\nA\r\n1", DisplayName = "an Enum")]
+    [DataRow("Private Type T\r\nA As Long\r\n1", DisplayName = "a Type")]
+    public void ADeclarationNotClosed_LeavesTheProcedureRead(string source)
+    {
+        var parse = new ModuleParser().Parse(TestUri.TestModuleUri(), source + "\r\nSub S()\r\nEnd Sub\r\n");
+
+        Assert.IsTrue(parse.SyntaxTree!.Children.OfType<SDK.Model.AST.Declarations.MemberDeclarationNode>().Any(member => member.Name == "S"));
+    }
 
     [TestMethod]
     public void AnElseIfWithNoIf_IsElseWithoutIf_OverTheLine()
@@ -155,8 +179,6 @@ public sealed class BlockLineWordingTests
     [DataRow("Select Case x", VBCompileErrorId.SelectCaseWithoutEndSelect)]
     [DataRow("Select Case a\r\nb = 1", VBCompileErrorId.SelectCaseWithoutEndSelect)]
     [DataRow("Select Case a: b = 1", VBCompileErrorId.SelectCaseWithoutEndSelect)]
-    // not recorded in Excel: a header that has its Case keeps the block's message.
-    [DataRow("Select Case a b", VBCompileErrorId.SelectCaseWithoutEndSelect, DisplayName = "not recorded: Select Case a b")]
     [DataRow("Do", VBCompileErrorId.DoWithoutLoop)]
     [DataRow("With x", VBCompileErrorId.ExpectedEndWith)]
     [DataRow("If x Then", VBCompileErrorId.BlockIfWithoutEndIf)]

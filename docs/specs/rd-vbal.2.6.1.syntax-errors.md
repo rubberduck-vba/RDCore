@@ -149,8 +149,8 @@ the line ends:
 Where the grammar does not tell what was expected, the error is `Syntax error`, at the token. The other syntax errors (`VBC00042` and up, and the
 directives' below) say what their own code says.
 
-Where a `For` header cannot be read and its loop is not closed either, the error is the header's. So it is for a `Select` with no `Case` after it. A
-`Select Case` whose expression cannot be read, and that is not closed, is `VBC00051`.
+Where a block is not closed, and its header or a line after it in the procedure cannot be read either, the error is the first such line's, and the block's
+is not reported.
 
 ## Conditional Compilation
 
