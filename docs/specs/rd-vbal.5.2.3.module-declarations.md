@@ -249,7 +249,7 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 
 A variable declared as an `Enum` has no members: `c.cRed` is [VBC09354](../diagnostics/vbc09354.md) _Invalid qualifier_.
 
-An array of an `Enum` given to an array parameter, or to a `Property Let` that takes an array:
+An array of an `Enum` given to an array parameter, an event's included, or to a `Property Let` that takes an array:
 
 |Given|To|Result|
 |---|---|---|
