@@ -79,7 +79,7 @@ A `Let` never calls a `Property Set`. Early-bound, `c.Value = 5` is [`VBC09345`]
 `Property Set` and neither a `Property Let` nor a `Property Get`, whatever is assigned, as in MS-VBA (recorded in Excel). Through an `Object` or a
 `Variant`, it compiles.
 
-A `Property Let` that the code cannot reach changes the error of an early-bound `Let` of the property: see
+An early-bound `Let` of a property that has a `Property Get` and a `Property Let` the code cannot reach is a compile error: see
 [**RD-VBAL §5.3.1.1** Procedure Scope](rd-vbal.5.3.1.1.procedure-scope.md).
 
 ## Runtime Semantics

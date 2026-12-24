@@ -1573,7 +1573,7 @@ public static class StatementStaticSemanticsEvaluator
                     : null;
         }
 
-        // a standard module's property, named through its module or by its bare name; no Excel row covers one given arguments.
+        // a standard module's property, named through its module or by its bare name; what MS-VBA does with one given arguments isn't recorded.
         if (isGivenArguments)
         {
             return null;
