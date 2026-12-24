@@ -5,8 +5,9 @@ using System.Runtime.CompilerServices;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// The environment host analyzes a module's code again after each edit. Nothing holds the code of an older version once a newer one is analyzed, whatever
-/// the modules that were not edited hold: an editing session of any length costs what its last version does.
+/// The environment host analyzes a module's code again after each edit. With no run between the edits, nothing holds the code of an older version once a newer
+/// one is analyzed, even code that calls a procedure of a module that was not edited. After a run, the last run's pipeline keeps the bodies it ran until the
+/// next run.
 /// </summary>
 [TestClass]
 [TestCategory(TestCategories.Slow)]
