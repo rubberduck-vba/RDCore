@@ -10,7 +10,7 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// One behaviour for each of the cards that waited for library types to be known from the start: what MS-VBA does, in both engines. The server is a fake.
+/// Late-bound calls and default members where a library's types are known from the start: what MS-VBA does, in both engines. The server is a fake.
 /// </summary>
 [TestClass]
 public sealed class DefaultMemberPartBCardTests
@@ -169,7 +169,7 @@ public sealed class DefaultMemberPartBCardTests
     // t is a shelf the session holds with no class; o is one a member of the library returned, which it holds as a Lab.Shelf.
     private const string MakeShelves = "Dim t As Lab.Shelf, o As Object, k As Long: Set t = CreateObject(\"Lab.Shelf\"): Set o = t.Self";
 
-    // card callbyname-unresolvable-parameter-class: the called member checks its argument, whatever class its library names.
+    // the called member checks its argument, whatever class its library names.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -181,7 +181,7 @@ public sealed class DefaultMemberPartBCardTests
         Assert.AreEqual("Far/Get(5) ; Far/Get(5)", calls);
     }
 
-    // card late-bound-byref-non-object-reaches-server: the same for a parameter passed by reference.
+    // the same for a parameter passed by reference.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
@@ -195,7 +195,7 @@ public sealed class DefaultMemberPartBCardTests
         Assert.AreEqual("LinkRef/Get(5) ; LinkRef/Get(6) ; LinkRef/Get(5) ; LinkRef/Get(6)", calls);
     }
 
-    // card library-property-set-own-class-error-13: an object of the property's own class is no type mismatch.
+    // an object of the property's own class is not a type mismatch.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, "Set t.Peer = t")]
     [DataRow(VBExecutionEngine.Compiled, "Set t.Peer = t")]
@@ -213,7 +213,7 @@ public sealed class DefaultMemberPartBCardTests
         Assert.AreEqual("Peer/Set(Object)", calls);
     }
 
-    // card excel-range-default-let-check: what Excel did to three cells A1 to A3, over a fake of the Range's default member.
+    // what Excel did to three cells A1 to A3, over a fake of the Range's default member.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, "Dim s As Lab.Shelf: Set s = CreateObject(\"Lab.Shelf\"): Set r = s.Block")]
     [DataRow(VBExecutionEngine.Compiled, "Dim s As Lab.Shelf: Set s = CreateObject(\"Lab.Shelf\"): Set r = s.Block")]
@@ -258,7 +258,7 @@ public sealed class DefaultMemberPartBCardTests
         return string.Join(" | ", printed);
     }
 
-    // card declared-owner-type-ignores-with-and-scope: a member that takes no arguments, given one late, is 451 (LateBoundParameterlessMemberTests), however
+    // a member that takes no arguments, given one late, is 451 (LateBoundParameterlessMemberTests), however
     // the object before it is written.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]
@@ -273,7 +273,7 @@ public sealed class DefaultMemberPartBCardTests
     public async Task ALateBoundMemberOfAMeMember_GivenAnArgumentItCannotTake_IsError451(VBExecutionEngine engine)
         => Assert.AreEqual("451", await Printed(engine, "Set c.O = New Plain", "c.ThroughMe"));
 
-    // card nested-with-typed-without-outer-blocks: the inner block's expression is declared as the interface, so its members are the interface's
+    // the inner block's expression is declared as the interface, so its members are the interface's
     // (MS-VBAL §5.6.12).
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, ".V = 7", "interface let")]

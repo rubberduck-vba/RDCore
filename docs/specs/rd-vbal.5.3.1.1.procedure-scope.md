@@ -55,10 +55,6 @@ Where the class of the object is known, a hint reports each of the two differenc
 [RDC11057](../diagnostics/rdc11057.md), an accessor run that **MS-VBAL §5.3.1.1** does not make accessible. Neither is reported for a parameter, an element of
 a collection, what a function declared `Object` or `Variant` returns, or `CallByName`.
 
-> [!NOTE]
-> **Not implemented.** In a `With .Member` block inside another `With` block, the object of the inner block is not treated as late-bound: an accessor
-> the code does not see does not run there.
-
 ## Implementation
 
 |Type or member|Role|
