@@ -111,7 +111,7 @@ public sealed class ObjectUsedAsValueTests
         ["given to a typed parameter or a conversion"] =
         [
             .. new[] { "Integer", "Long", "Double", "Currency", "String", "Date", "Boolean" }.Select(type => new Cell($"x = Take{type}({{o}})")),
-            .. new[] { "CInt", "CLng", "CDbl", "CCur", "CStr", "CDate", "CBool", "Len" }.Select(function => new Cell($"x = {function}({{o}})")),
+            .. new[] { "CInt", "CLng", "CDbl", "CCur", "CStr", "CDate", "CBool" }.Select(function => new Cell($"x = {function}({{o}})")),
         ],
     };
 

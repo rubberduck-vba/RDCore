@@ -795,10 +795,10 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// held until the loop is over (<see cref="TakeLoopHoldersLeft"/>), started again, or the activation returns, wherever a <c>GoSub</c> or an error
     /// handler takes the program meanwhile, and which the loop runs on while the activation is in its block, or will go back into it
     /// (<see cref="LocksArray"/>); a <c>With</c>'s target, which is held until its <c>End With</c> lets go of it (<see cref="TakeBlockHolder"/>), wherever
-    /// the program jumps meanwhile.
+    /// the program jumps meanwhile; the object that is a <c>Select Case</c>'s selector, which is held until no <c>Case</c> is left to compare with it.
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opens the block.</param>
-    /// <param name="end">The offset right past a <c>For Each</c>'s block; <see langword="null"/> for a <c>With</c>'s.</param>
+    /// <param name="end">The offset right past the block of a <c>For Each</c> or a <c>Select Case</c>; <see langword="null"/> for a <c>With</c>'s.</param>
     public ValueBindingHandle BlockHolder(int openerOffset, int? end)
     {
         var holders = Occasionally.BlockHolders ??= [];
@@ -902,7 +902,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
 
     /// <summary>
     /// Takes away the holder of the block opened at <paramref name="openerOffset"/>, for what it holds to be let go of: a <c>With</c>'s, at its
-    /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left.
+    /// <c>End With</c>; a <c>For Each</c>'s, when its <c>Next</c> finds no element left; a <c>Select Case</c>'s, when no <c>Case</c> is left to compare.
     /// </summary>
     /// <param name="openerOffset">The offset of the statement that opened the block.</param>
     /// <returns>The holder; <see langword="null"/> when the block holds nothing.</returns>
