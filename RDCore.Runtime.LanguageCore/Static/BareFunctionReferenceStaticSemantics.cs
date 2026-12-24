@@ -32,7 +32,7 @@ internal static class BareFunctionReferenceStaticSemantics
             Visit(context, operand, !notTaken.Contains(operand), errors);
         }
 
-        // a ReDim's bounds are no operand of the statement, and are read all the same: only the name of a property with no value is looked for there.
+        // a ReDim's bounds are not operands of the statement, and are read all the same: only the name of a property with no value is looked for there.
         foreach (var bound in BoundsOf(statement))
         {
             Visit(context, bound, isTaken: true, errors, onlyOwnProperty: true);
