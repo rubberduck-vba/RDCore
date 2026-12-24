@@ -149,6 +149,7 @@ public sealed class ExecutionPolicyRulesRunTests
             "Set o = CreateObject(\"Lab.Table\"): Debug.Print Err.Number: Err.Clear"),
             new ModuleWorkspace.WorkspaceLibraries(["Kit"], new InMemoryLibrarySource(kit), server));
 
+        Assert.AreEqual(ExecutionOutcome.Completed, ran.Outcome, ran.ErrorMessage);
         CollectionAssert.AreEqual(new[] { "70", "429", "429", "429", "429", "0" }, ran.Output.Select(line => line.Trim()).ToArray(), ran.ErrorMessage);
         server.DidNotReceive().CreateObject(Arg.Any<string>());
         server.Received(1).GetObject(Arg.Any<ExternalObjectRequest>());
