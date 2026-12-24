@@ -3,7 +3,6 @@ using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
@@ -81,24 +80,30 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         IRuntimeSession session, RuntimeEvaluationContext context, StatementNode statement,
         IReadOnlyList<ExpressionNode> variables, IFileChannelInput input)
     {
+        // every target is resolved, left to right, before the first item is read (LetAssignmentEvaluator.ResolveTarget).
+        var resolved = new List<RuntimeExpressionEvaluator.EvaluatedSubscripts>?[variables.Count];
+        for (var i = 0; i < variables.Count; i++)
+        {
+            if (Assignments.ResolveTarget(session, context, variables[i], out resolved[i]) is { } unresolved)
+            {
+                return unresolved;
+            }
+        }
+
         // "Each <input-variable> defined in <input-list> is processed in the order specified" - and the last
         // assignment to the same underlying variable is the one that sticks, which falls out of doing them in
         // order rather than needing a rule of its own.
-        foreach (var variable in variables)
+        for (var i = 0; i < variables.Count; i++)
         {
-            if (!Assignments.TryResolveTarget(session, context, variable, out var symbol))
-            {
-                return RuntimeExecutionOutcome.InternalError;
-            }
-
-            var declaredType = symbol is ITypedSymbol { ResolvedType: var resolved } ? resolved : VBVariantType.TypeInfo;
+            var variable = variables[i];
+            var declaredType = Assignments.DeclaredTypeOfTarget(session, context, variable);
 
             // "If one of the operations described in this section causes more characters to be read from the
             // file but file-pointer-position is already pointing at the last character in the file, then an
             // 'Input past end of file' error is raised."
             if (!TryReadField(input, declaredType, out var field))
             {
-                return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into {symbol!.Name}");
+                return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement, $"reading into a {declaredType.Name} variable");
             }
 
             if (!TryValueOf(field, declaredType, out var value))
@@ -109,7 +114,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
                     $"{field.Text} is not a {declaredType.Name} field");
             }
 
-            var outcome = Assignments.Assign(session, context, statement, symbol!, variable, variable, value!);
+            var outcome = Assignments.AssignResolved(session, context, statement, variable, resolved[i], variable, value!);
             if (outcome.Kind is not RuntimeExecutionOutcomeKind.Next)
             {
                 return outcome;

@@ -1,5 +1,7 @@
 using RDCore.Runtime.LanguageCore.Binding;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -20,12 +22,13 @@ public sealed partial class RuntimeExpressionEvaluator
     // and failed when one of them raised an error; the temporaries they made are put in their order once the owner is evaluated
     // (SettleAccessorArguments).
     internal TResult WithAccessorArgumentsFirst<TState, TResult>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
-        ExpressionNode? owner, ImmutableArray<ExpressionNode> arguments, ExpressionNode value, TState state,
+        ExpressionNode? owner, ImmutableArray<ExpressionNode> arguments, ExpressionNode value, PropertyUse use, TState state,
         Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
     {
         var bound = BoundTreeOf(session, target, context);
         var calls = EvaluateArgumentsFirst(session, context, owner is null ? null : BoundTreeOf(session, owner, context), default, arguments.Add(value),
-            statement: true, lateBound: bound is BoundMember { IsLateBound: true }, out var error);
+            statement: true, lateBound: bound is BoundMember { IsLateBound: true },
+            target is IndexExpressionNode { Callee: MemberAccessExpressionNode callee } ? callee : target as MemberAccessExpressionNode, use, out var error);
         if (calls is null)
         {
             return assign(state, error);

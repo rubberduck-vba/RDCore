@@ -105,7 +105,7 @@ and elements of arrays of records (`LetAssignmentEvaluator.IndexListsOfARecordPa
 A target that is a call (a property, a public variable of an object, a default member given arguments, an element of an array a `Variant` holds)
 is assigned as the call statement of its accessor, the value its last argument. Its arguments and the value are evaluated as the arguments of a call
 statement are ([**RD-VBAL §5.3.1.11** Order of Evaluation](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)),
-and the target's object after them (`LetAssignmentEvaluator.IsAnAccessorCall`).
+and the target's object after them (`LetAssignmentEvaluator.IsAnAccessorCall`). The object is evaluated once: `GetBox().V(1) = 5` calls `GetBox` once.
 
 - `b.Item(i) = v` evaluates `i v`, then `b`; `Tg(t).Item(i) = v` evaluates `i v t`; `o(i).Item(j) = v` evaluates `j v i`.
 - `b.Kid(i).Item(j) = v` evaluates `j i v`, then `b.Kid(i)`: the calls in the arguments of a property the object is reached through come before the value.
@@ -168,6 +168,20 @@ such member, error 438 is raised. A `With` block assigns the same way. A member 
 reached late-bound that has no `Property Let` is assigned as MS-VBA's `IDispatch` assigns it: 450 for a read-only property, 438 for a method, and a
 member written with arguments invoked, to assign the default member of what it returns
 ([**RD-VBAL §6.0** Late-Bound Calls](rd-vbal.6.0.standard-library.md#late-bound-calls)).
+
+An arithmetic value of `Single`, `Double` or `Date` operands, let to a member declared a numeric type or `Date`, is converted once, from its 80 bits
+([**RD-VBAL §5.6.9.3**](rd-vbal.5.6.9.3.arithmetic-operators.md)), whether or not it makes a call. The type is the member's, or that of the value
+parameter of a property that has only a `Property Let`. A member reached late-bound is given the value stored in the type of its expression, and
+converted from that (observed in Excel).
+
+An argument of a member of an object declared as a class, an index of its property, or the value let to it, that is such a value past the range of
+its own type is converted from its 80 bits where the type that takes it holds it, and raises error 6 before the object is evaluated where it does not
+(observed in Excel).
+
+> [!NOTE]
+> **Not implemented.** MS-VBA converts the value before it evaluates the object: a value past the member's type raises error 6 though the object is
+> `Nothing`, where RD-VBA can raise 91. So does an index or an argument past its parameter's type but not its own, as a `Double` product given to a
+> `Long`. In a `With` block of an object nested in another, MS-VBA converts the value once, and RD-VBA stores it in the type of its expression first.
 
 #### An object as the value of a property
 
@@ -248,6 +262,10 @@ an operation assigns that value to its target, then raises the error, when the t
 `Double`. So does a `Double` past the range of a `Single`, assigned to one: the `Single` is infinite. A target of any
 other type, a `Variant` included, is left as it was. `^` raises before anything is assigned.
 
+The target that is assigned is a variable, an element of an array, a field of a record or the result of the function or property the statement is
+in. A member of an object, or a property named alone, is left as it was: `Me.D = D * 10` and `h.D = d * 10` raise 6 and assign nothing, where
+`D = D * 10` leaves `D` infinite (observed in Excel). A `Let` to a member is the call of its accessor, and the error is raised before the call.
+
 ```vb
 Dim s As Single, z As Single, v As Variant
 s = 3E+38
@@ -267,7 +285,13 @@ floating-point operation, and RD-VBA follows MS-VBA. As text, an infinity is `in
 |Statement|Shares|
 |---|---|
 |`For` (`ForOpener`)|Let-assigns the loop counter to `start-value` through the same Let-assignment machinery a `Let` statement uses. See [**RD-VBAL §5.4.2.3** For Statement](rd-vbal.5.4.2.3.for-statement.md).|
-|`Input #`, `Line Input #`, `Get`|Resolve their targets with `LetAssignmentEvaluator.TryResolveTarget`, the same target resolution the `Let` statement uses. See [**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md).|
+|`Input #`, `Line Input #`, `Get`|Let-assign through `LetAssignmentEvaluator.Assign`, to a variable (also named through its module), an array element or a record's field. See [**RD-VBAL §5.4.5** File Statements](rd-vbal.5.4.5.file-statements.md).|
+
+### Targets reached through a `Variant`
+
+`ReDim`, `Erase`, `Mid`, `LSet` and `RSet` evaluate the subscripts of their target once, with one exception. A target indexed through a `Variant`
+(`v(1)(F())`, `Module1.v(F())`, or `Recs(F()).V(1)` where the field `V` is a `Variant`) calls `F` more than once. An element of the array that a `Variant`
+variable holds, `v(F())`, calls `F` once.
 
 ## Implementation
 
@@ -277,6 +301,8 @@ floating-point operation, and RD-VBA follows MS-VBA. As text, an infinity is `in
 |`RDCore.Runtime.Semantics.Statements.LetAssignmentEvaluator.Assign`|Assigns an evaluated value to the target: the function result variable, a UDT field, or a variable through `"__let_op"`.|
 |`LetAssignmentEvaluator.IndexListsOfARecordPath`|The index lists of a target that is a path through records, the last first: evaluated before the path is navigated.|
 |`LetAssignmentEvaluator.IsAnAccessorCall`|Whether a target is a call of an accessor, whose arguments and value are evaluated before its object (`RuntimeExpressionEvaluator.WithAccessorArgumentsFirst`).|
-|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the symbol a target names; shared with `Input #`, `Line Input #` and `Get`.|
+|`LetAssignmentEvaluator.IsAssignedInPlace`|Whether a target is where its value is stored: a floating-point value that overflowed is assigned to it.|
+|`LetAssignmentEvaluator.EvaluatePlace`|The subscripts of a target that a statement reads and then writes (`ReDim`, `Erase`, `Mid`, `LSet`, `RSet`, `For`, `Get`), evaluated once for both ([exception](#targets-reached-through-a-variant)).|
+|`LetAssignmentEvaluator.TryResolveTarget`|Resolves the symbol of a target that is a name.|
 |[OperatorSymbolNames](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.Operators.OperatorSymbolNames.html)`.BinaryAssignmentValueOp`|The name of the `"__let_op"` Let-assignment operator (**RDCore.SDK**).|
 |[ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.ReturnValue`|The function result variable.|
