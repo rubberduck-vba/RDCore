@@ -229,7 +229,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     }
 
     // called first by whatever runs code of the program, or its end, on this thread: the program's hold on the turn is this thread's from now on, and a call made
-    // here lets the events it raises in. On a thread that does not call it, the call's event waits for ever.
+    // here lets the events it raises in. On a thread that does not have that hold, the event a call raises waits for ever.
     private static void RunProgramHere(IRuntimeSession session) => (session.Turn as SessionTurn)?.RunProgramHere();
 
     // the output of a stretch of the program under a debugger: said as it is printed when the run asked for that and somebody listens, kept for the answer otherwise.

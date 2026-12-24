@@ -11,8 +11,9 @@ namespace RDCore.Runtime.Execution;
 /// raised by gave it up - and an asynchronous one only when the session is <see cref="IsOpenForEvents">open to them</see>, which is when no program runs or one pumps. Deciding
 /// which an event is belongs to whatever received it, which knows whether a call was pending.
 /// <para>
-/// Each thread has a hold of its own on the baton (<see cref="Hold"/>), and can give up nothing else. A program starts on the thread of a request and runs on
-/// another, so whatever runs its code, or its end, moves the program's hold to its thread first (<see cref="RunProgramHere"/>).
+/// Each thread has a hold of its own on the baton (<see cref="Hold"/>) and gives up no other, except that code beside a stop is lent the hold of the thread
+/// that waits there, and the end of a program gives up the program's. A program starts on the thread of a request and can run on another, so whatever runs its
+/// code, or its end, moves the program's hold to its thread first (<see cref="RunProgramHere"/>).
 /// </para>
 /// <para>
 /// Who a thread runs code for is the turn's to know as well: the program, an event of the program, an event of the session, or code beside a program that waits at a
@@ -44,7 +45,7 @@ internal sealed class SessionTurn : ISessionTurn
     private readonly ThreadLocal<Role> _role = new();
     private readonly ThreadLocal<Action<TimeSpan>?> _serve = new();
 
-    // what each thread has of the turn, made once. Code beside a stop has the hold it is lent while it runs (Alongside).
+    // what each thread has of the turn, made on first use. Code beside a stop has the hold it is lent while it runs (Alongside).
     private readonly ThreadLocal<Hold?> _hold = new();
 
     // the hold of each program that is not over, the innermost on top. Locked: a program ends on another thread than the one it started on.
@@ -111,8 +112,10 @@ internal sealed class SessionTurn : ISessionTurn
 
     /// <summary>
     /// Asserts, in a Debug build, that the session's code may run on this thread. While a program is in progress, code that runs without the turn gives up none
-    /// as it calls, and an event its call raises would wait for ever: what runs it here calls <see cref="RunProgramHere"/> or <see cref="RunEvent(Action)"/>.
+    /// as it calls, and an event its call raises would wait for ever: what runs it here calls <see cref="RunProgramHere"/>, <see cref="RunEvent(Action)"/> or
+    /// <see cref="Alongside"/>.
     /// </summary>
+    /// <param name="session">The session whose code is about to run.</param>
     [Conditional("DEBUG")]
     internal static void AssertCodeMayRunHere(IRuntimeSession session)
         => Debug.Assert(

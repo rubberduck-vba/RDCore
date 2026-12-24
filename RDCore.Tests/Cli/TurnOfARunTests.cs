@@ -46,7 +46,9 @@ public sealed class TurnOfARunTests
     {
         public ISessionTurn? Turn { get; set; }
 
-        /// <summary>What each object let go of found: whether the event raised meanwhile was handled.</summary>
+        /// <summary>
+        /// What each object let go of found: whether the event raised meanwhile was handled.
+        /// </summary>
         public List<string> LetGo { get; } = [];
 
         public bool IsAvailable => true;
