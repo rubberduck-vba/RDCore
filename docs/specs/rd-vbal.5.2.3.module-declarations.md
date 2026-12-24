@@ -263,6 +263,10 @@ This section corresponds to [**MS-VBAL §5.2.3.5** External Procedure Declaratio
 
 An `Alias` that starts with `#` names the function by its ordinal, from 0 to 32767 (**MS-VBAL §5.2.3.5**).
 
+**RD-VBA differs from MS-VBA:** a `Variant` written `ByVal` for an `As Any` parameter (`F ByVal v`) gives the library its value. **MS-VBA** gives it the first bytes
+of the `Variant`, which hold its type number: 3 for a `Long` (observed in Excel). `CLng(v)`, `CLngPtr(v)` or `CStr(v)`, whichever fits, gives the value in both.
+[RDC11061](../diagnostics/rdc11061.md) is reported on the argument.
+
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
 
