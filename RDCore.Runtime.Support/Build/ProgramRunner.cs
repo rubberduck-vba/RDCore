@@ -106,8 +106,10 @@ internal static class ProgramRunner
         int? exit = null;
         try
         {
-            var running = RunToExitAsync(provider, entryPoint, arguments, errorDetails, output, error, unattended, WindowsFailed, ending.Token);
-            if (await IsOverAsync(running, clock ?? TimeProvider.System, ending.Token))
+            var outside = provider.Outside with { CommandLine = CommandLineOf(arguments) };
+            var pipeline = RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, ending.Token, outside: outside);
+            var running = RunToExitAsync(provider, pipeline, entryPoint, arguments, errorDetails, output, error, unattended, WindowsFailed, ending.Token);
+            if (await IsOverAsync(running, clock ?? TimeProvider.System, ending.Token, pipeline.Ended))
             {
                 exit = await running;
             }
@@ -131,22 +133,22 @@ internal static class ProgramRunner
         return Failed;
     }
 
-    // waits for the run to be over: as long as it takes, and once it is stopped no longer than a debugger waits for one. A call that nothing ends, the
-    // program's or a handler's, would keep the process for ever.
-    private static async Task<bool> IsOverAsync(Task running, TimeProvider clock, CancellationToken stop)
+    // waits for the run to be over: as long as it takes, and once it is stopped, or ended itself with a handler in progress, no longer than a debugger waits
+    // for one. A call that nothing ends, the program's or a handler's, would keep the process for ever.
+    private static async Task<bool> IsOverAsync(Task running, TimeProvider clock, CancellationToken stop, CancellationToken ended)
     {
         var stopped = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var stopping = stop.UnsafeRegister(static each => ((TaskCompletionSource)each!).TrySetResult(), stopped);
+        using var ending = ended.UnsafeRegister(static each => ((TaskCompletionSource)each!).TrySetResult(), stopped);
         return await Task.WhenAny(running, stopped.Task) == running
             || await Task.WhenAny(running, Task.Delay(ProgramExecution.StopWait, clock, CancellationToken.None)) == running;
     }
 
     // the run, and what it says of how it ended: nothing of that once the windows ended it (windowsFailed), which the caller says instead.
-    private static async Task<int> RunToExitAsync(EnvironmentSessionProvider provider, VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments,
-        IErrorDetailsRecorder errorDetails, TextWriter output, TextWriter error, bool unattended, Func<bool> windowsFailed, CancellationToken token)
+    private static async Task<int> RunToExitAsync(EnvironmentSessionProvider provider, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol entryPoint,
+        IReadOnlyList<string> arguments, IErrorDetailsRecorder errorDetails, TextWriter output, TextWriter error, bool unattended, Func<bool> windowsFailed,
+        CancellationToken token)
     {
-        var outside = provider.Outside with { CommandLine = CommandLineOf(arguments) };
-        var pipeline = RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, token, outside: outside);
         var result = await provider.Execution.RunAsync(pipeline, entryPoint, arguments, output.WriteLine, token, unattended);
 
         // what it printed last and left open, with no line break after it.

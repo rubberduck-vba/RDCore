@@ -370,7 +370,7 @@
   </data>
   <data name="Run_CallNotStopped" xml:space="preserve">
     <value>The program was stopped, but a call it made did not return within {0} seconds. The program ended without waiting for it.</value>
-    <comment>A program that was stopped while it, or a handler of one of its events, was in a call that nothing ends, on standard error. {0}: how many seconds it was waited for.</comment>
+    <comment>A program that was stopped, or that an End or an error ended, while it or a handler of one of its events was in a call that nothing ends, on standard error. {0}: how many seconds it was waited for.</comment>
   </data>
   <data name="Run_WindowsFailed" xml:space="preserve">
     <value>The program was ended by {0} in the windows of its forms: {1}</value>
