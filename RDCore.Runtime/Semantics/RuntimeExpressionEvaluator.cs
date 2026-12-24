@@ -4878,7 +4878,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     /// <summary>
     /// Whether the object <paramref name="instance"/>, which is something, is an instance of a class that is, or implements, <paramref name="targetClass"/>
-    /// (MS-VBAL §5.6.7): what <c>TypeOf</c> evaluates to, once its operand is known to be an object that is not <c>Nothing</c>.
+    /// (MS-VBAL §5.6.7): what <c>TypeOf</c> evaluates to, once its operand is known to be an object that is not <c>Nothing</c>, and what a Set-coercion to the
+    /// class asks (MS-VBAL §5.5.2.2.1). A form is also of the form class of its library: a VB6 form is a <c>VB.Form</c>.
     /// </summary>
     /// <param name="session">The session the object is in.</param>
     /// <param name="instance">The reference to the object.</param>
@@ -4886,36 +4887,47 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// <returns><see langword="null"/> when the session knows no such object.</returns>
     internal static bool? IsInstanceOf(IRuntimeSession session, VBRuntimeObjectId instance, VBClassModuleSymbol targetClass)
     {
-        // an object of a server is what it answers to (QueryInterface): a form's control is the extender it is wrapped in too - `TypeOf Label1 Is MSForms.Control`,
-        // which is how MVVM's BindingManager tells a control - and that is no class its class implements.
-        if (Execution.External.Automation.ServerObjects.IsInstanceOf(session, instance, targetClass) is { } answered)
-        {
-            return answered;
-        }
-
-        return session.Symbols.TryGetInstance(instance, out var held)
-            ? IsOrImplements(Execution.External.Automation.ServerObjects.ClassOf(session, instance, held.ClassModule), targetClass, [])
-            : null;
-    }
-
-    // Uri.Equals/GetHashCode ignore the fragment, where a Symbol's own identity lives - AbsoluteUri
-    // string comparison is the safe accessor here, the same as everywhere else in the codebase that
-    // compares two symbols' Uris for identity (see RuntimeSession.CreateInstance's own field filter).
-    private static bool IsOrImplements(VBClassModuleSymbol classModule, VBClassModuleSymbol target, HashSet<string> visited)
-    {
-        if (classModule.Uri.AbsoluteUri == target.Uri.AbsoluteUri)
+        // an object whose class is the class tested against, a module of the program, is one, with nothing to ask a server.
+        var isLive = session.Symbols.TryGetInstance(instance, out var held);
+        if (isLive && ReferenceEquals(held!.ClassModule, targetClass) && ClassTraits.Of(held).IsVbaCode)
         {
             return true;
         }
 
-        if (!visited.Add(classModule.Uri.AbsoluteUri))
+        // an object of a server is what it answers to (QueryInterface): a form's control is the extender it is wrapped in too - `TypeOf Label1 Is MSForms.Control`,
+        // which is how MVVM's BindingManager tells a control - and that is no class its class implements.
+        var isOf = Execution.External.Automation.ServerObjects.IsInstanceOf(session, instance, targetClass);
+        if (!isLive)
         {
-            return false;
+            return isOf;
         }
 
-        foreach (var implemented in classModule.ImplementedInterfaces)
+        isOf ??= IsOrImplements(
+            VBClassType.FromClassModule(Execution.External.Automation.ServerObjects.ClassOf(session, instance, held!.ClassModule)), targetClass);
+
+        // a form is of its library's form class whether or not its form is made: no server holds it until then.
+        return isOf.Value || ClassTraits.Of(held!).IsForm && IsOfALibraryClassOfItsForm(session, held!.ClassModule, targetClass);
+    }
+
+    private static bool IsOfALibraryClassOfItsForm(IRuntimeSession session, VBClassModuleSymbol form, VBClassModuleSymbol target)
+        => Execution.External.Forms.SessionForms.Of(session).LibraryClassesOf(form, session.Symbols.Resolver)
+            .Any(formClass => IsOrImplements(VBClassType.FromClassModule(formClass), target));
+
+    // whether the class is the target, or implements it, itself or through an interface that does. The walk ends even when the Implements go round: the type
+    // of a class module holds each interface once (VBClassType.FromClassModule).
+    // Uri.Equals/GetHashCode ignore the fragment, where a Symbol's own identity lives - AbsoluteUri
+    // string comparison is the safe accessor here, the same as everywhere else in the codebase that
+    // compares two symbols' Uris for identity (see RuntimeSession.CreateInstance's own field filter).
+    private static bool IsOrImplements(VBClassType type, VBClassModuleSymbol target)
+    {
+        if (type.Symbol.Uri.AbsoluteUri == target.Uri.AbsoluteUri)
         {
-            if (IsOrImplements(implemented, target, visited))
+            return true;
+        }
+
+        foreach (var supertype in type.Supertypes)
+        {
+            if (supertype is VBClassType implemented && IsOrImplements(implemented, target))
             {
                 return true;
             }
