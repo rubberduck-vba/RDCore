@@ -37,6 +37,9 @@ public sealed class PropertyLetFixedArrayTests
             "Public Property Let Kept(a() As Long)",
             "    Seen = a(0)",
             "End Property")),
+        ("IHolder", ClassModule("IHolder",
+            "Public Property Let P(a() As Long)",
+            "End Property")),
         ("Sink", ClassModule("Sink",
             "Public Property Let Value(a() As Long)",
             "Attribute Value.VB_UserMemId = 0",
@@ -70,6 +73,7 @@ public sealed class PropertyLetFixedArrayTests
     [DataRow("Dim f(1) As Long", "Total = f", "f", DisplayName = "a property of a standard module, by its name")]
     [DataRow("Dim f(1) As Long", "Program.Total = f", "f", DisplayName = "a property of a standard module, through the module")]
     [DataRow("Dim f(1) As Long, h As New Holder", "h.Numbered(1) = f", "f", DisplayName = "a property that has an index")]
+    [DataRow("Dim f(1) As Long, i As IHolder", "i.P = f", "f", DisplayName = "a property reached through an interface")]
     [DataRow("Dim f(1) As Long, h As New Sink", "h = f", "f", DisplayName = "the default property of an object")]
     [DataRow("Dim f(1) As Long, h As New Holder ;; With h", ".P = f ;; End With", "f", DisplayName = "a property of the object of a With block")]
     public async Task AFixedSizeArray_AssignedToAnArrayPropertyLet_CannotBeAssigned_AtTheValue(string declarations, string assignment, string value)
