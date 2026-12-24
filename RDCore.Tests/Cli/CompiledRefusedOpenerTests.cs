@@ -1,4 +1,5 @@
 ﻿using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Compiled;
 using RDCore.Runtime.LanguageCore.Instructions;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
