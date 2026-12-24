@@ -142,8 +142,8 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
             Quote => new(FieldKind.Quoted, ReadUntil(input, Quote)),
             // a String variable takes "all characters read from the file until a ',' is encountered", so a
             // field it reads is never #-delimited - `Input #1, s` on `#TRUE#` assigns the text "#TRUE#".
-            // To any other type it ends there too, whatever follows its closing # (recorded in Excel).
-            Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadBare(input)),
+            // To any other type, a field that starts with a # goes on to its closing # first.
+            Delimiter when !IsTextual(declaredType) => new(FieldKind.Delimited, ReadDelimited(input)),
             _ => new(FieldKind.Bare, ReadBare(input)),
         };
 
@@ -163,6 +163,19 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
 
         SkipSeparator(input);
         return text.ToString();
+    }
+
+    // a field that starts with a #, with its # signs: to the closing one on its line, commas included, then up to the comma or the line end.
+    private static string ReadDelimited(IFileChannelInput input)
+    {
+        var text = new StringBuilder();
+        do
+        {
+            text.Append((char)input.Read());
+        }
+        while (input.Peek() is var peeked && peeked >= 0 && peeked is not (Delimiter or '\r' or '\n'));
+
+        return (text + ReadBare(input)).Trim();
     }
 
     // "the sequence of characters is a concatenation of all characters read from the file until a ',' is

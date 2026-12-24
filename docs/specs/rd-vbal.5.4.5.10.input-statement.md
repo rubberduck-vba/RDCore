@@ -28,7 +28,10 @@ out of range is error 9 before anything is read. Then, for each target in turn, 
 2. Reads the target's field from the file, through the channel's character input surface.
 3. Let-assigns what it read to the target, at the subscripts it evaluated.
 
-What starts with a `#` is read up to the next comma or the end of the line. MS-VBA gives these values (recorded in Excel):
+What starts with a `#` is read to its closing `#`, commas included, then up to the next comma or the end of the line. With no closing `#`, it ends with
+the line.
+
+MS-VBA gives these values (recorded in Excel):
 
 |Text|`Date`|`Variant`|`String`|
 |---|---|---|---|

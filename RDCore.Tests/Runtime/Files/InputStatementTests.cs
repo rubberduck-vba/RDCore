@@ -184,13 +184,31 @@ public sealed class InputStatementTests
         Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, outcome.ErrorInfo!.ErrorId);
         Assert.AreEqual("1900-01-06 00:00:00", Written(values["V"]));
 
-        foreach (var next in new[] { ",5", "\r\n5" })
+        foreach (var next in WhatFollows(field))
         {
             var (goesOn, after) = Run($"{field}{next}\r\n", [("V", VBDateType.TypeInfo), ("N", VBLongType.TypeInfo)],
                 "On Error Resume Next", $"Open \"{Path}\" For Input As #1", "Input #1, V", "Input #1, N");
 
             Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, goesOn.Kind, goesOn.ErrorInfo?.Verbose);
             Assert.AreEqual(5, after["N"]);
+        }
+    }
+
+    // a comma after the closing #, or a line end. With no closing #, only the line end ends the field.
+    private static string[] WhatFollows(string field) => field.LastIndexOf('#') > 0 ? [",5", "\r\n5"] : ["\r\n5"];
+
+    // the next variable takes the next field, not what is after the comma of the date.
+    [TestMethod]
+    public void Input_ADateFieldWithACommaInIt_IsReadToItsClosingHash()
+    {
+        foreach (var type in new VBType[] { VBDateType.TypeInfo, VBVariantType.TypeInfo })
+        {
+            var (outcome, values) = Run("#Jan 2, 2020#,5\r\n", [("V", type), ("N", VBLongType.TypeInfo)],
+                $"Open \"{Path}\" For Input As #1", "Input #1, V, N");
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.AreEqual("2020-01-02 00:00:00", Written(values["V"]), $"into a {type.Name}");
+            Assert.AreEqual(5, values["N"]);
         }
     }
 
@@ -206,7 +224,7 @@ public sealed class InputStatementTests
     [DataRow("#abc#x")]
     public void Input_AFieldThatStartsWithAHashAndSpellsNoValue_IsItsText_InAVariant(string field)
     {
-        foreach (var next in new[] { ",5", "\r\n5" })
+        foreach (var next in WhatFollows(field))
         {
             var (outcome, values) = Run($"{field}{next}\r\n", [("V", VBVariantType.TypeInfo), ("N", VBLongType.TypeInfo)],
                 $"Open \"{Path}\" For Input As #1", "Input #1, V, N");
