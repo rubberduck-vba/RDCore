@@ -64,6 +64,75 @@ public sealed class FileOpenErrorTests
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
     }
 
+    // Excel: Output then Input err 55; Append then Input err 55; Input then Output err 55; Output then Binary err 55. The other pairs follow one rule:
+    // a file open for Output or Append is not opened again, and one that is open is not opened for them.
+    [TestMethod]
+    [DataRow("Output", "Input", DisplayName = "Output then Input")]
+    [DataRow("Append", "Input", DisplayName = "Append then Input")]
+    [DataRow("Output", "Binary", DisplayName = "Output then Binary")]
+    [DataRow("Input", "Append", DisplayName = "Input then Append")]
+    public void Open_OfAFileOpenForSequentialWriting_OrForIt_IsFileAlreadyOpen(string first, string second)
+    {
+        var outcome = Run(Files(), $"Open \"{Root}/a.txt\" For {first} As #1", $"Open \"{Root}/a.txt\" For {second} As #2");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
+        Assert.AreEqual((int)VBRuntimeErrorId.FileAlreadyOpen, outcome.ErrorInfo!.ErrorId);
+    }
+
+    // Excel: Binary twice ok.
+    [TestMethod]
+    [DataRow("Binary", "Binary", DisplayName = "Binary twice")]
+    [DataRow("Binary", "Input", DisplayName = "Binary then Input")]
+    public void Open_OfAFileOpenForNoSequentialWriting_Succeeds(string first, string second)
+    {
+        var outcome = Run(Files(), $"Open \"{Root}/a.txt\" For {first} As #1", $"Open \"{Root}/a.txt\" For {second} As #2");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+    }
+
+    [TestMethod]
+    public void Open_OfAnOpenFile_BySpellingItsPathAnotherWay_IsFileAlreadyOpen()
+    {
+        var outcome = Run(Files(), $"Open \"{Root}/a.txt\" For Output As #1", $"Open \"{Root}/folder/../a.txt\" For Input As #2");
+
+        Assert.AreEqual((int)VBRuntimeErrorId.FileAlreadyOpen, outcome.ErrorInfo!.ErrorId);
+    }
+
+    // whether another spelling in capitals is the same file is the disk's to say, which each of the two systems the tests run on says differently.
+    [TestMethod]
+    public void Open_OfAnOpenFile_ByOtherCapitals_IsFileAlreadyOpen_WhereTheDiskSaysItIsTheFile()
+    {
+        var fileSystem = Files();
+        var oneFile = fileSystem.File.Exists($"{Root}/A.TXT");
+
+        var outcome = Run(fileSystem, $"Open \"{Root}/a.txt\" For Output As #1", $"Open \"{Root}/A.TXT\" For Output As #2");
+
+        if (oneFile)
+        {
+            Assert.AreEqual((int)VBRuntimeErrorId.FileAlreadyOpen, outcome.ErrorInfo?.ErrorId);
+        }
+        else
+        {
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        }
+    }
+
+    [TestMethod]
+    public void Open_OfTwoFilesWhoseNamesDifferByCapitalsAlone_Succeeds_WhereTheDiskKeepsThemApart()
+    {
+        var fileSystem = Files();
+        if (fileSystem.File.Exists($"{Root}/A.TXT"))
+        {
+            Assert.Inconclusive("this file system cannot hold two files whose names differ by capitals alone");
+        }
+
+        fileSystem.AddFile($"{Root}/A.TXT", new MockFileData("y"));
+
+        var outcome = Run(fileSystem, $"Open \"{Root}/a.txt\" For Output As #1", $"Open \"{Root}/A.TXT\" For Output As #2");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+    }
+
     // the proof that a disk raises what the fake one does. Whether a read-only file refuses the process is the disk's to say: it does not refuse root.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]

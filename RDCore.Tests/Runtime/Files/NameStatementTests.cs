@@ -23,6 +23,7 @@ public sealed class NameStatementTests
             [$"{Root}/old.txt"] = new("hello"),
             [$"{Root}/taken.txt"] = new("taken"),
             [$"{Root}/dir/inside.txt"] = new("inside"),
+            [$"{Root}/dir/deep/log.txt"] = new("log"),
         });
         fileSystem.AddDirectory($"{Root}/elsewhere");
 
@@ -148,6 +149,17 @@ public sealed class NameStatementTests
     {
         var (files, outcome) = Run(
             $"Open \"{Root}/dir/inside.txt\" For Input As #1",
+            $"Name \"{Root}/dir\" As \"{Root}/renamed\"");
+
+        AssertFailed(outcome, VBRuntimeErrorId.FileAlreadyOpen);
+        Assert.IsTrue(files.Directory.Exists($"{Root}/dir"));
+    }
+
+    [TestMethod]
+    public void ADirectoryWithAnOpenFileFurtherDown_IsError55()
+    {
+        var (files, outcome) = Run(
+            $"Open \"{Root}/dir/deep/log.txt\" For Output As #1",
             $"Name \"{Root}/dir\" As \"{Root}/renamed\"");
 
         AssertFailed(outcome, VBRuntimeErrorId.FileAlreadyOpen);

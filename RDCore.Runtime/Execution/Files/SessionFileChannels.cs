@@ -432,10 +432,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         var fullPath = fileSystem.Path.GetFullPath(path);
 
         // "If <mode> is Append or Output, the path specification MUST NOT identify an external file that
-        // currently has a file number association" - the one cross-channel rule the specification states
-        // outright rather than leaving implementation-defined.
-        if (mode is VBFileMode.Append or VBFileMode.Output
-            && _channels.Values.Any(channel => PathsMatch(channel.FullPath, path)))
+        // currently has a file number association" - and MS-VBA refuses any mode for a file that is open for Append or Output (recorded in Excel).
+        if (_channels.Values.Any(channel => (IsSequentialWrite(mode) || IsSequentialWrite(channel.Mode)) && PathsMatch(channel.FullPath, path)))
         {
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
@@ -531,6 +529,8 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
     private static bool HasWildcard(string path) => path.AsSpan().IndexOfAny('*', '?') >= 0;
 
+    private static bool IsSequentialWrite(VBFileMode mode) => mode is VBFileMode.Output or VBFileMode.Append;
+
     // what every path a VBA file function is given goes through first: its \ is a separator on every platform, so VBA written with Windows paths runs
     // as is where the file system's own separator is /. Where it is, a file whose name holds a \ is out of VBA's reach. A path that is not fully
     // qualified is in the session's current directory, and is made a full path there; one that is gone is error 76. A path no full path can be made of is
@@ -588,12 +588,20 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
     private bool ParentExists(string path)
         => fileSystem.Path.GetDirectoryName(fileSystem.Path.GetFullPath(path)) is not { } parent || fileSystem.Directory.Exists(parent);
 
+    // whether any of the folders a file is in is this one.
     private bool IsUnder(string path, string directory)
     {
-        var root = fileSystem.Path.GetFullPath(directory).TrimEnd(fileSystem.Path.DirectorySeparatorChar, fileSystem.Path.AltDirectorySeparatorChar);
-        return fileSystem.Path.GetFullPath(path).StartsWith(
-            root + fileSystem.Path.DirectorySeparatorChar,
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        // a root keeps its separator: C: alone names the current directory of the drive.
+        var folder = Path.TrimEndingDirectorySeparator(fileSystem.Path.GetFullPath(directory));
+        for (var parent = fileSystem.Path.GetDirectoryName(fileSystem.Path.GetFullPath(path)); parent is not null; parent = fileSystem.Path.GetDirectoryName(parent))
+        {
+            if (PathsMatch(parent, folder))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <inheritdoc/>
@@ -668,10 +676,42 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         return stream;
     }
 
-    // the same external file reached by two spellings is the same file. Case-insensitively on Windows, and
-    // the platform runs on Linux too, so this compares the way the file system it was given does.
+    // the same external file reached by two spellings is the same file. Two that differ by capitals alone are one where the file system says so: a disk
+    // may keep them apart, whatever the platform.
     private bool PathsMatch(string left, string right)
-        => fileSystem.Path.GetFullPath(left).Equals(
-            fileSystem.Path.GetFullPath(right),
-            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+    {
+        var first = fileSystem.Path.GetFullPath(left);
+        var second = fileSystem.Path.GetFullPath(right);
+        return string.Equals(first, second, StringComparison.Ordinal)
+            || string.Equals(first, second, StringComparison.OrdinalIgnoreCase) && IsOneEntry(first, second);
+    }
+
+    // whether two spellings that differ by capitals alone name one entry of its folder. Two entries whose names differ by capitals are two files, and a
+    // folder that cannot be listed says nothing: the operation itself then gets the system's answer.
+    private bool IsOneEntry(string first, string second)
+    {
+        // a root is in no folder.
+        if (fileSystem.Path.GetDirectoryName(first) is not { } folder || fileSystem.Path.GetDirectoryName(second) is not { } otherFolder)
+        {
+            return true;
+        }
+
+        if (!Exists(first) || !Exists(second) || !PathsMatch(folder, otherFolder))
+        {
+            return false;
+        }
+
+        var name = fileSystem.Path.GetFileName(first);
+        try
+        {
+            return fileSystem.Directory.EnumerateFileSystemEntries(folder)
+                .Count(entry => string.Equals(fileSystem.Path.GetFileName(entry), name, StringComparison.OrdinalIgnoreCase)) == 1;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private bool Exists(string path) => fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path);
 }
