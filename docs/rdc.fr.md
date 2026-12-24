@@ -75,7 +75,7 @@ sont listées de chaque côté, à partir du prochain démarrage du _shell_; `0`
 dans le volet _exécution_ du VBIDE, et modifier le programme avant de reprendre.
 
 Mettre fin à un programme qui attend un appel à une procédure `Declare` ou à l'objet d'un serveur d'automatisation met fin à cet appel une demi-seconde
-plus tard, s'il n'est pas terminé : quand un débogueur met fin au programme (Arrêter dans VS Code), ou à un `Ctrl+C` dans `rdc run`. Le programme est
+plus tard, s'il n'est pas terminé : quand un débogueur met fin au programme (Arrêter dans VS Code). Le programme est
 arrêté sans erreur, et aucun de ses gestionnaires d'erreurs ne s'exécute. Le processus qui fait les appels est arrêté avec l'appel, et l'appel suivant en
 démarre un autre. Tous les objets de ce processus sont perdus : une variable d'une autre session qui en contient un obtient l'erreur 462 à sa prochaine
 utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'erreur 462, ou 49 pour une procédure `Declare`. Une
@@ -174,6 +174,8 @@ rdc run . --seed 42
 rdc run . -- --seed 42
 rdc run -- --seed 42
 ```
+
+`Ctrl+C` n'arrête pas un programme qu'exécute `rdc run`.
 
 Le code de sortie indique comment s'est passée l'exécution :
 

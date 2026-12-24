@@ -76,7 +76,7 @@ internal static class ProgramRunner
     public static async Task<int> RunAsync(EnvironmentSessionProvider provider, VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments,
         IErrorDetailsRecorder errorDetails, TextWriter output, TextWriter error, bool unattended, CancellationToken token)
     {
-        // an exception of the forms' windows, in this process, ends the run: it is stopped as Ctrl+C stops it, and says why. One that comes once the run is
+        // an exception of the forms' windows, in this process, ends the run: its token is cancelled, and the run says why. One that comes once the run is
         // ending, or over, is not why it ends.
         var gate = new Lock();
         Exception? failure = null;
