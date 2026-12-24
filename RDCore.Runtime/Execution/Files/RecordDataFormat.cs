@@ -413,6 +413,8 @@ internal static class RecordDataFormat
         // "The value of the error code. See HRESULT in [MS-DTYP]" - four bytes, like a Long.
         VBErrorValue error => WriteBytes(stream, BitConverter.GetBytes(Convert.ToInt32(Boxed(error)))),
         VBLongLongValue longLong => WriteBytes(stream, BitConverter.GetBytes(Convert.ToInt64(Boxed(longLong)))),
+        // a LongPtr is the integer a pointer of the environment is (MS-VBAL §2.2): a LongLong of eight bytes, or a Long of four.
+        VBLongPtrValue pointer => WriteBytes(stream, pointer.Is64Bit ? BitConverter.GetBytes(pointer.Value) : BitConverter.GetBytes((int)pointer.Value)),
         VBSingleValue single => WriteBytes(stream, BitConverter.GetBytes(Convert.ToSingle(Boxed(single)))),
         // Currency and Date are eight bytes each: the one a 64-bit integer of ten-thousandths (1.5 is 98 3A 00 00 00 00 00 00), the other an OLE
         // Automation serial, a Double.
@@ -486,6 +488,9 @@ internal static class RecordDataFormat
             VBLongType or VBEnumType => new VBLongValue(BitConverter.ToInt32(bytes)),
             VBErrorType => new VBErrorValue(BitConverter.ToInt32(bytes)),
             VBLongLongType => new VBLongLongValue(BitConverter.ToInt64(bytes)),
+            // read as the LongPtr it is declared, not as what it is an alias of: a field or an element keeps a value of its own type.
+            VBLongPtrType_x64 => new VBLongPtrValue(BitConverter.ToInt64(bytes)),
+            VBLongPtrType_x86 => new VBLongPtrValue(BitConverter.ToInt32(bytes)),
             VBSingleType => new VBSingleValue(BitConverter.ToSingle(bytes)),
             VBCurrencyType => new VBCurrencyValue(BitConverter.ToInt64(bytes) / CurrencyScale),
             VBDateType => new VBDateValue(BitConverter.ToDouble(bytes)),
@@ -518,8 +523,8 @@ internal static class RecordDataFormat
         // "If the data value of the Boolean is True, then the two bytes are FF FF" - two, not one.
         VBBooleanType or VBIntegerType => 2,
         // an Enum holds a Long (MS-VBAL §5.2.3.4), which is what Put writes of it.
-        VBLongType or VBSingleType or VBErrorType or VBEnumType => 4,
-        VBCurrencyType or VBDateType or VBDoubleType or VBLongLongType => 8,
+        VBLongType or VBSingleType or VBErrorType or VBEnumType or VBLongPtrType_x86 => 4,
+        VBCurrencyType or VBDateType or VBDoubleType or VBLongLongType or VBLongPtrType_x64 => 8,
         VBDecimalType => 16,
         _ => null,
     };
@@ -559,13 +564,15 @@ internal static class RecordDataFormat
         VBBooleanValue => VariantDescriptor.Boolean,
         VBDecimalValue => VariantDescriptor.Decimal,
         VBLongLongValue => VariantDescriptor.LongLong,
+        VBLongPtrValue { Is64Bit: true } => VariantDescriptor.LongLong,
+        VBLongPtrValue => VariantDescriptor.Long,
         // a Byte has no row in the descriptor table: MS-VBA writes VarType's, vbByte, then the one byte (recorded in Excel).
         VBByteValue => VariantDescriptor.Byte,
         _ => null,
     };
 
     // the element type of an array a Variant holds, as VarType describes it; an array of records or of objects has no descriptor this format writes.
-    private static VariantDescriptor? DescriptorOf(VBType itemType) => itemType switch
+    private static VariantDescriptor? DescriptorOf(VBType itemType) => IntrinsicVBTypes.AliasedTypeOf(itemType) switch
     {
         VBVariantType => VariantDescriptor.Variant,
         VBByteType => VariantDescriptor.Byte,
