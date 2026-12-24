@@ -37,6 +37,11 @@ internal static class ObjectValueGrid
     internal const string OfTheProject = "class of the project";
     internal const string OfAServer = "automation object";
 
+    /// <summary>
+    /// The address of a block of cells: 1 and <c>"Total"</c>, then a date and <c>#N/A</c>.
+    /// </summary>
+    internal const string FourCells = "A1:B2";
+
     private const string Refused = "refused: ";
     private const string OtherObject = "\nDim p As New VariantBox\np.Hold 5";
     private const string OtherValue = "\nDim wp As Variant\nwp = 5";
@@ -54,9 +59,10 @@ internal static class ObjectValueGrid
     }
 
     /// <summary>
-    /// The objects whose default member is declared <paramref name="type"/> and holds <paramref name="literal"/>, by how they are held.
+    /// The objects whose default member is declared <paramref name="type"/> and holds <paramref name="literal"/>, by how they are held. An automation object
+    /// at the address <see cref="FourCells"/> has the array of its cells for a value instead.
     /// </summary>
-    internal static Subject[] SubjectsOf(string side, string type, string literal)
+    internal static Subject[] SubjectsOf(string side, string type, string literal, string address = "A1")
     {
         var (typed, late) = Twins(type, literal);
         if (side == OfTheProject)
@@ -71,7 +77,7 @@ internal static class ObjectValueGrid
         }
 
         var shelf = $"Dim t As Lab.Shelf\nSet t = CreateObject(\"Lab.Shelf\")\nt.Hold {literal}{OtherObject}";
-        var range = $"t.{type}Range(\"A1\")";
+        var range = $"t.{type}Range(\"{address}\")";
         return
         [
             new("what a property returns", range, "p", shelf, IsLate: false, typed),
@@ -409,13 +415,25 @@ internal static class ObjectValueGrid
                 case Shelf shelf when string.Equals(member, "Outer", StringComparison.OrdinalIgnoreCase):
                     return new HeldCell("VariantCell", new HeldCell("VariantCell", shelf.Held));
                 case Shelf shelf when member.EndsWith(RangeSuffix, StringComparison.OrdinalIgnoreCase):
-                    return new HeldCell($"{member[..^RangeSuffix.Length]}Cell", shelf.Held);
+                    return new HeldCell($"{member[..^RangeSuffix.Length]}Cell", arguments[0] is FourCells ? Block() : shelf.Held);
                 case HeldCell cell when member is "[DISPID=0]" || string.Equals(member, "Value", StringComparison.OrdinalIgnoreCase):
                     return cell.Held;
                 default:
                     // DISP_E_MEMBERNOTFOUND
                     throw new AutomationException(unchecked((int)0x80020003), $"no member {member}");
             }
+        }
+
+        // as Excel gives the values of a block of cells: a row and a column, each from 1.
+        private static Array Block()
+        {
+            const int NotAvailable = unchecked((int)0x800A07FA);
+            var block = Array.CreateInstance(typeof(object), [2, 2], [1, 1]);
+            block.SetValue(1d, 1, 1);
+            block.SetValue("Total", 1, 2);
+            block.SetValue(new DateTime(2026, 1, 2), 2, 1);
+            block.SetValue(new System.Runtime.InteropServices.ErrorWrapper(NotAvailable), 2, 2);
+            return block;
         }
 
         public string? ClassNameOf(object target) => target is HeldCell cell ? $"Lab.{cell.ClassName}" : "Lab.Shelf";

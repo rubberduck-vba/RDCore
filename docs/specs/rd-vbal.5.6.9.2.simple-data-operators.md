@@ -9,8 +9,22 @@ A simple data operator - every operator but `Is` - "first evaluates its operands
 is an object, or a `Variant` that holds one, is what its default member returns (**MS-VBAL §5.6.2.2**), before anything
 else. `o + 1.5` of an object whose default member returns `42` is `43.5`, as in MS-VBA. An operand that has no value is
 the operation's error: `Nothing` is `91`, an object with no default member `438`, one whose default member takes an
-argument `450`. An object a default member returned that has no value, such as a `Collection`, is an error too
-(**MS-VBAL §5.6.2.3**). An operand an analysis assumes is not read.
+argument `450`. An operand an analysis assumes is not read.
+
+When a default member returns a `Collection`, which has no value, the error depends on the operator and on how the operand is
+declared.
+
+|The operand is declared|A comparison, `Like`, `&`|An arithmetic or logical operator, a sign|
+|---|---|---|
+|As a class whose default member returns a `Variant`, or as `Object`|`450`|`438`|
+|`Variant`|`13`|`13`|
+
+These are MS-VBA's numbers, and RD-VBA follows MS-VBA. **MS-VBAL §5.6.2.3** allows only a compile error, or run-time error
+`9` or `13`.
+
+The condition of an `If` or a loop raises `13`, and so does the selector of a `Select Case`. An operand of a class whose
+default member is declared to return an object is a compile error
+([**RD-VBAL §5.5.1.1** Static semantics](rd-vbal.5.5.1.1.static-semantics.md#an-object-where-a-value-is-expected)).
 
 The value keeps its kind, on which the operation depends. MS-VBA decides it by how the object is reached (observed in Excel):
 

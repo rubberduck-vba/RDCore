@@ -233,8 +233,8 @@ internal static class ObjectDefaultMember
     /// an argument, and 438 when it has none, unless what reads it raises another for one that a default member returned.
     /// </summary>
     /// <remarks>
-    /// Such an object is error 13 for a function of the library, 438 for an operand, a <c>Collection</c> included, and its own error where it is Let-coerced to
-    /// a declared type: <c>n = o</c>, where the default member of <c>o</c> returns a <c>Collection</c>, is error 450 (observed in Excel).
+    /// Such an object is error 13 for a function of the library, and its own error where it is Let-coerced to a declared type: <c>n = o</c>, where the default
+    /// member of <c>o</c> returns a <c>Collection</c>, is error 450 (observed in Excel). For an operand, the operator and how the operand is declared decide.
     /// </remarks>
     /// <param name="session">The session the object lives in.</param>
     /// <param name="reference">The object, which is not <c>Nothing</c>.</param>

@@ -202,11 +202,12 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
     }
 
     // replaces each operand that is an object with its simple data value (SimpleDataValueOf); the error of the first that has none.
-    private static RuntimeSemanticsEvaluationResult? SimpleDataValues(IRuntimeSession session, ExpressionNode expression, VBTypedValue[] operands)
+    private static RuntimeSemanticsEvaluationResult? SimpleDataValues(
+        IRuntimeSession session, string token, ConversionSite site, ExpressionNode expression, VBTypedValue[] operands)
     {
         for (var index = 0; index < operands.Length; index++)
         {
-            if (SimpleDataValueOf(session, expression, operands[index]) is not { } read)
+            if (SimpleDataValueOf(session, token, site, expression, operands[index]) is not { } read)
             {
                 continue;
             }
@@ -224,9 +225,11 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
 
     // the simple data value of an operand that is an object, or a Variant that holds one (ObjectDefaultMember.SimpleDataValueOf), and null for any other. The
     // error of one that has none is raised at the operation, unless its default member raised it somewhere of its own. An object that a default member
-    // returned and that has no value - a Collection too, whose own error is 450 - is error 13, and 438 when the operand is reached through an Object (observed
-    // in Excel for a Variant and an Object).
-    internal static RuntimeSemanticsEvaluationResult? SimpleDataValueOf(IRuntimeSession session, ExpressionNode expression, VBTypedValue operand)
+    // returned and that has no value is error 13 when the operand is a Variant, and in a Select Case. When the operand is declared as a class or Object, the
+    // operator decides: a comparison, Like and & raise that object's own error, and an arithmetic operator, a logical one and a sign raise 438 (observed in
+    // Excel with a Collection, whose own error is 450; MS-VBAL 5.6.2.3 allows only 9 and 13).
+    internal static RuntimeSemanticsEvaluationResult? SimpleDataValueOf(
+        IRuntimeSession session, string token, ConversionSite site, ExpressionNode expression, VBTypedValue operand)
     {
         // an object an analysis assumes is not one to call: what it is said of is the operation's, on what the operand might be.
         if (operand is not (VBObjectValue or VBVariantValue { TypedValue: VBObjectValue or VBVariantValue }) || operand.IsIndeterminate)
@@ -234,14 +237,19 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
             return null;
         }
 
-        var returnedWithoutValue = operand is VBVariantValue { ReferencedType: VBObjectType }
-            ? VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod
-            : VBRuntimeErrorId.TypeMismatch;
+        VBRuntimeErrorId? returnedWithoutValue =
+            site is ConversionSite.CaseTest || operand is not (VBObjectValue or VBVariantValue { ReferencedType: VBObjectType })
+            ? VBRuntimeErrorId.TypeMismatch
+            : IsComparisonOrConcatenation(token) ? null : VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod;
         var read = ObjectDefaultMember.SimpleDataValueOf(session, operand, returnedWithoutValue, out _);
         return read.ErrorInfo is VBRuntimeErrorInfo { Location: var location } error && location == default
             ? RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For((VBRuntimeErrorId)error.ErrorId, expression.SourceLocation, error.Verbose))
             : read;
     }
+
+    private static bool IsComparisonOrConcatenation(string token) => token is Tokens.CompareEqualOp or Tokens.CompareNotEqualOp
+        or Tokens.CompareLessThanOp or Tokens.CompareLessThanOrEqualOp or Tokens.CompareGreaterThanOp or Tokens.CompareGreaterThanOrEqualOp
+        or Tokens.CompareLikeOp or Tokens.ConcatOp;
 
     // an operand that is an object is converted to its simple data value, a value its default member gives that the code does not name: an implicit
     // conversion of an object operand, as a Let-coercion of an object is (ConversionSemanticFlags.ObjectOperand). One that has no value is the conversion
@@ -328,7 +336,7 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
         // the operands of Is are compared as they are: none is converted, so none is stated as an object operand.
         var isSimpleData = token != Tokens.CompareIsOp;
         var written = IsObserved && isSimpleData ? (VBTypedValue[])operands.Clone() : null;
-        var unreadable = isSimpleData ? SimpleDataValues(session, expression, operands) : null;
+        var unreadable = isSimpleData ? SimpleDataValues(session, token, site, expression, operands) : null;
         if (written is not null && _observation is { } reading)
         {
             ObserveObjectOperands(session, reading, expression, site, written, operands, unreadable);
