@@ -497,6 +497,20 @@ public sealed record class FileStatementRuntimeSemantics(
     public RuntimeExecutionOutcome ExecuteGet(
         IRuntimeSession session, RuntimeEvaluationContext context, KeywordStatementNode statement)
     {
+        // an array header in the file can ask for what no array holds, wherever in the record it is (RecordDataFormat).
+        try
+        {
+            return ExecuteRead(session, context, statement);
+        }
+        catch (InsufficientMemoryException exception)
+        {
+            return Failed(VBRuntimeErrorId.OutOfMemory, statement, exception.Message);
+        }
+    }
+
+    private RuntimeExecutionOutcome ExecuteRead(
+        IRuntimeSession session, RuntimeEvaluationContext context, KeywordStatementNode statement)
+    {
         if (!TryResolveRecord(session, context, statement, Tokens.Get, out var record, out var failure))
         {
             return failure;
