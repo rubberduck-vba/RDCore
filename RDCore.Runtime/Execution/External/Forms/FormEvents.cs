@@ -173,7 +173,7 @@ internal static class FormEvents
         });
     }
 
-    // the handler of the form's code an event runs, if the code has one: the instance is what it runs on.
+    // the handler of the form's code an event runs, if it has one with as many parameters: the instance is what it runs on.
     private static IEnumerable<(VBRuntimeObjectId Subscriber, VBTypeMemberSymbol Handler)> HandlerOf(IRuntimeSession session, VBRuntimeObjectId form, string name, int given)
     {
         if (session.Symbols.TryGetInstance(form, out var live) && FormHandlers.CalledBy(live.ClassModule, name, given) is { } handler)
