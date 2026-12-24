@@ -118,7 +118,7 @@ public sealed record class ExternalCallPipeline(
                 VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request.CallSite, $"{request.Describe()}: no object has a member of this name."));
         }
 
-        // nor is a ProgID with a null character a class's: a server reads it up to there, and the policy's rules read all of it.
+        // nor is a ProgID with a null character any class's: the policy's rules and the server must read the same name.
         if ((request.Obtains?.ProgId ?? request.Creates?.GetProperty(SymbolProperties.ProgId))?.Contains('\0') is true)
         {
             return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
