@@ -138,11 +138,11 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // whether an object is found without running any code: a variable or a parameter, a record's field, or an element of what is declared an array, each part
-    // before it one of these too and each subscript a constant or a variable of a number type. A variable declared As New makes its object when it is first
-    // used. Anything else may call: a member of an object, what is indexed and is no array, a subscript that is an object or a Variant holding one.
+    // before it one of these too and each subscript a constant or a variable of a number type. Anything else may call: a member of
+    // an object, what is indexed and is no array, a subscript that is an object or a Variant holding one.
     private bool IsFoundWithoutRunningCode(BoundNode node) => node switch
     {
-        BoundVariable variable => !variable.IsAutoInstantiated,
+        BoundVariable => true,
         BoundMember { Owner: { } record } field => PlaceTypeOf(field) is not null && IsFoundWithoutRunningCode(record)
             && (field.Arguments?.Arguments.All(subscript => IsPlainSubscript(Bind(subscript))) ?? true),
         BoundIndex element => PlaceTypeOf(element) is not null && IsFoundWithoutRunningCode(element.Callee) && element.Arguments.All(IsPlainSubscript),
