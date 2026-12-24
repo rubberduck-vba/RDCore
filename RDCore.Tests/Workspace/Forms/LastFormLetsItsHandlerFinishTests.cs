@@ -410,7 +410,7 @@ public sealed class LastFormLetsItsHandlerFinishTests
         await EndsAsync(ended);
 
         Assert.AreEqual(fails ? "a click | the program ends" : "a click | the program waits for its forms | the program ends", program.Said);
-        Assert.AreEqual(fails ? error : null, program.Answered?.ErrorInfo);
+        Assert.AreSame(fails ? error : null, program.Answered?.ErrorInfo);
     }
 
     // an error nothing catches ends the program with it, as it does while a form is loaded.
