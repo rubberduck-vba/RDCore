@@ -56,6 +56,7 @@ public sealed class BlockLineWordingTests
     [DataRow("For i = 1 To 2\r\nx = 1 +", 2, 7, DisplayName = "BW08")]
     [DataRow("For i = 1 To 2\r\nFor j = 1\r\nNext", 2, 9, DisplayName = "BW07")]
     [DataRow("For i = 1 To 2\r\nx = 1 +\r\nDo", 2, 7, DisplayName = "a line before an inner block, not closed either")]
+    [DataRow("Select x\r\nFor i = 1 To 2", 1, 8, DisplayName = "a Select with no Case around a block not closed")]
     public void ALineThatCannotBeRead_InABlockNotClosed_IsTheOnlyError(string body, int line, int length)
         => AssertTheOneError(InASub(body), VBCompileErrorId.SyntaxError, SyntaxError, Range(line, 0, line, length));
 
