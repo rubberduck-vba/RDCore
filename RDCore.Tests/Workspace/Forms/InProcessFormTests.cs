@@ -1,7 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging.Abstractions;
+using NSubstitute;
 using RDCore.External;
 using RDCore.External.Automation;
 using RDCore.External.Client;
@@ -10,11 +13,17 @@ using RDCore.External.Forms.RDForms;
 using RDCore.External.Native;
 using RDCore.Forms.Avalonia.Controls;
 using RDCore.Forms.Avalonia.Dialogs;
+using RDCore.Runtime.Execution;
+using RDCore.Runtime.Semantics;
+using RDCore.Runtime.Support.Build;
+using RDCore.SDK.Client;
+using RDCore.SDK.Client.Connection;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Server;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
@@ -58,6 +67,7 @@ public sealed class InProcessFormTests
                 [
                     Method("Ask", "Message"),
                     Method("Say", "Message"),
+                    Method("Await", "Message"),
                 ],
                 Events = [new EventDescription { Name = "Told", Parameters = [new ParameterDescription { Name = "Message", Type = "String", IsByVal = true }] }],
             },
@@ -74,8 +84,8 @@ public sealed class InProcessFormTests
     private static ILibrarySource Libraries() => new CompositeLibrarySource(new InMemoryLibrarySource(Outside), VisualBasicFormLifecycleTests.Shipped);
 
     // a server that raises Told while a call of Ask is made, and makes one call at a time: the calls of the handlers of an event are made on the thread that
-    // raised it.
-    private sealed class StandInServer : IAutomationServer
+    // raised it. A call of Await does what the test says.
+    private sealed class StandInServer(Action? awaited = null) : IAutomationServer
     {
         private readonly object _apartment = new();
         private readonly ConcurrentDictionary<object, IAutomationEventSink> _sinks = new(ReferenceEqualityComparer.Instance);
@@ -91,6 +101,10 @@ public sealed class InProcessFormTests
                 if (member == "Ask" && _sinks.TryGetValue(target, out var sink))
                 {
                     sink.OnEvent(new AutomationEvent("Told", [arguments[0]], isSynchronous: true, _ => { }));
+                }
+                else if (member == "Await")
+                {
+                    awaited?.Invoke();
                 }
 
                 return null;
@@ -220,14 +234,14 @@ public sealed class InProcessFormTests
     private static string Program(string main) => $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{main.Replace(": ", "\r\n")}\r\nEnd Sub\r\n";
 
     private static async Task<(ExecuteResult Result, string[] Printed)> RunAsync(
-        VBExecutionEngine engine, string main, string click, string told, string change, string[] clicks)
+        VBExecutionEngine engine, string main, string click, string told, string change, string[] clicks, IAutomationServer? inProcess = null)
     {
         Assert.IsNull(_hung, "a program of an earlier test hung, and has the windows' thread");
 
-        // the program's forms are in its process, and its server is across a pipe.
+        // the program's forms are in its process, and its server is across a pipe, unless the test gives one that is in the process too.
         using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
         var servers = new RemoteAutomationServer(host);
-        var (automation, hosted) = RDFormsHosting.Compose(servers, servers, new FormsOptions { Headless = true });
+        var (automation, hosted) = RDFormsHosting.Compose(inProcess ?? servers, servers, new FormsOptions { Headless = true });
         var forms = new Used(hosted, form => Click(form, clicks));
         var world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance) { Forms = forms, Interaction = RDFormsHosting.DialogsOf(hosted)! };
         ExecuteResult? ran = null;
@@ -252,11 +266,12 @@ public sealed class InProcessFormTests
         return (ran!, [.. ran!.Output.Select(line => line.Trim())]);
     }
 
-    private static async Task AssertPrintsAsync(string expected, string main, string click, string told, string change, string[] clicks)
+    private static async Task AssertPrintsAsync(
+        string expected, string main, string click, string told, string change, string[] clicks, IAutomationServer? inProcess = null)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
-            var (result, printed) = await RunAsync(engine, main, click, told, change, clicks);
+            var (result, printed) = await RunAsync(engine, main, click, told, change, clicks, inProcess);
 
             Assert.AreEqual(expected, string.Join(" | ", printed), $"{engine}: {result.Outcome} {result.ErrorMessage}");
             Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, $"{engine}: {result.ErrorMessage}");
@@ -266,6 +281,7 @@ public sealed class InProcessFormTests
     // a button's handler calls an outside server, which raises an event before it answers: the event's handler needs the windows' thread, which waits for the
     // server.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("Debug.Print Text1.Text", "", "click | told x | Text1 | handled x | clicked | close", DisplayName = "reads a text box")]
     [DataRow("Text1.Text = \"new\": Debug.Print Text1.Text", "Debug.Print \"change\"", "click | told x | change | new | handled x | clicked | close",
         DisplayName = "writes a text box, whose Change runs")]
@@ -296,6 +312,7 @@ public sealed class InProcessFormTests
         => AssertPrintsAsync(expected, "Form1.Show", click, "", "", ["Command1", "Command2"]);
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AMsgBoxInAHandler_IsAnswered_WhileTheHandlerWaits()
     {
         var prompt = $"Sure? {Guid.NewGuid():N}";
@@ -323,6 +340,7 @@ public sealed class InProcessFormTests
 
     // an error no handler traps ends a program that waits for its forms.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task AHandlersError_EndsTheProgramThatWaitsForItsForms()
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
@@ -331,6 +349,324 @@ public sealed class InProcessFormTests
 
             Assert.AreEqual((ExecutionOutcome.RuntimeError, 5, "click"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
         }
+    }
+
+    // a cap on a hang of one wait, which is over before its program's own is (Bound): the wait is given up, the windows' thread goes on, and what hung is the
+    // failure of its own test alone.
+    private static readonly TimeSpan WaitBound = TimeSpan.FromSeconds(20);
+
+    // a handler, in both engines, that calls a server of its own process, which waits for something on the windows' thread: what the wait fails with is the
+    // failure of the test, and the program ends whether it does or not.
+    private static async Task AssertAHandlersWaitEndsAsync(Action wait)
+    {
+        var failures = new ConcurrentQueue<string>();
+        var waits = 0;
+        var server = new StandInServer(() =>
+        {
+            waits++;
+            try
+            {
+                Assert.IsTrue(RDFormsUI.Dispatcher.CheckAccess(), "the handler does not run on the windows' thread");
+                wait();
+            }
+            catch (Exception exception)
+            {
+                failures.Enqueue(exception.Message);
+            }
+        });
+
+        await AssertPrintsAsync("click | clicked | close", "Form1.Show", "Server.Await \"x\"", "", "", ["Command1", "Command2"], server);
+
+        Assert.AreEqual(string.Empty, string.Join(Environment.NewLine, failures));
+        Assert.AreEqual(2, waits, "one wait for each engine");
+    }
+
+    // waits for work that continues in the context of the thread that waits, and says whether it ended.
+    private static bool WaitsForWork()
+    {
+        static async Task Continued() => await Task.Yield();
+
+#pragma warning disable VSTHRD002 // the subject.
+        return Continued().Wait(WaitBound);
+#pragma warning restore VSTHRD002
+    }
+
+    // a library in the process that waits for work of its own, as an extension's can: the work is not continued on the thread that waits. What RDForms awaits in
+    // a call the handler makes is.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AHandlersCall_ThatWaitsForWorkThatContinuesInItsContext_Ends()
+        => AssertAHandlersWaitEndsAsync(() =>
+        {
+            var inACall = RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () => SynchronizationContext.Current);
+            Assert.IsInstanceOfType<AvaloniaSynchronizationContext>(inACall, "a call to RDForms is not in the windows' own context");
+            Assert.IsTrue(WaitsForWork(), "the work waits for the windows' thread, which waits for the work");
+        });
+
+    // FontBold of a control that holds a font of the program's changes that font, whose FontChanged is handled before the change returns, on the windows' thread.
+    [TestMethod]
+    public void AChangeOfTheProgramsFont_WhoseHandlerWaitsForWorkThatContinuesInItsContext_Ends()
+    {
+        var ended = new List<bool>();
+        var session = Substitute.For<ISessionObjectHost>();
+        session.Invoke(Arg.Any<SessionObjectCall>()).Returns(_ =>
+        {
+            ended.Add(WaitsForWork());
+            return null;
+        });
+        var font = new SessionObjectReference("font 7", session)
+        {
+            Font = new SessionFont("Arial", IsNamed: true, 12m, 400, 0, Italic: false, Underline: false, Strikethrough: false),
+        };
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
+        {
+            Kind = FormDesignerKind.VisualBasic6,
+            Caption = "Form1",
+            DesignerText = Form("Form1"),
+        });
+        try
+        {
+            var text = host.Server.Invoke(form, "Text1", AutomationInvocation.Get, [], [], CultureInfo.InvariantCulture)!;
+            _ = host.Server.Invoke(text, "Font", AutomationInvocation.Set, [font], [false], CultureInfo.InvariantCulture);
+            _ = host.Server.Invoke(text, "FontBold", AutomationInvocation.Let, [true], [false], CultureInfo.InvariantCulture);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+
+        CollectionAssert.AreEqual(new[] { true }, ended, "the work waits for the windows' thread, which waits for the work");
+    }
+
+    // whether an external host starts as a call of the handler starts it: in the context of the windows' thread, which waits for it. The start blocks a thread of
+    // its own, which stops the host as well, so that one that hangs can be given up.
+    private static bool Starts(Func<ExternalHost> create)
+    {
+        var context = SynchronizationContext.Current;
+        var started = false;
+        var starting = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+            using var host = create();
+            started = host.TryConnect(out _);
+        })
+        {
+            IsBackground = true,
+        };
+        starting.Start();
+        Assert.IsTrue(starting.Join(WaitBound), "the start of the external host waits for the windows' thread, which waits for the start");
+        return started;
+    }
+
+    // the first call that needs the external host starts it, and waits for the connection to its process.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AHandlerThatIsTheFirstToStartTheExternalHost_IsAnswered_WhenItsProcessCannotStart()
+        => AssertAHandlersWaitEndsAsync(() =>
+        {
+            static async Task NoProcess()
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("The process cannot start.");
+            }
+
+            var process = Substitute.For<IRDCoreServerProcess>();
+            process.HasExited.Returns(true);
+            process.StartAsync(default!, default!, default!, default).ReturnsForAnyArgs(_ => NoProcess());
+            var connection = new ChildConnection(process, Substitute.For<ILanguageServerProtocolTransportLayer>(), NullLogger<ChildConnection>.Instance);
+
+            Assert.IsFalse(Starts(() => new ExternalHost(() => new ExternalHostProcess(connection, "rdc"), NullLogger<ExternalHost>.Instance)),
+                "the external host has no process");
+            _ = process.ReceivedWithAnyArgs(1).StartAsync(default!, default!, default!, default);
+        });
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AHandlerThatIsTheFirstToStartTheExternalHost_StartsItsProcess()
+        => AssertAHandlersWaitEndsAsync(() => Assert.IsTrue(Starts(ExternalHosts.New), "the external host did not start"));
+
+    private sealed class Clicked(Action<AutomationEvent> click) : IAutomationEventSink
+    {
+        public void OnEvent(AutomationEvent raised)
+        {
+            if (raised.Name == "Click")
+            {
+                click(raised);
+            }
+        }
+    }
+
+    // what is said when the user clicks a button of a form while no program runs, and a program is started: `click` hears the click on the windows' thread, and
+    // `program` is the program's thread. A program that hangs is let go by the end of its hold, and fails with `hung`.
+    private static async Task<string> SaidAsync(
+        string hung, Action<SessionTurn, ConcurrentQueue<string>, AutomationEvent> click, Action<SessionTurn, ConcurrentQueue<string>, Action> program)
+    {
+        var host = new RDFormsFormHost(new RDFormsAutomationServer(RDFormsPlatform.Headless));
+        var turn = new SessionTurn();
+        turn.Running += host.Hold;
+        var said = new ConcurrentQueue<string>();
+        var form = host.Create(new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty)
+        {
+            Kind = FormDesignerKind.VisualBasic6,
+            Caption = "Form1",
+            DesignerText = Form("Form1"),
+        });
+        try
+        {
+            var button = host.Server.Invoke(form, "Command1", AutomationInvocation.Get, [], [], CultureInfo.InvariantCulture)!;
+            host.Server.Advise(button, new Clicked(raised => click(turn, said, raised)));
+            host.Show(form, modal: false);
+            Click(RDFormsAutomationServer.HandleOf(form), ["Command1"]);
+
+            // a call of the program that raises nothing: the windows' thread makes it after the hold the program asked for as it started.
+            var ran = Task.Run(() => program(turn, said, () => _ = host.IsShown(form)));
+            try
+            {
+                await ran.WaitAsync(WaitBound);
+            }
+            catch (TimeoutException)
+            {
+                host.Hold(false);
+                await ran.WaitAsync(WaitBound);
+                Assert.Fail(hung);
+            }
+
+            return string.Join(" | ", said);
+        }
+        finally
+        {
+            host.Destroy(form);
+        }
+    }
+
+    // a click comes as a program starts, and waits; the program's DoEvents waits for the click.
+    [TestMethod]
+    [DataRow(true, DisplayName = "the click waits to be let in")]
+    [DataRow(false, DisplayName = "the click waits for the turn")]
+    public async Task AProgramThatStartsWhileAClickWaits_HandlesIt_InItsDoEvents(bool toBeLetIn)
+    {
+        using var clicked = new ManualResetEventSlim();
+        using var started = new ManualResetEventSlim();
+
+        var order = await SaidAsync("the program's DoEvents waits for the click, whose thread holds the windows' messages until the program ends",
+            (turn, said, raised) =>
+            {
+                using (turn.Waiting())
+                {
+                    clicked.Set();
+                    started.Wait();
+                    while (toBeLetIn && !turn.IsOpenForEvents)
+                    {
+                        raised.Serve(TimeSpan.FromMilliseconds(10));
+                    }
+
+                    turn.RunEvent(() => said.Enqueue("click"), raised.Serve);
+                }
+            },
+            (turn, said, call) =>
+            {
+                clicked.Wait();
+                turn.Enter();
+                started.Set();
+                call();
+                said.Enqueue("called");
+                turn.Pump();
+                said.Enqueue("program");
+                turn.Exit();
+            });
+
+        Assert.AreEqual("called | click | program", order);
+    }
+
+    // an event gives its thread to the program's calls for the time it says, however many come: a handler outside the process has calls of its own for it.
+    [TestMethod]
+    public async Task AnEventThatWaits_HasItsThreadBack_WhileAProgramMakesCallsWithoutAPause()
+    {
+        using var clicked = new ManualResetEventSlim();
+        using var started = new ManualResetEventSlim();
+        using var back = new ManualResetEventSlim();
+
+        var order = await SaidAsync("the event's thread makes the program's calls for as long as they come",
+            (_, said, raised) =>
+            {
+                clicked.Set();
+                started.Wait();
+
+                // long enough that a loaded machine leaves no such pause between two of the calls.
+                raised.Serve(TimeSpan.FromMilliseconds(100));
+                said.Enqueue("back");
+                back.Set();
+            },
+            (turn, said, call) =>
+            {
+                clicked.Wait();
+                turn.Enter();
+                started.Set();
+                while (!back.IsSet)
+                {
+                    call();
+                }
+
+                said.Enqueue("program");
+                turn.Exit();
+            });
+
+        Assert.AreEqual("back | program", order);
+    }
+
+    // a handler is in a call of its own as a program starts: it goes on while the program runs, and the windows' messages are held once it is done.
+    [TestMethod]
+    public async Task AProgramThatStartsWhileAHandlerWaits_HoldsTheWindowsMessages_OnceTheHandlerIsDone()
+    {
+        using var waits = new ManualResetEventSlim();
+        using var answered = new ManualResetEventSlim();
+        using var handled = new ManualResetEventSlim();
+        using var dispatched = new ManualResetEventSlim();
+
+        var order = await SaidAsync("the handler cannot go on: its thread holds the windows' messages until the program ends",
+            (turn, said, raised) =>
+            {
+                turn.RunEvent(() =>
+                {
+                    Dispatcher.UIThread.Post(() =>
+                    {
+                        said.Enqueue("message");
+                        dispatched.Set();
+                    });
+                    using (turn.Yield())
+                    {
+                        waits.Set();
+                        ServedThread.Current!.WaitFor(answered.WaitHandle);
+                    }
+
+                    said.Enqueue("click");
+                }, raised.Serve);
+                handled.Set();
+            },
+            (turn, said, call) =>
+            {
+                waits.Wait();
+                turn.Enter();
+                call();
+                answered.Set();
+                using (turn.Yield())
+                {
+                    handled.Wait();
+                }
+
+                // the windows' thread takes the message between two of these calls, unless it holds it.
+                for (var calls = 0; calls < 100; calls++)
+                {
+                    call();
+                }
+
+                said.Enqueue("program");
+                turn.Exit();
+                dispatched.Wait();
+            });
+
+        Assert.AreEqual("click | program | message", order);
     }
 
     // a handler that waits makes the calls other threads ask it for, each for the event its own thread handles, and handles none of the windows' messages: a click
@@ -382,5 +718,89 @@ public sealed class InProcessFormTests
         await Task.WhenAll(asked, handler, dispatched.Task).WaitAsync(Bound);
 
         Assert.AreEqual("call for 8 | handler of 7 | message", string.Join(" | ", said));
+    }
+
+    // a window that throws of its own, on the windows' thread, ends the run with a message wherever the program waits: the run is the one a command or a built
+    // program makes. What the window throws after that is let go.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Form1.Show", "back", false, DisplayName = "waiting for its forms")]
+    [DataRow("Form1.Show vbModal", "", false, DisplayName = "in a modal Show")]
+    [DataRow("Form1.Show vbModal", "", true, DisplayName = "in a modal Show, by a window that throws again as it is hidden")]
+    public async Task AnExceptionOnTheWindowsThread_EndsTheRun_WithAMessage(string show, string printed, bool throwsAsItIsHidden)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            using var host = ExternalHosts.InThisProcess(new StandInServer(), UnavailableFormHost.Instance);
+            var servers = new RemoteAutomationServer(host);
+            var (automation, hosted) = RDFormsHosting.Compose(servers, servers, new FormsOptions { Headless = true });
+            using var thrownAgain = new ManualResetEventSlim();
+            RDFormsObject? shown = null;
+            var forms = new Used(hosted, form =>
+            {
+                shown = form;
+                if (throwsAsItIsHidden)
+                {
+                    form.Form.Window.PropertyChanged += (_, changed) =>
+                    {
+                        if (changed.Property == Visual.IsVisibleProperty && changed.NewValue is false)
+                        {
+                            throw new InvalidOperationException("the window broke as it was hidden");
+                        }
+                    };
+                }
+
+                Dispatcher.UIThread.Post(() => throw new InvalidOperationException("the window broke"), DispatcherPriority.Background);
+                // it comes while the run ends, or once it stopped listening: it ends nothing, this process included.
+                Dispatcher.UIThread.Post(() =>
+                {
+                    thrownAgain.Set();
+                    throw new InvalidOperationException("and once more");
+                }, DispatcherPriority.Background);
+            });
+            var world = new ExternalWorld(automation, UnavailableNativeLibraryHost.Instance)
+            {
+                Forms = forms,
+                Interaction = RDFormsHosting.DialogsOf(hosted)!,
+                InProcessFormsFailure = failed => RDFormsHosting.OnFailure(hosted, failed),
+            };
+            using var ending = new CancellationTokenSource();
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var exit = -1;
+
+            // the first run only loads the program: the run under test is the one after it.
+            var run = ModuleWorkspace.InspectAsync([], Program($"If Command$ <> \"go\" Then Exit Sub: {show}: Debug.Print \"back\""), async (provider, _, _) =>
+            {
+                var (_, main) = ProgramRunner.EntryPointOf(provider.Session, ["Program"], null, out _)!.Value;
+                var errorDetails = Substitute.For<IErrorDetailsRecorder>();
+                exit = await ProgramRunner.RunAsync(provider, main, ["go"], errorDetails, output, error, unattended: false, ending.Token);
+            }, libraries: new ModuleWorkspace.WorkspaceLibraries(["VB", "VBRUN", "Outside"], Libraries(), Outside: world), language: SupportedLanguages.VB6,
+                engine: engine, forms: Forms("", "", ""));
+            try
+            {
+                await run.WaitAsync(WaitBound);
+            }
+            catch (TimeoutException)
+            {
+                // the program and the windows' thread are let go of, so that the rows after this one have them.
+                await ending.CancelAsync();
+                Dispatcher.UIThread.Post(() => shown?.Form.Hide(), DispatcherPriority.Send);
+                await run.WaitAsync(WaitBound);
+                Assert.Fail($"{engine}: the window's exception did not end the run. {error}");
+            }
+
+            Assert.IsTrue(thrownAgain.Wait(WaitBound), $"{engine}: the window did not throw again");
+            // nothing listens any more: the run is over, and its process goes on.
+            Dispatcher.UIThread.Post(() => throw new InvalidOperationException("and after the run"), DispatcherPriority.Background);
+            // the windows' thread takes a job only if the exceptions before it did not end it.
+            await RDFormsUI.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).GetTask().WaitAsync(WaitBound);
+
+            Assert.AreEqual((ProgramRunner.Failed, printed), (exit, output.ToString().Trim()), $"{engine}: {error}");
+            var said = error.ToString().Trim();
+            StringAssert.Contains(said, nameof(InvalidOperationException), engine.ToString());
+            StringAssert.EndsWith(said, "the window broke", engine.ToString());
+            Assert.HasCount(1, said.Split('\n'), $"{engine}: it says more than why it ended. {said}");
+        }
     }
 }

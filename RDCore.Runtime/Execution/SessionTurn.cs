@@ -15,7 +15,8 @@ namespace RDCore.Runtime.Execution;
 /// code gave it up. One that takes the turn while no program runs is the session's, and so is one its handlers' calls raise.
 /// </para>
 /// <para>
-/// An event raised on the thread that has the turn is raised by what that thread runs - a native function that dispatches the thread's messages - and is handled inside it.
+/// An event raised on the thread that has the turn is raised by what that thread runs (a native function that dispatches the thread's messages, for one)
+/// and is handled inside it.
 /// </para>
 /// </remarks>
 internal sealed class SessionTurn : ISessionTurn

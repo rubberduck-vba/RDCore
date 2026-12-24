@@ -76,6 +76,59 @@ internal static class ProgramRunner
     public static async Task<int> RunAsync(EnvironmentSessionProvider provider, VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments,
         IErrorDetailsRecorder errorDetails, TextWriter output, TextWriter error, bool unattended, CancellationToken token)
     {
+        // an exception of the forms' windows, in this process, ends the run: it is stopped as Ctrl+C stops it, and says why. One that comes once the run is
+        // ending, or over, is not why it ends.
+        var gate = new Lock();
+        Exception? failure = null;
+        var over = false;
+        using var ending = CancellationTokenSource.CreateLinkedTokenSource(token);
+        using var listening = provider.Outside.InProcessFormsFailure?.Invoke(failed =>
+        {
+            lock (gate)
+            {
+                if (!over && !ending.IsCancellationRequested)
+                {
+                    failure = failed;
+                    // this is the windows' thread, which runs none of what the cancellation wakes.
+                    _ = ending.CancelAsync();
+                }
+            }
+        });
+
+        bool WindowsFailed()
+        {
+            lock (gate)
+            {
+                return failure is not null;
+            }
+        }
+
+        int exit;
+        try
+        {
+            exit = await RunToExitAsync(provider, entryPoint, arguments, errorDetails, output, error, unattended, WindowsFailed, ending.Token);
+        }
+        finally
+        {
+            lock (gate)
+            {
+                over = true;
+            }
+        }
+
+        if (failure is null)
+        {
+            return exit;
+        }
+
+        await error.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, Resources.Run_WindowsFailed, failure.GetType().Name, failure.Message));
+        return Failed;
+    }
+
+    // the run, and what it says of how it ended: nothing of that once the windows ended it (windowsFailed), which the caller says instead.
+    private static async Task<int> RunToExitAsync(EnvironmentSessionProvider provider, VBTypeMemberSymbol entryPoint, IReadOnlyList<string> arguments,
+        IErrorDetailsRecorder errorDetails, TextWriter output, TextWriter error, bool unattended, Func<bool> windowsFailed, CancellationToken token)
+    {
         var outside = provider.Outside with { CommandLine = CommandLineOf(arguments) };
         var pipeline = RuntimeExecutionPipeline.Create(provider.Session, provider.Image, errorDetails, token, outside: outside);
         var result = await provider.Execution.RunAsync(pipeline, entryPoint, arguments, output.WriteLine, token, unattended);
@@ -84,6 +137,11 @@ internal static class ProgramRunner
         foreach (var line in result.Output)
         {
             await output.WriteLineAsync(line);
+        }
+
+        if (windowsFailed())
+        {
+            return Failed;
         }
 
         // an End ends the program, and so does a Stop in a release build (RD-VBAL §5.4.2.11): it ended, and no error ended it. A program that said the code
