@@ -294,6 +294,27 @@ if ($Manifest -and $Manifest.hostService -and (Test-RelativePath $Manifest.hostS
     }
 }
 
+# (i) where rdc login signs in (PlatformPublish.ps1): platform-settings.json names all of the marketplace's three settings, or none. Values are not printed.
+$SettingsFile = Join-Path $Root "platform-settings.json"
+if (-not (Test-Path -LiteralPath $SettingsFile -PathType Leaf)) {
+    Add-Failure "platform-settings.json is missing."
+}
+else {
+    try {
+        $marketplace = (Get-Content -LiteralPath $SettingsFile -Raw | ConvertFrom-Json).Configuration.CLI.Marketplace
+        if ($null -ne $marketplace) {
+            $guid = [guid]::Empty
+            foreach ($setting in "TenantId", "ClientId") {
+                if (-not [guid]::TryParseExact([string]$marketplace.$setting, "D", [ref]$guid)) { Add-Failure "platform-settings.json: the marketplace's $setting is not a GUID." }
+            }
+            if ([string]::IsNullOrWhiteSpace([string]$marketplace.Scope)) { Add-Failure "platform-settings.json: the marketplace's Scope is empty." }
+        }
+    }
+    catch {
+        Add-Failure "platform-settings.json is not valid JSON."
+    }
+}
+
 # (g) the root is for a user to find their way in: rdc as one file (hostService), the settings, the notices, and the components' folders. Everything
 # else is in a subfolder. appsettings.json is rdc's own settings, which the generic host reads from the application's folder (AppHost's content root).
 $RootFiles = @([string]$Manifest.hostService, "rdcore.json", "platform-settings.json", "appsettings.json") +
