@@ -104,6 +104,7 @@ public static class FileStatementStaticSemantics
                 foreach (var variable in variables)
                 {
                     checks.RequireBoundVariable(variable, "An input variable", "5.4.5.10");
+                    checks.RequireNotAnItemOfAnObject(variable, "An input variable", "5.4.5.10");
                     checks.RequireNotAnObject(variable, checks.TypeOf(variable), "An input variable", throughUserDefinedTypes: false);
                 }
                 return true;

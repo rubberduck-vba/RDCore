@@ -175,6 +175,13 @@ public sealed record class FileStatementRuntimeSemantics(
             return failure;
         }
 
+        // MS-VBA reads an item of an object before the line: a Dictionary's missing key is made even when no line is left (observed in Excel).
+        var isAnItem = Assignments.TryReadAnItemOfAnObject(session, context, variable, out var unread);
+        if (unread is { } failed)
+        {
+            return failed;
+        }
+
         // "If the file is empty or there are no characters after file-pointer-position, then runtime error 62
         // ('Input past end of file') is raised" - which an empty line read from a file that does have one is
         // not, so the channel tells the two apart rather than this reading an empty string as either.
@@ -182,6 +189,11 @@ public sealed record class FileStatementRuntimeSemantics(
         {
             return Failed(VBRuntimeErrorId.InputPastEndOfFile, statement,
                 $"#{channel.FileNumber} has no characters left to read");
+        }
+
+        if (isAnItem)
+        {
+            return RuntimeExecutionOutcome.Next;
         }
 
         // "The String data value is Let-assigned into <variable-name>". The variable is also where a coercion
@@ -481,6 +493,16 @@ public sealed record class FileStatementRuntimeSemantics(
         }
 
         var target = record.Data;
+
+        // the record read for an item of an object is a Variant's, and is dropped. Two bytes that describe no type are error 458 (MS-VBA, recorded in
+        // Excel). MS-VBA raises 13 for types 9, 13 and 36, which are 458 here too.
+        if (Assignments.TryReadAnItemOfAnObject(session, context, target, out var unread))
+        {
+            return unread ?? (record.Channel.TryReadRecord(VBVariantType.TypeInfo, 0, out _)
+                ? RuntimeExecutionOutcome.Next
+                : Failed(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, statement, "the record describes no type a Variant can hold"));
+        }
+
         var declaredType = Assignments.DeclaredTypeOfTarget(session, context, target);
 
         // a record, and an array of as many elements as its bounds give (a fixed-size array, and a resizable one of a Binary channel), are read into in

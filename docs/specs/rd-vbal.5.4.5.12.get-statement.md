@@ -26,6 +26,17 @@ subscripts of an array element are evaluated once.
 **RD-VBA follows MS-VBA:** a member of an object written without arguments (`c.Field`, `c.Name`) is not a target. It is
 [`VBC09333`](../diagnostics/vbc09333.md) (`VariableRequired`).
 
+**RD-VBA follows MS-VBA:** an item of an object that a `Variant` holds (`d("k")`) is read by the object's default
+member. `Get` then reads a `Variant`'s record and drops it. The item keeps its value, and a key a `Dictionary` doesn't
+have is made. When the two bytes read as the type descriptor describe no type, it is error 458. **MS-VBAL §5.4.5.12**
+makes such a target invalid.
+
+> [!NOTE]
+> **Not implemented.** For a variable declared `Object`, MS-VBA refuses such a target (`Variable required`). RD-VBA
+> stores the value in the item. It also stores it in an item reached through an array element (`a(0)("k")`).
+>
+> MS-VBA raises error 13 for an item when the type descriptor is 9, 13 or 36. RD-VBA raises error 458.
+
 ### Record Format
 
 `Get` reads the record format `Put` writes:
