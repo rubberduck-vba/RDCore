@@ -6,7 +6,7 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// An element of fixed-length <c>String</c>s, or such a field of an element, given to a <c>String</c> parameter (<strong>MS-VBAL §5.3.1.11</strong>): its text
 /// is read from the element the first evaluation of its subscripts selects, and written to the one the second selects, by reference and by value alike
-/// (observed in Excel). The second evaluation comes when the call returned. Both engines do so.
+/// (observed in Excel). The second evaluation comes when the call returned, and sees what the call changed. Both engines do so.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
@@ -24,17 +24,24 @@ public sealed class FixedStringTargetFoundAgainTests
                 "Private Type R", "    F As String * 4", "    G(0 To 3) As String * 4", "End Type",
                 "Private K As Long, Z As String, Given As String",
                 "Private a(0 To 3) As String * 4, rs(0 To 3) As R, b(0 To 3) As String",
+                "Private v As String * 4, r1 As R",
                 "Private Function Nxt() As Long", "    Z = Z & \"Nxt\" & K & \" \": Nxt = K Mod 4: K = K + 1", "End Function",
                 "Private Sub Put1(ByRef s As String)", "    Given = s: s = \"ZZZZ\"", "End Sub",
                 "Private Sub Look1(ByRef s As String)", "    Given = s", "End Sub",
                 "Private Sub Put2(ByVal s As String)", "    Given = s: s = \"ZZZZ\"", "End Sub",
                 "Private Sub PutAndMove(ByRef s As String, ByVal toK As Long)", "    Given = s: s = \"ZZZZ\": K = toK", "End Sub",
+                "Private Sub LookAndMove(ByRef s As String, ByVal toK As Long)", "    Given = s: K = toK", "End Sub",
+                "Private Sub SetAll(ByVal s As String)", "    Given = s: s = \"ZZZZ\"",
+                "    a(0) = \"new\": rs(0).F = \"new\": v = \"new\": r1.F = \"new\"", "End Sub",
+                "Private Sub SetByRef(ByRef s As String)", "    Given = s: a(0) = \"new\"", "End Sub",
+                "Private Sub SetAndFail(ByVal s As String)", "    Given = s: v = \"new\": Err.Raise 5", "End Sub",
                 "Public Sub Main()",
                 "    Dim i As Long, o As Box",
                 "    Set o = New Box",
                 "    For i = 0 To 3",
                 "        a(i) = String$(4, Chr$(97 + i)): rs(i).F = a(i): b(i) = a(i): rs(i).G(3) = a(i): rs(3).G(i) = a(i)",
                 "    Next",
+                "    v = \"aaaa\": r1.F = \"aaaa\"",
                 "    On Error Resume Next",
                 "    " + statement,
                 "    If Err.Number <> 0 Then Z = Z & \"error \" & Err.Number & \" \"",
@@ -70,18 +77,42 @@ public sealed class FixedStringTargetFoundAgainTests
             "Private Declare PtrSafe Function lstrlenA Lib \"kernel32\" (ByVal s As String) As Long",
             "Private Declare PtrSafe Function CharUpperA Lib \"user32\" (ByVal s As String) As LongPtr");
 
-    // the second evaluation comes after the call and sees what the call changed: a subscript the procedure moved, and the error it raises when it is out of
-    // the bounds, with nothing written (not recorded in Excel for a String).
+    // recorded in Excel (FSb, FSc) for an element and a field of an element: the second evaluation sees the subscript the procedure moved, and raises error 9
+    // when it is out of the bounds, with nothing written.
     [TestMethod]
     [DataRow("PutAndMove a(K), 2", "a({0})", "given [aaaa] after aaaa,bbbb,ZZZZ,dddd", DisplayName = "an element")]
     [DataRow("PutAndMove rs(K).F, 2", "rs({0}).F", "given [aaaa] after aaaa,bbbb,ZZZZ,dddd", DisplayName = "a field of an element")]
     [DataRow("PutAndMove rs(K).G(3), 2", "rs({0}).G(3)", "given [aaaa] after aaaa,bbbb,ZZZZ,dddd", DisplayName = "an element of a field of an element")]
     [DataRow("With rs(3): PutAndMove .G(K), 2: End With", "rs(3).G({0})", "given [aaaa] after aaaa,bbbb,ZZZZ,dddd", DisplayName = "an element of a field of a With block")]
     [DataRow("PutAndMove Program.a(K), 2", "a({0})", "given [aaaa] after aaaa,bbbb,ZZZZ,dddd", DisplayName = "an element, through its module")]
+    [DataRow("LookAndMove a(K), 1", "a({0})", "given [aaaa] after aaaa,aaaa,cccc,dddd", DisplayName = "an element, only read")]
+    [DataRow("LookAndMove a(K), 9", "a({0})", "given [aaaa] error 9 after aaaa,bbbb,cccc,dddd", DisplayName = "an element out of the bounds, only read")]
+    [DataRow("PutAndMove a(K), -1", "a({0})", "given [aaaa] error 9 after aaaa,bbbb,cccc,dddd", DisplayName = "an element below the bounds")]
     [DataRow("PutAndMove a(K), 9", "a({0})", "given [aaaa] error 9 after aaaa,bbbb,cccc,dddd", DisplayName = "an element out of the bounds")]
     [DataRow("PutAndMove rs(K).F, 9", "rs({0}).F", "given [aaaa] error 9 after aaaa,bbbb,cccc,dddd", DisplayName = "a field of an element out of the bounds")]
     [DataRow("PutAndMove rs(K).G(3), 9", "rs({0}).G(3)", "given [aaaa] error 9 after aaaa,bbbb,cccc,dddd", DisplayName = "an element of a field of an element out of the bounds")]
     public Task ASubscriptTheProcedureChanged_SelectsTheElementWritten(string statement, string texts, string expected)
+        => ExpectAsync(expected, statement, texts);
+
+    // recorded in Excel (FSa): the text that was read goes over what the procedure assigned the variable itself, by value and by reference alike.
+    [TestMethod]
+    [DataRow("SetAll a(0)", "a({0})", "given [aaaa] after aaaa,bbbb,cccc,dddd", DisplayName = "an element")]
+    [DataRow("SetAll rs(0).F", "rs({0}).F", "given [aaaa] after aaaa,bbbb,cccc,dddd", DisplayName = "a field of an element")]
+    [DataRow("SetAll v", "v", "given [aaaa] after aaaa,aaaa,aaaa,aaaa", DisplayName = "a variable")]
+    [DataRow("SetByRef a(0)", "a({0})", "given [aaaa] after aaaa,bbbb,cccc,dddd", DisplayName = "an element, by reference")]
+    public Task AVariableTheProcedureAssigned_HoldsTheTextThatWasRead(string statement, string texts, string expected)
+        => ExpectAsync(expected, statement, texts);
+
+    // as the variable and the field of an element above (a field of a record variable has no row of its own).
+    [TestMethod]
+    public Task AFieldTheProcedureAssigned_HoldsTheTextThatWasRead()
+        => ExpectAsync("given [aaaa] after aaaa,aaaa,aaaa,aaaa", "SetAll r1.F", "r1.F");
+
+    // a copy is not written back: a String variable, and an argument in parentheses, keep what the procedure assigned.
+    [TestMethod]
+    [DataRow("SetAll (v)", "v", "given [aaaa] after new ,new ,new ,new ", DisplayName = "a variable in parentheses")]
+    [DataRow("SetAndFail v", "v", "given [aaaa] error 5 after new ,new ,new ,new ", DisplayName = "a call that raises an error")]
+    public Task AVariableTheProcedureAssigned_IsKept(string statement, string texts, string expected)
         => ExpectAsync(expected, statement, texts);
 
     // a member call evaluates the calls among its arguments before its target, and knows what they returned until it is over: Nxt runs again all the same.

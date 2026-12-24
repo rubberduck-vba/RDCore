@@ -424,8 +424,8 @@ A fixed-length `String` given to a `String` parameter is given as a `String` mad
 text is written back, padded with spaces or cut to the length. A call that raises an error writes nothing.
 
 MS-VBA evaluates an element, or a field of one, twice: the calls in it run twice, and the text is written to the element the
-second evaluation selects (observed in Excel for the calls in the table). RD-VBA does the same. With `a` an array of `String * 4`
-that holds `aaaa`, `bbbb`, `cccc` and `dddd`, `rs` an array of records with the same texts in the field `F`, and `Nxt` a
+second evaluation selects (observed in Excel). RD-VBA does the same. With `a` an array of `String * 4` that
+holds `aaaa`, `bbbb`, `cccc` and `dddd`, `rs` an array of records with the same texts in the field `F`, and `Nxt` a
 function that returns `0`, then `1`:
 
 |Call|The parameter|Given|`Nxt` runs|Written|
@@ -438,12 +438,13 @@ function that returns `0`, then `1`:
 
 An element of an array of variable-length `String`s is evaluated once.
 
-RD-VBA makes the second evaluation when the call returns, for a `Declare`'s `ByRef String` too, and it sees what the procedure
-changed: with `a(K)`, the text goes to the element `K` selects after the call, and a `K` that is then out of the bounds raises
-error 9 (Subscript out of range), with nothing written.
+The second evaluation comes when the call returns, for a `Declare`'s `ByRef String` too, and it sees what the procedure
+changed (observed in Excel): with `a(K)`, the text goes to the element `K` selects after the call, and a `K` that is
+then out of the bounds raises error 9 (Subscript out of range), with nothing written.
 
-A `ByVal` parameter of a procedure of the workspace writes back only an element, or a field of one. A fixed-length variable, and a
-field of a record that a variable holds, are given to it as a copy.
+A `ByVal` argument is written back as well, with the text that was read. When the procedure assigns the variable itself, that
+text goes over what it assigned (observed in Excel). With `s` a module's `String * 4` that holds `old1`, and a procedure that
+runs `s = "new"`, `s` holds `old1` after `Tidy s`, and `new` after `Tidy (s)`.
 
 #### A public variable of an object
 

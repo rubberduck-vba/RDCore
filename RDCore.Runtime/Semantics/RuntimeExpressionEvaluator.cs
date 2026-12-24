@@ -3084,12 +3084,12 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             calls.Gives(argumentResult.Value.Result);
 
-            // an element of fixed-length Strings, or such a field of an element, given by value is let its text again when the call is over, as one given by
-            // reference is. MS-VBA writes the text that was read, not what the procedure assigned the parameter (observed in Excel for an element).
+            // a fixed-length String variable given by value is let the text that was read when the call is over, as one given by reference is let what the
+            // parameter holds: over what the procedure assigned the variable (MS-VBA, observed in Excel for a variable, an element and a field).
             if (!external && !anyByAddress && IsUnobserved && parameter.ResolvedType is VBStringType and not VBFixedStringType
                 && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
-                && argumentNode is IndexExpressionNode or MemberAccessExpressionNode { Owner: not null }
-                && PlaceTypeOf(session, context, value ?? BoundTreeOf(session, argumentNode, context)) is (VBFixedStringType, true)
+                && argumentNode is SimpleNameExpressionNode or IndexExpressionNode or MemberAccessExpressionNode
+                && PlaceTypeOf(session, context, value ?? BoundTreeOf(session, argumentNode, context)) is VBFixedStringType
                 && argumentResult.Value.Result is { IsIndeterminate: false, RuntimeValue.BoxedValue: string text }
                 && session.Storage.TryAllocate(VBStringType.TypeInfo.DefaultValue.Size, new Execution.FixedStringArgument(null, 0, argumentNode, text),
                     out var writtenBack))
@@ -4287,7 +4287,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // MS-VBA evaluates the target of a fixed-length String argument twice, its subscripts and the calls in them, and writes to the variable the second
-    // evaluation selects (observed in Excel). Here the second one comes once the call returned, and sees what the call changed. What was known of the calls
+    // evaluation selects (observed in Excel). The second one comes once the call returned, and sees what the call changed. What was known of the calls
     // until the call was bound (CallStackFrame.Hoist) is not taken again: a member call lets go of it only when it is over.
     private RuntimeSemanticsEvaluationResult? WriteBackTo(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
         Execution.FixedStringArgument passed)
@@ -4472,7 +4472,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         // an analysis evaluates it once: what it evaluates it observes.
         var again = IsUnobserved && argument is not SimpleNameExpressionNode
-            && PlaceTypeOf(session, context, BoundTreeOf(session, argument, context)) is (VBFixedStringType, _);
+            && PlaceTypeOf(session, context, BoundTreeOf(session, argument, context)) is VBFixedStringType;
         var passed = new Execution.FixedStringArgument(cell, length, again ? argument : null, text);
         if (!session.Storage.TryAllocate(VBStringType.TypeInfo.DefaultValue.Size, passed, out var address))
         {
@@ -4484,27 +4484,27 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return true;
     }
 
-    // the declared type of an element or a field, by the declared types of what it is in, read without evaluating any of it, and whether finding it evaluates
-    // a subscript. Null for what those do not decide: an element of an array a Variant holds, a member of an object.
-    private static (VBType Type, bool Subscripts)? PlaceTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode place)
+    // the declared type of a variable, an element or a field, by the declared types of what it is in, read without evaluating any of it.
+    // Null for what those do not decide: an element of an array a Variant holds, a member of an object.
+    private static VBType? PlaceTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode place)
     {
         switch (place)
         {
             case BoundVariable { Variable: ITypedSymbol { ResolvedType: { } declared } }:
-                return (declared, false);
+                return declared;
             case BoundQualifiedName { Member: ITypedSymbol { ResolvedType: { } declared } }:
-                return (declared, false);
+                return declared;
             case BoundIndex { Callee: var callee }:
-                return PlaceTypeOf(session, context, callee) is (VBArrayType { ItemType: { } item }, _) ? (item, true) : null;
+                return PlaceTypeOf(session, context, callee) is VBArrayType { ItemType: { } item } ? item : null;
             case BoundMember { DeclaredClass: null, Member: null, IsLateBound: false } member:
-                var owner = member.Owner is { } named ? PlaceTypeOf(session, context, named) : RecordBlockTypeOf(context) is { } block ? (block, false) : null;
-                if (owner is not (VBUserDefinedType record, var subscripts)
+                var owner = member.Owner is { } named ? PlaceTypeOf(session, context, named) : RecordBlockTypeOf(context);
+                if (owner is not VBUserDefinedType record
                     || CurrentTypes.Of(session.Symbols.Resolver, record).Field(member.Access.Member.IdentifierName) is not { ResolvedType: { } fieldType })
                 {
                     return null;
                 }
 
-                return member.Arguments is null ? (fieldType, subscripts) : fieldType is VBArrayType { ItemType: { } element } ? (element, true) : null;
+                return member.Arguments is null ? fieldType : fieldType is VBArrayType { ItemType: { } element } ? element : null;
             default:
                 return null;
         }
