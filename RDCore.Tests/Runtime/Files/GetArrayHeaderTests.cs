@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.Tests.Cli;
 using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.Runtime.Files;
@@ -301,6 +302,48 @@ public sealed class GetArrayHeaderTests
 
         Assert.IsFalse(RecordDataFormat.TryRead(new MemoryStream(Header(1, 10, 0)), new VBResizableArrayType(record), VBFileMode.Random, 0, out _));
     }
+
+    private const string ItemTypes =
+        "Private Type TInner\r\nV(1 To 2) As Integer\r\nEnd Type\r\n"
+        + "Private Type TItem\r\nN As Long\r\nA(1 To 3) As Integer\r\nC As TInner\r\nEnd Type\r\n"
+        + "Private Type TList\r\nEntries() As TItem\r\nEnd Type";
+
+    // two elements, each with a fixed-size array of its own and one in a record of its own, written from x and read into y: an array of TItem that Get
+    // sizes has to give each element the bounds their declarations have, or it reads none of their bytes, and the next element's from the wrong place.
+    private static Task<string[]> PutThenGetItems(string mode, string declaration, string items)
+        => ArrayStatementTargetTests.RunProgramAsync(ItemTypes, string.Empty,
+            declaration,
+            "Dim i As Long",
+            $"ReDim x{items}(1 To 2)",
+            "For i = 1 To 2",
+            $"x{items}(i).N = i * 10",
+            $"x{items}(i).A(1) = i",
+            $"x{items}(i).A(2) = i + 1",
+            $"x{items}(i).A(3) = i + 2",
+            $"x{items}(i).C.V(2) = i + 5",
+            "Next",
+            $"Open \"items.bin\" For {mode} As #1",
+            "Put #1, 1, x",
+            "Get #1, 1, y",
+            "Close #1",
+            "For i = 1 To 2",
+            $"With y{items}(i)",
+            "Debug.Print .N & \" \" & .A(1) & .A(2) & .A(3) & \" \" & .C.V(2) & \" \" & LBound(.A) & UBound(.A)",
+            "End With",
+            "Next");
+
+    private static readonly string[] BothItems = ["10 123 6 13", "20 234 7 13"];
+
+    [TestMethod]
+    [DataRow("Binary")]
+    [DataRow("Random")]
+    public async Task ARecordsArrayOfRecords_IsReadWithItsFixedSizeArrays(string mode)
+        => CollectionAssert.AreEqual(BothItems, await PutThenGetItems(mode, "Dim x As TList, y As TList", ".Entries"));
+
+    // a resizable array variable of a Random channel is sized by the record, as a record's array field is.
+    [TestMethod]
+    public async Task AnArrayOfRecordsVariable_OfARandomChannel_IsReadWithItsFixedSizeArrays()
+        => CollectionAssert.AreEqual(BothItems, await PutThenGetItems("Random", "Dim x() As TItem, y() As TItem", string.Empty));
 
     // an array that was there before the Get has values of its own: what the file does not have makes them zeros.
     [TestMethod]

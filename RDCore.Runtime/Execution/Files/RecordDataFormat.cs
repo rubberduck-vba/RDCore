@@ -5,6 +5,7 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using System.Collections.Immutable;
 using System.Text;
 
@@ -172,9 +173,11 @@ internal static class RecordDataFormat
     /// <c>String</c> read in <see cref="VBFileMode.Binary"/> takes: "the number of bytes to read is the number
     /// of characters in <c>variable</c>".</param>
     /// <param name="value">The value read.</param>
+    /// <param name="defaults">What a variable of the session starts as, which gives an element of an array the read makes the fixed-size arrays its
+    /// declaration has.</param>
     /// <returns><c>false</c> for a declared type this format has no row for.</returns>
     public static bool TryRead(
-        Stream stream, VBType declaredType, VBFileMode mode, int currentLength, out VBTypedValue? value)
+        Stream stream, VBType declaredType, VBFileMode mode, int currentLength, out VBTypedValue? value, IVariableDefaults? defaults = null)
     {
         value = null;
         if (declaredType.Equals(VBVariantType.TypeInfo))
@@ -185,7 +188,7 @@ internal static class RecordDataFormat
             if (descriptorBytes[1] == ArrayDescriptor)
             {
                 return DescribedType((VariantDescriptor)descriptorBytes[0]) is { } itemType
-                    && TryReadResizable(stream, itemType, mode, out value);
+                    && TryReadResizable(stream, itemType, mode, defaults, out value);
             }
 
             return TryReadDescribed(stream, (VariantDescriptor)descriptorBytes[0], VBFileMode.Random, currentLength, out value);
@@ -195,7 +198,8 @@ internal static class RecordDataFormat
         // other array is read into (TryReadInto).
         if (declaredType is VBArrayType arrayType)
         {
-            return mode is VBFileMode.Random && declaredType is not VBFixedSizeArrayType && TryReadResizable(stream, arrayType.ItemType, mode, out value);
+            return mode is VBFileMode.Random && declaredType is not VBFixedSizeArrayType
+                && TryReadResizable(stream, arrayType.ItemType, mode, defaults, out value);
         }
 
         return TryReadTyped(stream, declaredType, mode, currentLength, out value);
@@ -211,9 +215,10 @@ internal static class RecordDataFormat
     /// <param name="stream">The channel's stream, already positioned.</param>
     /// <param name="array">The array whose elements are replaced.</param>
     /// <param name="mode">The channel's mode.</param>
+    /// <param name="defaults">What a variable of the session starts as (<see cref="TryRead"/>).</param>
     /// <returns><c>false</c> for an element type the format has no row for.</returns>
-    public static bool TryReadInto(Stream stream, VBArrayValue array, VBFileMode mode)
-        => TryReadElements(stream, array.ItemType, array, mode);
+    public static bool TryReadInto(Stream stream, VBArrayValue array, VBFileMode mode, IVariableDefaults? defaults = null)
+        => TryReadElements(stream, array.ItemType, array, mode, defaults);
 
     /// <summary>
     /// Reads one record into <paramref name="udt"/>'s fields, in declaration order, replacing each
@@ -228,15 +233,16 @@ internal static class RecordDataFormat
     /// <param name="stream">The channel's stream, already positioned.</param>
     /// <param name="udt">The UDT value whose fields are replaced.</param>
     /// <param name="mode">The channel's mode, which decides how a <c>String</c> field is framed.</param>
+    /// <param name="defaults">What a variable of the session starts as (<see cref="TryRead"/>).</param>
     /// <returns><c>false</c> for a field whose type the format has no row for.</returns>
-    public static bool TryReadInto(Stream stream, VBUserDefinedTypeValue udt, VBFileMode mode)
+    public static bool TryReadInto(Stream stream, VBUserDefinedTypeValue udt, VBFileMode mode, IVariableDefaults? defaults = null)
     {
         for (var index = 0; index < udt.Fields.Length; index++)
         {
             // a nested record and a fixed-size array are read into in place, so they keep their identity the way the outer record does; any other field
             // is let what was read in place (TryLetFieldAt): a ByRef parameter given it is bound to its cell (MS-VBAL §5.3.1.11).
             var current = udt.FieldAt(index);
-            if (!TryReadMember(stream, udt.Fields[index].ResolvedType ?? VBVariantType.TypeInfo, current, mode, out var value, udt, index)
+            if (!TryReadMember(stream, udt.Fields[index].ResolvedType ?? VBVariantType.TypeInfo, current, mode, defaults, out var value, udt, index)
                 || (!ReferenceEquals(value, current) && !udt.TryLetFieldAt(index, value!)))
             {
                 return false;
@@ -324,7 +330,7 @@ internal static class RecordDataFormat
     // the read side of TryWriteMember. A record, and a fixed-size array, is read into the value the member holds, which is what value is then; a resizable
     // array is a new one of the bounds the record gives, or one with none.
     private static bool TryReadMember(
-        Stream stream, VBType declared, VBTypedValue? current, VBFileMode mode, out VBTypedValue? value,
+        Stream stream, VBType declared, VBTypedValue? current, VBFileMode mode, IVariableDefaults? defaults, out VBTypedValue? value,
         VBUserDefinedTypeValue? owner = null, int field = 0)
     {
         value = null;
@@ -332,11 +338,11 @@ internal static class RecordDataFormat
         {
             case VBUserDefinedType when current is VBUserDefinedTypeValue record:
                 value = record;
-                return TryReadInto(stream, record, mode);
+                return TryReadInto(stream, record, mode, defaults);
 
             // a Variant member is a Variant still, whatever it was read as: the next Put writes its descriptor.
             case VBVariantType:
-                if (!TryRead(stream, declared, mode, 0, out var held))
+                if (!TryRead(stream, declared, mode, 0, out var held, defaults))
                 {
                     return false;
                 }
@@ -353,10 +359,10 @@ internal static class RecordDataFormat
 
             case VBFixedSizeArrayType fixedArray when current is VBArrayValue elements:
                 value = elements;
-                return TryReadElements(stream, fixedArray.ItemType, elements, mode);
+                return TryReadElements(stream, fixedArray.ItemType, elements, mode, defaults);
 
             case VBArrayType arrayType:
-                return TryReadResizable(stream, arrayType.ItemType, mode, out value, owner, field);
+                return TryReadResizable(stream, arrayType.ItemType, mode, defaults, out value, owner, field);
 
             default:
                 return TryReadTyped(stream, declared, mode, 0, out value);
@@ -365,7 +371,8 @@ internal static class RecordDataFormat
 
     // owner and field say which field of a record the array is, when it is one.
     private static bool TryReadResizable(
-        Stream stream, VBType itemType, VBFileMode mode, out VBTypedValue? value, VBUserDefinedTypeValue? owner = null, int field = 0)
+        Stream stream, VBType itemType, VBFileMode mode, IVariableDefaults? defaults, out VBTypedValue? value,
+        VBUserDefinedTypeValue? owner = null, int field = 0)
     {
         value = null;
         var rank = BitConverter.ToInt16(ReadBytes(stream, sizeof(short)));
@@ -396,12 +403,13 @@ internal static class RecordDataFormat
         var cells = ElementCells.Of(itemType);
         VBArrayValue array = itemType is VBByteType
             ? new VBResizableByteArrayValue(dimensions, cells)
-            : new VBResizableArrayValue(dimensions, itemType, elementCell: cells);
+            : new VBResizableArrayValue(dimensions, itemType, defaults?.ElementDefaultOf(itemType), cells);
         value = array;
-        return TryReadElements(stream, itemType, array, mode, isNew: true);
+        return TryReadElements(stream, itemType, array, mode, defaults, isNew: true);
     }
 
-    private static bool TryReadElements(Stream stream, VBType itemType, VBArrayValue array, VBFileMode mode, bool isNew = false)
+    private static bool TryReadElements(
+        Stream stream, VBType itemType, VBArrayValue array, VBFileMode mode, IVariableDefaults? defaults, bool isNew = false)
     {
         var zeroWidth = isNew ? ZeroWidthOf(itemType) : null;
         // asked once: the length of a file open for writing can be a system call.
@@ -416,7 +424,7 @@ internal static class RecordDataFormat
             }
 
             var current = array.ElementAt(index);
-            if (!TryReadMember(stream, itemType, current, mode, out var element)
+            if (!TryReadMember(stream, itemType, current, mode, defaults, out var element)
                 || (!ReferenceEquals(element, current) && !array.TryLetElementAt(index, element!)))
             {
                 return false;
