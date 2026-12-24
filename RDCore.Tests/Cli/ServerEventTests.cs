@@ -798,7 +798,7 @@ public sealed class ServerEventTests
                 Assert.IsTrue(ended.Stopping);
 
                 server.LetGo.Set();
-                _ = await provider.Execution.TerminateAsync(wipe: true).WaitAsync(AnswerGuard);
+                await provider.Execution.TerminateAsync(wipe: true).WaitAsync(AnswerGuard);
                 Assert.AreEqual(ProgramState.Idle, provider.Execution.State);
                 await raising.WaitAsync(AnswerGuard);
             }, debug: true, libraries: Libraries(server), engine: VBExecutionEngine.Interpreter);
