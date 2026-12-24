@@ -10,7 +10,6 @@ namespace RDCore.Tests.Runtime.Files;
 /// <strong>MS-VBAL §5.4.5.1.1</strong> the errors of a file number that cannot be an <c>Integer</c>. The expected values are those observed in
 /// Excel, where they differ from MS-VBAL.
 /// </summary>
-[TestCategory(TestCategories.Wide)]
 [TestClass]
 public sealed class FileNumberErrorTests
 {

@@ -17,7 +17,6 @@ namespace RDCore.Tests.Runtime.Files;
 /// The bytes <c>Put</c> writes for a <c>LongPtr</c>, and the value <c>Get</c> reads of them (<strong>MS-VBAL §5.4.5.11</strong>,
 /// <strong>§5.4.5.12</strong>): those of a <c>LongLong</c> in a 64-bit environment and of a <c>Long</c> in a 32-bit one (<strong>MS-VBAL §2.2</strong>).
 /// </summary>
-[TestCategory(TestCategories.Wide)]
 [TestClass]
 [TestCategory("MS-VBAL 5.4.5.11 Put")]
 [TestCategory("MS-VBAL 5.4.5.12 Get")]
