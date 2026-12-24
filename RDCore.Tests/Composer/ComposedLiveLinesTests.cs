@@ -77,7 +77,7 @@ public sealed class ComposedLiveLinesTests
     [TestMethod]
     [DataRow("#If DEBUGMODE Then|'@Dead|Public Function Count(ByVal A As Long) As Long|End Function|#Else|'@Live|Public Function Count(ByVal B As Long) As Long|"
         + "End Function|#End If", "Live", DisplayName = "a function in each branch")]
-    [DataRow("#If DEBUGMODE Then|Public Function Count(ByVal A As Long) As Long|#Else|Public Function Count(ByVal B As Long) As Long|#End If|    Count = B|"
+    [DataRow("#If DEBUGMODE Then|Public Function Count(ByVal A As Long) As Long|#Else|Public Function Count(ByVal B As Long) As Long|#End If|    Count = 1|"
         + "End Function", "", DisplayName = "a header in each branch, one body")]
     public async Task AProcedureWrittenInEachBranch_IsTheLiveOne_WithItsParametersAndAnnotations(string lines, string annotations)
     {
