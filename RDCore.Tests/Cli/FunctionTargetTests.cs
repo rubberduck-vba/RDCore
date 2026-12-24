@@ -107,6 +107,11 @@ public sealed class FunctionTargetTests
         "Private Function Own() As Bag", "    Trail = Trail & \"f \"", "    Set Own = Me", "End Function",
         "Public Sub Fill()", "    Own(1) = 5", "End Sub"));
 
+    // a class whose default property takes no argument, and says what it is given.
+    private static readonly (string, string) Number = ("Number", ClassModule("Number",
+        "Public Property Get V() As Long", "Attribute V.VB_UserMemId = 0", "End Property",
+        "Public Property Let V(ByVal x As Long)", "Attribute V.VB_UserMemId = 0", "    Trail = Trail & \"let\" & x & \" \"", "End Property"));
+
     // each function writes "f " to Trail when it is called, and T its own tag.
     private const string Givers = "Public b As New Bag ;; Public Trail As String"
         + " ;; Function T(ByVal s As String, ByVal x As Long) As Long ;; Trail = Trail & s & \" \" ;; T = x ;; End Function"
@@ -116,13 +121,14 @@ public sealed class FunctionTargetTests
         + " ;; Function GetNothing() As Bag ;; Trail = Trail & \"f \" ;; End Function"
         + " ;; Function GetArray() As Variant ;; Trail = Trail & \"f \" ;; GetArray = Array(10, 11) ;; End Function"
         + " ;; Function GetEmpty() As Variant ;; Trail = Trail & \"f \" ;; End Function"
+        + " ;; Function GetNumbers() As Collection ;; Trail = Trail & \"f \" ;; Set GetNumbers = New Collection ;; GetNumbers.Add New Number ;; End Function"
         + " ;; Function Given(ByVal i As Long) As Bag ;; Trail = Trail & \"g\" & i & \" \" ;; Set Given = b ;; End Function"
         + " ;; Function Maybe(Optional ByVal i As Long) As Variant ;; Trail = Trail & \"m\" & i & \" \" ;; Maybe = i ;; End Function"
         + " ;; Property Get Cell() As Bag ;; Trail = Trail & \"f \" ;; Set Cell = b ;; End Property";
 
     // MS-VBAL §5.6.13: arguments given to a function that declares no parameters index what it returns, so the assignment is of an element, or of the
     // default member, of what one call of it returned. Printed: the error, the type and value of b's element 1, and the calls in their order
-    // (MS-VBA, observed in Excel, but for the function of the class and the one that returns Nothing).
+    // (MS-VBA, observed in Excel, but for the function of the class, the one that returns Nothing and the Collection).
     [TestMethod]
     [DataRow("GetO(1) = 5", "0|Integer 5|f", DisplayName = "declared as a class")]
     [DataRow("GetL(1) = 5", "0|Integer 5|f", DisplayName = "declared As Object")]
@@ -135,6 +141,7 @@ public sealed class FunctionTargetTests
     [DataRow("GetArray(0) = 99", "0|Empty|f", DisplayName = "a Variant that holds an array: an element of the copy it returns")]
     [DataRow("GetArray(5) = 99", "9|Empty|f", DisplayName = "a subscript outside the array")]
     [DataRow("GetEmpty(0) = 99", "13|Empty|f", DisplayName = "a Variant that holds nothing")]
+    [DataRow("GetNumbers(1) = 5", "0|Empty|f let5", DisplayName = "a Collection: the default property of the object it holds")]
     public async Task AFunctionThatDeclaresNoParameters_GivenArguments_IsIndexed(string statement, string printed)
         => await AssertBothEnginesAsync(statement, printed);
 
@@ -149,7 +156,7 @@ public sealed class FunctionTargetTests
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
         {
-            var output = await RunAsync([Bag], Program(Givers, $"Err.Clear ;; {statement} ;; Dim e As Long ;; e = Err.Number ;; Err.Clear"
+            var output = await RunAsync([Bag, Number], Program(Givers, $"Err.Clear ;; {statement} ;; Dim e As Long ;; e = Err.Number ;; Err.Clear"
                 + " ;; Debug.Print e ;; If IsObject(b.Item(1)) Or IsEmpty(b.Item(1)) Then Debug.Print TypeName(b.Item(1))"
                 + " Else Debug.Print TypeName(b.Item(1)) & \" \" & b.Item(1) ;; Debug.Print Trail"), engine);
             Assert.AreEqual(printed, string.Join("|", output), $"{engine}");
