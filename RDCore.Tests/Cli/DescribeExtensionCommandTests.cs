@@ -159,9 +159,10 @@ public sealed class DescribeExtensionCommandTests
         Assert.AreEqual(1, await sut.ExecuteAsync(["RDCore.Diagnostics.exe"], CancellationToken.None));
         Assert.IsFalse(fs.File.Exists(Manifest));
         // the message says which SDK the extension is built on, and which this platform needs.
+        var built = sdk?.CompatibleRange ?? "?";
+        var needed = ExtensionManifestValidationService.SdkVersion.CompatibleRange;
         writer.Received(1).WriteMessage(Arg.Is<ConsoleMessageBuilder>(message => message.Kind == MessageKind.Error
-            && message.Body.Contains(sdk?.CompatibleRange ?? "?")
-            && message.Body.Contains(ExtensionManifestValidationService.SdkVersion.CompatibleRange)));
+            && message.Body.Contains(built) && message.Body.Contains(needed)));
 
         fs.AddFile(Manifest, new MockFileData("{}"));
 
