@@ -183,6 +183,39 @@ public sealed class LocalDeclaredInADeadBranchTests
                 "End Sub"),
             ("Other", ModuleWorkspace.StandardModule("Other", "Public Total As Long")));
 
+    [TestMethod]
+    [DataRow("False", new[] { "1" }, DisplayName = "a procedure of a dead branch: a variable")]
+    [DataRow("True", new[] { "5" }, DisplayName = "a procedure of a live branch: the procedure")]
+    public async Task ADeadLocalBesideAProcedureOfABranch_LeavesTheNameToTheProcedureWhereLive(string condition, string[] expected)
+        => await AssertBothEnginesAsync(expected, ModuleWorkspace.StandardModule("Program",
+            $"#If {condition} Then",
+            "Private Function Total() As Long",
+            "    Total = 5",
+            "End Function",
+            "#End If",
+            "Public Sub Main()",
+            "#If False Then",
+            "    Dim Total As Long",
+            "#End If",
+            $"#If Not {condition} Then",
+            "    Total = 1",
+            "#End If",
+            "    Debug.Print Total",
+            "End Sub"));
+
+    [TestMethod]
+    [Ignore("card dead-procedure-name-declares-nothing: with no dead local beside it, the use of a dead procedure's name declares nothing")]
+    public async Task AProcedureOfADeadBranch_LeavesItsNameToAVariable()
+        => await AssertBothEnginesAsync(["1"], ModuleWorkspace.StandardModule("Program",
+            "#If False Then",
+            "Private Sub Total()",
+            "End Sub",
+            "#End If",
+            "Public Sub Main()",
+            "    Total = 1",
+            "    Debug.Print Total",
+            "End Sub"));
+
     private static async Task AssertBothEnginesAsync(string[] expected, string program, params (string Name, string Source)[] modules)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })

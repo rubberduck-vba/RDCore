@@ -184,6 +184,17 @@ public sealed class SyntaxTreeSymbolProvider(
         var conditional = sites.Where(site => site.Value.TrueForAll(blocks.IsConditional))
             .ToDictionary(site => site.Key, site => site.Value.ToImmutableArray(), StringComparer.OrdinalIgnoreCase);
 
+        // and so a procedure, by each of its headers.
+        var conditionalProcedures = module.Children.SelectMany(child => child switch
+            {
+                MemberDeclarationNode member => member.WithEachHeader().Select(header => (header.Name, header.SourceLocation)),
+                ExternalMemberDeclarationNode external => [(external.Name, external.SourceLocation)],
+                _ => [],
+            })
+            .GroupBy(site => site.Name, site => site.SourceLocation, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.All(blocks.IsConditional))
+            .ToDictionary(group => group.Key, group => group.ToImmutableArray(), StringComparer.OrdinalIgnoreCase);
+
         moduleScopeNames.UnionWith(parseResult.Designer?.DeclaredControls().Select(control => control.Name) ?? []);
         foreach (var control in parseResult.Designer?.DeclaredControls() ?? [])
         {
@@ -210,7 +221,7 @@ public sealed class SyntaxTreeSymbolProvider(
         var scriptSymbols = script is null
             ? []
             : FromMember(builder, script, moduleScopeNames, conditional, blocks.IsConditional, directives, withImplicitDeclarations, implicitScope,
-                formMemberNames, ofTheModule: true)
+                formMemberNames, conditionalProcedures, ofTheModule: true)
                 .ToList();
         moduleScopeNames.UnionWith(scriptSymbols.Where(symbol => symbol is VBModuleFieldVariableMemberSymbol or VBConstantMemberSymbol)
             .Select(symbol => symbol.Name));
@@ -240,7 +251,7 @@ public sealed class SyntaxTreeSymbolProvider(
                     {
                         var symbols = FromMember(
                             builder, declared, moduleScopeNames, conditional, blocks.IsConditional, directives, withImplicitDeclarations, implicitScope,
-                            formMemberNames);
+                            formMemberNames, conditionalProcedures);
                         var isRepeat = !ReferenceEquals(declared, member) && string.Equals(declared.Name, member.Name, StringComparison.OrdinalIgnoreCase);
                         foreach (var symbol in isRepeat ? symbols.Take(1) : symbols)
                         {
@@ -287,7 +298,7 @@ public sealed class SyntaxTreeSymbolProvider(
         SymbolBuilder builder, MemberDeclarationNode member, IReadOnlySet<string> moduleScopeNames,
         IReadOnlyDictionary<string, ImmutableArray<SourceLocation>> conditional, Func<SourceLocation, bool> isConditional,
         ModuleDirectives directives, bool withImplicitDeclarations, ImplicitDeclarationScope implicitScope, IReadOnlySet<string> formMemberNames,
-        bool ofTheModule = false)
+        IReadOnlyDictionary<string, ImmutableArray<SourceLocation>> conditionalProcedures, bool ofTheModule = false)
     {
         switch (member.MemberKind)
         {
@@ -323,7 +334,7 @@ public sealed class SyntaxTreeSymbolProvider(
                     .ToDictionary(site => site.Key, site => site.Value, StringComparer.OrdinalIgnoreCase);
                 var locals = builder.BuildLocals(
                     member, procedure.Uri, outerScopeNames, directives, withImplicitDeclarations, implicitScope, conditionalOuter, isConditional, ofTheModule,
-                    formMemberNames);
+                    formMemberNames, conditionalProcedures);
                 foreach (var local in locals)
                 {
                     yield return local;

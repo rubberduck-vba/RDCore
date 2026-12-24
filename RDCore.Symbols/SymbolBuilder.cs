@@ -586,12 +586,14 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     // variables and constants, as VBScript's global code does, by a Dim or a Const anywhere in it, a ReDim, or a name it uses; the procedures see them.
     // <paramref name="formMemberNames"/> are the names of the members of the form whose code this is: a reference to one declares nothing. A ReDim of one
     // declares an array, as a ReDim of any property's name does, so they are not among the outer names.
+    // <paramref name="conditionalProcedures"/> are the names the module declares procedures by only in the branches of #If blocks, with where.
     public IEnumerable<Symbol> BuildLocals(
         MemberDeclarationNode member, Uri procedureUri, IReadOnlySet<string> outerScopeNames,
         ModuleDirectives directives = default, bool withImplicitDeclarations = true,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure,
         IReadOnlyDictionary<string, ImmutableArray<SourceLocation>>? conditionalOuter = null,
-        Func<SourceLocation, bool>? isConditional = null, bool ofTheModule = false, IReadOnlySet<string>? formMemberNames = null)
+        Func<SourceLocation, bool>? isConditional = null, bool ofTheModule = false, IReadOnlySet<string>? formMemberNames = null,
+        IReadOnlyDictionary<string, ImmutableArray<SourceLocation>>? conditionalProcedures = null)
     {
         if (ofTheModule)
         {
@@ -709,14 +711,17 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             {
                 // where the environment declares an implicit variable at module level, it is a site of the module's name beside the dead declarations: the
                 // host defines the live one of them (WorkspaceSymbol.LiveDeclaration), and this language server's scopes leave it out.
+                // a procedure of a #If branch has the name only where its branch is live: beside a dead local, the use declares a variable where both are dead.
+                var procedures = conditionalLocals.ContainsKey(reference.IdentifierName) && conditionalProcedures is not null
+                    && conditionalProcedures.TryGetValue(reference.IdentifierName, out var headers) ? headers : [];
                 if (UnlessLiveOf(reference.IdentifierName) is { } unlessLive
-                    && !IsOfTheLiveOuter(reference.IdentifierName, () => IsBoundToNoModuleData(reference))
+                    && !IsOfTheLiveOuter(reference.IdentifierName, () => procedures.IsEmpty && IsBoundByTheModule(reference))
                     && !IsBoundBeyondTheModule(reference, asRedimTarget: false))
                 {
                     declared.Add(reference.IdentifierName);
                     declaredUnlessLive.Add(reference.IdentifierName);
                     results.Add((implicitScope == ImplicitDeclarationScope.Module ? BuildImplicitModuleVariable(reference, null) : BuildImplicitLocal(reference, procedureUri, null))
-                        .With(SymbolProperties.UnlessLive, unlessLive));
+                        .With(SymbolProperties.UnlessLive, unlessLive.AddRange(procedures)));
                     continue;
                 }
 
@@ -782,13 +787,12 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             && variable.GetProperty(SymbolProperties.ImplicitlyDeclared)
             && variable.ParentUri.AbsoluteUri == moduleUri.AbsoluteUri;
 
-    // whether a name is bound, past the procedure's own declarations, to what is no variable or constant: a procedure or a property of this module, the one
-    // being read among them (a Function's or a Property Get's result). The module's variables and constants are among the outer names, and the ones a
-    // lookup finds besides are a script's own, or an earlier pass's: neither answers for the live code.
-    private bool IsBoundToNoModuleData(SimpleNameExpressionNode name)
+    // whether a name is bound past the procedure's own declarations: a procedure or a property of this module, the one being read among them (a Function's or
+    // a Property Get's result). A member RD-VBA adds to a library's class (SymbolProperties.LibraryAddition) is no name of VB6's, and binds nothing here.
+    private bool IsBoundByTheModule(SimpleNameExpressionNode name)
     {
         var resolved = resolver.ResolveValue(name, ScopeKind.Local, moduleUri);
-        return !resolved.IsUnbound && resolved.Symbol is not (VBModuleFieldVariableMemberSymbol or VBConstantMemberSymbol);
+        return !resolved.IsUnbound && resolved.Symbol?.GetProperty(SymbolProperties.LibraryAddition) is not true;
     }
 
     // whether a name the module declares only in #If branches is bound where the module's own declarations are not seen - a Public of another module, a member
