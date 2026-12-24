@@ -107,6 +107,21 @@ public sealed class InputStatementTests
         Assert.AreEqual("b", values["B"]);
     }
 
+    // a Date starts on January 1, 100: an earlier one is no date, which a Date variable refuses as it does any field that is none, and a Variant has as text.
+    [TestMethod]
+    [DataRow("0099-12-31")]
+    [DataRow("0001-01-01 12:00:00")]
+    public void Input_ADateBeforeTheYear100_IsNoDate(string field)
+    {
+        var (outcome, _) = RunOne($"#{field}#\r\n", VBDateType.TypeInfo);
+        var (read, value) = RunOne($"#{field}#\r\n", VBVariantType.TypeInfo);
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, outcome.Kind);
+        Assert.AreEqual((int)VBRuntimeErrorId.Overflow, outcome.ErrorInfo!.ErrorId);
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, read.Kind, read.ErrorInfo?.Verbose);
+        Assert.AreEqual(field, value);
+    }
+
     [TestMethod]
     public void Input_ANumericField_ReadsIntoANumericVariable()
     {

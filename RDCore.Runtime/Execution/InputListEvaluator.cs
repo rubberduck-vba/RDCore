@@ -271,7 +271,9 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
     private static bool TryParseDate(string text, out VBDateValue? value)
     {
         var parsed = DateTime.TryParseExact(
-            text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment);
+            text, DateFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var moment)
+            // a Date starts on January 1, 100: a field with an earlier day is text.
+            && moment.Year >= 100;
 
         // a field carrying only a time of day parses onto today's date, and VBA counts one from serial 0.
         if (parsed && moment.Date == DateTime.Today && text.Length == "HH:mm:ss".Length)

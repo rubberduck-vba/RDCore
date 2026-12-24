@@ -1,5 +1,13 @@
 ﻿using RDCore.External.Automation;
 using RDCore.External.Protocol;
+using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.External.Automation;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Intrinsic;
+using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
@@ -54,6 +62,21 @@ public sealed class AutomationProviderTests
                     {
                         Name = "Mix", Kind = MemberKind.Method, Type = "String",
                         Parameters = [new ParameterDescription { Name = "Parts", Type = "Variant", IsParamArray = true }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "Take", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Amounts", Type = "Long()", IsOptional = true }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "TakeCopy", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Amounts", Type = "Long()", IsByVal = true, IsOptional = true }],
+                    },
+                    new MemberDescription
+                    {
+                        Name = "TakeAny", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Amounts", Type = "Variant()", IsOptional = true }],
                     },
                     new MemberDescription { Name = "Contents", Kind = MemberKind.PropertyGet, Type = "Variant" },
                     new MemberDescription { Name = "Swap", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Vessel", Type = "Beaker" }] },
@@ -127,11 +150,22 @@ public sealed class AutomationProviderTests
         public void Fill(double amount, ref int spill) => spill = (int)Math.Ceiling(amount);
 
         // says what it was given, by writing back something of another type.
-        public void Level(ref object? amount) => amount = amount is int whole ? whole * 2.5 : $"({amount?.GetType().Name})";
+        public void Level(ref object? amount) => amount = amount switch
+        {
+            int whole => whole * 2.5,
+            long pointer => pointer + 1,
+            _ => $"({amount?.GetType().Name})",
+        };
 
         public string Pour(object? into) => into is Omitted ? "nowhere" : $"into {into}";
 
         public string Mix(params object[] parts) => string.Join("+", parts);
+
+        public string Take(int[] amounts) => $"{amounts.GetType().Name} {amounts.Length}";
+
+        public string TakeCopy(int[] amounts) => Take(amounts);
+
+        public string TakeAny(object[] amounts) => $"{amounts.GetType().Name} {amounts.Length}";
 
         public object Contents => new object[] { "a", 2, true };
 
@@ -417,12 +451,86 @@ public sealed class AutomationProviderTests
             "b.Level v",
             "Debug.Print v"));
 
+    // a LongPtr is the integer of a pointer's width (MS-VBAL §2.2), which is what the server is given and what it writes back.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ALongPtrVariablePassedToAVariantByReference_IsGivenAsTheIntegerItIs_AndWrittenBack(VBExecutionEngine engine)
+    {
+        var (output, _) = await Run(engine,
+            "Dim b As Lab.Beaker, p As LongPtr",
+            "Set b = New Lab.Beaker",
+            "p = 5",
+            "Debug.Print b.Pour(p)",
+            "b.Level p",
+            "Debug.Print p");
+
+        CollectionAssert.AreEqual(new[] { "into 5", "6" }, output);
+    }
+
+    [TestMethod]
+    public void ALongPtr_IsALongLongOfA64BitEnvironment_AndALongOfA32BitOne()
+    {
+        foreach (var (pointer, crossed) in new (VBLongPtrValue, object)[] { (new VBLongPtrValue(5L), 5L), (new VBLongPtrValue(5), 5) })
+        {
+            var given = AutomationMarshaller.ToAutomation(pointer, _ => null);
+            Assert.AreEqual(crossed, given);
+
+            var back = AutomationMarshaller.FromAutomation(given, pointer.TypeInfo, (_, _) => VBObjectValue.Nothing);
+            Assert.AreEqual(pointer.Is64Bit, Assert.IsInstanceOfType<VBLongPtrValue>(back).Is64Bit);
+            Assert.AreEqual(5L, ((VBLongPtrValue)back).Value);
+
+            var elements = AutomationMarshaller.ToAutomation(new VBResizableArrayValue([(0, 1)], pointer.TypeInfo), _ => null);
+            Assert.AreEqual(crossed.GetType(), elements!.GetType().GetElementType());
+        }
+    }
+
     [TestMethod]
     public async Task AnOptionalArgumentThatIsLeftOut_IsLeftOutForTheServer_AndOneThatIsGiven_IsGiven()
         => CollectionAssert.AreEqual(new[] { "nowhere", "into 7" }, await Run(
             "Dim b As New Lab.Beaker",
             "Debug.Print b.Pour()",
             "Debug.Print b.Pour(7)"));
+
+    // MS-VBAL §5.3.1.11: an optional parameter with no declared default is given its type's, and an array's is one with no elements.
+    [TestMethod]
+    [DataRow("b.Take()", "Int32[] 0", DisplayName = "left out")]
+    [DataRow("b.TakeCopy()", "Int32[] 0", DisplayName = "left out, by value")]
+    [DataRow("b.TakeAny()", "Object[] 0", DisplayName = "left out, of Variants")]
+    [DataRow("b.Take(none)", "Int32[] 0", DisplayName = "a variable with no elements")]
+    [DataRow("b.Take(two)", "Int32[] 2", DisplayName = "a variable with elements")]
+    public async Task AnArrayParameter_IsGivenAnArray_WithNoElementsWhenItIsLeftOut(string call, string given)
+    {
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var output = await RunAsync([], StandardModule("Program",
+                "Public Sub Main()",
+                "    Dim b As New Lab.Beaker",
+                "    Dim none() As Long, two() As Long",
+                "    ReDim two(0 To 1)",
+                $"    Debug.Print {call}",
+                "End Sub"), new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new FakeServer()), engine);
+            CollectionAssert.AreEqual(new[] { given }, output, $"{engine}: {string.Join("; ", output)}");
+        }
+    }
+
+    // whoever is given an array can change it, so one call's is never the next one's.
+    [TestMethod]
+    public async Task AnArrayLeftOut_IsAnotherArrayForEachCall()
+        => await InspectAsync([], StandardModule("Program", "Public Sub Main()", "End Sub"), (provider, _, _) =>
+        {
+            var root = new Uri("file:///workspace");
+            var parameter = new VBParameterSymbol(root, root, "amounts", SourceRange.Empty, SourceRange.Empty,
+                ParameterKind.ExplicitByRef, VBResizableArrayType.Of(VBLongType.TypeInfo), IsOptional: true);
+
+            var first = RuntimeProcedureInvoker.OmittedArgument(provider.Session, parameter).Result!.RuntimeValue;
+            var second = RuntimeProcedureInvoker.OmittedArgument(provider.Session, parameter).Result!.RuntimeValue;
+
+            Assert.AreNotSame(ArrayIn(first), ArrayIn(second));
+            return Task.CompletedTask;
+        });
+
+    private static VBArrayValue ArrayIn(IRuntimeValue value) => Assert.IsInstanceOfType<VBRuntimeValue<VBRuntimeArrayValue>>(value).StoredValue.Array;
 
     [TestMethod]
     public async Task TheArgumentsOfAParamArray_AreTheRestOfTheCall()

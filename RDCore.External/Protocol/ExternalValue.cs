@@ -239,7 +239,7 @@ public static class ExternalValues
         CurrencyWrapper currency => (ExternalValueKind.Currency, ((decimal)currency.WrappedObject).ToString(Invariant)),
 #pragma warning restore CS0618
         // a date is the number of days it is from the epoch of OLE Automation, which is all a VT_DATE ever is.
-        DateTime date => (ExternalValueKind.Date, date.ToOADate().ToString("R", Invariant)),
+        DateTime date => (ExternalValueKind.Date, SerialOf(date).ToString("R", Invariant)),
         string text => (ExternalValueKind.String, text),
         ErrorWrapper error => (ExternalValueKind.Error, error.ErrorCode.ToString(Invariant)),
         _ => null,
@@ -258,9 +258,22 @@ public static class ExternalValues
         uint @uint => (ExternalValueKind.UInt32, @uint),
         float single when float.IsFinite(single) => (ExternalValueKind.Single, single),
         double @double when double.IsFinite(@double) => (ExternalValueKind.Double, @double),
-        DateTime date => (ExternalValueKind.Date, date.ToOADate()),
+        DateTime date => (ExternalValueKind.Date, SerialOf(date)),
         _ => null,
     };
+
+    // a server can hold a date before the year 100, and a Date cannot (MS-VBAL §2.1): it is an overflow, as it is when the server is called in process.
+    private static double SerialOf(DateTime date)
+    {
+        try
+        {
+            return date.ToOADate();
+        }
+        catch (OverflowException)
+        {
+            throw new AutomationException(Overflow, string.Format(CultureInfo.CurrentCulture, ExternalMessages.ValueCannotCross, ExternalValueKind.Date));
+        }
+    }
 
     private static bool IsNumber(ExternalValueKind kind) => kind is ExternalValueKind.Boolean or ExternalValueKind.Byte or ExternalValueKind.SByte
         or ExternalValueKind.Integer or ExternalValueKind.UInt16 or ExternalValueKind.Long or ExternalValueKind.UInt32 or ExternalValueKind.Single
@@ -432,6 +445,7 @@ public static class ExternalValues
     };
 
     private const int TypeMismatch = unchecked((int)0x80020005);
+    private const int Overflow = unchecked((int)0x8002000A);
 
     private static bool IsScalar(ExternalValueKind kind) => kind is >= ExternalValueKind.Boolean and <= ExternalValueKind.Error;
 

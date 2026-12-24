@@ -70,6 +70,9 @@ internal static class AutomationMarshaller
                 return @long.Value;
             case VBLongLongValue longLong:
                 return longLong.Value;
+            // MS-VBAL §2.2: a LongPtr is a LongLong where a pointer has 64 bits, and a Long where it has 32. Automation has no type of its own for it.
+            case VBLongPtrValue pointer:
+                return pointer.Is64Bit ? (object)pointer.Value : (int)pointer.Value;
             case VBSingleValue single:
                 return single.Value;
             case VBDoubleValue @double:
@@ -121,6 +124,12 @@ internal static class AutomationMarshaller
     // a SAFEARRAY has the bounds the array has, and the element type its elements are declared: a Variant array is an array of objects.
     private static Array ToAutomation(VBArrayValue array, Func<VBRuntimeObjectId, object?> handleOf)
     {
+        // an array that has no dimensions yet is given as an array of one dimension with no elements.
+        if (!array.IsInitialized)
+        {
+            return Array.CreateInstance(ElementType(array.ItemType), 0);
+        }
+
         var lengths = array.Dimensions.Select(dimension => dimension.Length).ToArray();
         var lowerBounds = array.Dimensions.Select(dimension => dimension.LowerBound).ToArray();
         var result = Array.CreateInstance(ElementType(array.ItemType), lengths, lowerBounds);
@@ -140,7 +149,8 @@ internal static class AutomationMarshaller
         VBByteType => typeof(byte),
         VBIntegerType => typeof(short),
         VBLongType => typeof(int),
-        VBLongLongType => typeof(long),
+        VBLongLongType or VBLongPtrType_x64 => typeof(long),
+        VBLongPtrType_x86 => typeof(int),
         VBSingleType => typeof(float),
         VBDoubleType => typeof(double),
         VBBooleanType => typeof(bool),
@@ -205,6 +215,8 @@ internal static class AutomationMarshaller
                 VBIntegerType => new VBIntegerValue(Convert.ToInt16(Present(value), CultureInfo.InvariantCulture)),
                 VBLongType or VBEnumType => new VBLongValue(Convert.ToInt32(Present(value), CultureInfo.InvariantCulture)),
                 VBLongLongType => new VBLongLongValue(Convert.ToInt64(Present(value), CultureInfo.InvariantCulture)),
+                VBLongPtrType_x64 => new VBLongPtrValue(Convert.ToInt64(Present(value), CultureInfo.InvariantCulture)),
+                VBLongPtrType_x86 => new VBLongPtrValue(Convert.ToInt32(Present(value), CultureInfo.InvariantCulture)),
                 VBSingleType => new VBSingleValue(Convert.ToSingle(Present(value), CultureInfo.InvariantCulture)),
                 VBDoubleType => new VBDoubleValue(Convert.ToDouble(Present(value), CultureInfo.InvariantCulture)),
                 VBCurrencyType => CurrencyOf(Present(value)),
