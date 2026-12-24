@@ -167,9 +167,18 @@ public sealed class FormatTests
     public void AfterAFirstSectionOfLiterals_DateLettersMakeADateFormat_WhichWritesNoNull()
         => Assert.AreEqual(string.Empty, Formatted(VNull, "\\a;;;n"));
 
+    // Excel 16.0 build 20625.
     [TestMethod]
-    public void AColourName_IsNoDateSymbol()
-        => Assert.AreEqual("5", Formatted(V(5d), "[Red]0"));
+    [DataRow("\"a\";@", "abc", "aabc")]
+    [DataRow("\"a\";@", "", " ")]
+    [DataRow(";@", "", " ")]
+    [DataRow("[Red]@", "abc", "abc")]
+    public void AString_InAFormatThatIsAStringFormat_IsWrittenByItsSection(string format, string text, string expected)
+        => Assert.AreEqual(expected, Formatted(V(text), format));
+
+    [TestMethod]
+    public void ANullByAFormatOfLiteralsAndANumber_IsWrittenByItsFourthSection()
+        => Assert.AreEqual("non", Formatted(VNull, "\\a;0;0;none"));
 
     // Excel 16.0 build 20625.
     [TestMethod]
@@ -211,6 +220,26 @@ public sealed class FormatTests
     [DataRow(0d, ";;none", "")]
     [DataRow(0d, "hh;-0;0", "00")]
     [DataRow(-5d, "yyyy;0", "1899")]
+    [DataRow(5d, "\"a\";@", "a5")]
+    [DataRow(-5d, "\"a\";@", "a-5")]
+    [DataRow(5d, "\"a\";-0;none", "a")]
+    [DataRow(0d, "True;True;False", "True")]
+    [DataRow(-1d, "True;True;False", "True")]
+    [DataRow(-5d, "\"a\";-0;@", "-5")]
+    [DataRow(0d, "dd/mm/yyyy;;\"none\"", "30/12/1899")]
+    [DataRow(-5d, "dd/mm/yyyy;\"none\"", "25/12/1899")]
+    [DataRow(5d, "dd/mm/yyyy;;", "04/01/1900")]
+    [DataRow(5d, "[Blue]0;[Red]-0", "5")]
+    [DataRow(5d, "[Green]#,##0;[Red]-#,##0", "5")]
+    [DataRow(-5d, ";[Red]-0", "-5")]
+    [DataRow(-5d, "0;[Green]-0", "-5")]
+    [DataRow(-5d, "0;[Color5]-0", "-5")]
+    [DataRow(-5d, "0;[Other]-0", "-5")]
+    [DataRow(-5d, "0;[>100]-0", "-5")]
+    [DataRow(0.5, "[Red]hh:nn", "12:00")]
+    [DataRow(5d, "[h]:nn", ":00")]
+    [DataRow(5d, "0[Red]", "5")]
+    [DataRow(5d, "[Red]0", "5")]
     public void TheFirstSections_SayWhatTheLaterOnesAre(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
@@ -265,7 +294,21 @@ public sealed class FormatTests
     [DataRow(-400d, "#,##0,;(#,##0,);0", "0")]
     [DataRow(-0.4, "0;(0);0.00", "0.00")]
     [DataRow(-0.4, "0.0;(0)", "0.0")]
-    public void ANegativeNumber_ThatRoundsToZero_IsZero(double number, string format, string expected)
+    [DataRow(-400d, "#,##0,;(#,##0,)", "0")]
+    [DataRow(-400d, "0,", "0")]
+    [DataRow(-600d, "0,", "-1")]
+    [DataRow(400d, "#,##0,;(#,##0,);z", "z")]
+    [DataRow(0.4, "0;(0);z", "z")]
+    [DataRow(0.5, "0", "1")]
+    [DataRow(-0.5, "0;(0);z", "(1)")]
+    [DataRow(-0.4, "0;(0.0);z", "(0.4)")]
+    [DataRow(-0.4, "0;minus;z", "minus")]
+    [DataRow(-0.4, "\"a\";(0)", "a")]
+    [DataRow(-0.004, "0%;(0%);z", "z")]
+    [DataRow(-0.4, "0;(0E+0);z", "(4E-1)")]
+    [DataRow(-0.4, "#", "")]
+    [DataRow(-0.4, "#;(#);z", "z")]
+    public void ANumber_ThatItsSectionRoundsToZero_IsZero(double number, string format, string expected)
         => Assert.AreEqual(expected, Formatted(V(number), format));
 
     // Excel 16.0 build 20625.
@@ -286,7 +329,7 @@ public sealed class FormatTests
         Assert.AreEqual("-$5", Formatted(V(-5), "$#,##0;;\\Z\\e\\r\\o"), "an empty section is the first one's");
         Assert.AreEqual("0.00", Formatted(V(-0.001), "0.00"), "zero has no sign");
         Assert.AreEqual("0.00", Formatted(V(-0.001), "0.00;(0.00)"), "rounded before the section is chosen");
-        Assert.AreEqual("0.00", Formatted(V(0.001), "0.00;(0.00);\"zero\""));
+        Assert.AreEqual("zero", Formatted(V(0.001), "0.00;(0.00);\"zero\""));
     }
 
     // Excel 16.0 build 20625. Empty and Null give the first result, a zero-length String and vbNullString the second.

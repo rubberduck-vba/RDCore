@@ -349,8 +349,8 @@ first for any other number. `General Date`, `Long Date`, `Short Date` and `Long 
 is `hh:nn AMPM`, and `Short Time` `hh:nn`.
 
 Any other format is **user-defined**, of up to four sections separated by semicolons outside its literals (`"ABC"`, and
-the character after a `\`). What a section formats is read from the characters it uses outside its literals and the colour
-names of a cell's format (`[Red]`, `[Green]`, `[Color5]`): `@`, `&`, `<`, `>` or `!` make it a string section; otherwise a
+the character after a `\`). Text in brackets (`[Red]`, `[>100]`, `[h]`) is a literal that writes nothing, in any kind of format:
+`Format(5, "[h]:nn")` is `:00`. What a section formats is read from the characters it uses outside its literals: `@`, `&`, `<`, `>` or `!` make it a string section; otherwise a
 date or time symbol (`c`, `d`, `w`, `m`, `q`, `y`, `h`, `n`, `s`, `ttttt`, `AM/PM`, `A/P`, `AMPM`) that no digit
 placeholder (`0`, `#`) comes before makes it a date section; otherwise a digit placeholder, a separator, `%` or an exponent
 makes it a number section. So `"hh 0"` is a date format, and `"0 units"` a number format whose letters are literals, as in
@@ -361,7 +361,7 @@ The first section that is more than literals gives the whole format its kind, wh
 - In a **number format**, or one of literals only, the sections are number sections. The date and time symbols after the
   first such section are plain text, and so are `@`, `&`, `<`, `>` and `!`: `Format(0, "0;-0;zero")` is `zero`,
   `Format(-5, "0;minus")` is `minus` and `Format(0, "0;-0;@")` is `@`. An `e` that ends a number format is not written:
-  `Format(0, "0;-0;none")` is `non`. `[Red]` and `[Blue]` write nothing: `Format(-5, "#,##0;[Red]-#,##0")` is `-5`.
+  `Format(0, "0;-0;none")` is `non`.
 - In a **date format** the first section writes every value, with no minus sign: `Format(-5, """a"";none")` is `a`,
   `Format(-5, ";hh:nn")` is zero-length and `Format(-5, "yyyy;0")` is `1899`.
 - In a **string format** the first section writes the `String`: `Format(-5, ";@")` is `-5`.
@@ -396,8 +396,8 @@ In a string format, any value is written as its `String`, and a zero-length one 
 there is none. Otherwise a `String` that reads as a number is that number, one that reads as a date is that date, and any
 other is written as it is. In a number format the section is chosen by the sign: the second for a negative
 number and the third for zero when they are there and not empty, and otherwise the first, with a minus sign before
-everything it writes for a negative number. A negative number that its section rounds to zero is zero, and is written with
-no sign: `Format(-0.001, "0.00")` is `0.00`, `Format(-0.4, "0;(0)")` is `0` and `Format(-0.4, "0;(0);z")` is `z`, as in
+everything it writes for a negative number. A number that its own section rounds to zero (the negative section for a negative number) is zero, with no sign, and is
+written by the third section when there is one and by the first otherwise: `Format(-0.001, "0.00")` is `0.00`, `Format(-0.4, "0;(0)")` is `0` and `Format(-0.4, "0;(0);z")` is `z`, as in
 MS-VBA (recorded in Excel). A number written with an exponent does not round to zero. A date and a `Boolean` are the
 numbers they are.
 

@@ -433,16 +433,6 @@ internal static class NumberFormatting
             return Token.Literal;
         }
 
-        // a colour of a cell's format, which a String has none of: MS-VBA writes nothing for it.
-        var colour = FormatSections.ColourLength(section, index);
-        if (colour > 0 && section.Slice(index + 1, colour - 2) is var name
-            && (name.Equals("Red", StringComparison.OrdinalIgnoreCase) || name.Equals("Blue", StringComparison.OrdinalIgnoreCase)))
-        {
-            index += colour;
-            literal = [];
-            return Token.Literal;
-        }
-
         literal = section.Slice(index++, 1);
         return character switch
         {

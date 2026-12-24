@@ -28,7 +28,7 @@ internal sealed record class FormatFailure(VBRuntimeErrorId Error, string Rule);
 /// <para>
 /// The section a number is written by is chosen by its sign: the second for a negative number and the third for zero, when the
 /// format has them and they are not empty; otherwise the first, with a minus sign before what it writes for a negative number.
-/// A negative number that its section rounds to zero is zero, with no sign (MS-VBA): <c>Format(-0.001, "0.00")</c> is "0.00", and
+/// A number that its own section rounds to zero is zero, with no sign (MS-VBA): <c>Format(-0.001, "0.00")</c> is "0.00", and
 /// <c>Format(-0.4, "0;(0);z")</c> is "z".
 /// </para>
 /// </remarks>
@@ -112,8 +112,8 @@ internal static class FormatExpression
 
         var sign = number.Sign;
 
-        // a negative number that the section for it rounds to zero is zero: it is rounded before its section is chosen (MS-VBA).
-        if (sign < 0 && sections.Length >= 2 && NumberFormatting.RoundsToZero(sections[sections[1].IsEmpty ? 0 : 1].Of(format), number))
+        // a number that its own section rounds to zero is zero: it is rounded before the section that writes it is chosen (MS-VBA).
+        if (sign != 0 && sections.Length >= 2 && NumberFormatting.RoundsToZero(sections[sign < 0 && !sections[1].IsEmpty ? 1 : 0].Of(format), number))
         {
             sign = 0;
             number = NumberValue.Zero;

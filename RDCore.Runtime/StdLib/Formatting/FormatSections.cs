@@ -37,7 +37,8 @@ internal static class FormatSections
 
     /// <summary>
     /// Reads a literal at <paramref name="index"/>, if one begins there, and moves past it: a quoted run (to the end of the section if
-    /// its closing quote is missing), or the character after a backslash (nothing after a backslash that ends the section).
+    /// its closing quote is missing), or the character after a backslash (nothing after a backslash that ends the section). Text in brackets
+    /// (<c>[Red]</c>, <c>[h]</c>) is a literal that writes nothing (MS-VBA, observed in Excel); a bracket that is not closed is a character.
     /// </summary>
     public static bool TryReadLiteral(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal)
     {
@@ -52,6 +53,10 @@ internal static class FormatSections
             case '\\':
                 literal = index + 1 < section.Length ? section.Slice(index + 1, 1) : [];
                 index += 1 + literal.Length;
+                return true;
+            case '[' when section[index..].IndexOf(']') is > 0 and var close:
+                literal = [];
+                index += close + 1;
                 return true;
             default:
                 literal = default;
@@ -111,40 +116,6 @@ internal static class FormatSections
     }
 
     /// <summary>
-    /// The length of the colour of a cell's format at <paramref name="index"/>, brackets included, in any case: one of the eight names, or
-    /// <c>Color</c> and a number; 0 for none. Its letters are no date symbols.
-    /// </summary>
-    public static int ColourLength(ReadOnlySpan<char> section, int index)
-    {
-        if (section[index] != '[')
-        {
-            return 0;
-        }
-
-        var rest = section[(index + 1)..];
-        var close = rest.IndexOf(']');
-        if (close < 0)
-        {
-            return 0;
-        }
-
-        var name = rest[..close];
-        foreach (var colour in Colours)
-        {
-            if (name.Equals(colour, StringComparison.OrdinalIgnoreCase))
-            {
-                return close + 2;
-            }
-        }
-
-        return name.StartsWith("Color", StringComparison.OrdinalIgnoreCase) && name.Length > 5 && !name[5..].ContainsAnyExceptInRange('0', '9')
-            ? close + 2
-            : 0;
-    }
-
-    private static readonly string[] Colours = ["Black", "Blue", "Cyan", "Green", "Magenta", "Red", "White", "Yellow"];
-
-    /// <summary>
     /// What a section formats. A character placeholder, a case or a fill order makes it a string format; otherwise a date or time
     /// symbol makes it a date format, unless a digit placeholder comes before it: <c>"0 units"</c> is a number format, whose letters are
     /// literals, and <c>"hh 0"</c> a date format (MS-VBA, observed in Excel); otherwise a digit placeholder, a separator, a percentage or
@@ -158,12 +129,6 @@ internal static class FormatSections
         {
             if (TryReadLiteral(section, ref index, out _))
             {
-                continue;
-            }
-
-            if (ColourLength(section, index) is > 0 and var colour)
-            {
-                index += colour;
                 continue;
             }
 
