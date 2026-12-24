@@ -94,18 +94,30 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a member of an object compiled code does not reach (IsMemberOfAnObject says not): of
-    // what a call, a property or a default member returns, or of an Object. LetMember finds the object once the value is evaluated, and the interpreter's own
-    // statement does so too, but for two things it does first. It makes the calls among the arguments of the owner ahead of the value
-    // (ArgumentOrder.TargetCallsIn): an owner given one is assigned here only a constant, which no call changes, and only when a single list of arguments
-    // calls, since several are not evaluated in the order the owner alone is. And it converts an extended value to the type of the member from its 80 bits,
-    // which a payload does not keep. A value that calls is the interpreter's. The reasons this found are not the statement's.
+    // what a call, a property or a default member returns, or of an Object. LetMember evaluates the value, then finds the object. A constant is assigned here,
+    // which no call changes; any other value only when the order cannot show. A member bound late, of an Object, is given a variable as itself, read once its
+    // object is found (RD-VBAL §5.3.1.11): an object found by a call, which can change the variable, is the interpreter's to assign. A member bound early
+    // is given the value as it is before the object is found (observed in Excel for a call; the interpreter reads a variable after). The calls among the
+    // arguments of an owner are made ahead of the value (ArgumentOrder.TargetCallsIn), so such an owner is assigned only a constant, and only when a single
+    // list of arguments calls, since several are not evaluated in the order the owner alone is. The interpreter also converts an extended value to the type
+    // of the member from its 80 bits, which a payload does not keep. A value that calls is the interpreter's. The reasons this found are not the statement's.
     private MemberLetStep? FoundMemberLetOf(int offset, AssignmentStatementNode assignment)
     {
-        if (Bind(assignment.Target) is not BoundMember { Arguments: null, Owner: { } owner } target
-            || target.DeclaredClass is null
-                && _evaluator.DeclaredTypeOf(_session, owner.Expression, new RuntimeEvaluationContext(_procedure.Uri)) is not (VBClassType or VBObjectType))
+        if (Bind(assignment.Target) is not BoundMember { Arguments: null, Owner: { } owner } target)
         {
             return null;
+        }
+
+        var lateOwnerCalls = false;
+        if (target.DeclaredClass is null)
+        {
+            var type = _evaluator.DeclaredTypeOf(_session, owner.Expression, new RuntimeEvaluationContext(_procedure.Uri));
+            if (type is not (VBClassType or VBObjectType))
+            {
+                return null;
+            }
+
+            lateOwnerCalls = type is VBObjectType && ArgumentOrder.ContainsCall(owner);
         }
 
         var assigned = Bind(assignment.Value);
@@ -115,7 +127,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var mark = _reasons.Count;
-        if (Dynamic(assigned) is { } value && (calling == 0 || value is VariantOfNode { Value: ConstantNode }))
+        if (Dynamic(assigned) is { } value && (value is VariantOfNode { Value: ConstantNode } || calling == 0 && !lateOwnerCalls))
         {
             return new MemberLetStep(offset, value);
         }

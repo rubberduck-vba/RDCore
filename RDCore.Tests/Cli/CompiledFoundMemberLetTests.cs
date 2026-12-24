@@ -38,6 +38,10 @@ public sealed class CompiledFoundMemberLetTests
             "Attribute Kid.VB_UserMemId = 0",
             "    Set Kid = mChild",
             "End Property",
+            "Public Property Get Row(ByRef N As Long) As Object",
+            "    N = N + 1",
+            "    Set Row = Me",
+            "End Property",
             "Public Property Get Value() As Long",
             "    Value = mValue",
             "End Property",
@@ -64,6 +68,7 @@ public sealed class CompiledFoundMemberLetTests
         string[] lines =
         [
             "Private Root As Box",
+            "Private RowCount As Long",
             "Public Sub Main()",
             "    Set Root = New Box",
             "    Root.Fill",
@@ -74,6 +79,10 @@ public sealed class CompiledFoundMemberLetTests
             "Private Function BoxOf(ByVal Tag As String) As Box",
             "    Debug.Print Tag",
             "    Set BoxOf = Root",
+            "End Function",
+            "Private Function AddRow() As Object",
+            "    RowCount = RowCount + 1",
+            "    Set AddRow = Root",
             "End Function",
             "Private Function Told(ByVal Tag As String, ByVal Value As Long) As Long",
             "    Debug.Print Tag",
@@ -153,6 +162,22 @@ public sealed class CompiledFoundMemberLetTests
     [DataRow("Dim E As Double\nD = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\nB.Child.Value = D * E", null)]
     public async Task AValue_IsEvaluatedAfterTheObjectsArguments(string statement, string? expected)
         => await AssertWorkAsync(statement, times: 1, expected);
+
+    // a member bound late is given a variable as itself (RD-VBAL §5.3.1.11), read once its object is found, and finding the object can change it: a function,
+    // a property and a chain of members, each changing the variable the statement assigns.
+    [TestMethod]
+    [DataRow("AddRow().Value = RowCount", "let1 ; t1/0 ; end1/0/False")]
+    [DataRow("AddRow.Value = RowCount", "let1 ; t1/0 ; end1/0/False")]
+    [DataRow("B.Row(N).Value = N", "let1 ; t1/1 ; end1/0/False")]
+    [DataRow("B.Child.Row(N).Value = N", "let1 ; t1/1 ; end0/1/False")]
+    public async Task AValue_GivenToALateBoundObjectACallReturns_IsReadOnceTheObjectIsFound(string statement, string expected)
+        => await AssertWorkAsync(statement, times: 1, $"Completed | {expected} |");
+
+    [TestMethod]
+    [DataRow("AddRow().Value = 5", "let5 ; let5 ; let5 ; t6/0 ; end5/0/False")]
+    [DataRow("B.Row(N).Value = 5", "let5 ; let5 ; let5 ; t6/3 ; end5/0/False")]
+    public async Task AConstant_GivenToALateBoundObjectACallReturns_IsAssignedByCompiledCode(string statement, string expected)
+        => await AssertAssignedAsync(statement, $"Completed | {expected} |");
 
     // an owner that is Nothing, a value the property's type does not hold, and an error the property raises once it is assigned: the handler is given the
     // error, and the property holds what it held, or what it was given before the error.
