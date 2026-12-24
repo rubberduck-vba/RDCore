@@ -137,9 +137,11 @@ public sealed class LocalDeclaredInADeadBranchTests
             "    Debug.Print UBound(Items)",
             "End Sub"));
 
+    // under Option Explicit, where only the ReDim can declare the name: without it, the use after the ReDim would declare a variable that the ReDim fills.
     [TestMethod]
     public async Task AReDimBesideADeadLocalConstant_DeclaresItsArray()
         => await AssertBothEnginesAsync(["2"], ModuleWorkspace.StandardModule("Program",
+            "Option Explicit",
             "Public Sub Main()",
             "#If False Then",
             "    Const Items As Long = 1",
