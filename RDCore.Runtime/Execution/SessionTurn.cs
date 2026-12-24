@@ -73,11 +73,13 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private long _started;
     private int _stopped;
 
+    // the threads that wait for a condition (WaitUntil). Locked, as is what the conditions read, unless a single read of it is enough.
+    private readonly List<(Func<bool> IsMet, ManualResetEvent IsOver)> _waiters = [];
+
     // the events whose handlers are not done, by number, in the order they began: each is above the ones before it on the call stack. Written with the turn, and
-    // locked, as are the threads whose calls returned beneath one of them.
+    // the waiters locked.
     private readonly List<long> _begun = [];
     private long _lastBegun;
-    private readonly List<Beneath> _beneathHandlers = [];
 
     // what ends the program that runs, and whether it is over without that: an error of a handler ended it.
     private CancellationToken _end;
@@ -251,71 +253,92 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         return new YieldScope(this, null, previous, waitsAtTheStop, lastBegun);
     }
 
-    // the one place a turn that was given up is taken back. An event can begin before the turn is taken, so it is looked at with the turn, which the handlers
-    // that are waited for need: it is given up again meanwhile.
+    // the one place a turn that was given up is taken back.
     private void TakeBack(Hold hold, long lastBegun)
     {
         hold.Take();
-        while (WaitBeneath(lastBegun) is { } beneath)
+        if (_begun.Count > 0 && _begun[^1] > lastBegun)
         {
-            _ = hold.GiveUp();
-            using (beneath)
-            {
-                WaitServing(beneath.GoesOn);
-            }
-
-            hold.Take();
+            WaitForTheHandlersAbove(hold, lastBegun);
         }
 
         _ = Interlocked.Decrement(ref _yielded);
     }
 
-    // what the code that gave the turn up when lastBegun was the last event waits for; null when it goes on. Called with the turn.
-    private Beneath? WaitBeneath(long lastBegun)
+    // the code that gave the turn up when lastBegun was the last event goes on. One that is being ended waits for no handler that may never be done, such as one
+    // in a call that doesn't return, or one that shows a form the program hides as it ends. One at a stop is let go first, and has the turn before the program does.
+    private void WaitForTheHandlersAbove(Hold hold, long lastBegun)
     {
-        if (_begun.Count == 0 || _begun[^1] <= lastBegun)
-        {
-            return null;
-        }
+        var (thread, isAlongside) = (Thread.CurrentThread, _role.Value is Role.Alongside or Role.AlongsideEvent);
+        WaitUntil(hold, () => _begun.Count == 0 || _begun[^1] <= lastBegun
+            || (_isOver || _end.IsCancellationRequested || halt?.Pending is not null)
+                && (isAlongside || Volatile.Read(ref _stopped) == 0 && (_resuming is not { } resuming || resuming == thread)));
+    }
 
-        lock (_begun)
+    /// <summary>
+    /// Waits, with the turn given up, until <paramref name="isMet"/> says so, and has the turn again as it returns. Returns at once when it is met already.
+    /// </summary>
+    /// <remarks>
+    /// The condition is read with the turn, and again each time the turn is taken back, since it can change before that; and by <see cref="LookAgain"/>, on the
+    /// thread that changed something it reads. It is always read with the waiters locked, so it takes no other lock and waits for nothing.
+    /// </remarks>
+    /// <param name="hold">The hold of the code this thread runs, which has the turn.</param>
+    /// <param name="isMet">Whether the wait is over.</param>
+    private void WaitUntil(Hold hold, Func<bool> isMet)
+    {
+        while (true)
         {
-            var beneath = new Beneath(lastBegun, Thread.CurrentThread, _role.Value is Role.Alongside or Role.AlongsideEvent);
-            if (GoesOn(beneath))
+            using var isOver = new ManualResetEvent(initialState: false);
+            var waiter = (isMet, isOver);
+            lock (_waiters)
             {
-                beneath.Dispose();
-                return null;
+                if (isMet())
+                {
+                    return;
+                }
+
+                _waiters.Add(waiter);
             }
 
-            _beneathHandlers.Add(beneath);
-            return beneath;
+            _ = hold.GiveUp();
+            try
+            {
+                WaitStarted?.Invoke();
+                WaitServing(isOver);
+            }
+            finally
+            {
+                lock (_waiters)
+                {
+                    _ = _waiters.Remove(waiter);
+                }
+
+                hold.Take();
+            }
         }
     }
 
-    // called with _begun locked. A program that is being ended waits for no handler that may never be done, such as one in a call that doesn't return, or one
-    // that shows a form the program hides as it ends. One at a stop is let go first, and has the turn before the program does.
-    private bool GoesOn(Beneath code)
-        => _begun.Count == 0 || _begun[^1] <= code.LastBegun
-            || (_isOver || _end.IsCancellationRequested || halt?.Pending is not null)
-                && (code.IsAlongside || Volatile.Read(ref _stopped) == 0 && (_resuming is not { } resuming || resuming == code.Thread));
+    /// <summary>
+    /// Raised on a thread that starts to wait for a condition (<see cref="WaitUntil"/>), once it has given the turn up.
+    /// </summary>
+    internal event Action? WaitStarted;
 
-    // something the code beneath a handler waits for changed.
-    private void LookBeneath()
+    // something that a waiter's condition reads changed: the threads whose condition is met go on.
+    private void LookAgain()
     {
-        lock (_begun)
+        lock (_waiters)
         {
-            for (var at = _beneathHandlers.Count - 1; at >= 0; at--)
+            foreach (var (isMet, isOver) in _waiters)
             {
-                if (GoesOn(_beneathHandlers[at]))
+                if (isMet())
                 {
-                    _ = _beneathHandlers[at].GoesOn.Set();
-                    _beneathHandlers.RemoveAt(at);
+                    _ = isOver.Set();
                 }
             }
         }
     }
 
-    // a handler above can need a call that only this thread makes.
+    // what is waited for can need a call that only this thread makes.
     private void WaitServing(ManualResetEvent done)
     {
         if (ServedThread.Current is { } served)
@@ -345,12 +368,12 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     {
         var (previousEnd, previousIsOver) = (_end, _isOver);
         (_end, _isOver) = (end, false);
-        var registration = end.UnsafeRegister(static turn => ((SessionTurn)turn!).LookBeneath(), this);
+        var registration = end.UnsafeRegister(static turn => ((SessionTurn)turn!).LookAgain(), this);
         return new Scope(() =>
         {
             registration.Dispose();
             (_end, _isOver) = (previousEnd, previousIsOver);
-            LookBeneath();
+            LookAgain();
         });
     }
 
@@ -360,7 +383,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     internal void EndTheProgram()
     {
         _isOver = true;
-        LookBeneath();
+        LookAgain();
     }
 
     /// <inheritdoc/>
@@ -487,7 +510,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
     private long Begin()
     {
-        lock (_begun)
+        lock (_waiters)
         {
             _begun.Add(++_lastBegun);
             return _lastBegun;
@@ -496,12 +519,12 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
     private void Done(long number)
     {
-        lock (_begun)
+        lock (_waiters)
         {
             _ = _begun.Remove(number);
         }
 
-        LookBeneath();
+        LookAgain();
     }
 
     // an event of the program that came while the program waits at a stop waits for it to be resumed, and for the thread that waited there to have the turn back,
@@ -542,7 +565,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
             _stoppedThread = null;
             _stoppedHold = null;
             _ = Interlocked.Decrement(ref _stopped);
-            LookBeneath();
+            LookAgain();
         });
     }
 
@@ -630,23 +653,9 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
             if (waitsAtTheStop)
             {
                 _ = Interlocked.CompareExchange(ref turn._resuming, null, Thread.CurrentThread);
-                turn.LookBeneath();
+                turn.LookAgain();
             }
         }
-    }
-
-    // code whose call returned, on its thread, while a handler that began after lastBegun is not done.
-    private sealed class Beneath(long lastBegun, Thread thread, bool isAlongside) : IDisposable
-    {
-        public long LastBegun => lastBegun;
-
-        public Thread Thread => thread;
-
-        public bool IsAlongside => isAlongside;
-
-        public ManualResetEvent GoesOn { get; } = new(initialState: false);
-
-        public void Dispose() => GoesOn.Dispose();
     }
 
     private sealed class Scope(Action dispose) : IDisposable

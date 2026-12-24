@@ -265,7 +265,7 @@ public sealed class SessionTurnTests
     private sealed class CallWithAHandlerAbove(SessionTurn turn)
     {
         private readonly ManualResetEventSlim _handlerWaits = new();
-        private readonly ManualResetEventSlim _callReturned = new();
+        private readonly ManualResetEventSlim _callerWaitsOrWentOn = new();
         private readonly ManualResetEventSlim _handlerGoesOn = new();
 
         public ConcurrentQueue<string> Said { get; } = new();
@@ -279,10 +279,11 @@ public sealed class SessionTurnTests
             {
                 Handler = Started(() => turn.RunEvent(() => Handle(stopped)));
                 _handlerWaits.Wait();
-                _callReturned.Set();
+                turn.WaitStarted += _callerWaitsOrWentOn.Set;
             }
 
             Said.Enqueue("caller");
+            _callerWaitsOrWentOn.Set();
         }
 
         public void CallFromAProgram(bool stopped)
@@ -305,12 +306,8 @@ public sealed class SessionTurnTests
             Said.Enqueue("handler");
         }
 
-        // the caller's call has returned, and the caller waits for the handler, or went on and is over.
-        public void UntilTheCallerWaitsOrIsOver(Thread calling)
-        {
-            _callReturned.Wait();
-            UntilItWaitsOrIsOver(calling);
-        }
+        // the caller's call has returned, and the caller waits for the handler, or went on.
+        public void UntilTheCallerWaitsOrWentOn() => _callerWaitsOrWentOn.Wait();
 
         public void LetTheHandlerGoOn() => _handlerGoesOn.Set();
     }
@@ -330,7 +327,7 @@ public sealed class SessionTurnTests
         await Task.Run(() =>
         {
             var calling = isAHandler ? Started(() => turn.RunEvent(() => call.Call(stopped))) : Started(() => call.CallFromAProgram(stopped));
-            call.UntilTheCallerWaitsOrIsOver(calling);
+            call.UntilTheCallerWaitsOrWentOn();
             call.LetTheHandlerGoOn();
             call.Handler!.Join();
             calling.Join();
@@ -353,7 +350,7 @@ public sealed class SessionTurnTests
         {
             var asked = new AskedThread();
             var calling = asked.Run(() => call.CallFromAProgram(besideAStop));
-            call.UntilTheCallerWaitsOrIsOver(calling);
+            call.UntilTheCallerWaitsOrWentOn();
             if (besideAStop)
             {
                 using (turn.Alongside())
@@ -425,7 +422,7 @@ public sealed class SessionTurnTests
         {
             using var running = turn.RunsUntil(end.Token);
             var calling = Started(() => call.CallFromAProgram(stopped: false));
-            call.UntilTheCallerWaitsOrIsOver(calling);
+            call.UntilTheCallerWaitsOrWentOn();
             switch (ending)
             {
                 case Ending.Cancelled:
@@ -460,7 +457,7 @@ public sealed class SessionTurnTests
         {
             using var running = turn.RunsUntil(end.Token);
             var calling = Started(() => call.CallFromAProgram(stopped: true));
-            call.UntilTheCallerWaitsOrIsOver(calling);
+            call.UntilTheCallerWaitsOrWentOn();
             end.Cancel();
             UntilItWaitsOrIsOver(calling);
             call.LetTheHandlerGoOn();
@@ -547,7 +544,7 @@ public sealed class SessionTurnTests
         {
             using var running = turn.RunsUntil(end.Token);
             var calling = Started(() => call.CallFromAProgram(stopped: false));
-            call.UntilTheCallerWaitsOrIsOver(calling);
+            call.UntilTheCallerWaitsOrWentOn();
             using (turn.RunsUntil(CancellationToken.None))
             {
                 end.Cancel();
@@ -576,7 +573,7 @@ public sealed class SessionTurnTests
             var secondGoesOn = new ManualResetEventSlim();
             Thread? second = null;
             var calling = asked.Run(() => call.CallFromAProgram(stopped: false));
-            call.UntilTheCallerWaitsOrIsOver(calling);
+            call.UntilTheCallerWaitsOrWentOn();
             asked.Woken = () =>
             {
                 second = Started(() => turn.RunEvent(() =>
@@ -619,7 +616,7 @@ public sealed class SessionTurnTests
                 using var running = turn.RunsUntil(end.Token);
                 using var together = new Barrier(3);
                 var calling = Started(() => call.CallFromAProgram(stopped));
-                call.UntilTheCallerWaitsOrIsOver(calling);
+                call.UntilTheCallerWaitsOrWentOn();
                 Thread[] all =
                 [
                     Started(() => { together.SignalAndWait(); end.Cancel(); }),
