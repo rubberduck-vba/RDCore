@@ -116,6 +116,7 @@ public sealed class RuntimeExecutionPipeline
     public RuntimeSemanticsEvaluationResult RunProgram(
         VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default, bool endsCalls = false)
     {
+        SessionTurn.AssertCodeMayRunHere(_session);
         using var making = RunCalls.OnThisThread(Calls);
         using var ending = endsCalls ? Calls?.EndsWith(end) : null;
 
