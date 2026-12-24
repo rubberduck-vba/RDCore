@@ -12,8 +12,8 @@ namespace RDCore.Tests.Cli;
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
 public sealed class FixedStringTargetFoundAgainTests
 {
-    // a, b, the fields F and G(3) of rs and the elements of rs(3).G hold aaaa, bbbb, cccc and dddd. Nxt returns 0, then 1, and notes each time it runs. What each statement prints: what the procedure was
-    // given, the runs of Nxt, and the four texts after it.
+    // a, b, the fields F and G(3) of rs and the elements of rs(3).G hold aaaa, bbbb, cccc and dddd. Nxt returns 0, then 1, and notes each time it runs.
+    // What each statement prints: what the procedure was given, the runs of Nxt, and the four texts after it.
     private static async Task ExpectAsync(string expected, string statement, string texts, params string[] declarations)
     {
         var after = string.Join(" & \",\" & ", Enumerable.Range(0, 4).Select(i => string.Format(texts, i)));
