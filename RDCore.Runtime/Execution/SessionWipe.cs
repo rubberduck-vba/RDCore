@@ -1,3 +1,4 @@
+using RDCore.Runtime.Execution.Files;
 using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 
@@ -58,6 +59,7 @@ public static class SessionWipe
         Abandon(session);
 
         _ = session.Files.CloseAll();
+        (session.Files as SessionFileChannels)?.ForgetSearch();
         session.Errors.Clear();
         session.Objects.Clear();
 

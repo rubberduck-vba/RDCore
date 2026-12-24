@@ -1,6 +1,8 @@
 using RDCore.SDK.Runtime.Abstract.Execution;
 using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
+using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Errors;
 
 namespace RDCore.Tests.Runtime.Files;
 
@@ -67,6 +69,39 @@ public sealed class FileSystemModuleTests
     [TestMethod]
     public void Dir_OfAHiddenFile_IsOnlyWithvbHidden()
         => AssertPrinted("[]|a.txt|", "a.txt", "SetAttr \"/ws/a.txt\", vbHidden ;; P \"[\" & Dir(\"/ws/*.txt\") & \"]\" ;; P Dir(\"/ws/*.txt\", vbHidden)");
+
+    // Excel (FX05, FX07): a program may change the directory in its Dir loop. What Dir then finds differs from one row to another, so only this is pinned:
+    // nothing raises, and Dir ends.
+    [TestMethod]
+    [DataRow("Name \"/ws/\" & f As \"/ws/z\" & f", DisplayName = "each file renamed")]
+    [DataRow("If n = 1 Then Open \"/ws/zz.txt\" For Output As #1: Close #1", DisplayName = "a file added")]
+    [DataRow("If n = 1 Then Kill \"/ws/a3.txt\"", DisplayName = "a file deleted ahead")]
+    public void ADirLoopThatChangesTheDirectory_Ends_AndRaisesNothing(string change)
+        => AssertPrinted("0|True|", "a1.txt,a2.txt,a3.txt,a4.txt",
+            "Dim f As String, n As Long ;; Err.Clear ;; f = Dir(\"/ws/*.txt\") ;; Do While f <> \"\" And n < 20 ;; n = n + 1 ;; "
+            + change + " ;; f = Dir ;; Loop ;; P Err.Number ;; P (n < 20)");
+
+    [TestMethod]
+    public void Dir_AfterItsDirectoryIsRemoved_RaisesNothing()
+        => AssertPrinted("0|0|", "wd/,wd/a.txt,wd/b.txt",
+            "Dim f As String ;; f = Dir(\"/ws/wd/*.txt\") ;; Err.Clear ;; Kill \"/ws/wd/*.txt\" ;; RmDir \"/ws/wd\" ;; P Err.Number ;; f = Dir ;; P Err.Number");
+
+    [TestMethod]
+    public void Close_DoesNotEndADirLoop()
+        => AssertPrinted("b.txt|", "a.txt,b.txt", "Dim f As String ;; f = Dir(\"/ws/*.txt\") ;; Open \"/ws/a.txt\" For Input As #1 ;; Close ;; P Dir()");
+
+    // a run that follows another in the same session starts with no search, as in a new session.
+    [TestMethod]
+    public void AWipedSession_HasNoSearchToGoOnWith()
+    {
+        var fileSystem = new MockFileSystem(new Dictionary<string, MockFileData> { [$"{Root}/a.txt"] = new("a"), [$"{Root}/b.txt"] = new("b") });
+        var (session, _) = RuntimeSourceHarness.Run(fileSystem, [], new RuntimeOutputBuffer(), standardLibrary: true,
+            ["Dim f As String", $"f = Dir(\"{Root}/*.txt\")"]);
+
+        RDCore.Runtime.Execution.SessionWipe.End(session);
+
+        Assert.AreEqual(VBRuntimeErrorId.InvalidProcedureCallOrArgument.ToCode(), session.Files.TryFindNext(out _));
+    }
 
     // E01-E05: EOF of Input once nothing is left; always for Output and Append; for Binary and Random once a Get could not read a whole record.
     [TestMethod]

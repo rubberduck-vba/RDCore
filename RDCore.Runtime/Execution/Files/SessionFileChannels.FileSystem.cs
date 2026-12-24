@@ -14,8 +14,14 @@ internal sealed partial class SessionFileChannels
     // the attributes a file can be given and read back as: what SetAttr refuses any other of (G02).
     private const VBFileAttribute SettableAttributes = VBFileAttribute.VBReadOnly | VBFileAttribute.VBHidden | VBFileAttribute.VBSystem | VBFileAttribute.VBArchive;
 
-    // what Dir has left to give of the last pattern it was given: null when there is no pattern to go on with.
-    private Queue<string>? _search;
+    // the search Dir goes on with, of the last pattern it was given: null when there is none.
+    private DirSearch? _search;
+
+    // a search that has given its first name. The names to come are null until the next one is asked for, when the directory is read again.
+    private sealed record class DirSearch(string Directory, string Mask, VBFileAttribute Attributes, string First)
+    {
+        public Queue<string>? Rest { get; set; }
+    }
 
     /// <inheritdoc/>
     public RDCoreDiagnosticCode? TryGetCurrentDirectory(string? drive, out string path)
@@ -120,28 +126,35 @@ internal sealed partial class SessionFileChannels
             return unavailable;
         }
 
-        _search = new Queue<string>();
+        _search = null;
 
         // a volume label is asked for alone: with any other attribute, vbVolume is ignored.
         if (attributes == VBFileAttribute.VBVolume)
         {
             name = VolumeLabelOf(pattern);
-            _search = null;
             return null;
         }
 
         if (!TrySplit(pattern, out var directory, out var mask) || !fileSystem.Directory.Exists(directory))
         {
-            _search = null;
             return null;
         }
 
-        foreach (var match in Matches(directory, mask, attributes))
+        var found = Matches(directory, mask, attributes).ToList();
+        if (found.Count == 0)
         {
-            _search.Enqueue(match);
+            return null;
         }
 
-        return TryFindNext(out name);
+        name = found[0];
+
+        // MS-VBA reads the directory as it goes: what the program renames or adds once it has the first name can still be found (recorded in Excel). Under a
+        // mask that matches . it has read the directory whole by then.
+        _search = new DirSearch(directory, mask, attributes, name)
+        {
+            Rest = name is "." or ".." || Matches(".", mask) ? new Queue<string>(found.Skip(1)) : null,
+        };
+        return null;
     }
 
     /// <inheritdoc/>
@@ -154,7 +167,8 @@ internal sealed partial class SessionFileChannels
         }
 
         // the last match given, what follows is a zero-length String, and then there is no pattern to go on with (D01).
-        if (!_search.TryDequeue(out var next))
+        _search.Rest ??= new Queue<string>(NamesAfterTheFirst(_search));
+        if (!_search.Rest.TryDequeue(out var next))
         {
             _search = null;
             return null;
@@ -163,6 +177,19 @@ internal sealed partial class SessionFileChannels
         name = next;
         return null;
     }
+
+    // a session that is wiped has no search to go on with. Close and Reset do not forget it: a program may close its files in a Dir loop.
+    internal void ForgetSearch() => _search = null;
+
+    // what a directory holds now that comes after the first name a search gave, in Dir's order: nothing once the directory is gone.
+    private IEnumerable<string> NamesAfterTheFirst(DirSearch search)
+        => fileSystem.Directory.Exists(search.Directory)
+            ? Matches(search.Directory, search.Mask, search.Attributes).Where(name => InDirOrder(name, search.First) > 0)
+            : [];
+
+    // by upper-case spelling, and two that differ by capitals alone, as a file system that keeps them apart holds, by their ordinal.
+    private static int InDirOrder(string left, string right)
+        => StringComparer.OrdinalIgnoreCase.Compare(left, right) is var byLetters and not 0 ? byLetters : string.CompareOrdinal(left, right);
 
     // what is in a directory that a mask matches, in the order Dir gives them: . and .. first, then by their upper-case spelling (D03, D11). A directory only
     // with vbDirectory, a hidden or a system file only with vbHidden or vbSystem.
@@ -181,7 +208,7 @@ internal sealed partial class SessionFileChannels
             .Where(entry => attributes.HasFlag(VBFileAttribute.VBHidden) || !entry.Attributes.HasFlag(FileAttributes.Hidden))
             .Where(entry => attributes.HasFlag(VBFileAttribute.VBSystem) || !entry.Attributes.HasFlag(FileAttributes.System))
             .Select(entry => entry.Name)
-            .OrderBy(entry => entry, StringComparer.OrdinalIgnoreCase);
+            .Order(Comparer<string>.Create(InDirOrder));
         found.AddRange(entries);
         return found;
     }
