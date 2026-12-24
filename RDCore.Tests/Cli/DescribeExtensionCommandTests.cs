@@ -4,6 +4,7 @@ using NSubstitute;
 using RDCore.CLI.App.Commands;
 using RDCore.SDK.Client;
 using RDCore.CLI.ConsoleIO;
+using RDCore.CLI.ConsoleIO.Model;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Server.Configuration;
@@ -16,7 +17,19 @@ public sealed class DescribeExtensionCommandTests
 {
     private const string Manifest = "extension.manifest.json";
 
-    private static ExtensionInfo SampleInfo()
+    // built on the platform's own SDK.
+    private static ExtensionInfo SampleInfo() => SampleInfo(ExtensionManifestValidationService.SdkVersion);
+
+    // the platform's SDK, moved in the part that compatibility compares (the minor before 1.0, the major from 1.0), and in the patch.
+    private static PlatformVersion Sdk(int range = 0, int patch = 0)
+    {
+        var core = ExtensionManifestValidationService.SdkVersion.Core;
+        return PlatformVersion.Parse(core.Major > 0
+            ? $"{core.Major + range}.{core.Minor}.{core.Build + patch}"
+            : $"0.{core.Minor + range}.{core.Build + patch}");
+    }
+
+    private static ExtensionInfo SampleInfo(PlatformVersion? sdk)
         => new()
         {
             Name = "RDCore.Diagnostics.exe",
@@ -27,17 +40,18 @@ public sealed class DescribeExtensionCommandTests
             Description = "desc",
             FileHash = "hash",
             Capabilities = [new PlatformExtensionServerCapability(nameof(CliCommand))],
-            SdkVersion = PlatformVersion.Parse("0.1.2-alpha"),
+            SdkVersion = sdk,
         };
 
-    private static (DescribeExtensionCommand Sut, MockFileSystem Fs, IExtensionsProvider Provider) NewSut(bool unsafeDevMode = false)
+    private static (DescribeExtensionCommand Sut, MockFileSystem Fs, IExtensionsProvider Provider) NewSut(bool unsafeDevMode = false,
+        IConsoleMessageWriter? writer = null)
     {
         var options = new SdkAppOptions();
         options.Server.UnsafeDevMode = unsafeDevMode;
 
         var fs = new MockFileSystem();
         var provider = Substitute.For<IExtensionsProvider>();
-        var sut = new DescribeExtensionCommand(Substitute.For<IConsoleMessageWriter>(), fs, Options.Create(options), provider);
+        var sut = new DescribeExtensionCommand(writer ?? Substitute.For<IConsoleMessageWriter>(), fs, Options.Create(options), provider);
         return (sut, fs, provider);
     }
 
@@ -91,7 +105,7 @@ public sealed class DescribeExtensionCommandTests
         var written = System.Text.Json.JsonSerializer.Deserialize<ExtensionInfo>(fs.File.ReadAllText(Manifest))!;
         Assert.AreEqual("RDCore.Diagnostics", written.Id, "an extension that declares no id is known by its title");
         Assert.AreEqual("hash", written.FileHash);
-        Assert.AreEqual(PlatformVersion.Parse("0.1.2-alpha"), written.SdkVersion);
+        Assert.AreEqual(ExtensionManifestValidationService.SdkVersion, written.SdkVersion);
         Assert.IsNull(written.DiagnosticPrefix);
     }
 
@@ -129,5 +143,39 @@ public sealed class DescribeExtensionCommandTests
 
         Assert.AreEqual(1, exit);
         Assert.IsFalse(fs.File.Exists(Manifest));
+    }
+
+    [TestMethod]
+    [DataRow(-1, DisplayName = "an earlier range")]
+    [DataRow(1, DisplayName = "a later range")]
+    [DataRow(null, DisplayName = "no SDK version")]
+    public async Task AnSdkThePlatformCannotLoad_IsRefused_AndNoManifestIsWritten(int? range)
+    {
+        var sdk = range is { } step ? Sdk(step) : null;
+        var writer = Substitute.For<IConsoleMessageWriter>();
+        var (sut, fs, provider) = NewSut(unsafeDevMode: true, writer);
+        provider.Describe("RDCore.Diagnostics.exe", Arg.Any<string>()).Returns(SampleInfo(sdk));
+
+        Assert.AreEqual(1, await sut.ExecuteAsync(["RDCore.Diagnostics.exe"], CancellationToken.None));
+        Assert.IsFalse(fs.File.Exists(Manifest));
+        // the message says which SDK the extension is built on, and which this platform needs.
+        writer.Received(1).WriteMessage(Arg.Is<ConsoleMessageBuilder>(message => message.Kind == MessageKind.Error
+            && message.Body.Contains(sdk?.CompatibleRange ?? "?")
+            && message.Body.Contains(ExtensionManifestValidationService.SdkVersion.CompatibleRange)));
+
+        fs.AddFile(Manifest, new MockFileData("{}"));
+
+        Assert.AreEqual(1, await sut.ExecuteAsync(["RDCore.Diagnostics.exe", "--overwrite"], CancellationToken.None));
+        Assert.AreEqual("{}", fs.File.ReadAllText(Manifest));
+    }
+
+    [TestMethod]
+    public async Task AnotherPatchOfThePlatformsSdk_IsWritten()
+    {
+        var (sut, fs, provider) = NewSut(unsafeDevMode: true);
+        provider.Describe("RDCore.Diagnostics.exe", Arg.Any<string>()).Returns(SampleInfo(Sdk(patch: 1)));
+
+        Assert.AreEqual(0, await sut.ExecuteAsync(["RDCore.Diagnostics.exe"], CancellationToken.None));
+        Assert.IsTrue(fs.File.Exists(Manifest));
     }
 }
