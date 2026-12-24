@@ -45,7 +45,7 @@ public static class SessionAddressSites
 
     /// <summary>
     /// Whether <paramref name="member"/> is the <c>Declare</c> programs name <c>ArrPtr</c>: <c>VarPtr</c> of one of the Visual Basic runtimes, under any
-    /// name, with an array as its one parameter. It gives the address of the array variable, which is the session's to give: no library is loaded.
+    /// name, a function that returns a <c>LongPtr</c>, a <c>LongLong</c> or a <c>Long</c>, with an array as its one parameter. It gives the address of the array variable, which is the session's to give: no library is loaded.
     /// </summary>
     /// <param name="member">The member a call is bound to.</param>
     public static bool GivesArrayAddress(VBTypeMemberSymbol member)
