@@ -61,8 +61,8 @@ from outside its process, so ending the run ends the external host that makes th
 - A run is ended by the debugger's Stop. A pause and a breakpoint end no call. `Ctrl+C` in `rdc run` ends neither the run nor a call.
 - The call may be one that a handler of an event makes, also while the program waits at a stop, or for its forms once its own code is over. It has the same
   half second, and nothing more of the handler runs. The run is over once its handlers are.
-- A program that a handler ends while another handler is in a call ends that call the same way: with an `End` statement, or with an error nothing handles in a
-  program that waits for its forms. It ends as that handler ended it, with that error if there was one.
+- A program that a handler ends while another handler is in a call ends that call the same way: with an `End` statement, or with an error the
+  handler leaves unhandled. It ends as that handler ended it, with that error if there was one.
 - A run whose request is cancelled while a handler of an event is in progress clears the program's variables, as an `End` statement does. The debugger's Stop
   clears them in any case.
 - A call that returns within half a second leaves the external host running. The run ends as it does outside any call.

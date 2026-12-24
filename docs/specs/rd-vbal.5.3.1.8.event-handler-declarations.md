@@ -23,6 +23,15 @@ the same type here: a handler whose parameter is declared `Long` handles an even
 
 A handler is invoked by `RaiseEvent` ([**RD-VBAL §5.4.2.20**](rd-vbal.5.4.2.20.raiseevent-statement.md)) on the object that holds the event's source in the `WithEvents` variable, with that object as its target: its `Me` is the object that owns the variable, not the source.
 
+An error that a handler leaves unhandled ends the program with that error, whatever `On Error` statement is in effect in the code that raised the event or called what raised it (observed in Excel). An `On Error` statement around the `RaiseEvent`, or in any caller, does not catch it: the handler needs an `On Error` statement of its own. The same holds for an event of an automation server's object, of a form or its controls, and of a font, and when the event comes during a `DoEvents`. No `Class_Terminate` runs.
+
+Two kinds of handler of a form are apart:
+
+|Handler|An error it leaves unhandled|
+|---|---|
+|The form's `Initialize`|Is the error of the statement that loaded the form.|
+|`QueryUnload` and `Unload` of a VB6 form|Is the error of the statement that unloads the form. What VB6 does is not recorded.|
+
 An event of an automation server's object runs its handlers with the arguments the server passes. What the handlers leave in a `ByRef` parameter is what the server finds in its argument when the last one returns:
 
 |Parameter|What the server finds|
