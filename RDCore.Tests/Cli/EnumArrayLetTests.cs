@@ -77,13 +77,34 @@ public sealed class EnumArrayLetTests
 
     // MS-VBA 16.0.20625: "Type mismatch: array or user-defined type expected", on the Enum array.
     [TestMethod]
-    public async Task AnEnumArrayVariable_GivenToADeclaresLongArray_IsACompileError()
+    [DataRow("MoveNone b, a, 0", DisplayName = "a variable")]
+    [DataRow("MoveNone b, x.A, 0", DisplayName = "a record's field")]
+    public async Task AnEnumArray_GivenToADeclaresLongArray_IsACompileError(string call)
         => StringAssert.Contains(
             string.Join(" | ", await LoadErrorsAsync([], StandardModule("Program",
-                "Private Enum E", "    eA = 1", "End Enum",
+                "Private Enum E", "    eA = 1", "End Enum", "Private Type R", "    A() As E", "End Type",
                 "Private Declare PtrSafe Sub MoveNone Lib \"kernel32\" Alias \"RtlMoveMemory\" (v() As Long, w() As Long, ByVal n As LongPtr)",
-                "Public Sub Main()", "    Dim a() As E, b() As Long", "    MoveNone b, a, 0", "End Sub"))),
+                "Public Sub Main()", "    Dim a() As E, b() As Long, x As R", "    " + call, "End Sub"))),
             "Type mismatch: array or user-defined type expected");
+
+    // MS-VBA 16.0.20625: compiled, no error, and the callee reads the 7 and writes 8.
+    [TestMethod]
+    public async Task AnEnumArrayField_OfAFunctionsRecord_GivenToAnotherEnumsArray_IsGivenItsElements()
+    {
+        var program = StandardModule("Program",
+            "Private Got As Long", "Private Enum E", "    eA = 1", "End Enum", "Private Enum F", "    fA = 1", "End Enum",
+            "Private Type R", "    A() As E", "End Type",
+            "Private Function GetRec() As R", "    Dim x As R", "    ReDim x.A(1)", "    x.A(0) = 7", "    GetRec = x", "End Function",
+            "Private Sub Fill(ByRef v() As F)", "    v(0) = v(0) + 1", "    Got = v(0)", "End Sub",
+            "Public Sub Main()", "    Fill GetRec().A", "    Debug.Print Got", "End Sub");
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var printed = await RunAsync([], program, engine);
+
+            Assert.AreEqual("8", string.Join(" ", printed), engine.ToString());
+        }
+    }
 
     [TestMethod]
     public async Task AnEnumArray_GivenToAPropertyLetOfALongArray_IsACompileError()

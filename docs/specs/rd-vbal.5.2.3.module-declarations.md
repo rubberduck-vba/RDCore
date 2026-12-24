@@ -250,13 +250,14 @@ writes and `Get` reads ([**RD-VBAL §5.4.5.11**](rd-vbal.5.4.5.11.put-statement.
 A variable declared as an `Enum` has no members: `c.cRed` is [VBC09354](../diagnostics/vbc09354.md) _Invalid qualifier_.
 
 > [!NOTE]
-> **Not implemented.** An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
+> An array of an `Enum` is not bound to a `ByRef` array parameter of `Long`, nor an array of `Long` to one of an
 > `Enum`: the call is refused when the module loads, and so is such an assignment to a `Property Let`. A late-bound
 > call lends an array of an `Enum` to a `Long` array parameter, as MS-VBA does; an array of `Long` given to a
 > parameter that is an array of an `Enum` raises error 13, Type mismatch. A record's field that is an array of one
-> `Enum` is lent to a parameter that is an array of another, as MS-VBA does. A function's result or a `Property Let`
-> value that is an array of one `Enum` is refused for such a parameter. An array variable of an `Enum` given to a
-> `Declare`'s `Long` array parameter is refused when the module loads, as MS-VBA does.
+> `Enum` is lent to a parameter that is an array of another, and such a field of a function's result is given to it,
+> as MS-VBA does. A function's result that is itself such an array, or a `Property Let` value, is refused. An array of
+> an `Enum`, a variable or a record's field, given to a `Declare`'s `Long` array parameter is refused when the module
+> loads, as MS-VBA does.
 
 
 ## 5.2.3.5 External Procedure Declaration

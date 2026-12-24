@@ -246,8 +246,8 @@ internal static class ArgumentListStaticSemantics
             NameOf(argument)) : null;
     }
 
-    // MS-VBA refuses at compile time an array variable of an Enum given to a Declare's array of Long (observed in Excel). `a()` is the array itself, as `a`
-    // is (MS-VBAL §5.6.13.1).
+    // MS-VBA refuses at compile time an array of an Enum given to a Declare's array of Long, a variable or a record's field (observed in Excel). `a()` is
+    // the array itself, as `a` is (MS-VBAL §5.6.13.1). What a function returns, and a field of it, are not checked (not recorded in Excel).
     private static VBCompileErrorInfo? DeclareArrayError(StaticEvaluationContext context, VBType expected, ExpressionNode argument)
     {
         if (argument is IndexExpressionNode { Callee: SimpleNameExpressionNode } emptyList && IndexExpressionNode.IsEmptyArgumentList(emptyList.Arguments))
@@ -255,14 +255,19 @@ internal static class ArgumentListStaticSemantics
             argument = emptyList.Callee;
         }
 
-        if (expected is not VBLongType || argument is not SimpleNameExpressionNode name
-            || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol { ResolvedType: VBArrayType { ItemType: VBEnumType } } variable
-            || ExpressionStaticSemanticsEvaluator.IsProcedure(variable))
+        // the variable that is given, or whose field is: none for a field reached through a With block.
+        var variable = argument is MemberAccessExpressionNode access && IsRecordField(context, argument) ? access.Owner : argument;
+        if (expected is not VBLongType
+            || variable is not null && (variable is not SimpleNameExpressionNode name
+                || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol symbol
+                || ExpressionStaticSemanticsEvaluator.IsProcedure(symbol))
+            || ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument)
+                is not { IsSuccess: true, Result: VBArrayType { ItemType: VBEnumType } })
         {
             return null;
         }
 
-        return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, name.IdentifierName);
+        return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, NameOf(argument));
     }
 
     private static bool IsRecordField(StaticEvaluationContext context, ExpressionNode argument)
@@ -311,8 +316,8 @@ internal static class ArgumentListStaticSemantics
             return null;
         }
 
-        // a record's field that is an array of one Enum is lent to an array of another, as a variable is (observed in Excel). A function's result is not
-        // given to one (not recorded in Excel).
+        // a record's field that is an array of one Enum is given to an array of another, the record a variable or a function's result (observed in Excel). A
+        // function's result that is the array itself is not given to one (not recorded in Excel).
         if (parameter.ResolvedType is VBArrayType { ItemType: var taken } && given is VBArrayType { ItemType: var item } && AreTwoEnums(taken, item)
             && !IsRecordField(context, argument))
         {

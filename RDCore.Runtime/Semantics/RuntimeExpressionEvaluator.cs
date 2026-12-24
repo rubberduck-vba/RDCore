@@ -3066,8 +3066,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return external ? PassToDeclare(session, parameter, argumentNode, planned, out bound) : Bound(planned, out bound);
         }
 
+        // a record's field that is an array of one Enum is given to an array of another (observed in Excel, the record a function's result). Where the record
+        // is no variable its array is not lent: it is copied as it is, keeping its element type as a lent one does, and nothing reads the copy back.
+        var taken = parameter.ResolvedType;
+        if (argumentNode is MemberAccessExpressionNode && taken is VBArrayType { ItemType: VBEnumType } && value is VBArrayValue { ItemType: VBEnumType enumElement }
+            && !IsLateBound(session, context, reachedThrough))
+        {
+            taken = new VBResizableArrayType(enumElement);
+        }
+
         var coercionFrame = new LetCoercionStackFrame(argumentNode.Identity, InputIndex.CoercionSourceValue,
-            value, new VBTypeDescValue(parameter.ResolvedType), ConversionSite.Argument);
+            value, new VBTypeDescValue(taken), ConversionSite.Argument);
         var coercionResult = LetCoercionProvider!.EvaluateLetCoercionSemantics(session.Symbols.Resolver, argumentNode, coercionFrame);
         if (!coercionResult.IsApplicable)
         {
@@ -3939,7 +3948,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        // a Declare's array of Long is not lent a field that is an array of an Enum: no run has shown what MS-VBA does with one.
+        // a Declare's array of Long is not lent a field that is an array of an Enum. MS-VBA refuses a record variable's when the module loads (ArgumentListStaticSemantics);
+        // what reaches here, a field nested deeper, is one no run has shown.
         var enumsToDeclare = external && parameter.ResolvedType is VBArrayType { ItemType: VBLongType } && fieldType is VBArrayType { ItemType: VBEnumType };
         if ((enumsToDeclare || !IsOfDeclaredType(parameter, fieldType)) && parameter.ResolvedType is not VBVariantType && !asAny)
         {
