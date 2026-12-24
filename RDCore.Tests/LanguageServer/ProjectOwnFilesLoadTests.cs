@@ -91,8 +91,8 @@ public sealed class ProjectOwnFilesLoadTests
         var sut = new RDCore.CLI.App.Commands.ImportProjectCommand(writer, files, new ProjectFileWriter(files), TestProjectFileLoader.Of(files),
             new InMemoryLibrarySource(), Options.Create(new SdkAppOptions()));
         var exitCode = await sut.ExecuteAsync([App, "--force"], CancellationToken.None);
-        return (exitCode, [.. writer.ReceivedCalls().Select(call => call.GetArguments()).Where(given => given.Contains(MessageKind.Error))
-            .Select(given => string.Join(' ', given.OfType<string>()))]);
+        return (exitCode, [.. writer.ReceivedCalls().SelectMany(call => call.GetArguments()).OfType<ConsoleMessageBuilder>()
+            .Where(message => message.Kind == MessageKind.Error).Select(message => message.Body)]);
     }
 
     private static Task<JToken?> ServerImportAsync(GuardedFileSystem files)

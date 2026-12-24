@@ -56,7 +56,9 @@ public sealed class JsonWorkspaceSettings(IFileSystem fileSystem, string workspa
             throw new ArgumentException($"'{name}' is not a .json configuration file.", nameof(file));
         }
 
+        // asked before the name is resolved, which looks up what has a ~ in it.
         var root = fileSystem.Path.GetFullPath(workspaceRoot);
+        ProjectFilePaths.ThrowIfRefused(fileSystem, root, name);
         var full = fileSystem.Path.GetFullPath(fileSystem.Path.Combine(root, name));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var prefix = root.EndsWith(fileSystem.Path.DirectorySeparatorChar) ? root : root + fileSystem.Path.DirectorySeparatorChar;
@@ -64,8 +66,6 @@ public sealed class JsonWorkspaceSettings(IFileSystem fileSystem, string workspa
         {
             throw new ArgumentException($"'{name}' is not a file of the workspace.", nameof(file));
         }
-
-        ProjectFilePaths.ThrowIfRefused(fileSystem, root, name);
 
         return full;
     }
