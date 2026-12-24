@@ -6,8 +6,8 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// An array declared with fixed dimensions is not given to the array parameter of an object's <c>Property Let</c>: MS-VBA refuses it when compiling
-/// (recorded in Excel 16.0.20625), where it assigns the same array to a resizable array variable.
+/// An array declared with fixed dimensions is not given to the array parameter of a <c>Property Let</c>, whatever its element type: MS-VBA refuses it when
+/// compiling (recorded in Excel 16.0.20625), where it assigns the same array to a resizable array variable, and where late bound it runs.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.8 Let Statement")]
@@ -18,6 +18,7 @@ public sealed class PropertyLetFixedArrayTests
     [
         ("OrderLine", ClassModule("OrderLine", "Public Id As Long")),
         ("Holder", ClassModule("Holder",
+            "Public Seen As Long",
             "Public Property Let P(a() As Long)",
             "End Property",
             "Public Property Get Items() As OrderLine()",
@@ -30,11 +31,25 @@ public sealed class PropertyLetFixedArrayTests
             "End Property",
             "Public Sub Fill(a() As Long)",
             "    a(0) = 9",
-            "End Sub")),
+            "End Sub",
+            "Public Property Let Numbered(ByVal i As Long, a() As Long)",
+            "End Property",
+            "Public Property Let Kept(a() As Long)",
+            "    Seen = a(0)",
+            "End Property")),
+        ("Keeper", ClassModule("Keeper",
+            "Public Property Get Items() As Long()",
+            "    Dim f(1) As Long",
+            "    f(0) = 7",
+            "    Items = f",
+            "End Property",
+            "Public Property Let Items(v() As Long)",
+            "End Property")),
     ];
 
     private static string Program(params string[] body)
-        => StandardModule("Program", ["Option Explicit", "Public Sub Main()", .. body, "End Sub"]);
+        => StandardModule("Program",
+            ["Option Explicit", "Public Sub Main()", .. body, "End Sub", "Public Property Let Total(a() As Long)", "End Property"]);
 
     private static async Task AssertPrintsAsync(string program, params string[] expected)
     {
@@ -47,6 +62,10 @@ public sealed class PropertyLetFixedArrayTests
     [TestMethod]
     [DataRow("Dim f(1) As Long, h As New Holder", "h.P = f", "f", DisplayName = "a property that has no Property Get")]
     [DataRow("Dim a(0 To 1) As OrderLine, p As New Holder", "p.Items = a", "a", DisplayName = "an array of objects, to a property that has a Property Get")]
+    [DataRow("Dim f(1) As Integer, h As New Holder", "h.P = f", "f", DisplayName = "an array of another element type")]
+    [DataRow("Dim f(1) As Long", "Total = f", "f", DisplayName = "a property of a standard module, by its name")]
+    [DataRow("Dim f(1) As Long", "Program.Total = f", "f", DisplayName = "a property of a standard module, through the module")]
+    [DataRow("Dim f(1) As Long, h As New Holder", "h.Numbered(1) = f", "f", DisplayName = "a property that has an index")]
     [DataRow("Dim f(1) As Long, h As New Holder ;; With h", ".P = f ;; End With", "f", DisplayName = "a property of the object of a With block")]
     public async Task AFixedSizeArray_AssignedToAnArrayPropertyLet_CannotBeAssigned_AtTheValue(string declarations, string assignment, string value)
     {
@@ -65,18 +84,52 @@ public sealed class PropertyLetFixedArrayTests
     }
 
     [TestMethod]
-    public async Task AFixedSizeArrayOfAnotherElementType_IsReportedOnce_AsATypeMismatch()
-    {
-        var model = await ModelAsync(Classes, Program("Dim f(1) As Integer, h As New Holder", "h.P = f"));
-
-        Assert.AreEqual((int)VBCompileErrorId.TypeMismatch, model.CompileErrors.Single().ErrorId);
-    }
-
-    [TestMethod]
     [DataRow("Dim v As Variant, h As New Holder ;; h.P = v", DisplayName = "a Variant that may hold an array")]
     [DataRow("Dim f(1) As Long, o As Object ;; o.P = f", DisplayName = "a fixed-size array, late bound")]
     public async Task AnAssignmentToAPropertyLet_WhoseArgumentIsNotKnownToBeRefused_Compiles(string body)
         => Assert.IsEmpty((await ModelAsync(Classes, Program(body.Split(" ;; ")))).CompileErrors);
+
+    [TestMethod]
+    public async Task AnArrayParameter_GivenOnToAnArrayPropertyLet_Compiles()
+    {
+        var program = StandardModule("Program",
+            "Option Explicit",
+            "Private Sub Give(ByRef a() As Long)",
+            "    Dim h As New Holder",
+            "    h.P = a",
+            "End Sub",
+            "Public Sub Main()",
+            "    Dim f(1) As Long",
+            "    Give f",
+            "End Sub");
+
+        Assert.IsEmpty((await ModelAsync(Classes, program)).CompileErrors);
+    }
+
+    [TestMethod]
+    public async Task ASetOfAnArrayPropertyLet_IsNotReportedAsAnAssignmentToAnArray()
+    {
+        var errors = (await ModelAsync(Classes, Program("Dim f(1) As Long, h As New Holder", "Set h.P = f"))).CompileErrors;
+
+        Assert.IsNotEmpty(errors);
+        Assert.IsFalse(errors.Any(error => error.ErrorId == (int)VBCompileErrorId.CantAssignToArray));
+    }
+
+    [TestMethod]
+    public async Task AFixedSizeArray_IsAssignedToAnArrayPropertyLet_LateBound()
+        => await AssertPrintsAsync(Program(
+            "Dim f(1) As Long, h As New Holder, o As Object",
+            "f(0) = 7",
+            "Set o = h",
+            "o.Kept = f",
+            "Debug.Print h.Seen"), "7");
+
+    [TestMethod]
+    public async Task AFixedSizeArray_IsTheResultOfAPropertyGet_AssignedByItsName()
+        => await AssertPrintsAsync(Program(
+            "Dim k As New Keeper, d() As Long",
+            "d = k.Items",
+            "Debug.Print d(0)"), "7");
 
     [TestMethod]
     public async Task ADynamicArray_IsAssignedToAnArrayPropertyLet()
