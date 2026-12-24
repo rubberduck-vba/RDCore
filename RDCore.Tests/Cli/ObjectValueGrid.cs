@@ -49,7 +49,8 @@ internal static class ObjectValueGrid
     private static (Subject Typed, Subject Late) Twins(string type, string literal)
     {
         var late = new Subject("a Variant", "w", "wp", $"Dim held As {type}, w As Variant\nheld = {literal}\nw = held{OtherValue}", IsLate: true, Twin: null);
-        return (type == "Variant" ? late : new($"a variable As {type}", "w", "wp", $"Dim w As {type}\nw = {literal}{OtherValue}", IsLate: false, Twin: null), late);
+        var typed = new Subject($"a variable As {type}", "w", "wp", $"Dim w As {type}\nw = {literal}{OtherValue}", IsLate: false, Twin: null);
+        return (type == "Variant" ? late : typed, late);
     }
 
     /// <summary>
@@ -91,10 +92,14 @@ internal static class ObjectValueGrid
             var made = $"Dim inner As New VariantBox\ninner.Hold {literal}{OtherObject}";
             return
             [
-                new("class variable, a Variant that holds an object", "h", "p", $"{made}\nDim h As New OuterVariantBox\nSet h.Inner = inner", IsLate: true, late),
-                new("Object, a member that returns a Variant", "o", "p", $"{made}\nDim o As Object\nSet o = New OuterVariantBox\nSet o.Inner = inner", IsLate: true, late),
-                new("Object, a member that returns an Object", "o", "p", $"{made}\nDim o As Object\nSet o = New OuterObjectBox\nSet o.Inner = inner", IsLate: true, late),
-                new("Variant, a member that returns an Object", "v", "p", $"{made}\nDim v As Variant\nSet v = New OuterObjectBox\nSet v.Inner = inner", IsLate: true, late),
+                new("class variable, a Variant that holds an object", "h", "p",
+                    $"{made}\nDim h As New OuterVariantBox\nSet h.Inner = inner", IsLate: true, late),
+                new("Object, a member that returns a Variant", "o", "p",
+                    $"{made}\nDim o As Object\nSet o = New OuterVariantBox\nSet o.Inner = inner", IsLate: true, late),
+                new("Object, a member that returns an Object", "o", "p",
+                    $"{made}\nDim o As Object\nSet o = New OuterObjectBox\nSet o.Inner = inner", IsLate: true, late),
+                new("Variant, a member that returns an Object", "v", "p",
+                    $"{made}\nDim v As Variant\nSet v = New OuterObjectBox\nSet v.Inner = inner", IsLate: true, late),
             ];
         }
 
@@ -153,7 +158,8 @@ internal static class ObjectValueGrid
     private static string? ExpectedOf(Subject subject, Cell cell) => subject.IsLate ? cell.Late : cell.Typed;
 
     private static string Written(Cell cell, Subject subject, int number, string id)
-        => cell.Code.Replace("{o}", subject.Expression).Replace("{p}", subject.Other).Replace("{n}", number.ToString(CultureInfo.InvariantCulture)).Replace("{id}", id);
+        => cell.Code.Replace("{o}", subject.Expression).Replace("{p}", subject.Other)
+            .Replace("{n}", number.ToString(CultureInfo.InvariantCulture)).Replace("{id}", id);
 
     // the programs one group of cells takes, and what they answered.
     private sealed class GridRun(VBExecutionEngine engine)
@@ -249,7 +255,8 @@ internal static class ObjectValueGrid
                         if (!results.TryGetValue($"Check{index}", out var result) || result.Body is null)
                         {
                             LeftCells.UnionWith(cells.Select(cell => (subject, cell)));
-                            Left.Add($"  {subject.Name}, all of it: {string.Join(", ", result?.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}") ?? [])}");
+                            var reasons = result?.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}") ?? [];
+                            Left.Add($"  {subject.Name}, all of it: {string.Join(", ", reasons)}");
                             continue;
                         }
 
@@ -265,7 +272,9 @@ internal static class ObjectValueGrid
                             Left.Add($"  {subject.Name}: {result.Body.Recoveries} statements were run again by the interpreter; which ones is not known");
                         }
 
-                        foreach (var (how, reason) in result.Stepped.Select(reason => ("a step", reason)).Concat(result.SupportCalls.Select(reason => ("a support call", reason))))
+                        var given = result.Stepped.Select(reason => ("a step", reason))
+                            .Concat(result.SupportCalls.Select(reason => ("a support call", reason)));
+                        foreach (var (how, reason) in given)
                         {
                             // what is not on a cell's own line is the program around it: what sets the objects, and Say.
                             if (reason.Location?.Range.Start.Line is { } at && cellAt.TryGetValue(at, out var cell))
@@ -284,7 +293,8 @@ internal static class ObjectValueGrid
             {
                 for (var number = 0; number < procedures[index].Cells.Length; number++)
                 {
-                    Answers[(procedures[index].Subject, procedures[index].Cells[number])] = printed.GetValueOrDefault($"{index}.{number}", Refused + "no answer");
+                    Answers[(procedures[index].Subject, procedures[index].Cells[number])]
+                        = printed.GetValueOrDefault($"{index}.{number}", Refused + "no answer");
                 }
             }
         }
@@ -320,7 +330,8 @@ internal static class ObjectValueGrid
 
     private static readonly string[] HeldTypes = ["Variant", "String", "Integer", "Double", "Currency"];
 
-    private static (string Name, string Source) Outer(string type) => ($"Outer{type}Box", ClassModule($"Outer{type}Box", "Option Explicit", "Public Inner As Object",
+    private static (string Name, string Source) Outer(string type) => ($"Outer{type}Box", ClassModule($"Outer{type}Box",
+        "Option Explicit", "Public Inner As Object",
         $"Public Property Get Value() As {type}", "Attribute Value.VB_UserMemId = 0", "    Set Value = Inner", "End Property"));
 
     private static readonly (string Name, string Source)[] Classes =
@@ -333,7 +344,8 @@ internal static class ObjectValueGrid
         ("PlainBox", ClassModule("PlainBox", "Option Explicit", "Public Size As Long")),
         ("Taker", ClassModule("Taker", "Option Explicit", "Public Seen As Variant",
             "Public Property Let Number(ByVal given As Long)", "    Seen = given", "End Property",
-            "Public Property Let Text(ByVal given As String)", "    Seen = given", "End Property")),
+            "Public Property Let Text(ByVal given As String)", "    Seen = given", "End Property",
+            "Public Property Let Anything(ByVal given As Variant)", "    Seen = IsObject(given)", "End Property")),
     ];
 
     // a shelf gives a cell for each type its default member may be declared to return, as Excel's Range gives a Range, whose default member returns a Variant;
@@ -350,7 +362,11 @@ internal static class ObjectValueGrid
                 IsCreatable = true,
                 Members =
                 [
-                    new MemberDescription { Name = "Hold", Kind = MemberKind.Method, Parameters = [new ParameterDescription { Name = "Given", Type = "Variant", IsByVal = true }] },
+                    new MemberDescription
+                    {
+                        Name = "Hold", Kind = MemberKind.Method,
+                        Parameters = [new ParameterDescription { Name = "Given", Type = "Variant", IsByVal = true }],
+                    },
                     new MemberDescription { Name = "Outer", Kind = MemberKind.PropertyGet, Type = "VariantCell" },
                     .. HeldTypes.Select(type => new MemberDescription
                     {

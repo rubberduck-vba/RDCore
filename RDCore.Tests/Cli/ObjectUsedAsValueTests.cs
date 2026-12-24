@@ -1,13 +1,6 @@
-using RDCore.External.Automation;
-using RDCore.SDK.Platform.Protocol;
-using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
-using RDCore.SDK.Runtime.Libraries;
-using RDCore.Tests.Runtime.Libraries;
-using System.Globalization;
 using System.Reflection;
-using System.Text;
-using static RDCore.Tests.Cli.ModuleWorkspace;
+using static RDCore.Tests.Cli.ObjectValueGrid;
 
 namespace RDCore.Tests.Cli;
 
@@ -29,20 +22,9 @@ namespace RDCore.Tests.Cli;
 [TestCategory("MS-VBAL 5.5.1.2.13 Let-coercion to and from a class")]
 public sealed class ObjectUsedAsValueTests
 {
-    private const string OfTheProject = "class of the project";
-    private const string OfAServer = "automation object";
+    public TestContext TestContext { get; set; } = null!;
+
     private const string HoldingNull = "Variant holding Null";
-
-    // a statement or a few, where {o} is the object, {p} another one whose value is 5 and {n} a number of its own; it leaves its answer in x. Typed is the
-    // answer when the value has the default member's declared type, Late when it is a Variant's; none, when the same code with a variable gives it.
-    private sealed record class Cell(string Code, string? Typed = null, string? Late = null);
-
-    // an object, or the variable that stands for its value: how it is written, and what declares and sets it. Twin is the variable an object is compared with.
-    private sealed record class Subject(string Name, string Expression, string Other, string Setup, bool IsLate, Subject? Twin);
-
-    private static Cell Is(string code, string expected) => new(code, expected, expected);
-
-    private static IEnumerable<Cell> Expressions(params string[] expressions) => expressions.Select(expression => new Cell($"x = ({expression})"));
 
     private static readonly string[] Comparisons = ["=", "<>", "<", ">", "<=", ">="];
 
@@ -147,7 +129,7 @@ public sealed class ObjectUsedAsValueTests
     [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(Grid), DynamicDataDisplayName = nameof(NameOf))]
     public Task AnObject_StandsForTheValueOfItsDefaultMember(string family, string value, string side, VBExecutionEngine engine)
-        => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), [.. CellsOf(family, value)], engine);
+        => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), [.. CellsOf(family, value)], engine, TestContext);
 
     // If and ElseIf raise error 94 for an object whose value is Null, where a variable that holds Null is no error and the condition is not met (MS-VBA,
     // observed in Excel 16.0.20625).
@@ -179,11 +161,15 @@ public sealed class ObjectUsedAsValueTests
 
         // a number past the last date is error 13 when a Variant holds it, and error 6 when its declared type is a number's.
         ["Variant holding a number past the dates"] = ("Variant", "3000000",
-            [Is("Dim day As Date\nday = {o}\nx = day", "error 13"), Is("x = CDate({o})", "error 13"), Is("x = TakeDate({o})", "error 13")]),
+            [Is("Dim day As Date\nday = {o}\nx = day", "error 13"), Is("x = CDate({o})", "error 13"), Is("x = TakeDate({o})", "error 13"),
+                Is("x = Year({o})", "error 13")]),
         ["Double holding a number past the dates"] = ("Double", "3000000",
         [
             new("Dim day As Date\nday = {o}\nx = day", "error 6", "error 13"), new("x = CDate({o})", "error 6", "error 13"),
-            new("x = TakeDate({o})", "error 6", "error 13"),
+            new("x = TakeDate({o})", "error 6", "error 13"), Is("x = Year({o})", "error 13"),
+
+            // the error is the inner CDate's, whose argument decides it.
+            new("x = CDate(IIf(True, CDate({o}), 1))", "error 6", "error 13"),
         ]),
     };
 
@@ -199,7 +185,7 @@ public sealed class ObjectUsedAsValueTests
     [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(KnownGrid), DynamicDataDisplayName = nameof(KnownNameOf))]
     public Task AnObject_GivesTheKnownAnswer(string value, string side, VBExecutionEngine engine)
-        => AssertCells(SubjectsOf(side, Known[value].Type, Known[value].Literal), Known[value].Cells, engine);
+        => AssertCells(SubjectsOf(side, Known[value].Type, Known[value].Literal), Known[value].Cells, engine, TestContext);
 
     // a few of the known answers, in groups small enough for continuous integration.
     private static readonly IReadOnlyDictionary<string, (string Type, string Literal, Cell[] Cells)> Few = new Dictionary<string, (string, string, Cell[])>
@@ -223,7 +209,7 @@ public sealed class ObjectUsedAsValueTests
     [TestMethod]
     [DynamicData(nameof(FewGrid), DynamicDataDisplayName = nameof(FewNameOf))]
     public Task AnObject_GivesAFewOfTheKnownAnswers(string cells, string side, VBExecutionEngine engine)
-        => AssertCells(SubjectsOf(side, Few[cells].Type, Few[cells].Literal), Few[cells].Cells, engine);
+        => AssertCells(SubjectsOf(side, Few[cells].Type, Few[cells].Literal), Few[cells].Cells, engine, TestContext);
 
     // Nothing has no value to give: error 91. An object with no default member: error 438.
     [TestMethod]
@@ -258,290 +244,6 @@ public sealed class ObjectUsedAsValueTests
             [
                 .. from subject in nothing from cell in CellsFor("error 91") select (subject, cell),
                 .. from subject in plain from cell in CellsFor("error 438") select (subject, cell),
-            ], engine);
-    }
-
-    private static Subject[] SubjectsOf(string side, string type, string literal)
-    {
-        const string OtherObject = "\nDim p As New VariantBox\np.Hold 5";
-        const string OtherValue = "\nDim wp As Variant\nwp = 5";
-        var late = new Subject("a Variant", "w", "wp", $"Dim held As {type}, w As Variant\nheld = {literal}\nw = held{OtherValue}", IsLate: true, Twin: null);
-        var typed = type == "Variant"
-            ? late
-            : new Subject($"a variable As {type}", "w", "wp", $"Dim w As {type}\nw = {literal}{OtherValue}", IsLate: false, Twin: null);
-
-        if (side == OfTheProject)
-        {
-            var made = $"Dim h As {type}Box\nSet h = New {type}Box\nh.Hold {literal}{OtherObject}";
-            return
-            [
-                new("class variable", "h", "p", made, IsLate: false, typed),
-                new("Object", "o", "p", $"{made}\nDim o As Object\nSet o = h", IsLate: true, late),
-                new("Variant", "v", "p", $"{made}\nDim v As Variant\nSet v = h", IsLate: true, late),
-            ];
-        }
-
-        var shelf = $"Dim t As Lab.Shelf\nSet t = CreateObject(\"Lab.Shelf\")\nt.Hold {literal}{OtherObject}";
-        var range = $"t.{type}Range(\"A1\")";
-        return
-        [
-            new("what a property returns", range, "p", shelf, IsLate: false, typed),
-            new("library class variable", "c", "p", $"{shelf}\nDim c As Lab.{type}Cell\nSet c = {range}", IsLate: false, typed),
-            new("automation Object", "o", "p", $"{shelf}\nDim o As Object\nSet o = {range}", IsLate: true, late),
-            new("automation object in a Variant", "v", "p", $"{shelf}\nDim v As Variant\nSet v = {range}", IsLate: true, late),
-        ];
-    }
-
-    private static Task AssertCells(Subject[] subjects, Cell[] cells, VBExecutionEngine engine)
-        => AssertPairs([.. from subject in subjects from cell in cells select (subject, cell)], engine);
-
-    // every pair in one program, with the variables they are compared with, and every wrong one in the message.
-    private static async Task AssertPairs((Subject Subject, Cell Cell)[] pairs, VBExecutionEngine engine)
-    {
-        if (engine is VBExecutionEngine.Compiled)
-        {
-            CompiledExecutionTests.RequirePayloads();
-        }
-
-        var twins = pairs.Where(pair => ExpectedOf(pair.Subject, pair.Cell) is null).Select(pair => (pair.Subject.Twin!, pair.Cell)).Distinct();
-        var answers = new Dictionary<(Subject, Cell), string>();
-        var notCompiled = new List<string>();
-        var compiled = await AnswerAsync([.. pairs, .. twins], engine, answers, notCompiled);
-
-        var wrong = new List<string>();
-        foreach (var (subject, cell) in pairs)
-        {
-            var got = answers[(subject, cell)];
-            var known = ExpectedOf(subject, cell);
-            var expected = known ?? answers[(subject.Twin!, cell)];
-            if (got != expected || expected.StartsWith(Refused, StringComparison.Ordinal))
-            {
-                var source = known is null ? $", as {subject.Twin!.Name} gives" : string.Empty;
-                wrong.Add($"CELL {subject.Name}: {Written(cell, subject, 0).Replace("\n", " : ")} -> got [{got}], expected [{expected}]{source}");
-            }
-        }
-
-        var message = $"{wrong.Count} of {pairs.Length} cells are wrong ({engine}):\n{string.Join("\n", wrong)}\n";
-        Assert.IsEmpty(wrong, message);
-        Assert.IsTrue(engine is VBExecutionEngine.Interpreter || compiled > 0, $"nothing ran compiled: {string.Join("; ", notCompiled)}");
-    }
-
-    private static string? ExpectedOf(Subject subject, Cell cell) => subject.IsLate ? cell.Late : cell.Typed;
-
-    private const string Refused = "refused: ";
-
-    private static string Written(Cell cell, Subject subject, int number)
-        => cell.Code.Replace("{o}", subject.Expression).Replace("{p}", subject.Other).Replace("{n}", number.ToString(CultureInfo.InvariantCulture));
-
-    // runs the pairs in one program; when it does not load or does not end, each half in its own, down to the pair that is refused: the others still answer.
-    // How many of the procedures ran compiled.
-    private static async Task<int> AnswerAsync(
-        IReadOnlyList<(Subject Subject, Cell Cell)> pairs, VBExecutionEngine engine, Dictionary<(Subject, Cell), string> answers, List<string> notCompiled)
-    {
-        string failure;
-        try
-        {
-            return await RunPairsAsync(pairs, engine, answers, notCompiled);
-        }
-        catch (Exception exception)
-        {
-            failure = exception.Message.ReplaceLineEndings(" ");
-        }
-
-        if (pairs.Count == 1)
-        {
-            answers[pairs[0]] = Refused + failure;
-            return 0;
-        }
-
-        var half = pairs.Count / 2;
-        return await AnswerAsync([.. pairs.Take(half)], engine, answers, notCompiled) + await AnswerAsync([.. pairs.Skip(half)], engine, answers, notCompiled);
-    }
-
-    private static async Task<int> RunPairsAsync(
-        IReadOnlyList<(Subject Subject, Cell Cell)> pairs, VBExecutionEngine engine, Dictionary<(Subject, Cell), string> answers, List<string> notCompiled)
-    {
-        var procedures = pairs.GroupBy(pair => pair.Subject, pair => pair.Cell).Select(group => (Subject: group.Key, Cells: group.ToArray())).ToArray();
-        var program = new StringBuilder("Attribute VB_Name = \"Program\"\nOption Explicit\n");
-        foreach (var type in new[] { "Integer", "Long", "Double", "Currency", "String", "Date", "Boolean" })
-        {
-            program.Append($"Private Function Take{type}(ByVal given As {type}) As {type}\nTake{type} = given\nEnd Function\n");
-        }
-
-        program.Append("""
-            Private Sub Say(ByVal cell As String, ByVal number As Long, ByVal x As Variant)
-            If number <> 0 Then
-            Debug.Print cell & "|error " & number
-            Else
-            Debug.Print cell & "|" & TypeName(x) & " " & x
-            End If
-            End Sub
-
-            """.ReplaceLineEndings("\n"));
-        for (var index = 0; index < procedures.Length; index++)
-        {
-            var (subject, cells) = procedures[index];
-            program.Append($"Private Sub Check{index}()\n{subject.Setup}\n")
-                .Append("Dim x As Variant, s5 As String, s10 As String, vText As Variant, n5 As Long, d5 As Double, v5 As Variant, vDate As Variant\n")
-                .Append("s5 = \"5\"\ns10 = \"10\"\nvText = \"Total\"\nn5 = 5\nd5 = 5\nv5 = 5\nvDate = #1/2/2026#\nOn Error Resume Next\n");
-            for (var number = 0; number < cells.Length; number++)
-            {
-                program.Append($"x = \"none\"\nErr.Clear\n{Written(cells[number], subject, number)}\nSay \"{index}.{number}\", Err.Number, x\n");
-            }
-
-            program.Append("End Sub\n");
-        }
-
-        program.Append("Public Sub Main()\n");
-        for (var index = 0; index < procedures.Length; index++)
-        {
-            program.Append($"Check{index}\n");
-        }
-
-        program.Append("End Sub\n");
-
-        var printed = new Dictionary<string, string>();
-        var compiled = 0;
-        await InspectAsync(Classes, program.Replace("\n", "\r\n").ToString(), (provider, run, _) =>
-        {
-            Assert.AreEqual(ExecutionOutcome.Completed, run.Outcome, run.ErrorMessage);
-            foreach (var line in run.Output.Select(line => line.Trim()))
-            {
-                var bar = line.IndexOf('|');
-                printed[bar < 0 ? line : line[..bar]] = line[(bar + 1)..];
-            }
-
-            if (engine is VBExecutionEngine.Compiled)
-            {
-                var results = CompiledExecutionTests.ByName(provider);
-                for (var index = 0; index < procedures.Length; index++)
-                {
-                    if (results.TryGetValue($"Check{index}", out var result) && result.Body is not null)
-                    {
-                        compiled++;
-                    }
-                    else
-                    {
-                        var reasons = result?.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}") ?? [];
-                        notCompiled.Add($"{procedures[index].Subject.Name}: {string.Join(", ", reasons)}");
-                    }
-                }
-            }
-
-            return Task.CompletedTask;
-        }, libraries: new WorkspaceLibraries(["Lab"], new InMemoryLibrarySource(Lab), new CellServer(), true), engine: engine);
-
-        for (var index = 0; index < procedures.Length; index++)
-        {
-            for (var number = 0; number < procedures[index].Cells.Length; number++)
-            {
-                answers[(procedures[index].Subject, procedures[index].Cells[number])] = printed.GetValueOrDefault($"{index}.{number}", Refused + "no answer");
-            }
-        }
-
-        return compiled;
-    }
-
-    private static readonly string[] HeldTypes = ["Variant", "String", "Integer", "Double"];
-
-    private static readonly (string Name, string Source)[] Classes =
-    [
-        .. HeldTypes.Select(type => ($"{type}Box", ClassModule($"{type}Box", "Option Explicit", $"Private mHeld As {type}",
-            $"Public Property Get Value() As {type}", "Attribute Value.VB_UserMemId = 0", "    Value = mHeld", "End Property",
-            $"Public Sub Hold(ByVal given As {type})", "    mHeld = given", "End Sub"))),
-        ("PlainBox", ClassModule("PlainBox", "Option Explicit", "Public Size As Long")),
-    ];
-
-    // a shelf gives a cell for each type its default member may be declared to return, as Excel's Range gives a Range, whose default member returns a Variant.
-    private static readonly LibraryDescription Lab = new()
-    {
-        Name = "Lab",
-        Classes =
-        [
-            new ClassDescription
-            {
-                Name = "Shelf",
-                ProgId = "Lab.Shelf",
-                IsCreatable = true,
-                Members =
-                [
-                    new MemberDescription
-                    {
-                        Name = "Hold", Kind = MemberKind.Method,
-                        Parameters = [new ParameterDescription { Name = "Given", Type = "Variant", IsByVal = true }],
-                    },
-                    .. HeldTypes.Select(type => new MemberDescription
-                    {
-                        Name = $"{type}Range", Kind = MemberKind.PropertyGet, Type = $"{type}Cell",
-                        Parameters = [new ParameterDescription { Name = "Address", Type = "String", IsByVal = true }],
-                    }),
-                ],
-            },
-            .. HeldTypes.Select(type => new ClassDescription
-            {
-                Name = $"{type}Cell",
-                Members = [new MemberDescription { Name = "Value", Kind = MemberKind.PropertyGet, Type = type, DispId = 0 }],
-            }),
-        ],
-    };
-
-    private sealed class Shelf
-    {
-        public object? Held { get; set; }
-    }
-
-    private sealed record class HeldCell(string ClassName, object? Held);
-
-    private sealed class CellServer : IAutomationServer
-    {
-        private const string RangeSuffix = "Range";
-
-        public bool IsAvailable => true;
-
-        public object CreateObject(string progId) => new Shelf();
-
-        public object? Invoke(object target, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference, CultureInfo culture)
-        {
-            switch (target)
-            {
-                case Shelf shelf when string.Equals(member, "Hold", StringComparison.OrdinalIgnoreCase):
-                    shelf.Held = arguments[0];
-                    return null;
-                case Shelf shelf when member.EndsWith(RangeSuffix, StringComparison.OrdinalIgnoreCase):
-                    return new HeldCell($"{member[..^RangeSuffix.Length]}Cell", shelf.Held);
-                case HeldCell cell when member is "[DISPID=0]" || string.Equals(member, "Value", StringComparison.OrdinalIgnoreCase):
-                    return cell.Held;
-                default:
-                    // DISP_E_MEMBERNOTFOUND
-                    throw new AutomationException(unchecked((int)0x80020003), $"no member {member}");
-            }
-        }
-
-        public string? ClassNameOf(object target) => target is HeldCell cell ? $"Lab.{cell.ClassName}" : "Lab.Shelf";
-
-        public bool? IsInstanceOf(object target, string library, string className)
-            => string.Equals(ClassNameOf(target), $"{library}.{className}", StringComparison.OrdinalIgnoreCase);
-
-        public void Release(object handle)
-        {
-        }
-
-        public bool MoveNext(object enumerator, out object? current)
-        {
-            current = null;
-            return false;
-        }
-
-        public void Reset(object enumerator)
-        {
-        }
-
-        public void Advise(object source, IAutomationEventSink sink)
-        {
-        }
-
-        public void Unadvise(object source)
-        {
-        }
+            ], engine, TestContext);
     }
 }

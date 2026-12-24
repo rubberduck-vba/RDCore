@@ -9,8 +9,8 @@ namespace RDCore.Tests.Cli;
 /// <summary>
 /// An object stands for what its default member returns (<strong>MS-VBAL §5.5.1.2.13</strong>) in the places a value is wanted other than a condition, an
 /// operator's operand, a <c>Select Case</c> and a variable (<see cref="ObjectUsedAsValueTests"/>): the bounds of a <c>For</c> and of a <c>ReDim</c>, an index, an
-/// element, a field, a property, a function's argument, a printed item; when it holds a <c>Currency</c> or a <c>Decimal</c>; and when its default member returns
-/// an object that has one of its own.
+/// element, a field, a property, a function's argument, a printed item; when it holds a <c>Currency</c> or a <c>Decimal</c>; and when its default member
+/// returns an object that has one of its own.
 /// </summary>
 /// <remarks>
 /// A cell expects what the same statement gives with the value in a variable, unless it states its answer. The output of a compiled row, passed or failed, lists
@@ -29,7 +29,8 @@ public sealed class ObjectUsedAsValuePlacesTests
     private const string Operators = "operators and conversions";
 
     // an error is seen before the statements after it raise their own: the loop is left, and the bound is not read.
-    private static Cell For(string header) => new($"x = 0\nDim i{{n}} As Long\nFor i{{n}} = {header}\nIf Err.Number <> 0 Then Exit For\nx = x + 1\nIf x > 9 Then Exit For\nNext");
+    private static Cell For(string header)
+        => new($"x = 0\nDim i{{n}} As Long\nFor i{{n}} = {header}\nIf Err.Number <> 0 Then Exit For\nx = x + 1\nIf x > 9 Then Exit For\nNext");
 
     private static Cell ReDim(string bounds, string answer) => new($"Dim r{{n}}() As Long\nReDim r{{n}}({bounds})\nIf Err.Number = 0 Then x = {answer}(r{{n}})");
 
@@ -78,7 +79,8 @@ public sealed class ObjectUsedAsValuePlacesTests
 
     // what the default member is declared to return, what it holds, and what is tried with it. A function of the library given an object whose value is Null
     // does not always do as it does with Null itself, so those are not compared with a variable.
-    private static readonly IReadOnlyDictionary<string, (string Type, string Literal, string[] Families)> Values = new Dictionary<string, (string, string, string[])>
+    private static readonly IReadOnlyDictionary<string, (string Type, string Literal, string[] Families)> Values
+        = new Dictionary<string, (string, string, string[])>
     {
         ["Variant holding 5"] = ("Variant", "5", [Bounds, Targets, Texts, Numbers]),
         ["Variant holding Total"] = ("Variant", "\"Total\"", [Bounds, Targets, Texts, Numbers]),
@@ -104,6 +106,7 @@ public sealed class ObjectUsedAsValuePlacesTests
     public static string NameOf(MethodInfo method, object[] row) => $"{row[0]}: {row[2]}, {row[1]}, {row[3]}";
 
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(Grid), DynamicDataDisplayName = nameof(NameOf))]
     public Task AnObject_StandsForTheValueOfItsDefaultMember(string family, string value, string side, VBExecutionEngine engine)
         => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), Families[family], engine, TestContext);
@@ -119,12 +122,14 @@ public sealed class ObjectUsedAsValuePlacesTests
 
     // MS-VBAL §5.5.1.2.13: the simple data value of an object whose default member returns an object is that object's.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DynamicData(nameof(NestedGrid), DynamicDataDisplayName = nameof(NestedNameOf))]
     public Task AnObjectWhoseDefaultMemberReturnsAnObject_StandsForTheValueOfThatOne(string family, string literal, string side, VBExecutionEngine engine)
         => AssertCells(NestedSubjectsOf(side, literal), Families[family], engine, TestContext);
 
     // Nothing has no value to give: error 91. An object with no default member: error 438. One whose default member takes an argument: error 450.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     [DataRow("91", VBExecutionEngine.Interpreter)]
     [DataRow("91", VBExecutionEngine.Compiled)]
     [DataRow("438", VBExecutionEngine.Interpreter)]
@@ -159,7 +164,8 @@ public sealed class ObjectUsedAsValuePlacesTests
         [
             For("1 To {o}"), ReDim("1 To {o}", "UBound"), new("Dim a{n}(0 To 9) As Long\nx = a{n}({o})"),
             new("Dim a{n}(0 To 1) As Long\na{n}(1) = {o}\nx = a{n}(1)"), new("Dim r{n} As Rec\nr{n}.Text = {o}\nx = r{n}.Text"),
-            new("Dim t{n} As New Taker\nt{n}.Number = {o}\nx = t{n}.Seen"), new("Dim text{n} As String\ntext{n} = \"abc\"\nMid(text{n}, {o}, 1) = \"X\"\nx = text{n}"),
+            new("Dim t{n} As New Taker\nt{n}.Number = {o}\nx = t{n}.Seen"),
+            new("Dim text{n} As String\ntext{n} = \"abc\"\nMid(text{n}, {o}, 1) = \"X\"\nx = text{n}"),
             .. Expressions("{o} = \"Total\"", "{o} + 1", "{o} & \"x\"", "-{o}", "TakeLong({o})", "CStr({o})"),
             new("If {o} Then x = 1"), new("Select Case {o}\nCase 5\nx = 1\nEnd Select"),
         ];
