@@ -715,6 +715,22 @@ public sealed class ServerEventTests
     public async Task AnErrorInAHandler_DuringDoEvents_EndsTheLoop(VBExecutionEngine engine, string doEvents)
         => AssertEndedWithTheHandlersError(await LoopWithAnEventDuringDoEventsAsync(engine, doEvents, turns: 3, "    Err.Raise 1000"), "1");
 
+    // with no debugger to wait for, a Stop ends the program where it is: the statement whose call raised the event isn't finished either.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AStopInAHandler_WithNoDebugger_EndsTheCallThatRaisedTheEvent(VBExecutionEngine engine)
+        => await InspectAsync(WatcherThat("    Debug.Print \"stopping\"", "    Stop"), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.Tap(5)"), (_, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Interrupted, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "stopping" }, result.Output.Select(line => line.Trim()).ToArray());
+            return Task.CompletedTask;
+        }, libraries: Libraries(new FakeServer()), engine: engine);
+
     // the handler's own On Error is the one that counts: the program goes on.
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter)]

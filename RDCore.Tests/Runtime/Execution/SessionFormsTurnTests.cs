@@ -148,4 +148,40 @@ public sealed class SessionFormsTurnTests
 
         Assert.AreEqual(stopped ? RuntimeHaltKind.End : (RuntimeHaltKind?)null, halt.Pending, "an error is no End: the program ends with it");
     }
+
+    // a modal form's Show returns once the form is hidden: a handler's Stop that no debugger waits at ends the program there, as an End does.
+    [TestMethod]
+    [DataRow(RuntimeHaltKind.End)]
+    [DataRow(RuntimeHaltKind.Break)]
+    public void TheFormsOfAProgramThatAHandlerStops_AreHidden(RuntimeHaltKind stop)
+    {
+        var host = Substitute.For<IFormHost>();
+        host.IsShown("Form1").Returns(true);
+        var halt = new SessionHalt();
+        var turn = new SessionTurn(halt);
+        var objects = new SessionExternalObjects(turn);
+        var session = Substitute.For<IRuntimeSession>();
+        session.Turn.Returns(turn);
+        session.Halt.Returns(halt);
+        session.Errors.Returns(new SessionErrorState(Substitute.For<ICallStack>()));
+        session.ExternalObjects.Returns(objects);
+        var forms = new SessionForms();
+        forms.HoldWhileRunning(session, host);
+        var form = new VBRuntimeObjectId();
+        objects.Bind(form, Substitute.For<IExternalObjectOwner>(), "Form1");
+        forms.LoadVisualBasic6(session, form);
+
+        turn.Enter();
+        try
+        {
+            halt.Request(stop);
+            forms.HideAllIfEnded(session);
+        }
+        finally
+        {
+            turn.Exit();
+        }
+
+        host.Received(1).Hide("Form1");
+    }
 }
