@@ -321,7 +321,7 @@ internal sealed class ServerEventRouter(
     }
 
     // a handler the program was stopped in (an End, a debugger that ended it, a call that ended with the run) did not fail: there is nothing to tell. A
-    // program that waits for its forms ends with the error; any other is only told.
+    // program that waits while a form is loaded ends with the error; otherwise it is only told.
     private void Failed(RuntimeSemanticsEvaluationResult failed)
     {
         if (session.Halt.Pending is null && !Forms.SessionForms.Of(session).TryFail(session, failed))
