@@ -115,7 +115,7 @@
     <value>{0} never ran before the port, and RDForms raises its event. Rename the handler, or remove it.</value>
   </data>
   <data name="HandlerOfANewEvent" xml:space="preserve">
-    <value>RDForms runs {0} when the control raises {1}, an event the old control does not have. Give the procedure another name to avoid it.</value>
+    <value>RDForms runs {0} as the handler of the event {1}, which it was not before the port. Give the procedure another name to avoid it.</value>
   </data>
   <data name="NameOfTheForm" xml:space="preserve">
     <value>The ported form has its own {0}, which hides the project's. Rename the project's {0}.</value>

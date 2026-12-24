@@ -283,7 +283,7 @@ description gives a line of the `.frm`, as it was before the port. The first wor
 
 An RDForms form has members that the old form does not, such as `Zoom` in a VB6 form and `Refresh` in a UserForm. Where the form's code uses one of these
 names for something of the project, the port writes the module's name in front: `Module1.Refresh`. A procedure of the form named like an event that only the
-RDForms control has, such as `Text1_Validated`, runs when the control raises it, and has a warning.
+RDForms control has, such as `Text1_Validated`, runs when the control raises it, and has a warning. So does a UserForm's procedure named `Form_Load`.
 
 These lines are the ones to look for in a VB6 form:
 

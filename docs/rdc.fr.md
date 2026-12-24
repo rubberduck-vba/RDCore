@@ -299,7 +299,8 @@ disent ce que fait la ligne :
 
 Un formulaire RDForms a des membres que l'ancien n'a pas, comme `Zoom` dans un formulaire VB6 et `Refresh` dans un UserForm. Là où le code du formulaire
 utilise l'un de ces noms pour un élément du projet, le portage écrit le nom du module devant : `Module1.Refresh`. Une procédure du formulaire nommée comme un
-événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le déclenche, et a un avertissement.
+événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le déclenche, et a un avertissement. Il
+en va de même d'une procédure d'un UserForm nommée `Form_Load`.
 
 Voici les lignes à chercher dans un formulaire VB6 :
 

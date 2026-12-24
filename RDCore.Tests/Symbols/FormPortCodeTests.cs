@@ -37,16 +37,20 @@ public sealed class FormPortCodeTests
     private static string Lines(params string[] lines) => string.Join("\r\n", lines) + "\r\n";
 
     // the VB library a VB6 project sees, and the one a VBA project's UserForm reference gives it.
-    private static readonly Lazy<IReadOnlyList<Symbol>> Libraries = new(() => [.. new LibrarySymbolProvider(Root,
-        LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, [new RDCoreReference { Name = "MSForms" }], SupportedLanguages.VB6), true).ProvideSymbols()]);
+    private static readonly Lazy<IReadOnlyList<Symbol>> Libraries = new(() => LibrariesOf(new RDCoreReference { Name = "MSForms" }));
+
+    private static IReadOnlyList<Symbol> LibrariesOf(params RDCoreReference[] references) => [.. new LibrarySymbolProvider(Root,
+        LibrarySymbolProvider.Load(ShippedLibrariesTests.Platform, references, SupportedLanguages.VB6), true).ProvideSymbols()];
 
     // the modules of a project, by their file names, and what their names are bound to.
     internal static (WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules) Compose(params (string File, string Source)[] files)
         => Compose([.. files.Select(file => (file.File, file.Source, ReadOnlyMemory<byte>.Empty))]);
 
-    // designers gives a file the designer its parse has, in place of the one its text and companion declare; project is the project's name.
+    // designers gives a file the designer its parse has, in place of the one its text and companion declare; project is the project's name, and libraries what
+    // it sees in place of Libraries.
     internal static (WorkspaceComposition Composition, IReadOnlyList<ParsedModule> Modules) Compose(
-        IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files, Func<string, FormDescriptor?>? designers = null, string? project = null)
+        IReadOnlyList<(string File, string Source, ReadOnlyMemory<byte> Companion)> files, Func<string, FormDescriptor?>? designers = null, string? project = null,
+        IReadOnlyList<Symbol>? libraries = null)
     {
         var modules = files.SelectMany(file =>
         {
@@ -60,7 +64,7 @@ public sealed class FormPortCodeTests
                 : ParsedModules.Of(Root, uri, parse, Path.GetFileNameWithoutExtension(file.File), ModuleKinds.Of(null, file.Source, file.File));
         }).ToArray();
         return (WorkspaceSymbolResolver.ComposeWithScopes(Root, modules.Select(module => (module.Uri, module.Kind, module.Parse)), new IntrinsicSymbolResolver(),
-            true, project, libraries: Libraries.Value), modules);
+            true, project, libraries: libraries ?? Libraries.Value), modules);
     }
 
     private static string Board(params string[] code) => Lines([
@@ -829,6 +833,12 @@ public sealed class FormPortCodeTests
             await WarnedFor("ExampleView", [ExampleView("Private Sub TextBox1_Validated() | End Sub")]));
 
     [TestMethod]
+    [DataRow("Private Sub Form_Load()", "AnotherResult HandlerOfANewEvent: Private Sub Form_Load()")]
+    [DataRow("Private Sub Form_Refill()", "", DisplayName = "no event")]
+    public async Task AUserFormsProcedureNamedLikeAnRDFormsFormsHandler_HasAWarning(string header, string warned)
+        => Assert.AreEqual(warned, await WarnedFor("Dialog", ("Dialog.frm", UserForm(header, "End Sub"))));
+
+    [TestMethod]
     public async Task AProcedureNamedLikeAnEventTheControlGains_HasTheTypesOfRDForms()
         => Assert.AreEqual("Private Sub List1_SelectionChanged(ByVal t As RDForms.TextBox) | End Sub",
             await BoardAfterPort("Private Sub List1_SelectionChanged(ByVal t As VB.TextBox) | End Sub"));
@@ -971,6 +981,24 @@ public sealed class FormPortCodeTests
     public async Task AVariableNotDeclared_ThatTheFormGainsAMemberOf_HasOneWarning()
         => Assert.AreEqual("Fails NotDeclared: Zoom = 5",
             await WarnedFor("Board", ("Board.frm", Board(Procedure("Zoom = 5 | Zoom = 6")).Replace("Option Explicit\r\n", ""))));
+
+    // a member of the old form's class is no variable, whether or not the project references the library the class is of.
+    [TestMethod]
+    public async Task AFormsOwnMember_WithoutOptionExplicit_HasNoWarning()
+        => Assert.AreEqual(string.Empty,
+            await WarnedFor("Board", ("Board.frm", Board(Procedure("Caption = \"x\"")).Replace("Option Explicit\r\n", ""))));
+
+    [TestMethod]
+    [DataRow(true, DisplayName = "the project references MSForms")]
+    [DataRow(false, DisplayName = "it does not")]
+    public void AUserFormsOwnMember_WithoutOptionExplicit_HasNoWarning(bool isReferenced)
+    {
+        var source = UserForm(Procedure("Caption = \"x\"")).Replace("Option Explicit\r\n", "");
+        var (composition, modules) = Compose(WithoutCompanions([("Dialog.frm", source)]), libraries: isReferenced ? null : LibrariesOf());
+
+        Assert.IsEmpty(FormPortCode.UsesOf(RDCore.Forms.Porting.FormsPortMap.MSForms, ModuleOf("Dialog"), modules.Single().Parse.Designer, source, FormScale.Twips,
+            modules, composition));
+    }
 
     [TestMethod]
     public void AModuleWithASyntaxError_RefusesTheForm_WhoseUsesAreNotAllKnown()

@@ -19,15 +19,25 @@ namespace RDCore.Symbols;
 internal sealed partial class FormPortCode
 {
     // the members of RDForms' Form, as its library declares them: the ones a name of the ported form's code may find.
-    private static readonly Lazy<HashSet<string>> MembersOfAnRDFormsForm = new(() => RDFormsLibraries.Instance.TryGet(RDFormsLibraries.RDForms, out var library)
-        ? library.Classes.Where(declared => declared.Name == nameof(ComponentClasses.Form)).SelectMany(form => form.Members).Select(member => member.Name)
-            .ToHashSet(StringComparer.OrdinalIgnoreCase)
-        : []);
+    private static readonly Lazy<HashSet<string>> MembersOfAnRDFormsForm
+        = new(() => MembersOf(RDFormsLibraries.RDForms, nameof(ComponentClasses.Form)).ToHashSet(StringComparer.OrdinalIgnoreCase));
+
+    private static IEnumerable<string> MembersOf(string library, string ofClass)
+        => RDFormsLibraries.Instance.TryGet(library, out var description)
+            ? description.Classes.Where(declared => declared.Name == ofClass).SelectMany(declared => declared.Members).Select(member => member.Name)
+            : [];
 
     // a name written alone, whose meaning the port would change: after its qualifier, or as it is, with a warning, where none reaches it.
     private FormCodeUse? NameUse(SimpleNameExpressionNode name)
     {
         if (!_isForm || !MembersOfAnRDFormsForm.Value.TryGetValue(name.IdentifierName, out var member) || !IsLookedUpAsAValue(name))
+        {
+            return null;
+        }
+
+        // a member of the old form's class was the form's before the port too. The library says so: a project may not reference it, and its symbols may then
+        // take the name for a variable that is not declared.
+        if (MembersOf(_map.Library, FormClass).Contains(member, StringComparer.OrdinalIgnoreCase))
         {
             return null;
         }
@@ -129,13 +139,21 @@ internal sealed partial class FormPortCode
             ? FormCodeEffect.AnotherResult
             : FormCodeEffect.Fails;
 
-    // a procedure that was no handler, named like an event that a control has in RDForms and not in the form's library: RDForms runs it.
+    // a procedure that was no handler, named like an event that a control has in RDForms and not in the form's library, or in a UserForm, whose own handlers
+    // are UserForm_'s, like a Form_ handler: RDForms runs it.
     private FormCodeWarning? WarningOfANewHandler(MemberDeclarationNode procedure)
-        => SourcesOf(procedure.Name).Where(source => !source.IsForm)
+    {
+        var raised = SourcesOf(procedure.Name).Where(source => !source.IsForm)
             .Select(source => (source.Class, Raised: procedure.Name[(source.Name.Length + 1)..]))
-            .Where(each => IsANewEvent(each.Class, each.Raised))
-            .Select(each => new FormCodeWarning(FormCodeEffect.AnotherResult, "HandlerOfANewEvent", procedure.Name, each.Raised))
-            .FirstOrDefault();
+            .Where(each => IsANewEvent(each.Class, each.Raised)).Select(each => each.Raised).FirstOrDefault();
+        if (raised is null && _map.HandlerObjectOf(FormClass) is { } form && procedure.Name.StartsWith($"{form}_", StringComparison.OrdinalIgnoreCase)
+            && ParametersOf(RDFormsLibraries.VB, form, procedure.Name[(form.Length + 1)..]) is not null)
+        {
+            raised = procedure.Name[(form.Length + 1)..];
+        }
+
+        return raised is null ? null : new(FormCodeEffect.AnotherResult, "HandlerOfANewEvent", procedure.Name, raised);
+    }
 
     private bool IsANewEvent(string ofClass, string raised)
     {
