@@ -100,8 +100,11 @@ public sealed class LocalDeclaredInADeadBranchTests
             "End Sub"));
 
     [TestMethod]
-    public async Task AReDimBesideADeadLocal_ReDimensionsTheModulesArray()
+    [DataRow("")]
+    [DataRow("Option Explicit")]
+    public async Task AReDimBesideADeadLocal_ReDimensionsTheModulesArray(string option)
         => await AssertBothEnginesAsync(["1"], ModuleWorkspace.StandardModule("Program",
+            option,
             "Private Total() As Long",
             "Private Sub Work()",
             "#If False Then",
