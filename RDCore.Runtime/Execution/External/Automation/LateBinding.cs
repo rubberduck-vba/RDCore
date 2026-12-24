@@ -44,9 +44,9 @@ internal static class LateBinding
     private const string IdentifierPrefix = "[DISPID=";
 
     /// <summary>
-    /// Whether <paramref name="name"/> is one a member of a library can have, so that everything that reads which member a call is made to reads this one:
-    /// it has no <c>.</c>, which separates the parts of the member's key (<see cref="LibrarySymbolReader.TryParseExternalTarget"/>), and no null character,
-    /// which ends a name given to a server. A dispatch identifier is no name, but for <see cref="DefaultMemberName"/> and <see cref="EnumerationMemberName"/>.
+    /// Whether <paramref name="name"/> can be a member's name, so that the policy, the interceptors and the providers all read the same member. It is not
+    /// empty, and has no <c>.</c> (it separates the parts of a member's key, <see cref="LibrarySymbolReader.TryParseExternalTarget"/>) and no null character
+    /// (a server ends a name there). A dispatch identifier is refused, other than <see cref="DefaultMemberName"/> and <see cref="EnumerationMemberName"/>.
     /// </summary>
     /// <param name="name">The name a call reaches a member by.</param>
     public static bool IsAMembersName(string name)
@@ -104,7 +104,7 @@ internal static class LateBinding
     /// <param name="name">The member's name, or <see cref="DefaultMemberName"/>, <see cref="EnumerationMemberName"/>.</param>
     /// <param name="invocation">How it is reached.</param>
     public static VBTypeMemberSymbol MemberOf(VBClassModuleSymbol classModule, string name, AutomationInvocation invocation)
-        // kept whatever the case of the name, which is not the same member for a name no member can have: [dispid=0] is refused and [DISPID=0] is not.
+        // a name no member can have is not kept: members are kept without regard to case, and the platform's own two identifiers are matched exactly.
         => IsAMembersName(name)
             ? Kept(Members, (LibraryOf(classModule), classModule.Name, name.ToUpperInvariant(), invocation), _ => Make(classModule, name, invocation, []))
             : Make(classModule, name, invocation, []);
