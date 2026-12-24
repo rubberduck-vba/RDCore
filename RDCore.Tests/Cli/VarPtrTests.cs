@@ -141,6 +141,7 @@ public sealed class VarPtrTests
     [TestMethod]
     [DataRow("Dim r As TDyn, b As Long ;; RtlMove r.A(), b, 0", "A")]
     [DataRow("Dim a(1) As Long, b As Long ;; RtlMove (a), b, 0", "a")]
+    [DataRow("Dim a(1) As Long, b As Long ;; RtlMove ((a)), b, 0", "a")]
     [DataRow("Dim a(1) As Long, b As Long ;; RtlMove ByVal a, b, 0", "a")]
     [DataRow("Dim b As Long ;; RtlMove Longs(), b, 0", "Longs")]
     public async Task AnArrayGivenToADeclaresAsAny_IsNamedInTheError(string body, string name)

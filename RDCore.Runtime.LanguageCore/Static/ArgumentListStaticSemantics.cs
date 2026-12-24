@@ -150,7 +150,7 @@ internal static class ArgumentListStaticSemantics
     private static VBCompileErrorInfo? ArrayToDeclareError(StaticEvaluationContext context, ExpressionNode argument)
     {
         var given = argument;
-        while (given is ByValArgumentExpressionNode or VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryLetCoerceOp })
+        while (given is ByValArgumentExpressionNode or VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp })
         {
             given = given is ByValArgumentExpressionNode byVal ? byVal.Operand : ((VBUnaryOperatorExpressionNode)given).Operand;
         }
