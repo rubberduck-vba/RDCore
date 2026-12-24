@@ -158,6 +158,8 @@ public sealed class SessionTurnTests
         await waits.Task.WaitAsync(Patience);
         Assert.IsEmpty(said);
 
+        // the test can go on after an await on another thread than the one it entered on.
+        turn.RunProgramHere();
         turn.Pump();
         said.Add("pumped");
         turn.Exit();
@@ -211,6 +213,7 @@ public sealed class SessionTurnTests
             await firstWaits.Task;
             await secondWaits.Task;
 
+            turn.RunProgramHere();
             using (turn.Yield())
             {
                 await first;
@@ -246,6 +249,7 @@ public sealed class SessionTurnTests
             }, waits);
             await waits.Task;
 
+            turn.RunProgramHere();
             turn.Pump();
             said.Add("the program goes on");
             turn.Exit();
@@ -266,6 +270,7 @@ public sealed class SessionTurnTests
 
             // a program runs on another thread than the one that starts it.
             Started(turn.Enter).Join();
+            turn.RunProgramHere();
             Task raised;
             using (turn.Yield())
             {
@@ -579,6 +584,211 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "beside the stop", "nested", "outer" }, said);
     }
 
+    // the thread of the request that started a program can let go of something while the program runs: the program gives its turn up, and that thread doesn't.
+    [TestMethod]
+    public async Task AProgramThatRunsOnAnotherThread_GivesUpItsTurnThere_AndNotWhereItStarted()
+    {
+        var turn = new SessionTurn();
+        var (whereItStarted, whereItRuns) = (true, false);
+
+        await Task.Run(() =>
+        {
+            var entered = new ManualResetEventSlim();
+            var runs = new ManualResetEventSlim();
+            var starting = Started(() =>
+            {
+                turn.Enter();
+                entered.Set();
+                runs.Wait();
+                using (turn.Yield())
+                {
+                    whereItStarted = turn.IsOpenForEvents;
+                }
+            });
+            entered.Wait();
+            turn.RunProgramHere();
+            runs.Set();
+            starting.Join();
+
+            using (turn.Yield())
+            {
+                whereItRuns = turn.IsOpenForEvents;
+            }
+
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        Assert.IsFalse(whereItStarted, "the thread that started the program gave its turn up");
+        Assert.IsTrue(whereItRuns, "the program did not give its turn up");
+    }
+
+    // an event's thread calls a server once its handlers are done - it hides the forms of a program that ends - while the program has its turn back.
+    [TestMethod]
+    public async Task AThreadWhoseEventIsDone_DoesNotGiveUpTheTurnOfTheProgram()
+    {
+        var turn = new SessionTurn();
+        var open = true;
+
+        await Task.Run(() =>
+        {
+            // left to the collector: a thread that this test leaves behind when it fails can still wait for one.
+            var handled = new ManualResetEventSlim();
+            var goesOn = new ManualResetEventSlim();
+            var calls = new ManualResetEventSlim();
+            var over = new ManualResetEventSlim();
+            Thread raising;
+            turn.Enter();
+            using (turn.Yield())
+            {
+                raising = Started(() =>
+                {
+                    turn.RunEvent(() => { });
+                    handled.Set();
+                    goesOn.Wait();
+                    using (turn.Yield())
+                    {
+                        calls.Set();
+                        over.Wait();
+                    }
+                });
+                handled.Wait();
+            }
+
+            goesOn.Set();
+            calls.Wait();
+            open = turn.IsOpenForEvents;
+            turn.Exit();
+            over.Set();
+            raising.Join();
+
+            // the turn was given back once: the next program has it, and gives it back.
+            turn.Enter();
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        Assert.IsFalse(open, "the turn was open to events while the program had it");
+    }
+
+    // never run by the thread that waits for it, as a task of the pool can be; what it throws is thrown there.
+    private static Task OnItsOwnThread(Action run)
+        => Task.Factory.StartNew(run, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    // two requests read the program that waits at a stop, and an event that the call of one raises is being handled as the other makes its own call.
+    [TestMethod]
+    [DataRow(false, DisplayName = "handled on another thread")]
+    [DataRow(true, DisplayName = "handled on the thread of the call")]
+    public async Task CodeBesideAStop_DoesNotGiveUpTheTurnOfAnEventThatOtherCodeBesideItRaised(bool onTheCallsThread)
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() =>
+        {
+            var handling = new ManualResetEventSlim();
+            var calls = new ManualResetEventSlim();
+            var over = new ManualResetEventSlim();
+            Thread? later = null;
+            void Handle()
+            {
+                handling.Set();
+                calls.Wait();
+                later = Started(() => turn.RunEvent(() => said.Add("later")));
+                UntilItWaitsOrIsOver(later);
+                said.Add("handled");
+            }
+
+            turn.Enter();
+            Task other;
+            using (turn.Stopped())
+            {
+                other = OnItsOwnThread(() =>
+                {
+                    handling.Wait();
+                    using (turn.Alongside())
+                    using (turn.Yield())
+                    {
+                        calls.Set();
+                        over.Wait();
+                    }
+                });
+                OnItsOwnThread(() =>
+                {
+                    using (turn.Alongside())
+                    using (turn.Yield())
+                    {
+                        if (onTheCallsThread)
+                        {
+                            turn.RunEvent(Handle);
+                        }
+                        else
+                        {
+                            OnItsOwnThread(() => turn.RunEvent(Handle)).GetAwaiter().GetResult();
+                        }
+
+                        later!.Join();
+                    }
+                }).GetAwaiter().GetResult();
+                over.Set();
+                other.GetAwaiter().GetResult();
+            }
+
+            // the program that stopped has its turn still.
+            turn.RunEvent(() => said.Add("inside the program"));
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handled", "later", "inside the program" }, said);
+    }
+
+    // a handler that gave its turn up to wait at a stop serves its thread, and an event that code beside the stop raised is handled there: other code beside the
+    // stop has nothing of the handler's to give up.
+    [TestMethod]
+    public async Task CodeBesideAStop_DoesNotGiveUpTheTurnOfAnEventHandledOnTheThreadThatWaitsThere()
+    {
+        var turn = new SessionTurn();
+        var said = new List<string>();
+
+        await Task.Run(() => turn.RunEvent(() =>
+        {
+            var calls = new ManualResetEventSlim();
+            var over = new ManualResetEventSlim();
+            Thread? later = null;
+            var stop = turn.Stopped();
+            using (turn.Yield())
+            {
+                var calling = OnItsOwnThread(() =>
+                {
+                    using (turn.Alongside())
+                    using (turn.Yield())
+                    {
+                        calls.Set();
+                        over.Wait();
+                    }
+                });
+                calls.Wait();
+                turn.RunEvent(() =>
+                {
+                    OnItsOwnThread(() =>
+                    {
+                        using (turn.Alongside())
+                        using (turn.Yield())
+                        {
+                            later = Started(() => turn.RunEvent(() => said.Add("later")));
+                            UntilItWaitsOrIsOver(later);
+                        }
+                    }).GetAwaiter().GetResult();
+                    said.Add("handled");
+                });
+                later!.Join();
+                over.Set();
+                calling.GetAwaiter().GetResult();
+                stop.Dispose();
+            }
+        })).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "handled", "later" }, said);
+    }
+
     // a program is started by the thread of a request and runs on another: the thread that started it has no turn to run an event in.
     [TestMethod]
     public async Task AnEventRaisedByTheThreadThatStartedTheProgram_Waits()
@@ -589,14 +799,18 @@ public sealed class SessionTurnTests
         await Task.Run(() =>
         {
             using var entered = new ManualResetEventSlim();
+            using var runs = new ManualResetEventSlim();
             var starting = Started(() =>
             {
                 turn.Enter();
                 entered.Set();
+                runs.Wait();
                 turn.RunEvent(() => said.Add("event"));
             });
 
             entered.Wait();
+            turn.RunProgramHere();
+            runs.Set();
             UntilItWaitsOrIsOver(starting);
             said.Add("program");
             turn.Exit();

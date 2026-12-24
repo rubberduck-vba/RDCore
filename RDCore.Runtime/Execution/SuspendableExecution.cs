@@ -291,17 +291,20 @@ public sealed class SuspendableExecution(IRuntimeSession session) : IExecutionGa
         }
 
         // whoever started or resumed the program is told, and then the program waits: the lock is not held, since the answer is what lets that someone call us back.
-        waiting.SetResult(new ExecutionStop(Result: null, kind, location));
+        var stop = new ExecutionStop(Result: null, kind, location);
         if (thread == _thread || session.Turn.ServeOfTheCallingThread is not { } serve)
         {
+            waiting.SetResult(stop);
             _decided.Wait();
         }
         else
         {
             // the thread of an event is the one its objects are called on: while it waits, what is asked of it - a debugger reading a control - is done, and the turn
             // is given up, so that an event of the program that comes meanwhile can be handled on it once the stop is over (it waits for that, ISessionTurn.Stopped).
+            // It is given up before the stop is told: what that someone asks next finds the turn as it stays while the program waits.
             using (session.Turn.Yield())
             {
+                waiting.SetResult(stop);
                 while (!_decided.Wait(0))
                 {
                     serve(EventThreadServe);
