@@ -59,25 +59,24 @@ keeps nothing the header evaluated ([**RD-VBAL §5.4.2.3**](rd-vbal.5.4.2.3.for-
 
 A handler is active from the moment an `On Error GoTo` catches an error until a `Resume`, an `On Error GoTo -1`, an `Exit` or the end of the procedure.
 An `On Error` statement the handler runs sets the policy for **after** the handler, and nothing more. The error is still the one being handled, which a
-`Resume` still resumes, and a second error raised in the handler still propagates to the caller. Each table row is what MS-VBA did, recorded in Excel
-(oracle\s53):
+`Resume` still resumes, and a second error raised in the handler still propagates to the caller. Each table row is what MS-VBA did, recorded in Excel:
 
 |In the handler|A second error in the handler|After `Resume Next`, the next error|
 |---|---|---|
-|nothing|goes to the caller (A01)|goes to the handler's label again (C05)|
-|`On Error GoTo Other`|goes to the caller (A02)|goes to `Other` (C01)|
-|`On Error Resume Next`|goes to the caller (A03)|is gone past (C02)|
-|`On Error GoTo 0`|goes to the caller (A04)|goes to the caller (C03)|
-|`Err.Clear`, then `On Error GoTo Other`|goes to the caller (A07)|not recorded|
-|`On Error GoTo -1`|goes to the handler's label again (A05)|`Resume` has nothing to resume: error 20 (C04)|
-|`On Error GoTo -1`, then `On Error GoTo Other`|goes to `Other` (A06)|not recorded|
-|`On Error GoTo -1`, then `On Error Resume Next`|is gone past (A10)|not recorded|
+|nothing|goes to the caller|goes to the handler's label again|
+|`On Error GoTo Other`|goes to the caller|goes to `Other`|
+|`On Error Resume Next`|goes to the caller|is gone past|
+|`On Error GoTo 0`|goes to the caller|goes to the caller|
+|`Err.Clear`, then `On Error GoTo Other`|goes to the caller|not recorded|
+|`On Error GoTo -1`|goes to the handler's label again|`Resume` has nothing to resume: error 20|
+|`On Error GoTo -1`, then `On Error GoTo Other`|goes to `Other`|not recorded|
+|`On Error GoTo -1`, then `On Error Resume Next`|is gone past|not recorded|
 
-What follows a second error in the handler doesn't run (D02).
+What follows a second error in the handler doesn't run.
 
 `On Error GoTo -1` ends the error being handled and keeps the policy. In a handler, that policy is the one the handler is to have after it: its own label,
 unless an `On Error` in the handler said otherwise. Outside a handler, RD-VBA's `-1` clears the error `On Error Resume Next` went past and keeps the
-policy, as it does in one; that case is not recorded in Excel yet. MS-VBAL documents neither `-1` nor what an `On Error` statement does in a handler. Every `On Error` statement clears `Err`, in a handler too (B01-B05).
+policy, as it does in one; that case is not recorded in Excel yet. MS-VBAL documents neither `-1` nor what an `On Error` statement does in a handler. Every `On Error` statement clears `Err`, in a handler too (recorded in Excel).
 
 ### Error interception
 
