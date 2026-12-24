@@ -248,9 +248,20 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.BadFileNameOrNumber.ToCode();
         }
 
+        if (fileSystem.Directory.Exists(source))
+        {
+            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
+        }
+
         if (!fileSystem.File.Exists(source))
         {
-            return VBRuntimeErrorId.FileNotFound.ToCode();
+            return NotFound(source);
+        }
+
+        // no path is no file to copy to. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        if (destination.Length == 0)
+        {
+            return VBRuntimeErrorId.PathNotFound.ToCode();
         }
 
         // a source open for Input is copied, open in any other mode it is not; the destination open in any mode is not replaced (Y02, Y11, Y12).
@@ -265,12 +276,33 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
 
+        // a file is not copied onto itself, 70; nor onto a read-only one, 75 (recorded in Excel).
+        if (PathsMatch(source, destination))
+        {
+            return VBRuntimeErrorId.PermissionDenied.ToCode();
+        }
+
+        if (fileSystem.File.Exists(destination) && fileSystem.File.GetAttributes(destination).HasFlag(FileAttributes.ReadOnly))
+        {
+            return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
+        }
+
         if (!ParentExists(destination))
         {
             return VBRuntimeErrorId.PathNotFound.ToCode();
         }
 
-        return Attempt(() => fileSystem.File.Copy(source, destination, overwrite: true));
+        return Attempt(() =>
+        {
+            fileSystem.File.Copy(source, destination, overwrite: true);
+
+            // the copy of a read-only file is not read-only: its attributes are vbArchive (recorded in Excel).
+            var copied = fileSystem.File.GetAttributes(destination);
+            if (copied.HasFlag(FileAttributes.ReadOnly))
+            {
+                fileSystem.File.SetAttributes(destination, (copied & ~FileAttributes.ReadOnly) | FileAttributes.Archive);
+            }
+        });
     }
 
     /// <inheritdoc/>
@@ -323,6 +355,12 @@ internal sealed partial class SessionFileChannels
             return unavailable;
         }
 
+        // no path is no directory to make. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        if (path.Length == 0)
+        {
+            return VBRuntimeErrorId.PathNotFound.ToCode();
+        }
+
         if (fileSystem.Directory.Exists(path) || fileSystem.File.Exists(path))
         {
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
@@ -351,10 +389,9 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.PathNotFound.ToCode();
         }
 
-        // Windows refuses to delete the directory a process is in, and MS-VBA's current directory is its process's: on Windows, the session's is refused too.
-        // Linux lets a process's directory be deleted, and lets the session's be deleted as well.
+        // MS-VBA does not remove its current directory (recorded in Excel): nor does a session remove its own, whatever the file system would let it do.
         if (fileSystem.Directory.EnumerateFileSystemEntries(path).Any()
-            || OperatingSystem.IsWindows() && CurrentDirectory() is { } current && PathsMatch(current, path))
+            || CurrentDirectory() is { } current && PathsMatch(current, path))
         {
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
         }
@@ -388,7 +425,7 @@ internal sealed partial class SessionFileChannels
             return VBRuntimeErrorId.InvalidProcedureCallOrArgument.ToCode();
         }
 
-        if ((Resolve(ref path) ?? TryFind(path)) is { } missing)
+        if ((Resolve(ref path) ?? TryFind(path, saysNoFolder: false)) is { } missing)
         {
             return missing;
         }
@@ -518,11 +555,19 @@ internal sealed partial class SessionFileChannels
         return null;
     }
 
-    // a path that is no pattern, and names a file or a directory that exists (G02, G03, L01, L03, T01).
-    private RDCoreDiagnosticCode? TryFind(string path)
+    // a path that is no pattern, and names a file or a directory that exists (G02, G03, L01, L03, T01). SetAttr raises 53 where the folder is missing too.
+    private RDCoreDiagnosticCode? TryFind(string path, bool saysNoFolder = true)
         => HasWildcard(path) ? VBRuntimeErrorId.BadFileNameOrNumber.ToCode()
             : fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path) ? null
+            : saysNoFolder ? NotFound(path)
             : VBRuntimeErrorId.FileNotFound.ToCode();
+
+    // what is raised for a file that is not there: 53, or 76 where the folder it would be in is not there either (recorded in Excel). A path that names no
+    // folder - none at all, or one no folder can be made of - and a network share that is not there are 53.
+    private RDCoreDiagnosticCode? NotFound(string path)
+        => path.Length == 0 || path.Contains('\0') || ParentExists(path) || IsOnMissingShare(fileSystem.Path.GetFullPath(path))
+            ? VBRuntimeErrorId.FileNotFound.ToCode()
+            : VBRuntimeErrorId.PathNotFound.ToCode();
 
     // what refuses an operation the checks let through: a file that is not there, 53; a folder that is not there, 76; access, 70 unless the statement has
     // its own number for it (MS-VBA's Open raises 75); anything else about the path or the device, 75.

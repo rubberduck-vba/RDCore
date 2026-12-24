@@ -1,4 +1,5 @@
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 
 namespace RDCore.Tests.Runtime.Files;
@@ -166,4 +167,72 @@ public sealed class FileSystemModuleTests
     [DataRow("sub/,sub/a.txt=hello", "SetAttr \"\\ws\\sub\\a.txt\", vbReadOnly ;; P GetAttr(\"\\ws\\sub\\a.txt\") ;; P FileLen(\"\\ws\\sub\\a.txt\") ;; P TypeName(FileDateTime(\"\\ws\\sub\\a.txt\"))", "1|5|Date|", DisplayName = "SetAttr, GetAttr, FileLen, FileDateTime")]
     [DataRow("sub/,sub/deep/", "Err.Clear ;; ChDir \"\\ws\\sub\\deep\" ;; P Err.Number ;; Err.Clear ;; ChDir \"\\ws\\sub\\nope\" ;; P Err.Number", "0|76|", DisplayName = "ChDir")]
     public void ABackslash_IsAPathSeparator_OnEveryPlatform(string files, string body, string expected) => AssertPrinted(expected, files, body);
+
+    // FX01: a file that is not there is 53; one in a folder that is not there either is 76, but to SetAttr, which says 53.
+    [TestMethod]
+    [DataRow("P FileLen(\"/ws/nope.txt\")", "P FileLen(\"/ws/nodir/a.txt\")", "53|76|", DisplayName = "FileLen")]
+    [DataRow("P FileDateTime(\"/ws/nope.txt\")", "P FileDateTime(\"/ws/nodir/a.txt\")", "53|76|", DisplayName = "FileDateTime")]
+    [DataRow("P GetAttr(\"/ws/nope.txt\")", "P GetAttr(\"/ws/nodir/a.txt\")", "53|76|", DisplayName = "GetAttr")]
+    [DataRow("FileCopy \"/ws/nope.txt\", \"/ws/b.txt\"", "FileCopy \"/ws/nodir/a.txt\", \"/ws/b.txt\"", "53|76|", DisplayName = "FileCopy")]
+    [DataRow("SetAttr \"/ws/nope.txt\", vbNormal", "SetAttr \"/ws/nodir/a.txt\", vbNormal", "53|53|", DisplayName = "SetAttr")]
+    public void WhatIsNotThere_RaisesTheStatementsError(string missingFile, string missingFolder, string expected)
+        => AssertPrinted(expected, "", $"Err.Clear ;; {missingFile} ;; P Err.Number ;; Err.Clear ;; {missingFolder} ;; P Err.Number");
+
+    // FX02: FileCopy of a folder 75, of a file onto itself 70. FX03: onto a read-only file 75.
+    [TestMethod]
+    [DataRow("FileCopy \"/ws/sub\", \"/ws/b.txt\"", "75|", DisplayName = "a folder")]
+    [DataRow("FileCopy \"/ws/a.txt\", \"/ws/a.txt\"", "70|", DisplayName = "a file onto itself")]
+    [DataRow("SetAttr \"/ws/b.txt\", vbReadOnly ;; FileCopy \"/ws/a.txt\", \"/ws/b.txt\"", "75|", DisplayName = "onto a read-only file")]
+    public void FileCopy_ThatExcelRefuses_RaisesItsError(string body, string expected)
+        => AssertPrinted(expected, "a.txt=a,b.txt=b,sub/", $"Err.Clear ;; {body} ;; P Err.Number");
+
+    // FX03: the copy of a read-only file has vbArchive, not vbReadOnly; the source keeps its own.
+    [TestMethod]
+    public void FileCopy_OfAReadOnlyFile_MakesACopyThatIsNot()
+        => AssertPrinted("0|32|1|", "a.txt=hello",
+            "SetAttr \"/ws/a.txt\", vbReadOnly ;; Err.Clear ;; FileCopy \"/ws/a.txt\", \"/ws/b.txt\" ;; P Err.Number ;; P GetAttr(\"/ws/b.txt\") ;; P GetAttr(\"/ws/a.txt\")");
+
+    // FX04: RmDir of the current directory is 75, whatever the file system; once the session has left it, it is removed.
+    [TestMethod]
+    public void RmDir_OfTheCurrentDirectory_IsPathOrFileAccessError()
+        => AssertPrinted("75|0|", "sub/", "ChDir \"/ws/sub\" ;; Err.Clear ;; RmDir \"/ws/sub\" ;; P Err.Number ;; ChDir \"/ws\" ;; Err.Clear ;; RmDir \"/ws/sub\" ;; P Err.Number");
+
+    // an empty path is an error of the statement's, never an exception. No row in Excel says which for Open, MkDir, FileCopy to it or Name to it.
+    [TestMethod]
+    [DataRow("Open \"\" For Input As #1", "76|", DisplayName = "Open For Input")]
+    [DataRow("Open \"\" For Output As #1", "76|", DisplayName = "Open For Output")]
+    [DataRow("MkDir \"\"", "76|", DisplayName = "MkDir")]
+    [DataRow("RmDir \"\"", "76|", DisplayName = "RmDir")]
+    [DataRow("FileCopy \"/ws/a.txt\", \"\"", "76|", DisplayName = "FileCopy to it")]
+    [DataRow("Name \"/ws/a.txt\" As \"\"", "76|", DisplayName = "Name to it")]
+    [DataRow("FileCopy \"\", \"/ws/b.txt\"", "53|", DisplayName = "FileCopy from it")]
+    [DataRow("P FileLen(\"\")", "53|", DisplayName = "FileLen")]
+    [DataRow("P FileDateTime(\"\")", "53|", DisplayName = "FileDateTime")]
+    [DataRow("P GetAttr(\"\")", "53|", DisplayName = "GetAttr")]
+    public void AnEmptyPath_IsARunTimeError(string body, string expected) => AssertPrinted(expected, "a.txt", $"Err.Clear ;; {body} ;; P Err.Number");
+
+    // the proof that a disk makes the copy the fake one does.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public void OnARealDisk_TheCopyOfAReadOnlyFile_CanBeWritten()
+    {
+        var folder = Directory.CreateTempSubdirectory("rdcore-copy-").FullName;
+        var source = Path.Combine(folder, "a.txt");
+        var copy = Path.Combine(folder, "b.txt");
+        try
+        {
+            File.WriteAllText(source, "a");
+            File.SetAttributes(source, FileAttributes.ReadOnly);
+
+            var (_, outcome) = RuntimeSourceHarness.Run(new FileSystem(), [], $"FileCopy \"{source}\", \"{copy}\"");
+
+            Assert.AreNotEqual(RDCore.Runtime.Execution.RuntimeExecutionOutcomeKind.Error, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            Assert.IsFalse(File.GetAttributes(copy).HasFlag(FileAttributes.ReadOnly));
+        }
+        finally
+        {
+            File.SetAttributes(source, FileAttributes.Normal);
+            Directory.Delete(folder, recursive: true);
+        }
+    }
 }

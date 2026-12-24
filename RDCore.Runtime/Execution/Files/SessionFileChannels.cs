@@ -427,6 +427,12 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return unavailable;
         }
 
+        // no path is no file. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        if (path.Length == 0)
+        {
+            return VBRuntimeErrorId.PathNotFound.ToCode();
+        }
+
         // what the channel is compared by is the complete path: a relative one would name another file once ChDir moves the current directory, and none once
         // it is deleted.
         var fullPath = fileSystem.Path.GetFullPath(path);
@@ -495,6 +501,12 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         if (_channels.Values.Any(channel => isFile ? PathsMatch(channel.FullPath, oldPath) : IsUnder(channel.FullPath, oldPath)))
         {
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
+        }
+
+        // no path is no new name. No row says what MS-VBA raises; 76 is what ChDir and RmDir give for it.
+        if (newPath.Length == 0)
+        {
+            return VBRuntimeErrorId.PathNotFound.ToCode();
         }
 
         // a file given its own name, or other capitals of it, is not a name that exists already: MS-VBA renames it (recorded in Excel).
