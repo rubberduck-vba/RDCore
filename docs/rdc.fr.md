@@ -183,7 +183,7 @@ Le code de sortie indique comment s'est passée l'exécution :
 |---|---|
 |`0`|Le programme s'est terminé : son point d'entrée est revenu, il a exécuté un `End`, ou il a exécuté un `Stop` en `Release`.|
 |`1`|Une erreur d'exécution l'a terminé, ou un `Stop` en `Debug` l'a interrompu, sans débogueur où s'arrêter. La sortie d'erreur indique lequel, avec le numéro et la description de l'erreur, et en dessous ce que l'erreur dit de plus, comme le formulaire qu'une exécution sans surveillance a laissé chargé.|
-|`2`|Il n'a pas pu démarrer : aucun point d'entrée, ou un module qui ne se charge pas.|
+|`2`|Il n'a pas pu démarrer : aucun point d'entrée, un module qui ne se charge pas, ou un fichier `platform-settings.json` refusé ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md#a-platform-settings-file-that-cant-be-used)).|
 
 ### Construire un programme
 
@@ -206,7 +206,9 @@ Un programme construit s'exécute selon la plus stricte de deux politiques d'ex�
 et celle que donne le fichier `platform-settings.json` de son propre dossier là où il s'exécute
 ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)). Aucune n'assouplit l'autre : un appel dont l'une ou l'autre met
 la catégorie à `Block` déclenche l'erreur d'exécution 70, et un appel dont l'une ou l'autre la met à `Halt` arrête le programme avec `VBR50003`.
-Sans ce fichier, le programme s'exécute selon la politique avec laquelle il a été construit.
+Les paramètres `AllowDllImports` et `AllowAutomation` de ce fichier, à `false`, bloquent leur catégorie de la même façon.
+Sans ce fichier, le programme s'exécute selon la politique avec laquelle il a été construit. Si le fichier est refusé, le programme ne s'exécute
+pas : il écrit ce qui ne va pas sur sa sortie d'erreur, et son code de sortie est 2.
 Les règles que ce fichier donne pour des bibliothèques, des points d'entrée et des classes s'appliquent comme celles de la plateforme; le programme écrit
 ce qui ne va pas dans l'une d'elles sur sa sortie d'erreur au démarrage
 ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).

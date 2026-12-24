@@ -354,6 +354,12 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         var session = provider.Session;
         var debug = ending is not null;
 
+        // every run starts here: a program, a statement of a console, a procedure of a run session or of a machine.
+        if (session.Environment.ExecutionPolicy.RefusedSettings is { } refusal)
+        {
+            return Task.FromResult(Refused(refusal.Message));
+        }
+
         // code loaded after the session's trusted libraries were decided to run in this process (a statement at a prompt, an edit that applies when the
         // program runs again, in a session that is run again on attach) gives them no address of the session's own, and declares nothing the settings do not
         // trust: a run of a program that holds one is not started.

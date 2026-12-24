@@ -173,7 +173,7 @@ The exit code says how the run went:
 |---|---|
 |`0`|The program ended: its entry point returned, it ran an `End`, or it ran a `Stop` in `Release`.|
 |`1`|A run-time error ended it, or a `Stop` in `Debug` interrupted it, with no debugger to stop for. The standard error says which, with the error's number and description, and under them what else the error says, such as the form a run nobody attends left loaded.|
-|`2`|It could not start: no entry point, or a module that does not load.|
+|`2`|It could not start: no entry point, a module that does not load, or a `platform-settings.json` that is refused ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md#a-platform-settings-file-that-cant-be-used)).|
 
 ### Building a program
 
@@ -195,7 +195,9 @@ executable, started again as its external host, which ends with it.
 A built program runs under the stricter of two execution policies: the one the platform gave it when it was built, and the one the
 `platform-settings.json` file in its own folder gives where it runs ([**RD-VBAL §2.3.3** Configuration](specs/rd-vbal.2.3.3.configuration.md)).
 Neither loosens the other: a call whose category either one sets to `Block` raises run-time error 70, and one whose category either sets to `Halt`
-stops the program with `VBR50003`. Without that file, the program runs under the policy it was built with.
+stops the program with `VBR50003`. That file's `AllowDllImports` and `AllowAutomation` switches, when `false`, block their category in the same way.
+Without that file, the program runs under the policy it was built with. With one that is refused, it does not run: it writes what is wrong to its error
+output, and its exit code is 2.
 The rules that file gives for libraries, entry points and classes apply as the platform's own do; the program writes what is wrong with one to its error
 output when it starts ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
