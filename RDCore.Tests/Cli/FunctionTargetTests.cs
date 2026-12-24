@@ -124,25 +124,25 @@ public sealed class FunctionTargetTests
     // default member, of what one call of it returned. Printed: the error, the type and value of b's element 1, and the calls in their order
     // (MS-VBA, observed in Excel, but for the function of the class and the one that returns Nothing).
     [TestMethod]
-    [DataRow("GetO(1) = 5", "0|Long 5|f ", DisplayName = "declared as a class")]
-    [DataRow("GetL(1) = 5", "0|Long 5|f ", DisplayName = "declared As Object")]
-    [DataRow("GetV(1) = 5", "0|Long 5|f ", DisplayName = "a Variant that holds the object")]
-    [DataRow("Program.GetO(1) = 5", "0|Long 5|f ", DisplayName = "named through its module")]
-    [DataRow("b.Fill", "0|Long 5|f ", DisplayName = "a function of a class, named in the class's own code")]
-    [DataRow("GetO(T(\"i\", 1)) = T(\"v\", 5)", "0|Long 5|i v f ", DisplayName = "the argument, the value, then the function")]
-    [DataRow("Set GetO(1) = New Collection", "0|Collection|f ", DisplayName = "Set")]
-    [DataRow("GetNothing(1) = 5", "91|Empty|f ", DisplayName = "one that returns Nothing")]
-    [DataRow("GetArray(0) = 99", "0|Empty|f ", DisplayName = "a Variant that holds an array: an element of the copy it returns")]
-    [DataRow("GetArray(5) = 99", "9|Empty|f ", DisplayName = "a subscript outside the array")]
-    [DataRow("GetEmpty(0) = 99", "13|Empty|f ", DisplayName = "a Variant that holds nothing")]
+    [DataRow("GetO(1) = 5", "0|Integer 5|f", DisplayName = "declared as a class")]
+    [DataRow("GetL(1) = 5", "0|Integer 5|f", DisplayName = "declared As Object")]
+    [DataRow("GetV(1) = 5", "0|Integer 5|f", DisplayName = "a Variant that holds the object")]
+    [DataRow("Program.GetO(1) = 5", "0|Integer 5|f", DisplayName = "named through its module")]
+    [DataRow("b.Fill", "0|Integer 5|f", DisplayName = "a function of a class, named in the class's own code")]
+    [DataRow("GetO(T(\"i\", 1)) = T(\"v\", 5)", "0|Long 5|i v f", DisplayName = "the argument, the value, then the function")]
+    [DataRow("Set GetO(1) = New Collection", "0|Collection|f", DisplayName = "Set")]
+    [DataRow("GetNothing(1) = 5", "91|Empty|f", DisplayName = "one that returns Nothing")]
+    [DataRow("GetArray(0) = 99", "0|Empty|f", DisplayName = "a Variant that holds an array: an element of the copy it returns")]
+    [DataRow("GetArray(5) = 99", "9|Empty|f", DisplayName = "a subscript outside the array")]
+    [DataRow("GetEmpty(0) = 99", "13|Empty|f", DisplayName = "a Variant that holds nothing")]
     public async Task AFunctionThatDeclaresNoParameters_GivenArguments_IsIndexed(string statement, string printed)
         => await AssertBothEnginesAsync(statement, printed);
 
     // what is not such a call: the arguments are the function's own, or the target is a property.
     [TestMethod]
-    [DataRow("Given(2)(1) = 5", "0|Long 5|g2 ", DisplayName = "a function given its argument, whose result is indexed")]
-    [DataRow("Maybe(1) = 5", "424|Empty|m1 ", DisplayName = "a function given its optional argument, which returns no object")]
-    [DataRow("Cell(1) = 5", "0|Long 5|f ", DisplayName = "a property of the module")]
+    [DataRow("Given(2)(1) = 5", "0|Integer 5|g2", DisplayName = "a function given its argument, whose result is indexed")]
+    [DataRow("Maybe(1) = 5", "424|Empty|m1", DisplayName = "a function given its optional argument, which returns no object")]
+    [DataRow("Cell(1) = 5", "0|Integer 5|f", DisplayName = "a property of the module")]
     public async Task ATargetWhoseArgumentsAreItsOwn_IsCalledWithThem(string statement, string printed) => await AssertBothEnginesAsync(statement, printed);
 
     private static async Task AssertBothEnginesAsync(string statement, string printed)
