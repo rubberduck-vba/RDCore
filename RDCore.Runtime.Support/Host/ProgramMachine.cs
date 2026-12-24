@@ -385,7 +385,8 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         var refusal = RunPlan(session, pipeline, calls, plan, invocation, run, made);
         if (calls.Ended is null && session.Halt.Pending is null && session.Errors.Untrappable is { } untrappable)
         {
-            // an event's handler left an error between two calls, or once the last had returned: no call answered it, and it ends the run all the same.
+            // an event's handler or a Class_Terminate left an error between two calls, or once the last had returned: no call answered it, and it ends the run
+            // all the same.
             calls.End(RuntimeSemanticsEvaluationResult.Error(untrappable));
             return null;
         }
