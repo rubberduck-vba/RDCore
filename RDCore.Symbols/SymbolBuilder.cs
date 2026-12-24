@@ -301,6 +301,11 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             rehomed = rehomed.With(SymbolProperties.UserMemId, userMemId);
         }
 
+        if (rehomed is not null && member.GetProperty(SymbolProperties.LibraryAddition))
+        {
+            rehomed = rehomed.With(SymbolProperties.LibraryAddition, true);
+        }
+
         return rehomed?.With(SymbolProperties.MemberFlags, member.GetProperty(SymbolProperties.MemberFlags));
     }
 
@@ -579,12 +584,14 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     // outer name does (MS-VBAL §3.4).
     // <paramref name="ofTheModule"/> says that what the body declares is the module's: a script's code (ProgramEntryPoint.ScriptName) declares the file's own
     // variables and constants, as VBScript's global code does, by a Dim or a Const anywhere in it, a ReDim, or a name it uses; the procedures see them.
+    // <paramref name="formMemberNames"/> are the names of the members of the form whose code this is: a reference to one declares nothing. A ReDim of one
+    // declares an array, as a ReDim of any property's name does, so they are not among the outer names.
     public IEnumerable<Symbol> BuildLocals(
         MemberDeclarationNode member, Uri procedureUri, IReadOnlySet<string> outerScopeNames,
         ModuleDirectives directives = default, bool withImplicitDeclarations = true,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure,
         IReadOnlyDictionary<string, ImmutableArray<SourceLocation>>? conditionalOuter = null,
-        Func<SourceLocation, bool>? isConditional = null, bool ofTheModule = false)
+        Func<SourceLocation, bool>? isConditional = null, bool ofTheModule = false, IReadOnlySet<string>? formMemberNames = null)
     {
         if (ofTheModule)
         {
@@ -656,7 +663,9 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         // the ReDim matches that variable: it re-dimensions it as it would any Variant, as vb6.exe runs it. MS-VBA refuses it at compile time ("Invalid
         // ReDim", observed in Excel), which RDC11022 reports.
         var implicitDeclarations = !directives.Explicit && withImplicitDeclarations;
-        var valueNames = implicitDeclarations ? body.SelectMany(ValueContextSimpleNames).ToArray() : [];
+        var valueNames = implicitDeclarations
+            ? body.SelectMany(ValueContextSimpleNames).Where(used => formMemberNames?.Contains(used.IdentifierName) is not true).ToArray()
+            : [];
         foreach (var redim in body.OfType<RedimDeclarationNode>())
         {
             var usedBefore = valueNames.Any(used => used.SourceLocation.Range.Start < redim.SourceLocation.Range.Start
@@ -688,9 +697,9 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
         // says otherwise. A module that declares Option Explicit has no implicit declaration mode at
         // all: there the same expression is a compile error, which
         // SimpleNameExpressionStaticSemantics reports.
-        if (!directives.Explicit && withImplicitDeclarations)
+        if (implicitDeclarations)
         {
-            foreach (var reference in body.SelectMany(ValueContextSimpleNames))
+            foreach (var reference in valueNames)
             {
                 // where the environment declares an implicit variable at module level, it is a site of the module's name beside the dead declarations: the
                 // host defines the live one of them (WorkspaceSymbol.LiveDeclaration), and this language server's scopes leave it out.
