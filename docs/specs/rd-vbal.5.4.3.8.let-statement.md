@@ -157,6 +157,20 @@ member included, and the `Property Get` runs (observed in Excel).
 A target declared as a class that has no default property, or a `Property Get` or a function declared as one, raises error 438 whenever the statement
 runs (MS-VBA: 91 when it holds `Nothing`). MS-VBA compiles it, and [RDC11050](../diagnostics/rdc11050.md) reports the statement.
 
+A Let to a variable declared as a class of the project, whose default property has a `Property Get` and a `Property Let`, is refused for the values
+below: [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_, at the value. The examples are what MS-VBA refuses (recorded in Excel); RD-VBA
+refuses the other number types as it does these.
+
+|Value parameter of the default `Property Let`|Value|Example|
+|---|---|---|
+|`Object`|A number|`h = 5`, `h(1) = 5`; `h = v` with `v` a `Byte`, `Long`, `Currency` or `Double`|
+|`Object`|A `String` or a `Boolean`|`h = v` with `v` a `String` or a `Boolean`|
+|A number|A resizable array of numbers or of `Variant`, but a `Byte()`|`h = a` after `Dim a() As Long`, `As Double` or `As Variant` (to a `Long`), `As Integer` (to a `Double`)|
+|A number|A fixed-size array of numbers, but one of `Byte`|`h = a` after `Dim a(1) As Long` (to a `Long`)|
+
+Any other value compiles, among them a `Variant`, `Empty`, `Null`, an object, a `Date`, a `LongPtr`, an enum member, a `String * n` and text given to
+a number. So does any value when the variable is declared `As Object`. What the `Property Let` can't take raises its error when the statement runs.
+
 A default `Property Get` with no `Property Let` is assigned as [Members of an object](#members-of-an-object) describes: when it returns an object, that
 object's default member is assigned.
 
