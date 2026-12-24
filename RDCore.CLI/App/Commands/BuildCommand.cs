@@ -68,6 +68,12 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
             return 1;
         }
 
+        if (options.Name is null && ProgramOutput.RefusalOfName(workspace.ProgramName, "--name") is { } unnamed)
+        {
+            writer.Error(unnamed);
+            return 1;
+        }
+
         var name = options.Name ?? workspace.ProgramName;
         if (string.IsNullOrWhiteSpace(name) || Output.IsTaken(name))
         {
@@ -76,6 +82,13 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         }
 
         var runtime = options.Runtime ?? AppHost.CurrentRuntime;
+        var own = fileSystem.Path.Combine("bin", options.Configuration.ToString(), runtime);
+        if (options.Output is null && ProgramOutput.RefusalOfFolder(fileSystem, workspace.Root, own) is { } elsewhere)
+        {
+            writer.Error(elsewhere);
+            return 1;
+        }
+
         var profile = runner.Environment with { Configuration = options.Configuration };
         var builder = new ProgramAssemblyBuilder(new AssemblyName(name));
         foreach (var module in workspace.Modules)
@@ -122,7 +135,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
         using var assembly = new MemoryStream();
         using var pdb = new MemoryStream();
         builder.Save(assembly, pdb, $"{name}.pdb");
-        var folder = options.Output ?? fileSystem.Path.Combine(workspace.Root, "bin", options.Configuration.ToString(), runtime);
+        var folder = options.Output ?? fileSystem.Path.Combine(workspace.Root, own);
         var (executable, lacking) = Output.Write(folder, name, assembly.ToArray(), pdb.ToArray(), (hosts ?? (rid => AppHost.Find(rid)))(runtime), runtime,
             built.Libraries, hostsForms: built.Provider.Image.Forms.Values.Any(form => form.HasVisualBasic6FormModel));
 

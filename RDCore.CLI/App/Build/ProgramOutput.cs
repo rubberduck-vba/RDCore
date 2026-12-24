@@ -1,5 +1,7 @@
 using RDCore.Runtime.Support.Build;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Workspace;
+using System.Globalization;
 using System.IO.Abstractions;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -26,6 +28,35 @@ internal sealed class ProgramOutput(IFileSystem fileSystem, string runtimeFolder
 
     public bool IsTaken(string program)
         => fileSystem.File.Exists(fileSystem.Path.Combine(runtimeFolder, $"{program}.dll")) || string.Equals(program, RdcName, StringComparison.OrdinalIgnoreCase);
+
+    // why nothing is written under the name of a project, or null: a project's file may give it any name, which is a path as soon as a file is named after
+    // it. option names the file, or the program, in its place.
+    public static string? RefusalOfName(string project, string option)
+        => ProjectFilePaths.NamesAFile(project) ? null : string.Format(CultureInfo.CurrentCulture, Resources.Output_NameIsNoFileName, project, option);
+
+    // why nothing is written to the folder a project's output goes to when none is named, folder in the project's (root), or null. It may have come with the
+    // project, and be a link, as may what is in it: a file is written at its root and one folder down, and no deeper but in the extensions' folder, which is
+    // made anew. An entry is asked about before the file system is asked what it is.
+    public static string? RefusalOfFolder(IFileSystem fileSystem, string root, string folder)
+    {
+        return Refused(folder, deeper: 2) is { } refused ? string.Format(CultureInfo.CurrentCulture, Resources.Output_LeavesTheMachine, refused, root) : null;
+
+        string? Refused(string path, int deeper)
+        {
+            if (ProjectFilePaths.LeavesTheMachine(fileSystem, root, path))
+            {
+                return path;
+            }
+
+            var full = fileSystem.Path.Combine(root, path);
+            return deeper == 0 || !fileSystem.Directory.Exists(full) ? null
+                : fileSystem.Directory.EnumerateFileSystemEntries(full, "*", EveryEntry)
+                    .Select(entry => Refused(fileSystem.Path.Combine(path, fileSystem.Path.GetFileName(entry)), deeper - 1))
+                    .FirstOrDefault(refused => refused is not null);
+        }
+    }
+
+    private static readonly EnumerationOptions EveryEntry = new() { AttributesToSkip = 0, IgnoreInaccessible = true };
 
     // the program's executable, or null when no host was given; and the license documents the folder lacks, having none to copy. A program whose project has
     // no Visual Basic 6.0 form (hostsForms) runs on nothing of RDForms: its folder holds none of it, nor what an earlier build of the folder copied of it.
