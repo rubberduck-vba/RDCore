@@ -852,8 +852,63 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             && symbol is ITypedSymbol
             && symbol.Kind is SymbolKindExt.Field or SymbolKindExt.Variable)
         {
-            _ = SessionBindings.TryAllocate(symbol, DefaultValueOf(symbol), out _);
+            AllocateInitial(symbol);
         }
+    }
+
+    // gives a variable the storage it starts with, as it was defined.
+    private void AllocateInitial(Symbol variable)
+    {
+        var initial = DefaultValueOf(variable);
+        _ = SessionBindings.TryAllocate(variable, initial, out _);
+        StartsAs(variable, initial);
+    }
+
+    // the variables given a large array since a run last reserved the memory of them all, by their identity: nearly every program has none.
+    private ImmutableDictionary<SemanticId, Symbol> _largeArrays = ImmutableDictionary<SemanticId, Symbol>.Empty;
+
+    // remembers a variable of the session's storage that was given a large array to start as (VBArrayValue.IsLarge), whose memory the next run reserves
+    // (TryReserveLargeArrays): so a run looks for none among the variables of the program.
+    internal void StartsAs(Symbol variable, VBTypedValue initial)
+    {
+        if (initial is VBArrayValue { IsLarge: true })
+        {
+            lock (_resetLock)
+            {
+                _largeArrays = _largeArrays.SetItem(variable.SemanticId, variable);
+            }
+        }
+    }
+
+    // reserves the memory of the large arrays the variables of the modules were given since the last run that did (ArrayMemory). False when there is none
+    // for one of them: the program does not start, and the next run tries again.
+    internal bool TryReserveLargeArrays(IRuntimeSession session)
+    {
+        var arrays = _largeArrays;
+        if (arrays.IsEmpty)
+        {
+            return true;
+        }
+
+        foreach (var variable in arrays.Values)
+        {
+            if (TryGetSessionCell(variable, out var cell) && cell.Value is VBRuntimeValue<VBRuntimeArrayValue> { StoredValue.Array: var array }
+                && !ArrayMemory.TryReserve(session, array))
+            {
+                return false;
+            }
+        }
+
+        lock (_resetLock)
+        {
+            // one that was given its array meanwhile is the next run's.
+            if (ReferenceEquals(_largeArrays, arrays))
+            {
+                _largeArrays = _largeArrays.Clear();
+            }
+        }
+
+        return true;
     }
 
     /// <summary>
@@ -1167,6 +1222,162 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             => HashCode.Combine(RuntimeHelpers.GetHashCode(pair.Item1), RuntimeHelpers.GetHashCode(pair.Item2));
     }
 
+    // a declared fixed-size array, by what says what its declaration is now (CurrentOf): Owner is a Static's procedure or a field's Type, and Dimensions what
+    // the declaration gave it when it was last looked at.
+    private readonly record struct SizedArray(Symbol Declared, Symbol? Owner, (int, int)[] Dimensions);
+
+    private readonly Dictionary<SemanticId, SizedArray> _sizedArrays = [];
+
+    // the version of the table the declarations were last compared at (ApplyEditedSizes).
+    private int _sizesComparedAt = -1;
+
+    /// <summary>
+    /// Notes the fixed-size arrays a loaded module declares: its variables, its <c>Static</c> locals, and the fields of its class and of its <c>Type</c>s.
+    /// </summary>
+    /// <param name="members">The members of the module.</param>
+    /// <remarks>
+    /// One already noted keeps the dimensions it was noted with: what its storage was made with.
+    /// </remarks>
+    internal void NoteSizes(IReadOnlyList<VBTypeMemberSymbol> members)
+    {
+        if (Defaults is not Semantics.DeclaredVariableDefaults defaults)
+        {
+            return;
+        }
+
+        foreach (var member in members)
+        {
+            if (member is VBUserDefinedTypeMemberSymbol type)
+            {
+                foreach (var field in type.Members)
+                {
+                    Note(defaults, field, type);
+                }
+
+                continue;
+            }
+
+            if (member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable)
+            {
+                Note(defaults, member, null);
+            }
+
+            foreach (var local in StaticsOf(member))
+            {
+                Note(defaults, local, member);
+            }
+        }
+    }
+
+    private void Note(Semantics.DeclaredVariableDefaults defaults, Symbol array, Symbol? owner)
+    {
+        if (array is ITypedSymbol { ResolvedType: VBFixedSizeArrayType } && !_sizedArrays.ContainsKey(array.SemanticId)
+            && defaults.DimensionsOf(array) is { } dimensions)
+        {
+            _sizedArrays.Add(array.SemanticId, new SizedArray(array, owner, dimensions));
+        }
+    }
+
+    /// <summary>
+    /// Forgets the arrays an unloaded module declared: nothing it held is left, and what a module of its name declares next is not an edit of them.
+    /// </summary>
+    /// <param name="undefined">What the module declared.</param>
+    internal void ForgetSizes(IReadOnlyList<Symbol> undefined)
+    {
+        var gone = undefined.Select(symbol => symbol.SemanticId).ToHashSet();
+        foreach (var (identity, sized) in _sizedArrays.ToList())
+        {
+            if (gone.Contains((sized.Owner ?? sized.Declared).SemanticId))
+            {
+                _ = _sizedArrays.Remove(identity);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gives each fixed-size array the bounds its declaration has now (<strong>MS-VBAL §5.2.3.1.3</strong>), where an edit, a constant or an
+    /// <c>Option Base</c> changed them: a variable or a <c>Static</c> is allocated again, and a changed field of a <c>Type</c>, or of a class that has a
+    /// living object, resets the session (<see cref="SessionWipe.End"/>).
+    /// </summary>
+    /// <param name="session">The session these are the symbols of, with no program in progress in it.</param>
+    internal void ApplyEditedSizes(IRuntimeSession session)
+    {
+        // nothing was defined since the last comparison: no declaration, constant or option differs.
+        if (_sizesComparedAt == table.Version || Defaults is not Semantics.DeclaredVariableDefaults defaults)
+        {
+            return;
+        }
+
+        var reset = false;
+        foreach (var (identity, sized) in _sizedArrays.ToList())
+        {
+            // a bound that cannot be reduced is a compile error of its module, which does not run.
+            if (CurrentOf(sized) is not { } current || defaults.DimensionsOf(current) is not { } dimensions)
+            {
+                continue;
+            }
+
+            if (current is VBUserDefinedTypeFieldSymbol)
+            {
+                // values of the Type may be anywhere in the session's storage, laid out by the bounds it had.
+                reset |= !sized.Dimensions.SequenceEqual(dimensions);
+            }
+            else if (current.ScopeKind is ScopeKind.Instance)
+            {
+                reset |= !sized.Dimensions.SequenceEqual(dimensions)
+                    && _instances.Values.Any(instance => instance.ClassModule.Uri.AbsoluteUri == current.ParentUri.AbsoluteUri);
+            }
+            else if (current is VBLocalVariableSymbol local)
+            {
+                // what the storage holds is compared, for a Static and a variable: it may have been allocated since the declaration was noted.
+                if (TryGetSessionCell(local, out var held) && IsSizedOtherwise(local, held, dimensions)
+                    || _instances.Values.Any(instance => instance.HoldsStatic(local) && instance.TryResolve(local, out var own)
+                        && IsSizedOtherwise(local, own, dimensions)))
+                {
+                    Retired(local);
+                }
+            }
+            else if (TryGetSessionCell(current, out var cell) && IsSizedOtherwise(current, cell, dimensions))
+            {
+                _ = Replaced(current, current, current.ScopeKind);
+            }
+
+            _sizedArrays[identity] = sized with { Dimensions = dimensions };
+        }
+
+        if (reset)
+        {
+            SessionWipe.End(session);
+        }
+
+        _sizesComparedAt = table.Version;
+    }
+
+    // the declaration as the table has it now; null when it declares no fixed-size array any more.
+    private Symbol? CurrentOf(SizedArray sized)
+    {
+        Symbol? current = null;
+        if (sized.Owner is null)
+        {
+            _ = table.TryGet(sized.Declared, sized.Declared.ScopeKind, out current);
+        }
+        else if (table.TryGet(sized.Owner, sized.Owner.ScopeKind, out var owner))
+        {
+            current = owner switch
+            {
+                VBUserDefinedTypeMemberSymbol type => type.Members.FirstOrDefault(field => field.SemanticId == sized.Declared.SemanticId),
+                VBTypeMemberSymbol procedure => StaticsOf(procedure).FirstOrDefault(local => local.SemanticId == sized.Declared.SemanticId),
+                _ => null,
+            };
+        }
+
+        return current is ITypedSymbol { ResolvedType: VBFixedSizeArrayType } ? current : null;
+    }
+
+    private static bool IsSizedOtherwise(Symbol array, IBindingHandle cell, (int, int)[] dimensions)
+        => ((ITypedSymbol)array).ResolvedType.CreateValue(cell) is VBArrayValue held
+            && !held.Dimensions.Select(dimension => (dimension.LowerBound, dimension.UpperBound)).SequenceEqual(dimensions);
+
     public void ResetStorage()
     {
         // an object goes with the program that made it: nothing of that program is left to run a Terminate.
@@ -1186,7 +1397,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         foreach (var variable in variables)
         {
             SessionBindings.TryDeallocate(variable);
-            _ = SessionBindings.TryAllocate(variable, DefaultValueOf(variable), out _);
+            AllocateInitial(variable);
         }
 
         // a Static local is allocated by its procedure's first call, and so starts from nothing: the call that comes next allocates it again. It is no symbol of
@@ -1235,7 +1446,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             SessionBindings.TryDeallocate(variable);
             if (variable is not VBLocalVariableSymbol)
             {
-                _ = SessionBindings.TryAllocate(variable, DefaultValueOf(variable), out _);
+                AllocateInitial(variable);
             }
 
             ObjectReferences.Release(session, held);

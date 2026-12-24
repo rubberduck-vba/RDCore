@@ -196,7 +196,7 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most an array holds in RD-VBA..
+        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most it can hold in RD-VBA..
         /// </summary>
         internal static string VBCompileError_OutOfMemory_ArrayElements_Verbose {
             get {
@@ -536,6 +536,15 @@ namespace RDCore.Runtime {
         internal static string VBProcedureCall_OutOfMemory_Temporary_Verbose {
             get {
                 return ResourceManager.GetString("VBProcedureCall_OutOfMemory_Temporary_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to There is not enough memory for the elements of the array..
+        /// </summary>
+        internal static string VBRuntimeError_OutOfMemory_ArrayElements_Verbose {
+            get {
+                return ResourceManager.GetString("VBRuntimeError_OutOfMemory_ArrayElements_Verbose", resourceCulture);
             }
         }
 

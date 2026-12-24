@@ -595,7 +595,7 @@
     <value>The module declares more than {0:N0} names at module level: variables, constants, procedures, properties, Declare statements, enumerations and types, all together. Move some of them to another module.</value>
   </data>
   <data name="VBCompileError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
-    <value>The array '{0}' is declared with more than {1:N0} elements, the most an array holds in RD-VBA.</value>
+    <value>The array '{0}' is declared with more than {1:N0} elements, the most it can hold in RD-VBA.</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeMayNotBePassedByVal" xml:space="preserve">
     <value>User-defined type may not be passed ByVal</value>

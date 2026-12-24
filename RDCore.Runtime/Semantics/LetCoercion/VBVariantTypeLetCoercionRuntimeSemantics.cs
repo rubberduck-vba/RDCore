@@ -25,6 +25,11 @@ public record class VBVariantTypeLetCoercionRuntimeSemantics(
         ExpressionNode expression, 
         LetCoercionStackFrame frame) => frame.SourceValue switch
         {
+            // a large array, for whose copy there may be no memory.
+            VBArrayValue { IsLarge: true } array => array.TryDataCopy(out var copy)
+                ? LetCoercionResult.Success(new VBVariantValue(copy))
+                : OnLetCoercionOutOfMemory(expression, frame),
+
             // "The result is a copy of the source value": an array or a record the Variant is given is its own, and shares no element with the source.
             not VBObjectValue and not VBNothingValue =>
                 LetCoercionResult.Success(new VBVariantValue(DataValues.Copy(frame.SourceValue))),

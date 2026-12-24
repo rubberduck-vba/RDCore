@@ -109,6 +109,11 @@ public sealed class RuntimeExecutionPipeline
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
+        if (_session.Symbols is SessionSymbols symbols && !symbols.TryReserveLargeArrays(_session))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());
+        }
+
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         RuntimeSemanticsEvaluationResult result;
         try

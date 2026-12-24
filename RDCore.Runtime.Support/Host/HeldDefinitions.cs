@@ -135,6 +135,20 @@ internal static class HeldDefinitions
         }
     }
 
+    /// <summary>
+    /// A new program starts: the arrays whose declared bounds changed since they were allocated are given the new ones
+    /// (<see cref="SessionSymbols.ApplyEditedSizes"/>), and definitions are held from now on (<see cref="Hold"/>).
+    /// </summary>
+    public static void Start(IRuntimeSession session)
+    {
+        // no definition arrives in the middle of the comparison.
+        lock (ReceivedBySession.GetOrCreateValue(session).Defining)
+        {
+            (session.Symbols as SessionSymbols)?.ApplyEditedSizes(session);
+            Hold(session);
+        }
+    }
+
     /// <summary>A program starts: from now until it is over, a definition that would let go of a value, or change a Type, is held.</summary>
     public static void Hold(IRuntimeSession session) => session.Symbols.HoldsStoredValues = true;
 
