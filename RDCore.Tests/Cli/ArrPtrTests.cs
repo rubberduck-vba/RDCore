@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution.External.Native;
+using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Server.Configuration;
@@ -64,6 +65,7 @@ public sealed class ArrPtrTests
     // everything else a native procedure with an array parameter is given stays refused: one condition of what ArrPtr is does not hold in each.
     [TestMethod]
     [DataRow("Function Other Lib \"vbe7\" Alias \"VarPtr\" (Ptr() As Any) As LongPtr", "a(1 To 3) As Long", "p = Other(a)", DisplayName = "a fixed-size array")]
+    [DataRow("Function Other Lib \"vbe7\" Alias \"VarPtr\" (Ptr() As Any) As LongPtr", "v As Variant", "v = Array(1): p = Other(v)", DisplayName = "a Variant's array")]
     [DataRow("Function Other Lib \"vbe8\" Alias \"VarPtr\" (Ptr() As Any) As LongPtr", "a() As Long", "p = Other(a)", DisplayName = "another library")]
     [DataRow("Function Other Lib \"vbe7\" Alias \"varptr\" (Ptr() As Any) As LongPtr", "a() As Long", "p = Other(a)", DisplayName = "another entry point")]
     [DataRow("Function Other Lib \"vbe7\" Alias \"VarPtr\" (Ptr() As Any) As Double", "a() As Long", "p = Other(a)", DisplayName = "another return type")]
@@ -98,7 +100,8 @@ public sealed class ArrPtrTests
         StringAssert.StartsWith(observed, "Completed | True |");
     }
 
-    // a call is a place that gives an address, named as the program declares it, and one address mode images when the array's elements are.
+    // a call is a place that gives an address, named as the program declares it, and one address mode images when the array's elements are; so is the call
+    // as an expression of its own, which a watch or a breakpoint's condition is.
     [TestMethod]
     [DataRow("Long", "ArrPtr(a)", null)]
     [DataRow("String", "ArrPtr(Ptr:=a())", null)]
@@ -109,6 +112,11 @@ public sealed class ArrPtrTests
         {
             Assert.AreEqual("ArrPtr", SessionTrustedLibraries.FirstSiteIn(provider.Session, provider.Image));
             Assert.AreEqual(unimaged, SessionTrustedLibraries.FirstUnimagedSiteIn(provider.Session, provider.Image));
+
+            var (procedure, assignment) = provider.Image
+                .SelectMany(body => body.Value.Items, (body, instruction) => (body.Key.Uri, instruction.Node as AssignmentStatementNode))
+                .Single(found => found.Item2 is not null);
+            Assert.AreEqual("ArrPtr", SessionTrustedLibraries.FirstSiteIn(provider.Session, assignment!.Value, procedure), "as an expression");
             return Task.CompletedTask;
         });
 
@@ -143,12 +151,16 @@ public sealed class ArrPtrTests
             "    Dim a() As Long, r As TTwo",
             "    ReDim m(1 To 3)",
             "    Places = CStr(SlotOf(a) = ArrPtr(a)) & \"|\" & CStr(ArrPtr(r.B) - VarPtr(r)) & \"|\" & CStr(DataOf(ArrPtr(m)) = VarPtr(m(1)))",
+            "    Places = Places & \"|\" & CStr(Program.ArrPtr(m) = ArrPtr(m)) & \"|\" & CStr(ArrPtr(Ptr:=m) = ArrPtr(m))",
             "End Function",
+            // error 6 when the address is more than a Long holds, which is where the process's memory is; the address otherwise.
             "Public Function TooNarrow() As String",
-            "    Dim a() As Long, n As Long",
+            "    Dim a() As Long, n As Long, raised As Long",
             "    On Error Resume Next",
             "    n = Narrow(a)",
-            "    TooNarrow = CStr(Err.Number) & \"|\" & CStr(n)",
+            "    raised = Err.Number",
+            "    On Error GoTo 0",
+            "    If ArrPtr(a) > 2147483647 Then TooNarrow = CStr(raised = 6 And n = 0) Else TooNarrow = CStr(raised = 0 And n = ArrPtr(a))",
             "End Function"]),
-            [("Follows", "True|True"), ("Exchanges", "2|20|1|10"), ("Places", "True|8|True"), ("TooNarrow", "6|0")], ["Follows", "Exchanges"]);
+            [("Follows", "True|True"), ("Exchanges", "2|20|1|10"), ("Places", "True|8|True|True|True"), ("TooNarrow", "True")], ["Follows", "Exchanges"]);
 }
