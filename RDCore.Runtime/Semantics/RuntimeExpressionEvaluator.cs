@@ -4216,8 +4216,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // the variables passed as a variable of the parameter's own, assigned what the parameter holds: the call returned. The first one written comes first, a
-    // named one too, whatever order they were bound in. A call that raised an error leaves them as they were (MS-VBA, observed in Excel). The error of finding a fixed-length String's variable again is the call's; so are
-    // the type mismatch of an object the variable cannot hold and what a Class_Terminate run by the assignment left unhandled (ISessionErrorState.Untrappable).
+    // named one too, whatever order they were bound in. A call that raised an error leaves them as they were (MS-VBA, observed in Excel). The error of
+    // finding a fixed-length String's variable again is the call's; so are the type mismatch of an object the variable cannot hold and what a
+    // Class_Terminate run by the assignment left unhandled (ISessionErrorState.Untrappable).
     private RuntimeSemanticsEvaluationResult? WriteBack(IRuntimeSession session, RuntimeEvaluationContext context, List<MemoryAddress> borrowed)
     {
         IWrittenBackArgument? first = null;
