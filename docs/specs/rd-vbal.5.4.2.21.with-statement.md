@@ -64,6 +64,10 @@ dispatch, from `Instruction.EnclosingWith` ([**RD-VBAL §3.5.4** Execution](rd-v
 however control reached the instruction, including via `GoTo`
 ([**RD-VBAL §5.6.15** With Expressions](rd-vbal.5.6.15.with-expressions.md)).
 
+A block's own expression is typed in the blocks around it, at run time as in the static semantics: in `With .Kid`, `.Kid` has the type the outer
+block's object declares it with. That type decides how the inner block's members are called: late-bound when it is `Object` or `Variant`, and
+through the interface when it is a class the object implements.
+
 ### The block variable
 
 **MS-VBAL §5.4.2.21** says that a target "classified as a variable" *is* the `With` block variable, and that any
@@ -130,5 +134,7 @@ element it found: `.X` reads what the element held, and a write through the bloc
   block-state value is enough for either.
 - `RuntimeExpressionEvaluator` resolves the with-expression target through its `EnclosingWithTarget`
   resolution.
+- `InstructionList.WithExpressionsOf` gives the expressions of the blocks an instruction is in, outermost first. The interpreter and the compiler
+  both type a block's members from it.
 - For a record, `SetBlockState` also keeps the arrays the block's expression subscripts, found by the same walk as
   the record's place; `CallStackFrame.LocksArray` checks them for every open block of the activation.
