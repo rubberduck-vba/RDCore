@@ -251,8 +251,9 @@ RDCore's own:
 
 |Setting|Value|Default|Does|
 |---|---|---|---|
-|`FormatOnType`|Boolean|`True`|Formats the line just finished, and indents the new one, on Enter.|
-|`CompleteBlocks`|Boolean|`True`|On Enter after a block opener with no closer, inserts the closer and leaves the caret in the indented body.|
+|`FormatOnType`|Boolean|`True`|On Enter, formats the line just finished, indents the new one, and [closes the string](rd-vbal.2.0.2.client-server-capabilities.md#textdocumentontypeformatting) the caret is in. When off, a line break brings no edit.|
+|`CompleteBlocks`|Boolean|`True`|On Enter after a block opener with no closer, inserts the closer and leaves the caret in the indented body. When off, the new line is indented all the same.|
+|`SplitStrings`|Boolean|`True`|On Enter or Ctrl+Enter in a string, splits it in two, joined with `&`. On Backspace at the start of the second, [joins them again](rd-vbal.2.0.2.client-server-capabilities.md#rdcoretextdocumentkeyedits).|
 |`Snippets`|Boolean|`True`|Completion offers snippets of blocks, with placeholders.|
 |`SnippetDimPlacement`|`AboveBlock`, `ProcedureTop`|`AboveBlock`|Where the `Dim` a snippet declares goes: right above the block, where it follows the variable's name as it is typed; or at the top of the procedure, where it does not.|
 |`PrettyList`|Boolean|`True`|A finished line is listed back from what it compiled to, as MS-VBA lists it, rather than formatted by rules of spacing and casing.|
