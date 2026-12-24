@@ -407,6 +407,20 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     }
 
     /// <summary>
+    /// Whether a handler of an event of the program is in progress, or waits for the turn.
+    /// </summary>
+    internal bool HasHandlers
+    {
+        get
+        {
+            lock (_waiters)
+            {
+                return _handlers > 0;
+            }
+        }
+    }
+
+    /// <summary>
     /// Waits, with the turn given up, until no handler of an event of the program is in progress: the last thing a program does, on the thread that has its turn.
     /// </summary>
     internal void WaitForHandlers() => WaitUntil(Own, () => _handlers == 0);

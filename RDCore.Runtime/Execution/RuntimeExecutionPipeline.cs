@@ -67,6 +67,15 @@ public sealed class RuntimeExecutionPipeline
     /// </summary>
     internal RunCalls? Calls { get; private init; }
 
+    // the pipeline is composed per run, so this is one program's. Never disposed of: it holds nothing to let go of.
+    private readonly CancellationTokenSource _ended = new();
+
+    /// <summary>
+    /// Cancelled when the program came to its end itself, with no stop asked of it, while handlers of its events were in progress: what they are in is ended
+    /// with it (<see cref="RunProgram"/>).
+    /// </summary>
+    internal CancellationToken Ended => _ended.Token;
+
     /// <summary>
     /// Enters a procedure to evaluate every instruction of it (<see cref="RuntimeProcedureInvoker.Sweep"/>); <see langword="null"/> unless the
     /// pipeline was composed to sweep (<see cref="CreateForSweep"/>).
@@ -107,7 +116,8 @@ public sealed class RuntimeExecutionPipeline
     /// <param name="end">Ends a program that waits for its forms, as an <c>End</c> does.</param>
     /// <param name="endsCalls">
     /// Whether <paramref name="end"/> also ends the call to the external host the program is in, and with it, when that call is the one being made, the
-    /// external host and every object it holds (<see cref="RunCalls"/>). The program is then halted, whatever handler it has.
+    /// external host and every object it holds (<see cref="RunCalls"/>). The program is then halted, whatever handler it has. It also says whether an error
+    /// that nothing handles is the end of the program, and not one its caller goes on after.
     /// </param>
     /// <returns>
     /// What the entry point answered, <c>VBR50001</c> for a program run unattended that left a VB6 form loaded, or the error a handler of its forms failed
@@ -116,6 +126,8 @@ public sealed class RuntimeExecutionPipeline
     /// <remarks>
     /// Returns once every handler of the program's events is done, whatever ended the program. When <paramref name="end"/> interrupted one, wherever it was,
     /// the program is ended as an <c>End</c> ends it (<see cref="RuntimeHaltKind.End"/>): the handler left the session part of the way through what it did.
+    /// A program that ends itself while a handler is in progress, with an <c>End</c> or an error, ends what the handler is in as <paramref name="end"/> does:
+    /// its code, its dialogs, and its call to the external host. That changes nothing of how the program ended. One whose code is done waits for its handlers.
     /// </remarks>
     public RuntimeSemanticsEvaluationResult RunProgram(
         VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default, bool endsCalls = false)
@@ -124,22 +136,27 @@ public sealed class RuntimeExecutionPipeline
         using var making = RunCalls.OnThisThread(Calls);
         using var ending = endsCalls ? Calls?.EndsWith(end) : null;
         using var running = (_session.Turn as SessionTurn)?.RunsUntil(end, Calls);
+        using var stopping = Executor.StopsWith(Ended);
 
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
+        var succeeded = false;
         try
         {
-            return RunFrom(entryPoint, resolver, arguments, end);
+            var result = RunFrom(entryPoint, resolver, arguments, end);
+            succeeded = result.IsSuccess;
+            return result;
         }
         finally
         {
-            WaitForHandlers();
+            WaitForHandlers(failed: endsCalls && !succeeded && _session.Halt.Pending is null, endsCalls, end);
         }
     }
 
     // the one place that decides whether a stop ended the program, on the program's own thread: its handlers are done, and nothing of it changes that any more.
-    private void WaitForHandlers()
+    // failed: the program ended with an error, or with what the interpreter can't run.
+    private void WaitForHandlers(bool failed, bool endsCalls, CancellationToken end)
     {
         if (_session.Turn is not SessionTurn turn)
         {
@@ -153,11 +170,27 @@ public sealed class RuntimeExecutionPipeline
             SessionForms.Of(_session).HideAll(_session);
         }
 
+        // a stop that was asked for ends what the handlers are in already.
+        var endsItself = !end.IsCancellationRequested
+            && (failed || _session.Halt.Pending is RuntimeHaltKind.End || (endsCalls && _session.Halt.Pending is not null));
+        using var ending = endsItself && turn.HasHandlers ? EndWhatTheHandlersAreIn() : null;
         turn.WaitForHandlers();
         if (turn.StoppedAHandler)
         {
             (_session.Halt as SessionHalt)?.EndTheProgram();
         }
+        else if (failed)
+        {
+            // a handler that was ended with the program asked for a break: the program ended with its error before that.
+            _session.Halt.Clear();
+        }
+    }
+
+    // the callbacks run on another thread: hiding a form can need the turn, which this one has. A call has the same grace to return as at a stop.
+    private IDisposable? EndWhatTheHandlersAreIn()
+    {
+        _ = _ended.CancelAsync();
+        return Calls?.EndsWith(Ended);
     }
 
     private RuntimeSemanticsEvaluationResult RunFrom(

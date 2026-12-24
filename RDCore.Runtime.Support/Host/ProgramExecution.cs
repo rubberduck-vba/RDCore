@@ -1380,20 +1380,20 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 ? RuntimeProcedureInvoker.ProgramArguments(entryPoint)
                 : RuntimeProcedureInvoker.ProgramArguments(entryPoint, started.Arguments);
             var invocation = pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, token, endsCalls: true);
-            using var lettingGo = LettingGoOnce(token);
+            using var lettingGo = LettingGoOnce(token, pipeline);
             return ReportEnd(invocation, session, output, token);
         }
         finally
         {
-            using var lettingGo = LettingGoOnce(token);
+            using var lettingGo = LettingGoOnce(token, pipeline);
             Finished(session);
         }
     }
 
-    // a run that was stopped lets go of its objects without waiting: another session's call may be in progress in the external host, which lets go of them
-    // after it.
-    private static RunCalls.ThreadScope LettingGoOnce(CancellationToken stopped)
-        => stopped.IsCancellationRequested ? RunCalls.LettingGo() : RunCalls.OnThisThread(null);
+    // a run that was stopped, or that ended the calls of its handlers as it ended, lets go of its objects without waiting: another session's call may be in
+    // progress in the external host, which lets go of them after it.
+    private static RunCalls.ThreadScope LettingGoOnce(CancellationToken stopped, RuntimeExecutionPipeline pipeline)
+        => stopped.IsCancellationRequested || pipeline.Ended.IsCancellationRequested ? RunCalls.LettingGo() : RunCalls.OnThisThread(null);
 
     private ExecuteResult InvokeToTheEnd(
         IRuntimeSession session, RuntimeExecutionPipeline pipeline, Func<IRuntimeSession, InvocationCalls, IVBRaisableError?> invocation,
@@ -1493,15 +1493,15 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         if (!stop.IsSuspended)
         {
             RunProgramHere(session);
-            bool ended, wipe;
+            bool ended, wipe, endedItsHandlers;
             lock (_sync)
             {
-                (ended, wipe) = (_terminating, _wipeOnTerminate);
+                (ended, wipe, endedItsHandlers) = (_terminating, _wipeOnTerminate, _pipeline is { Ended.IsCancellationRequested: true });
             }
 
-            // a program the debugger's End was asked of lets go of its objects without waiting: another session's call may be in progress in the external
-            // host, which lets go of them after it.
-            using var lettingGo = ended ? RunCalls.LettingGo() : RunCalls.OnThisThread(null);
+            // a program the debugger's End was asked of, or that ended the calls of its handlers as it ended, lets go of its objects without waiting: another
+            // session's call may be in progress in the external host, which lets go of them after it.
+            using var lettingGo = ended || endedItsHandlers ? RunCalls.LettingGo() : RunCalls.OnThisThread(null);
             try
             {
                 // a program the debugger's End was asked of that did not come to its end is ended as the End ends it, saying no error, as MS-VBA's Reset ends

@@ -103,17 +103,54 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     // that ends the program, and read by the handlers of what it left in the session.
     private volatile bool _cancellationAcknowledged;
 
+    // what stops the program that runs, while one does: the cancellation, or the end the program came to itself (StopsWith). It is never disposed of: a thread
+    // of the program can read it as the program ends.
+    private volatile CancellationTokenSource? _running;
+
     /// <summary>
     /// Whether the program is to stop between two instructions: what stops it is cancelled, and that is not a break the program was already
     /// resumed from. What compiled code polls, and hands the program to this executor for.
     /// </summary>
-    internal bool IsCancellationPending => cancellation.IsCancellationRequested && !_cancellationAcknowledged;
+    internal bool IsCancellationPending
+        => (cancellation.IsCancellationRequested || _running is { IsCancellationRequested: true }) && !_cancellationAcknowledged;
 
     /// <summary>
     /// What a call the program makes outside it is given to wait on (<see cref="ExternalCallRequest.Cancellation"/>): what stops the program, and none
     /// once the program was resumed from the break it made, which the call is not to end again.
     /// </summary>
-    internal CancellationToken CallCancellation => _cancellationAcknowledged ? CancellationToken.None : cancellation;
+    internal CancellationToken CallCancellation => _cancellationAcknowledged ? CancellationToken.None : _running?.Token ?? cancellation;
+
+    /// <summary>
+    /// Until what is returned is disposed of, <paramref name="ended"/> stops what runs with this executor as its own cancellation does: its code between two
+    /// instructions, and the calls and dialogs it waits for.
+    /// </summary>
+    /// <param name="ended">Cancelled when the program came to its end and handlers of its events are still in progress.</param>
+    /// <returns>What says the program is over.</returns>
+    internal IDisposable StopsWith(CancellationToken ended) => new Running(this, cancellation, ended);
+
+    private sealed class Running : IDisposable
+    {
+        private readonly ProcedureExecutor _executor;
+        private readonly CancellationTokenSource? _outer;
+        private readonly CancellationTokenRegistration _stopped;
+        private readonly CancellationTokenRegistration _ended;
+
+        public Running(ProcedureExecutor executor, CancellationToken cancellation, CancellationToken ended)
+        {
+            var running = new CancellationTokenSource();
+            (_executor, _outer, executor._running) = (executor, executor._running, running);
+            _stopped = cancellation.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), running);
+            _ended = ended.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), running);
+        }
+
+        // not disposed of, which waits for what a cancellation in progress does: hiding a form can wait for what this thread does next.
+        public void Dispose()
+        {
+            _ = _stopped.Unregister();
+            _ = _ended.Unregister();
+            _executor._running = _outer;
+        }
+    }
 
     /// <summary>
     /// The program is over: what stopped it stops nothing that runs with this executor later, such as a handler of an object the program left in the session. A
@@ -431,12 +468,13 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             // session in a state no VBA program could have produced. This is what stops a program
             // whose own control flow never would - an empty Do…Loop, a GoTo cycle. It is a break
             // like a Stop is, which is why it is requested of the session the same way.
-            if (!resumed && location is not null && cancellation.IsCancellationRequested && !_cancellationAcknowledged)
+            if (!resumed && location is not null && IsCancellationPending)
             {
 
                 // A program that can be resumed waits here, before the instruction it was about to run, and runs it when it is resumed. The cancellation is then
-                // answered: it was one break, and a token that is cancelled stays cancelled, so it is not asked about again.
-                if (session.Halt.TrySuspend(RuntimeHaltKind.Break, location))
+                // answered: it was one break, and a token that is cancelled stays cancelled, so it is not asked about again. A handler of a program that came
+                // to its end itself waits nowhere: there is nothing to resume.
+                if (cancellation.IsCancellationRequested && session.Halt.TrySuspend(RuntimeHaltKind.Break, location))
                 {
                     _cancellationAcknowledged = true;
                     _ = activation.TakeMove();
