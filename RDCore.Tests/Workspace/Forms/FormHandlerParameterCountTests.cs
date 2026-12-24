@@ -13,13 +13,14 @@ namespace RDCore.Tests.Workspace.Forms;
 
 /// <summary>
 /// An event calls a form's event procedure only when it declares as many parameters as the event gives: one that declares more, or fewer, is left alone, with no
-/// error, as the hint RDC00407 says. A stand-in server and form host raise the events as <c>Show</c> is called: these run on any platform.
+/// error, as the hint RDC00407 says. <c>QueryClose</c>, <c>QueryUnload</c> and <c>Unload</c>, which the session asks, are still called with another number. A
+/// stand-in server and form host raise the events as <c>Show</c> is called: these run on any platform.
 /// </summary>
 [TestClass]
 [TestCategory(TestCategories.Slow)]
 public sealed class FormHandlerParameterCountTests
 {
-    // a UserForm's events: Initialize and Terminate (the session's), QueryClose (asked), its own Click, a control's, and a control's extender's.
+    // a UserForm's events: Initialize and Terminate (the session's), QueryClose (asked, right here alone), its own Click, a control's, and a control's extender's.
     private static readonly string[] UserFormHandlers =
     [
         "Private Sub UserForm_Initialize()", "    Debug.Print \"Initialize\"", "End Sub",
@@ -36,14 +37,14 @@ public sealed class FormHandlerParameterCountTests
     [
         "Private Sub UserForm_Initialize(x As Long)", "    Debug.Print \"Initialize\"", "End Sub",
         "Private Sub UserForm_Click(x As Long)", "    Debug.Print \"Click\"", "End Sub",
-        "Private Sub UserForm_QueryClose(Cancel As Integer)", "    Debug.Print \"QueryClose\"", "    Cancel = 1", "End Sub",
         "Private Sub UserForm_Terminate(x As Long)", "    Debug.Print \"Terminate\"", "End Sub",
         "Private Sub CommandButton1_Click(x As Long)", "End Sub",
         "Private Sub TextBox1_Enter(x As Long)", "    Debug.Print \"TextBox1_Enter\"", "End Sub",
         "Private Sub TextBox1_MouseMove(Button As Integer)", "    Debug.Print \"TextBox1_MouseMove\"", "End Sub",
     ];
 
-    // a form of Visual Basic 6.0's model, a .frm's or a .rdform's: Load (the session's), QueryUnload and Unload (asked), its own Click and its controls'.
+    // a form of Visual Basic 6.0's model, a .frm's or a .rdform's: Load (the session's), QueryUnload and Unload (asked, right here alone), its own Click and its
+    // controls'.
     private static readonly string[] FormHandlers =
     [
         "Private Sub Form_Load()", "    Debug.Print \"Load\"", "End Sub",
@@ -59,8 +60,6 @@ public sealed class FormHandlerParameterCountTests
     [
         "Private Sub Form_Load(x As Long)", "    Debug.Print \"Load\"", "End Sub",
         "Private Sub Form_Click(x As Long)", "    Debug.Print \"Click\"", "End Sub",
-        "Private Sub Form_QueryUnload(Cancel As Integer)", "    Debug.Print \"QueryUnload\"", "    Cancel = 1", "End Sub",
-        "Private Sub Form_Unload()", "    Debug.Print \"Unload\"", "End Sub",
         "Private Sub Command1_Click(x As Long)", "    Debug.Print \"Command1_Click \" & x", "End Sub",
         "Private Sub Text1_KeyPress()", "End Sub",
         // the code's own call of a procedure an event does not call runs it.
@@ -176,6 +175,60 @@ public sealed class FormHandlerParameterCountTests
 
         CollectionAssert.AreEqual(printed, output, string.Join(" | ", output));
         Assert.AreEqual(keyAscii, key[0], "what the server finds in KeyAscii");
+    }
+
+    // QueryClose is asked: one that declares another number of parameters is called, with 0 for what the event does not give, and can cancel. The cancelled form
+    // is unloaded by a second Unload.
+    [TestMethod]
+    [DataRow("", "", new[] { "Unload Window" }, new[] { "QueryClose", "Terminate", "done" }, DisplayName = "no parameters: called")]
+    [DataRow("Cancel As Integer", "    If Asked = 0 Then Cancel = 1: Asked = 1", new[] { "Unload Window", "Debug.Print \"kept\"", "Unload Window" },
+        new[] { "QueryClose", "kept", "QueryClose", "Terminate", "done" }, DisplayName = "one too few: called, and it cancels")]
+    public async Task AUserFormsQueryClose_WithAnotherCount_IsStillCalled(string parameters, string cancel, string[] unload, string[] printed)
+    {
+        var source = string.Join("\r\n", [
+            "VERSION 5.00",
+            "Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Window ",
+            "   Caption         =   \"Window\"",
+            "   OleObjectBlob   =   \"Window.frx\":0000",
+            "End",
+            .. Attributes("Window"),
+            "Private Asked As Long",
+            $"Private Sub UserForm_QueryClose({parameters})", "    Debug.Print \"QueryClose\"", cancel, "End Sub",
+            "Private Sub UserForm_Terminate()", "    Debug.Print \"Terminate\"", "End Sub",
+            string.Empty]);
+        var designer = new FormDescriptor(
+            "Window", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm", FormDesigner.MSFormsClassId),
+            new Dictionary<string, string> { ["Caption"] = "Window" }, []);
+
+        var output = await RunAsync(new StandInServer(), new StandInForms(_ => { }), ["MSForms"], ("Window", source, designer), language: null,
+            ["Window.Show 0", .. unload, "Debug.Print \"done\""]);
+
+        CollectionAssert.AreEqual(printed, output, string.Join(" | ", output));
+    }
+
+    // QueryUnload and Unload are asked, as QueryClose is.
+    [TestMethod]
+    [DataRow("Form_Unload()", "", new[] { "Unload Form1" }, new[] { "Unload", "loaded 0" }, DisplayName = "no parameters: called")]
+    [DataRow("Form_QueryUnload(Cancel As Integer)", "    If Asked = 0 Then Cancel = 1: Asked = 1",
+        new[] { "Unload Form1", "Debug.Print \"loaded \" & Forms.Count", "Unload Form1" }, new[] { "QueryUnload", "loaded 1", "QueryUnload", "loaded 0" },
+        DisplayName = "one too few: called, and it cancels")]
+    public async Task AVisualBasicFormsUnload_WithAnotherCount_IsStillCalled(string handler, string cancel, string[] unload, string[] printed)
+    {
+        var name = handler["Form_".Length..handler.IndexOf('(')];
+        var source = string.Join("\r\n", [
+            "VERSION 5.00",
+            "Begin VB.Form Form1 ",
+            "   Caption         =   \"Form1\"",
+            "End",
+            .. Attributes("Form1"),
+            "Private Asked As Long",
+            $"Private Sub {handler}", $"    Debug.Print \"{name}\"", cancel, "End Sub",
+            string.Empty]);
+
+        var output = await RunAsync(new StandInServer(), new StandInForms(_ => { }), [], ("Form1", source, FormDesigner.Read(source)!), SupportedLanguages.VB6,
+            ["Form1.Show", .. unload, "Debug.Print \"loaded \" & Forms.Count"]);
+
+        CollectionAssert.AreEqual(printed, output, string.Join(" | ", output));
     }
 
     private static string[] Attributes(string name) =>
