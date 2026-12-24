@@ -117,17 +117,17 @@ public sealed class ObjectByRefArgumentTests
     [DataRow("Dim c As New Collection ;; Dim k As Collection ;; Set k = c ;; Drop k ;; Debug.Print TypeName(k)", "Nothing", DisplayName = "Nothing")]
     public Task AVariable_HoldsWhatTheProcedureSet_WhenItReturns(string main, string expected) => AssertPrintsAsync(expected, main);
 
-    // MS-VBA, observed in Excel (B4, and QB107 for the array resized during the call).
+    // MS-VBA, observed in Excel (B4; QB107 for the array resized during the call; OS1 and OS3 for the calls).
     [TestMethod]
     [DataRow("Dim a(1 To 2) As Collection ;; Make a(2) ;; Debug.Print TypeName(a(1)); TypeName(a(2))", "NothingCollection", DisplayName = "an element of an array")]
-    [DataRow("Dim a() As Collection ;; ReDim a(1 To 2) ;; Make a(Nxt()) ;; Debug.Print TypeName(a(1)); Calls", "Collection 1",
-        DisplayName = "an element whose subscript is a call, made once")]
+    [DataRow("Dim a() As Collection ;; ReDim a(1 To 2) ;; Make a(Nxt()) ;; Debug.Print TypeName(a(1)); Calls", "Collection 2",
+        DisplayName = "an element whose subscript is a call, made twice")]
     [DataRow("ReDim Items(1 To 2) ;; Grow Items(1) ;; Debug.Print UBound(Items); TypeName(Items(1))", "3 Collection",
         DisplayName = "an element of an array the procedure resizes")]
     [DataRow("Dim r As Rec ;; Make r.C ;; Debug.Print TypeName(r.C)", "Collection", DisplayName = "a field of a record")]
     [DataRow("Dim r As Rec ;; With r ;; Make .C ;; End With ;; Debug.Print TypeName(r.C)", "Collection", DisplayName = "a field in a With block of the record")]
-    [DataRow("Dim r(1 To 2) As Rec ;; Make r(Nxt()).C ;; Debug.Print TypeName(r(1).C); Calls", "Collection 1",
-        DisplayName = "a field of an element whose subscript is a call, made once")]
+    [DataRow("Dim r(1 To 2) As Rec ;; Make r(Nxt()).C ;; Debug.Print TypeName(r(1).C); Calls", "Collection 2",
+        DisplayName = "a field of an element whose subscript is a call, made twice")]
     [DataRow("Dim c As Collection ;; PassOn c ;; Debug.Print TypeName(c)", "Collection", DisplayName = "a ByRef parameter passed on")]
     [DataRow("Dim c As Collection ;; PassOnValue c ;; Debug.Print TypeName(c)", "Collection | Nothing", DisplayName = "a ByVal parameter passed on")]
     [DataRow("Dim a(1 To 1) As Thing ;; Set a(1) = Named(\"a\") ;; Renew a(1), \"b\" ;; Debug.Print \"after \" & a(1).Name ;; Set a(1) = Nothing ;; Debug.Print \"last\"",

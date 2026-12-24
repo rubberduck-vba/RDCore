@@ -412,8 +412,18 @@ own for as long as the call runs (**MS-VBAL §5.3.1.11**):
 The variable can be a local, a module variable, a parameter, a field of a record, an element of an array, or the result variable of the
 function that makes the call. A procedure that ends with an error does not set the variable back.
 
-The procedure can resize the array of an element it is given so, with a `ReDim Preserve` that keeps the element: the element of the resized array is the one
-that is Set (recorded in Excel).
+An element of an array, or a field of one, is evaluated again when the procedure returns, and the variable the second evaluation selects is the one that is
+Set (observed in Excel). With `a` an array of `Box`, and `Nxt` a function that returns `1`, then `2`:
+
+|Call, to a `ByRef As Object` parameter|In the procedure|Set when it returns|
+|---|---|---|
+|`Renew a(Nxt())`|The parameter is Set to a new object|`a(2)`, to the new object; `a(1)` keeps its own. `Nxt` runs twice|
+|`Look a(Nxt())`|The parameter is only read|`a(2)`, to the object of `a(1)`. `Nxt` runs twice|
+|`Move a(K)`|`K` changes|The element the new `K` selects|
+|`Grow a(1)`|`ReDim a(1 To 5)`, with `Preserve` or without|Element 1 of the new array, whether the parameter was Set or not|
+|`Shrink a(3)`|`ReDim Preserve a(1 To 2)`|Nothing: error 9 (Subscript out of range)|
+
+An element whose array the procedure erases (`Erase a`) is error 9 too. That is RD-VBA's own rule: no result of MS-VBA is recorded for it.
 
 A variable of a different declared type that is declared `WithEvents` is passed as a copy instead, as **MS-VBA** passes it (recorded in Excel): it
 keeps the object it holds and goes on handling that object's events, whatever the parameter is Set to.

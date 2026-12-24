@@ -4214,7 +4214,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // the variables passed as a variable of the parameter's own, assigned what the parameter holds, in the order they were bound: the call returned. One that
-    // raised an error leaves them as they were (MS-VBA, observed in Excel). The error of finding a fixed-length String's variable again is the call's; so are
+    // raised an error leaves them as they were (MS-VBA, observed in Excel). The error of finding an element or a field again is the call's; so are
     // the type mismatch of an object the variable cannot hold and what a Class_Terminate run by the assignment left unhandled (ISessionErrorState.Untrappable).
     private RuntimeSemanticsEvaluationResult? WriteBack(IRuntimeSession session, RuntimeEvaluationContext context, List<MemoryAddress> borrowed)
     {
@@ -4238,7 +4238,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     return unwritten;
                 }
             }
-            else if (passed is ObjectArgument instance && SetBack(session, instance) is { } failed)
+            else if (passed is ObjectArgument instance && SetBack(session, context, instance) is { } failed)
             {
                 return failed;
             }
@@ -4247,12 +4247,39 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return null;
     }
 
-    // MS-VBAL §5.3.1.11: the variable Set-assigned what the parameter given it holds.
-    private RuntimeSemanticsEvaluationResult? SetBack(IRuntimeSession session, ObjectArgument passed)
+    // MS-VBAL §5.3.1.11: the variable Set-assigned what the parameter given it holds. An element or a field is the one the argument selects now, whatever the
+    // call changed: MS-VBA evaluates it again when the call returned, the calls in it too (observed in Excel). Its error is the call's.
+    private RuntimeSemanticsEvaluationResult? SetBack(IRuntimeSession session, RuntimeEvaluationContext context, ObjectArgument passed)
+    {
+        if (passed.FoundThrough is not { } parameter)
+        {
+            return SetBack(session, passed, passed.Variable);
+        }
+
+        ForgetCallsIn(session, context, passed.Argument);
+        List<MemoryAddress> found = [];
+        try
+        {
+            if (TryResolveByRefArgument(session, context, passed.Argument, parameter, found, out var again, out var evaluated))
+            {
+                return SetBack(session, passed, again);
+            }
+
+            evaluated ??= Evaluate(session, passed.Argument, context);
+            return evaluated.IsSuccess ? null : Unvalued(evaluated);
+        }
+        finally
+        {
+            GiveBack(session, found, returned: true);
+        }
+    }
+
+    // place: where the variable is; null for the result variable of the function whose code made the call.
+    private RuntimeSemanticsEvaluationResult? SetBack(IRuntimeSession session, ObjectArgument passed, VBRuntimeReference? place)
     {
         var activation = session.CallStack.Current as Execution.Frames.CallStackFrame;
         IBindingHandle? cell = null;
-        if (passed.Variable is { } variable
+        if (place is { } variable
             ? !session.Symbols.Resolver.TryRead(variable, passed.DeclaredType, out cell)
             : activation is null)
         {
@@ -4288,20 +4315,11 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // MS-VBA evaluates the target of a fixed-length String argument twice, its subscripts and the calls in them, and writes to the variable the second
-    // evaluation selects (observed in Excel). The second one comes once the call returned, and sees what the call changed. What was known of the calls
-    // until the call was bound (CallStackFrame.Hoist) is not taken again: a member call lets go of it only when it is over.
+    // evaluation selects (observed in Excel). The second one comes once the call returned, and sees what the call changed.
     private RuntimeSemanticsEvaluationResult? WriteBackTo(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
         Execution.FixedStringArgument passed)
     {
-        if (session.CallStack.Current is CallStackFrame { Known: not null } frame)
-        {
-            var bound = BoundTreeOf(session, target, context);
-            foreach (var known in ArgumentOrder.CallsIn(bound).Concat(ArgumentOrder.NewIn(bound)))
-            {
-                frame.Unhoist(known.Expression);
-            }
-        }
-
+        ForgetCallsIn(session, context, target);
         if (TryFixedStringCell(session, context, target, out var cell, out var length, out var evaluated))
         {
             passed.WriteTo(session.Symbols.Resolver, cell, length);
@@ -4309,6 +4327,22 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         return evaluated is { IsSuccess: false } failed ? Unvalued(failed) : null;
+    }
+
+    // what was known of the calls in an argument until its call was bound (CallStackFrame.Hoist) is not taken when the argument is evaluated again: a member
+    // call lets go of it only when it is over.
+    private void ForgetCallsIn(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument)
+    {
+        if (session.CallStack.Current is not CallStackFrame { Known: not null } frame)
+        {
+            return;
+        }
+
+        var bound = BoundTreeOf(session, argument, context);
+        foreach (var known in ArgumentOrder.CallsIn(bound).Concat(ArgumentOrder.NewIn(bound)))
+        {
+            frame.Unhoist(known.Expression);
+        }
     }
 
     // what the arguments of a call were given to be passed as: the call is over, and returned or not. The object a parameter's own variable holds is let go
@@ -4400,7 +4434,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        var passed = new ObjectArgument(given, argument, declared, variable);
+        var passed = new ObjectArgument(given, argument, declared, variable, symbol is null ? ByRefVariantOf(parameter) : null);
         if (!session.Storage.TryAllocate(given.Size, passed, out var address))
         {
             evaluated = coerced;
