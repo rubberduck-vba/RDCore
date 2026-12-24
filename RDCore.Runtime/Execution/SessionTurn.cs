@@ -279,12 +279,14 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
     // the code that gave the turn up when lastBegun was the last event goes on. One that is being ended waits for no handler that may never be done, such as one
     // in a call that doesn't return, or one that shows a form the program hides as it ends. One at a stop is let go first, and has the turn before the program does.
+    // Code beside a stop doesn't wait for one whose call raised an event that waits for the stop, which can't be over before that code is done.
     private void WaitForTheHandlersAbove(Hold hold, long lastBegun)
     {
         var (thread, isAlongside) = (Thread.CurrentThread, _role.Value is Role.Alongside or Role.AlongsideEvent);
         WaitUntil(hold, () => _begun.Count == 0 || _begun[^1] <= lastBegun
             || (_isOver || _end.IsCancellationRequested || halt?.Pending is not null)
-                && (isAlongside || Volatile.Read(ref _stopped) == 0 && (_resuming is not { } resuming || resuming == thread)));
+                && (isAlongside || Volatile.Read(ref _stopped) == 0 && (_resuming is not { } resuming || resuming == thread))
+            || isAlongside && Volatile.Read(ref _heldArrived) != Volatile.Read(ref _heldHandled));
     }
 
     /// <summary>
@@ -545,6 +547,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private void WaitForTheStopToBeOver(Action<TimeSpan>? serve)
     {
         var ticket = Interlocked.Increment(ref _heldArrived);
+        LookAgain();
         var thread = Thread.CurrentThread;
         var spin = new SpinWait();
         while (Volatile.Read(ref _stopped) > 0 || _resuming is { } resuming && resuming != thread || Volatile.Read(ref _heldHandled) != ticket - 1)

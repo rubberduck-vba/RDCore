@@ -950,6 +950,124 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "raised", "second", "first" }, said);
     }
 
+    // the program stopped while an event waited for the turn, whose handler runs once code beside the stop calls. The event the handler's own call raises waits for
+    // the stop, which can't be over before that code is done.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task CodeBesideAStop_GoesOn_WhileTheHandlerAboveItIsInACall_WhoseEventWaitsForTheStop()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim calls = new(), waits = new();
+            turn.WaitStarted += waits.Set;
+            var asked = new AskedThread();
+            turn.Enter();
+            var handler = asked.Run(() => turn.RunEvent(() =>
+            {
+                using (turn.Yield())
+                {
+                    calls.Set();
+                    waits.Wait();
+                    Started(() => turn.RunEvent(() => said.Enqueue("raised"))).Join();
+                }
+
+                said.Enqueue("handler");
+            }));
+            asked.Waits.Wait();
+            using (turn.Stopped())
+            {
+                Started(() =>
+                {
+                    using (turn.Alongside())
+                    {
+                        using (turn.Yield())
+                        {
+                            calls.Wait();
+                        }
+
+                        said.Enqueue("beside the stop");
+                    }
+                }).Join();
+            }
+
+            using (turn.Yield())
+            {
+                handler.Join();
+            }
+
+            turn.Exit();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "beside the stop", "raised", "handler" }, said);
+    }
+
+    // only code beside the stop does: a program whose call returns meanwhile still waits for the handlers above it, one in a call and one at the stop.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AProgramBeneathAHandlerInACall_StillWaits_WhileAnEventWaitsForAStop()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim calls = new(), stops = new(), held = new(), waitsOrWentOn = new(), resumes = new(), returns = new();
+            Thread? handler = null, stopped = null, raised = null;
+            var program = Started(() =>
+            {
+                turn.Enter();
+                using (turn.Yield())
+                {
+                    handler = Started(() => turn.RunEvent(() =>
+                    {
+                        using (turn.Yield())
+                        {
+                            calls.Set();
+                            returns.Wait();
+                        }
+
+                        said.Enqueue("handler");
+                    }));
+                    calls.Wait();
+                    stopped = Started(() => turn.RunEvent(() =>
+                    {
+                        var stop = turn.Stopped();
+                        using (turn.Yield())
+                        {
+                            stops.Set();
+                            resumes.Wait();
+                            stop.Dispose();
+                        }
+
+                        said.Enqueue("stopped");
+                    }));
+                    stops.Wait();
+
+                    // an event serves its thread once it waits for the stop.
+                    raised = Started(() => turn.RunEvent(() => said.Enqueue("raised"), _ => held.Set()));
+                    held.Wait();
+                    turn.WaitStarted += waitsOrWentOn.Set;
+                }
+
+                said.Enqueue("program");
+                waitsOrWentOn.Set();
+                turn.Exit();
+            });
+            waitsOrWentOn.Wait();
+            resumes.Set();
+            stopped!.Join();
+            raised!.Join();
+            returns.Set();
+            handler!.Join();
+            program.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "stopped", "raised", "handler", "program" }, said);
+    }
+
     // a debugger reads an object while a handler waits at a stop with the turn kept: the handler's thread has the turn again once the stop is over.
     [TestMethod]
     public async Task AHandlerThatStopped_StillHasItsTurn_AfterCodeBesideTheStopGaveItUp()
