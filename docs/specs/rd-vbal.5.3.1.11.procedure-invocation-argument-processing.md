@@ -50,9 +50,9 @@ workspace. Each row was observed in Excel (64-bit).
 |A `Variant` variable|`ByVal`|Compiles|
 |`Empty`, `Null`, `Nothing`, what a function returns as `Variant`, an object of any class|`ByVal` or `ByRef`|Compiles|
 
-A value that compiles and is not an object of the parameter's type is a run-time error (424 or 13).
+A value that compiles and is neither `Nothing` nor an object of the parameter's type is a run-time error (424 or 13).
 
-RD-VBA accepts other numbers, constants and expressions. Of a library member's object parameter, it refuses only a `Variant` variable given `ByRef` to a
+RD-VBA accepts other numbers, constants, expressions and an element of a `ParamArray`. Of a library member's object parameter, it refuses only a `Variant` variable given `ByRef` to a
 parameter declared as a class.
 
 ### Array parameters

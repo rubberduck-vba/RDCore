@@ -7,8 +7,9 @@ namespace RDCore.Tests.Cli;
 /// MS-VBAL §5.3.1.11: MS-VBA refuses a number or a <c>String</c> given to a parameter declared as a class or as <c>Object</c> at compile time.
 /// </summary>
 /// <remarks>
-/// Each refused form, and each run-time error, is what MS-VBA reported for it in Excel (64-bit). The array elements that compile are not observed there:
-/// they are the neighbours of the refused element, and compile as they did before it was refused.
+/// Each refused argument, and each run-time error, is what MS-VBA reported for it in Excel (64-bit), in a call statement; an argument given by name and a
+/// Function in an expression are held to the same rule, and are not observed there. The array elements that compile are not observed there either: they are
+/// the neighbours of the refused element, and compile as they did before it was refused. An element of a ParamArray is not recorded in Excel yet.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
@@ -32,6 +33,7 @@ public sealed class ObjectParameterValueErrorTests
             "Private Sub RefObj(ByRef x As Object)", "End Sub",
             "Private Sub MayThing(Optional ByVal x As Widget)", "End Sub",
             "Private Function Ask(ByVal x As Object) As Long", "End Function",
+            "Private Sub Pass(ParamArray p() As Variant)", "    RefThing p(0)", "    RefObj p(0)", "End Sub",
             "Private Function VarFive() As Variant", "    VarFive = 5", "End Function",
             "Public Sub Main()",
             "    " + string.Join("\r\n    ", body.Split(" ;; ")),
@@ -75,6 +77,7 @@ public sealed class ObjectParameterValueErrorTests
     [DataRow("Dim w(1) As Widget, o(1) As Object ;; RefThing w(0) ;; RefObj w(0) ;; RefObj o(0)", DisplayName = "an element of an array of objects")]
     [DataRow("Dim w As Widget, o As Object ;; RefObj w ;; RefThing o", DisplayName = "a class variable to Object, an Object variable to a class")]
     [DataRow("Dim o As Object ;; Set o = New Host ;; o.M 5", DisplayName = "a method called late")]
+    [DataRow("Pass New Widget", DisplayName = "an element of a ParamArray")]
     public async Task WhatMsVbaCompiles_Compiles(string body)
     {
         var errors = await LoadErrorsAsync(Classes, Program(body));
