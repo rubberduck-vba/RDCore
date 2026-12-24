@@ -1,4 +1,6 @@
-﻿namespace RDCore.External.Native;
+﻿using System.Runtime.InteropServices;
+
+namespace RDCore.External.Native;
 
 /// <summary>
 /// What a native call needs of the platform it is made on, beyond loading a library and calling a function by its address - which every platform does.
@@ -42,6 +44,16 @@ public interface INativePlatform
     /// Frees a <c>BSTR</c>; a null one is nothing to free.
     /// </summary>
     void FreeString(IntPtr bstr);
+
+    /// <summary>
+    /// Allocates a <c>BSTR</c> of the characters of <paramref name="text"/>: the string a <c>VARIANT</c> holds. Every platform has one.
+    /// </summary>
+    IntPtr AllocateText(string text) => Marshal.StringToBSTR(text);
+
+    /// <summary>
+    /// Frees a <c>BSTR</c> that <see cref="AllocateText"/> made.
+    /// </summary>
+    void FreeText(IntPtr text) => Marshal.FreeBSTR(text);
 
     /// <summary>
     /// Writes a neutral value (<see cref="Automation.IAutomationServer"/>'s) as a <c>VARIANT</c> into memory of <see cref="VariantSize"/> bytes.

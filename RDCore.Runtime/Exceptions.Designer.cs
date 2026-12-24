@@ -992,6 +992,15 @@ namespace RDCore.Runtime {
 
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: the argument for {2} is an address that VarPtr or StrPtr returned, and {1} runs in another process, where that address means nothing..
+        /// </summary>
+        internal static string VBDeclare_AddressInExternalHost_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_AddressInExternalHost_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} stopped the process that called it: the function is probably declared wrongly - its parameters, their types, or how they are passed..
         /// </summary>
         internal static string VBDeclare_HostStopped_Verbose {
@@ -1033,6 +1042,15 @@ namespace RDCore.Runtime {
         internal static string VBDeclare_AddressOfNotPassed_Verbose {
             get {
                 return ResourceManager.GetString("VBDeclare_AddressOfNotPassed_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' was called, and left in the Variant given to parameter '{1}' a value RD-VBA has no Variant of: an object, an array, or a type the language does not have. The variable keeps the value it had..
+        /// </summary>
+        internal static string VBDeclare_VariantNotHeld_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_VariantNotHeld_Verbose", resourceCulture);
             }
         }
 

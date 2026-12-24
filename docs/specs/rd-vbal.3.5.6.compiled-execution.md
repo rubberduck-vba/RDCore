@@ -645,13 +645,17 @@ address from then on. Bytes a debugger writes at that address while the program 
 compiled code cannot read a variable back from the frame, or write it there, the interpreter runs the rest of the activation, with the variables as the frame
 has them.
 
-In a program that gives native code the process's own addresses (address mode), compiled code holds a scalar variable of the procedure in its cell for the
-whole activation when it is given, by its name alone, to a call that the interpreter makes: the call may take its address (`VarPtr`). A `String`
+> [!NOTE]
+> **Not implemented.** No program runs in address mode: a program that takes an address keeps its libraries in the external host
+> ([**RD-VBAL §2.3.4** External Host](rd-vbal.2.3.4.external-host.md)).
+
+In address mode, where the addresses native code is given are those of the process's own memory, compiled code holds a scalar variable of the procedure in its
+cell for the whole activation when it is given, by its name alone, to a call that the interpreter makes: the call may take its address (`VarPtr`). A `String`
 variable given to any call is assigned the joined text at each append and each `Mid` statement. Native memory is brought up to date before each call of a
-`Declare`d procedure, and what native code wrote is read back after it, whichever engine makes the call. Two kinds of body stay in the interpreter:
+`Declare`d procedure, and what native code wrote is read back after it, whichever engine makes the call. The interpreter runs these:
 
 - A function that gives its own result variable to such a call, as `VarPtr(F)` in the body of `F`.
-- An activation with a scalar `ByRef` parameter that was given an address, such as a field or an element an interpreted caller passed.
+- An activation with a scalar `ByRef` parameter bound to a field or an element, as an interpreted caller passes one.
 
 A `Select Case` of a scalar selector evaluates the selector once, and compares it with the values of each `Case` in order, as the interpreter does
 ([**RD-VBAL §5.4.2.10**](rd-vbal.5.4.2.10.select-case-statement.md)): each value converted to the selector's type, except an integer compared with a `Single`

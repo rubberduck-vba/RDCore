@@ -422,6 +422,8 @@
   href: vbr50002.md
 - name: "VBR50003: Blocked by the execution policy"
   href: vbr50003.md
+- name: "VBR50004: Argument that a library in another process can't use"
+  href: vbr50004.md
 - name: "RDC00101: Implicit declarations enabled"
   href: rdc00101.md
 - name: "RDC00102: Implicit non-default array base"

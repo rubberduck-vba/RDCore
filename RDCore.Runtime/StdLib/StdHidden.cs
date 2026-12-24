@@ -157,19 +157,20 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
             return Failed<VBNumericTypedValue>(VBRuntimeErrorId.OutOfMemory, "no room for the characters of the string");
         }
 
-        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(StrPtr));
-        return Pointer(pointer);
+        var given = Pointer(pointer);
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(StrPtr), session.Environment.Is64Bit ? pointer : unchecked((int)pointer));
+        return given;
     }
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBNumericTypedValue> VarPtr(VBLongLongValue ptr)
     {
-        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(VarPtr));
-
         // in address mode, what the session keeps as pinned bytes laid out as MS-VBA lays them out is at its address in the process's memory.
         var address = session.Storage is Execution.Memory.SessionStorage { GivesProcessAddresses: true } storage
             && storage.TryGetProcessAddress(new MemoryAddress(ptr.Value), out var pointer) ? pointer : ptr.Value;
-        return Pointer(address);
+        var given = Pointer(address);
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(VarPtr), session.Environment.Is64Bit ? address : unchecked((int)address));
+        return given;
     }
 
     /// <inheritdoc/>

@@ -421,6 +421,10 @@
   <data name="VBDeclare_HostStopped_Verbose" xml:space="preserve">
     <value>{0} stopped the process that called it: the function is probably declared wrongly - its parameters, their types, or how they are passed.</value>
   </data>
+  <data name="VBDeclare_AddressInExternalHost_Verbose" xml:space="preserve">
+    <value>{0} was not called: the argument for {2} is an address that VarPtr or StrPtr returned, and {1} runs in another process, where that address means nothing.</value>
+    <comment>{0}: the call; {1}: the library; {2}: the parameter's name.</comment>
+  </data>
   <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">
     <value>{0} is trusted, but runs in the external host: the program's profile is {1}-bit, and RDCore's process is {2}-bit.</value>
     <comment>{0}: the library, by its file name; {1}: 32 or 64, the profile's; {2}: 32 or 64, the process's.</comment>
@@ -435,6 +439,9 @@
   </data>
   <data name="VBDeclare_ObjectNotPassed_Verbose" xml:space="preserve">
     <value>An object cannot be passed to or from a function of a native library yet.</value>
+  </data>
+  <data name="VBDeclare_VariantNotHeld_Verbose" xml:space="preserve">
+    <value>'{0}' was called, and left in the Variant given to parameter '{1}' a value RD-VBA has no Variant of: an object, an array, or a type the language does not have. The variable keeps the value it had.</value>
   </data>
   <data name="VBDeclare_ArrayNotPassed_Verbose" xml:space="preserve">
     <value>RDCore cannot pass an array to a native procedure: parameter '{1}' of '{0}' takes an array (a SAFEARRAY). The library was not the problem; nothing was called.</value>

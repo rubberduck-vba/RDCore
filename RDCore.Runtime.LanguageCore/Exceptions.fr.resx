@@ -1005,4 +1005,7 @@
   <data name="RuntimeError_BlockedByExecutionPolicy" xml:space="preserve">
     <value>Bloqué par la politique d&apos;exécution : le programme s&apos;arrête</value>
   </data>
+  <data name="RuntimeError_ArgumentNotForExternalHost" xml:space="preserve">
+    <value>Argument inutilisable par une bibliothèque d&apos;un autre processus</value>
+  </data>
 </root>

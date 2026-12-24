@@ -42,9 +42,12 @@ namespace RDCore.Runtime.Execution.External.Native;
 /// <item>a <c>ByRef String</c> is a pointer to a <c>BSTR</c> of ANSI characters, and a <c>String</c> a function returns is one;</item>
 /// <item>anything else <c>ByRef</c> is a pointer to the value, and what the function left there is the variable's; an element of an array is where it is in
 /// the array, among the elements around it: in the array itself when the call is made in the process that runs the program and the array holds its elements
-/// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. So is a record, and a field where it is
-/// in the record; and a <c>ByRef</c> parameter of the program's own is the element or the field it was given;</item>
+/// as bytes, laid out as MS-VBA lays them out, and otherwise in a copy of the array, which the array is given back. A variable of a record of numbers alone,
+/// and a field of it, are given in the variable itself when the call is made in that process; and a <c>ByRef</c> parameter of the program's own is the
+/// element or the field it was given;</item>
 /// <item>an <c>As Any</c> parameter takes whatever the argument is, the way it would be passed to a parameter of its own type;</item>
+/// <item>a <c>Variant</c> given to an <c>As Any</c> parameter without <c>ByVal</c> is the address of a <c>VARIANT</c>: its type, and its data 8 bytes in. The
+/// variable is what the function left there when that is not what it was given, and is not assigned otherwise;</item>
 /// <item>an argument written <c>ByVal</c> is passed by value, to a <c>ByRef</c> parameter too, <c>As Any</c> or not: <c>CopyMemory L, ByVal "abcd", 4</c>
 /// copies the characters of an ANSI copy of the <c>String</c>, and <c>CopyMemory L, ByVal p, 4</c> the four bytes at the address <c>p</c>;</item>
 /// <item>a <c>Variant</c> is a <c>VARIANT</c>.</item>
@@ -107,9 +110,10 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         var places = new List<(object Holder, int Offset)>?[parameters.Length];
         var pointerWidth = session.Environment.Is64Bit ? 8 : 4;
         var storage = session.Storage as Memory.SessionStorage;
-        if (!TryDescribeAll())
+        var elsewhere = !ReferenceEquals(libraries, world.InProcessLibraries);
+        if (DescribeAll() is { } notDescribed)
         {
-            return RuntimeSemanticsEvaluationResult.InternalError();
+            return notDescribed;
         }
 
         // an array pinned for one argument can be in the copy of a record another one is given: a record's array field named through a With block (.A(0))
@@ -123,9 +127,9 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
             pinned.Clear();
             pinned = null;
-            if (!TryDescribeAll())
+            if (DescribeAll() is { } notCopied)
             {
-                return RuntimeSemanticsEvaluationResult.InternalError();
+                return notCopied;
             }
         }
 
@@ -180,12 +184,36 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         session.Errors.RecordDllError(result.LastDllError);
 
         // what the function left in an argument that names a variable is the variable's, as the type the variable is declared.
+        string? notHeld = null;
         for (var index = 0; index < arguments.Length && index < result.Written.Length; index++)
         {
-            if (arguments[index].WritesBack && takeBacks[index] is { } takeBack)
+            if (!arguments[index].WritesBack || takeBacks[index] is not { } takeBack)
             {
-                takeBack(result.Written[index]);
+                continue;
             }
+
+            // a VARIANT the function did not write to has no bytes (NativeSlot.VariantImage). One it left as no value of the language leaves its variable
+            // as it was: the call was made, so the other arguments are taken back before that is an error.
+            if (arguments[index].Slot is NativeSlot.VariantImage)
+            {
+                if (result.Written[index].Bytes is null)
+                {
+                    continue;
+                }
+
+                if (NativeValues.VariantOf(result.Written[index], pointerWidth) is null)
+                {
+                    notHeld ??= parameters[index].Name;
+                    continue;
+                }
+            }
+
+            takeBack(result.Written[index]);
+        }
+
+        if (notHeld is not null)
+        {
+            return Failed(VBRuntimeErrorId.InvalidProcedureCallOrArgument, Exceptions.VBDeclare_VariantNotHeld_Verbose, request.Describe(), notHeld);
         }
 
         return RuntimeSemanticsEvaluationResult.Success(
@@ -194,20 +222,27 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         RuntimeSemanticsEvaluationResult Failed(VBRuntimeErrorId error, string verbose, params object[] parts)
             => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, string.Format(CultureInfo.CurrentCulture, verbose, parts)));
 
-        // describes each argument, in the array or the record it is a place in when pinned is not null.
-        bool TryDescribeAll()
+        // describes each argument, in the array or the record it is a place in when pinned is not null; when one cannot be passed, what the call is instead.
+        RuntimeSemanticsEvaluationResult? DescribeAll()
         {
             for (var index = 0; index < parameters.Length; index++)
             {
                 var argument = index < request.Arguments.Length ? request.Arguments[index] : VBEmptyValue.Empty.RuntimeValue;
                 if (!TryDescribe(parameters[index], argument, resolver, storage, pointerWidth, pinned, out arguments[index], out takeBacks[index],
-                    out places[index]))
+                    out places[index], out var byValueNumber))
                 {
-                    return false;
+                    return RuntimeSemanticsEvaluationResult.InternalError();
+                }
+
+                // the program's own addresses mean nothing to a library in another process: it would read its own memory there.
+                if (elsewhere && byValueNumber is { } number && SessionTrustedLibraries.Of(session).WasGiven(number))
+                {
+                    return Failed(VBRuntimeErrorId.ArgumentNotForExternalHost, Exceptions.VBDeclare_AddressInExternalHost_Verbose,
+                        request.Describe(), request.Library!, parameters[index].Name);
                 }
             }
 
-            return true;
+            return null;
         }
     }
 
@@ -387,15 +422,17 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
     }
 
     // how an argument is handed to the function, and what takes back into the variable it names, if it names one, what the function left in it; and, for a
-    // place in an array's or a record's data, the records and arrays its copy holds. A place given where it is in its array or record is added to pinned,
-    // which is null for a call made in another process.
+    // place in an array's or a record's data, the records and arrays its copy holds; and, for a number as wide as a pointer passed by value, which an
+    // address may be, the number (a LongPtr; a LongLong where pointers are 64-bit, a Long where they are 32-bit). A place given where it is in its array or
+    // record is added to pinned, which is null for a call made in another process.
     private static bool TryDescribe(VBParameterSymbol parameter, IRuntimeValue argument, IRuntimeSymbolResolver resolver, Memory.SessionStorage? storage,
         int pointerWidth, List<PinnedElement>? pinned, out NativeArgument described, out Action<ExternalValue>? takeBack,
-        out List<(object Holder, int Offset)>? places)
+        out List<(object Holder, int Offset)>? places, out long? byValueNumber)
     {
         described = new NativeArgument();
         takeBack = null;
         places = null;
+        byValueNumber = null;
 
         // a ByRef parameter is given the address of what its argument names: a variable, or the temporary a value written without ByVal is passed in
         // (RuntimeExpressionEvaluator.PassToDeclare). A value that names nothing was written ByVal, and is passed by value, as a ByVal parameter of its type
@@ -445,8 +482,10 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
 
         // As Any: the argument is passed the way a parameter of its own type would take it - the declared type of the variable it names, or what a value is.
         // A Variant given a variable of another type is a Variant that holds the variable's value, of its type (MS-VBAL §5.3.1.11).
+        var given = byReference && declared is VBUnknownType ? argument as VBRuntimeVariantValue : null;
         var typed = declared switch
         {
+            VBUnknownType when given is not null => given.WrappedValue,
             VBUnknownType => referenced?.CreateValue(new ValueBindingHandle(argument)) ?? NativeValues.TypedOf(argument),
             VBVariantType when referenced is not null => new VBVariantValue(referenced.CreateValue(new ValueBindingHandle(argument))),
             _ => declared.CreateValue(new ValueBindingHandle(argument)),
@@ -510,6 +549,26 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
             return true;
         }
 
+        // a Variant given to As Any is the address of its VARIANT, as VarPtr gives it (MS-VBA, observed in Excel), whatever holds it: a variable, an element
+        // of an array, the result variable of a function. One that refers to a variable of another type is a copy, which is not written back to it.
+        if (given is not null)
+        {
+            if (NativeValues.VariantImageOf(typed, pointerWidth) is not { } image)
+            {
+                return false;
+            }
+
+            described = new NativeArgument
+            {
+                Slot = NativeSlot.VariantImage, ByReference = true, Value = image,
+                WritesBack = variable is not null and not VariantReferenceBindingHandle { DeclaredType: not VBVariantType },
+            };
+            takeBack = variable is null
+                ? null
+                : written => variable.SetValue(resolver, new VBVariantValue(NativeValues.VariantOf(written, pointerWidth)!).RuntimeValue);
+            return true;
+        }
+
         // a user-defined type is passed by its address, the address of a copy of it the function may write to; what it wrote is the variable's fields
         // afterwards. MS-VBA passes one no other way.
         if (typed is VBUserDefinedTypeValue record)
@@ -570,6 +629,11 @@ public sealed class DeclaredProcedureProvider(IRuntimeSession session, ExternalW
         if (NativeValues.Scalar(typed) is not var (slot, value))
         {
             return false;
+        }
+
+        if (!byReference && (pointerWidth == 8 ? typed is VBLongLongValue : typed is VBLongValue))
+        {
+            byValueNumber = Convert.ToInt64(value, CultureInfo.InvariantCulture);
         }
 
         described = new NativeArgument

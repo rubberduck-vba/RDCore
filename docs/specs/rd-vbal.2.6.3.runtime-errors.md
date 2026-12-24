@@ -208,6 +208,7 @@ read by a program's code, whose handler it doesn't reach.
 |[`VBR50001`](../diagnostics/vbr50001.md)|Nobody to answer: a program run unattended opens a dialog, or the client that shows its dialogs declines one. Untrappable.|
 |[`VBR50002`](../diagnostics/vbr50002.md)|Unusable dialog answer: the client that shows a program's dialogs answers one with what it can't be answered with (a button the `MsgBox` doesn't have), or can't be reached. Untrappable.|
 |[`VBR50003`](../diagnostics/vbr50003.md)|Blocked by the execution policy: a call or a statement of a category the execution policy halts. The program stops at it. Untrappable.|
+|[`VBR50004`](../diagnostics/vbr50004.md)|Argument that a library in another process can't use: a `Declare`d function in the [external host](rd-vbal.2.3.4.external-host.md) is passed, by value and as wide as a pointer, a number `VarPtr` or `StrPtr` returned in the session. The function isn't called.|
 
 ## Application Errors
 

@@ -277,9 +277,10 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
     }
 
     // what the code of a procedure is compiled from: its body (ProgramImage.ProcedureFingerprints), and what the analysis made of it for the session's scopes
-    // (the kinds of its slots and its result, its steps, its frame, the procedures it calls), which a library that resolves otherwise, or a #If whose branch
-    // differs, changes when the body does not. The size of a pointer in the session's environment is part of it too, since a LongPtr is an
-    // integer of that size (MS-VBAL §2.2): code built for one environment never runs in the other, whatever else the analysis made of it.
+    // (the kinds of its slots and its result, the Strings it holds in an appender, its steps, its frame, the procedures it calls), which a library that
+    // resolves otherwise, a #If whose branch differs, or address mode, changes when the body does not. The size of a pointer in the session's environment is
+    // part of it too, since a LongPtr is an integer of that size (MS-VBAL §2.2): code built for one environment never runs in the other, whatever else the
+    // analysis made of it.
     private static string FingerprintOf(string body, ProcedureAnalysis analysis, bool is64Bit)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -290,6 +291,7 @@ internal sealed class ProcedureCompiler(PersistTarget? persist = null)
         Append($"{analysis.ResultKind}|{analysis.ResultIsVariant}|{analysis.ResultIsText}|{analysis.ResultIsObject}|{analysis.Length}|{analysis.HandlesErrors}|{analysis.NeedsFrame}|{analysis.MeSlot}|{analysis.EntersWithoutFrame}");
         Append(string.Join(',', analysis.Parameters.Select(parameter => $"{parameter.Slot}:{parameter.Kind}:{parameter.ByReference}")));
         Append(string.Join(',', analysis.CellSlots));
+        Append(string.Join(',', analysis.AppendedTextSlots));
         Append(string.Join(',', analysis.SlotSymbols.OrderBy(slot => slot.Key).Select(slot => $"{slot.Key}:{slot.Value.SemanticId}")));
         Append(string.Join(',', analysis.Loops.Select(loop => $"{loop.Opener}:{loop.Kind}")));
         Append(string.Join(',', analysis.Selects.Select(select => $"{select.Opener}:{select.End}:{select.Kind}:{select.IsText}")));
