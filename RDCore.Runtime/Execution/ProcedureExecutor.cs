@@ -606,6 +606,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     {
                         return unhandledSelect;
                     }
+
+                    // with only a Case Else, or no Case at all, there is no comparison to hold it for.
+                    if (selectOutcome is null)
+                    {
+                        EndSelector(session, activation, list, instruction.Offset);
+                    }
                     break;
 
                 case InstructionKind.ForOpener:
