@@ -17,6 +17,7 @@ using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics.Builders;
+using RDCore.SDK.Semantics.Facts;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.Semantics.LetCoercion;
@@ -50,7 +51,8 @@ public record class VBObjectLetCoercionRuntimeSemantics(
 
     // MS-VBAL 5.5.1.2.13: "Any class -> Any type" is the let-coercion of the object's simple data value, which keeps its own kind
     // (ObjectDefaultMember.SimpleDataValueOf). A Variant is given what the default member returns, read once: an object it returned is held by the Variant,
-    // whether or not it has a value (observed in Excel). An analysis reads once too, and states the conversion of what each default member returned.
+    // whether or not it has a value (observed in Excel). An object that a default member returned and that has no value raises its own error, and a condition
+    // raises 13 (observed in Excel). An analysis reads once too, and states the conversion of what each default member returned.
     private LetCoercionResult CoerceValueOf(
         IRuntimeSymbolResolver resolver, ExpressionNode expression, LetCoercionStackFrame frame, VBObjectValue reference)
     {
@@ -64,7 +66,8 @@ public record class VBObjectLetCoercionRuntimeSemantics(
         var isToVariant = frame.DestinationTypeDesc.Target is VBVariantType;
         var read = isToVariant || Expressions?.Observation is not null
             ? ObjectDefaultMember.EnclosedValueOf(session, reference, out var member)
-            : ObjectDefaultMember.SimpleDataValueOf(session, reference, returnedWithoutValue: null, out member);
+            : ObjectDefaultMember.SimpleDataValueOf(session, reference,
+                returnedWithoutValue: frame.Site is ConversionSite.Condition ? VBRuntimeErrorId.TypeMismatch : null, out member);
         if (!read.IsSuccess)
         {
             return Failed(session, read, expression, frame, member);

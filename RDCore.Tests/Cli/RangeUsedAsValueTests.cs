@@ -22,6 +22,7 @@ public sealed class RangeUsedAsValueTests
     private const string Five = "5#";
     private const string Total = "\"Total\"";
     private const string ADate = "#1/2/2026#";
+    private const string NotAvailable = "CVErr(2042)";
     private const string Mismatch = "error 13";
 
     private static IEnumerable<Cell> Are(string expected, params string[] expressions) => expressions.Select(expression => Is($"x = ({expression})", expected));
@@ -46,6 +47,35 @@ public sealed class RangeUsedAsValueTests
         "Select Case {o}\nCase \"Total\"\nx = \"total\"\nCase Is > 4\nx = \"over 4\"\nCase Else\nx = \"else\"\nEnd Select",
         "If {o} Then x = \"then\" Else x = \"else\"",
     }.Zip(answers, Is);
+
+    // x is what the expression makes of k{n}, a Variant the object is assigned to.
+    private static Cell Read(string expression, string expected) => Is($"Dim k{{n}} As Variant\nk{{n}} = {{o}}\nx = {expression}", expected);
+
+    // where the program goes on once the error of a condition, a selector or a bound is skipped.
+    private const string IfGoesOn = "If {o} Then\nx = \"then\"\nElse\nx = \"else\"\nEnd If\nErr.Clear";
+    private const string SelectGoesOn = "Select Case {o}\nCase \"Total\"\nx = \"total\"\nCase 5\nx = \"5\"\nCase 1 To 20\nx = \"1 to 20\"\n"
+        + "Case Else\nx = \"else\"\nEnd Select\nErr.Clear";
+    private const string ForGoesOn = "Dim i{n} As Long\nx = 0\nFor i{n} = 1 To {o}\nx = x + 1\nIf x >= 50 Then Exit For\nNext\nErr.Clear";
+
+    // what an Error and an array both refuse, and what runs next.
+    private static readonly Cell[] RefusedAsAnOperand =
+    [
+        .. Are(Mismatch, "{o} = \"Total\"", "\"Total\" = {o}", "{o} < \"Z\"", "\"Z\" > {o}", "{o} = 5", "5 = {o}", "{o} < 10", "10 > {o}",
+            "{o} + 1", "1 + {o}", "{o} + \"x\"", "\"x\" + {o}", "{o} & \"x\"", "\"x\" & {o}", "Format({o}, \"0.0\")"),
+        Let("Long", Mismatch), Let("Double", Mismatch), Let("String", Mismatch),
+        Is(IfGoesOn.Replace("\nErr.Clear", string.Empty), Mismatch), Is(IfGoesOn, "String then"),
+        Is(SelectGoesOn.Replace("\nErr.Clear", string.Empty), Mismatch), Is(SelectGoesOn, "String total"),
+        Is(ForGoesOn.Replace("\nErr.Clear", string.Empty), Mismatch), Is(ForGoesOn, "Integer 1"),
+    ];
+
+    // the value of a block of cells: an array of two dimensions, each from 1.
+    private static readonly Cell[] ReadAsAnArray =
+    [
+        Read("TypeName(k{n})", "String Variant()"), Read("LBound(k{n}, 1)", "Long 1"), Read("LBound(k{n}, 2)", "Long 1"),
+        Read("UBound(k{n}, 1)", "Long 2"), Read("UBound(k{n}, 2)", "Long 2"), Read("k{n}(1, 1)", "Double 1"), Read("k{n}(1, 2)", "String Total"),
+        Read("TypeName(k{n}(2, 1)) & \" \" & (k{n}(2, 1) = #1/2/2026#)", "String Date True"),
+        Read("TypeName(k{n}(2, 2)) & \" \" & CStr(k{n}(2, 2))", "String Error Error 2042"), Read("k{n}(0, 0)", "error 9"),
+    ];
 
     // what each conversion, parameter and variable makes of the value; a type's answer is an error, or the value it has.
     private static IEnumerable<Cell> Conversions(string integer, string text, string boolean)
@@ -197,8 +227,19 @@ public sealed class RangeUsedAsValueTests
         [
             Is("Dim a{n}(0 To 9) As Long\nx = a{n}({o})", Mismatch),
             Is("Dim i{n} As Long\nFor i{n} = 1 To {o}\nIf Err.Number <> 0 Then Exit For\nNext", Mismatch),
+            Is(IfGoesOn, "String then"), Is(ForGoesOn, "Integer 1"),
         ]),
         ["blank, an index"] = ("Empty", [Is("Dim a{n}(0 To 9) As Long\na{n}(0) = 3\nx = a{n}({o})", "Long 3")]),
+
+        // the answers for an Error and for a block of cells were recorded with an Object.
+        ["#N/A, refused"] = (NotAvailable, RefusedAsAnOperand),
+        ["#N/A, read"] = (NotAvailable,
+        [
+            Read("TypeName(k{n}) & \" \" & CStr(k{n})", "String Error Error 2042"),
+            .. AreTrue("CVErr(2042) = {o}", "{o} = CVErr(2042)", "IsError({o})"), .. AreFalse("{o} = CVErr(2015)", "IsEmpty({o})", "IsArray({o})"),
+            Read("({o} = k{n})", "Boolean True"), Read("(k{n} = {o})", "Boolean True"), Read("(k{n} = CVErr(2042))", "Boolean True"),
+            Read("IsError(k{n})", "Boolean True"), Read("IsEmpty(k{n})", "Boolean False"), Read("IsArray(k{n})", "Boolean False"),
+        ]),
     };
 
     public static IEnumerable<object[]> Grid()
@@ -213,6 +254,18 @@ public sealed class RangeUsedAsValueTests
     [DynamicData(nameof(Grid), DynamicDataDisplayName = nameof(NameOf))]
     public Task ARange_IsTheValueOfItsCell(string group, VBExecutionEngine engine)
         => AssertCells(SubjectsOf(OfAServer, "Variant", Cells[group].Literal), Cells[group].Cells, engine, TestContext);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task ABlockOfCells_IsTheArrayOfItsValues(VBExecutionEngine engine)
+        => AssertCells(SubjectsOf(OfAServer, "Variant", "Empty", FourCells),
+            [
+                .. RefusedAsAnOperand, .. ReadAsAnArray, Read("({o} = k{n})", Mismatch), Read("(k{n} = {o})", Mismatch),
+                .. AreTrue("IsArray({o})"), .. AreFalse("IsError({o})", "IsEmpty({o})"),
+                Read("IsArray(k{n})", "Boolean True"), Read("IsError(k{n})", "Boolean False"), Read("IsEmpty(k{n})", "Boolean False"),
+            ], engine, TestContext);
 
     // the default member is declared of a type, which the value has in a class variable and not in an Object or a Variant.
     private static readonly IReadOnlyDictionary<string, (string Type, string Literal, Cell[] Cells)> Declared = new Dictionary<string, (string, string, Cell[])>
@@ -281,8 +334,45 @@ public sealed class RangeUsedAsValueTests
             [
                 Let("Long", "error 450"), Is("Dim k{n} As Variant\nk{n} = {o}\nx = TypeName(k{n})", "String Collection"), .. Are("error 438", "1 + {o}"),
                 Is("Dim w{n} As Variant\nSet w{n} = {o}\nx = 1 + w{n}", Mismatch),
-                Is("Dim h{n} As New OuterVariantBox\nSet h{n}.Inner = New Collection\nx = 1 + h{n}", Mismatch),
+                Is("If {o} Then x = 1", Mismatch), .. Are("error 450", "{o} = 1", "{o} & \"x\""),
+                Is("Dim h{n} As New OuterVariantBox\nSet h{n}.Inner = New Collection\nx = 1 + h{n}", "error 438"),
+                Is("Dim h{n} As New OuterVariantBox\nSet h{n}.Inner = New Collection\nx = (h{n} < 1)", "error 450"),
             ], engine, TestContext);
+
+    // the error depends on the operator, and not on the side the object is on: for a variable of its class and for an Object, and not for a Variant.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task AnObjectWhoseDefaultMemberReturnsACollection_IsTheErrorOfTheOperator(VBExecutionEngine engine)
+    {
+        const string made = "Dim h As New OuterVariantBox\nSet h.Inner = New Collection";
+        string[] compared = ["{o} = 1", "1 = {o}", "{o} <> 1", "{o} < 1", "{o} Like \"a\"", "{o} & \"x\"", "\"x\" & {o}"];
+        string[] computed =
+        [
+            "{o} + 1", "1 + {o}", "{o} - 1", "1 - {o}", "{o} * 2", "{o} / 2", "{o} \\ 2", "{o} Mod 2", "{o} ^ 2", "{o} And 1", "1 Or {o}", "Not {o}", "-{o}",
+        ];
+
+        // by the same rule: no answer of MS-VBA was recorded for these.
+        string[] comparedToo = ["{o} > 1", "{o} <= 1", "{o} >= 1"];
+        string[] computedToo = ["{o} Xor 1", "{o} Eqv 1", "{o} Imp 1"];
+
+        Cell condition = Is("If {o} Then x = 1", Mismatch);
+        Cell[] byOperator = [.. Are("error 450", [.. compared, .. comparedToo]), .. Are("error 438", [.. computed, .. computedToo]), condition];
+        Cell[] always13 = [.. Are(Mismatch, [.. compared, .. computed]), condition];
+        Subject inAVariant = new("Variant", "v", "p", $"{made}\nDim v As Variant\nSet v = h", IsLate: true, Twin: null);
+        return AssertPairs(
+            [
+                .. from subject in new Subject[]
+                   {
+                       new("class variable", "h", "p", made, IsLate: true, Twin: null),
+                       new("Object", "o", "p", $"{made}\nDim o As Object\nSet o = h", IsLate: true, Twin: null),
+                   }
+                   from cell in byOperator
+                   select (subject, cell),
+                .. from cell in always13 select (inAVariant, cell),
+            ], engine, TestContext);
+    }
 
     // a function raises what reading the object raises; an index that has no value is a type mismatch.
     [TestMethod]
@@ -326,4 +416,24 @@ public sealed class RangeUsedAsValueTests
                 .. Are("Integer 1900", "Year({o})"), .. Are("String 2", "Left({o}, 3)"),
                 Is("Dim c{n} As New Collection\nc{n}.Add \"a\", \"2\"\nc{n}.Add \"b\", \"1\"\nx = c{n}({o})", "String b"),
             ], engine, TestContext);
+
+    // an Error and a block of cells, in an Object, in a few rows.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task AnErrorInTheCell_IsReadAndRefusedAsAnError(VBExecutionEngine engine)
+        => AssertCells([ObjectOf(SubjectsOf(OfAServer, "Variant", NotAvailable))],
+            [
+                .. AreTrue("{o} = CVErr(2042)", "IsError({o})"), .. AreFalse("{o} = CVErr(2015)"), .. Are(Mismatch, "{o} = 5", "{o} & \"x\""),
+                Let("String", Mismatch), Is(IfGoesOn, "String then"), Is(SelectGoesOn, "String total"), Is(ForGoesOn, "Integer 1"),
+            ], engine, TestContext);
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public Task ABlockOfCells_IsReadAsAnArray(VBExecutionEngine engine)
+        => AssertCells([ObjectOf(SubjectsOf(OfAServer, "Variant", "Empty", FourCells))],
+            [.. ReadAsAnArray, .. AreTrue("IsArray({o})"), .. Are(Mismatch, "{o} = 5", "{o} + 1")], engine, TestContext);
+
+    private static Subject ObjectOf(Subject[] subjects) => subjects.Single(subject => subject.Expression == "o");
 }
