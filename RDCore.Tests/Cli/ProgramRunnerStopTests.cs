@@ -4,6 +4,7 @@ using RDCore.External.Interaction;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Libraries;
@@ -79,10 +80,12 @@ public sealed class ProgramRunnerStopTests
                     clock.Pass(ProgramExecution.StopWait);
                 }
 
-                Assert.AreEqual(returns ? ProgramRunner.Completed : ProgramRunner.Failed, await running.WaitAsync(Bound));
+                Assert.AreEqual(ProgramRunner.Failed, await running.WaitAsync(Bound), "a program that was stopped did not complete");
                 Assert.AreEqual(string.Empty, output.ToString());
                 Assert.AreEqual(
-                    returns ? string.Empty : string.Format(RDCore.Runtime.Support.Resources.Run_CallNotStopped, ProgramExecution.StopWait.TotalSeconds),
+                    returns
+                        ? $"{ExecutionOutcome.Interrupted} {RDCore.Runtime.Support.Resources.Host_TheProgramWasInterrupted}"
+                        : string.Format(RDCore.Runtime.Support.Resources.Run_CallNotStopped, ProgramExecution.StopWait.TotalSeconds),
                     error.ToString().Trim());
             }
             finally

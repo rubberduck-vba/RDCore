@@ -341,9 +341,9 @@ public sealed class InProcessFormTests
     // a modal form is hidden by the end of the run that waits for it, and nobody has to close it.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow("Form1.Show vbModal: Debug.Print \"back\"", "", "", DisplayName = "the program's own")]
-    [DataRow("Form1.Show", "Me.Hide: Me.Show vbModal", "click", DisplayName = "a handler's, once the program's code is over")]
-    public async Task AStop_HidesTheModalFormThatIsWaitedFor(string main, string click, string printed)
+    [DataRow("Form1.Show vbModal: Debug.Print \"back\"", "", "", ExecutionOutcome.Interrupted, DisplayName = "the program's own")]
+    [DataRow("Form1.Show", "Me.Hide: Me.Show vbModal", "click", ExecutionOutcome.Halted, DisplayName = "a handler's, once the program's code is over")]
+    public async Task AStop_HidesTheModalFormThatIsWaitedFor(string main, string click, string printed, ExecutionOutcome outcome)
     {
         static void OnceShown(RDFormsObject form, Action then) => Dispatcher.UIThread.Post(() =>
         {
@@ -392,7 +392,7 @@ public sealed class InProcessFormTests
                 Assert.Fail($"{engine}: the stop did not hide the form.");
             }
 
-            Assert.AreEqual(ExecutionOutcome.Halted, ran!.Outcome, $"{engine}: {ran.ErrorMessage}");
+            Assert.AreEqual(outcome, ran!.Outcome, $"{engine}: {ran.ErrorMessage}");
             Assert.AreEqual(printed, string.Join(" | ", ran.Output.Select(line => line.Trim())), engine.ToString());
         }
     }
