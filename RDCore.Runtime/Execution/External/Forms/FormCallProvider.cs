@@ -24,6 +24,7 @@ using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Errors;
+using System.Runtime.CompilerServices;
 using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.Forms;
@@ -672,29 +673,56 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
                 return;
             }
 
-            var hiding = modal ? stopped.UnsafeRegister(_ => HideStopped(hosted), null) : default;
+            var isOver = new StrongBox<bool>();
+            var hiding = modal ? stopped.UnsafeRegister(_ => HideStopped(hosted, isOver), null) : default;
             try
             {
                 outside.Forms.Show(hosted, modal, owner);
             }
             finally
             {
-                // not disposed of, which waits for a Hide in progress: it can wait for what this thread does next.
+                // not disposed of, which waits for the callback: it is told that there is nothing left to hide.
                 _ = hiding.Unregister();
+                lock (isOver)
+                {
+                    isOver.Value = true;
+                }
             }
         }
     }
 
-    // the form may be gone by now, or its host: nothing is left to hide then.
-    private void HideStopped(object hosted)
+    // hides the form a stopped run shows, unless its Show is over, on a thread of its own: the thread the windows are on can be waiting for a call of a
+    // handler, and what ends that call is told of the same cancellation after this. The program is not over before the form is hidden, or its host is ended:
+    // the form can be shown again by the next run.
+    private void HideStopped(object hosted, StrongBox<bool> isOver)
     {
-        try
+        IDisposable? keeping;
+        lock (isOver)
         {
-            outside.Forms.Hide(hosted);
+            if (isOver.Value)
+            {
+                return;
+            }
+
+            keeping = (session.Turn as SessionTurn)?.KeepsTheProgram();
         }
-        catch (AutomationException)
+
+        void Hide()
         {
+            using (keeping)
+            {
+                try
+                {
+                    outside.Forms.Hide(hosted);
+                }
+                catch (Exception)
+                {
+                    // the form is gone by now, or its host: nothing is left to hide, and nobody to tell.
+                }
+            }
         }
+
+        _ = Task.Factory.StartNew(Hide, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     // a call of the form host is a call of a server, made with the turn given up as any other is: the thread the host makes it on can be handling

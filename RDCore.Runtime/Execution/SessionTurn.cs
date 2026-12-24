@@ -407,6 +407,29 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     }
 
     /// <summary>
+    /// Keeps the program from being over until what is returned is disposed of, as a handler in progress does (<see cref="WaitForHandlers"/>): something done
+    /// for it on another thread must not reach the next program.
+    /// </summary>
+    /// <returns>What says it is done.</returns>
+    internal IDisposable KeepsTheProgram()
+    {
+        lock (_waiters)
+        {
+            _handlers++;
+        }
+
+        return new Scope(() =>
+        {
+            lock (_waiters)
+            {
+                _handlers--;
+            }
+
+            LookAgain();
+        });
+    }
+
+    /// <summary>
     /// Whether a handler of an event of the program is in progress, or waits for the turn.
     /// </summary>
     internal bool HasHandlers

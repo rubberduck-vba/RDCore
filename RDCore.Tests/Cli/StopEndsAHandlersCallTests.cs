@@ -1,3 +1,5 @@
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using RDCore.CLI.Host.Handlers;
@@ -7,6 +9,7 @@ using RDCore.External.Client;
 using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
 using RDCore.External.Native;
+using RDCore.Forms.Avalonia.Controls;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
@@ -18,6 +21,8 @@ using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.External;
 using System.Globalization;
+using Button = Avalonia.Controls.Button;
+using Window = Avalonia.Controls.Window;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -453,6 +458,44 @@ public sealed class StopEndsAHandlersCallTests
                 Assert.AreEqual(ExecutionOutcome.Completed, (await runAgain().WaitAsync(Bound)).Outcome);
                 Assert.AreEqual(2, host.Running?.Number);
             }, cancelWhen: _ => lab.Called.Task, engine: engine);
+        }
+
+        // the click is raised in the program's own call, the modal Show, so that the host's windows' thread makes the handler's calls only: it is in the one
+        // that does not return, and hides nothing until that is ended.
+        [TestMethod]
+        [TestCategory(TestCategories.Slow)]
+        public async Task AStop_EndsTheCallOfAButtonOfAModalForm_InTheHostOfTheForm()
+        {
+            const string Clicked = "VERSION 5.00\r\nBegin VB.Form Form1 \r\n   Caption         =   \"Form1\"\r\n   ClientHeight    =   3195\r\n"
+                + "   Begin VB.CommandButton Command1 \r\n      Caption         =   \"1\"\r\n   End\r\nEnd\r\nAttribute VB_Name = \"Form1\"\r\n"
+                + "Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\n"
+                + "Attribute VB_Exposed = False\r\nOption Explicit\r\nPrivate Sub Command1_Click()\r\nDim server As Outside.Server\r\n"
+                + "Debug.Print \"click\"\r\nSet server = New Outside.Server\r\nserver.Wait\r\nDebug.Print \"clicked\"\r\nEnd Sub\r\n";
+            using var lab = new EventfulServer { Holds = true, HostsForms = true };
+            var clock = new HeldExternalHost.ArmedClock();
+            using var host = HostOf(lab, clock);
+            var passed = clock.Armed.Task.ContinueWith(_ => clock.PassTheGrace(), TaskScheduler.Default);
+
+            RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
+            var user = new RDCore.Forms.Avalonia.Rendering.RDFormsProgram();
+            var clicking = RDFormsUI.Run(user, () => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Dispatcher.UIThread.Post(
+                () => window.GetLogicalDescendants().OfType<Button>().FirstOrDefault(button => RDFormsControl.GetInstance(button) is { Name: "Command1" })
+                    ?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)), DispatcherPriority.Background)));
+            try
+            {
+                await EndsAsync(InspectAsync([], StandardModule("Program", "Public Sub Main()", "Form1.Show vbModal", "Debug.Print \"back\"", "End Sub"),
+                    async (_, first, _) =>
+                    {
+                        await passed.WaitAsync(Bound);
+                        AssertRan(first, ExecutionOutcome.Halted, "click");
+                        Assert.IsNull(host.Running, "the host that made the call is ended");
+                    }, cancelWhen: _ => lab.Called.Task, libraries: LibrariesOf(host, inProcess: false), language: SupportedLanguages.VB6,
+                    forms: [("Form1", Clicked, FormDesigner.Read(Clicked)!)]), lab);
+            }
+            finally
+            {
+                RDFormsUI.Run(user, clicking.Dispose);
+            }
         }
 
         // the program has an object, which the host can let go of only after another session's call: the handler's call returned, and the host stays.

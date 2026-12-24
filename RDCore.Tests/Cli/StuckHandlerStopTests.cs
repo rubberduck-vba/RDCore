@@ -234,6 +234,7 @@ internal sealed class EventfulServer : IDisposable
     private sealed class Served(EventfulServer owner) : IExternalHostProcess
     {
         private CallChannel? _served;
+        private IFormHost? _forms;
 
         public int ProcessId => Environment.ProcessId;
 
@@ -255,6 +256,7 @@ internal sealed class EventfulServer : IDisposable
                 (servers, forms) = RDFormsHosting.Compose(servers, forms, new FormsOptions { VB = VisualBasicFormsHost.RDForms, Headless = true });
             }
 
+            _forms = forms;
             var service = new ExternalAutomationService(servers, forms);
             service.ServeOn(_served);
             // the program that waits for its forms has their messages let through: it has given the turn up by then.
@@ -272,9 +274,14 @@ internal sealed class EventfulServer : IDisposable
             return calling;
         }
 
-        public void Stop(TimeSpan timeout) => _served?.Dispose();
+        public void Stop(TimeSpan timeout) => Dispose();
 
-        public void Dispose() => _served?.Dispose();
+        // the windows are this process's, and a program that is gone holds their messages no more.
+        public void Dispose()
+        {
+            _served?.Dispose();
+            _forms?.Hold(false);
+        }
     }
 
     private sealed class Server(EventfulServer owner) : IAutomationServer
