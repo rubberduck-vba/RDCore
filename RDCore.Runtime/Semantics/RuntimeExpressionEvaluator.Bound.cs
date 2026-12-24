@@ -913,7 +913,7 @@ public sealed partial class RuntimeExpressionEvaluator
     // a call of a declared type its procedure does not declare - Abs, Int, Fix of a number (ArgumentTypedFunctions) - returns a value of it: the Variant the
     // procedure returns holds one, which is what an operation of the call operates on, as MS-VBA has it (observed in Excel: `Fix(n) * 7000` overflows).
     private static RuntimeSemanticsEvaluationResult OfResultType(BoundCall call, RuntimeSemanticsEvaluationResult returned)
-        => call.ResultType is { } typed && returned is { IsSuccess: true, Result: VBVariantValue { TypedValue: var held } } && held.TypeInfo.Name == typed.Name
+        => call.ResultType is { } typed && returned is { IsSuccess: true, Result: VBVariantValue { TypedValue: var held } } && held.TypeInfo.Equals(typed)
             ? RuntimeSemanticsEvaluationResult.Success(held)
             : returned;
 

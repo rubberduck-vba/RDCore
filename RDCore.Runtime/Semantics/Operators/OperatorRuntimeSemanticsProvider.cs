@@ -290,8 +290,15 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
                 continue;
             }
 
+            // the type the default member is declared as, where the value is of it: a value does not say that it was declared As LongPtr (MS-VBAL §2.2).
+            var valueType = isRead ? read[index].TypeInfo : VBVariantType.TypeInfo;
+            if (isRead && ValueTypeOf(session, operand) is { IsLongPtr: true } declared && declared.Equals(valueType))
+            {
+                valueType = declared;
+            }
+
             observation.OnConversion(new ConversionFact(expression.Identity, expression.SourceLocation, site, operandIndex, operand.TypeInfo,
-                isRead ? read[index].TypeInfo : VBVariantType.TypeInfo, flags, IsValueKnown: true, isRead ? null : StatedErrors.Of(unreadable?.ErrorInfo)));
+                valueType, flags, IsValueKnown: true, isRead ? null : StatedErrors.Of(unreadable?.ErrorInfo)));
             if (!isRead)
             {
                 return;

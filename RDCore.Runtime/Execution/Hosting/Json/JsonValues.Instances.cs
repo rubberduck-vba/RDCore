@@ -118,7 +118,8 @@ internal sealed partial class JsonValues
     // the keys, each once (MembersOf), checked before any member is given a value, so that a JSON object refused changes nothing. Two keys that name one
     // member, in different cases, are 457, as a Collection's key given twice is. Where the rules raise, a key that names no member the object can give a
     // value to is the error CallByName raises for it: 438 for no public member, 450 for a method or a Property Let or Set that takes arguments besides its
-    // value, 451 for a Property Get with no Let or Set. A member no key names is 449, as a required argument no call gives is.
+    // value, 451 for a Property Get with no Let or Set (a Private or a Friend one, which CallByName runs where the Get is Public, counts as none). A member no
+    // key names is 449, as a required argument no call gives is.
     private void Check(JsonObject record, VBClassModuleSymbol classModule)
     {
         var keys = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

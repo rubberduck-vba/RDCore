@@ -96,8 +96,9 @@ public sealed class ProgramAssemblyTests
         Assembly Assembly);
 
     // the program run by the interpreter, then again, compiled, in the same session bound to the assembly: what each procedure compiled to, and how many
-    // ran the assembly's code.
-    private static async Task<BoundRun> RunBoundAsync(string program, byte[] built, IReadOnlyList<(string Name, string Source)>? modules = null)
+    // ran the assembly's code; in address mode the second time, when asked.
+    private static async Task<BoundRun> RunBoundAsync(string program, byte[] built, IReadOnlyList<(string Name, string Source)>? modules = null,
+        bool addressMode = false)
     {
         BoundRun? run = null;
         var context = new AssemblyLoadContext("built program", isCollectible: true);
@@ -108,6 +109,11 @@ public sealed class ProgramAssemblyTests
             {
                 await provider.Image.Semantics.WhenAllEvaluatedAsync();
                 Assert.IsTrue(ProgramAssembly.Bind(provider.Image, assembly), "the assembly is of this build of the runtime");
+                if (addressMode)
+                {
+                    ((SessionSymbols)provider.Session.Symbols).EnterAddressMode();
+                }
+
                 using var compiled = CompiledExecution.Running(VBExecutionEngine.Compiled);
                 var bound = await again();
                 run = new BoundRun(interpreted, bound, CompiledExecutionTests.ByName(provider), provider.Image.Compiler.Bound, assembly);
@@ -191,6 +197,40 @@ public sealed class ProgramAssemblyTests
         Assert.AreSame(run.Assembly, run.Compiled["Twice"].Body?.Entry?.Module.Assembly, "Twice runs the code it was built to");
         Assert.IsNotNull(run.Compiled["Scaled"].Body, "Scaled is compiled all the same");
         Assert.AreNotSame(run.Assembly, run.Compiled["Scaled"].Body!.Entry?.Module.Assembly, "Scaled is compiled at its first call");
+    }
+
+    // compiled code holds a String a Mid statement changes in an appender, which native code given the String's address does not see: in address mode the
+    // procedure is another than the one built, though its body is the same, and one that gives no address runs the code it was built to.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task AProcedureWhoseStringIsGivenAnAddress_IsCompiledAtItsFirstCall_InAddressModeOnly(bool addressMode)
+    {
+        CompiledExecutionTests.RequirePayloads();
+        var program = Program(
+            "Public Sub Main()",
+            "    Debug.Print Replaced()",
+            "    Debug.Print Twice(4)",
+            "End Sub",
+            "Private Function Replaced() As String",
+            "    Dim S As String, P As LongPtr",
+            "    S = \"abcd\"",
+            "    P = VarPtr(S)",
+            "    Mid$(S, 2, 1) = \"Z\"",
+            "    Replaced = S",
+            "End Function",
+            "Private Function Twice(ByVal N As Long) As Long",
+            "    Twice = N * 2",
+            "End Function");
+        var built = await BuildAsync(program);
+
+        var run = await RunBoundAsync(program, built, addressMode: addressMode);
+
+        Assert.AreEqual(Observed(run.Interpreted), Observed(run.Bound));
+        CollectionAssert.AreEqual(new[] { "aZcd", "8" }, run.Bound.Output.Select(line => line.Trim()).ToArray());
+        Assert.AreSame(run.Assembly, run.Compiled["Twice"].Body?.Entry?.Module.Assembly, "Twice runs the code it was built to");
+        Assert.IsNotNull(run.Compiled["Replaced"].Body, "Replaced is compiled");
+        Assert.AreEqual(!addressMode, ReferenceEquals(run.Assembly, run.Compiled["Replaced"].Body!.Entry?.Module.Assembly), "Replaced runs the code it was built to");
     }
 
     [TestMethod]

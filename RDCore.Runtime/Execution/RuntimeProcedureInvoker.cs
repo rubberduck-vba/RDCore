@@ -292,10 +292,11 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             }
         }
 
-        HoistLocals(Session, frame, MemberLocals.Of(procedure));
+        var hasRoom = HoistLocals(Session, frame, MemberLocals.Of(procedure));
 
         var context = new RuntimeEvaluationContext(procedure.Uri);
-        var outcome = !sweep
+        var outcome = !hasRoom ? RuntimeExecutionOutcome.Error(ArrayMemory.OutOfMemory())
+            : !sweep
             ? Run(frame, body, context, compiled)
             : Executor.Sweep(Session, frame, body, context) ? RuntimeExecutionOutcome.ExitProcedure : RuntimeExecutionOutcome.InternalError;
 
@@ -689,16 +690,21 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             locals = [.. held.Values.Where(was => !frame.DeclaredAtAStop.Contains(was)), .. fresh.Where(local => local is VBLocalVariableSymbol { IsStatic: false })];
         }
 
-        HoistLocals(session, frame, [.. fresh], numbered: false);
+        _ = HoistLocals(session, frame, [.. fresh], numbered: false);
         frame.Relaid(locals, [.. retired.Values]);
         return fresh.Count;
     }
 
     // numbered: whether the locals are the procedure's own, which the frame's layout numbers; locals added by an edit are no part of its layout.
-    internal static void HoistLocals(IRuntimeSession session, CallStackFrame frame, ImmutableArray<BoundTypedSymbol> locals, bool numbered = true)
+    // false when there is no memory for the elements of an array: the frame has every local, and the procedure is not run (error 7).
+    internal static bool HoistLocals(IRuntimeSession session, CallStackFrame frame, ImmutableArray<BoundTypedSymbol> locals, bool numbered = true)
     {
         // the locals of the procedure the frame is laid out as are in its slots by number.
-        var slots = numbered && frame.Layout is { LocalSlots: var slotted } && slotted.Length == locals.Length ? slotted : default;
+        var layout = numbered && frame.Layout is { } own && own.LocalSlots.Length == locals.Length ? own : null;
+        var slots = layout?.LocalSlots ?? default;
+        // the layout says once for every activation that no local is an array to reserve memory for.
+        var reserves = layout?.DeclaresFixedSizeArray ?? true;
+        var hasRoom = true;
         for (var i = 0; i < locals.Length; i++)
         {
             var local = locals[i];
@@ -718,21 +724,33 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
                 // object holds beside its fields, where MS-VBAL §5.4.3.1 gives it module extent.
                 if (frame.Target is { } target && session.Symbols.TryGetInstance(target, out var instance))
                 {
-                    if (!instance.TryResolve(variable, out _))
+                    if (!instance.TryResolve(variable, out _) && TryMake(out var initial))
                     {
-                        instance.Push(variable, DefaultValueOf(session, variable));
+                        instance.Push(variable, initial);
                     }
                 }
-                else if (!session.Symbols.Resolver.TryGetAddress(variable, out _))
+                else if (!session.Symbols.Resolver.TryGetAddress(variable, out _) && TryMake(out var initial))
                 {
-                    session.Symbols.Resolver.TryAllocate(variable, DefaultValueOf(session, variable), out _);
+                    session.Symbols.Resolver.TryAllocate(variable, initial, out _);
                 }
             }
             else
             {
-                frame.Push(variable, DefaultValueOf(session, variable), slots.IsDefault ? -1 : slots[i]);
+                _ = TryMake(out var initial);
+                frame.Push(variable, initial, slots.IsDefault ? -1 : slots[i]);
+            }
+
+            // a Static there is no memory for is given no storage: the next call tries again.
+            bool TryMake(out VBTypedValue initial)
+            {
+                initial = DefaultValueOf(session, variable);
+                var isMade = !reserves || ArrayMemory.TryReserve(session, initial);
+                hasRoom &= isMade;
+                return isMade;
             }
         }
+
+        return hasRoom;
     }
 
     // what an activation of a procedure is made of that the procedure alone decides, made once for each procedure the session activates
@@ -844,7 +862,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <param name="member">The member called.</param>
     /// <param name="body">The member's lowered body.</param>
     /// <param name="receiver">The reference to the object the member is called on.</param>
-    /// <returns><see langword="null"/> when the call stack is full: the call is then made as any other, which says so (<see cref="VBRuntimeErrorId.OutOfStackSpace"/>).</returns>
+    /// <returns><see langword="null"/> when the call stack is full, or there is no memory for an array the member declares: the call is then made as any
+    /// other, which says so (<see cref="VBRuntimeErrorId.OutOfStackSpace"/>, <see cref="VBRuntimeErrorId.OutOfMemory"/>).</returns>
     internal CallStackFrame? PushMemberActivation(VBTypeMemberSymbol member, InstructionList body, VBRuntimeValue<VBRuntimeObjectId> receiver)
     {
         var frame = CreateCompiledFrame(member, body);
@@ -867,7 +886,13 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             ObjectReferences.Rebind(Session, cell, ObjectReferences.Held.None);
         }
 
-        HoistLocals(Session, frame, MemberLocals.Of(member));
+        if (!HoistLocals(Session, frame, MemberLocals.Of(member)))
+        {
+            ReleaseLocals(frame, MemberLocals.Of(member), MemberParameters.Of(member), arguments: null);
+            Session.CallStack.TryPop(out _);
+            return null;
+        }
+
         return frame;
     }
 

@@ -109,21 +109,8 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
     /// platform (<strong>§2.2</strong>): a <c>LongLong</c> on a 64-bit one and a <c>Long</c> on a 32-bit one. The value is that conversion's, and an Error
     /// is its code as it is there.
     /// </remarks>
-    public RuntimeSemanticsEvaluationResult<VBLongPtrValue> CLngPtr(VBVariantValue expression)
-    {
-        if (session.Environment.Is64Bit)
-        {
-            var wide = CLngLng(expression);
-            return wide.IsSuccess
-                ? Succeed(new VBLongPtrValue(wide.Result!.Value))
-                : RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Error(wide.ErrorInfo!);
-        }
-
-        var narrow = CLng(expression);
-        return narrow.IsSuccess
-            ? Succeed(new VBLongPtrValue(narrow.Result!.Value))
-            : RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Error(narrow.ErrorInfo!);
-    }
+    public RuntimeSemanticsEvaluationResult<VBNumericTypedValue> CLngPtr(VBVariantValue expression)
+        => ToNumeric<VBNumericTypedValue>(expression, session.Environment.Is64Bit ? VBLongLongType.TypeInfo : VBLongType.TypeInfo, errorAsCode: true);
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBSingleValue> CSng(VBVariantValue expression)
@@ -360,12 +347,10 @@ public sealed partial class StdConversion(IRuntimeSession session) : IStdConvers
                 return Succeed(new VBStringValue("0"));
 
             // "If the data value of the parameter Number has the value type LongLong, it is not coerced." Nor, in MS-VBA, is a number of any other
-            // integer type: each is written in its own width - an Integer and a Boolean in 16 bits, a Long in 32, a LongPtr in its own - where the
+            // integer type: each is written in its own width - an Integer and a Boolean in 16 bits, a Long in 32 - where the
             // specification picks the width by the value (observed in Excel: Hex$(CLng(-7)) is FFFFFFF9, Hex$(CInt(-32768)) 8000).
             case VBLongLongValue longLong:
                 return Succeed(new VBStringValue(Digits(longLong.Value, radix, 64)));
-            case VBLongPtrValue pointer:
-                return Succeed(new VBStringValue(Digits(pointer.Value, radix, pointer.Is64Bit ? 64 : 32)));
             case VBLongValue @long:
                 return Succeed(new VBStringValue(Digits(@long.Value, radix, 32)));
             case VBIntegerValue integer:

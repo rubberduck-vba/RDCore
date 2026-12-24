@@ -1,5 +1,6 @@
 using RDCore.Runtime.Semantics.Conversion;
 using RDCore.SDK.Model.AST.Expressions;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using System.Globalization;
@@ -107,7 +108,8 @@ public static class DebugValueFormatter
 
     private static DebugValueView Array(VBArrayValue array, Func<string, string> type)
     {
-        var element = array.ItemType.Name;
+        // the elements of an array declared As LongPtr are shown as the values they are, LongLong or Long (MS-VBAL §2.2), as a variable's value is.
+        var element = IntrinsicVBTypes.AliasedTypeOf(array.ItemType).Name;
         if (!array.IsInitialized)
         {
             return new DebugValueView("<not dimensioned>", type($"{element}()"), null);

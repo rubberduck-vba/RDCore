@@ -59,6 +59,21 @@ public sealed class ModuleOrderTests
                 "Public Function Origin() As Path", "    Origin.Ends.X = 9", "End Function"))],
             MainModule("Dim p As Path", "p = Origin()", "Debug.Print p.Ends.X", "Debug.Print UBound(p.Steps)")));
 
+    // the parameter's declared record type was bound before the field's Enum was: the field of an element given to a ByRef parameter is still the field.
+    [TestMethod]
+    [DataRow("list(0).K", VBExecutionEngine.Interpreter)]
+    [DataRow("list(0).K", VBExecutionEngine.Compiled)]
+    [DataRow("list(Zero()).K", VBExecutionEngine.Interpreter)]
+    [DataRow("list(Zero()).K", VBExecutionEngine.Compiled)]
+    public async Task AFieldOfAnElement_OfAnEnumOfAModuleListedAfter_GivenByRef_IsWritten(string argument, VBExecutionEngine engine)
+        => CollectionAssert.AreEqual(new[] { "2" }, await RunProgramFirstAsync([],
+            [("Shapes", StandardModule("Shapes", "Public Enum Kind", "    kFirst = 1", "    kSecond", "End Enum", "Public Type Item", "    K As Kind", "End Type",
+                "Public Items(0 To 1) As Item"))],
+            StandardModule("Program", "Private Function Zero() As Long", "End Function", "Private Sub SetK(ByRef k As Long)", "    k = 2", "End Sub",
+                "Private Sub Promote(ByRef list() As Item)", $"    SetK {argument}", "End Sub", "Public Sub Main()", "    Promote Items", "    Debug.Print Items(0).K",
+                "End Sub"),
+            engine));
+
     [TestMethod]
     public async Task AModuleListedAfterTheModuleThatUsesIt_HasItsConstantsAndProcedures()
         => CollectionAssert.AreEqual(new[] { "100", "42" }, await RunProgramFirstAsync([],

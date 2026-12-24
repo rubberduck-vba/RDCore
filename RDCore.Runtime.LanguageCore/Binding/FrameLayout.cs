@@ -1,6 +1,7 @@
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Semantics;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
@@ -27,6 +28,7 @@ public sealed class FrameLayout
 
         ParameterSlots = [.. parameters.Select(SlotNumberOf)];
         LocalSlots = [.. locals.Select(SlotNumberOf)];
+        DeclaresFixedSizeArray = locals.Any(local => local.ResolvedType is VBFixedSizeArrayType);
     }
 
     private int SlotNumberOf(Symbol symbol) => _slots.TryGetValue(symbol.SemanticId, out var index) ? index : -1;
@@ -34,6 +36,9 @@ public sealed class FrameLayout
     public ImmutableArray<int> ParameterSlots { get; }
 
     public ImmutableArray<int> LocalSlots { get; }
+
+    // a Static one too: only such a local can start as an array whose memory is to be reserved.
+    public bool DeclaresFixedSizeArray { get; }
 
     public static FrameLayout Of(Symbol procedure) => new(procedure);
 

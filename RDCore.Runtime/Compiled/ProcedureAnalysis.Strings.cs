@@ -49,21 +49,21 @@ internal sealed partial class ProcedureAnalysis
     /// <summary>
     /// The slots of the <c>String</c> variables a Let appends to (<see cref="TextAppendStep"/>) or a <c>Mid</c> statement changes (<see cref="MidStep"/>),
     /// each held in an appender of the activation while it is appended to or changed. A parameter by reference is neither: it is the caller's variable,
-    /// which other names reach, and its cell holds what it is assigned at once.
+    /// which other names reach, and its cell holds what it is assigned at once; nor is one whose address may be given in address mode (<see cref="IsWrittenAtOnce"/>).
     /// </summary>
     public IReadOnlySet<int> AppendedTextSlots
         => Steps.Select(step => step switch
             {
                 TextAppendStep append => append.Slot,
-                MidStep mid when !IsPassedByReference(mid.Slot) => mid.Slot,
+                MidStep mid when !IsWrittenAtOnce(mid.Slot) => mid.Slot,
                 _ => (int?)null,
             }).OfType<int>().ToHashSet();
 
     // S = S & a & b: the texts appended to S, in order, when what is assigned is S joined on its left. A parameter by reference is the caller's variable, which
-    // the caller reads once the call returned: it is assigned the String joined.
+    // the caller reads once the call returned: it is assigned the String joined. So is one whose address may be given in address mode.
     private TextAppendStep? AppendOf(int offset, int slot, TextNode text)
     {
-        if (IsPassedByReference(slot) || _textFieldSlots.Contains(slot))
+        if (IsWrittenAtOnce(slot) || _textFieldSlots.Contains(slot))
         {
             return null;
         }

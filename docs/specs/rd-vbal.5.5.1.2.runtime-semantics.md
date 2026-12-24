@@ -395,6 +395,10 @@ Some conversion functions read an `Error`'s code instead. `CStr(CVErr(5))` is `E
 |`Variant`|`Null`|
 |A number, `Boolean`, `Date`, `String` or fixed-length `String`|94 (Invalid use of Null)|
 |A resizable array, or a user-defined type|13 (Type mismatch)|
+|A class or `Object`|424 (Object required)|
+
+**RD-VBA differs from MS-VBAL:** **MS-VBAL §5.5.1.2.10** raises 94 for a class or `Object` too. RD-VBA raises 424, as MS-VBA does (observed in
+Excel). A late-bound call raises 13 ([§5.5.1.2.13](#551213-let-coercion-to-and-from-a-class-or-object-or-nothing)).
 
 
 ## 5.5.1.2.11 Let-coercion from Empty
@@ -496,3 +500,7 @@ class or `Object`, it raises the error before the procedure is entered
 |---|---|
 |Directly, or through an expression declared as its class (`TakeThing v`, `t.TakeObj v`)|424|
 |Late bound, through an expression declared `Object` or `Variant` (`o.TakeObj v`)|13, as the `IDispatch` the call goes through raises it (observed in VB6)|
+
+The exception is the literal `Empty` in a late-bound call of a member of a class written in VBA (`o.TakeObj Empty`): the member is given `Nothing`,
+and the procedure is entered. A variable that holds `Empty` is error 13, and so is the literal given to a member of a library's class (observed in
+Excel). `CallByName` takes the same values ([**RD-VBAL §6.1.2.8** Interaction Module](rd-vbal.6.1.2.8.interaction.md)).

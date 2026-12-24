@@ -2,6 +2,7 @@ using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Memory;
 using RDCore.Runtime.StdLib;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -247,7 +248,7 @@ public sealed class StdHiddenTests
     #region ObjPtr and StrPtr
 
     // the address of a variable of the session's, given to the member as the evaluator gives it, and the answer of the member to it.
-    private static (Func<long, RuntimeSemanticsEvaluationResult<VBLongPtrValue>> Call, long Holder) PointerOfAVariable(bool objPtr)
+    private static (Func<long, RuntimeSemanticsEvaluationResult<VBNumericTypedValue>> Call, long Holder) PointerOfAVariable(bool objPtr)
     {
         var (_, _, session) = Run(null, ModuleDirectives.None);
         Assert.IsInstanceOfType<SessionStorage>(session.Storage);
@@ -316,16 +317,17 @@ public sealed class StdHiddenTests
         var answer = new StdHidden(session).VarPtr(new VBLongLongValue(holder.Value));
 
         Assert.IsTrue(answer.IsSuccess);
+        var pointer = ((VBLongLongValue)answer.Result!).Value;
         if (!addressMode)
         {
-            Assert.AreEqual(holder.Value, answer.Result!.Value);
+            Assert.AreEqual(holder.Value, pointer);
             return;
         }
 
         // the session's own address is not an address of the process: it is never read there.
-        Assert.AreNotEqual(holder.Value, answer.Result!.Value, "the session's address");
+        Assert.AreNotEqual(holder.Value, pointer, "the session's address");
         Span<byte> bytes = stackalloc byte[4];
-        Assert.IsTrue(ProcessAddressSpace.Instance.TryReadRange(new MemoryAddress(answer.Result!.Value), bytes));
+        Assert.IsTrue(ProcessAddressSpace.Instance.TryReadRange(new MemoryAddress(pointer), bytes));
         Assert.AreEqual(28, BitConverter.ToInt32(bytes));
     }
 

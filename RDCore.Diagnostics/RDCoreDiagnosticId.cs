@@ -141,6 +141,7 @@ public enum RDCoreDiagnosticId
     ProcedureNotUsed = 1025, // a procedure or a property no code calls, its own calls aside
     CodeLeftOutByConditionalCompilation = 1026, // #If DEBUGMODE Then, DEBUGMODE 0: the branch's lines; the language server tells it from the dead branches
     TrustedLibraryCalledInTheExternalHost = 1027, // a Declare of a trusted library that a program run in process calls in the external host all the same
+    LongPtrDependsOnBitness = 1029, // v = ObjPtr(o): a returned LongPtr given to a Long, a LongLong or a Variant: another type in the other bitness
 
     // execution pass diagnostics [00000]
     UnintendedConstantExpression = 11001,
@@ -189,6 +190,7 @@ public enum RDCoreDiagnosticId
     LetToADefaultMemberWithNoPropertyLet = 11045, // os = 5, os's default member a Property Get or a Function with no Property Let: MS-VBAL compiles it, MS-VBA refuses it
     LetThroughAVariantGetOrFunction = 11046, // o.Value = 5, Value a Variant Property Get with no Let (or a Variant Function): MS-VBAL 451/450, MS-VBA assigns through what it returns, or 424
     ObjectLetToObjectProperty = 11047, // h.Pic = p, Property Let Pic(v As Object): MS-VBA passes the object; MS-VBAL §5.5.1.1 makes the Let invalid, §5.5.1.2.13 424
+    LateBoundFriendMemberAccess = 11048, // o.Reset, a Friend Sub, o late-bound in its own project: RD-VBA runs it, as MS-VBAL has it; MS-VBA raises 438
     SingleLineIfWithNoStatement = 11049, // If x Then: with nothing after the colon: VB6 runs it as an If with no statement; MS-VBAL §5.4.2.9 has no reading
     LetToAnObjectWithNoDefaultMember = 11050, // p = 5, h.Plain = 5, of a class with no default member: compiles, raises 438 (91 for Nothing) whenever it runs
     SetToAnIncompatibleClass = 11051, // Set s = a, a's class never s's nor implementing it (§5.5.2.2.1): compiles, raises 13 whenever it runs with an object
@@ -197,6 +199,9 @@ public enum RDCoreDiagnosticId
     ModuleNamedWithAReservedIdentifier = 11054, // Attribute VB_Name = "Shared": MS-VBAL §4.2 says a module's name SHOULD NOT be a reserved-identifier; the module loads and runs
     WithPlaceFreedInsideTheBlock = 11055, // With f(0): With .Dyn(1): Erase f - MS-VBA raises no error 10 and reads the freed array
     ArgumentOfAConstantOnlyParameterNotConstant = 11056, // db.Execute("SELECT ... " & id): a library runs the text as a command, and a value joined into it can change what it runs
+    LateBoundInaccessibleAccessor = 11057, // o.N = 5, a Private Let beside a Public Get: MS-VBA runs it; MS-VBAL §5.3.1.1 does not allow it
+    ParenthesesDoNotProtectADeclareString = 11059, // GetWindowsDirectoryA (s), 260: MS-VBA gives s what the function wrote; MS-VBAL §5.6.6 has (s) a value
+    ByValStringOfADeclareIsGivenBack = 11060, // Declare Function F Lib "x" (ByVal s As String): a variable given to s takes what the function writes in it
     ByValVariantGivenToAsAny = 11061, // F ByVal v, v a Variant, Declare Sub F (a As Any): MS-VBA gives the library the Variant's type number, RD-VBA its value
 
     /*

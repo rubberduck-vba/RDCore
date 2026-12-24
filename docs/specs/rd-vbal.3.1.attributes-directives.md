@@ -32,7 +32,7 @@ Directives include the `Def<Type>` _implicit definition_ statements:
 |`DefInt`|[VBIntegerType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBIntegerType.html)|
 |`DefLng`|[VBLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongType.html)|
 |`DefLngLng`|[VBLongLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongLongType.html), in 64-bit environments|
-|`DefLngPtr`|[VBLongPtrType_x86](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x86.html) in a 32-bit environment; [VBLongPtrType_x64](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongPtrType_x64.html) in a 64-bit environment|
+|`DefLngPtr`|`LongPtr`: [VBLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongType.html) in a 32-bit environment; [VBLongLongType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBLongLongType.html) in a 64-bit environment|
 |`DefCur`|[VBCurrencyType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBCurrencyType.html)|
 |`DefSng`|[VBSingleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBSingleType.html)|
 |`DefDbl`|[VBDoubleType](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Types.VBDoubleType.html)|

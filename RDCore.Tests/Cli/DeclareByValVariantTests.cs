@@ -24,8 +24,8 @@ public sealed class DeclareByValVariantTests
     [TestMethod]
     [DataRow(VBExecutionEngine.Interpreter, "5&", NativeSlot.Int32, ExternalValueKind.Long, "5", DisplayName = "interpreter: a Long")]
     [DataRow(VBExecutionEngine.Compiled, "5&", NativeSlot.Int32, ExternalValueKind.Long, "5", DisplayName = "compiled: a Long")]
-    [DataRow(VBExecutionEngine.Interpreter, "2.5", NativeSlot.Double, ExternalValueKind.Double, "2.5", DisplayName = "interpreter: a Double")]
-    [DataRow(VBExecutionEngine.Compiled, "2.5", NativeSlot.Double, ExternalValueKind.Double, "2.5", DisplayName = "compiled: a Double")]
+    [DataRow(VBExecutionEngine.Interpreter, "2.5", NativeSlot.Int64, ExternalValueKind.LongLong, "4612811918334230528", DisplayName = "interpreter: a Double")]
+    [DataRow(VBExecutionEngine.Compiled, "2.5", NativeSlot.Int64, ExternalValueKind.LongLong, "4612811918334230528", DisplayName = "compiled: a Double")]
     [DataRow(VBExecutionEngine.Interpreter, "\"quack\"", NativeSlot.AnsiBuffer, ExternalValueKind.String, "quack", DisplayName = "interpreter: a String")]
     [DataRow(VBExecutionEngine.Compiled, "\"quack\"", NativeSlot.AnsiBuffer, ExternalValueKind.String, "quack", DisplayName = "compiled: a String")]
     public async Task AVariantWrittenByVal_ToAnAsAnyParameter_GivesTheLibraryItsValue(

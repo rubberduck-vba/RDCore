@@ -365,15 +365,6 @@ public class LetCoercionRuntimeSemanticsProvider(
             frame = frame with { SourceValue = wrapped };
         }
 
-        // MS-VBAL §2.2: a LongPtr source is the value of what it is an alias of.
-        if (frame.SourceValue is VBLongPtrValue pointer)
-        {
-            frame = frame with
-            {
-                SourceValue = pointer.TypeInfo is VBLongPtrType_x64 ? new VBLongLongValue(pointer.Value) : new VBLongValue(unchecked((int)pointer.Value)),
-            };
-        }
-
         // the plan says what the value is let-coerced to - an Enum is a Long, a LongPtr what it is an alias of - and whose rule applies: an object, a Null,
         // an Empty and an Error are let-coerced by rules of their own whatever the destination is (MS-VBAL §5.5.1.2.9-11 and 13), anything else by the
         // destination's.

@@ -25,8 +25,8 @@ a record.
 
 A `LongPtr` is a scalar too. It is the integer type it is an alias of (MS-VBAL §2.2): a `LongLong` in a 64-bit environment and a `Long` in a 32-bit
 one. The session's environment decides it, whatever the process RDCore runs in, so in a 32-bit environment a `LongPtr` past the range of a `Long`
-overflows (error 6). A variable declared as a `LongPtr` holds a `LongPtr`: `VarType`, `LenB`, `Hex$` and a `Declare` see one, in either engine. A
-`Variant` assigned a `LongPtr` holds the type it is an alias of, as the interpreter's let-coercion makes it. Code that `rdc build` compiled for one
+overflows (error 6). A variable declared as a `LongPtr` holds a value of the type it is an alias of, and so does a `Variant` assigned one: `VarType`,
+`LenB`, `Hex$` and a `Declare` see a `LongLong` or a `Long`, in either engine. Code that `rdc build` compiled for one
 environment never runs in a session of the other: there, each procedure is compiled again at its first call.
 
 ### Variants
@@ -634,9 +634,9 @@ Compiled code calls a `Sub` or a `Function` declared with `Declare` (MS-VBAL §5
 
 A call statement, or a `Function` whose whole result is assigned to a scalar variable or to the function's own result, is compiled. The arguments are evaluated right to left, as the interpreter evaluates arguments that call nothing. An argument is one of:
 
-- a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter;
+- a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter, which takes a `Single`, a `Double` or a `Date` as an integer of the same bits;
 - a variable of the procedure passed by reference, which the function can write, or a value passed by reference in a copy of its own;
-- an element of an array of numbers passed by reference, where the function is given a copy of the array's elements and the array is given them back;
+- an element of an array of numbers passed by reference, where the function is given the element's address in the array;
 - a `String` variable of variable length passed by value, as an ANSI copy of its text that the variable is given back.
 
 `Err.LastDllError` holds the system error code the function leaves, as it does after the interpreter's call. The interpreter makes any other call of a `Declare`d procedure, errors included: a call inside an expression, an argument of another kind (a `Variant`, a record, an object, an argument left out), a library the policy does not trust, and a session whose trusted libraries run in the external host.
@@ -683,6 +683,18 @@ A variable that such a statement gives an address, with `VarPtr` or as an argume
 address from then on. Bytes a debugger writes at that address while the program waits are the variable's, and compiled code reads them when it goes on. If
 compiled code cannot read a variable back from the frame, or write it there, the interpreter runs the rest of the activation, with the variables as the frame
 has them.
+
+> [!NOTE]
+> **Not implemented.** No program runs in address mode: a program that takes an address keeps its libraries in the external host
+> ([**RD-VBAL §2.3.4** External Host](rd-vbal.2.3.4.external-host.md)).
+
+In address mode, where the addresses native code is given are those of the process's own memory, compiled code holds a scalar variable of the procedure in its
+cell for the whole activation when it is given, by its name alone, to a call that the interpreter makes: the call may take its address (`VarPtr`). A `String`
+variable given to any call is assigned the joined text at each append and each `Mid` statement. Native memory is brought up to date before each call of a
+`Declare`d procedure, and what native code wrote is read back after it, whichever engine makes the call. The interpreter runs these:
+
+- A function that gives its own result variable to such a call, as `VarPtr(F)` in the body of `F`.
+- An activation with a scalar `ByRef` parameter bound to a field or an element, as an interpreted caller passes one.
 
 A `Select Case` of a scalar selector evaluates the selector once, and compares it with the values of each `Case` in order, as the interpreter does
 ([**RD-VBAL §5.4.2.10**](rd-vbal.5.4.2.10.select-case-statement.md)): each value converted to the selector's type, except an integer compared with a `Single`

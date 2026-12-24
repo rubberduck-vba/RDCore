@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -1347,11 +1348,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     }
 
     // the loop state of a For whose operands were never given to it: a 0 end, and a 0 step, or a step of 1 for a loop that writes none and counts an
-    // Integer, a Long or a LongLong. MS-VBA, observed in Excel: a Byte, Single, Double, Currency or Date counter steps by 0 with no Step clause too.
+    // Integer, a Long or a LongLong - an Enum is a Long (MS-VBAL §5.2.3.4). MS-VBA, observed in Excel: a Byte, Single, Double, Currency or Date counter
+    // steps by 0 with no Step clause too.
     private bool TrySetUnsetState(IRuntimeSession session, int openerOffset, CallStackFrame activation, ForStatementNode forStatement,
         Symbol? counterSymbol, VBType counterType, out ForLoopState state)
     {
-        var stepsBy1 = forStatement.StepExpression is null && counterType is VBIntegerType or VBLongType or VBLongLongType;
+        var stepsBy1 = forStatement.StepExpression is null && VBEnumType.AsDeclaredType(counterType) is VBIntegerType or VBLongType or VBLongLongType;
         if (forLoop.Operands(session, forStatement, counterType, new VBIntegerValue(0), new VBIntegerValue(0),
                 stepsBy1 ? null : new VBIntegerValue(0), out var unset) is not null)
         {

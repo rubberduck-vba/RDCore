@@ -339,6 +339,12 @@ array of an `Enum` does not match an array parameter of `Long`, nor an array of 
 type is not mapped. An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile error; see
 [Array parameters](#array-parameters).
 
+A `LongPtr` is the type it is an alias of ([**RD-VBAL §2.4.1**](rd-vbal.2.4.1.intrinsic-types.md#longptr)): `LongLong` in a
+64-bit environment, `Long` in a 32-bit one. A variable declared as either name exactly matches a parameter declared as the
+other, and each name reads and writes the one variable as a value of the aliased type. A variable of any other intrinsic
+type is a compile error ([VBC09361](../diagnostics/vbc09361.md)): in a 64-bit environment, a `Long` variable given to a
+`LongPtr` parameter is one.
+
 An array's declared type is an array of its element type, whether it was declared with fixed bounds or none: a
 fixed-size array (`Dim V(1 To 3) As Long`) passed to a parameter `A() As Long` is bound by reference, as a resizable
 one is, and what the callee assigns to its elements is the caller's. The callee can't resize it: a `ReDim` of it is
@@ -478,6 +484,33 @@ are a block of their own: with `Items()` a resizable array field of records of t
 Places in one variable given to the same call are in the same memory: two fields of a record, the record and a field of it, two elements of an array, an
 element and a field of another. A copy between them overlaps as `memmove` does: `RtlMoveMemory a(1), a(0), 16` moves the first four elements of a
 `Long()` one place up.
+
+A `ByRef` parameter that was given an element or a field is that element or field to a `Declare`d procedure too, through any number of calls, when it
+is given by reference to an `As Any` parameter or to one of its type. With `first` a `ByRef` parameter given `a(0)`, `RtlMoveMemory first, src, 100`
+writes `a(0)` and the elements after it. Such a parameter gives the function its value alone, and nothing around it, when it was given:
+
+- a field, other than the first, of a record that holds a fixed-length `String`;
+- a place in a record that holds an object or a resizable array;
+- a number or `String` field named through a `With` block (`.X`).
+
+An element of a fixed-size array field named through a `With` block (`.A(0)`) and handed on in this way is given among the elements of its array,
+without the fields of the record after it.
+
+An element of an array given by reference to a function of a trusted library that runs in the process that runs the program, to a parameter other
+than a `Variant`, is in the array itself while the function runs: the function reads and writes the array's own elements. This is so of an array of
+numbers, `Date`s or `Boolean`s, and of records made of these alone; a field of such a record is in the array too. A variable of such a record type,
+and a field of it, are given in the variable itself in the same way. The function gets the address of a copy, which the array is given back when the
+function returns, when the array is a fixed-size array field of a record, when its elements are any other records, and when the function runs in the
+external host.
+
+> [!NOTE]
+> **Not implemented.** MS-VBA keeps a 1 that a function leaves in a `Boolean`. In RD-VBA, the `Boolean` element or field holds `True` (`-1`) after the
+> call, for any value but 0.
+
+A `ByVal String` parameter of a `Declare`d procedure gives what the function wrote in its buffer back to a `String` variable, an element of a `String`
+array, a `String` field of a record, and a fixed-length `String`, which keeps its length. A `Variant` that holds a `String`, and an element of a `Variant`
+array, keep what they held, as in MS-VBA. So does an element of a `String` array that a `Variant` holds. Parentheses around the argument change none of
+this: `(s)` is given back as `s` is ([**RD-VBAL §5.2.3.5**](rd-vbal.5.2.3.module-declarations.md#5235-external-procedure-declaration)).
 
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,

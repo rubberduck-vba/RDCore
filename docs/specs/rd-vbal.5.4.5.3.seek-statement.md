@@ -20,6 +20,15 @@ The record number of the `Put` and `Get` statements and the file-pointer-positio
 [**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md) and
 [**RD-VBAL §5.4.5.12** Get Statement](rd-vbal.5.4.5.12.get-statement.md).
 
+### `EOF` After a `Seek` Statement
+
+On a `Random` or `Binary` channel, a `Seek` statement makes `EOF` `False`, wherever it moves to, past the end of the
+file too, as in MS-VBA (recorded in Excel). `EOF` stays `False` until a `Get` runs past the end again.
+**MS-VBAL §6.1.2.5.1.3** does not name the `Seek` statement.
+
+A record number also sets the position. A `Put` with one leaves `EOF` as it was, as in MS-VBA (recorded in Excel). A
+`Get` with one sets `EOF` from its own read.
+
 ### Past the End of the File
 
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.3** extends the file to the new position unless its access is

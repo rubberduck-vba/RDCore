@@ -401,8 +401,8 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         session.Halt.Clear();
         SessionWipe.Abandon(session);
 
-        // an edit made while it runs or waits takes no value from it (HeldDefinitions).
-        HeldDefinitions.Hold(session);
+        // an edit of an array's bounds applies now; one made while it runs or waits takes no value from it (HeldDefinitions).
+        HeldDefinitions.Start(session);
         PrepareOutside(session);
 
         return invoked is not null

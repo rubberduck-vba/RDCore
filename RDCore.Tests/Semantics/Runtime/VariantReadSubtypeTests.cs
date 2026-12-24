@@ -46,7 +46,7 @@ public sealed class VariantReadSubtypeTests
         var written = await ModelAsync("If c Then v = 1 Else v = \"a\"", "n = v");
         var swapped = await ModelAsync("If c Then v = \"a\" Else v = 1", "n = v");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true), ReadOfV(written).Subtypes);
+        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true, is64Bit: null), ReadOfV(written).Subtypes);
         Assert.AreEqual(ReadOfV(written).Subtypes, ReadOfV(swapped).Subtypes);
     }
 
@@ -95,7 +95,7 @@ public sealed class VariantReadSubtypeTests
     {
         var model = await ModelAsync("If c Then v = 1", "n = v");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Empty", "Integer"], isComplete: true), ReadOfV(model).Subtypes);
+        Assert.AreEqual(VariantSubtypes.Of(["Empty", "Integer"], isComplete: true, is64Bit: null), ReadOfV(model).Subtypes);
         Assert.AreNotEqual(VBIntegerType.TypeInfo, ReadIntoLong(model).Source, "the read may find the Empty the variable starts as");
     }
 
@@ -104,7 +104,7 @@ public sealed class VariantReadSubtypeTests
     {
         var model = await ModelAsync("v = 1", "Do While c", "    v = \"a\"", "Loop", "n = v");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true), ReadOfV(model).Subtypes);
+        Assert.AreEqual(VariantSubtypes.Of(["Integer", "String"], isComplete: true, is64Bit: null), ReadOfV(model).Subtypes);
     }
 
     [TestMethod]
@@ -122,7 +122,7 @@ public sealed class VariantReadSubtypeTests
     {
         var model = await ModelAsync("If c Then v = 1 Else v = \"a\"", "v = #1/1/2000#");
 
-        Assert.AreEqual(VariantSubtypes.Of(["Date", "Integer", "String"], isComplete: true), AssignedToV(model));
+        Assert.AreEqual(VariantSubtypes.Of(["Date", "Integer", "String"], isComplete: true, is64Bit: null), AssignedToV(model));
     }
 
     [TestMethod]

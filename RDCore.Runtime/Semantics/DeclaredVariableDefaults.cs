@@ -134,6 +134,12 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
         return make();
     };
 
+    // the dimensions the declaration gives a variable now, with no activation to read an Option Base off: the declaring module's, a Static local's included.
+    internal (int, int)[]? DimensionsOf(Symbol variable)
+        => DimensionsOf(session, bounds, variable, variable is VBUserDefinedTypeFieldSymbol
+            ? 0
+            : Execution.RuntimeProcedureInvoker.DeclaringModuleDirectives(session.Symbols, variable).Base);
+
     /// <summary>
     /// The dimensions of a fixed-size array variable, each bound its declaration gives reduced (MS-VBAL §5.2.3.1.3), and an omitted lower bound
     /// <paramref name="optionBase"/>: what the variable is made with, and what a fixed-size array's bounds stay, since no <c>ReDim</c> changes them and
@@ -141,12 +147,12 @@ public sealed class DeclaredVariableDefaults(IRuntimeSession session, ArrayBound
     /// </summary>
     /// <returns><see langword="null"/> when the variable is made with no dimensions: it declares none, or a bound cannot be reduced.</returns>
     internal static (int, int)[]? DimensionsOf(IRuntimeSession session, ArrayBoundEvaluator bounds, Symbol variable, int optionBase)
-        // an array of more elements than RD-VBA holds is a compile error of its declaration (VBC09380, Out of memory), and is never made: the module it is
+        // an array of more elements than one of its type holds is a compile error of its declaration (VBC09380, Out of memory), and is never made: the module it is
         // declared in does not run.
         => variable.TryGetProperty(SymbolProperties.ArrayBounds, out var declared)
             && !declared.IsDefaultOrEmpty
             && TryReduce(session, bounds, variable, declared, optionBase) is { } dimensions
-            && VBArrayValue.LengthOf(dimensions) <= VBArrayValue.MaximumLength
+            && VBArrayValue.LengthOf(dimensions) <= VBArrayValue.MaximumLengthOf(variable)
                 ? dimensions
                 : null;
 

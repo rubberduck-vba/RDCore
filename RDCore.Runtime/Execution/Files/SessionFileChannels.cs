@@ -82,7 +82,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         // the complete path of the file, which the channel is compared by: Path is as the Open gave it.
         public string FullPath { get; init; } = Path;
 
-        // what the last Get read: EOF of a Random or Binary channel is that it could not read an entire record (observed in Excel).
+        // what the last Get read: EOF of a Random or Binary channel is that it could not read an entire record (observed in Excel), until a Seek statement.
         public bool IsPastEndOfRecords { get; private set; }
 
         public RDCoreDiagnosticCode? LockRange(FileRecordRange range)
@@ -238,7 +238,19 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 ? FileRecordRange.EntireFile
                 : range;
 
+        // a Seek statement makes EOF False, past the end of the file too; a Put with a record number leaves it as it was (MS-VBA, recorded in Excel).
         public RDCoreDiagnosticCode? Seek(long position)
+        {
+            var error = SeekRecord(position);
+            if (error is null)
+            {
+                IsPastEndOfRecords = false;
+            }
+
+            return error;
+        }
+
+        public RDCoreDiagnosticCode? SeekRecord(long position)
         {
             // "An error is raised if the new file position is 0 or negative."
             if (position < 1)

@@ -1154,7 +1154,7 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most an array holds in RD-VBA..
+        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most it can hold in RD-VBA..
         /// </summary>
         internal static string VBCompileError_OutOfMemory_ArrayElements_Verbose {
             get {

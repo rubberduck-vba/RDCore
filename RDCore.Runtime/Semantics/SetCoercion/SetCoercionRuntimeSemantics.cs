@@ -77,7 +77,10 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
         return RuntimeSemanticsEvaluationResult.Success(destinationType is VBVariantType ? new VBVariantValue(DataValues.Copy(sourceObject)) : sourceObject);
     }
 
-    public bool SetCoerces(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType)
+    public bool SetCoerces(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType) => IsObjectOf(session, source, destinationType);
+
+    // SetCoerces, for what has only the session to ask (CallByName).
+    internal static bool IsObjectOf(IRuntimeSession session, VBRuntimeObjectId source, VBType destinationType)
     {
         // MS-VBAL §5.5.2.2.1: Nothing is an object of any class, and any object is an Object, or what a Variant holds.
         if (source.Equals(VBObjectValue.Nothing.Value) || destinationType is VBObjectType or VBVariantType)

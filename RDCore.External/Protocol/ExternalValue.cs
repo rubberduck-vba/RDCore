@@ -156,7 +156,8 @@ public sealed record class ExternalValue
     /// <summary>
     /// The memory of a record's runs that cross as their memory (<see cref="NativeField.AsBytes"/>), one after the other in the order of its fields,
     /// beside the values of its other fields: in <see cref="NativeRecord.Values"/>, or in what the function left in them. For an
-    /// <see cref="ExternalValueKind.Array"/> of one dimension whose elements are each a <see cref="byte"/>, the elements, in order.
+    /// <see cref="ExternalValueKind.Array"/> of one dimension whose elements are each a <see cref="byte"/>, the elements, in order. Or the memory of a
+    /// <c>VARIANT</c> (<see cref="NativeSlot.VariantImage"/>).
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public byte[]? Bytes { get; init; }

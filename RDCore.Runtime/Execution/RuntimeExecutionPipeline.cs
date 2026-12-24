@@ -120,10 +120,13 @@ public sealed class RuntimeExecutionPipeline
         using var ending = endsCalls ? Calls?.EndsWith(end) : null;
 
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
-        // Its procedures run in the interpreter, whose variables of a scalar type are in their slots (Frames.SlotCell): compiled code keeps them as payloads.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
-        using var interpreted = addressMode ? Compiled.CompiledExecution.Running(VBExecutionEngine.Interpreter) : null;
+        if (_session.Symbols is SessionSymbols symbols && !symbols.TryReserveLargeArrays(_session))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());
+        }
+
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         RuntimeSemanticsEvaluationResult result;
         try

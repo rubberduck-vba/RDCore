@@ -148,7 +148,6 @@ internal sealed partial class JsonValues(
         VBIntegerValue integer => JsonValue.Create(integer.Value),
         VBLongValue @long => JsonValue.Create(@long.Value),
         VBLongLongValue longLong => JsonValue.Create(longLong.Value),
-        VBLongPtrValue pointer => JsonValue.Create(pointer.Value),
         VBSingleValue single => float.IsFinite(single.Value) ? JsonValue.Create(single.Value) : throw NoNumber(),
         VBDoubleValue @double => double.IsFinite(@double.Value) ? JsonValue.Create(@double.Value) : throw NoNumber(),
         VBCurrencyValue currency => JsonValue.Create(currency.Value.Value),
@@ -264,9 +263,6 @@ internal sealed partial class JsonValues(
         },
         // MS-VBAL §5.2.3.4: a member of an enumeration is a Long.
         VBEnumType => In(json, VBLongType.TypeInfo),
-        // MS-VBAL §2.2: a LongPtr is the type it is an alias of, LongLong in a 64-bit environment and Long in a 32-bit one, and is as wide as it.
-        VBLongPtrType_x64 => new VBLongPtrValue(((VBLongLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
-        VBLongPtrType_x86 => new VBLongPtrValue(((VBLongValue)In(json, IntrinsicVBTypes.AliasedTypeOf(declared))).Value),
         // MS-VBAL §5.5.1.2.10: Null let to a resizable array or a UDT is 13, the last arm's error; to any other type, 94. A fixed-size array,
         // which is not a let target, is 13 too.
         _ when json is null && declared is not (VBArrayType or VBUserDefinedType)

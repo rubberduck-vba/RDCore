@@ -37,8 +37,9 @@ a `Property Let` and neither a `Property Set` nor a `Property Get`, whatever is 
 `Variant`, it compiles.
 
 **RD-VBA differs from MS-VBA:** early-bound, `Set h.S = Empty` and `Set h.S = Null` are [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_ when `S`
-is a property with a `Property Set`, or a public variable, declared as a class or `Object`. MS-VBA compiles them, and they can only raise run-time error
-424 (observed in Excel). An error that a statement raises every time it runs may be a compile error in RD-VBA.
+is a property with a `Property Set`, or a public variable, declared as a class or `Object`.
+Late-bound, a number, a `String`, `Empty` or `Null` written as the value (`Set c.Value = 5`) is a compile error too. MS-VBA compiles these statements, and
+they can only raise run-time error 424 (observed in Excel): an error that a statement raises every time it runs may be a compile error in RD-VBA.
 
 The default instance variable of a predeclared class is a valid target of a `Set` assignment, whatever is assigned to it,
 as it is in **MS-VBA**.
@@ -87,7 +88,12 @@ name in the class's own code, is invoked on the object whose code it is.
 
 `Set obj.Member = value` assigns a member as `Let` does ([**RD-VBAL §5.4.3.8**](rd-vbal.5.4.3.8.let-statement.md)), through the
 `Property Set` or the public variable, and with the same two things around it: the references and the `WithEvents` handlers are those of
-the object the variable belongs to.
+the object the variable belongs to. Late-bound, a `Private` or `Friend` `Property Set` runs too, where the property has a `Public` accessor
+([**RD-VBAL §5.3.1.1**](rd-vbal.5.3.1.1.procedure-scope.md#runtime-semantics)).
+
+Late-bound, a `Set` of a property that has a `Property Let` and neither a `Property Set` nor a `Property Get` runs no accessor. It is error 450 for an
+object, `Nothing` included, and error 424 for a value that is not an object (observed in Excel). `CallByName` with
+`VbSet` is error 450 for every value.
 
 The `Set` statement performs Set-coercion through the same direct entry point that
 `RDCore.Runtime.Semantics.Statements.WithStatementRuntimeSemantics` uses for its own `With`-target coercion, not

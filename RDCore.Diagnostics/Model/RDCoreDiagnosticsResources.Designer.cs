@@ -145,6 +145,42 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a Friend member: RD-VBA runs this late-bound call, as MS-VBAL §5.3.1.1 has it, and MS-VBA raises run-time error 438..
+        /// </summary>
+        public static string LateBoundFriendMemberAccess_Message {
+            get {
+                return ResourceManager.GetString("LateBoundFriendMemberAccess_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This runs the {2} {0} of &apos;{1}&apos;, which MS-VBAL §5.3.1.1 does not make accessible here. MS-VBA runs it too, because the property has a Public accessor..
+        /// </summary>
+        public static string LateBoundInaccessibleAccessor_Message {
+            get {
+                return ResourceManager.GetString("LateBoundInaccessibleAccessor_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The parentheses do not protect &apos;{0}&apos; in this call: anything the function writes in a ByVal String argument of a Declare is given back to the variable, as in MS-VBA. To keep what the variable holds, pass a copy: {0} &amp; &quot;&quot;.
+        /// </summary>
+        public static string ParenthesesDoNotProtectADeclareString_Message {
+            get {
+                return ResourceManager.GetString("ParenthesesDoNotProtectADeclareString_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is ByVal, and the function may still write to a String variable given to it: anything it writes is given back to the variable, as in MS-VBA. A Variant, or a copy such as s &amp; &quot;&quot;, is never written to..
+        /// </summary>
+        public static string ByValStringOfADeclareIsGivenBack_Message {
+            get {
+                return ResourceManager.GetString("ByValStringOfADeclareIsGivenBack_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch)..
         /// </summary>
         public static string LSetOfARecordWithAString_Message {
@@ -1483,6 +1519,15 @@ namespace RDCore.Diagnostics.Model {
         public static string NativeCallReachableOnEveryPlatform_Fix {
             get {
                 return ResourceManager.GetString("NativeCallReachableOnEveryPlatform_Fix", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; gives a LongPtr, which is {1} here, and {2} in a {3}-bit environment..
+        /// </summary>
+        public static string LongPtrDependsOnBitness_Message {
+            get {
+                return ResourceManager.GetString("LongPtrDependsOnBitness_Message", resourceCulture);
             }
         }
 

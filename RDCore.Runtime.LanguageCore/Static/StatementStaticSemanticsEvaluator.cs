@@ -52,7 +52,8 @@ public static class StatementStaticSemanticsEvaluator
         var errors = Evaluate(resolved with { Facts = facts, ArgumentFacts = arguments }, block, options, kind);
         var expressions = facts.ToImmutable();
         var argumentFacts = arguments.ToImmutable();
-        var deferred = DeferredSymbolAnalysis.Of(block, expressions, argumentFacts, resolved.Scope);
+        var is64Bit = resolved.Environment?.Is64Bit ?? true;
+        var deferred = DeferredSymbolAnalysis.Of(block, expressions, argumentFacts, resolved.Scope, is64Bit);
         errors = DeferredSymbolAnalysis.OncePerName(errors, deferred);
         return new(procedure, errors)
         {
@@ -60,7 +61,7 @@ public static class StatementStaticSemanticsEvaluator
             IsFullyAnalyzed = errors.IsEmpty && ExpressionCoverage.IsCovered(block, options, facts),
             Arguments = argumentFacts,
             DeferredSymbols = deferred,
-            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts),
+            DeferredMembers = DeferredMemberAnalysis.Of(block, expressions, argumentFacts, is64Bit),
         };
     }
 
@@ -750,7 +751,7 @@ public static class StatementStaticSemanticsEvaluator
         var unmarked = context with { Facts = null, Bindings = null };
         return ExpressionStaticSemanticsEvaluator.Evaluate(unmarked, forEach.CollectionExpression).Result is VBVariantType or VBObjectType or VBClassType
             && ExpressionStaticSemanticsEvaluator.Evaluate(unmarked, forEach.ControlExpression).Result is { } type
-            && type is VBNumericType or VBStringType or VBBooleanType or VBDateType or VBLongPtrType_x64 or VBLongPtrType_x86
+            && type is VBNumericType or VBStringType or VBBooleanType or VBDateType
                 ? VBCompileErrorInfo.For(VBCompileErrorId.ForEachControlVariableMustBeVariantOrObject, forEach.ControlExpression.SourceLocation,
                     string.Format(Exceptions.VBCompileError_ForEachControl_Verbose,
                         NameClassificationStaticSemantics.NameOf(forEach.ControlExpression) is { Length: > 0 } name ? name : type.Name, type.Name))
@@ -1245,18 +1246,20 @@ public static class StatementStaticSemanticsEvaluator
 
     // what the declared type of an assignment's target, or the member it is, cannot be for the kind of assignment, as MS-VBA has it (Excel-verified):
     // the type an As clause states, resolved as seen from the scope it is written in; null for one this pass cannot tell for certain: a name that resolves
-    // to no type, a LongPtr, which is what the environment's pointers are and which a static pass does not know, and a fixed-length String, whose length
-    // is an expression.
+    // to no type, a LongPtr where the pass is given no environment to say what it is an alias of (§2.2), and a fixed-length String, whose length is an
+    // expression.
     private static VBType? StatedTypeOf(StaticEvaluationContext context, AsTypeExpressionNode asType)
     {
-        if (asType.FixedLength is not null || string.Equals(asType.TypeName, Tokens.LongPtr, StringComparison.OrdinalIgnoreCase))
+        if (asType.FixedLength is not null
+            || context.Environment is null && string.Equals(asType.TypeName, Tokens.LongPtr, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
         var name = asType.QualifierName is { Length: > 0 } qualifier ? $"{qualifier}.{asType.TypeName}" : asType.TypeName;
         var resolved = DeclaredTypes.Resolve(
-            context.Resolver, name, context.Scope.Uri, is64Bit: true, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(context.Scope));
+            context.Resolver, name, context.Scope.Uri, context.Environment?.Is64Bit ?? true, ProjectVisibility.Instance,
+            ProjectVisibility.ProjectOf(context.Scope));
         return resolved is { } type and not VBUnknownType ? type : null;
     }
 
@@ -1345,7 +1348,7 @@ public static class StatementStaticSemanticsEvaluator
     private static bool IsSameType(VBType declared, VBType stated)
         => declared is VBClassType { Symbol: var declaredClass } && stated is VBClassType { Symbol: var statedClass }
             ? declaredClass.Uri.AbsoluteUri == statedClass.Uri.AbsoluteUri
-            : declared.GetType() == stated.GetType() && string.Equals(declared.Name, stated.Name, StringComparison.OrdinalIgnoreCase);
+            : declared.Equals(stated) || declared.GetType() == stated.GetType() && string.Equals(declared.Name, stated.Name, StringComparison.OrdinalIgnoreCase);
 
     // the default instance a bare name refers to; a local or field of the same name hides it, and is what the name refers to instead.
     private static VBPredeclaredInstanceSymbol? DefaultInstanceNamedBy(StaticEvaluationContext context, ExpressionNode target)

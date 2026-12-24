@@ -36,7 +36,8 @@ Compatibility follows the static rules for each mapped parameter of procedure in
 
 An `Enum` is the declared type `Long` ([**RD-VBAL §5.2.3.4**](rd-vbal.5.2.3.module-declarations.md#5234-enum-declarations)),
 so a variable of an `Enum` is of exactly the declared type of a `ByRef` parameter declared `Long` or as another `Enum`, and
-a `Long` variable of one declared as an `Enum`.
+a `Long` variable of one declared as an `Enum`. A `LongPtr` is the type it is an alias of
+([**RD-VBAL §2.4.1**](rd-vbal.2.4.1.intrinsic-types.md#longptr)): `LongLong` in a 64-bit environment, `Long` in a 32-bit one.
 
 > [!NOTE]
 > **Interpretation.** The static text asks for an exact type match of a `ByRef` parameter without saying what the argument is.

@@ -570,7 +570,8 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
     // same shape applies to VBProject1.Class1 vs VBProject2.Class1). SemanticId is the safe, already-
     // established identity accessor for this (Uri.AbsoluteUri, ordinal - Uri's own Equals/GetHashCode
     // ignore Fragment, which is where a Symbol's real identity lives). An intrinsic type owns no
-    // symbol at all, so there is no such ambiguity to guard against - its Name is canonical there.
+    // symbol at all, so there is no such ambiguity to guard against - its Name is canonical there, but for
+    // a LongPtr, which equals the type it is an alias of (MS-VBAL §2.2).
     // VBUnknownType (not yet resolved/modeled) on either side can't be shown to be a mismatch, so it's
     // deferred (treated as matching) rather than flagged - same convention as
     // SetCoercionStaticSemantics.IsSetCoercionInvalid.
@@ -580,7 +581,7 @@ public sealed class ScopeTreeSymbolResolver(ScopeTree scopeTree) : ISymbolResolv
         _ => (OwningSymbolOf(a), OwningSymbolOf(b)) switch
         {
             ({ } symbolA, { } symbolB) => symbolA.SemanticId == symbolB.SemanticId,
-            (null, null) => string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
+            (null, null) => a.Equals(b) || string.Equals(a.Name, b.Name, StringComparison.OrdinalIgnoreCase),
             _ => false,
         },
     };

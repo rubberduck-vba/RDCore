@@ -60,7 +60,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         public List<Symbol>? RetiredLocals;
         public List<IBindingHandle>? RetiredCells;
         public List<MemoryAddress>? RetiredAddresses;
-        public SDK.Model.Values.Bindings.NativeSlab? Slab;
         public Dictionary<SemanticId, MemoryAddress>? ReferenceVariants;
     }
 
@@ -700,7 +699,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             // a result variable at an address is what is bound there, which a POKE writes.
             if (_resultAddress is { } at && _resultType is { } declared && Storage.TryRead(at, out var bound))
             {
-                return DeclaredValues.Of(declared, bound);
+                return declared.CreateValue(bound);
             }
 
             return _returnValue;
@@ -1097,8 +1096,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         // the variable is a cell of the activation, which takes no session memory until something asks for its address: most
         // locals are never passed by reference, and an activation of them reserves nothing. One the layout has a slot for is held in it.
-        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, value.TypeInfo, value.IsIndeterminate ? null : value.RuntimeValue) : null) ?? CellFor(value),
-            value.Size, slot);
+        Hold(symbol, CellFor(value), value.Size, slot);
     }
 
     /// <summary>
@@ -1142,11 +1140,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// </summary>
     internal IBindingHandle? HoldArgument(Symbol symbol, VBType type, IRuntimeValue value, int slot)
     {
-        if (_inSlots && SlotCellFor(symbol, slot, type, value) is { } inSlot)
-        {
-            return Hold(symbol, inSlot, type.DefaultValue.Size, slot);
-        }
-
         if (UnboxedEvaluation.IsEnabled && ScalarCell.TryCreate(type, value, out var scalar))
         {
             return Hold(symbol, scalar!, type.DefaultValue.Size, slot);
@@ -1164,7 +1157,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return Hold(symbol, new ValueBindingHandle(value), type.DefaultValue.Size, slot);
         }
 
-        Push(symbol, DeclaredValues.Of(type, value), slot);
+        Push(symbol, type.CreateValue(new ValueBindingHandle(value)), slot);
         return null;
     }
 
@@ -1193,8 +1186,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
             return;
         }
 
-        Hold(symbol, (_inSlots ? SlotCellFor(symbol, slot, payload.Type, payload.Box()) : null) ?? (IBindingHandle)ScalarCell.Of(payload),
-            payload.Type.DefaultValue.Size, slot);
+        Hold(symbol, ScalarCell.Of(payload), payload.Type.DefaultValue.Size, slot);
     }
 
     /// <summary>
@@ -1234,7 +1226,7 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <param name="cell">Its cell.</param>
     /// <param name="slot">The number of its slot.</param>
     internal void PushText(Symbol symbol, TextCell cell, int slot)
-        => Hold(symbol, cell, DeclaredValues.Of(((ITypedSymbol)symbol).ResolvedType!, cell.Value).Size, slot);
+        => Hold(symbol, cell, ((ITypedSymbol)symbol).ResolvedType!.CreateValue(new ValueBindingHandle(cell.Value)).Size, slot);
 
     /// <summary>
     /// Declares <paramref name="symbol"/>, a parameter of an object, held in <paramref name="cell"/>: the cell of its reference, as <see cref="HoldArgument"/>
@@ -1299,23 +1291,6 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     {
         _layout = layout;
         _slots = layout.Count == 0 ? [] : new Slot[layout.Count];
-    }
-
-    // whether the session gives addresses of the process's own memory (address mode), decided when its program was composed: the activation's variables
-    // of a scalar type are then in its slab, which it frees when it ends (ReleaseAll).
-    private readonly bool _inSlots = Storage is Memory.SessionStorage { GivesProcessAddresses: true };
-
-    // the cell of a variable of a scalar type that has a slot, in the place of the activation's slab its slot number gives (SlotCell); null for any other.
-    private SlotCell? SlotCellFor(Symbol symbol, int slot, VBType type, IRuntimeValue? value)
-    {
-        if ((uint)slot >= (uint)_slots.Length && !TryGetOwnSlot(symbol, out slot))
-        {
-            return null;
-        }
-
-        var slots = _slots.Length;
-        return SlotCell.TryCreate(() => Occasionally.Slab ??= new SDK.Model.Values.Bindings.NativeSlab(slots * SlotCell.SlotWidth),
-            slot * SlotCell.SlotWidth, type, value, out var cell) ? cell : null;
     }
 
     // the slot of the activation's layout a variable of it is held in.
@@ -1895,12 +1870,5 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
         }
 
         _cells = null;
-
-        // the slots of the activation's variables in address mode: no cell of them is read after the activation ends.
-        if (_occasional?.Slab is { } slab)
-        {
-            slab.Dispose();
-            _occasional.Slab = null;
-        }
     }
 }

@@ -128,6 +128,16 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: true);
 
     /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, in another environment.
+    /// </summary>
+    /// <param name="classes">The class modules of the workspace.</param>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="environment">What else the environment says, given the profile a workspace is loaded with.</param>
+    public static Task<string[]> LoadErrorsAsync(
+        IReadOnlyList<(string Name, string Source)> classes, string program, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
+        => RunCoreAsync(classes, program, errorsOnly: true, environment: environment);
+
+    /// <summary>
     /// The errors that stopped the <c>Program</c> standard module from loading, as <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>
     /// gives them, of a module that may have syntax errors, which the language server sends the host as it sends any other module.
     /// </summary>

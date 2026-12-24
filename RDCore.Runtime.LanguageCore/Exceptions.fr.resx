@@ -604,7 +604,7 @@
     <value>Le module déclare plus de {0:N0} noms au niveau du module : variables, constantes, procédures, propriétés, instructions Declare, énumérations et types, tous ensemble. Déplacez-en une partie dans un autre module.</value>
   </data>
   <data name="VBCompileError_OutOfMemory_ArrayElements_Verbose" xml:space="preserve">
-    <value>Le tableau '{0}' est déclaré avec plus de {1:N0} éléments, le maximum qu&apos;un tableau contient dans RD-VBA.</value>
+    <value>Le tableau '{0}' est déclaré avec plus de {1:N0} éléments, le maximum qu'il peut contenir dans RD-VBA.</value>
   </data>
   <data name="VBCompileError_UserDefinedTypeMayNotBePassedByVal" xml:space="preserve">
     <value>Un type défini par l&apos;utilisateur ne peut pas être passé ByVal</value>
@@ -1034,5 +1034,8 @@
   </data>
   <data name="RuntimeError_BlockedByExecutionPolicy" xml:space="preserve">
     <value>Bloqué par la politique d&apos;exécution : le programme s&apos;arrête</value>
+  </data>
+  <data name="RuntimeError_ArgumentNotForExternalHost" xml:space="preserve">
+    <value>Argument inutilisable par une bibliothèque d&apos;un autre processus</value>
   </data>
 </root>

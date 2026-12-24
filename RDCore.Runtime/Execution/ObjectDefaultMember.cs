@@ -3,6 +3,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -12,6 +13,8 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
 using System.Diagnostics.CodeAnalysis;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
+using RDCore.Runtime.LanguageCore.Symbols;
 
 namespace RDCore.Runtime.Execution;
 
@@ -65,6 +68,126 @@ internal static class ObjectDefaultMember
         }
 
         return member is not null;
+    }
+
+    /// <summary>
+    /// The error of the value of a <c>Let</c> to a public variable of an object that holds <paramref name="held"/>, where that object cannot take a value
+    /// through its default member (<strong>MS-VBAL §5.4.3.8</strong>): its class has none, or has a <c>Property Get</c> that returns no object and no
+    /// <c>Property Let</c>. <c>Nothing</c> is error 91, and an object whose class has no default member error 438.
+    /// </summary>
+    /// <remarks>
+    /// MS-VBA looks at the value before it calls the held object's default member (observed in Excel). Any other value is assigned, and the assignment runs
+    /// the <c>Property Get</c> and raises the held object's error. A library's object and a late-bound one are not judged here.
+    /// </remarks>
+    /// <param name="session">The session the objects live in.</param>
+    /// <param name="held">The object the variable holds, which is not <c>Nothing</c>.</param>
+    /// <param name="heldAs">The declared type of the variable.</param>
+    /// <param name="value">The value being let.</param>
+    /// <param name="lateBoundFrom">
+    /// The root of the project whose code assigns the held object late-bound, which can reach a <c>Property Let</c> it does not see
+    /// (<see cref="ProjectVisibility.MembersReachedLate"/>); <see langword="null"/> when the object is assigned early-bound.
+    /// </param>
+    /// <returns>The error, or <see langword="null"/> when the value is assigned.</returns>
+    public static VBRuntimeErrorId? LetRefusal(IRuntimeSession session, VBObjectValue held, VBType heldAs, VBTypedValue value, Uri? lateBoundFrom)
+    {
+        VBRuntimeErrorId? refused = Unwrapped(value) switch
+        {
+            VBObjectValue given when given.IsNothing() => VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet,
+            VBObjectValue given when session.Symbols.TryGetInstance(given.Value, out var givenInstance)
+                && Of(givenInstance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get) is null
+                => VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+            _ => null,
+        };
+
+        if (refused is null
+            || !session.Symbols.TryGetInstance(held.Value, out var instance)
+            || SymbolProperties.IsOfALibraryProject(instance.ClassModule)
+            || External.Automation.LateBinding.IsLateBound(instance.ClassModule)
+            || LetOfTheInterface(instance.ClassModule, heldAs) is not null)
+        {
+            return null;
+        }
+
+        var takesNoValue = Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get) is null
+            || TryFind(instance.ClassModule, out var member)
+                && PropertyBinding.Bind(instance.ClassModule.DefaultInterfaceMembers
+                        .Where(candidate => string.Equals(candidate.Name, member.Name, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget)
+                    is VBPropertyGetMemberSymbol { ResolvedType: not (VBClassType or VBObjectType or VBVariantType) }
+                && PropertyBinding.Assigned(ProjectVisibility.MembersReachedLate(instance.ClassModule, member.Name, lateBoundFrom), PropertyUse.LetTarget) is null;
+        return takesNoValue ? refused : null;
+    }
+
+    /// <summary>
+    /// The default member of an interface class that a <c>Let</c> assigns, and the <c>Property Let</c> an object's class implements it with.
+    /// </summary>
+    /// <param name="Name">The name of the interface's default member.</param>
+    /// <param name="Implementation">The <c>Property Let</c> of the object's class.</param>
+    internal sealed record class InterfaceDefaultLet(string Name, VBTypeMemberSymbol Implementation);
+
+    /// <summary>
+    /// The <c>Property Let</c> by which <paramref name="actual"/> implements the default member of the interface class its object is held as
+    /// (<strong>MS-VBAL §5.3.1.9</strong>): a <c>Let</c> to what holds the object runs it (<strong>MS-VBAL §5.4.3.8</strong>), whatever default member the
+    /// object's own class has.
+    /// </summary>
+    /// <param name="actual">The class of the object.</param>
+    /// <param name="heldAs">The declared type of what holds the object: a variable, an element, an expression.</param>
+    /// <returns>
+    /// <see langword="null"/> when <paramref name="heldAs"/> is not an interface class that <paramref name="actual"/> implements, or when no <c>Let</c>
+    /// assigns the default member of that class.
+    /// </returns>
+    public static InterfaceDefaultLet? LetOfTheInterface(VBClassModuleSymbol actual, VBType? heldAs)
+    {
+        if (!ImplementsAnInterface(actual) || heldAs is not VBClassType { Symbol: { } declared }
+            || actual.ImplementedInterfaces.FirstOrDefault(candidate => candidate.Uri.AbsoluteUri == declared.Uri.AbsoluteUri) is not { } implemented
+            || Of(implemented, RDCore.External.Automation.AutomationInvocation.Let)?.Name is not { } name)
+        {
+            return null;
+        }
+
+        return PropertyBinding.Assigned(
+                implemented.Members.Where(candidate => string.Equals(candidate.Name, name, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget) is { } let
+            && actual.FindImplementation(implemented, let, ImplementationAccess.Let) is { } implementation
+                ? new InterfaceDefaultLet(name, implementation)
+                : null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="actual"/> implements an interface its code declares: every class module implements the lifecycle interface as well.
+    /// </summary>
+    /// <param name="actual">The class of an object.</param>
+    public static bool ImplementsAnInterface(VBClassModuleSymbol actual) => actual.ImplementedInterfaces.Length > 1;
+
+    /// <summary>
+    /// The error of a <c>Let</c> through what a <c>Property Get</c> returned, reached late-bound or by <c>CallByName</c>
+    /// (<strong>MS-VBAL §5.4.3.8</strong>): 451 for what is not an object, the value of a <c>Variant</c> included, and 438 for <c>Nothing</c> (MS-VBA,
+    /// observed in Excel).
+    /// </summary>
+    /// <remarks>
+    /// Early-bound, they are errors 424 and 91. An object is assigned through its default member, and is error 438 when its class has none.
+    /// </remarks>
+    /// <param name="returned">What the <c>Property Get</c> returned.</param>
+    /// <returns>The error, or <see langword="null"/> when an object was returned, or a value that an analysis does not know.</returns>
+    public static VBRuntimeErrorId? LetErrorThrough(VBTypedValue returned) => Unwrapped(returned) switch
+    {
+        { IsIndeterminate: true } => null,
+        VBObjectValue reference => reference.IsNothing() ? VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod : null,
+        _ => VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
+    };
+
+    /// <summary>
+    /// Whether a late-bound <c>Let</c> of a property with a <c>Property Get</c> and no <c>Property Let</c> runs the Get
+    /// (<strong>MS-VBAL §5.4.3.8</strong>), written in source or made by <c>CallByName</c>: not when the Get takes arguments and is given more than that,
+    /// which is error 451. Arguments given to a Get that takes none index what it returns (<strong>MS-VBAL §5.6.13</strong>), so that Get runs.
+    /// </summary>
+    /// <remarks>
+    /// What the Get raises is the assignment's error; <see cref="LetErrorThrough"/> tells the error of what it returns.
+    /// </remarks>
+    /// <param name="get">The <c>Property Get</c>.</param>
+    /// <param name="arguments">How many arguments the assignment gives the property, the value not among them.</param>
+    public static bool RunsBeforeALet(VBPropertyGetMemberSymbol get, int arguments)
+    {
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(get));
+        return arguments <= parameters.Length || parameters is [] or [.., ParamArrayParameterSymbol];
     }
 
     /// <summary>

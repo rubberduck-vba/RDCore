@@ -29,7 +29,7 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
         {
             VBArrayValue byteArraySource when byteArraySource.ItemType is VBByteType
                 && frame.DestinationTypeDesc.Target is VBResizableByteArrayType
-                    => LetCoercionResult.Success(CopyOf(byteArraySource)),
+                    => CopyOf(byteArraySource) is { } copy ? LetCoercionResult.Success(copy) : OnLetCoercionOutOfMemory(expression, frame),
 
             // MS-VBAL 5.5.1.2.6: "a copy of the implementation-defined binary data used to store the
             // String value, excluding any prefixed length and/or end marker" - the string's own data, which
@@ -54,11 +54,18 @@ public record class VBResizableByteArrayLetCoercionRuntimeSemantics(
     // MS-VBAL 5.5.1.2.6: "The result is a copy of the source Byte array" - bounds and rank are
     // preserved exactly (a whole-array Let-assignment implicitly ReDims the destination to the
     // source's own bounds, it does not renumber to 0-based). The bytes are copied in one block, with what is known of them:
-    // an array with no dimensions has none, and keeps nothing.
-    private static VBResizableByteArrayValue CopyOf(VBArrayValue source)
+    // an array with no dimensions has none, and keeps nothing. Null when there is no memory for the copy.
+    private static VBResizableByteArrayValue? CopyOf(VBArrayValue source)
     {
         var copy = new VBResizableByteArrayValue([.. source.Dimensions.Select(d => (d.LowerBound, d.UpperBound))]);
-        _ = copy.TryPreserveFrom(source);
-        return copy;
+        try
+        {
+            _ = copy.TryPreserveFrom(source);
+            return copy;
+        }
+        catch (OutOfMemoryException)
+        {
+            return null;
+        }
     }
 }

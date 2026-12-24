@@ -255,6 +255,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
 |[VBR50002](vbr50002.md)|Unusable dialog answer|The client that shows a program's dialogs answers one with what it can't be answered with, or can't be reached (untrappable)|
 |[VBR50003](vbr50003.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts (untrappable)|
+|[VBR50004](vbr50004.md)|Argument that a library in another process can't use|An address from `VarPtr` or `StrPtr` is passed by value to a library that runs in the external host, a value such as `Null` is passed by value to an `As Any` parameter, or a `Declare` has an argument or a result no library function can take or return|
 
 ### Rubberduck Core diagnostics
 
@@ -364,6 +365,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC01025](rdc01025.md)|Procedure not used|A procedure or a property that no code calls|
 |[RDC01026](rdc01026.md)|Code left out by conditional compilation|A branch of a `#If` block that the constants leave out|
 |[RDC01027](rdc01027.md)|Trusted library called in the external host|A `Declare` of a trusted library that the program calls in the external host all the same|
+|[RDC01029](rdc01029.md)|LongPtr depends on the bitness|A returned `LongPtr` given to a `Long`, a `LongLong` or a `Variant`: a `LongLong` in 64-bit, a `Long` in 32-bit|
 |[RDC11005](rdc11005.md)|Bitwise operator|A logical operator given numbers, which works on their bits|
 |[RDC11006](rdc11006.md)|Ambiguous concatenation|Two String values joined with +|
 |[RDC11010](rdc11010.md)|Unresolved late-bound member access|A member of an `Object` that no class it can be of has: error 438 when it runs|
@@ -403,6 +405,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11045](rdc11045.md)|Let through a default member with no Property Let|`total = 5` compiles in RD-VBA, where MS-VBA refuses it|
 |[RDC11046](rdc11046.md)|Let through a Variant property or function|RD-VBA assigns the returned object's default member, as MS-VBA does, where MS-VBAL raises 451 or 450|
 |[RDC11047](rdc11047.md)|Object assigned with Let to an object property|An object given with `Let` to a property whose value parameter is a class or `Object`: MS-VBA passes the object, MS-VBAL makes it a type mismatch|
+|[RDC11048](rdc11048.md)|Late-bound call of a Friend member|RD-VBA runs it, as MS-VBAL has it, where MS-VBA raises error 438|
 |[RDC11049](rdc11049.md)|Single-line If with no statement|`If x Then:` with nothing after the colon: VB6 and MS-VBA run it as an `If` that does nothing, MS-VBAL gives the line no reading|
 |[RDC11050](rdc11050.md)|Let to an object with no default member|A value assigned to an object of a class with no default member: VBA compiles it, and raises error 438 (91 for `Nothing`) every time it runs|
 |[RDC11051](rdc11051.md)|Set to an incompatible class|`Set shape = item`, no object of `item`'s class an object of `shape`'s or of a class that implements it: VBA compiles it, and raises error 13 every time it runs with an object|
@@ -411,6 +414,9 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11054](rdc11054.md)|Module named with a reserved identifier|A module named `Shared` or `Circle`: MS-VBAL says a module's name should not be a reserved identifier, and Office VBA's editor does not import it|
 |[RDC11055](rdc11055.md)|Place of a With block freed inside the block|`Erase f` or `a(0) = r` where a block is on an element of a dynamic array in it: MS-VBA raises no error and keeps reading the freed place|
 |[RDC11056](rdc11056.md)|Argument of a constant-only parameter not constant|Text a library runs as a command, such as SQL, built from a value: write it as a `Const`, and give the values as parameters|
+|[RDC11057](rdc11057.md)|Late-bound call of an accessor that is not accessible|A `Private` accessor run from outside its class, or a `Friend` one from another project, of a property with a `Public` one: MS-VBA runs it, MS-VBAL does not make it accessible|
+|[RDC11059](rdc11059.md)|Parentheses do not protect a Declare's String|`GetWindowsDirectoryA (s), 260`: what the function writes is given back to `s`, as without the parentheses|
+|[RDC11060](rdc11060.md)|ByVal String of a Declare is given back|`Declare Function F Lib "x" (ByVal s As String)`: the function may still write to a `String` variable given to `s`|
 |[RDC11061](rdc11061.md)|ByVal Variant given to an As Any parameter|`F ByVal v`, `v` a `Variant`: MS-VBA gives the library the `Variant`'s type number, RD-VBA its value|
 |[RDC20001](rdc20001.md)|Edit not applied to the waiting program|Made while it waits in the debugger, which can't go on with it|
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|

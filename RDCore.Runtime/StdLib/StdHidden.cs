@@ -2,6 +2,7 @@ using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics.Statements;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Types;
@@ -19,7 +20,7 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
     private const int MaxLineWidth = 255;
 
     private static RuntimeSemanticsEvaluationResult<TValue> Failed<TValue>(VBRuntimeErrorId error, string detail)
-        where TValue : SDK.Model.Values.Abstract.VBTypedValue
+        where TValue : VBTypedValue
         => RuntimeSemanticsEvaluationResult<TValue>.Error(VBRuntimeErrorInfo.For(error, default, detail));
 
     /// <inheritdoc/>
@@ -130,44 +131,47 @@ public sealed class StdHidden(IRuntimeSession session) : IStdHiddenModule
         return RuntimeSemanticsEvaluationResult<VBStringValue>.Success(VBStringValue.FromBytes([.. bytes]));
     }
 
+    // an address as a program has it, a LongPtr: a LongLong in a 64-bit environment, and its low 32 bits as a Long in a 32-bit one (MS-VBAL §2.2).
+    private RuntimeSemanticsEvaluationResult<VBNumericTypedValue> Pointer(long address)
+        => RuntimeSemanticsEvaluationResult<VBNumericTypedValue>.Success(
+            session.Environment.Is64Bit ? new VBLongLongValue(address) : new VBLongValue(unchecked((int)address)));
+
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBLongPtrValue> ObjPtr(VBLongLongValue ptr)
+    public RuntimeSemanticsEvaluationResult<VBNumericTypedValue> ObjPtr(VBLongLongValue ptr)
     {
         // what is at the address is an object, or a Variant holding one: the evaluator passes nothing else here (StdLibByAddressAttribute).
         if (session.Storage is not Execution.Memory.SessionStorage storage || !storage.TryGetObjectPointer(new MemoryAddress(ptr.Value), out var pointer))
         {
-            return Failed<VBLongPtrValue>(VBRuntimeErrorId.OutOfMemory, "no room for the interface of the object");
+            return Failed<VBNumericTypedValue>(VBRuntimeErrorId.OutOfMemory, "no room for the interface of the object");
         }
 
         Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(ObjPtr));
-        return RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
-            session.Environment.Is64Bit ? new VBLongPtrValue(pointer) : new VBLongPtrValue(unchecked((int)pointer)));
+        return Pointer(pointer);
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBLongPtrValue> StrPtr(VBLongLongValue ptr)
+    public RuntimeSemanticsEvaluationResult<VBNumericTypedValue> StrPtr(VBLongLongValue ptr)
     {
         // what is at the address is a String, or a Variant holding one: the evaluator passes nothing else here (StdLibByAddressAttribute).
         if (session.Storage is not Execution.Memory.SessionStorage storage || !storage.TryGetStringPointer(new MemoryAddress(ptr.Value), out var pointer))
         {
-            return Failed<VBLongPtrValue>(VBRuntimeErrorId.OutOfMemory, "no room for the characters of the string");
+            return Failed<VBNumericTypedValue>(VBRuntimeErrorId.OutOfMemory, "no room for the characters of the string");
         }
 
-        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(StrPtr));
-        return RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
-            session.Environment.Is64Bit ? new VBLongPtrValue(pointer) : new VBLongPtrValue(unchecked((int)pointer)));
+        var given = Pointer(pointer);
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(StrPtr), session.Environment.Is64Bit ? pointer : unchecked((int)pointer));
+        return given;
     }
 
     /// <inheritdoc/>
-    public RuntimeSemanticsEvaluationResult<VBLongPtrValue> VarPtr(VBLongLongValue ptr)
+    public RuntimeSemanticsEvaluationResult<VBNumericTypedValue> VarPtr(VBLongLongValue ptr)
     {
-        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(VarPtr));
-
         // in address mode, what the session keeps as pinned bytes laid out as MS-VBA lays them out is at its address in the process's memory.
         var address = session.Storage is Execution.Memory.SessionStorage { GivesProcessAddresses: true } storage
             && storage.TryGetProcessAddress(new MemoryAddress(ptr.Value), out var pointer) ? pointer : ptr.Value;
-        return RuntimeSemanticsEvaluationResult<VBLongPtrValue>.Success(
-            session.Environment.Is64Bit ? new VBLongPtrValue(address) : new VBLongPtrValue(unchecked((int)address)));
+        var given = Pointer(address);
+        Execution.External.Native.SessionTrustedLibraries.AddressGiven(session, nameof(VarPtr), session.Environment.Is64Bit ? address : unchecked((int)address));
+        return given;
     }
 
     /// <inheritdoc/>
