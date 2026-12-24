@@ -15,7 +15,7 @@ namespace RDCore.Runtime.Execution;
 /// in Excel). The cell holds the object as a variable does: whoever makes it counts the reference, and lets go of it when the call is over
 /// (<see cref="ObjectReferences"/>).
 /// </remarks>
-internal sealed record class ObjectArgument : ValueBindingHandle
+internal sealed record class ObjectArgument : ValueBindingHandle, IWrittenBackArgument
 {
     /// <summary>
     /// The parameter's variable, holding <paramref name="given"/>.

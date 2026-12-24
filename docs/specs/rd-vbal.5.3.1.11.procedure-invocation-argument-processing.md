@@ -436,15 +436,27 @@ function that returns `0`, then `1`:
 |`CharUpperA a(Nxt())`|`ByVal`, of a `Declare`|`aaaa`|Twice|`AAAA` to element 1|
 |`Len(a(Nxt()))`|The library's|`aaaa`|Once|Nothing|
 
-An element of an array of variable-length `String`s is evaluated once.
+An element of an array of variable-length `String`s is evaluated once. RD-VBA also evaluates an element of an array that a
+`Variant` holds once.
 
 The second evaluation comes when the call returns, for a `Declare`'s `ByRef String` too, and it sees what the procedure
 changed (observed in Excel): with `a(K)`, the text goes to the element `K` selects after the call, and a `K` that is
 then out of the bounds raises error 9 (Subscript out of range), with nothing written.
 
-A `ByVal` argument is written back as well, with the text that was read. When the procedure assigns the variable itself, that
-text goes over what it assigned (observed in Excel). With `s` a module's `String * 4` that holds `old1`, and a procedure that
-runs `s = "new"`, `s` holds `old1` after `Tidy s`, and `new` after `Tidy (s)`.
+An argument given to a procedure's `ByVal String` parameter is written back as well, with the text that was read. When the
+procedure assigns the variable itself, that text goes over what it assigned (observed in Excel). With `s` a module's
+`String * 4` that holds `old1`, and a procedure that runs `s = "new"`, `s` holds `old1` after `Tidy s`. Parentheses
+around the argument change nothing for a `ByVal` parameter (observed in Excel): `s` holds `old1` after `Tidy (s)` too. For a
+`ByRef` parameter they make a copy, which is not written back: `s` holds `new`.
+
+The arguments of a call are written back in the order they are written in, named ones too, though they are evaluated in another
+order (observed in Excel). Of two arguments that are the same variable, the last one's text stays: with a
+`Sub Clean(ByVal x As String, ByRef y As String)` that runs `y = "news"`, `s` holds `news` after `Clean s, s`. The object
+variables above are Set in the same order.
+
+> [!NOTE]
+> **Not implemented.** A fixed-length `String` given to a `ParamArray` is a copy, and is not written back. MS-VBA writes back
+> what the procedure assigned the element (observed in Excel).
 
 #### A public variable of an object
 
