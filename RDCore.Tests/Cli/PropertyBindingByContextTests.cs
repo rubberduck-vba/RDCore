@@ -259,6 +259,7 @@ public sealed class PropertyBindingByContextTests
     [DataRow("With o|.N = 5|End With", "0|let5", DisplayName = "a With block")]
     [DataRow("With b|.Kid.N = 5|End With", "0|let5", DisplayName = "a member of a With block that holds an object")]
     [DataRow("With b|With .Kid|.N = 5|End With|End With", "0|let5", DisplayName = "a With block of a member of the block around it")]
+    [DataRow("With b|With .Kid|Set .P = New Collection|End With|End With", "0|set", DisplayName = "a Set in a With block inside another")]
     [DataRow("With o|With .Kid|.N = 5|End With|End With", "0|let5", DisplayName = "a With block of a late-bound member of the block around it")]
     [DataRow("o.At(1) = 5", "0|let15", DisplayName = "an indexed property")]
     [DataRow("o = 5", "0|let5", DisplayName = "the default member")]
