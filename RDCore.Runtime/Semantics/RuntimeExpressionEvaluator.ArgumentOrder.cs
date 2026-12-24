@@ -421,9 +421,6 @@ public sealed partial class RuntimeExpressionEvaluator
             _open = (owner, _session.Objects.TemporaryCount, -1);
         }
 
-        // whether what the argument open evaluated to is a temporary (Gives), which the statement holds until it is over.
-        public bool GivesTemporary => _open.Given >= 0;
-
         // the argument open, or the target, evaluated to value: when that is the temporary made last, the call is given it itself, and it is let go of
         // after what was made, and given, before it (ObjectReferences.SettleCall).
         public void Gives(VBTypedValue? value)

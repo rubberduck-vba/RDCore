@@ -3010,7 +3010,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             // no handler of an event is given an object that ended. A handler holds the object of a ByVal parameter while it runs, and nothing more is needed
             // for one handler: the statement holds it when an argument evaluated after it runs code, or a handler before the last could let go of every other
             // reference to it, and holds the object of a ByRef parameter given a value, which no handler holds.
-            if (raisedOn is { } source && ObjectReferences.CanHoldAnObject(parameter.ResolvedType) && !calls.GivesTemporary
+            if (raisedOn is { } source && ObjectReferences.CanHoldAnObject(parameter.ResolvedType)
                 && (i < mapResult?.LastToRunCode || RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
                     || session.Objects.EventSubscribers(source).Count > 1))
             {
