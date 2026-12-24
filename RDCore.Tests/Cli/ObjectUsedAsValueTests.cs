@@ -28,6 +28,7 @@ public sealed class ObjectUsedAsValueTests
 {
     private const string OfTheProject = "class of the project";
     private const string OfAServer = "automation object";
+    private const string HoldingNull = "Variant holding Null";
 
     // a statement or a few, where {o} is the object, {p} another one whose value is 5 and {n} a number of its own; it leaves its answer in x. Typed is the
     // answer when the value has the default member's declared type, Late when it is a Variant's; none, when the same code with a variable gives it.
@@ -124,7 +125,7 @@ public sealed class ObjectUsedAsValueTests
         ["Variant holding a date"] = ("Variant", "#1/2/2026#"),
         ["Variant holding True"] = ("Variant", "True"),
         ["Variant holding Empty"] = ("Variant", "Empty"),
-        ["Variant holding Null"] = ("Variant", "Null"),
+        [HoldingNull] = ("Variant", "Null"),
         ["String holding Total"] = ("String", "\"Total\""),
         ["String holding 5"] = ("String", "\"5\""),
         ["Integer holding 5"] = ("Integer", "5"),
@@ -142,7 +143,14 @@ public sealed class ObjectUsedAsValueTests
     [TestMethod]
     [DynamicData(nameof(Grid), DynamicDataDisplayName = nameof(NameOf))]
     public Task AnObject_StandsForTheValueOfItsDefaultMember(string family, string value, string side, VBExecutionEngine engine)
-        => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), Families[family], engine);
+        => AssertCells(SubjectsOf(side, Values[value].Type, Values[value].Literal), [.. CellsOf(family, value)], engine);
+
+    // If and ElseIf raise error 94 for an object whose value is Null, where a variable that holds Null is no error and the condition is not met (MS-VBA,
+    // observed in Excel 16.0.20625).
+    private static IEnumerable<Cell> CellsOf(string family, string value)
+        => value == HoldingNull
+            ? Families[family].Select(cell => cell.Code.Contains("If {o} Then", StringComparison.Ordinal) ? Is(cell.Code, "error 94") : cell)
+            : Families[family];
 
     // the comparisons are MS-VBA's answers for an object of a class of the project, and for a Range holding the number; the dates are its answers for a variable
     // of the default member's declared type and for a Variant. The sum past an Integer is MS-VBA's answer for a class variable and for an Object; RD-VBA gives
@@ -159,7 +167,7 @@ public sealed class ObjectUsedAsValueTests
         ["Variant holding Total"] = ("Variant", "\"Total\"",
             [Is("x = ({o} = 5)", "Boolean False"), Is("x = ({o} < 5)", "Boolean False"), Is("x = ({o} = \"Total\")", "Boolean True")]),
         ["Variant holding Empty"] = ("Variant", "Empty", [Is("x = ({o} = \"\")", "Boolean True"), Is("x = ({o} = 0)", "Boolean True")]),
-        ["Variant holding Null"] = ("Variant", "Null", [Is("x = ({o} = \"Total\")", "Null")]),
+        [HoldingNull] = ("Variant", "Null", [Is("x = ({o} = \"Total\")", "Null")]),
 
         // an Integer that overflows is a Long when the operation is a Variant's, and error 6 when both operands are declared Integer.
         ["Integer holding 32767"] = ("Integer", "32767",
