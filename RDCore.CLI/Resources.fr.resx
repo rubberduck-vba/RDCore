@@ -1325,7 +1325,7 @@
     <value>Votre session est ouverte. rdc logout la ferme.</value>
   </data>
   <data name="Login_NotKept" xml:space="preserve">
-    <value>La session s'est ouverte, mais ce système n'a pas pu la garder : elle est déjà fermée.</value>
+    <value>La session s'est ouverte, mais ce système n'a pas pu la garder : elle prend fin avec cette commande.</value>
   </data>
   <data name="Login_Cancelled" xml:space="preserve">
     <value>Annulé. Rien n'a changé.</value>
