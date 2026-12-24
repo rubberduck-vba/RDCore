@@ -122,7 +122,7 @@ public sealed class RuntimeExecutionPipeline
     /// </param>
     /// <returns>
     /// What the entry point answered, <c>VBR50001</c> for a program run unattended that left a VB6 form loaded, or the error a handler of its forms failed
-    /// with while it waited. When a handler of its forms ends or stops the program, or <paramref name="end"/> ends it, the session's halt says so.
+    /// with while it waited and a form was loaded. When a handler of its forms ends or stops the program, or <paramref name="end"/> ends it, the session's halt says so.
     /// </returns>
     /// <remarks>
     /// Returns once every handler of the program's events is done, whatever ended the program. When <paramref name="end"/> interrupted one, wherever it was,

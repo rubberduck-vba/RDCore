@@ -374,7 +374,7 @@ public sealed class LastFormLetsItsHandlerFinishTests
     // a click comes once the last form is unloaded and no handler is left, before the program goes on: what it does is the program's still.
     [TestMethod]
     [DataRow(false, DisplayName = "and loads a form")]
-    [DataRow(true, DisplayName = "and fails")]
+    [DataRow(true, DisplayName = "and loads a form, then fails")]
     public async Task AHandlerThatRunsAsTheWaitEnds_IsOfTheProgram(bool fails)
     {
         var program = new WaitingProgram();
@@ -386,13 +386,8 @@ public sealed class LastFormLetsItsHandlerFinishTests
             var click = program.Raise(() =>
             {
                 program.Say("a click");
-                if (fails)
-                {
-                    return RuntimeSemanticsEvaluationResult.Error(error);
-                }
-
                 another = program.Load();
-                return Done;
+                return fails ? RuntimeSemanticsEvaluationResult.Error(error) : Done;
             });
 #pragma warning disable VSTHRD002 // the click is handled on a thread of its own, while the program has given the turn up.
             Assert.IsTrue(click.Wait(Patience), "the click is never handled");
@@ -413,9 +408,9 @@ public sealed class LastFormLetsItsHandlerFinishTests
         Assert.AreSame(fails ? error : null, program.Answered?.ErrorInfo);
     }
 
-    // an error nothing catches ends the program with it, as it does while a form is loaded.
+    // an error nothing catches ends the program with it only while a form is loaded: after the last unload it is told, and the program ends as it would have.
     [TestMethod]
-    public async Task AnErrorAfterTheLastUnload_EndsTheProgramWithIt()
+    public async Task AnErrorAfterTheLastUnload_IsOnlyTold_AndTheProgramEndsAfterTheHandler()
     {
         var program = new WaitingProgram();
         var form = program.Load();
@@ -426,12 +421,14 @@ public sealed class LastFormLetsItsHandlerFinishTests
         {
             program.UnloadTheLast(form);
             program.LetOtherCodeRun();
+            program.Say("the handler fails");
             return RuntimeSemanticsEvaluationResult.Error(error);
         }).WaitAsync(Patience);
         await EndsAsync(ended);
 
-        Assert.AreEqual("the program waits | the program ends", program.Said);
-        Assert.AreSame(error, program.Answered?.ErrorInfo);
+        Assert.AreEqual("the program waits | the handler fails | the program ends", program.Said);
+        Assert.IsNull(program.Answered);
+        program.Session.Output.Received(1).WriteLine();
     }
 
     [TestMethod]

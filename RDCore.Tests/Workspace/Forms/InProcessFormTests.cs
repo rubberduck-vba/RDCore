@@ -505,19 +505,17 @@ public sealed class InProcessFormTests
 
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    [DataRow("End", ExecutionOutcome.Halted, 0, DisplayName = "End")]
-    [DataRow("Err.Raise 5", ExecutionOutcome.RuntimeError, 5, DisplayName = "an error nothing catches")]
-    public async Task WhatEndsTheProgram_AfterItsLastFormIsUnloaded_EndsIt(string then, ExecutionOutcome outcome, int number)
+    public async Task AnEnd_AfterTheLastFormIsUnloaded_EndsTheProgram()
     {
         foreach (var acrossThePipe in new[] { false, true })
         {
             foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
             {
                 var (result, printed) = await RunAsync(
-                    engine, "Form1.Show", Forms($"Unload Me: Server.Say \"x\": {then}", "", ""), (_, form) => Click(form, ["Command1"]),
+                    engine, "Form1.Show", Forms("Unload Me: Server.Say \"x\": End", "", ""), (_, form) => Click(form, ["Command1"]),
                     formsAcrossThePipe: acrossThePipe);
 
-                Assert.AreEqual((outcome, number, "click"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)),
+                Assert.AreEqual((ExecutionOutcome.Halted, "click"), (result.Outcome, string.Join(" | ", printed)),
                     $"{engine}, forms across the pipe: {acrossThePipe}");
             }
         }
