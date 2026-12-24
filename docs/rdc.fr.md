@@ -285,8 +285,8 @@ bibliothèque du formulaire les déclenchait : Change avant Click, et BeforeUpda
 n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et rien ne l'appelle : Excel ne le déclenche jamais. Le gestionnaire Click d'une ListBox
 de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
 
-Le portage ne réécrit une ligne que là où il sait que l'objet est le formulaire ou l'un de ses contrôles. Il laisse telle quelle toute autre ligne que RDForms
-traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Le numéro de ligne est celui du fichier porté.
+Le portage ne réécrit l'utilisation d'un membre que là où il sait que l'objet est le formulaire ou l'un de ses contrôles. Il laisse telle quelle toute autre
+ligne que RDForms traite autrement, et écrit un avertissement avec le fichier, la ligne et ce qu'il faut écrire à la place. Le numéro de ligne est celui du fichier porté.
 Un avertissement sur la description du formulaire donne une ligne du `.frm`, tel qu'il était avant le portage. Les premiers mots d'un avertissement sur le code
 disent ce que fait la ligne :
 
@@ -298,9 +298,10 @@ disent ce que fait la ligne :
 |`Ne s'exécute jamais`|`UserForm_Initialize` : le gestionnaire est `Form_Initialize` dans RDForms.|
 
 Un formulaire RDForms a des membres que l'ancien n'a pas, comme `Zoom` dans un formulaire VB6 et `Refresh` dans un UserForm. Là où le code du formulaire
-utilise l'un de ces noms pour un élément du projet, le portage écrit le nom du module devant : `Module1.Refresh`. Une procédure du formulaire nommée comme un
-événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le déclenche, et a un avertissement. Il
-en va de même d'une procédure d'un UserForm nommée `Form_Load`.
+utilise l'un de ces noms pour un élément qui n'est pas au formulaire, comme une procédure d'un module, le portage écrit devant le nom de ce qui le déclare,
+comme dans `Module1.Refresh`. Là où aucun nom écrit devant ne l'atteint, la ligne a un avertissement, et une variable non déclarée qui porte l'un de ces noms
+en a un aussi. Une procédure du formulaire nommée comme un événement que seul le contrôle RDForms a, comme `Text1_Validated`, s'exécute quand le contrôle le
+déclenche, et a un avertissement. Il en va de même d'une procédure d'un UserForm nommée `Form_Load`.
 
 Voici les lignes à chercher dans un formulaire VB6 :
 

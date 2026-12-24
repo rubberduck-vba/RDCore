@@ -270,8 +270,8 @@ and BeforeUpdate before Exit, which is not called once `Cancel` is True. A UserF
 Click handler of a UserForm's ListBox whose `MultiSelect` is not 0 is kept the same way under its name with `_Legacy` added, and nothing calls it: Excel never
 raises it. The Click handler of a VB6 ListBox keeps its name, as RDForms raises Click for a ListBox as VB6 does.
 
-The port rewrites a line only where it knows that the object is the form or one of its controls. It leaves any other line that RDForms does differently as it
-is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the form's
+The port rewrites the use of a member only where it knows that the object is the form or one of its controls. It leaves any other line that RDForms does
+differently as it is, and writes a warning with the file, the line and what to write instead. The line number is that of the ported file. A warning about the form's
 description gives a line of the `.frm`, as it was before the port. The first words of a warning about the code say what the line does:
 
 |Warning|Example|
@@ -282,8 +282,10 @@ description gives a line of the `.frm`, as it was before the port. The first wor
 |`Never runs`|`UserForm_Initialize`: the handler is `Form_Initialize` in RDForms.|
 
 An RDForms form has members that the old form does not, such as `Zoom` in a VB6 form and `Refresh` in a UserForm. Where the form's code uses one of these
-names for something of the project, the port writes the module's name in front: `Module1.Refresh`. A procedure of the form named like an event that only the
-RDForms control has, such as `Text1_Validated`, runs when the control raises it, and has a warning. So does a UserForm's procedure named `Form_Load`.
+names for something that is not the form's, such as a procedure of a module, the port writes the name of what declares it in front, as in `Module1.Refresh`.
+Where no name in front reaches it, the line has a warning, and so does a variable that is not declared and has one of these names. A procedure of the form named
+like an event that only the RDForms control has, such as `Text1_Validated`, runs when the control raises it, and has a warning. So does a UserForm's procedure
+named `Form_Load`.
 
 These lines are the ones to look for in a VB6 form:
 

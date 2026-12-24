@@ -115,7 +115,7 @@
     <value>{0} ne s'exécutait jamais avant le portage, et RDForms déclenche son événement. Renommez le gestionnaire, ou retirez-le.</value>
   </data>
   <data name="HandlerOfANewEvent" xml:space="preserve">
-    <value>RDForms exécute {0} comme gestionnaire de l'événement {1}, ce qu'elle n'était pas avant le portage. Donnez un autre nom à la procédure pour l'éviter.</value>
+    <value>{0} n'était pas un gestionnaire avant le portage, et RDForms l'exécute comme gestionnaire de l'événement {1}. Pour l'éviter, donnez un autre nom à la procédure.</value>
   </data>
   <data name="NameOfTheForm" xml:space="preserve">
     <value>Le formulaire porté a son propre {0}, qui cache celui du projet. Renommez le {0} du projet.</value>
