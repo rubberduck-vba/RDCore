@@ -10,6 +10,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Libraries;
+using RDCore.Tests.Runtime.Execution;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Reflection;
@@ -136,6 +137,11 @@ public sealed class ServerEventTests
 
         public ManualResetEventSlim LetGo { get; } = new();
 
+        /// <summary>
+        /// Set once a call raises an event.
+        /// </summary>
+        public TaskCompletionSource RaisedInACall { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         private readonly ManualResetEventSlim _returned = new();
         private volatile Thread? _gatedThread;
 
@@ -178,6 +184,7 @@ public sealed class ServerEventTests
         {
             if (_sinks.TryGetValue(valve, out var sink))
             {
+                RaisedInACall.TrySetResult();
                 sink.OnEvent(new AutomationEvent(name, arguments, isSynchronous: true, _ => { }));
             }
         }
@@ -674,6 +681,72 @@ public sealed class ServerEventTests
             await ending;
         }, engine: VBExecutionEngine.Interpreter,
             libraries: Libraries(server) with { Outside = MachineExternal.World with { Automation = server, Interaction = dialogs } });
+    }
+
+    // the machine's clock, which says when the program first reads it.
+    private sealed class ReadClock(Action read) : TimeProvider
+    {
+        private Action? _read = read;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            Interlocked.Exchange(ref _read, null)?.Invoke();
+            return base.GetUtcNow();
+        }
+    }
+
+    // event 8 waits for the turn as event 7's handler stops, so its handler runs beside the stop, and calls what raises event 3. The program goes on, one step at a
+    // time or not, once all three are handled.
+    [TestMethod]
+    [Timeout(120_000)]
+    [DataRow(null, DisplayName = "Continue")]
+    [DataRow(StepKind.Into, DisplayName = "Step Into")]
+    [DataRow(StepKind.Over, DisplayName = "Step Over")]
+    public async Task AStoppedHandler_GoesOn_OnceTheHandlerBesideIt_WhoseCallRaisesAnEvent_IsDone(StepKind? step)
+    {
+        var server = new FakeServer();
+        var raising = Task.Run(() => RaiseOnceGatedAsync(server));
+
+        await InspectAsync(WatcherThat(
+            "    If Amount = 3 Then Exit Sub",
+            "    If Amount = 8 Then",
+            "        Debug.Print Source.Tap(3)",
+            "        Exit Sub",
+            "    End If",
+            "    If Now > 0 Then Debug.Print \"one\"",
+            "    Stop",
+            "    Debug.Print \"one resumed\""), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Stop",
+            "valve.Gate",
+            "Debug.Print \"after\""), async (provider, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, result.Outcome, result.ErrorMessage);
+
+            // read by the first handler, which has the turn: it goes on to its Stop once the second waits for that.
+            ((SessionClock)provider.Session.Clock).Source = new ReadClock(() =>
+            {
+                var asked = new SessionTurnTests.AskedThread();
+                asked.Run(() => server.RaiseAsynchronously(server.Created.Single(), "Spilled", [8, false]));
+                asked.Waits.Wait();
+            });
+            result = await provider.Execution.ResumeAsync(null, CancellationToken.None).WaitAsync(AnswerGuard);
+            Assert.AreEqual(ExecutionOutcome.Suspended, result.Outcome, result.ErrorMessage);
+            var printed = new List<string>(result.Output);
+            await server.RaisedInACall.Task.WaitAsync(AnswerGuard);
+
+            while (result.Outcome is ExecutionOutcome.Suspended)
+            {
+                result = await provider.Execution.ResumeAsync(step, CancellationToken.None).WaitAsync(TimeSpan.FromMinutes(1));
+                printed.AddRange(result.Output);
+            }
+
+            Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "one", "3 cancelled=False", "one resumed", "after" }, printed.Select(line => line.Trim()).ToArray());
+        }, debug: true, libraries: Libraries(server));
+        await raising.WaitAsync(AnswerGuard);
     }
 
     // the box is answered while the handler is in its call, so the program waits for the handler, and is stopped there: it goes on to its end, and is over once
