@@ -12,14 +12,19 @@ the operation's error: `Nothing` is `91`, an object with no default member `438`
 argument `450`. An operand an analysis assumes is not read.
 
 When a default member returns a `Collection`, which has no value, the error depends on the operator and on how the operand is
-declared. **MS-VBAL §5.6.2.3** lets an implementation choose; RD-VBA follows Excel:
+declared.
 
 |The operand is declared|A comparison, `Like`, `&`|An arithmetic or logical operator, a sign|
 |---|---|---|
-|As a class, or `Object`|`450`|`438`|
+|As a class whose default member returns a `Variant`, or as `Object`|`450`|`438`|
 |`Variant`|`13`|`13`|
 
-As the condition of an `If`, one declared as a class or `Object` is `13` too.
+These are MS-VBA's numbers, and RD-VBA follows MS-VBA. **MS-VBAL §5.6.2.3** allows only a compile error, or run-time error
+`9` or `13`.
+
+The condition of an `If` or a loop raises `13`, and so does the selector of a `Select Case`. An operand of a class whose
+default member is declared to return an object is a compile error
+([**RD-VBAL §5.5.1.1** Static semantics](rd-vbal.5.5.1.1.static-semantics.md#an-object-where-a-value-is-expected)).
 
 The value keeps its kind, on which the operation depends. MS-VBA decides it by how the object is reached (observed in Excel):
 
