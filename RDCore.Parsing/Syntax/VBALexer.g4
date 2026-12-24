@@ -304,7 +304,7 @@ NEWLINE : '\r' '\n' | [\r\n\u2028\u2029];
 SINGLEQUOTE : '\'';
 UNDERSCORE : '_';
 WS : [ \t];
-GUIDLITERAL : '{' [0-9A-F]+ '-' [0-9A-F]+ '-' [0-9A-F]+ '-' [0-9A-F]+ '-' [0-9A-F]+ '}';
+GUIDLITERAL : '{' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '}';
 IDENTIFIER :  ~[[\](){}\r\n\u2028\u2029\t.,'"|!@#$%^&*\-+:=; 0-9-/\\] ~[[\](){}\r\n\u2028\u2029\t.,'"|!@#$%^&*\-+:=; -]*;
 // only the last blank before the underscore belongs to the continuation, and the blanks before it are WS of their own, so a run of blanks is read once: a
 // token that could start at any blank would re-read the rest of the run from each one.
