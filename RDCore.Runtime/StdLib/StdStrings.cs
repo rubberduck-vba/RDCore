@@ -169,7 +169,8 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             // an error with no location is the reading's own, and the function's: any other is what the default member raised.
             error = read.ErrorInfo switch
             {
-                null => VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, default, $"{member}: {parameter} is an object whose default member gave no answer."),
+                null => VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, default,
+                    $"{member}: {parameter} is an object whose default member gave no answer."),
                 VBRuntimeErrorInfo { Location: var location } own when location == default
                     => Failure((VBRuntimeErrorId)own.ErrorId, member, $"{parameter}: {own.Verbose}"),
                 var raised => raised,

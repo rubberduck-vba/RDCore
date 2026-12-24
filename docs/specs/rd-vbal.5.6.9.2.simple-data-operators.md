@@ -31,6 +31,8 @@ loses the operation, and RD-VBA evaluates it on purpose. With `h` a class variab
 |`h + 1`|`5`|`6`|
 |`h & "x"`|`5`|`5x`|
 
+With the same object in a `Variant` `v`, Excel raises error 13 for `v + 1` and `-v`; RD-VBA gives `6` and `-5`.
+
 The _evaluation pipeline_ of all operators then follows a fixed sequence of three steps:
 
 1. **Effective type.** The _effective type_ of the operation is determined, based on the _declared type_ of its

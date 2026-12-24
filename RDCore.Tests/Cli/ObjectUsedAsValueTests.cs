@@ -138,9 +138,9 @@ public sealed class ObjectUsedAsValueTests
             ? Families[family].Select(cell => cell.Code.Contains("If {o} Then", StringComparison.Ordinal) ? Is(cell.Code, "error 94") : cell)
             : Families[family];
 
-    // the comparisons are MS-VBA's answers for an object of a class of the project, and for a Range holding the number; the dates are its answers for a variable
-    // of the default member's declared type and for a Variant. The sum past an Integer is MS-VBA's answer for a class variable and for an Object; RD-VBA gives
-    // a Variant that holds the object the Long it gives an Object.
+    // the comparisons are MS-VBA's answers for an object of a class of the project, and for a Range holding the number; the dates are its answers for a
+    // variable of the default member's declared type and for a Variant. The sum past an Integer is MS-VBA's answer for a class
+    // variable and for an Object; RD-VBA gives a Variant that holds the object the Long it gives an Object.
     private static readonly IReadOnlyDictionary<string, (string Type, string Literal, Cell[] Cells)> Known = new Dictionary<string, (string, string, Cell[])>
     {
         ["Variant holding 5"] = ("Variant", "5",
@@ -196,6 +196,18 @@ public sealed class ObjectUsedAsValueTests
             [Is("Select Case {o}\nCase \"Total\"\nx = \"total\"\nCase 5\nx = \"five\"\nCase Else\nx = \"else\"\nEnd Select", "String five")]),
         ["Total compared with a number"] = ("Variant", "\"Total\"", [Is("x = ({o} = 5)", "Boolean False"), Is("x = (5 < {o})", "Boolean True")]),
         ["an Integer that overflows"] = ("Integer", "32767", [new("x = ({o} + 1)", "error 6", "Long 32768")]),
+        ["the text 5 as a Case"] = ("String", "\"5\"",
+            [new("Select Case v5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes", "String else")]),
+        ["5 as a Case"] = ("Variant", "5",
+        [
+            Is("Select Case 5\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String yes"),
+            Is("Select Case \"Total\"\nCase {o}\nx = \"yes\"\nCase Else\nx = \"else\"\nEnd Select", "String else"),
+        ]),
+        ["a number past the dates"] = ("Double", "3000000",
+        [
+            new("x = CDate({o})", "error 6", "error 13"), new("Dim day As Date\nday = {o}\nx = day", "error 6", "error 13"),
+            Is("x = Year({o})", "error 13"),
+        ]),
     };
 
     public static IEnumerable<object[]> FewGrid()

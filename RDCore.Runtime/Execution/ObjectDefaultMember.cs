@@ -211,7 +211,8 @@ internal static class ObjectDefaultMember
     /// <param name="session">The session the object lives in.</param>
     /// <param name="enclosed">The object.</param>
     /// <returns>What its default member returned; or error 91 for <c>Nothing</c>, and 438 or 450 for an object that has no default member to read.</returns>
-    public static RuntimeSemanticsEvaluationResult EnclosedValueOf(IRuntimeSession session, VBObjectValue enclosed) => EnclosedValueOf(session, enclosed, out _);
+    public static RuntimeSemanticsEvaluationResult EnclosedValueOf(IRuntimeSession session, VBObjectValue enclosed)
+        => EnclosedValueOf(session, enclosed, out _);
 
     /// <inheritdoc cref="EnclosedValueOf(IRuntimeSession, VBObjectValue)"/>
     /// <param name="called">The default member that was called, or <see langword="null"/>.</param>

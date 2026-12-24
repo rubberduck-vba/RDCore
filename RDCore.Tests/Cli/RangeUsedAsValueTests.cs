@@ -246,7 +246,7 @@ public sealed class RangeUsedAsValueTests
         => AssertCells(SubjectsOf(OfTheProject, Declared[group].Type, Declared[group].Literal), Declared[group].Cells, engine, TestContext);
 
     // a Variant is given the object the default member returned; everything else reads that object's value in turn. MS-VBA loses the operation in h + 1 and
-    // h & "x", which give 5 there; RD-VBA computes it.
+    // h & "x", which give 5 there, and raises 13 for v + 1 and -v of a Variant that holds the object; RD-VBA computes them all.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [DataRow(VBExecutionEngine.Interpreter)]

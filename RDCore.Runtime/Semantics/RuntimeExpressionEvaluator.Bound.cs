@@ -868,12 +868,12 @@ public sealed partial class RuntimeExpressionEvaluator
     }
 
     // CDate of a number no Date holds is an overflow, and a type mismatch when the number is a Variant's, as Let-coercing it to a Date is (observed in Excel):
-    // CDate is given a Variant whatever it is called with, and the argument's declared type is the call's to say. The error is reworded either way, so that
-    // the call of CDate it goes through next - CDate(IIf(a, CDate(d), b)) - doesn't take it for its own.
+    // CDate is given a Variant whatever it is called with, and the argument's declared type is the call's to say. A plain error is given back either way,
+    // so that the call of CDate it goes through next - CDate(IIf(a, CDate(d), b)) - doesn't take it for its own.
     private RuntimeSemanticsEvaluationResult DateOfAVariant(IRuntimeSession session, BoundCall call, RuntimeEvaluationContext context,
         RuntimeSemanticsEvaluationResult returned)
     {
-        if (returned.ErrorInfo is not VBRuntimeErrorInfo { Verbose: StdLib.StdConversion.NoDateHoldsTheNumber } overflow
+        if (returned.ErrorInfo is not StdLib.NoDateHoldsTheNumber overflow
             || call.Procedure is not VBFunctionMemberSymbol { Name: var name } function
             || !(string.Equals(name, "CDate", StringComparison.OrdinalIgnoreCase) || string.Equals(name, "CVDate", StringComparison.OrdinalIgnoreCase))
             || !SDK.Runtime.StdLib.StandardLibrary.IsLibraryMember(function)
@@ -884,7 +884,7 @@ public sealed partial class RuntimeExpressionEvaluator
 
         var ofAVariant = GivesAVariant(session, argument is NamedArgumentNode { Value: var named } ? named : argument, context);
         return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-            ofAVariant ? VBRuntimeErrorId.TypeMismatch : VBRuntimeErrorId.Overflow, overflow.Location, "CDate was given a number that no Date holds."));
+            ofAVariant ? VBRuntimeErrorId.TypeMismatch : VBRuntimeErrorId.Overflow, overflow.Location, overflow.Verbose));
     }
 
     // whether the value of an expression is a Variant's: it is declared Variant, or it is an object whose value is (ObjectDefaultMember.SimpleDataValueOf).

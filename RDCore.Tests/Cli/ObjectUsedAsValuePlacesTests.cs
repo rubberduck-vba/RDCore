@@ -8,13 +8,13 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// An object stands for what its default member returns (<strong>MS-VBAL §5.5.1.2.13</strong>) in the places a value is wanted other than a condition, an
-/// operator's operand, a <c>Select Case</c> and a variable (<see cref="ObjectUsedAsValueTests"/>): the bounds of a <c>For</c> and of a <c>ReDim</c>, an index, an
-/// element, a field, a property, a function's argument, a printed item; when it holds a <c>Currency</c> or a <c>Decimal</c>; and when its default member
-/// returns an object that has one of its own.
+/// operator's operand, a <c>Select Case</c> and a variable (<see cref="ObjectUsedAsValueTests"/>): the bounds of a <c>For</c> and of a <c>ReDim</c>, an index,
+/// an element, a field, a property, a function's argument, a printed item; when it holds a <c>Currency</c> or a <c>Decimal</c>; and when its default
+/// member returns an object that has one of its own.
 /// </summary>
 /// <remarks>
-/// A cell expects what the same statement gives with the value in a variable, unless it states its answer. The output of a compiled row, passed or failed, lists
-/// what it left to the interpreter: a cell on that list proves nothing of compiled code.
+/// A cell expects what the same statement gives with the value in a variable, unless it states its answer. The output of a compiled row, passed or failed,
+/// lists what it left to the interpreter: a cell on that list proves nothing of compiled code.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.5.1.2.13 Let-coercion to and from a class")]
@@ -32,7 +32,8 @@ public sealed class ObjectUsedAsValuePlacesTests
     private static Cell For(string header)
         => new($"x = 0\nDim i{{n}} As Long\nFor i{{n}} = {header}\nIf Err.Number <> 0 Then Exit For\nx = x + 1\nIf x > 9 Then Exit For\nNext");
 
-    private static Cell ReDim(string bounds, string answer) => new($"Dim r{{n}}() As Long\nReDim r{{n}}({bounds})\nIf Err.Number = 0 Then x = {answer}(r{{n}})");
+    private static Cell ReDim(string bounds, string answer)
+        => new($"Dim r{{n}}() As Long\nReDim r{{n}}({bounds})\nIf Err.Number = 0 Then x = {answer}(r{{n}})");
 
     private static readonly IReadOnlyDictionary<string, Cell[]> Families = new Dictionary<string, Cell[]>
     {

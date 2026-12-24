@@ -172,7 +172,8 @@ internal static class ObjectValueGrid
 
         public int CompiledProcedures { get; private set; }
 
-        // runs the pairs in one program; when it does not load or does not end, each half in its own, down to the pair that is refused: the others still answer.
+        // runs the pairs in one program; when it does not load or does not end, each half in its own, down to the pair that is refused: the others
+        // still answer.
         public async Task AnswerAsync(IReadOnlyList<(Subject Subject, Cell Cell)> pairs)
         {
             try
