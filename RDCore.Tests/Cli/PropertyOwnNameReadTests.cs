@@ -163,6 +163,53 @@ public sealed class PropertyOwnNameReadTests
         Assert.IsEmpty(errors, string.Join(" / ", errors));
     }
 
+    // Excel 16.0.20625: Kind.KindA compiles in Property Let Kind where the class itself declares the Enum Kind. A Private Enum, and a standard module's own,
+    // where Excel has not been asked.
+    [TestMethod]
+    [DataRow("Public", "Kind", DisplayName = "the class's own Public Enum")]
+    [DataRow("Private", "Long", DisplayName = "the class's own Private Enum, where Excel has not been asked")]
+    public async Task AnEnumOfTheClass_WithThePropertysName_StillQualifiesItsConstants(string access, string parameterType)
+    {
+        var source = ModuleWorkspace.ClassModule("C1", $"{access} Enum Kind", "KindA = 1", "End Enum",
+            $"Public Property Let Kind(ByVal v As {parameterType})", "Dim w As Variant", "If v < 0 Then w = Kind.KindA", "End Property");
+
+        var model = await ModuleWorkspace.ModelAsync([("C1", source)], Empty, "C1");
+
+        Assert.IsEmpty(model.CompileErrors, string.Join(" / ", model.CompileErrors.Select(error => error.ErrorId)));
+    }
+
+    [TestMethod]
+    public async Task AStandardModulesOwnEnum_WithThePropertysName_StillQualifiesItsConstants()
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Public Enum Kind", "KindA = 1", "End Enum", "Public Sub Main()", "End Sub",
+            "Public Property Let Kind(ByVal v As Long)", "Dim w As Variant", "If v < 0 Then w = Kind.KindA", "End Property");
+
+        var errors = await ModuleWorkspace.LoadErrorsAsync([], program);
+
+        Assert.IsEmpty(errors, string.Join(" / ", errors));
+    }
+
+    // Excel 16.0.20625: Compile error: Invalid use of property, at Kind.
+    [TestMethod]
+    public Task AnEnumOfAnotherModule_WithThePropertysName_IsAnInvalidUseOfProperty()
+        => AssertOneInvalidUseOfPropertyOfTheWorkspaceAsync(
+            ModuleWorkspace.ClassModule("C1", "Public Property Let Kind(ByVal v As Long)", "Dim w As Variant", "If v < 0 Then w = Kind.KindA", "End Property"),
+            ("M1", ModuleWorkspace.StandardModule("M1", "Public Enum Kind", "KindA = 1", "End Enum")));
+
+    // Excel 16.0.20625: Compile error: Invalid use of property, at Tools.
+    [TestMethod]
+    public Task AModule_WithThePropertysName_IsAnInvalidUseOfProperty()
+        => AssertOneInvalidUseOfPropertyOfTheWorkspaceAsync(
+            ModuleWorkspace.ClassModule("C1", "Public Property Set Tools(ByVal v As Object)", "If v Is Nothing Then Tools.Note", "End Property"),
+            ("Tools", ModuleWorkspace.StandardModule("Tools", "Public Sub Note()", "End Sub")));
+
+    private static async Task AssertOneInvalidUseOfPropertyOfTheWorkspaceAsync(string classSource, (string, string) module)
+    {
+        var errors = await ModuleWorkspace.LoadErrorsAsync([("C1", classSource)], [module], Empty);
+
+        StringAssert.Contains(Assert.ContainsSingle(errors), RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_InvalidUseOfProperty);
+    }
+
     // VBA's own French text of the error.
     [TestMethod]
     public void InvalidUseOfProperty_InFrench_IsVbasOwnText()

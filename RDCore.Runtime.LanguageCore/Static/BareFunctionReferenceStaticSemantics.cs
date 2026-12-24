@@ -80,7 +80,9 @@ internal static class BareFunctionReferenceStaticSemantics
         {
             // the member is a name, and the object it is a member of is a value.
             case MemberAccessExpressionNode access:
-                if (access.Owner is { } owner)
+                // MS-VBA compiles `Kind.KindA` in Property Let Kind where its own module declares the Enum Kind (recorded in Excel, of a class): the name qualifies
+                // the Enum there, and is no read of the property. A module's name, or another module's Enum, is refused.
+                if (access.Owner is { } owner && !(OwnPropertyReadError(context, owner) is not null && NamesAnEnumOfTheModule(context, owner)))
                 {
                     Visit(context, owner, isTaken: true, errors, onlyOwnProperty);
                 }
@@ -158,6 +160,10 @@ internal static class BareFunctionReferenceStaticSemantics
         };
         return isTheProperty ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, expression.SourceLocation, name) : null;
     }
+
+    private static bool NamesAnEnumOfTheModule(StaticEvaluationContext context, ExpressionNode expression)
+        => expression is SimpleNameExpressionNode name
+            && context.Scope.Parent?.DeclaredAs(name.IdentifierName).Any(declared => declared is VBEnumMemberSymbol) == true;
 
     private static VBCompileErrorInfo? ErrorOf(StaticEvaluationContext context, ExpressionNode expression)
     {
