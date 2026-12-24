@@ -192,8 +192,9 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     /// <param name="session">The session the modules are defined in.</param>
     /// <param name="annotations">The annotations the platform's extensions declare; none when omitted.</param>
     /// <remarks>
-    /// The project is counted once, and again when a module is defined, loaded or removed. The facts that come of evaluating the code are those the models
-    /// have at the call.
+    /// The project is counted once, and again when a symbol of the session, what a module declares or which models are stored changes, or a call gives another
+    /// session or other annotations. Symbols that don't say when they change are counted at each call. The facts that come of evaluating the code are those the
+    /// models have at the call.
     /// </remarks>
     public IReadOnlyCollection<ModuleSemanticModel> ModelsAcrossProject(IRuntimeSession session, AnnotationCatalogue? annotations = null)
     {
