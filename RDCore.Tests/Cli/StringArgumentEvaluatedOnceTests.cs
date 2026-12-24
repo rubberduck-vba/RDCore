@@ -3,9 +3,10 @@ using static RDCore.Tests.Cli.ModuleWorkspace;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A function called in the target of an argument given to a <c>String</c> parameter runs once (<strong>MS-VBAL §5.3.1.11</strong>): for a <c>String</c> or
-/// fixed-length field of a record that is an element, an element of an array field of one, and a public variable of an object that is an element. For a
-/// <c>Declare</c>'s <c>ByVal String</c>, a <c>Long</c> field and an element of a <c>Variant</c> field are covered too.
+/// How often a function called in the target of an argument given to a <c>String</c> parameter runs (<strong>MS-VBAL §5.3.1.11</strong>): once for a
+/// <c>String</c> field of a record that is an element, an element of a <c>String</c> array field of one, and a public variable of an object that is an
+/// element; twice for a fixed-length field or element, which is found again to be written when the call returns (observed in Excel). For a <c>Declare</c>'s
+/// <c>ByVal String</c>, a <c>Long</c> field and an element of a <c>Variant</c> field are covered too.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.3.1.11 Procedure invocation argument processing")]
@@ -44,8 +45,8 @@ public sealed class StringArgumentEvaluatedOnceTests
             ]))).Single();
 
     [TestMethod]
-    public async Task AFunctionInTheTarget_OfAByRefStringArgument_OfAProcedure_RunsOnce()
-        => Assert.AreEqual("11111", await CountsAsync(string.Empty,
+    public async Task AFunctionInTheTarget_OfAByRefStringArgument_OfAProcedure_RunsOnce_AndTwiceForAFixedLengthString()
+        => Assert.AreEqual("12121", await CountsAsync(string.Empty,
             "Take y(Zero()).S",
             "Take y(Zero()).F",
             "Take y(Zero()).A(1)",
@@ -55,8 +56,8 @@ public sealed class StringArgumentEvaluatedOnceTests
     // lstrlenA reads its argument, and RtlMoveMemory given a length of 0 copies nothing.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
-    public async Task AFunctionInTheTarget_OfAByValStringArgument_OfADeclare_RunsOnce()
-        => Assert.AreEqual("1111111", await CountsAsync(
+    public async Task AFunctionInTheTarget_OfAByValStringArgument_OfADeclare_RunsOnce_AndTwiceForAFixedLengthString()
+        => Assert.AreEqual("1212111", await CountsAsync(
             "Private Declare PtrSafe Function Take1 Lib \"kernel32\" Alias \"lstrlenA\" (ByVal s As String) As Long",
             "Take1 y(Zero()).S",
             "Take1 y(Zero()).F",
@@ -84,8 +85,8 @@ public sealed class StringArgumentEvaluatedOnceTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
-    public async Task AFunctionInTheTarget_OfAByRefStringArgument_OfADeclare_RunsOnce()
-        => Assert.AreEqual("11111", await CountsAsync(
+    public async Task AFunctionInTheTarget_OfAByRefStringArgument_OfADeclare_RunsOnce_AndTwiceForAFixedLengthString()
+        => Assert.AreEqual("12121", await CountsAsync(
             "Private Declare PtrSafe Sub Take2 Lib \"kernel32\" Alias \"RtlMoveMemory\" (ByRef d As String, ByRef s As LongPtr, ByVal n As LongPtr)",
             "Take2 y(Zero()).S, 0, 0",
             "Take2 y(Zero()).F, 0, 0",

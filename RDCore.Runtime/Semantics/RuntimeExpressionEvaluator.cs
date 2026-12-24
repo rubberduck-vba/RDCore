@@ -1693,7 +1693,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         {
             var result = InvokeAssignment(session, context, accessor, receiver, indexArguments, value, source, isSet, borrowed,
                 DispatchedThrough(accessor, reachedThrough), receiver is not null ? reachedThrough : null);
-            if (result.IsSuccess && WriteBack(session, borrowed) is { } failed)
+            if (result.IsSuccess && WriteBack(session, context, borrowed) is { } failed)
             {
                 return failed;
             }
@@ -2558,7 +2558,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var returned = Bindings is { } bindings
                 ? bindings.ForMember(procedure).Call(session.Symbols.Resolver, callArguments)
                 : ProcedureInvoker.Invoke(procedure, session.Symbols.Resolver, callArguments);
-            if (returned.IsSuccess && WriteBack(session, borrowed) is { } failed)
+            if (returned.IsSuccess && WriteBack(session, context, borrowed) is { } failed)
             {
                 return failed;
             }
@@ -2768,7 +2768,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                 }
             }
 
-            if (WriteBack(session, temporaries) is { } failed)
+            if (WriteBack(session, context, temporaries) is { } failed)
             {
                 return failed;
             }
@@ -3083,6 +3083,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
 
             calls.Gives(argumentResult.Value.Result);
+
+            // an element of fixed-length Strings, or such a field of an element, given by value is let its text again when the call is over, as one given by
+            // reference is: what the procedure assigned the parameter is not the text (MS-VBA, observed in Excel for an element).
+            if (!external && !anyByAddress && IsUnobserved && parameter.ResolvedType is VBStringType and not VBFixedStringType
+                && !RuntimeProcedureInvoker.IsByRef(parameter.ParameterKind)
+                && argumentNode is IndexExpressionNode or MemberAccessExpressionNode { Owner: not null }
+                && PlaceTypeOf(session, context, value ?? BoundTreeOf(session, argumentNode, context)) is (VBFixedStringType, true)
+                && argumentResult.Value.Result is { IsIndeterminate: false, RuntimeValue.BoxedValue: string text }
+                && session.Storage.TryAllocate(VBStringType.TypeInfo.DefaultValue.Size, new Execution.FixedStringArgument(null, 0, argumentNode, text),
+                    out var writtenBack))
+            {
+                borrowed.Add(writtenBack);
+            }
 
             // what is passed is a value, which keeps nothing of whether it is known: the call is told here.
             isKnown &= !argumentResult.Value.Result!.IsIndeterminate;
@@ -4200,9 +4213,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     }
 
     // the variables passed as a variable of the parameter's own, assigned what the parameter holds, in the order they were bound: the call returned. One that
-    // raised an error leaves them as they were (MS-VBA, observed in Excel). An object the variable cannot hold is a type mismatch, the call's error; so is
-    // what a Class_Terminate run by the assignment left unhandled (ISessionErrorState.Untrappable).
-    private RuntimeSemanticsEvaluationResult? WriteBack(IRuntimeSession session, List<MemoryAddress> borrowed)
+    // raised an error leaves them as they were (MS-VBA, observed in Excel). The error of finding a fixed-length String's variable again is the call's; so are
+    // the type mismatch of an object the variable cannot hold and what a Class_Terminate run by the assignment left unhandled (ISessionErrorState.Untrappable).
+    private RuntimeSemanticsEvaluationResult? WriteBack(IRuntimeSession session, RuntimeEvaluationContext context, List<MemoryAddress> borrowed)
     {
         foreach (var address in borrowed)
         {
@@ -4215,7 +4228,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
             if (passed is Execution.FixedStringArgument fixedString)
             {
-                fixedString.WriteBack(session.Symbols.Resolver);
+                if (fixedString.Target is not { } target)
+                {
+                    fixedString.WriteBack(session.Symbols.Resolver);
+                }
+                else if (WriteBackTo(session, context, target, fixedString) is { } unwritten)
+                {
+                    return unwritten;
+                }
             }
             else if (passed is ObjectArgument instance && SetBack(session, instance) is { } failed)
             {
@@ -4264,6 +4284,30 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
 
         return session.Errors.Untrappable is { } untrappable ? RuntimeSemanticsEvaluationResult.Error(untrappable) : null;
+    }
+
+    // MS-VBA evaluates the target of a fixed-length String argument a second time once the call returned, its subscripts and the calls in them, and writes to
+    // the variable that selects (observed in Excel). What was known of the calls until the call was bound (CallStackFrame.Hoist) is not taken again: a member
+    // call lets go of it only when it is over.
+    private RuntimeSemanticsEvaluationResult? WriteBackTo(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
+        Execution.FixedStringArgument passed)
+    {
+        if (session.CallStack.Current is CallStackFrame { Known: not null } frame)
+        {
+            var bound = BoundTreeOf(session, target, context);
+            foreach (var known in ArgumentOrder.CallsIn(bound).Concat(ArgumentOrder.NewIn(bound)))
+            {
+                frame.Unhoist(known.Expression);
+            }
+        }
+
+        if (TryFixedStringCell(session, context, target, out var cell, out var length, out var evaluated))
+        {
+            passed.WriteTo(session.Symbols.Resolver, cell, length);
+            return null;
+        }
+
+        return evaluated is { IsSuccess: false } failed ? Unvalued(failed) : null;
     }
 
     // what the arguments of a call were given to be passed as: the call is over, and returned or not. The object a parameter's own variable holds is let go
@@ -4414,7 +4458,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
     // a fixed-length String variable - named, a field of a record, an element of an array - given to a String reference parameter: the String of its own the
     // parameter is bound to, given an address for as long as the call runs, which the caller gives back (borrowed) and the variable is let to then
-    // (FixedStringArgument). evaluated: the error the subscripts of an element raised, which is the call's.
+    // (FixedStringArgument, WriteBack). An element or a field declared as one is found again then; a named variable, the same whatever the call did, is not.
+    // evaluated: the error finding the variable raised, which is the call's.
     private bool TryPassFixedString(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument, List<MemoryAddress> borrowed,
         out VBRuntimeReference reference, out RuntimeSemanticsEvaluationResult? evaluated)
     {
@@ -4425,7 +4470,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        var passed = new Execution.FixedStringArgument(cell, length, text);
+        // an analysis evaluates it once: what it evaluates it observes.
+        var again = IsUnobserved && argument is not SimpleNameExpressionNode
+            && PlaceTypeOf(session, context, BoundTreeOf(session, argument, context)) is (VBFixedStringType, _);
+        var passed = new Execution.FixedStringArgument(cell, length, again ? argument : null, text);
         if (!session.Storage.TryAllocate(VBStringType.TypeInfo.DefaultValue.Size, passed, out var address))
         {
             return false;
@@ -4436,7 +4484,34 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return true;
     }
 
-    // the cell of the fixed-length String variable an argument is, and its length.
+    // the declared type of an element or a field, by the declared types of what it is in, read without evaluating any of it, and whether finding it evaluates
+    // a subscript. Null for what those do not decide: an element of an array a Variant holds, a member of an object.
+    private static (VBType Type, bool Subscripts)? PlaceTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode place)
+    {
+        switch (place)
+        {
+            case BoundVariable { Variable: ITypedSymbol { ResolvedType: { } declared } }:
+                return (declared, false);
+            case BoundQualifiedName { Member: ITypedSymbol { ResolvedType: { } declared } }:
+                return (declared, false);
+            case BoundIndex { Callee: var callee }:
+                return PlaceTypeOf(session, context, callee) is (VBArrayType { ItemType: { } item }, _) ? (item, true) : null;
+            case BoundMember { DeclaredClass: null, Member: null, IsLateBound: false } member:
+                var owner = member.Owner is { } named ? PlaceTypeOf(session, context, named) : RecordBlockTypeOf(context) is { } block ? (block, false) : null;
+                if (owner is not (VBUserDefinedType record, var subscripts)
+                    || CurrentTypes.Of(session.Symbols.Resolver, record).Field(member.Access.Member.IdentifierName) is not { ResolvedType: { } fieldType })
+                {
+                    return null;
+                }
+
+                return member.Arguments is null ? (fieldType, subscripts) : fieldType is VBArrayType { ItemType: { } element } ? (element, true) : null;
+            default:
+                return null;
+        }
+    }
+
+    // the cell of the fixed-length String variable an argument is, and its length. evaluated: what the argument is when what it is in, or its subscripts, were
+    // evaluated and select none - an error, or a value that is not known.
     private bool TryFixedStringCell(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument,
         [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IBindingHandle? cell, out int length, out RuntimeSemanticsEvaluationResult? evaluated)
     {
@@ -4469,9 +4544,24 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     return false;
                 }
 
-                var held = access.Owner is { } owner
-                    ? DenotesAVariable(session, context, owner) ? Evaluate(session, owner, context).Result : null
-                    : context.EnclosingWithTarget;
+                var held = context.EnclosingWithTarget;
+                if (access.Owner is { } owner)
+                {
+                    if (!DenotesAVariable(session, context, owner))
+                    {
+                        return false;
+                    }
+
+                    var ownerResult = Evaluate(session, owner, context);
+                    if (!ownerResult.IsSuccess)
+                    {
+                        evaluated = ownerResult;
+                        return false;
+                    }
+
+                    held = ownerResult.Result;
+                }
+
                 while (held is VBVariantValue { TypedValue: var wrapped })
                 {
                     held = wrapped;
@@ -4497,7 +4587,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
                     return false;
                 }
 
-                var held = Evaluate(session, element.Callee, context).Result;
+                var calleeResult = Evaluate(session, element.Callee, context);
+                if (!calleeResult.IsSuccess)
+                {
+                    evaluated = calleeResult;
+                    return false;
+                }
+
+                var held = calleeResult.Result;
                 while (held is VBVariantValue { TypedValue: var wrapped })
                 {
                     held = wrapped;
