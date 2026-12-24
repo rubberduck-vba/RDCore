@@ -323,8 +323,10 @@ handler, and the statement is not run again. What the statement held while it ra
 A `Let` of a member of any other object (what a call, a property or a default member returns, or an object declared `Object`: `Label.Font.Size = 9`,
 `Items(I).Visible = False`) is assigned the same way, when the value calls nothing and is a value compiled code evaluates. The interpreter runs the
 statement instead for a `String`, for a `Single`, `Double` or `Date` expression, and when a call among the arguments of the object could change the value.
-It also runs the statement when the object is declared `Object`, finding it makes a call, and the value is not a constant: a variable given to such a
-member is read after the object is found (RD-VBAL §5.3.1.11).
+For an object declared `Object`, a value that isn't a constant is compiled only when the object is found without running code: it
+is a variable or a parameter, a field of a record or an element of an array, each part before it one of these too, and each subscript is a constant or a variable
+of a number type. A variable given to such a member is read after the object is found (RD-VBAL §5.3.1.11), and code that runs to find it could change the
+variable.
 
 A `Let` or `Set` of a property of one of the procedure's object variables, of `Me` (`Me.X = A`, or `X = A` with the property named alone), or of the object
 of the enclosing `With` block (`.X = A`, `Set .Strategy = S`), is a call compiled code makes (MS-VBAL §5.4.3.8, §5.4.3.9): it calls the `Property Let` or

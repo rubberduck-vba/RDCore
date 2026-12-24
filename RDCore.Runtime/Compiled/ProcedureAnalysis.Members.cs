@@ -10,6 +10,7 @@ using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.Runtime.LanguageCore.Binding;
 using RDCore.Runtime.LanguageCore.Static;
@@ -95,12 +96,12 @@ internal sealed partial class ProcedureAnalysis
 
     // MS-VBAL §5.4.3.8 with a <member-access-expression> target that is a member of an object compiled code does not reach (IsMemberOfAnObject says not): of
     // what a call, a property or a default member returns, or of an Object. LetMember evaluates the value, then finds the object. A constant is assigned here,
-    // which no call changes; any other value only when the order cannot show. A member bound late, of an Object, is given a variable as itself, read once its
-    // object is found (RD-VBAL §5.3.1.11): an object found by a call, which can change the variable, is the interpreter's to assign. A member bound early
-    // is given the value as it is before the object is found (observed in Excel for a call; the interpreter reads a variable after). The calls among the
-    // arguments of an owner are made ahead of the value (ArgumentOrder.TargetCallsIn), so such an owner is assigned only a constant, and only when a single
-    // list of arguments calls, since several are not evaluated in the order the owner alone is. The interpreter also converts an extended value to the type
-    // of the member from its 80 bits, which a payload does not keep. A value that calls is the interpreter's. The reasons this found are not the statement's.
+    // which no code changes. A member bound late, of an Object, is given a variable as itself, read once its object is found (RD-VBAL §5.3.1.11): any other
+    // value is assigned here only when finding the object runs no code (IsFoundWithoutRunningCode), which could change it. A member bound early is given the
+    // value as it is before the object is found (observed in Excel for a call; the interpreter reads a variable after). The calls among the arguments of an
+    // owner are made ahead of the value (ArgumentOrder.TargetCallsIn), so such an owner is assigned only a constant, and only when a single list of arguments
+    // calls, since several are not evaluated in the order the owner alone is. The interpreter also converts an extended value to the type of the member from
+    // its 80 bits, which a payload does not keep. A value that calls is the interpreter's. The reasons this found are not the statement's.
     private MemberLetStep? FoundMemberLetOf(int offset, AssignmentStatementNode assignment)
     {
         if (Bind(assignment.Target) is not BoundMember { Arguments: null, Owner: { } owner } target)
@@ -108,7 +109,7 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var lateOwnerCalls = false;
+        var lateOwnerRunsCode = false;
         if (target.DeclaredClass is null)
         {
             var type = _evaluator.DeclaredTypeOf(_session, owner.Expression, new RuntimeEvaluationContext(_procedure.Uri));
@@ -117,7 +118,7 @@ internal sealed partial class ProcedureAnalysis
                 return null;
             }
 
-            lateOwnerCalls = type is VBObjectType && ArgumentOrder.ContainsCall(owner);
+            lateOwnerRunsCode = type is VBObjectType && !IsFoundWithoutRunningCode(owner);
         }
 
         var assigned = Bind(assignment.Value);
@@ -127,7 +128,7 @@ internal sealed partial class ProcedureAnalysis
         }
 
         var mark = _reasons.Count;
-        if (Dynamic(assigned) is { } value && (value is VariantOfNode { Value: ConstantNode } || calling == 0 && !lateOwnerCalls))
+        if (Dynamic(assigned) is { } value && (value is VariantOfNode { Value: ConstantNode } || calling == 0 && !lateOwnerRunsCode))
         {
             return new MemberLetStep(offset, value);
         }
@@ -135,6 +136,22 @@ internal sealed partial class ProcedureAnalysis
         ForgetReasonsSince(mark);
         return null;
     }
+
+    // whether an object is found without running any code: a variable or a parameter, a record's field, or an element of what is declared an array, each part
+    // before it one of these too and each subscript a constant or a variable of a number type. A variable declared As New makes its object when it is first
+    // used. Anything else may call: a member of an object, what is indexed and is no array, a subscript that is an object or a Variant holding one.
+    private bool IsFoundWithoutRunningCode(BoundNode node) => node switch
+    {
+        BoundVariable variable => !variable.IsAutoInstantiated,
+        BoundMember { Owner: { } record } field => PlaceTypeOf(field) is not null && IsFoundWithoutRunningCode(record)
+            && (field.Arguments?.Arguments.All(subscript => IsPlainSubscript(Bind(subscript))) ?? true),
+        BoundIndex element => PlaceTypeOf(element) is not null && IsFoundWithoutRunningCode(element.Callee) && element.Arguments.All(IsPlainSubscript),
+        _ => false,
+    };
+
+    private static bool IsPlainSubscript(BoundNode node)
+        => node is BoundLiteral or BoundName { Symbol: VBLocalConstantSymbol or VBConstantMemberSymbol }
+            or BoundVariable { Variable: ITypedSymbol { ResolvedType: VBNumericType } };
 
     // how many lists of arguments of the owner of a member make a call, from what the owner starts with to the member it ends with; none known for an owner
     // of another form.

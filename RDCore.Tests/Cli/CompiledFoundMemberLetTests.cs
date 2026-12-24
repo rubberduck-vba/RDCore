@@ -59,6 +59,25 @@ public sealed class CompiledFoundMemberLetTests
             "End Property",
             "Public Property Get Sealed() As Long",
             "    Sealed = 1",
+            "End Property",
+            "Public Property Get Rows() As Shelf",
+            "    Set Rows = New Shelf",
+            "End Property")),
+        // making one, and asking it for a row, each change the program's count.
+        ("Shelf", ModuleWorkspace.ClassModule("Shelf",
+            "Private Sub Class_Initialize()",
+            "    RowCount = RowCount + 10",
+            "End Sub",
+            "Public Property Get Item(ByVal Index As Long) As Object",
+            "Attribute Item.VB_UserMemId = 0",
+            "    RowCount = RowCount + 1",
+            "    Set Item = New Box",
+            "End Property")),
+        ("Tick", ModuleWorkspace.ClassModule("Tick",
+            "Public Property Get Number() As Long",
+            "Attribute Number.VB_UserMemId = 0",
+            "    RowCount = RowCount + 1",
+            "    Number = 1",
             "End Property")),
     ];
 
@@ -67,8 +86,12 @@ public sealed class CompiledFoundMemberLetTests
     {
         string[] lines =
         [
+            "Private Type Holder",
+            "    Rows As Shelf",
+            "    Loose As Object",
+            "End Type",
             "Private Root As Box",
-            "Private RowCount As Long",
+            "Public RowCount As Long",
             "Public Sub Main()",
             "    Set Root = New Box",
             "    Root.Fill",
@@ -83,6 +106,10 @@ public sealed class CompiledFoundMemberLetTests
             "Private Function AddRow() As Object",
             "    RowCount = RowCount + 1",
             "    Set AddRow = Root",
+            "End Function",
+            "Private Function RecOf() As Holder",
+            "    RowCount = RowCount + 1",
+            "    Set RecOf.Loose = Root",
             "End Function",
             "Private Function Told(ByVal Tag As String, ByVal Value As Long) As Long",
             "    Debug.Print Tag",
@@ -131,6 +158,9 @@ public sealed class CompiledFoundMemberLetTests
     [DataRow("B(K).Value = K", "let1 ; let2 ; let3 ; t6/0 ; end0/3/False")]
     [DataRow("O.Value = K", "let1 ; let2 ; let3 ; t6/0 ; end3/0/False")]
     [DataRow("B.Pattern.Global = True", "t6/0 ; end0/0/True")]
+    [DataRow("Dim Q(1 To 3) As Object\nSet Q(K) = B\nQ(K).Value = K", "let1 ; let2 ; let3 ; t6/0 ; end3/0/False")]
+    [DataRow("Const First As Long = 1\nDim Q(1 To 1) As Object\nSet Q(First) = B\nQ(First).Value = K", "let1 ; let2 ; let3 ; t6/0 ; end3/0/False")]
+    [DataRow("Dim R As Holder\nSet R.Loose = B\nR.Loose.Value = K", "let1 ; let2 ; let3 ; t6/0 ; end3/0/False")]
     public async Task AMemberOfAnObjectFoundByTheStatement_IsAssignedByCompiledCode(string statement, string expected)
         => await AssertAssignedAsync(statement, $"Completed | {expected} |");
 
@@ -163,14 +193,20 @@ public sealed class CompiledFoundMemberLetTests
     public async Task AValue_IsEvaluatedAfterTheObjectsArguments(string statement, string? expected)
         => await AssertWorkAsync(statement, times: 1, expected);
 
-    // a member bound late is given a variable as itself (RD-VBAL §5.3.1.11), read once its object is found, and finding the object can change it: a function,
-    // a property and a chain of members, each changing the variable the statement assigns.
+    // a member bound late is given a variable as itself (RD-VBAL §5.3.1.11), read once its object is found, and finding the object can run code that changes
+    // it: a function, a property, a default member, Class_Initialize, or a subscript that is an object.
     [TestMethod]
     [DataRow("AddRow().Value = RowCount", "let1 ; t1/0 ; end1/0/False")]
     [DataRow("AddRow.Value = RowCount", "let1 ; t1/0 ; end1/0/False")]
     [DataRow("B.Row(N).Value = N", "let1 ; t1/1 ; end1/0/False")]
     [DataRow("B.Child.Row(N).Value = N", "let1 ; t1/1 ; end0/1/False")]
-    public async Task AValue_GivenToALateBoundObjectACallReturns_IsReadOnceTheObjectIsFound(string statement, string expected)
+    [DataRow("B.Rows(1).Value = RowCount", "let11 ; t1/0 ; end0/0/False")]
+    [DataRow("Dim R As Holder\nSet R.Rows = New Shelf\nR.Rows(1).Value = RowCount", "let11 ; t1/0 ; end0/0/False")]
+    [DataRow("Dim A(1 To 1) As Shelf\nSet A(1) = New Shelf\nA(1)(2).Value = RowCount", "let11 ; t1/0 ; end0/0/False")]
+    [DataRow("RecOf().Loose.Value = RowCount", "let1 ; t1/0 ; end1/0/False")]
+    [DataRow("Dim W As New Shelf\nW(1).Value = RowCount", "let11 ; t1/0 ; end0/0/False")]
+    [DataRow("Dim Q(1 To 1) As Object\nDim V As Variant\nSet Q(1) = B\nSet V = New Tick\nQ(V).Value = RowCount", "let1 ; t1/0 ; end1/0/False")]
+    public async Task AValue_GivenToALateBoundObjectThatCodeFinds_IsReadOnceItIsFound(string statement, string expected)
         => await AssertWorkAsync(statement, times: 1, $"Completed | {expected} |");
 
     [TestMethod]
