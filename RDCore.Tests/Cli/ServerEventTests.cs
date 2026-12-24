@@ -1,7 +1,9 @@
 ﻿using NSubstitute;
 using RDCore.CLI.Host.Handlers;
+using RDCore.External;
 using RDCore.External.Automation;
 using RDCore.External.Interaction;
+using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Support.Host;
@@ -508,6 +510,124 @@ public sealed class ServerEventTests
     {
         await server.Gated.Task;
         server.RaiseAsynchronously(server.Created.Single(), "Spilled", [7, false]);
+    }
+
+    // a loop of DoEvents, in a procedure of its own so that nothing else keeps it from being compiled. The server raises its event once, during the DoEvents of
+    // the second turn: the first turn shows that the loop was running, and a loop that nothing ends is over after its last turn.
+    private static async Task<ExecuteResult> LoopWithAnEventDuringDoEventsAsync(VBExecutionEngine engine, string doEvents, int turns, params string[] handles)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        var server = new FakeServer();
+        var desktop = Substitute.For<IDesktop>();
+        var turn = 0;
+        desktop.When(d => d.DoEvents()).Do(_ =>
+        {
+            if (++turn == 2)
+            {
+                server.RaiseAsynchronously(server.Created.Single(), "Spilled", [7, false]);
+            }
+        });
+
+        var program = StandardModule("Program",
+            "Public Sub Main()",
+            "    Dim valve As New Rig.Valve",
+            "    Dim watcher As New Watcher",
+            "    watcher.Watch valve",
+            "    Pumps",
+            "    Debug.Print \"after the loop\"",
+            "End Sub",
+            "Private Sub Pumps()",
+            "    Dim i As Long, x As Integer",
+            $"    For i = 1 To {turns}",
+            $"        {doEvents}",
+            "        Debug.Print i",
+            "    Next",
+            "End Sub",
+            "Public Sub Finish()",
+            "    End",
+            "End Sub");
+
+        ExecuteResult? ran = null;
+        await InspectAsync(WatcherThat(handles), program, (provider, result, _) =>
+        {
+            ran = result;
+            if (engine is VBExecutionEngine.Compiled)
+            {
+                AssertTheLoopRanCompiled(provider);
+            }
+
+            return Task.CompletedTask;
+        }, libraries: Libraries(server) with { Outside = ExternalWorld.None with { Automation = server, Desktop = desktop } }, engine: engine);
+        return ran!;
+    }
+
+    // compiled code counts what it has the interpreter do for it, and the calls of the library it makes itself: the loop's DoEvents is one or the other, and an
+    // interpreted loop counts neither.
+    private static void AssertTheLoopRanCompiled(EnvironmentSessionProvider provider)
+    {
+        Assert.IsTrue(CompiledExecutionTests.ByName(provider).TryGetValue("Pumps", out var loop), "the loop was not given to the compiler");
+        Assert.IsNotNull(loop.Body, string.Join("; ", loop.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+
+        // under the random walk-back the interpreter may be handed any of it.
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsGreaterThan(0L, loop.Body.SupportCallsMade + loop.Body.Recoveries + loop.Body.LibraryCallsMade, "compiled code did not run the loop");
+        }
+    }
+
+    private static void AssertEnded(ExecuteResult result)
+    {
+        CollectionAssert.AreEqual(new[] { "1", "ending" }, result.Output.Select(line => line.Trim()).ToArray());
+        Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
+    }
+
+    // End runs nothing more of the program, the loop whose DoEvents let the handler run included.
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "x = DoEvents()")]
+    [DataRow(VBExecutionEngine.Compiled, "DoEvents")]
+    [DataRow(VBExecutionEngine.Compiled, "x = DoEvents()")]
+    public async Task AHandlerThatEndsTheProgram_DuringDoEvents_EndsTheLoop(VBExecutionEngine engine, string doEvents)
+        => AssertEnded(await LoopWithAnEventDuringDoEventsAsync(engine, doEvents, turns: 3, "    Debug.Print \"ending\"", "    End"));
+
+    // compiled code looks at what stops it at one back edge in 256: a loop of more turns than that says whether an End is something it finds there.
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    public async Task AHandlerThatEndsTheProgram_DuringDoEvents_EndsALongCompiledLoop()
+        => AssertEnded(await LoopWithAnEventDuringDoEventsAsync(
+            VBExecutionEngine.Compiled, "DoEvents", turns: 600, "    Debug.Print \"ending\"", "    End"));
+
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "x = DoEvents()")]
+    [DataRow(VBExecutionEngine.Compiled, "DoEvents")]
+    [DataRow(VBExecutionEngine.Compiled, "x = DoEvents()")]
+    public async Task AProcedureCalledByAHandler_ThatEndsTheProgram_DuringDoEvents_EndsTheLoop(VBExecutionEngine engine, string doEvents)
+        => AssertEnded(await LoopWithAnEventDuringDoEventsAsync(
+            engine, doEvents, turns: 3, "    Debug.Print \"ending\"", "    Finish", "    Debug.Print \"after Finish\""));
+
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "x = DoEvents()")]
+    [DataRow(VBExecutionEngine.Compiled, "DoEvents")]
+    [DataRow(VBExecutionEngine.Compiled, "x = DoEvents()")]
+    public async Task AHandlerThatReturns_DuringDoEvents_LetsTheLoopGoOn(VBExecutionEngine engine, string doEvents)
+    {
+        var result = await LoopWithAnEventDuringDoEventsAsync(engine, doEvents, turns: 3, "    Debug.Print \"handled\"");
+
+        CollectionAssert.AreEqual(new[] { "1", "handled", "2", "3", "after the loop" }, result.Output.Select(line => line.Trim()).ToArray());
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
     }
 
     // the call the program waits in returns while a debugger is at the handler's stop: the program is as the stop left it until the handler is done.
