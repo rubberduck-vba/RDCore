@@ -103,7 +103,7 @@ public static class FileStatementStaticSemantics
                 FileNumber(checks, fileNumber);
                 foreach (var variable in variables)
                 {
-                    checks.RequireVariable(variable, "An input variable", "5.4.5.10");
+                    checks.RequireBoundVariable(variable, "An input variable", "5.4.5.10");
                     checks.RequireNotAnObject(variable, checks.TypeOf(variable), "An input variable", throughUserDefinedTypes: false);
                 }
                 return true;
@@ -123,7 +123,7 @@ public static class FileStatementStaticSemantics
                 {
                     checks.TypeOf(record);
                 }
-                checks.RequireVariable(variable, "The target of a Get statement", "5.4.5.12");
+                checks.RequireBoundVariable(variable, "The target of a Get statement", "5.4.5.12");
                 checks.RequireNotAnObject(variable, checks.TypeOf(variable), "The target of a Get statement", throughUserDefinedTypes: true);
                 return true;
 
