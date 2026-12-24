@@ -184,12 +184,28 @@ internal static class ArgumentListStaticSemantics
     // MS-VBAL §5.3.1.11: a variable given to a ByRef parameter is aliased to it, and is of its declared type. MS-VBA refuses one of another type
     // (Excel-verified): "ByRef argument type mismatch". An array parameter is ArrayError's; a Variant parameter takes any; a parenthesized argument is a
     // value, which is copied (§5.6.6). A parameter of a class takes no Variant variable; of a parameter of Object, and of a Long variable given to either,
-    // the same is refused of a procedure of the workspace (observed in Excel). What a library's object parameter takes is not recorded.
+    // the same is refused of a procedure of the workspace, and so is an element of a Variant array given to either (observed in Excel). What a library's
+    // object parameter takes is not recorded.
     private static VBCompileErrorInfo? ByRefError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
         if (parameter.ParameterKind is not (ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef) || parameter is ParamArrayParameterSymbol
-            || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
-            || argument is not SimpleNameExpressionNode name
+            || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
+        {
+            return null;
+        }
+
+        if (argument is IndexExpressionNode { Callee: SimpleNameExpressionNode array } element)
+        {
+            return parameter.ResolvedType is VBClassType or VBObjectType && IsOfTheWorkspace(procedure)
+                && !IndexExpressionNode.IsEmptyArgumentList(element.Arguments)
+                && context.Resolver.ResolveValue(array, ScopeKind.Local, context.Scope.Uri).Symbol
+                    is ITypedSymbol { ResolvedType: VBArrayType { ItemType: VBVariantType } } held
+                && !ExpressionStaticSemanticsEvaluator.IsProcedure(held)
+                ? VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.SourceLocation, array.IdentifierName)
+                : null;
+        }
+
+        if (argument is not SimpleNameExpressionNode name
             || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol { ResolvedType: var argumentType } variable
             || ExpressionStaticSemanticsEvaluator.IsProcedure(variable) || variable is VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol)
         {

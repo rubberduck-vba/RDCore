@@ -46,7 +46,7 @@ workspace. Each row was observed in Excel (64-bit).
 |A literal `Integer`, `Long` or `String` (`5`, `"x"`)|`ByVal` or `ByRef`|Compile error: Type mismatch|
 |A `Long` variable|`ByVal`|Compile error: Type mismatch|
 |A `Long` variable|`ByRef`|Compile error: ByRef argument type mismatch|
-|A `Variant` variable, whatever it holds|`ByRef`|Compile error: ByRef argument type mismatch|
+|A `Variant` variable or an element of a `Variant` array, whatever it holds|`ByRef`|Compile error: ByRef argument type mismatch|
 |A `Variant` variable|`ByVal`|Compiles|
 |`Empty`, `Null`, `Nothing`, what a function returns as `Variant`, an object of any class|`ByVal` or `ByRef`|Compiles|
 

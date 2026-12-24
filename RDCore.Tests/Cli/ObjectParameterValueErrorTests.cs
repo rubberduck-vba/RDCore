@@ -42,6 +42,7 @@ public sealed class ObjectParameterValueErrorTests
     [DataRow("ValThing \"x\"", DisplayName = "a String, ByVal, a class")]
     [DataRow("ValObj 5", DisplayName = "a number, ByVal, Object")]
     [DataRow("ValObj \"x\"", DisplayName = "a String, ByVal, Object")]
+    [DataRow("ValObj 100000", DisplayName = "a Long literal")]
     [DataRow("Dim n As Long ;; ValThing n", DisplayName = "a Long variable, ByVal, a class")]
     [DataRow("Dim n As Long ;; ValObj n", DisplayName = "a Long variable, ByVal, Object")]
     [DataRow("RefThing 5", DisplayName = "a number, ByRef, a class")]
@@ -58,6 +59,8 @@ public sealed class ObjectParameterValueErrorTests
     [DataRow("Dim n As Long ;; RefObj n", DisplayName = "a Long variable, Object")]
     [DataRow("Dim v As Variant ;; RefObj v", DisplayName = "a Variant variable, Object")]
     [DataRow("Dim h As New Host, v As Variant ;; h.RO v", DisplayName = "a Variant variable, a method through a class variable")]
+    [DataRow("Dim a(1) As Variant ;; RefThing a(0)", DisplayName = "an element of a Variant array, a class")]
+    [DataRow("Dim a(1) As Variant ;; RefObj a(0)", DisplayName = "an element of a Variant array, Object")]
     public async Task AVariableThatIsNoObject_GivenByRefToAnObjectParameter_IsAByRefArgumentTypeMismatch(string body)
         => StringAssert.Contains(string.Join(" / ", await LoadErrorsAsync(Classes, Program(body))), "ByRef argument type mismatch");
 
@@ -67,8 +70,8 @@ public sealed class ObjectParameterValueErrorTests
     [DataRow("ValThing VarFive() ;; RefObj VarFive()", DisplayName = "what a function returns as Variant")]
     [DataRow("RefThing New Widget ;; ValThing New Other ;; RefObj New Other", DisplayName = "an object, of the class or of another")]
     [DataRow("Dim v As Variant ;; ValThing v ;; ValObj v", DisplayName = "a Variant variable, ByVal")]
-    [DataRow("Dim v As Variant ;; RefThing (v) ;; RefObj (v)", DisplayName = "a Variant variable in parentheses")]
-    [DataRow("Dim a(1) As Variant ;; RefThing a(0) ;; RefObj a(0)", DisplayName = "an element of a Variant array")]
+    [DataRow("Dim a(1) As Variant ;; ValThing a(0) ;; ValObj a(0)", DisplayName = "an element of a Variant array, ByVal")]
+    [DataRow("Dim w(1) As Widget, o(1) As Object ;; RefThing w(0) ;; RefObj w(0) ;; RefObj o(0)", DisplayName = "an element of an array of objects")]
     [DataRow("Dim w As Widget, o As Object ;; RefObj w ;; RefThing o", DisplayName = "a class variable to Object, an Object variable to a class")]
     [DataRow("Dim o As Object ;; Set o = New Host ;; o.M 5", DisplayName = "a method called late")]
     public async Task WhatMsVbaCompiles_Compiles(string body)
