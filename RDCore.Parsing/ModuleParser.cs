@@ -976,6 +976,8 @@ public partial class ModuleParser(
             ErrorHandler = errorStrategy,
         };
         parser.Interpreter.PredictionMode = mode;
+        // the slow pass keeps what it predicts with the full context. ANTLR otherwise works it out again for every indent, hundreds of megabytes a module.
+        parser.Interpreter.enable_global_context_dfa = true;
         parser.RemoveErrorListeners();
         if (errorListener is not null)
         {
