@@ -132,6 +132,17 @@ property after the target would. This holds for a variable, `Me`, a public varia
 A target declared as a class that has no default property, or a `Property Get` or a function declared as one, raises error 438 whenever the statement
 runs (MS-VBA: 91 when it holds `Nothing`). MS-VBA compiles it, and [RDC11050](../diagnostics/rdc11050.md) reports the statement.
 
+A variable declared as a class of the project whose default property has a `Property Get` and a `Property Let` is refused, with or without an index, what
+that `Property Let` can't take: [`VBC09310`](../diagnostics/vbc09310.md) _Type mismatch_, at the value, as in MS-VBA (recorded in Excel).
+
+|Value parameter of the default `Property Let`|Value|Example|
+|---|---|---|
+|`Object`|A number|`h = 5`, `h(1) = 5`|
+|A number|A resizable array of numbers, but a `Byte()`|`h = a` after `Dim a() As Long`|
+
+A `Variant`, text, `Empty`, `Null` and an object compile, and so does any value when the target is an `Object`: what the `Property Let` can't take raises
+its error when the statement runs.
+
 A default `Property Get` with no `Property Let` is assigned as [Members of an object](#members-of-an-object) describes: when it returns an object, that
 object's default member is assigned.
 

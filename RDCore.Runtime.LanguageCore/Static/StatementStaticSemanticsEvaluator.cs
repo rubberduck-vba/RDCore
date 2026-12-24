@@ -361,6 +361,17 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
+            // RD-VBAL §5.4.3.8: the default Property Let of an object a variable holds refuses, as the property named does, a number where it takes an Object,
+            // and a resizable array of numbers where it takes a number (MS-VBA, recorded in Excel). Any other value is given to it when the statement runs.
+            if (isLet && targetResult.IsSuccess && valueResult.IsSuccess && DefaultLetValueTypeOf(context, assignment.Target) is { } defaultTakes
+                && (defaultTakes is VBObjectType && valueResult.Result is VBNumericType
+                    || defaultTakes is VBNumericType && valueResult.Result is VBResizableArrayType { ItemType: VBNumericType })
+                && LetCoercionStaticSemantics.Instance.DetermineDeclaredType(context, assignment.Value, valueResult.Result!, defaultTakes) is { IsError: true } mismatch)
+            {
+                CollectError(mismatch, walk);
+                return;
+            }
+
             // MS-VBAL §5.4.3.8: a Let of an object is a Let of its default member, which is given the value Let-coerced to what it takes, as the
             // run-time pass coerces it. An Object's default member is found only when it runs; a class that has none raises 438 and takes no value.
             if (letsADefaultMember && valueResult.IsSuccess && (targetResult.Result is VBObjectType
@@ -1400,6 +1411,31 @@ public static class StatementStaticSemanticsEvaluator
         var property = assignment.Target is IndexExpressionNode { Callee: var called } ? called : assignment.Target;
         return AccessorsOf(context, property) is { } members
             && PropertyBinding.Bind(members, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol { Parameters: [.., var value] }
+            ? value.ResolvedType
+            : null;
+    }
+
+    // the declared type of the value parameter of the default Property Let that a Let to a variable of a class of the workspace calls, `h = 5` or
+    // `h(1) = 5`; null when the target is anything else, when the class has no default member that is read, and when the arguments written are not the
+    // ones the Property Let takes: an empty argument list, or arguments that index what a Property Get with no parameter returns.
+    private static VBType? DefaultLetValueTypeOf(StaticEvaluationContext context, ExpressionNode target)
+    {
+        var index = target as IndexExpressionNode;
+        if (index is not null && IndexExpressionNode.IsEmptyArgumentList(index.Arguments)
+            || (index?.Callee ?? target) is not SimpleNameExpressionNode variable
+            || !ObjectValueStaticSemantics.IsAVariable(context.Resolver.ResolveValue(variable, ScopeKind.Local, context.Scope.Uri).Symbol)
+            || ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, variable).Result is not VBClassType holder
+            || SymbolProperties.IsOfALibraryProject(holder.Symbol)
+            || CurrentTypes.Of(context.Resolver, holder).DefaultMember is not { } defaultMember)
+        {
+            return null;
+        }
+
+        var declared = VBProjectSymbol.ResolveClass(context.Resolver, holder.Symbol) ?? holder.Symbol;
+        var accessors = ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
+            .Where(member => string.Equals(member.Name, defaultMember.Name, StringComparison.OrdinalIgnoreCase));
+        return PropertyBinding.Bind(accessors, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol { Parameters: [.., var value] } let
+            && MemberParameters.WithoutMe(let.Parameters).Length == (index?.Arguments.Length ?? 0) + 1
             ? value.ResolvedType
             : null;
     }
