@@ -162,9 +162,17 @@ internal static class BareFunctionReferenceStaticSemantics
         return isTheProperty ? VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, expression.SourceLocation, name) : null;
     }
 
+    // the Enum's name written alone, or behind a module's: the caller has found it to be read as the property, and so a module written before it is the property's.
     private static bool NamesAnEnumOfTheModule(StaticEvaluationContext context, ExpressionNode expression)
-        => expression is SimpleNameExpressionNode name
-            && context.Scope.Parent?.DeclaredAs(name.IdentifierName).Any(declared => declared is VBEnumMemberSymbol) == true;
+    {
+        var name = expression switch
+        {
+            SimpleNameExpressionNode simple => simple.IdentifierName,
+            MemberAccessExpressionNode { Owner: not InstanceExpressionNode } access => access.Member.IdentifierName,
+            _ => null,
+        };
+        return name is not null && context.Scope.Parent?.DeclaredAs(name).Any(declared => declared is VBEnumMemberSymbol) == true;
+    }
 
     private static VBCompileErrorInfo? ErrorOf(StaticEvaluationContext context, ExpressionNode expression)
     {

@@ -189,6 +189,30 @@ public sealed class PropertyOwnNameReadTests
         Assert.IsEmpty(errors, string.Join(" / ", errors));
     }
 
+    // Excel 16.0.20625: M1.Kind.KindA compiles in M1's own Property Let Kind, beside its Enum Kind; here the module is Program.
+    [TestMethod]
+    public async Task AStandardModulesOwnEnum_BehindTheModulesName_StillQualifiesItsConstants()
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Public Enum Kind", "KindA = 1", "End Enum", "Public Sub Main()", "End Sub",
+            "Public Property Let Kind(ByVal v As Long)", "Dim w As Variant", "If v < 0 Then w = Program.Kind.KindA", "End Property");
+
+        var errors = await ModuleWorkspace.LoadErrorsAsync([], program);
+
+        Assert.IsEmpty(errors, string.Join(" / ", errors));
+    }
+
+    // the same name with no constant after it is the property, where Excel has not been asked.
+    [TestMethod]
+    public async Task APropertysOwnName_BehindItsModulesName_BesideAnEnumOfTheName_IsStillOneInvalidUseOfProperty()
+    {
+        var program = ModuleWorkspace.StandardModule("Program", "Public Enum Kind", "KindA = 1", "End Enum", "Public Sub Main()", "End Sub",
+            "Public Property Let Kind(ByVal v As Long)", "Dim w As Variant", "If v < 0 Then w = Program.Kind", "End Property");
+
+        var errors = await ModuleWorkspace.LoadErrorsAsync([], program);
+
+        StringAssert.Contains(Assert.ContainsSingle(errors), RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_InvalidUseOfProperty);
+    }
+
     // Excel 16.0.20625: Compile error: Invalid use of property, at Kind.
     [TestMethod]
     public Task AnEnumOfAnotherModule_WithThePropertysName_IsAnInvalidUseOfProperty()
