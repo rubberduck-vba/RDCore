@@ -40,7 +40,8 @@ internal static class FormatSections
     /// <summary>
     /// Reads a literal at <paramref name="index"/>, if one begins there, and moves past it: a quoted run (to the end of the section if
     /// its closing quote is missing), or the character after a backslash (nothing after a backslash that ends the section). Text in brackets
-    /// (<c>[Red]</c>, <c>[h]</c>) is a literal that writes nothing (MS-VBA, observed in Excel); a bracket that is empty, or not closed before a <c>;</c>, is a character.
+    /// (<c>[Red]</c>, <c>[h]</c>) is a literal that writes nothing (MS-VBA, observed in Excel); a bracket
+    /// that is empty, or not closed before a <c>;</c>, is a character.
     /// </summary>
     public static bool TryReadLiteral(ReadOnlySpan<char> section, ref int index, out ReadOnlySpan<char> literal)
     {
