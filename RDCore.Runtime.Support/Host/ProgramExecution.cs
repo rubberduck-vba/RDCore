@@ -1605,7 +1605,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         try
         {
             // a program that waits in the handler of an event is in the call that raised it, which may never return once the handler has.
-            _ = ending?.CancelAsync();
+            if (ending is not null)
+            {
+                _ = ending.CancelAsync();
+            }
+
             execution?.Abandon();
             RunProgramHere(session);
             bool wipe;
