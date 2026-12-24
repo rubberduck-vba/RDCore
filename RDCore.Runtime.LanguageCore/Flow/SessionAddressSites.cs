@@ -55,8 +55,7 @@ public static class SessionAddressSites
     /// <summary>
     /// What the first place of the procedure is that gives an address (<see cref="FirstIn(InstructionList, StaticEvaluationContext?)"/>) of memory that
     /// address mode keeps no image of in native memory: every such place but a <c>StrPtr</c>, and a <c>VarPtr</c> of a variable, an element or a field of a
-    /// fixed-width type, a <c>String</c>, or a record of only those and of arrays of them, dynamic or not.
-    /// A program with no such place may run its trusted libraries in its own process.
+    /// fixed-width type, a <c>String</c>, or a record of only those. A program with no such place may run its trusted libraries in its own process.
     /// </summary>
     /// <param name="instructions">The procedure's lowered body.</param>
     /// <param name="context">
@@ -114,7 +113,7 @@ public static class SessionAddressSites
         return null;
     }
 
-    // whether address mode keeps the image of what an argument of VarPtr is: a fixed-width intrinsic, a String, an array of those, a record of those.
+    // whether address mode keeps the image of what an argument of VarPtr is: a fixed-width intrinsic, a String, a record of those.
     private static bool IsImaged(StaticEvaluationContext context, ExpressionNode argument)
         => argument is not NamedArgumentNode
             && !HoldsUnimaged(
@@ -122,10 +121,10 @@ public static class SessionAddressSites
 
     private static bool HoldsUnimaged(ISymbolResolver resolver, VBType? type, HashSet<VBUserDefinedType> seen) => type switch
     {
-        VBArrayType array => HoldsUnimaged(resolver, array.ItemType, seen),
+        VBFixedSizeArrayType array => HoldsUnimaged(resolver, array.ItemType, seen),
         VBUserDefinedType record => CurrentTypes.Of(resolver, record) is var current && seen.Add(current)
             && current.Fields().Any(field => HoldsUnimaged(resolver, field.ResolvedType, seen)),
-        VBVariantType or VBObjectType or VBClassType or VBUnknownType or null => true,
+        VBVariantType or VBObjectType or VBClassType or VBArrayType or VBUnknownType or null => true,
         _ => false,
     };
 

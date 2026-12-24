@@ -113,7 +113,7 @@ internal sealed partial class SessionStorage
         {
             _headerOf.Remove(key);
             _headers.Remove(header.Start);
-            TryFree(header.Start);
+            allocator.TryDeallocate(header.Start, out _);
             Generation++;
         }
     }

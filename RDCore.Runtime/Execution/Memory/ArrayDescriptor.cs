@@ -14,8 +14,7 @@ namespace RDCore.Runtime.Execution.Memory;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A descriptor is made for what holds the array (a variable in address mode, a field of a record, an element, a <c>Variant</c>) the first time its
-/// address is asked for or, in address mode, the first time the pointer to it is written to native memory. A dynamic
+/// A descriptor is made for what holds the array - a field of a record, an element, a <c>Variant</c> - the first time its address is asked for. A dynamic
 /// array's is the same for as long as it holds an array, <c>ReDim</c> or not (A06), and is freed when it holds none, after an <c>Erase</c>; a
 /// <c>Variant</c>'s is the array's, and another array assigned to it has another (B11).
 /// </para>
@@ -47,11 +46,7 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     /// <param name="elements">The address of its elements.</param>
     /// <param name="locks">How many times it is locked.</param>
     /// <param name="pointerWidth">The session's pointer width.</param>
-    /// <param name="forNativeCode">
-    /// Whether native code reads the descriptor. An array of objects then doesn't say that it has an interface identifier (<c>FADF_HAVEIID</c>): the flag
-    /// means the 16 bytes before the descriptor are one, and nothing is written there.
-    /// </param>
-    public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth, bool forNativeCode)
+    public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth)
     {
         // room for the header and the bounds of Rank dimensions.
         var image = new byte[SafeArrayLayout.SizeFor(Rank, pointerWidth)];
@@ -59,16 +54,10 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
         // a 4-byte pointer holds the low 32 bits of the elements' address.
         var data = pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
 
-        var features = Features(array.ItemType);
-        if (forNativeCode)
-        {
-            features &= ~SafeArrayLayout.FadfHaveIid;
-        }
-
         // the last dimension first (A02).
         var bounds = array.Dimensions.Reverse().Select(bound => (Count: bound.Length, bound.LowerBound)).ToImmutableArray();
         SafeArrayLayout.Write(image, pointerWidth, new SafeArrayHeader(
-            (short)array.Rank, features, ElementWidth(array, pointerWidth), locks, new MemoryAddress(data), bounds));
+            (short)array.Rank, Features(array.ItemType), ElementWidth(array, pointerWidth), locks, new MemoryAddress(data), bounds));
         return image;
     }
 

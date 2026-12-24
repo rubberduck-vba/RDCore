@@ -4,7 +4,6 @@ using RDCore.External.Protocol;
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Native;
-using RDCore.Runtime.Execution.Memory;
 using RDCore.Runtime.LanguageCore.Instructions;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Host;
@@ -14,7 +13,6 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
-using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Server.Configuration;
 using RDCore.Tests.Runtime.Libraries;
 using static RDCore.Tests.Cli.ModuleWorkspace;
@@ -40,16 +38,13 @@ public sealed class AddressModeCompiledTests
         $"Private Declare PtrSafe Sub Copy Lib \"{CLibrary}\" Alias \"memcpy\" (ByRef Dest As Any, ByRef Source As Any, ByVal N As LongPtr)",
     ];
 
-    internal static string Program(IEnumerable<string> lines)
+    private static string Program(IEnumerable<string> lines)
         => "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n" + string.Join("\r\n", Declares.Concat(lines)) + "\r\n";
 
-    // what a session does with the program: runs a function and gives the String it returns, says what compiling it made, enters address mode,
-    // says where a variable of the module is, and gives its memory.
-    internal sealed record class Ran(
-        Func<string, string> Call, Func<string, CompilationResult?> Compiled, Action EnterAddressMode,
-        Func<string, MemoryAddress> AddressOf, SessionStorage Storage);
+    // what a session does with the program: runs a function and gives the String it returns, says what compiling it made, and enters address mode.
+    private sealed record class Ran(Func<string, string> Call, Func<string, CompilationResult?> Compiled, Action EnterAddressMode);
 
-    internal static async Task RunAsync(string program, VBExecutionEngine engine, Action<Ran> run)
+    private static async Task RunAsync(string program, VBExecutionEngine engine, Action<Ran> run)
     {
         CompiledExecutionTests.RequirePayloads();
         var host = new NativeCallService(UnsupportedNativePlatform.Instance);
@@ -71,15 +66,7 @@ public sealed class AddressModeCompiledTests
                     return ((VBRuntimeValue<string>)outcome.Result!.RuntimeValue).Value;
                 },
                 name => CompiledExecutionTests.ByName(provider).GetValueOrDefault(name),
-                ((SessionSymbols)session.Symbols).EnterAddressMode,
-                name =>
-                {
-                    Assert.IsTrue(session.Symbols.TryResolveValue("Program", GlobalSymbols.UnresolvedSymbol, out var module));
-                    Assert.IsTrue(session.Symbols.TryResolveValue(name, module!, out var variable));
-                    Assert.IsTrue(session.Symbols.Resolver.TryGetAddress(variable!, out var address), name);
-                    return address;
-                },
-                (SessionStorage)session.Storage));
+                ((SessionSymbols)session.Symbols).EnterAddressMode));
             return Task.CompletedTask;
         }, engine: engine, environment: profile => profile with
         {
@@ -96,7 +83,7 @@ public sealed class AddressModeCompiledTests
     }
 
     // each function called in address mode, with both engines: what it returns, and whether the procedures named are compiled.
-    internal static async Task CheckAsync(string program, IReadOnlyList<(string Function, string Expected)> functions, IReadOnlyList<string> compiled,
+    private static async Task CheckAsync(string program, IReadOnlyList<(string Function, string Expected)> functions, IReadOnlyList<string> compiled,
         IReadOnlyList<string>? interpreted = null)
     {
         foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
