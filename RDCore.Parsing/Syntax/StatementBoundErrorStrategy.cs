@@ -722,7 +722,7 @@ internal sealed class StatementBoundErrorStrategy : DefaultErrorStrategy
     }
 
     // whether the statement at the index is the header of a Type or an Enum, with or without its visibility. A member of a Type may be named Type or Enum
-    // (Type As Long, Type(1) As Long), and one of an Enum too (Type = 1): a header has a blank and the declaration's name after the word.
+    // (Type As Long, Type(1) As Long): a header has a blank after the word, and no As.
     private static bool BeginsATypeOrAnEnum(ITokenStream stream, int index)
     {
         index = PastTheBlanksAt(stream, index);
@@ -738,7 +738,7 @@ internal sealed class StatementBoundErrorStrategy : DefaultErrorStrategy
         }
 
         var next = stream.Get(PastTheBlanksAt(stream, index + 1)).Type;
-        return !EndsAStatement(next) && next is not (VBALexer.AS or VBALexer.LPAREN or VBALexer.EQ);
+        return next != VBALexer.AS;
     }
 
     private static int PastTheBlanksAt(ITokenStream stream, int index)

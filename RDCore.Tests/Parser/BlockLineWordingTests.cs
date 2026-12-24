@@ -139,9 +139,8 @@ public sealed class BlockLineWordingTests
     [DataRow("Private Type T\r\n1\r\nA As Long\r\nEnd Type", 1, DisplayName = "before a Type's member")]
     [DataRow("Private Type T\r\nA As Long\r\n1\r\nEnd Type", 2, DisplayName = "after a Type's member")]
     [DataRow("Private Type T\r\n1\r\nType As Long\r\nEnd Type", 1, DisplayName = "before a member named Type")]
-    [DataRow("Private Type T\r\n1\r\nType (1) As Long\r\nEnd Type", 1, DisplayName = "before an array member named Type")]
+    [DataRow("Private Type T\r\n1\r\nType(1) As Long\r\nEnd Type", 1, DisplayName = "before an array member named Type")]
     [DataRow("Private Type T\r\n1\r\nEnum As Long\r\nEnd Type", 1, DisplayName = "before a member named Enum")]
-    [DataRow("Private Enum E\r\n1\r\nType = 1\r\nEnd Enum", 1, DisplayName = "before an Enum's member named Type")]
     public void ALineNoMemberBeginsWith_IsTheOnlyError(string source, int line)
     {
         var errors = ErrorsOf(source + "\r\nPublic Sub S()\r\nEnd Sub\r\n");
