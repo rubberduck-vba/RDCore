@@ -21,7 +21,8 @@ namespace RDCore.External.Client;
 /// </para>
 /// <para>
 /// A handler of an event runs while the external host waits for it, and the calls it makes say which event they are made for
-/// (<see cref="AutomationRequest.HandlingEvent"/>): the thread that runs the handler is the one that knows.
+/// (<see cref="AutomationRequest.HandlingEvent"/>): the thread that runs the handler is the one that knows. Code evaluated while the handler waits at a stop makes its
+/// calls for that event too.
 /// </para>
 /// <para>
 /// It is the form host of the machine too (<see cref="Forms.IFormHost"/>): a form is an object of the external host's automation servers, whose members are called as
@@ -56,8 +57,8 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     [ThreadStatic]
     private static long _handlingEvent;
 
-    // the event of the external host the calling thread runs a handler of, 0 for none: what the calls it makes are made for. A thread that makes a call for
-    // another takes it from that one.
+    // the event of the external host the calling thread runs a handler of, or code evaluated where that handler is stopped; 0 for none: what the calls it makes
+    // are made for. A thread that makes a call for another takes it from that one.
     internal static long HandlingEvent
     {
         get => _handlingEvent;

@@ -111,6 +111,9 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private volatile Hold? _stoppedHold;
     private volatile Thread? _resuming;
 
+    // the event of the external host that the thread that waits at the stop handles; 0 for none, and while no stop is on.
+    private long _stoppedEvent;
+
     /// <inheritdoc/>
     public Func<IDisposable>? EventScope { get; set; }
 
@@ -686,6 +689,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     {
         _stoppedThread = Thread.CurrentThread;
         _stoppedHold = Own;
+        _stoppedEvent = RemoteAutomationServer.HandlingEvent;
         _ = Interlocked.Increment(ref _stopped);
         return new Scope(() =>
         {
@@ -697,6 +701,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
             _stoppedThread = null;
             _stoppedHold = null;
+            _stoppedEvent = 0;
             _ = Interlocked.Decrement(ref _stopped);
             LookAgain();
         });
@@ -707,9 +712,10 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     {
         // the thread that waits at the stop lends the turn it kept, which the code gives up while it calls and has again afterwards. One that gave it up has
         // nothing to lend: its hold is in again as it goes on, or as an event is handled on it.
-        var (previous, own) = (_role.Value, Own);
-        (_role.Value, _hold.Value) = (Role.Alongside, _stoppedHold ?? own);
-        return new Scope(() => (_role.Value, _hold.Value) = (previous, own));
+        // It lends the event it handles too: the external host's thread that raised it waits for the handler, and makes only the calls made for that event.
+        var (previous, own, ownEvent) = (_role.Value, Own, RemoteAutomationServer.HandlingEvent);
+        (_role.Value, _hold.Value, RemoteAutomationServer.HandlingEvent) = (Role.Alongside, _stoppedHold ?? own, _stoppedEvent);
+        return new Scope(() => (_role.Value, _hold.Value, RemoteAutomationServer.HandlingEvent) = (previous, own, ownEvent));
     }
 
     /// <summary>
