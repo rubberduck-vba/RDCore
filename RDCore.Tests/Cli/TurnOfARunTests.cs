@@ -52,10 +52,12 @@ public sealed class TurnOfARunTests
         public bool IsAvailable => true;
 
         // the wait is over as the event is handled. The bound is only for an event that never is: the call returns then, and says so, and the test fails.
+#pragma warning disable VSTHRD002
         private string Raised()
             => Turn is not { } turn ? "no event"
                 : Task.Factory.StartNew(() => turn.RunEvent(() => { }), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default)
                     .Wait(TimeSpan.FromMinutes(1)) ? "handled" : "never handled";
+#pragma warning restore VSTHRD002
 
         public object CreateObject(string progId) => new();
 
