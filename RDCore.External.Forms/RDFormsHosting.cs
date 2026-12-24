@@ -191,6 +191,9 @@ public static class RDFormsHosting
             ? ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).Create(form)
             : microsoftForms.Create(form);
 
+        // RDForms reads the screen, whatever hosts a form: a UserForm's host is not asked.
+        public ScreenSize GetScreenSize(bool unattended) => ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).GetScreenSize(unattended);
+
         // an owner from another host is not one of this host's forms.
         public void Show(object form, bool modal, object? owner = null)
         {
