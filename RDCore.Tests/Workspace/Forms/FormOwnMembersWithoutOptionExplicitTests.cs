@@ -1,6 +1,5 @@
 using System.Collections.Concurrent;
 using RDCore.Diagnostics.Analyzers;
-using RDCore.Forms.Libraries;
 using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.Parsing;
@@ -28,6 +27,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// declares no variable. A member RD-VBA adds to VB6's <c>VB.Form</c> is a name VB6 does not know: written alone, it declares a variable, as in VB6.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class FormOwnMembersWithoutOptionExplicitTests
 {
     private const string FormName = "Form1";
@@ -36,11 +36,12 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
 
     private static readonly Uri FormUri = SymbolUri.Module(Root, FormName);
 
-    // the symbols of the libraries RDForms describes that a project references: a VB6 project references VB without listing it.
+    // the symbols of the shipped libraries a project references: a VB6 project references VB without listing it. RDForms describes VB, which loads only
+    // with the libraries it depends on.
     private static readonly ConcurrentDictionary<string, IReadOnlyList<Symbol>> Libraries = new();
 
     private static IReadOnlyList<Symbol> LibrariesOf(SupportedLanguage language, params string[] references)
-        => Libraries.GetOrAdd($"{language.Id} {string.Join(" ", references)}", _ => SymbolsOf(RDFormsLibraries.Instance, language, references));
+        => Libraries.GetOrAdd($"{language.Id} {string.Join(" ", references)}", _ => SymbolsOf(ShippedLibrariesTests.Platform, language, references));
 
     private static IReadOnlyList<Symbol> SymbolsOf(ILibrarySource source, SupportedLanguage language, params string[] references)
         => [.. new LibrarySymbolProvider(
@@ -198,7 +199,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
             "local" => ComposeVB6Form(Work("Dim Tag As Long|Tag = 1")),
             "parameter" => ComposeVB6Form(Lines("Public Sub Work(ByVal Tag As Long)", "Tag = 1", "End Sub")),
             "module variable" => ComposeVB6Form(Lines("Private Tag As Long") + Work("Tag = 1")),
-            _ => ComposeVB6Form(Work("Tag = 1"), "   Begin VB.TextBox Tag ", "   End"),
+            _ => ComposeVB6Form(Work("Tag = 1"), "   Begin VB.TextBox Tag ", "      TabIndex        =   0", "   End"),
         };
 
         var bound = form.BoundTo("Tag");
@@ -219,8 +220,8 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
 
     // ---- the classes whose code names the members of another class ----
 
-    // a UserControl's base class and a worksheet's host class are named by the module's symbol, and looked up by the resolver: the first pass over the
-    // workspace finds their members already, and no variable is declared.
+    // a UserControl's base class and a worksheet's host class are named by the module's symbol, and looked up by the resolver: the resolver made of
+    // the first pass over the workspace finds their members already, and no variable is declared.
     [TestMethod]
     public void AUserControlsBaseMember_NamedAlone_IsTheBaseClasses()
     {
@@ -268,6 +269,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
         StringAssert.StartsWith(SymbolHover.Of(named.Value.Symbol).Declaration, "Public Property ");
     }
 
+    // Slow: a whole semantic pass over a workspace, with the shipped libraries.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     public async Task TheUndeclaredVariablesOfAFormsCode_AreNoMembersOfTheForm()
@@ -287,6 +289,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
 
     // ---- what the program does ----
 
+    // Slow: each row runs a program that shows the form.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [DataRow(VBExecutionEngine.Interpreter, "Caption = \"Own\"", "Form1.Caption", new[] { "Own" })]
