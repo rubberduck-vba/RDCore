@@ -10,8 +10,10 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Runtime.Execution;
@@ -29,7 +31,7 @@ namespace RDCore.Runtime.Execution;
 /// error. So the declared type of each variable is resolved before its field is read, not after.
 /// </remarks>
 /// <param name="Assignments">Resolves each variable and Let-assigns the value read into it.</param>
-public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments)
+public sealed partial record class InputListEvaluator(LetAssignmentEvaluator Assignments)
 {
     private const char Quote = '"';
     private const char Delimiter = '#';
@@ -216,7 +218,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         {
             // "If the first character at file-pointer-position is not '#', then error 6 ('Overflow') is
             // generated" - so a Date variable takes a delimited field and nothing else.
-            if (field.Kind is not FieldKind.Delimited || !ValueConversions.TryInterpretDate(field.Text, out var date, regional))
+            if (field.Kind is not FieldKind.Delimited || !TryReadDate(field.Text, regional, out var date))
             {
                 return false;
             }
@@ -242,8 +244,7 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         return true;
     }
 
-    // the delimited spellings Write # emits, read back as the values they were written from. A date is read as a String is converted to one, however it is
-    // written, as MS-VBA reads it (recorded in Excel): a year below 100 is in the window of the regional settings, zeros before it or not.
+    // the delimited spellings Write # emits, read back as the values they were written from, and a date in the other spellings TryReadDate reads.
     private static VBTypedValue DelimitedValue(string text, RegionalSettings regional) => text switch
     {
         True => VBBooleanValue.True,
@@ -256,11 +257,41 @@ public sealed record class InputListEvaluator(LetAssignmentEvaluator Assignments
         _ when text.StartsWith(Error, StringComparison.Ordinal)
             && int.TryParse(text[Error.Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
             => new VBErrorValue(number),
-        _ when ValueConversions.TryInterpretDate(text, out var date, regional) => date,
+        _ when TryReadDate(text, regional, out var date) => date,
         // a delimited field that spells none of those is text; the coercion the assignment applies decides
         // whether the variable it is going into can take it.
         _ => new VBStringValue(text),
     };
+
+    // a date written in one of the forms of RecordedDate, read as IsDate reads a String. Recorded in Excel: yyyy-mm-dd and mm/dd/yyyy, and a year below 100,
+    // which is in the window of the regional settings, zeros before it or not. A first number of three or four digits is the year: 0005-12-31, which IsDate
+    // reads as May 12, 2031, is no date here.
+    private static bool TryReadDate(string text, RegionalSettings regional, [NotNullWhen(true)] out VBDateValue? date)
+    {
+        date = null;
+        var written = RecordedDate().Match(text);
+        if (!written.Success || !ValueConversions.TryInterpretDate(text, out var read, regional))
+        {
+            return false;
+        }
+
+        if (written.Groups["first"].Length > 2)
+        {
+            var day = DateTime.FromOADate(read.SerialValue);
+            if (day.Month != int.Parse(written.Groups["second"].Value, CultureInfo.InvariantCulture)
+                || day.Day != int.Parse(written.Groups["third"].Value, CultureInfo.InvariantCulture))
+            {
+                return false;
+            }
+        }
+
+        date = read;
+        return true;
+    }
+
+    // three numbers separated by - or by /, with or without hh:mm:ss after them, or hh:mm:ss alone.
+    [GeneratedRegex(@"\A(?:(?<first>[0-9]{1,4})(?<separator>[-/])(?<second>[0-9]{1,2})\k<separator>(?<third>[0-9]{1,4})(?: [0-9]{2}:[0-9]{2}:[0-9]{2})?|[0-9]{2}:[0-9]{2}:[0-9]{2})\z", RegexOptions.CultureInvariant)]
+    private static partial Regex RecordedDate();
 
     private static bool IsNumeric(string text)
         => text.Length > 0 && text.All(character => char.IsAsciiDigit(character) || NumericPunctuation.Contains(character));

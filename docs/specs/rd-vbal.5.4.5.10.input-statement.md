@@ -28,9 +28,14 @@ out of range is error 9 before anything is read. Then, for each target in turn, 
 2. Reads the target's field from the file, through the channel's character input surface.
 3. Let-assigns what it read to the target, at the subscripts it evaluated.
 
-The text between two `#`, read into a `Date` or a `Variant`, is a date when it reads as one by the rules that convert a `String` to a `Date`
-([**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md#regional-settings)): `#12/31/1999#` is the same date as `#1999-12-31#`. A year below 100 is
-in the window of `TwoDigitYearMax`, zeros before it or not, as in MS-VBA: `#0099-12-31#` is in 1999 and `#0001-01-01#` in 2001. A year from 100 is as written.
+The text between two `#`, read into a `Date`, a number or a `Variant`, is a date when it is three numbers separated by `-` or by `/`, with or without a
+time written `hh:mm:ss`, or such a time alone, and `IsDate` says that the text is a date
+([**RD-VBAL §5.5.1.2** Runtime semantics](rd-vbal.5.5.1.2.runtime-semantics.md#reading-a-string-as-a-number-or-a-date)): `#12/31/1999#` is the same date as
+`#1999-12-31#`. A year below 100 is in the window of `TwoDigitYearMax`, zeros before it or not, as in MS-VBA: `#0099-12-31#` is in 1999 and
+`#0001-01-01#` in 2001. A year from 100 is as written.
+
+Any other text is not a date: `#Jan 2 2020#`, `#1:30 PM#` and `#36525#` are error 6 in a `Date` and text in a `Variant`, and a number is given what the
+text converts to. So is `#0005-12-31#`: a first number of three or four digits is the year, and `IsDate` reads this one as a month.
 
 **RD-VBA differs from MS-VBAL:** **MS-VBAL §5.4.5.10** processes each variable of the list in turn. MS-VBA resolves
 every target first, and RD-VBA follows it: in `Input #1, i, a(i)`, the `i` of before the statement selects the element.

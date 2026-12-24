@@ -109,7 +109,7 @@ public sealed class InputStatementTests
         Assert.AreEqual("b", values["B"]);
     }
 
-    // recorded in Excel (16.0.20625), into a Date and into a Variant; #12/31/1999# into a Date only.
+    // recorded in Excel (16.0.20625), into a Date and into a Variant.
     [TestMethod]
     [DataRow("1999-12-31", "1999-12-31 00:00:00")]
     [DataRow("0099-12-31", "1999-12-31 00:00:00", DisplayName = "a year below 100, in four digits")]
@@ -128,6 +128,50 @@ public sealed class InputStatementTests
             Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
             Assert.AreEqual(expected, Written(value), $"into a {type.Name}");
         }
+    }
+
+    // text that is no date to Input #: error 6 into a Date, the text into a Variant, and into a number what the text converts to, or error 13.
+    [TestMethod]
+    [DataRow("Jan 2 2020", null, DisplayName = "a month name")]
+    [DataRow("2 January 2020", null, DisplayName = "a day and a month name")]
+    [DataRow("1:30 PM", null, DisplayName = "a time with PM")]
+    [DataRow("1/2", null, DisplayName = "two numbers")]
+    [DataRow("1.30", 1.3, DisplayName = "a dot, as in a time")]
+    [DataRow("1.5", 1.5, DisplayName = "a decimal number")]
+    [DataRow("36525", 36525.0, DisplayName = "a whole number")]
+    [DataRow("0005-12-31", null, DisplayName = "a year from 1 to 12, in four digits")]
+    public void Input_ADelimitedFieldInNoRecordedDateForm_IsItsText(string field, double? number)
+    {
+        var (refused, _) = RunOne($"#{field}#\r\n", VBDateType.TypeInfo);
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, refused.Kind);
+        Assert.AreEqual((int)VBRuntimeErrorId.Overflow, refused.ErrorInfo!.ErrorId);
+
+        var (_, text) = RunOne($"#{field}#\r\n", VBStringType.TypeInfo);
+        Assert.AreEqual($"#{field}#", text);
+
+        var (_, held) = RunOne($"#{field}#\r\n", VBVariantType.TypeInfo);
+        Assert.AreEqual(field, held);
+
+        var (converted, value) = RunOne($"#{field}#\r\n", VBDoubleType.TypeInfo);
+        if (number is { } expected)
+        {
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, converted.Kind, converted.ErrorInfo?.Verbose);
+            Assert.AreEqual(expected, value);
+        }
+        else
+        {
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.Error, converted.Kind);
+            Assert.AreEqual((int)VBRuntimeErrorId.TypeMismatch, converted.ErrorInfo!.ErrorId);
+        }
+    }
+
+    [TestMethod]
+    public void Input_ADateField_IntoADouble_IsItsSerial()
+    {
+        var (outcome, value) = RunOne("#1999-12-31#\r\n", VBDoubleType.TypeInfo);
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual(36525.0, value);
     }
 
     // the time Write # writes of a Date with no day, which is on day 0.
