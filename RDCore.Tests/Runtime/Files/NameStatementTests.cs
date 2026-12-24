@@ -1,5 +1,6 @@
 using RDCore.Runtime.Execution;
 using RDCore.SDK.Model.Errors;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -123,13 +124,13 @@ public sealed class NameStatementTests
         Assert.IsFalse(files.Directory.Exists($"{Root}/nowhere"));
     }
 
-    // Excel was asked about a file only: a directory keeps its error.
+    // Excel: Name folder to no folder err 53.
     [TestMethod]
-    public void ADirectoryGivenANameInADirectoryThatIsNotThere_IsError76()
+    public void ADirectoryGivenANameInADirectoryThatIsNotThere_IsError53()
     {
         var (files, outcome) = Run($"Name \"{Root}/dir\" As \"{Root}/nowhere/dir\"");
 
-        AssertFailed(outcome, VBRuntimeErrorId.PathNotFound);
+        AssertFailed(outcome, VBRuntimeErrorId.FileNotFound);
         Assert.IsTrue(files.Directory.Exists($"{Root}/dir"));
     }
 
@@ -141,6 +142,40 @@ public sealed class NameStatementTests
 
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
         Assert.AreEqual("hello", files.File.ReadAllText($"{Root}/old.txt"));
+    }
+
+    // Excel: Name folder itself ok.
+    [TestMethod]
+    public void ADirectory_GivenItsOwnName_KeepsWhatIsInIt()
+    {
+        var (files, outcome) = Run($"Name \"{Root}/dir\" As \"{Root}/dir\"");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual("inside", files.File.ReadAllText($"{Root}/dir/inside.txt"));
+    }
+
+    // Excel: Name folder capitals ok. On a real disk: the fake one loses a directory it renames to other capitals.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public void OnARealDisk_ADirectoryGivenOtherCapitals_IsListedByThem_WithWhatIsInIt()
+    {
+        var folder = Directory.CreateTempSubdirectory("rdcore-name-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(folder, "wd"));
+            File.WriteAllText(Path.Combine(folder, "wd", "inside.txt"), "inside");
+
+            var (_, outcome) = RuntimeSourceHarness.Run(new FileSystem(), [],
+                $"Name \"{Path.Combine(folder, "wd")}\" As \"{Path.Combine(folder, "WD")}\"");
+
+            Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+            CollectionAssert.AreEqual(new[] { "WD" }, new DirectoryInfo(folder).EnumerateDirectories().Select(directory => directory.Name).ToArray());
+            Assert.AreEqual("inside", File.ReadAllText(Path.Combine(folder, "WD", "inside.txt")));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     // Excel: case only ok. Where the disk keeps capitals apart this is an ordinary rename, and the directory lists the same.

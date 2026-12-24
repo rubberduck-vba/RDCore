@@ -432,14 +432,14 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         var fullPath = fileSystem.Path.GetFullPath(path);
 
         // "If <mode> is Append or Output, the path specification MUST NOT identify an external file that
-        // currently has a file number association" - and MS-VBA refuses to open a file again that is open for Append or Output (recorded in Excel for Input
-        // and Binary; Random follows them).
-        if (_channels.Values.Any(channel => (IsSequentialWrite(mode) || IsSequentialWrite(channel.Mode)) && PathsMatch(channel.FullPath, path)))
+        // currently has a file number association" - and MS-VBA opens a file again only as it is open: Input with Input, Binary or Random with either
+        // (recorded in Excel, except Binary with Random).
+        if (_channels.Values.Any(channel => !CanOpenAgain(channel.Mode, mode) && PathsMatch(channel.FullPath, path)))
         {
             return VBRuntimeErrorId.FileAlreadyOpen.ToCode();
         }
 
-        // a folder cannot be opened, in any mode (MS-VBA, recorded in Excel for Input and Output; the other modes follow them).
+        // a folder cannot be opened, in any mode (MS-VBA, recorded in Excel).
         if (fileSystem.Directory.Exists(path))
         {
             return VBRuntimeErrorId.PathOrFileAccessError.ToCode();
@@ -447,8 +447,9 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
         // "If the external file... does not exist, an attempt is made to create the external file unless
         // <mode> is the keyword Input, in which case an error is generated." In a folder that does not exist it is the open that says so, 76. A name the
-        // disk cannot hold, in a folder that exists, is not found either.
-        if (mode is VBFileMode.Input && !fileSystem.File.Exists(path) && ParentExists(path))
+        // disk cannot hold, in a folder that exists, is not found either, nor is a file of a network share that is not there. No row in Excel asks about a
+        // share, and none may: 53 is what RD-VBA has always given for it.
+        if (mode is VBFileMode.Input && !fileSystem.File.Exists(path) && (ParentExists(path) || IsOnMissingShare(fullPath)))
         {
             return VBRuntimeErrorId.FileNotFound.ToCode();
         }
@@ -497,7 +498,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         }
 
         // a file given its own name, or other capitals of it, is not a name that exists already: MS-VBA renames it (recorded in Excel).
-        var isSameFile = isFile && PathsMatch(oldPath, newPath);
+        var isSameFile = PathsMatch(oldPath, newPath);
         if (isSameFile && string.Equals(fileSystem.Path.GetFullPath(oldPath), fileSystem.Path.GetFullPath(newPath), StringComparison.Ordinal))
         {
             return null;
@@ -509,11 +510,10 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
             return VBRuntimeErrorId.FileAlreadyExists.ToCode();
         }
 
-        // "Name cannot create a new file, directory, or folder": the folder the new name is in is not made for it. MS-VBA raises 53 for a file (recorded
-        // in Excel).
+        // "Name cannot create a new file, directory, or folder": the folder the new name is in is not made for it. MS-VBA raises 53 (recorded in Excel).
         if (!ParentExists(newPath))
         {
-            return isFile ? VBRuntimeErrorId.FileNotFound.ToCode() : VBRuntimeErrorId.PathNotFound.ToCode();
+            return VBRuntimeErrorId.FileNotFound.ToCode();
         }
 
         // "Name can move a file across drives, but it can only rename an existing directory or folder when both
@@ -539,7 +539,13 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
     private static bool HasWildcard(string path) => path.AsSpan().IndexOfAny('*', '?') >= 0;
 
-    private static bool IsSequentialWrite(VBFileMode mode) => mode is VBFileMode.Output or VBFileMode.Append;
+    private static bool CanOpenAgain(VBFileMode open, VBFileMode mode) => open is VBFileMode.Input
+        ? mode is VBFileMode.Input
+        : open is VBFileMode.Binary or VBFileMode.Random && mode is VBFileMode.Binary or VBFileMode.Random;
+
+    // whether a full path is of a network share that does not exist: its root begins with two separators, and is not there.
+    private bool IsOnMissingShare(string fullPath)
+        => fileSystem.Path.GetPathRoot(fullPath) is { } root && root.StartsWith(@"\\", StringComparison.Ordinal) && !fileSystem.Directory.Exists(root);
 
     // what every path a VBA file function is given goes through first: its \ is a separator on every platform, so VBA written with Windows paths runs
     // as is where the file system's own separator is /. Where it is, a file whose name holds a \ is out of VBA's reach. A path that is not fully

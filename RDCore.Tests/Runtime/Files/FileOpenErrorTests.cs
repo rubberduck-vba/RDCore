@@ -64,14 +64,18 @@ public sealed class FileOpenErrorTests
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
     }
 
-    // Excel: Output then Input err 55; Append then Input err 55; Input then Output err 55; Output then Binary err 55. The other pairs follow one rule:
-    // a file open for Output or Append is not opened again, and one that is open is not opened for them.
+    // Excel: Output then Input, Append then Input, Input then Output, Output then Binary, Output then Random, Input then Binary, Input then Random, Binary
+    // then Input: err 55. Input then Append follows them.
     [TestMethod]
     [DataRow("Output", "Input", DisplayName = "Output then Input")]
     [DataRow("Append", "Input", DisplayName = "Append then Input")]
     [DataRow("Output", "Binary", DisplayName = "Output then Binary")]
     [DataRow("Input", "Append", DisplayName = "Input then Append")]
-    public void Open_OfAFileOpenForSequentialWriting_OrForIt_IsFileAlreadyOpen(string first, string second)
+    [DataRow("Output", "Random", DisplayName = "Output then Random")]
+    [DataRow("Input", "Binary", DisplayName = "Input then Binary")]
+    [DataRow("Input", "Random", DisplayName = "Input then Random")]
+    [DataRow("Binary", "Input", DisplayName = "Binary then Input")]
+    public void Open_OfAnOpenFile_InAModeThatDoesNotGoWithIt_IsFileAlreadyOpen(string first, string second)
     {
         var outcome = Run(Files(), $"Open \"{Root}/a.txt\" For {first} As #1", $"Open \"{Root}/a.txt\" For {second} As #2");
 
@@ -79,11 +83,12 @@ public sealed class FileOpenErrorTests
         Assert.AreEqual((int)VBRuntimeErrorId.FileAlreadyOpen, outcome.ErrorInfo!.ErrorId);
     }
 
-    // Excel: Binary twice ok.
+    // Excel: Binary twice ok. Input twice and Random twice follow it.
     [TestMethod]
     [DataRow("Binary", "Binary", DisplayName = "Binary twice")]
-    [DataRow("Binary", "Input", DisplayName = "Binary then Input")]
-    public void Open_OfAFileOpenForNoSequentialWriting_Succeeds(string first, string second)
+    [DataRow("Input", "Input", DisplayName = "Input twice")]
+    [DataRow("Random", "Random", DisplayName = "Random twice")]
+    public void Open_OfAnOpenFile_InAModeThatGoesWithIt_Succeeds(string first, string second)
     {
         var outcome = Run(Files(), $"Open \"{Root}/a.txt\" For {first} As #1", $"Open \"{Root}/a.txt\" For {second} As #2");
 
@@ -96,6 +101,25 @@ public sealed class FileOpenErrorTests
         var outcome = Run(Files(), $"Open \"{Root}/a.txt\" For Output As #1", $"Open \"{Root}/folder/../a.txt\" For Input As #2");
 
         Assert.AreEqual((int)VBRuntimeErrorId.FileAlreadyOpen, outcome.ErrorInfo!.ErrorId);
+    }
+
+    // a disk with no network shares reads such a path as one from its root, in folders that are not there.
+    [TestMethod]
+    [DataRow("//server/share/a.txt", VBRuntimeErrorId.FileNotFound, DisplayName = "a share that is not there")]
+    [DataRow("//server/there/nodir/a.txt", VBRuntimeErrorId.PathNotFound, DisplayName = "a missing folder of a share that is there")]
+    public void Open_ForInput_OnANetworkShare_RaisesTheErrorOfWhatIsMissing(string path, VBRuntimeErrorId expected)
+    {
+        var fileSystem = Files();
+        if (fileSystem.Path.DirectorySeparatorChar != '\\')
+        {
+            Assert.Inconclusive("this file system has no network shares");
+        }
+
+        fileSystem.AddDirectory(@"\\server\there\folder");
+
+        var outcome = Run(fileSystem, $"Open \"{path}\" For Input As #1");
+
+        Assert.AreEqual((int)expected, outcome.ErrorInfo?.ErrorId);
     }
 
     // whether another spelling in capitals is the same file is the disk's to say, which each of the two systems the tests run on says differently.
