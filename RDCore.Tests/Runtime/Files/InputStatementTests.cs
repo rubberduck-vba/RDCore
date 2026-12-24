@@ -235,6 +235,9 @@ public sealed class InputStatementTests
     [DataRow("#1.5.99#", DisplayName = "no date")]
     [DataRow("##1999-12-31##", DisplayName = "two # on each side")]
     [DataRow("#Jan 2, 2020#", DisplayName = "a comma")]
+    [DataRow("#NULL#")]
+    [DataRow("#ERROR 5#")]
+    [DataRow("#abc#")]
     public void Input_AFieldThatStartsWithAHash_IsZeroInANumber_AndTypeMismatchInABoolean(string field)
     {
         foreach (var type in new VBType[] { VBLongType.TypeInfo, VBIntegerType.TypeInfo, VBCurrencyType.TypeInfo })
@@ -250,13 +253,23 @@ public sealed class InputStatementTests
         Assert.AreEqual(true, Convert.ToBoolean(kept["V"]));
     }
 
-    // not recorded in Excel yet.
+    // recorded in Excel: #TRUE# is no number either.
     [TestMethod]
-    [DataRow("#NULL#")]
-    [DataRow("#ERROR 5#")]
-    public void Input_NullOrAnError_IsFalseInABoolean(string field)
+    [DataRow("#TRUE#")]
+    [DataRow("#FALSE#")]
+    public void Input_TrueOrFalse_IsZeroInALong(string field)
     {
-        var (outcome, values) = Run($"{field}\r\n", [("V", VBBooleanType.TypeInfo)], "V = True", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+        var (outcome, values) = Run($"{field}\r\n", [("V", VBLongType.TypeInfo)], "V = -5", $"Open \"{Path}\" For Input As #1", "Input #1, V");
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        Assert.AreEqual(0, values["V"]);
+    }
+
+    // recorded in Excel: without the # signs, text is False and no error.
+    [TestMethod]
+    public void Input_TextWithNoHash_IsFalseInABoolean()
+    {
+        var (outcome, values) = Run("abc\r\n", [("V", VBBooleanType.TypeInfo)], "V = True", $"Open \"{Path}\" For Input As #1", "Input #1, V");
 
         Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
         Assert.AreEqual(false, Convert.ToBoolean(values["V"]));
