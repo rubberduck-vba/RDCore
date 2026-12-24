@@ -1,5 +1,6 @@
 using NSubstitute;
 using RDCore.External.Automation;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.IO.Abstractions;
@@ -222,11 +223,12 @@ public sealed class JsonLibraryTests
     {
         var server = Substitute.For<IAutomationServer>();
         server.IsAvailable.Returns(true);
-        server.CreateObject(Arg.Any<string>()).Returns(new object());
+        server.GetObject(Arg.Any<ExternalObjectRequest>()).Returns(new object());
 
         var printed = await ModuleWorkspace.RunAsync([], ModuleWorkspace.StandardModule("Program", "Option Explicit", "Public Sub Main()",
             "Dim o As Object", "Set o = CreateObject(\"Lab.Shelf\")", "Dim written As String", "Dim v As Variant",
-            "On Error Resume Next", converted, "Debug.Print Err.Number", "End Sub"), RDJson with { Automation = server });
+            "On Error Resume Next", converted, "Debug.Print Err.Number", "End Sub"),
+            new ModuleWorkspace.WorkspaceLibraries(["RDJson"], JsonReferencedProjectTests.RDJson, server));
 
         CollectionAssert.AreEqual(new[] { "13" }, printed, Joined(printed));
     }
