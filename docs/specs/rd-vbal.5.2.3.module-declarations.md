@@ -267,6 +267,8 @@ of the `Variant`, which hold its type number: 3 for a `Long` (observed in Excel)
 > [!NOTE]
 > **Not implemented.** An array is not passed to a native procedure: a `Declare` with an array parameter (for example `Ptr() As Any`) is refused with error 48 before any argument is evaluated, since RDCore holds no `SAFEARRAY` to hand over. An array element passed `ByRef` to an `As Any` parameter is passed.
 
+Any other argument that can't be passed to a library function, such as an object, and a function declared to return an object, an array or a user-defined type, raise [`VBR50004`](../diagnostics/vbr50004.md): the function isn't called. When the arguments can be described but the call still can't be made, the call raises [`VBR00048`](../diagnostics/vbr00048.md).
+
 A `Variant` given to an `As Any` parameter with `ByVal` neither in the call nor in the declaration is passed as the address of a `VARIANT`, as `VarPtr` gives it: 24 bytes where pointers are 64 bits and 16 where they are 32, with the type in the first two bytes and the data 8 bytes in. The function is given a copy. The variable takes what the function left there when that differs from what it was given, and is not assigned otherwise.
 
 - A `String` in the copy is a string of its own, whose pointer is good for the length of the call. A function that replaces or moves that pointer leaves the string unfreed.
@@ -274,7 +276,7 @@ A `Variant` given to an `As Any` parameter with `ByVal` neither in the call nor 
 - A `ByRef` parameter declared `Variant`, or an element of a `ParamArray`, that refers to a variable of another type is passed as a `VARIANT` that holds the variable's value. What the function writes there is not written to the variable. An array, a user-defined type and a fixed-length `String` are excepted.
 
 > [!NOTE]
-> **Not implemented.** A `Variant` that holds an array, a user-defined type or an object other than `Nothing` is not passed to an `As Any` parameter as a `VARIANT`: the run stops with an internal error, and the function is not called. An element of an array of `Variant`s is passed as that one `VARIANT`: the elements after it are not passed with it.
+> **Not implemented.** A `Variant` that holds an array, a user-defined type or an object other than `Nothing` is not passed to an `As Any` parameter as a `VARIANT`: the call raises [`VBR50004`](../diagnostics/vbr50004.md) and the function is not called. An element of an array of `Variant`s is passed as that one `VARIANT`: the elements after it are not passed with it.
 
 An argument passed by value to an `As Any` parameter, written `ByVal` in the call or in the declaration, is passed as the value it is, and a `Variant` as the value it holds:
 

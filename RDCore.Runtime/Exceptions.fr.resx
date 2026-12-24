@@ -423,6 +423,15 @@
   <data name="VBDeclare_ValueNotPassed_Verbose" xml:space="preserve">
     <value>{0} n'a pas été appelée : l'argument de {1} est une valeur de type {2}, qui ne peut pas être passée par valeur à un paramètre As Any.</value>
   </data>
+  <data name="VBDeclare_ArgumentNotPassed_Verbose" xml:space="preserve">
+    <value>{0} n'a pas été appelée : l'argument de {1} est une valeur de type {2}, qui ne peut pas être passée à une fonction de bibliothèque.</value>
+  </data>
+  <data name="VBDeclare_ResultNotReturned_Verbose" xml:space="preserve">
+    <value>{0} n'a pas été appelée : une fonction de bibliothèque ne peut pas renvoyer une valeur de type {1}.</value>
+  </data>
+  <data name="VBDeclare_NotCalled_Verbose" xml:space="preserve">
+    <value>{0} dans {1} n'a pas pu être appelée avec ces arguments.</value>
+  </data>
   <data name="VBDeclare_TrustedInExternalHost_Notice" xml:space="preserve">
     <value>{0} est de confiance, mais s'exécute dans l'hôte externe : le profil du programme est en {1} bits, et le processus de RDCore en {2} bits.</value>
   </data>

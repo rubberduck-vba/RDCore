@@ -965,6 +965,33 @@ namespace RDCore.Runtime {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: the argument for {1} is a value of type {2}, which can&apos;t be passed to a library function..
+        /// </summary>
+        internal static string VBDeclare_ArgumentNotPassed_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_ArgumentNotPassed_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: a library function can&apos;t return a value of type {1}..
+        /// </summary>
+        internal static string VBDeclare_ResultNotReturned_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_ResultNotReturned_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} in {1} could not be called with these arguments..
+        /// </summary>
+        internal static string VBDeclare_NotCalled_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_NotCalled_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} was not called: the argument for {1} is a value of type {2}, which can&apos;t be passed by value to an As Any parameter..
         /// </summary>
         internal static string VBDeclare_ValueNotPassed_Verbose {
