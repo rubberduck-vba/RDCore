@@ -89,6 +89,31 @@ public sealed class CompiledRecordTests
             "    Next",
             "End Sub"), "Bump", recoveries: 0);
 
+    // the record a field is found in is the one its variable, or its With block, holds at that statement: a With gives the block another element at each pass
+    // (MS-VBAL §5.4.2.21), and a call that assigns the variable whole writes in the record it holds (MS-VBAL §5.4.3.8).
+    [TestMethod]
+    [DataRow("123,11,12,13", "Dim A(1 To 3) As TPoint, I As Long, S As Long ;; A(1).X = 1: A(2).X = 2: A(3).X = 3 ;; For I = 1 To 3 ;; With A(I)"
+        + " ;; S = S * 10 + .X ;; .X = .X + 10 ;; End With ;; Next ;; Debug.Print S & \",\" & A(1).X & \",\" & A(2).X & \",\" & A(3).X",
+        DisplayName = "a With block opened on another element at each pass")]
+    [DataRow("15,6", "Dim R As TPoint, S As Long ;; R.X = 1: S = R.X ;; Assign R, 5 ;; S = S * 10 + R.X: R.X = R.X + 1 ;; Debug.Print S & \",\" & R.X",
+        DisplayName = "after a call that assigned it whole")]
+    public async Task AFieldIsReadAndWritten_InTheRecordItsVariableHoldsThen(string expected, string body)
+    {
+        var results = await AssertAlikeAsync(Module([
+            "Public Sub Main()",
+            "    Walk",
+            "End Sub",
+            "Private Sub Walk()",
+            .. body.Split(" ;; "),
+            "End Sub",
+            "Private Sub Assign(ByRef P As TPoint, ByVal N As Long)",
+            "    Dim Q As TPoint",
+            "    Q.X = N",
+            "    P = Q",
+            "End Sub"]), expected: $"| {expected} |");
+        Assert.IsNotNull(results["Walk"].Body, string.Join("; ", results["Walk"].Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+    }
+
     // a Variant field holds what it is assigned of its own subtype (MS-VBAL §5.5.1.2.12): Empty, then an Integer, widened to a Long when the sum overflows,
     // as a Variant variable is. Empty holds no payload: the first sum of each call is the interpreter's, and so are the sum that overflows the Integer and
     // each String statement.

@@ -286,8 +286,9 @@ nothing else holds the object, it is gone.
 ### Records
 
 Compiled code reads and writes the fields of a record where the record is kept: a record parameter or variable of the procedure, where its frame keeps
-it, and a record field of `Me` (`this`, of `Private this As TState`) or of a standard module, where the interpreter keeps it. It finds the record each
-time it reads or writes one of its fields, so after the interpreter assigns the whole record (`A = B`, or `LSet A = B`) it reads the record as assigned. A
+it, and a record field of `Me` (`this`, of `Private this As TState`) or of a standard module, where the interpreter keeps it. For a field of a scalar type
+of a record parameter or variable, it finds the record once and keeps it; for any other field, it finds the record at each access. After the interpreter
+assigns the whole record (`A = B`, or `LSet A = B`) compiled code reads the record as assigned, since the assignment writes into the same record. A
 field of a record that is itself a record (`P.Inner.X`) is read and written in place, and so is a field of a record that is an element of an array
 (`Points(I).X`, `this.Items(I).X`, `A(I).Items(J).X`): compiled code finds the element in its array each time, after it evaluates the value a `Let`
 assigns the field. A subscript that calls a procedure or may run a default member makes the statement the interpreter's.
