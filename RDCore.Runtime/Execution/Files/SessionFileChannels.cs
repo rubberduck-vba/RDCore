@@ -68,7 +68,11 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
         public IEnumerable<FileRecordRange> Locks => _locks;
 
-        public long Position => Stream.Position / PositionUnit + 1;
+        // the bytes Loc and Seek are ahead of the stream after a Get past the end of the file: MS-VBA counts all the Get asked for, and leaves the file
+        // short of that (recorded in Excel). The stream is where the next Get or Put without a record number reads or writes.
+        private long _ahead;
+
+        public long Position => (Stream.Position + _ahead) / PositionUnit + 1;
 
         public long Length => Stream.Length;
 
@@ -78,7 +82,7 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
         // the complete path of the file, which the channel is compared by: Path is as the Open gave it.
         public string FullPath { get; init; } = Path;
 
-        // what the last Get read: EOF of a Random or Binary channel is that it could not read an entire record (observed in Excel).
+        // what the last Get read: EOF of a Random or Binary channel is that it could not read an entire record (observed in Excel), until a Seek statement.
         public bool IsPastEndOfRecords { get; private set; }
 
         public RDCoreDiagnosticCode? LockRange(FileRecordRange range)
@@ -154,9 +158,17 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 record.WriteTo(Stream);
                 Stream.Flush();
                 NextRecord(start);
+                CatchUp();
             }
 
             return true;
+        }
+
+        // after a Put, a Random file is where Seek says; a Binary one stays behind, and goes on from where the Put ended (MS-VBA, recorded in Excel).
+        private void CatchUp()
+        {
+            Stream.Position += _ahead;
+            _ahead = 0;
         }
 
         public bool TryReadRecord(VBType declaredType, int currentLength, out VBTypedValue? value)
@@ -179,20 +191,37 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
 
         // a read past the end of the file reads zeros and moves past them (RecordDataFormat), which leaves the position past the end. A record of a
         // Random channel is past the end of the file when the file ends before the record does, whatever the variable read of it: EOF is True after a
-        // Get of the last record of a file that ends inside it, and False after one that ends with it (MS-VBA, recorded in Excel).
+        // Get of the last record of a file that ends inside it, and False after one that ends with it (MS-VBA, recorded in Excel). The end is tested on the
+        // position Seek counts. A Get that asks for nothing, as of an empty String on a Binary channel, is not past the end wherever it is, unless Seek is
+        // still ahead of the file after a Get that was.
         private bool Read(long start, bool read)
         {
-            IsPastEndOfRecords = !read || Stream.Position > Stream.Length || (Mode is VBFileMode.Random && start + PositionUnit > Stream.Length);
+            var asked = Stream.Position > start || _ahead > 0;
+            IsPastEndOfRecords = !read
+                || (asked && Stream.Position + _ahead > Stream.Length)
+                || (Mode is VBFileMode.Random && start + PositionUnit > Stream.Length);
             if (read)
             {
                 NextRecord(start);
+                StayInTheFile(start);
             }
 
             return read;
         }
 
+        // a Get leaves the file no further than its end, or where the Get began when that is past the end already; Loc and Seek still count the whole Get
+        // (MS-VBA, recorded in Excel).
+        private void StayInTheFile(long start)
+        {
+            var next = Stream.Position;
+            var reached = Math.Max(start, Math.Min(next, Stream.Length));
+            Stream.Position = reached;
+            _ahead += next - reached;
+        }
+
         // a Put or a Get of a Random channel leaves the file-pointer-position at the next record, however much of its own record it wrote or read: the
-        // next Put or Get without a record number is of the next record, and Loc is the record it was of (MS-VBA, recorded in Excel).
+        // next Put or Get without a record number is of the next record, except after a Get past the end (StayInTheFile), and Loc is the record it was of
+        // (MS-VBA, recorded in Excel).
         private void NextRecord(long start)
         {
             if (Mode is VBFileMode.Random)
@@ -209,7 +238,19 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 ? FileRecordRange.EntireFile
                 : range;
 
+        // a Seek statement makes EOF False, past the end of the file too; a Put with a record number leaves it as it was (MS-VBA, recorded in Excel).
         public RDCoreDiagnosticCode? Seek(long position)
+        {
+            var error = SeekRecord(position);
+            if (error is null)
+            {
+                IsPastEndOfRecords = false;
+            }
+
+            return error;
+        }
+
+        public RDCoreDiagnosticCode? SeekRecord(long position)
         {
             // "An error is raised if the new file position is 0 or negative."
             if (position < 1)
@@ -217,18 +258,10 @@ internal sealed partial class SessionFileChannels(IFileSystem fileSystem, Encodi
                 return VBRuntimeErrorId.BadRecordNumber.ToCode();
             }
 
-            var offset = (position - 1) * PositionUnit;
-
-            // "If new file position is greater than the current size of the file ... the size of the file is
-            // extended such that its size is the value new file position. This does not occur for files whose
-            // currently-open <access> is Read." Seeking past the end of a Read channel leaves the file alone;
-            // the position still moves, and a read there finds nothing.
-            if (offset > Stream.Length && Access is not VBFileAccessMode.Read)
-            {
-                Stream.SetLength(offset);
-            }
-
-            Stream.Seek(offset, SeekOrigin.Begin);
+            // a position past the end of the file, from a Seek or a record number, does not lengthen it: a write there does, and fills the gap with zeros
+            // (MS-VBA, recorded in Excel; MS-VBAL §5.4.5.3 extends the file at once).
+            Stream.Seek((position - 1) * PositionUnit, SeekOrigin.Begin);
+            _ahead = 0;
             return null;
         }
     }

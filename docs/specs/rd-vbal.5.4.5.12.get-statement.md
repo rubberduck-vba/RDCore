@@ -40,7 +40,13 @@ one statement.
 ### Past the End of the File
 
 A `Get` that runs past the end of the file raises no error, as in MS-VBA (recorded in Excel). Each byte the file
-does not have reads as zero, and the file-pointer-position moves past the whole record. `EOF` is then `True`.
+does not have reads as zero, and `Seek` and `Loc` move past the whole record. `EOF` is then `True`. For where the
+next `Get` or `Put` without a record number starts, see
+[**RD-VBAL §5.4.5.11** Put Statement](rd-vbal.5.4.5.11.put-statement.md#record-positioning). The file is not made
+longer ([**RD-VBAL §5.4.5.3** Seek Statement](rd-vbal.5.4.5.3.seek-statement.md#past-the-end-of-the-file)).
+
+A `Get` that asks for nothing, such as of an empty `String` on a `Binary` channel, does not run past the end, wherever
+it is. With no record number, directly after a `Get` that did, it leaves `EOF` `True`.
 
 ### Record Positioning
 
