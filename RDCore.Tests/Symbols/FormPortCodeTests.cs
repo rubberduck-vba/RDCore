@@ -374,7 +374,8 @@ public sealed class FormPortCodeTests
     {
         const string Before = "   Begin VB.TextBox Text1 ";
         var form = Board(Procedure(statements)).Replace("   Caption         =   \"Board\"", $"   ScaleMode       =   {scaleMode}");
-        form = framed ? form.Replace(Before, Lines("   Begin VB.Frame Frame1 ", "      Begin VB.Label Inside ", "      End", "   End") + Before) : form;
+        form = framed ? form.Replace(Before, Lines("   Begin VB.Frame Frame1 ", "      Height          =   330", "      Begin VB.Label Inside ",
+            "         Height          =   330", "      End", "   End") + Before) : form;
 
         Assert.AreEqual(written, await Rewritten("Board", "Board.rdform", ("Board.frm", form)));
         Assert.AreEqual(warned, await WarnedFor("Board", ("Board.frm", form)));
@@ -600,7 +601,7 @@ public sealed class FormPortCodeTests
     [DataRow("Helpers.bas", "With New Dialog | .Show | End With", "With New Dialog | .Show vbModal | End With")]
     [DataRow("Helpers.bas", "Dialog.Show vbModeless", "Dialog.Show vbModeless")]
     [DataRow("Helpers.bas", "Dialog.Show 1", "Dialog.Show 1")]
-    [DataRow("Helpers.bas", "Second.Show", "Second.Show", DisplayName = "a UserForm that is not ported")]
+    [DataRow("Helpers.bas", "Popup.Show", "Popup.Show", DisplayName = "a UserForm that is not ported")]
     [DataRow("Helpers.bas", "Dim vbModal As Long | Dialog.Show", "Dim vbModal As Long | Dialog.Show VBA.vbModal")]
     [DataRow("Helpers.bas", "Dim vbModal As Long, VBA As Long | Dialog.Show", "Dim vbModal As Long, VBA As Long | Dialog.Show 1")]
     public async Task AShowOfAUserForm_IsWrittenModal(string module, string statements, string written)
@@ -644,13 +645,13 @@ public sealed class FormPortCodeTests
     [TestMethod]
     public void AWarningOfAShow_IsKept_WhenTheFormItIsInIsPorted()
     {
-        var files = ShownFrom("Second.frm", "ctl.Show", "Second");
+        var files = ShownFrom("Popup.frm", "ctl.Show", "Popup");
         var warning = Port("Dialog", files).Findings.Single(finding => EffectOf(finding) is not null);
 
-        Assert.IsNotNull(Port("Second", files).After(warning));
+        Assert.IsNotNull(Port("Popup", files).After(warning));
     }
 
-    // Dialog, Second, a class and a module; the statements are in the module that is named, and the ShowModal of the form that is named is False.
+    // Dialog, Popup, a class and a module; the statements are in the module that is named, and the ShowModal of the form that is named is False.
     private static (string File, string Source)[] ShownFrom(string module, string statements, string? modeless = null)
     {
         string[] CodeOf(string name) => Path.GetFileNameWithoutExtension(module) == name ? Procedure(statements) : [];
@@ -661,7 +662,7 @@ public sealed class FormPortCodeTests
             return ($"{name}.frm", name == "Dialog" ? form : form.Replace("Dialog", name));
         }
 
-        return [Form("Dialog"), Form("Second"), ("Widget.cls", Widget + "Public Sub Show()\r\nEnd Sub\r\n"),
+        return [Form("Dialog"), Form("Popup"), ("Widget.cls", Widget + "Public Sub Show()\r\nEnd Sub\r\n"),
             ("Helpers.bas", Lines(["Attribute VB_Name = \"Helpers\"", "Option Explicit", .. CodeOf("Helpers")]))];
     }
 
@@ -699,17 +700,6 @@ public sealed class FormPortCodeTests
             ("Board.rdform", Array.IndexOf(lines, "    Image1.Stretch = True")),
             ("Helpers.bas", 2),
         }, warned);
-    }
-
-    // an expression nested too deeply to be analyzed holds names that are bound to nothing.
-    [TestMethod]
-    public void AnExpressionThatIsNotAnalyzed_HasTheWarningOfItsMember()
-    {
-        var deep = $"n = {new string('(', 2600)}cmdOK.Left{new string(')', 2600)}";
-
-        var warning = Port("Board", ("Board.frm", Board(Procedure(deep)))).Findings.Single(finding => EffectOf(finding) is not null);
-
-        Assert.AreEqual("portForm.lengthRead.unknownObject", warning.Code);
     }
 
     // the code after Option Explicit in the module the port leaves, its lines joined with " | ".

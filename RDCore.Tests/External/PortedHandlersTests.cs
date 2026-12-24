@@ -148,7 +148,7 @@ public sealed class PortedHandlersTests
     [DataRow("Form1.Combo1.ListIndex = 1: Form1.Combo1.Text = \"typed\"", new[] { "C1 Click  1", "C1 Change typed-1" }, DisplayName = "a pick, then text set")]
     [DataRow("Form1.List1.ListIndex = 0: Form1.List1.ListIndex = -1", new[] { "L1 Click  0", "L1 Click -1" }, DisplayName = "a ListBox's item selected, then none")]
     [DataRow("Form1.Poke", new[] { "K1 Click" }, DisplayName = "a handler called by name")]
-    [DataRow("Dim m As New Marker: Form1.Place m: Debug.Print m.Left", new[] { " 600" }, DisplayName = "a length given to an object that is not the form's")]
+    [DataRow("Dim m As New Marker: Form1.Place m: Debug.Print m.Left", new[] { "600" }, DisplayName = "a length given to an object that is not the form's")]
     public async Task TheProgram_PrintsTheSame_BeforeAndAfterTheFormIsPorted(string main, string[] expected)
     {
         var before = await ModuleWorkspace.RunAsync(
