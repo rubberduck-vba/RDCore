@@ -324,9 +324,9 @@ A `Let` of a member of any other object (what a call, a property or a default me
 `Items(I).Visible = False`) is assigned the same way, when the value calls nothing and is a value compiled code evaluates. The interpreter runs the
 statement instead for a `String`, for a `Single`, `Double` or `Date` expression, and when a call among the arguments of the object could change the value.
 For an object declared `Object`, a value that isn't a constant is compiled only when the object is found without running code: it
-is a variable or a parameter, a field of a record or an element of an array, each part before it one of these too, and each subscript is a literal, a `Const` named
-alone or a variable of a number type. A variable given to such a member is read after the object is found (RD-VBAL §5.3.1.11), and code that runs to find it
-could change the variable.
+is a variable or a parameter, a field of a record or an element of an array, each part before it one of these too, and each subscript is a literal, a `Const`
+named alone or a variable of a number type. A variable given to such a member is read after the object is found (RD-VBAL §5.3.1.11), and code that runs to find
+it could change the variable.
 
 A `Let` or `Set` of a property of one of the procedure's object variables, of `Me` (`Me.X = A`, or `X = A` with the property named alone), or of the object
 of the enclosing `With` block (`.X = A`, `Set .Strategy = S`), is a call compiled code makes (MS-VBAL §5.4.3.8, §5.4.3.9): it calls the `Property Let` or
