@@ -8,7 +8,9 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Errors;
 
@@ -889,6 +891,44 @@ public sealed class ScopeTreeSymbolResolverTests
         Assert.AreSame(declared, BoundTo(added, shared, enumeration, declared), "RD-VBA's addition");
         Assert.AreSame(own, BoundTo(own, shared, enumeration, declared), "a member of VB6's own form");
         Assert.AreSame(added, BoundTo(added, shared), "an addition whose name nothing else has");
+    }
+
+    // a UserControl's code names the members of its base class, which are not its own: here BackColor, and Glow, a member RD-VBA adds.
+    [TestMethod]
+    public void ResolveValue_AMemberRDVBAAddsToABaseClass_YieldsToADeclarationOfTheProject_AndTheLibrarysOwnDoesNot()
+    {
+        var library = new LibrarySymbolReader(Root, true).Read(
+        [
+            new LibraryDescription
+            {
+                Name = "VB",
+                Classes =
+                [
+                    new ClassDescription
+                    {
+                        Name = "UserControl",
+                        Members =
+                        [
+                            new MemberDescription { Name = "BackColor", Kind = MemberKind.PropertyGet, Type = "Long" },
+                            new MemberDescription { Name = "Glow", Kind = MemberKind.PropertyGet, Type = "Long", IsAddition = true },
+                        ],
+                    },
+                ],
+            },
+        ]);
+        var control = ClassModule("Control1") with { BaseClass = new FormControlClass("VB", "UserControl") };
+        var work = Procedure(control.Uri, "Work");
+        var shared = Module("Shared");
+        var (backColor, glow) = (PublicField(shared.Uri, "BackColor"), PublicField(shared.Uri, "Glow"));
+
+        string? ParentOf(string name, params Symbol[] projects)
+            => Resolver([.. library, control, work, shared, .. projects]).ResolveValue(name, ScopeKind.Local, work.Uri).Symbol is { } bound
+                ? SymbolUri.PathOf(bound.ParentUri).Split('.')[^1]
+                : null;
+
+        Assert.AreEqual("Shared", ParentOf("Glow", backColor, glow), "RD-VBA's addition");
+        Assert.AreEqual("UserControl", ParentOf("BackColor", backColor, glow), "a member of VB6's own UserControl");
+        Assert.AreEqual("UserControl", ParentOf("Glow"), "an addition whose name nothing else has");
     }
 
     [TestMethod]
