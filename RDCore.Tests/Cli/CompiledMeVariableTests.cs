@@ -226,7 +226,7 @@ public sealed class CompiledMeVariableTests
         => await AssertWorkAsync(work, error);
 
     // MS-VBAL §5.4.3.8: a Double operation past the range of a Double leaves a variable named alone infinite, and a member of an object as it was.
-    // Excel: MEOVF and MEOVF2, audit-2026-12-23.
+    // observed in Excel.
     [TestMethod]
     [DataRow("Me.D = Me.D * 10", "6/1E+308/20")]
     [DataRow("Me.D = D * 10", "6/1E+308/20")]
@@ -248,7 +248,7 @@ public sealed class CompiledMeVariableTests
         => $"Dim Z As Double\nOn Error Resume Next\nMe.D = 1E+308\n{let}\nDebug.Print Err.Number & \"/\" & D & \"/\" & N";
 
     // the product is a little less than 3.5 in the extended format, and 3.5 as a Double: a Long let the one is 3, and let the other 4 (MS-VBAL §5.5.1.2.1.1).
-    // Excel: MEOVF, audit-2026-12-23.
+    // observed in Excel.
     [TestMethod]
     [DataRow("Me.N = Me.D * E")]
     [DataRow("Me.N = D * E")]
