@@ -275,8 +275,8 @@ allows a plain reference binding for without a class/`Object` copy-back. An `Enu
 exactly matches a parameter declared `Long` or as another `Enum`, and a `Long` variable a parameter of an `Enum`. Early bound, an
 array of an `Enum` does not match an array parameter of `Long`, nor an array of `Long` one of an `Enum`: the element
 type is not mapped. Late bound, an array of an `Enum` is bound to an array parameter of `Long`, as in MS-VBA.
-An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile error; see
-[Array parameters](#array-parameters).
+An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile
+error; see [Array parameters](#array-parameters).
 
 An array's declared type is an array of its element type, whether it was declared with fixed bounds or none: a
 fixed-size array (`Dim V(1 To 3) As Long`) passed to a parameter `A() As Long` is bound by reference, as a resizable
