@@ -46,6 +46,11 @@ and the dispose of a machine that serves requests. `End`, a run-time error that 
 program runs wipe the session without running any. Objects that hold one another, and that nothing else holds, never lose their last reference,
 and run no `Class_Terminate`, as in **MS-VBA**.
 
+### Edits between runs
+
+**RD-VBA differs from MS-VBA:** when the bounds in the declaration of a module's fixed-size array are edited between two runs, the array is made again with its default values and the
+other module variables keep theirs, where **MS-VBA** resets the whole project (recorded in Excel).
+
 ## Implementation
 
 - `RDCore.Runtime.Execution.ProcedureExecutor` dispatches `Halt` instructions.
