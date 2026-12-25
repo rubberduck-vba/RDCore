@@ -55,7 +55,7 @@ public sealed class WrittenNameGuardTests
         ("DoWhileLoopStatementNode.ConditionExpression", Name, "Do While |zz\nLoop"),
         ("ElseIfBlockStatementNode.ConditionExpression", Name, "If x Then\nElseIf |zz Then\nEnd If"),
         ("ErrorStatementNode.NumberExpression", Name, "Error |zz"),
-        ("ExpressionNode.Inputs", Name, "If |zz Then\nEnd If"),
+        ("ExpressionNode.Inputs", Name, "x = 1 + |zz"),
         ("FileLockStatementNode.EndRecord", Name, "Lock #1, 1 To |zz"),
         ("FileLockStatementNode.FileNumber", Name, "Lock #|zz"),
         ("FileLockStatementNode.StartRecord", Name, "Lock #1, |zz"),

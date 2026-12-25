@@ -453,8 +453,13 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     }
 
     // MS-VBAL §5.6.4: the type a name names in the code of a scope, as New binds the class it creates; none for a name that names no type.
+    // MS-VBA refuses an Enum named by its module (observed in Excel), which is still the one the code means.
     private static Symbol? TypeNamed(RenameContext context, string? qualifier, string name, LexicalScope scope)
-        => VBProjectSymbol.ResolveQualifiedType(context.Resolver, qualifier, name, scope.Uri, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(scope)).Symbol;
+        => VBProjectSymbol.ResolveQualifiedType(context.Resolver, qualifier, name, scope.Uri, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(scope)).Symbol
+            ?? (qualifier is not null && context.Resolver.ResolveQualifier(qualifier, ScopeKind.Global, scope.Uri).Symbol is VBModuleSymbol module
+                && context.ScopeTree.TryGetScope(module.Uri, out var declaring)
+                    ? declaring.DeclaredAs(name).OfType<VBEnumMemberSymbol>().FirstOrDefault()
+                    : null);
 
     private static (SemanticId? Binding, bool Known) ValueOf(
         RenameContext context, RenameModule module, SyntaxNode node, SyntaxNode? parent, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
