@@ -1628,6 +1628,117 @@ public sealed class SymbolRenameTests
         Assert.IsFalse(plan.Edits.Any(edit => edit.IsLateBound || SymbolUri.ModuleNameOf(edit.Module) == "Main"));
     }
 
+    // two classes with a Child and a Name each.
+    private static string ClassWithChild(string name) => Lines(
+        "VERSION 1.0 CLASS",
+        "BEGIN",
+        "  MultiUse = -1  'True",
+        "END",
+        $"Attribute VB_Name = \"{name}\"",
+        "Option Explicit",
+        "Public Child As Object",
+        "Public Name As String");
+
+    private static RenameContext ComposeNestedWith(string created)
+        => Compose(("Class1", ClassWithChild("Class1")), ("Class2", ClassWithChild("Class2")), ("Main", Module("Main",
+            "Public Sub Bar()",
+            "    Dim o As Object",
+            $"    Set o = New {created}",
+            "    With o",
+            "        With .Child",
+            "            Debug.Print .Name",
+            "        End With",
+            "    End With",
+            "End Sub")));
+
+    // MS-VBAL §5.6.12: the .Child that opens a nested With is a member of the object of the With around it, not of its own block's.
+    [TestMethod]
+    [DataRow("Class2", 0, DisplayName = "the outer object is of another class only: not renamed")]
+    [DataRow("Class1", 1, DisplayName = "the outer object is of the class: renamed, as the code says")]
+    public void TheMemberThatOpensANestedWith_IsAskedOfTheOuterWithsObject(string created, int expected)
+    {
+        var context = ComposeNestedWith(created);
+
+        var plan = Rename(context, "Class1", "Public Child As Object", "Child", "Item");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
+        Assert.HasCount(expected, lateBound);
+        Assert.IsTrue(lateBound.All(edit => edit.IsBacked), "the code says what the outer object holds");
+    }
+
+    // nothing says what .Child holds, so a member accessed in the inner block is one to confirm.
+    [TestMethod]
+    public void AMemberInANestedWith_OfAnObjectThatIsNotKnown_IsRenamed_AsAnEditToConfirm()
+    {
+        var context = ComposeNestedWith("Class1");
+
+        var plan = Rename(context, "Class1", "Public Name As String", "Name", "Title");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
+        Assert.HasCount(1, lateBound);
+        Assert.IsFalse(lateBound[0].IsBacked);
+        StringAssert.Contains(Renamed(context, plan, "Main"), "            Debug.Print .Title");
+    }
+
+    // RD-VBAL §5.1: the workspace of the classes, and of files whose parts of one name are one module, composed as the language server does.
+    private static RenameContext ComposeParts((string Name, string Source)[] classes, (string Name, string Source)[] files)
+    {
+        var parsed = classes.Select(module => (module.Name, Kind: ModuleType.ClassModule, File: new Uri($"file:///c:/ws/{module.Name}.cls"), module.Source))
+            .Concat(files.Select(file => (file.Name, Kind: ModuleType.StdModule, File: new Uri($"file:///c:/ws/{file.Name}.bas"), file.Source)))
+            .SelectMany(file =>
+            {
+                var parse = FileLevelStatementsOn.Parser().Parse(file.File, file.Source);
+                Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+                return ModulePart.PartsOf(file.File, file.Name, file.Kind, parse).Select(part => (Part: part, file.Source));
+            }).ToList();
+
+        var (assembled, refused) = ModuleAssembly.Of(parsed.Select(each => each.Part));
+        Assert.IsEmpty(refused, string.Join("; ", refused.SelectMany(module => module.Errors).Select(error => error.Verbose)));
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root,
+            [.. assembled.Select(module => (ModuleUri(module.Name), module.Kind, module.Parse))], new IntrinsicSymbolResolver(), true);
+        return new RenameContext(composition.Resolver, composition.ScopeTree,
+            [.. parsed.Select(each => new RenameModule(ModuleUri(each.Part.Name), each.Part.Parse.SyntaxTree!, each.Source) { IsBlock = each.Part.IsBlock })]);
+    }
+
+    // a With of another file of the module covers the lines of the access, on a variable of a class that has not the renamed member.
+    [TestMethod]
+    public void ALateBoundAccessOfAModuleOfParts_IsRenamed_ThoughAWithOfAnotherFileCoversItsLines()
+    {
+        var context = ComposeParts(
+            [("Class1", ClassWithChild("Class1")), ("Class2", ClassWithChild("Class2"))],
+            [
+                ("Main", Module("Main",
+                    "Private other As Object",
+                    "Public Sub One()",
+                    "    Set other = New Class2",
+                    "    With other",
+                    "        Debug.Print 1",
+                    "        Debug.Print 2",
+                    "        Debug.Print 3",
+                    "        Debug.Print 4",
+                    "    End With",
+                    "End Sub")),
+                ("Extra", Module("Extra",
+                    "Partial Module Main",
+                    "Public Sub Two(ByVal o As Object)",
+                    "",
+                    "",
+                    "    With o",
+                    "        Debug.Print .Child",
+                    "    End With",
+                    "End Sub",
+                    "End Module")),
+            ]);
+
+        var plan = Rename(context, "Class1", "Public Child As Object", "Child", "Item");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        Assert.IsTrue(plan.Edits.Any(edit => edit.IsLateBound && edit.Document!.AbsoluteUri == "file:///c:/ws/Extra.bas" && edit.Range.Start.Line == 6),
+            "the use in Extra.bas is among the edits: " + string.Join("; ", plan.Edits.Select(edit => $"{edit.Document} {edit.Range}")));
+    }
+
     // a member that code outside of its class can't call - a Private one, or one of a standard module - is never what a late-bound access calls.
     [TestMethod]
     public void ALateBoundAccess_OfAPrivateMember_OrOfAStandardModulesMember_IsNotRenamed()
