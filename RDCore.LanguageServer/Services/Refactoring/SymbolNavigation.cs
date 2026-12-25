@@ -312,11 +312,11 @@ public static class SymbolNavigation
         return [.. (compiled.Count > 0 ? compiled : sites).Select(site => site.Site)];
     }
 
-    // every site of a symbol, compiled or not, in the order written; a module's is its document.
+    // every site of a symbol, compiled or not, in the order written; a module's is its document, and a default instance is written nowhere.
     private static IReadOnlyList<(SymbolSite Site, DefinitionState State)> Sites(Symbol symbol)
     {
         var declaring = NameOccurrences.ModuleOf(symbol.Uri);
-        if (symbol is not WorkspaceSymbol declared)
+        if (symbol is not WorkspaceSymbol declared || symbol is VBPredeclaredInstanceSymbol)
         {
             return symbol is VBModuleSymbol ? [(new SymbolSite(declaring, default, default), DefinitionState.Live)] : [];
         }

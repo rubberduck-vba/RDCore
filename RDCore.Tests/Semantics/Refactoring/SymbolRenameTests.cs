@@ -385,6 +385,13 @@ public sealed class SymbolRenameTests
         $"    If TypeOf p Is {name} Then {name}.Go",
         "End Sub");
 
+    private static RenameContext ComposePicking(bool isForm)
+    {
+        string[] header = isForm ? ["VERSION 5.00", "Begin VB.Form Picker", "   Caption = \"Pick\"", "End"] : ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END"];
+        var picker = Lines([.. header, "Attribute VB_Name = \"Picker\"", "Attribute VB_PredeclaredId = True", "Public Sub Go()", "End Sub"]);
+        return Compose(("Picker", picker), ("Main", Picking("Picker")));
+    }
+
     // MS-VBAL §5.2.4.1.2: the name of a class with a default instance means the class where a type is named, and the instance where a value is.
     [TestMethod]
     [DataRow(false, "Picker.Go", DisplayName = "a class, at its default instance")]
@@ -393,9 +400,7 @@ public sealed class SymbolRenameTests
     [DataRow(true, "Set p = New", DisplayName = "a form, at New")]
     public void TheReferencesOfAClassWithADefaultInstance_AreTheNamesItsRenameChanges(bool isForm, string line)
     {
-        string[] header = isForm ? ["VERSION 5.00", "Begin VB.Form Picker", "   Caption = \"Pick\"", "End"] : ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END"];
-        var picker = Lines([.. header, "Attribute VB_Name = \"Picker\"", "Attribute VB_PredeclaredId = True", "Public Sub Go()", "End Sub"]);
-        var context = Compose(("Picker", picker), ("Main", Picking("Picker")));
+        var context = ComposePicking(isForm);
         var (main, at) = (ModuleUri("Main"), At(context, "Main", line, "Picker"));
 
         var plan = Rename(context, "Main", line, "Picker", "Chooser");
@@ -405,6 +410,21 @@ public sealed class SymbolRenameTests
         CollectionAssert.AreEqual(renamed, SymbolNavigation.ReferencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "references");
         CollectionAssert.AreEqual(renamed, SymbolNavigation.OccurrencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "highlights");
         CollectionAssert.AreEqual(renamed, ReferenceQuery.At(context, main, at)!.References.Select(reference => reference.Range).ToArray(), "the query");
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "a class")]
+    [DataRow(true, DisplayName = "a form")]
+    public void AClassWithADefaultInstance_IsDefinedAtOnePlace(bool isForm)
+    {
+        var context = ComposePicking(isForm);
+        var (main, at) = (ModuleUri("Main"), At(context, "Main", "Set p = New", "Picker"));
+
+        var definition = SymbolNavigation.DefinitionsAt(context, main, at)!;
+        var declaration = SymbolNavigation.DeclarationAt(context, main, at)!;
+
+        Assert.AreEqual(ModuleUri("Picker").AbsoluteUri, definition.Sites.Single().Module.AbsoluteUri);
+        Assert.AreEqual(ModuleUri("Picker").AbsoluteUri, declaration.Sites.Single().Module.AbsoluteUri);
     }
 
     private static string Bags(string type) => Module("Main",
