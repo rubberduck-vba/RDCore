@@ -597,7 +597,7 @@ public sealed class FormReadInAServersEventTests
 
         var ended = await UserFormAsync(string.Empty,
             $"ExampleView.Caption = \"{caption}\": ExampleView.Show vbModal: Debug.Print \"returned\": Debug.Print \"handled\"",
-            (apartment, _) => new Thread(() =>
+            (apartment, cells) => new Thread(() =>
             {
                 // the window is shown inside the program's calls, and the apartment is free there only once the form's loop has begun.
                 var window = IntPtr.Zero;
