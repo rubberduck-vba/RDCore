@@ -10,9 +10,8 @@ using System.Text.Json;
 
 namespace RDCore.LanguageServer.Diagnostics;
 
-// the last answer a provider gave about each module of a document at each phase, and what it was asked about, so that it is not asked about the same again.
-// Only a provider that answers from nothing but what it is sent and its own settings may be kept: the caller decides which one does. One answer for each
-// provider, document, module and phase is held: a hash of what was asked, and the findings. Nothing foreign is called while the lock is held.
+// the last answer of a provider about each module of a document at each phase, with a hash of what it was asked, so that it is not asked the same again.
+// The caller keeps only the answers of a provider that answers from what it is sent and its own settings. Nothing foreign is called while the lock is held.
 internal sealed class KeptAnswers
 {
     // what a question is about, apart from what is in it.
@@ -48,8 +47,7 @@ internal sealed class KeptAnswers
         }
     }
 
-    // a hash of the payload as the provider is sent it, and of the references of the module's project. The payload is hashed where it is, with no copy: the
-    // same string is what is sent when the provider is asked.
+    // a hash of the payload, as the provider is sent it, and of the project's references. The payload's string is hashed where it is, with no copy.
     public static byte[] InputOf(string payload, IReadOnlyList<RDCoreReference> references)
     {
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
@@ -88,7 +86,7 @@ internal sealed class KeptAnswers
         }
     }
 
-    // what is held of the modules a document no longer declares: a block that was renamed or taken out.
+    // lets go of what is held of the modules a document no longer declares: a block that was renamed or taken out.
     public void Declares(Uri document, IReadOnlySet<string> modules)
     {
         lock (_gate)

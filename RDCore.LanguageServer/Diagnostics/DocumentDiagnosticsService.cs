@@ -90,9 +90,9 @@ internal interface IDocumentDiagnosticsService
     Task<ModuleSemanticsDto?> SemanticsAsync(Uri module, CancellationToken token);
 
     /// <summary>
-    /// Has the next request ask the providers again about what was not asked about anew since it was answered.
+    /// Lets go of the answers kept for a document, so that the next request asks the providers again.
     /// </summary>
-    /// <param name="documentUri">The document that was closed; <see langword="null"/> for every document: what the providers are configured with changed.</param>
+    /// <param name="documentUri">The document that was closed; <see langword="null"/> for every document: the settings of the providers changed.</param>
     void Forget(Uri? documentUri = null);
 
     /// <summary>
@@ -159,9 +159,8 @@ internal sealed class DocumentDiagnosticsService(
     // the workspace's generation when what is held was last matched against its documents.
     private long _prunedAt = -1;
 
-    // whether the client, or the user's settings file, says a setting of the core extension: once it does, nothing is kept. The extension takes a change of its
-    // settings some time after it is told of it, and nothing says when: an answer given in between would be of the old ones. With none said, it has the ones it
-    // started with, whatever it is told of. Looked at before the first answer, and at each change of the settings, which the language server has by then.
+    // whether a setting of the core extension was said, by the client or, before it said its settings, by the user's file: nothing is kept from then on. The
+    // extension takes a change some time after it is told of it, and nothing says when: an answer given in between would be of the old settings.
     private volatile bool _configured;
     private volatile bool _looked;
 
@@ -185,7 +184,7 @@ internal sealed class DocumentDiagnosticsService(
         return !_configured;
     }
 
-    // only ever to true, so that a look that ends late undoes nothing; and looked only once what was found is there, for whoever reads it.
+    // _configured is only ever set to true, so a look that ends late undoes nothing; _looked is set after it, so that who sees it sees what was found.
     private void Look()
     {
         if (live?.Current.Keys.Any(key => key.StartsWith(CoreExtensionSettings, StringComparison.OrdinalIgnoreCase)) == true)
@@ -199,7 +198,7 @@ internal sealed class DocumentDiagnosticsService(
     // the section of the core extension's settings (DiagnosticsOptions.Section, which this server does not reference).
     private const string CoreExtensionSettings = "Diagnostics:";
 
-    // a document that was deleted or renamed is told to nobody: what is held of it goes at the first request after the workspace changed.
+    // nothing tells of a document that was deleted or renamed: what is held of it goes at the first request after the workspace changed.
     private void PruneOncePerChange()
     {
         var generation = refresh.Generation;
@@ -241,7 +240,7 @@ internal sealed class DocumentDiagnosticsService(
             // the module the host was just given as the client's own (AnalyzeInHostAsync), of the session and of no project.
             BelongsToNoProject = true,
         };
-        // text the client supplied is of no document that is closed or deleted: nothing of it is kept.
+        // text the client supplied is never closed or deleted: nothing of it is kept.
         var reports = await ProvidersAsync(providers, documentUri, [payload], references: null, token, progress);
 
         return (IgnoreAnnotations.Apply(documentUri, parseResult, Aggregate(reports), phase, Disabled, Catalogue), providers.Length);
@@ -284,10 +283,9 @@ internal sealed class DocumentDiagnosticsService(
 
     private sealed record AskedModule(DiagnoseDocumentPayload Payload, Lazy<string> Json, Lazy<byte[]>? Input);
 
-    // the core extension answers from what it is sent and from its own settings, so what it answered stands until what it is sent changes, or it is another run
-    // of it; with a setting of its own said, it is not kept (MayKeep). An analyzer of its own that throws is left out of the answer, which is kept: it answers
-    // from the same two, so it would throw again (running out of memory aside). Another publisher's extension may answer from what cannot be compared - what it asks the platform for, what it
-    // remembers, a file - so it is asked every time.
+    // the core extension answers from what it is sent and its own settings (MayKeep), so an answer stands until what is sent changes or the extension is
+    // restarted. An analyzer of it that throws is left out of an answer that is kept: asked the same, it would throw again (running out of memory aside).
+    // Another publisher's extension may answer from what cannot be compared (a file, what it remembers or asks the platform for), so it is asked every time.
     private async Task<IReadOnlyList<Diagnostic>> KeptOrAskedAsync(
         IRDCoreClientApp provider, Uri documentUri, AskedModule module, CancellationToken token)
     {
