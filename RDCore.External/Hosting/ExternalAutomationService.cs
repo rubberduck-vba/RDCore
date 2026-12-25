@@ -461,6 +461,15 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             return;
         }
 
+        // the objects the event passes, by handle, until its answer is read: the session lets go of the ones no handler kept before it answers.
+        var passed = new Dictionary<long, object>();
+        long HandleOf(object value)
+        {
+            var handle = _handles.HandleOf(value);
+            passed[handle] = value;
+            return handle;
+        }
+
         var number = Interlocked.Increment(ref _lastEvent);
         var waiting = new EventWait();
         _events[number] = waiting;
@@ -471,7 +480,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
                 Event = number,
                 Source = source,
                 Name = raised.Name,
-                Arguments = [.. raised.Arguments.Select(argument => ExternalValues.ToWire(argument, _handles.HandleOf))],
+                Arguments = [.. raised.Arguments.Select(argument => ExternalValues.ToWire(argument, HandleOf))],
                 IsSynchronous = raised.IsSynchronous,
                 DispatchId = raised.DispatchId,
             });
@@ -486,7 +495,8 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             var answered = result.Arguments;
             for (var index = 0; index < answered.Length && index < raised.Arguments.Length; index++)
             {
-                raised.Arguments[index] = ExternalValues.FromWire(answered[index], _handles.ObjectOf, SessionObjectOf);
+                raised.Arguments[index] = ExternalValues.FromWire(
+                    answered[index], handle => passed.TryGetValue(handle, out var own) ? own : _handles.ObjectOf(handle), SessionObjectOf);
             }
         }
         catch (AutomationException)

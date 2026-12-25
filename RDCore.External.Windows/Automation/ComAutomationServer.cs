@@ -849,11 +849,14 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
     }
 
     // whether an argument is what the server passed: an object of the session's is, whichever side's value of it came back, and so is a Currency or an Error
-    // that crossed to another process and back, in another wrapper.
+    // that crossed to another process and back, in another wrapper. An object of a server's is the same only by reference, and is asked nothing: the session can
+    // have let go of it while the event was handled, and a test for an interface then throws.
     // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
 #pragma warning disable CS0618
     private static bool IsSame(object? sent, object? left) => (sent, left) switch
     {
+        _ when ReferenceEquals(sent, left) => true,
+        (not null, _) when Marshal.IsComObject(sent) => false,
         (ISessionObjectStandIn passed, ISessionObjectStandIn returned) => passed.SessionObject == returned.SessionObject,
         (CurrencyWrapper passed, CurrencyWrapper returned) => Equals(passed.WrappedObject, returned.WrappedObject),
         (ErrorWrapper passed, ErrorWrapper returned) => passed.ErrorCode == returned.ErrorCode,
