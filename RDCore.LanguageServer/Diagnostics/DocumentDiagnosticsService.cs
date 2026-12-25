@@ -142,7 +142,8 @@ internal sealed class DocumentDiagnosticsService(
     IDiagnosticsPublisher? publisher = null,
     Workspace.Services.IProjectFileService? projectFile = null,
     PlatformAnnotations? annotations = null,
-    Func<SupportedLanguage>? language = null) : IDocumentDiagnosticsService
+    Func<SupportedLanguage>? language = null,
+    RDCore.SDK.Server.Configuration.ILiveSettings? live = null) : IDocumentDiagnosticsService
 {
     // the codes disabled for the workspace's documents, which the providers are sent: none when nothing says.
     private IReadOnlySet<RDCoreDiagnosticCode> Disabled => disabled?.Codes ?? new HashSet<RDCoreDiagnosticCode>();
@@ -155,7 +156,53 @@ internal sealed class DocumentDiagnosticsService(
     // what the core extension found the last time it was asked about each module.
     private readonly KeptAnswers _kept = new();
 
-    public void Forget(Uri? documentUri = null) => _kept.Forget(documentUri?.AbsoluteUri);
+    // the workspace's generation when what is held was last matched against its documents.
+    private long _prunedAt = -1;
+
+    // whether the client, or the user's settings file, says a setting of the core extension: once it does, nothing is kept. The extension takes a change of its
+    // settings some time after it is told of it, and nothing says when: an answer given in between would be of the old ones. With none said, it has the ones it
+    // started with, whatever it is told of. Looked at before the first answer, and again after a change of the settings.
+    private volatile bool _configured;
+    private volatile bool _looked;
+
+    public void Forget(Uri? documentUri = null)
+    {
+        if (documentUri is null)
+        {
+            _looked = false;
+        }
+
+        _kept.Forget(documentUri);
+    }
+
+    private bool MayKeep()
+    {
+        if (!_configured && !_looked)
+        {
+            _looked = true;
+            _configured = live?.Current.Keys.Any(key => key.StartsWith(CoreExtensionSettings, StringComparison.OrdinalIgnoreCase)) == true;
+        }
+
+        return !_configured;
+    }
+
+    // the section of the core extension's settings (DiagnosticsOptions.Section, which this server does not reference).
+    private const string CoreExtensionSettings = "Diagnostics:";
+
+    // a document that was deleted or renamed is told to nobody: what is held of it goes at the first request after the workspace changed.
+    private void PruneOncePerChange()
+    {
+        var generation = refresh.Generation;
+        if (Interlocked.Exchange(ref _prunedAt, generation) == generation)
+        {
+            return;
+        }
+
+        foreach (var gone in _kept.Documents.Where(document => !documents.TryGetDocument(document, out _)))
+        {
+            _kept.Drop(gone);
+        }
+    }
 
     public async Task<(IReadOnlyList<Diagnostic> Diagnostics, int Providers)> AnalyzeFragmentAsync(Uri documentUri, string source, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
@@ -203,7 +250,8 @@ internal sealed class DocumentDiagnosticsService(
 
         if (references is not null)
         {
-            _kept.Declares(documentUri.AbsoluteUri, payloads.Select(payload => payload.DocumentUri.AbsoluteUri).ToHashSet(StringComparer.Ordinal));
+            PruneOncePerChange();
+            _kept.Declares(documentUri, payloads.Select(payload => payload.DocumentUri.AbsoluteUri).ToHashSet(StringComparer.Ordinal));
         }
 
         // each is written once, and hashed only if some provider's answer may be kept.
@@ -226,18 +274,19 @@ internal sealed class DocumentDiagnosticsService(
 
     private sealed record AskedModule(DiagnoseDocumentPayload Payload, Lazy<string> Json, Lazy<byte[]>? Input);
 
-    // the core extension answers from what it is sent and from its own settings, so what it answered stands until one of them changes (Forget, for the
-    // settings), or it is another run of it. Another publisher's extension may answer from what cannot be compared - what it asks the platform for, what it
+    // the core extension answers from what it is sent and from its own settings, so what it answered stands until what it is sent changes, or it is another run
+    // of it; with a setting of its own said, it is not kept (MayKeep). An analyzer of its own that throws is left out of the answer, which is kept: it answers
+    // from the same two, so it would throw again (running out of memory aside). Another publisher's extension may answer from what cannot be compared - what it asks the platform for, what it
     // remembers, a file - so it is asked every time.
     private async Task<IReadOnlyList<Diagnostic>> KeptOrAskedAsync(
         IRDCoreClientApp provider, Uri documentUri, AskedModule module, CancellationToken token)
     {
-        if (module.Input is null || provider.ExtensionInfo?.IsCoreExtension != true)
+        if (module.Input is null || provider.ExtensionInfo?.IsCoreExtension != true || !MayKeep())
         {
             return await AnalyzeAsync(provider, documentUri, module.Json.Value, token) ?? [];
         }
 
-        var question = new KeptAnswers.Question(provider, documentUri.AbsoluteUri, module.Payload.DocumentUri.AbsoluteUri, module.Payload.Phase);
+        var question = new KeptAnswers.Question(provider, documentUri, module.Payload.DocumentUri.AbsoluteUri, module.Payload.Phase);
         var epoch = _kept.Epoch;
         var incarnation = provider.PlatformInfo;
         if (incarnation is not null && _kept.Find(question, module.Input.Value, incarnation) is { } kept)
@@ -250,7 +299,6 @@ internal sealed class DocumentDiagnosticsService(
         if (found is not null && incarnation is not null && ReferenceEquals(incarnation, provider.PlatformInfo))
         {
             _kept.Keep(question, epoch, module.Input.Value, incarnation, found);
-            _kept.Prune(each => documents.TryGetDocument(new Uri(each), out _));
         }
 
         return found ?? [];

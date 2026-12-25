@@ -12,16 +12,16 @@ namespace RDCore.LanguageServer.Diagnostics;
 
 // the last answer a provider gave about each module of a document at each phase, and what it was asked about, so that it is not asked about the same again.
 // Only a provider that answers from nothing but what it is sent and its own settings may be kept: the caller decides which one does. One answer for each
-// provider, document, module and phase is held: a hash of what was asked, and the findings.
+// provider, document, module and phase is held: a hash of what was asked, and the findings. Nothing foreign is called while the lock is held.
 internal sealed class KeptAnswers
 {
     // what a question is about, apart from what is in it.
-    public readonly record struct Question(IRDCoreClientApp Provider, string Document, string Module, AnalysisPhase Phase);
+    public readonly record struct Question(IRDCoreClientApp Provider, Uri Document, string Module, AnalysisPhase Phase);
 
     private sealed record Answer(byte[] Input, PlatformInitializeResult Incarnation, IReadOnlyList<Diagnostic> Found);
 
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, Dictionary<Question, Answer>> _documents = new(StringComparer.Ordinal);
+    private readonly Dictionary<Uri, Dictionary<Question, Answer>> _documents = [];
     private long _epoch;
 
     // moves when anything is forgotten: an answer to a question asked before is not kept after.
@@ -32,6 +32,18 @@ internal sealed class KeptAnswers
             lock (_gate)
             {
                 return _epoch;
+            }
+        }
+    }
+
+    // the documents something is held of.
+    public IReadOnlyList<Uri> Documents
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return [.. _documents.Keys];
             }
         }
     }
@@ -77,7 +89,7 @@ internal sealed class KeptAnswers
     }
 
     // what is held of the modules a document no longer declares: a block that was renamed or taken out.
-    public void Declares(string document, IReadOnlySet<string> modules)
+    public void Declares(Uri document, IReadOnlySet<string> modules)
     {
         lock (_gate)
         {
@@ -91,19 +103,16 @@ internal sealed class KeptAnswers
         }
     }
 
-    // what is held of the documents there are no more: one that was deleted or renamed is told to nobody.
-    public void Prune(Func<string, bool> exists)
+    // lets go of what is held of a document there is no more, which takes nothing from an answer on its way about another.
+    public void Drop(Uri document)
     {
         lock (_gate)
         {
-            foreach (var gone in _documents.Keys.Where(document => !exists(document)).ToList())
-            {
-                _documents.Remove(gone);
-            }
+            _documents.Remove(document);
         }
     }
 
-    public void Forget(string? document = null)
+    public void Forget(Uri? document = null)
     {
         lock (_gate)
         {

@@ -25,7 +25,7 @@ Diagnostics use the **LSP 3.17 pull model** (`textDocument/diagnostic`). When th
 4. It aggregates the LSP `Diagnostic`s the providers return, collapsing exact duplicates (the same range, code, source and message).
 5. It answers the pull.
 
-RDCore.Diagnostics is not asked twice about the same. When what the request would carry for a module, and the references of its project, are what they were the last time it answered, the language server uses that answer. A change of the live settings, a restart of the extension and closing the document have it asked again. Every other provider is asked each time.
+RDCore.Diagnostics is not asked twice about the same. When what the request would carry for a module, and the references of its project, are what they were the last time it answered, the language server uses that answer. A change of the live settings, a restart of the extension and closing the document have it asked again. Once the client or the user's settings file sets one of the settings of RDCore.Diagnostics, it is asked each time, until the language server is restarted. Every other provider is asked each time.
 
 The language server owns the document and parser state and pushes them down to the diagnostics providers. A diagnostics provider therefore needs no parser or file-system access of its own.
 

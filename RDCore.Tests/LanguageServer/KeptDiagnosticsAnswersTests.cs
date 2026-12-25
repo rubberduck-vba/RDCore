@@ -18,6 +18,7 @@ using RDCore.SDK.Model.Diagnostics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -36,6 +37,7 @@ public sealed class KeptDiagnosticsAnswersTests
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
     private readonly IDisabledDiagnostics _disabled = Substitute.For<IDisabledDiagnostics>();
     private readonly IWorkspaceProjects _projects = Substitute.For<IWorkspaceProjects>();
+    private readonly ILiveSettings _live = Substitute.For<ILiveSettings>();
     private readonly WorkspaceRefresh _refresh = new(TimeSpan.Zero);
     private readonly DocumentDiagnosticsService _sut;
     private SemanticsPayload _semantics = new([new ModuleSemanticsDto(Module, true, [], [], [])]);
@@ -50,11 +52,16 @@ public sealed class KeptDiagnosticsAnswersTests
         _orchestration.RuntimeEnvironment.Returns(host);
         _disabled.Codes.Returns(new HashSet<RDCoreDiagnosticCode>());
         _projects.Projects.Returns([]);
+        Says();
         _sut = new DocumentDiagnosticsService(_documents, _parsing, _orchestration, Substitute.For<ISymbolSyncService>(), _refresh,
-            NullLogger<DocumentDiagnosticsService>.Instance, disabled: _disabled, projects: _projects);
+            NullLogger<DocumentDiagnosticsService>.Instance, disabled: _disabled, projects: _projects, live: _live);
         Holds(1);
         Parses(Text);
     }
+
+    // the live settings as the language server holds them, which is what it answers an extension that asks for them.
+    private void Says(params string[] keys)
+        => _live.Current.Returns(keys.ToDictionary(key => key, _ => "value"));
 
     private void Holds(int version)
     {
@@ -350,7 +357,7 @@ public sealed class KeptDiagnosticsAnswersTests
         var kept = new KeptAnswers();
         var provider = Substitute.For<IRDCoreClientApp>();
         var run = new PlatformInitializeResult();
-        var question = new KeptAnswers.Question(provider, "file:///c:/ws/Forms.bas", "file:///c:/ws/Forms.bas#One", AnalysisPhase.Static);
+        var question = new KeptAnswers.Question(provider, new Uri("file:///c:/ws/Forms.bas"), "file:///c:/ws/Forms.bas#One", AnalysisPhase.Static);
         kept.Keep(question, kept.Epoch, [1], run, []);
         Assert.IsNotNull(kept.Find(question, [1], run));
 
@@ -360,10 +367,68 @@ public sealed class KeptDiagnosticsAnswersTests
         }
         else
         {
-            kept.Prune(_ => false);
+            kept.Drop(question.Document);
         }
 
         Assert.IsNull(kept.Find(question, [1], run));
+    }
+
+    [TestMethod]
+    public async Task ADocumentThatIsNoMore_IsLetGo_AtTheFirstRequestAfterTheWorkspaceChanged()
+    {
+        var core = Core();
+        var first = _document;
+        await PullAsync();
+        var second = new WorkspaceDocument("src/Mod2.bas", Root, Text, 1);
+        _documents.TryGetDocument(second.Id.Uri.ToUri(), out Arg.Any<WorkspaceDocument>())
+            .Returns(call => { call[1] = second; return true; });
+        _documents.TryGetDocument(first.Id.Uri.ToUri(), out Arg.Any<WorkspaceDocument>()).Returns(false);
+        _refresh.Changed();
+        _document = second;
+        await PullAsync();
+        Holds(1);
+        _refresh.Changed();
+
+        await PullAsync();
+
+        Assert.AreEqual(3, Asked(core));
+    }
+
+    // the extension takes a change of its settings at a time nothing says: with one of its settings said, nothing it answers is kept.
+    [TestMethod]
+    [DataRow("Diagnostics:ForStep", 2)]
+    [DataRow("diagnostics:meaningfulNames:allowedNames:0", 2)]
+    [DataRow("Formatting:IndentSpaces", 1)]
+    public async Task WithASettingOfTheExtensionsSaid_ItIsAskedEveryTime(string key, int asked)
+    {
+        Says(key);
+        var core = Core();
+        await PullAsync();
+        _refresh.Changed();
+
+        await PullAsync();
+
+        Assert.AreEqual(asked, Asked(core));
+    }
+
+    // taken away, it may still be what the extension has.
+    [TestMethod]
+    public async Task ASettingOfTheExtensionsThatWasSaidAndIsNoMore_StillHasItAskedEveryTime()
+    {
+        var core = Core();
+        await PullAsync();
+        foreach (var said in new[] { new[] { $"{RDCore.Diagnostics.DiagnosticsOptions.Section}:ForStep" }, [] })
+        {
+            Says(said);
+            _sut.Forget();
+            _refresh.Changed();
+            await PullAsync();
+        }
+
+        _refresh.Changed();
+        await PullAsync();
+
+        Assert.AreEqual(4, Asked(core));
     }
 
     [TestMethod]
