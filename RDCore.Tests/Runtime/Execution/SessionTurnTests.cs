@@ -1810,7 +1810,7 @@ public sealed class SessionTurnTests
     }
 
     // the external host's thread that raised a synchronous event makes only the calls that say they are made for it, until its handler is done: code beside a stop
-    // of that handler makes its calls for that event. The thread of an asynchronous one makes any call, and that code's are made for no event.
+    // of that handler makes its calls for that event. The thread of an asynchronous one makes any call, and code beside a stop of its handler names no event.
     [TestMethod]
     [DataRow(7L, true, 7L, DisplayName = "in the handler of a synchronous event")]
     [DataRow(7L, false, 0L, DisplayName = "in the handler of an asynchronous event")]

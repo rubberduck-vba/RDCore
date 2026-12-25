@@ -164,7 +164,7 @@ public sealed class WatchAtAStopOfAHandlerTests
             new HostDebugExecuteParams { FrameId = 0, Json = PlatformJson.Serialize<SyntaxNode>(Parsed<StatementNode>(statement)) },
             CancellationToken.None), host);
 
-    // a hover asks for its value with the request of a watch (ProgramDebugAdapter), so the rows are both's.
+    // a hover asks for its value with the request of a watch (ProgramDebugAdapter), so the rows stand for both.
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [DataRow(false, DisplayName = "a watch or a hover, then Continue")]

@@ -202,8 +202,8 @@ public sealed record class ExternalDoneResult : ExternalResult;
 public abstract record class AutomationRequest
 {
     /// <summary>
-    /// The event whose handlers, or code evaluated where a handler of a synchronous one is stopped, make the request, as the external host numbered it when it raised
-    /// it; <c>0</c> when it is made for no event.
+    /// The event the request is made for, as the external host numbered it when it raised it; <c>0</c> for none. Its handlers make requests for it, and so does code
+    /// evaluated where a handler of a synchronous event is stopped.
     /// </summary>
     /// <remarks>
     /// A handler runs while the server that raised the event waits for it, on the thread it raised the event on, and a call the handler makes is answered on that
