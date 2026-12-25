@@ -32,6 +32,15 @@ public sealed class ExternalAutomationServiceTests
             return $"{amount} cancelled={arguments[1]}";
         }
 
+        // raises an event that passes an object of its own before what can be cancelled, and says what it finds in both.
+        public string Offer()
+        {
+            var offered = new Valve();
+            var arguments = new object?[] { offered, false };
+            Raise?.Invoke(new AutomationEvent("Offered", arguments, isSynchronous: true, _ => { }));
+            return $"{(ReferenceEquals(offered, arguments[0]) ? "its own" : "another")} cancelled={arguments[1]}";
+        }
+
         public void Break() => throw new AutomationException(unchecked((int)0x800A03EC), "The valve is broken.", "Rig");
     }
 
@@ -83,7 +92,14 @@ public sealed class ExternalAutomationServiceTests
 
         public void Unadvise(object source) => ((Valve)source).Raise = null;
 
-        public void Release(object handle) => Released.Add(handle);
+        // what each release waits for first.
+        public Action<object> Releasing { get; init; } = _ => { };
+
+        public void Release(object handle)
+        {
+            Releasing(handle);
+            Released.Add(handle);
+        }
     }
 
     private static long Create(ExternalAutomationService service)
@@ -192,6 +208,70 @@ public sealed class ExternalAutomationServiceTests
         Assert.AreEqual("Spilled", told!.Name);
         Assert.IsTrue(told.IsSynchronous);
         Assert.AreEqual(Environment.CurrentManagedThreadId, madeOn);
+    }
+
+    // the session lets go of an object the event passed before it answers, and what it left in the arguments after it is still the server's to find.
+    [TestMethod]
+    public void AnObjectLetGoOfWhileItsEventIsHandled_StaysInItsArgument_AndTheServerFindsWhatTheHandlersLeftInTheOthers()
+    {
+        var platform = new FakePlatform();
+        var service = new ExternalAutomationService(platform);
+        var valve = Create(service);
+        _ = service.Advise(new AutomationAdviseParams { Source = valve });
+        service.RaiseOnClient = raised =>
+        {
+            _ = service.Release(new AutomationReleaseParams { Handle = raised.Arguments[0].Handle });
+            return Task.FromResult(new AutomationEventResult { Arguments = [raised.Arguments[0], Wire(true)] });
+        };
+
+        Assert.AreEqual("its own cancelled=True", Invoke(service, valve, "Offer").Returned.Text);
+        Assert.HasCount(1, platform.Released);
+    }
+
+    [TestMethod]
+    public void EveryObjectStillHeld_IsLetGoOf_WhenTheHostEnds_ThoughOneOfTheirServersIsGone()
+    {
+        var gone = false;
+        var platform = new FakePlatform
+        {
+            Releasing = _ =>
+            {
+                if (gone)
+                {
+                    gone = false;
+                    throw new AutomationException(unchecked((int)0x800706BA), "The server is not available.");
+                }
+            },
+        };
+        var service = new ExternalAutomationService(platform);
+        _ = Create(service);
+        _ = Create(service);
+        var released = Create(service);
+        _ = Create(service);
+        _ = service.Release(new AutomationReleaseParams { Handle = released });
+        gone = true;
+
+        service.ReleaseAll(Timeout.InfiniteTimeSpan);
+
+        // four, less the one that was let go of already and the one whose server is gone.
+        Assert.HasCount(3, platform.Released);
+        Assert.HasCount(3, platform.Released.Distinct(ReferenceEqualityComparer.Instance));
+    }
+
+    // a server that never answers: the host stops waiting for it.
+    [TestMethod]
+    [Timeout(60_000)]
+    public void AServerThatDoesNotAnswer_DoesNotKeepTheHostFromEnding()
+    {
+        using var never = new ManualResetEventSlim();
+        var platform = new FakePlatform { Releasing = _ => never.Wait() };
+        var service = new ExternalAutomationService(platform);
+        _ = Create(service);
+
+        service.ReleaseAll(TimeSpan.Zero);
+
+        Assert.IsEmpty(platform.Released);
+        never.Set();
     }
 
     [TestMethod]

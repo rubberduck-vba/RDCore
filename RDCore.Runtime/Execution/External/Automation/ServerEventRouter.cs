@@ -128,6 +128,20 @@ internal sealed class ServerEventRouter(
 
     private void Handle(string name, object?[] arguments, int? dispatchId)
     {
+        // taken first: a handler can leave another object in an argument.
+        var passed = AutomationMarshaller.ObjectsIn(arguments).ToList();
+        try
+        {
+            RunHandlers(name, arguments, dispatchId);
+        }
+        finally
+        {
+            _objects.DiscardUnheld(passed);
+        }
+    }
+
+    private void RunHandlers(string name, object?[] arguments, int? dispatchId)
+    {
         // a program that is ending runs no more of its code: what the server raises as it lets go of the program's objects included.
         if (session.Halt.Pending is RuntimeHaltKind.End)
         {

@@ -428,6 +428,31 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
     }, Failed<ExternalDoneResult>);
 
     /// <summary>
+    /// Lets go of every object held for the environment host, once it is gone: a server that ends when nobody holds an object of it, as Excel does after
+    /// <c>Quit</c>, would otherwise go on after this process.
+    /// </summary>
+    /// <param name="timeout">How long to wait for the servers: one that does not answer is left with its objects.</param>
+    public void ReleaseAll(TimeSpan timeout)
+    {
+        var releasing = new Thread(() =>
+        {
+            foreach (var held in _handles.RemoveAll())
+            {
+                try
+                {
+                    platform.Release(held);
+                }
+                catch (Exception)
+                {
+                    // a server that is gone has nothing left to let go of, and the others' objects are still to let go of.
+                }
+            }
+        }) { IsBackground = true, Name = "RDCore automation release" };
+        releasing.Start();
+        _ = releasing.Join(timeout);
+    }
+
+    /// <summary>
     /// Answers <see cref="ExternalProtocol.SessionChanged"/>.
     /// </summary>
     /// <param name="request">The object of the session, with what it holds now.</param>
@@ -485,12 +510,19 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             var answered = result.Arguments;
             for (var index = 0; index < answered.Length && index < raised.Arguments.Length; index++)
             {
-                raised.Arguments[index] = ExternalValues.FromWire(answered[index], _handles.ObjectOf, SessionObjectOf);
+                try
+                {
+                    raised.Arguments[index] = ExternalValues.FromWire(answered[index], _handles.ObjectOf, SessionObjectOf);
+                }
+                catch (AutomationException)
+                {
+                    // an object the session let go of as the event ended is the one the server passed, and stays in its argument.
+                }
             }
         }
         catch (AutomationException)
         {
-            // an argument that cannot cross either way is one the server gets back as it passed it.
+            // an argument that cannot cross is one the server gets back as it passed it.
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
         {
