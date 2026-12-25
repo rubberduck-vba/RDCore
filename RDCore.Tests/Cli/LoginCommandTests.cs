@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Microsoft.Extensions.Options;
 using NSubstitute;
 using RDCore.CLI;
@@ -201,6 +202,37 @@ public sealed class LoginCommandTests
         Assert.AreEqual(exitCode, await new LogoutCommand(Writer(), Settings(new()), _ => signIn).ExecuteAsync([], CancellationToken.None));
 
         Assert.AreEqual(Resources.ResourceManager.GetString(resource), Assert.ContainsSingle(_messages).Body);
+    }
+
+    // the publishing reads these variables (PlatformPublish.ps1); rdc takes where to sign in from platform-settings.json alone. Code that read one would name it.
+    [TestMethod]
+    public void RdcsCode_NamesNoneOfThePublishingsMarketplaceVariables()
+    {
+        var literals = StringLiterals(typeof(LoginCommand).Module).ToArray();
+
+        CollectionAssert.Contains(literals, "Marketplace", "the premise: the literals of rdc's code are read.");
+        Assert.DoesNotContain(literal => literal.Contains("RDCORE_MARKETPLACE", StringComparison.OrdinalIgnoreCase), literals);
+    }
+
+    // the module's user string heap (ECMA-335 II.24.2.4), in memory: entry after entry, each a compressed byte length and then UTF-16 and one byte.
+    private static IEnumerable<string> StringLiterals(Module module)
+    {
+        for (var offset = 1; ;)
+        {
+            string literal;
+            try
+            {
+                literal = module.ResolveString(0x70000000 | offset);
+            }
+            catch (ArgumentException)
+            {
+                yield break;
+            }
+
+            yield return literal;
+            var bytes = literal.Length * 2 + 1;
+            offset += bytes + (bytes < 0x80 ? 1 : bytes < 0x4000 ? 2 : 4);
+        }
     }
 
     // a user's settings, a workspace's or the environment would otherwise send a sign-in to a tenant of their choosing.
