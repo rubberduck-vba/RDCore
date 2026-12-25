@@ -1683,7 +1683,7 @@ public sealed class SymbolRenameTests
     }
 
     // RD-VBAL §5.1: the workspace of the classes, and of files whose parts of one name are one module, composed as the language server does.
-    private static RenameContext ComposeParts((string Name, string Source)[] classes, (string Name, string Source)[] files)
+    internal static RenameContext ComposeParts((string Name, string Source)[] classes, (string Name, string Source)[] files)
     {
         var parsed = classes.Select(module => (module.Name, Kind: ModuleType.ClassModule, File: new Uri($"file:///c:/ws/{module.Name}.cls"), module.Source))
             .Concat(files.Select(file => (file.Name, Kind: ModuleType.StdModule, File: new Uri($"file:///c:/ws/{file.Name}.bas"), file.Source)))
@@ -1737,6 +1737,53 @@ public sealed class SymbolRenameTests
         Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
         Assert.IsTrue(plan.Edits.Any(edit => edit.IsLateBound && edit.Document!.AbsoluteUri == "file:///c:/ws/Extra.bas" && edit.Range.Start.Line == 6),
             "the use in Extra.bas is among the edits: " + string.Join("; ", plan.Edits.Select(edit => $"{edit.Document} {edit.Range}")));
+    }
+
+    // a late-bound access in the second part of a module is asked of the Sets that part writes.
+    [TestMethod]
+    [DataRow("Set o = New Class1|Debug.Print o.Child", 1, DisplayName = "a local of the second part, Set to the class")]
+    [DataRow("Set o = New Class2|With o|Debug.Print .Child|End With", 0, DisplayName = "a With of the second part, on another class only")]
+    public void ALateBoundAccess_InTheSecondPartOfAModule_IsAskedOfThatPart(string body, int expected)
+    {
+        var context = ComposeParts(
+            [("Class1", ClassWithChild("Class1")), ("Class2", ClassWithChild("Class2"))],
+            [
+                ("Main", Module("Main", "Public Sub One()", "End Sub")),
+                ("Extra", Module("Extra", ["Partial Module Main", "Public Sub Two()", "Dim o As Object", .. body.Split('|'), "End Sub", "End Module"])),
+            ]);
+
+        var plan = Rename(context, "Class1", "Public Child As Object", "Child", "Item");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
+        Assert.HasCount(expected, lateBound);
+        Assert.IsTrue(lateBound.All(edit => edit.IsBacked && edit.Document!.AbsoluteUri == "file:///c:/ws/Extra.bas"), "the code says what o holds");
+    }
+
+    // a variable of a module of parts may be Set in any of them: its classes are those of every part's Sets, all of them known only when every part's are.
+    [TestMethod]
+    [DataRow("Set held = New Class1", "Set held = New Class2|Debug.Print held.Child", 1, true, DisplayName = "the class in the other part")]
+    [DataRow("Set held = New Class2", "Set held = New Class1|Debug.Print held.Child", 1, true, DisplayName = "the class in the part of the access")]
+    [DataRow("Set held = New Class2|Debug.Print held.Child", "Set held = New Class1", 1, true, DisplayName = "the access in the first part")]
+    [DataRow("Set held = New Class2", "Set held = New Class2|Debug.Print held.Child", 0, false, DisplayName = "another class in both parts")]
+    [DataRow("Set held = Make()", "Set held = New Class2|Debug.Print held.Child", 1, false, DisplayName = "not known in the other part")]
+    [DataRow("Set held = New Class2", "Set held = Make()|Debug.Print held.Child", 1, false, DisplayName = "not known in the part of the access")]
+    public void ALateBoundAccess_OfAVariableSetInSeveralParts_IsAskedOfEveryPart(string first, string second, int expected, bool isBacked)
+    {
+        var context = ComposeParts(
+            [("Class1", ClassWithChild("Class1")), ("Class2", ClassWithChild("Class2"))],
+            [
+                ("Main", Module("Main",
+                    ["Private held As Object", "Public Sub One()", .. first.Split('|'), "End Sub", "Public Function Make() As Object", "End Function"])),
+                ("Extra", Module("Extra", ["Partial Module Main", "Public Sub Two()", .. second.Split('|'), "End Sub", "End Module"])),
+            ]);
+
+        var plan = Rename(context, "Class1", "Public Child As Object", "Child", "Item");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
+        Assert.HasCount(expected, lateBound);
+        Assert.IsTrue(lateBound.All(edit => edit.IsBacked == isBacked), isBacked ? "a part says it holds a Class1" : "not all it may hold is known");
     }
 
     // a member that code outside of its class can't call - a Private one, or one of a standard module - is never what a late-bound access calls.
