@@ -6,7 +6,7 @@ using System.Collections.Concurrent;
 namespace RDCore.Tests.External;
 
 /// <summary>
-/// While the external host starts, only what needs it waits for it: a call does, and what is said to a host that is running, or its end, does not.
+/// While the external host starts, only what needs it waits for it: a call does. What is only told to a running host, and disposing of the host, do not.
 /// </summary>
 [TestClass]
 [TestCategory("External host")]

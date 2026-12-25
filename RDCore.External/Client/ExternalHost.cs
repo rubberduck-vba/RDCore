@@ -138,7 +138,7 @@ public sealed class ExternalHost : IDisposable
     }
 
     // called with the gate held, when no incarnation runs and none is starting. The start is on a thread of its own, whoever asks for it: what it awaits never
-    // comes back to a thread that waits for it. It is known only once its thread is, and that thread takes the gate before it ends it.
+    // comes back to a thread that waits for it. _starting is set once that thread is made, and the thread takes the gate before it ends the start.
     private Start BeginStart()
     {
         var start = new Start();
@@ -213,7 +213,7 @@ public sealed class ExternalHost : IDisposable
         _logger.LogInformation("🔌 External host #{Incarnation} is up.", incarnation.Number);
     }
 
-    // a start that failed, or that the host was disposed during, leaves no process: disposing of one ends it if it still runs.
+    // a start that failed, or that the host was disposed during, leaves no process: disposing of the process ends it if it still runs.
     private void GiveUp(Start start, Exception failure)
     {
         bool isDisposed;
@@ -280,7 +280,7 @@ public sealed class ExternalHost : IDisposable
     /// <param name="run">The run.</param>
     internal void EndCallsOf(RunCalls run)
     {
-        // a process that is starting makes no call of a program's yet, and none of the stopped run's is sent to it once it is up.
+        // a process that is starting has no call of a program's to end.
         if (Running is { } incarnation && incarnation.InProgress.Has(run))
         {
             run.AfterTheGrace(_clock, () => EndCallsOf(run, incarnation));
@@ -352,7 +352,7 @@ public sealed class ExternalHost : IDisposable
             _disposed = true;
             stopping = _current;
             _current = null;
-            // a start that has made no process yet makes none now, and is not waited for.
+            // a start that has made no process yet starts none, and is not waited for.
             starting = _starting is { Incarnation: not null } ? _starting : null;
             ending = _ending;
         }

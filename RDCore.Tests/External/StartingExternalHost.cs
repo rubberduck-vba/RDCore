@@ -85,7 +85,7 @@ internal sealed class StartingExternalHost(IFormHost? forms = null) : IDisposabl
     {
         LetItBeMade.Set();
         LetItStart();
-        // a host that hangs fails its test, and not the run.
+        // a host that hangs in Dispose does not hang the run.
 #pragma warning disable VSTHRD002
         _ = Task.Run(Host.Dispose).Wait(Hang);
 #pragma warning restore VSTHRD002
