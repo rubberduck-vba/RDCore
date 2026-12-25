@@ -1913,7 +1913,7 @@ public sealed class SymbolRenameTests
     [DataRow("VB", "Form", "VB.Form", FormDesignerKind.VisualBasic6, DisplayName = "a Visual Basic 6.0 form")]
     public void ALateBoundAccess_OfAnObjectHeldAsAFormsLibraryClass_IsRenamedForTheForm(string library, string className, string designerClass, FormDesignerKind kind)
     {
-        var source = Lines("VERSION 5.00", $"Begin {designerClass} Dialog ", "End", "Attribute VB_Name = \"Dialog\"", "Public Side As Double");
+        var source = Lines("VERSION 5.00", $"Begin {designerClass} Dialog ", "   Caption         =   \"Dialog\"", "End", "Attribute VB_Name = \"Dialog\"", "Public Side As Double");
         var designer = new FormDescriptor("Dialog", kind, new FormControlClass(library, className), new Dictionary<string, string>(), []);
         var context = ComposeHosted([LibraryOf(library, className, "Repaint")],
             ("Dialog", ModuleType.ClassModule, source, designer),
