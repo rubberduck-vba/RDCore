@@ -101,86 +101,32 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     public async Task TheLoopIsHandedOver_OnceForEachTimeItIsEntered(string body, long atMost)
         => await AssertHandsOverAtMostAsync(Working(body), "Work", atMost, Classes);
 
-    // a For in which compiled code can do nothing is the interpreter's whole, its statement and its Next included, whatever counts it: at most 1 hand-over
-    // for the loop and 1 for the last statement, however many its passes. After the compiled loop, I is 5.
+    // a For that counts with a variable of the module is the interpreter's, its statement and its Next included: at most 1 hand-over for the loop and 1 for
+    // the last statement, however many its passes. After the compiled loop, I is 5.
     [TestMethod]
-    [DataRow("I", 5, 6, DisplayName = "a Long counter, 5 passes")]
-    [DataRow("I", 50, 51, DisplayName = "a Long counter, 50 passes")]
-    [DataRow("V", 5, 5, DisplayName = "a Variant counter, 5 passes")]
-    [DataRow("V", 50, 5, DisplayName = "a Variant counter, 50 passes")]
-    [DataRow("M", 5, 5, DisplayName = "a counter of the module, 5 passes")]
-    [DataRow("M", 50, 5, DisplayName = "a counter of the module, 50 passes")]
-    public async Task APlainFor_IsHandedOverOnce_HoweverManyItsPasses(string counter, int passes, int after)
-        => await AssertHandsOverAtMostAsync(Working($"{Hot}|For {counter} = 1 To {passes}|N = P.Bump(N) + 0|Next"), "Work", 2, Classes,
-            $"| {passes}||10|{after}|{passes} |");
+    [DataRow(5)]
+    [DataRow(50)]
+    public async Task AForThatCountsWithAVariableOfTheModule_IsHandedOverOnce_HoweverManyItsPasses(int passes)
+        => await AssertHandsOverAtMostAsync(Working($"{Hot}|For M = 1 To {passes}|N = P.Bump(N) + 0|Next"), "Work", 2, Classes,
+            $"| {passes}||10|5|{passes} |");
 
-    // For loops inside one another and one after the other, left before their end, and left and entered again with GoTo. A For around one is run whole
-    // with it, unless compiled code does something else in it, and then the inner loop is handed over at each of its 3 passes. A For with nothing in it
-    // stays compiled.
-    [TestMethod]
-    [DataRow(Hot + "|For I = 1 To 3|For T = 1 To 5|N = P.Bump(N) + 0|Next|Next", 2L, "15||6|4|15", DisplayName = "one inside another, 5 passes")]
-    [DataRow(Hot + "|For I = 1 To 3|For T = 1 To 50|N = P.Bump(N) + 0|Next|Next", 2L, "150||51|4|150", DisplayName = "one inside another, 50 passes")]
-    [DataRow(Hot + "|For I = 1 To 3|S = S & \"-\"|For T = 1 To 5|N = P.Bump(N) + 0|Next|Next", 4L, "15|---|6|4|15",
-        DisplayName = "inside a compiled loop, 5 passes")]
-    [DataRow(Hot + "|For I = 1 To 3|S = S & \"-\"|For T = 1 To 50|N = P.Bump(N) + 0|Next|Next", 4L, "150|---|51|4|150",
-        DisplayName = "inside a compiled loop, 50 passes")]
-    [DataRow(Hot + "|For I = 1 To 5|N = P.Bump(N) + 0|Next|For I = 1 To 5|N = P.Bump(N) + 0|Next", 3L, "10||10|6|10",
-        DisplayName = "one after the other, 5 passes")]
-    [DataRow(Hot + "|For I = 1 To 50|N = P.Bump(N) + 0|Next|For I = 1 To 50|N = P.Bump(N) + 0|Next", 3L, "100||10|51|100",
-        DisplayName = "one after the other, 50 passes")]
-    [DataRow(Hot + "|For I = 1 To 100|N = P.Bump(N) + 0|If P.Size(\"\") + N = 5 Then Exit For|Next", 2L, "5||10|5|5",
-        DisplayName = "Exit For, 5 passes")]
-    [DataRow(Hot + "|For I = 1 To 100|N = P.Bump(N) + 0|If P.Size(\"\") + N = 50 Then Exit For|Next", 2L, "50||10|50|50",
-        DisplayName = "Exit For, 50 passes")]
-    [DataRow(Hot + "|For I = 1 To 5|GoTo Away|Back:|Next|GoTo Past|Away:|N = P.Bump(N) + 0|GoTo Back|Past:", 2L, "5||10|6|5",
-        DisplayName = "GoTo out of it and into it, 5 passes")]
-    [DataRow(Hot + "|For I = 1 To 50|GoTo Away|Back:|Next|GoTo Past|Away:|N = P.Bump(N) + 0|GoTo Back|Past:", 2L, "50||10|51|50",
-        DisplayName = "GoTo out of it and into it, 50 passes")]
-    [DataRow("Do|N = P.Bump(N) + 0|Loop Until P.Size(\"\") + N >= 3|For I = 1 To 50|Next", 2L, "3||0|51|3",
-        DisplayName = "a For with nothing in it")]
-    [DataRow("T = 4|T = T * 3 + 1|For I = 1 To 2|N = P.Bump(N) + 0|Next", 2L, "2||13|3|2", DisplayName = "among statements, in a procedure with no other loop")]
-    public async Task AForLeftToTheInterpreter_IsHandedOverOnceForEachTimeItIsEntered(string body, long atMost, string expected)
-        => await AssertHandsOverAtMostAsync(Working(body), "Work", atMost, Classes, $"| {expected} |");
-
-    // a RaiseEvent compiled code makes, and a GoSub whose subroutine it runs, are something it does at each pass: the loop stays compiled, though no other
-    // loop of the procedure is, and each of its 5 passes hands over the one statement that calls P; the statement after the loop is 1 more.
+    // a RaiseEvent compiled code makes is something it does at each pass: the loop stays compiled, there being nothing else in the procedure compiled code
+    // does. Each of its 5 passes hands over at most the statement that calls P and the condition; the statement after the loop is 1 more.
     [TestMethod]
     public async Task ARaiseEventInTheLoop_IsWhatTheLoopIsCompiledFor()
         => await AssertHandsOverAtMostAsync(Starting(
             "    Dim Source As New Ticker",
             "    Debug.Print Source.Work()",
-            "End Sub"), "Work", 6, [.. Classes, ("Ticker", ModuleWorkspace.ClassModule("Ticker", "Option Explicit",
+            "End Sub"), "Work", 11, [.. Classes, ("Ticker", ModuleWorkspace.ClassModule("Ticker", "Option Explicit",
                 "Public Event Tick(ByVal N As Long)",
                 "Public Function Work() As String",
-                "    Dim I As Long, N As Long",
-                "    For I = 1 To 5",
-                "        RaiseEvent Tick(I)",
+                "    Dim N As Long",
+                "    Do",
+                "        RaiseEvent Tick(N)",
                 "        N = P.Bump(N) + 0",
-                "    Next",
+                "    Loop Until P.Size(\"abcde\") <= N",
                 "    Work = N & \"|\" & P.Calls",
                 "End Function"))], "| 5|5 |");
-
-    // a property the loop assigns, whose value, a Currency given to a Long, compiled code works out and does not convert: the assignment alone is not a gain, but
-    // with the For's Next it is what the loop is compiled for, there being nothing else in the procedure. At each of its 5 passes at most the property and
-    // the statement that calls P are handed over; the statement after the loop is 1 more.
-    [TestMethod]
-    public async Task APropertyAssignedInAFor_IsWhatTheLoopIsCompiledFor()
-        => await AssertHandsOverAtMostAsync(Starting(
-            "    Debug.Print Work(New Piece, 1.5)",
-            "End Sub",
-            "Private Function Work(ByVal Q As Piece, ByVal C As Currency) As String",
-            "    Dim I As Long, N As Long",
-            "    For I = 1 To 5",
-            "        Q.Level = C * 2",
-            "        N = P.Bump(N) + 0",
-            "    Next",
-            "    Work = N & \"|\" & P.Calls",
-            "End Function"), "Work", 11, Classes, "| 5|5 |");
-
-    [TestMethod]
-    public async Task AGoSubInTheLoop_IsWhatTheLoopIsCompiledFor()
-        => await AssertHandsOverAtMostAsync(Working("For I = 1 To 5|GoSub Count|N = P.Bump(N) + 0|Next", "Count:|T = T + 1|Return"), "Work", 6, Classes,
-            "| 5||5|6|5 |");
 
     // where the program leaves the loop, and what it finds there: a For around it still has its counter, its end and its step, and a loop entered at its last
     // instruction, which falls through to the next, has its variables read back too.

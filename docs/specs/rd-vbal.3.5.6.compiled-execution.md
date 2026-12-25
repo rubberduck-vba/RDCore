@@ -733,10 +733,9 @@ The interpreter runs a whole loop when it runs a statement of the loop on its ow
 call, `Debug.Print`, `RaiseEvent`, `GoSub`, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`.
 These are none of them, since the interpreter runs them: a call statement, `RaiseEvent` or `Set` that compiled code does not do itself, a `ReDim`, an
 `Erase`, the `Let` of an array variable to a `Variant`, the assignment of a property whose value compiled code only works out, and the `Next` of a
-`For Each`. Nor is the `Next` of a `For` loop that holds a statement the interpreter runs on its own, unless that loop also holds such a property
-assignment. What is in a loop inside counts for the loop around it too, so of loops inside one another the outermost in which compiled code would do
-nothing is run whole. A loop beside it counts for itself only. A `For` loop with nothing in it stays compiled. Compiled code writes its variables into
-the frame before the loop and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
+`For Each`, or of a `For` whose counter compiled code does not do. What is in a loop inside counts for the loop around it too, so of loops inside one
+another the outermost in which compiled code would do nothing is run whole. A loop beside it counts for itself only. Compiled code writes its variables
+into the frame before the loop and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
 
 These keep the whole procedure in the interpreter:
 
