@@ -1048,6 +1048,70 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "resumed", "nested", "outer" }, said);
     }
 
+    // the call of a watch raised an event, and returned while the handler of that was in a call of its own. The program is resumed, and then that call raises an
+    // event: the stopped handler is beneath, and can't go on before both are done.
+    [TestMethod]
+    [Timeout(HangCap)]
+    public async Task AHandlerThatIsResumed_WaitsForTheOneThatBeganBesideItsStop_WhoseCallRaisesAnEvent()
+    {
+        var turn = new SessionTurn();
+        var said = new ConcurrentQueue<string>();
+
+        await Task.Run(() =>
+        {
+            ManualResetEventSlim calls = new(), isResumed = new(), returns = new();
+            var program = Started(() =>
+            {
+                turn.Enter();
+                using (turn.Yield())
+                {
+                    returns.Wait();
+                }
+
+                turn.Exit();
+            });
+            SpinWait.SpinUntil(() => turn.IsRunning && turn.IsOpenForEvents);
+
+            Thread? above = null;
+            var stopped = Started(() => turn.RunEvent(() =>
+            {
+                var stop = turn.Stopped();
+                using (turn.Yield())
+                {
+                    Started(() =>
+                    {
+                        using (turn.Alongside())
+                        using (turn.Yield())
+                        {
+                            above = Started(() => turn.RunEvent(() =>
+                            {
+                                using (turn.Yield())
+                                {
+                                    calls.Set();
+                                    isResumed.Wait();
+                                    Started(() => turn.RunEvent(() => said.Enqueue("raised"))).Join();
+                                }
+
+                                said.Enqueue("above");
+                            }));
+                            calls.Wait();
+                        }
+                    }).Join();
+                    stop.Dispose();
+                    isResumed.Set();
+                }
+
+                said.Enqueue("stopped");
+            }));
+            stopped.Join();
+            above!.Join();
+            returns.Set();
+            program.Join();
+        }).WaitAsync(Hang);
+
+        CollectionAssert.AreEqual(new[] { "raised", "above", "stopped" }, said);
+    }
+
     // the program stopped while an event waited for the turn, which code beside the stop gives up for a call. That call raises an event of its own, which is
     // handled before the call returns.
     [TestMethod]
