@@ -22,9 +22,6 @@ namespace RDCore.Runtime.LanguageCore.Static;
 // IsComplete: every class of the session's projects that the object may be of is listed.
 public sealed record class PossibleClasses(ImmutableArray<SemanticId> Classes, bool IsComplete)
 {
-    // MS-VBAL §5.2.4.1.1: the object may also be of a class no project of the session has, which another project made to implement an exposed one.
-    public bool MayBeOfAnOutsideClass { get; init; }
-
     public static PossibleClasses Unknown { get; } = new([], false);
 
     public bool MayBe(SemanticId classModule) => !IsComplete || Classes.Contains(classModule);
@@ -33,15 +30,13 @@ public sealed record class PossibleClasses(ImmutableArray<SemanticId> Classes, b
     {
         var classes = ImmutableArray.CreateBuilder<SemanticId>();
         var isComplete = false;
-        var isOutside = false;
         foreach (var answer in answers)
         {
             classes.AddRange(answer.Classes.Where(candidate => !classes.Contains(candidate)));
             isComplete |= answer.IsComplete;
-            isOutside |= answer.MayBeOfAnOutsideClass;
         }
 
-        return new(classes.ToImmutable(), isComplete) { MayBeOfAnOutsideClass = isOutside };
+        return new(classes.ToImmutable(), isComplete);
     }
 }
 
@@ -79,17 +74,15 @@ public sealed class AssignedClasses : IPossibleClassesSource
         var classes = ImmutableArray.CreateBuilder<SemanticId>();
         var isComplete = IsAssignedInModuleOnly(query.Context.Resolver.ResolveValue(name, ScopeKind.Local, query.Context.Scope.Uri).Symbol)
             && !IsAssignedOtherwise(query, name, variable);
-        var isOutside = false;
         foreach (var (assignment, scope) in ObjectClassInference.SetAssignmentsOf(query.Context, name, variable, query.ScopeTree, query.ModuleUri, query.Module))
         {
             var assigned = ClassesAssigned(
                 query.Context with { Scope = scope, EnclosingWithTargetType = null, Bindings = null }, query.ScopeTree, assignment.Value);
             isComplete &= assigned.IsComplete;
-            isOutside |= assigned.MayBeOfAnOutsideClass;
             classes.AddRange(assigned.Classes.Where(candidate => !classes.Contains(candidate)));
         }
 
-        return new(classes.ToImmutable(), isComplete) { MayBeOfAnOutsideClass = isOutside };
+        return new(classes.ToImmutable(), isComplete);
     }
 
     // the classes of the object an assignment assigns: Nothing is known to be of none.
@@ -115,11 +108,7 @@ public sealed class AssignedClasses : IPossibleClassesSource
             }
 
             // MS-VBAL §5.3.1.9: what is only declared to be of a class may be of one that implements it.
-            var declared = VBProjectSymbol.ResolveClass(context.Resolver, typed.Symbol) ?? typed.Symbol;
-            return new([typed.Symbol.SemanticId, .. Implementers.Of(tree, context.Resolver, typed.Symbol.SemanticId)], true)
-            {
-                MayBeOfAnOutsideClass = declared.Directives.Exposed,
-            };
+            return new([typed.Symbol.SemanticId, .. Implementers.Of(tree, context.Resolver, typed.Symbol.SemanticId)], true);
         }
 
         // a class of a library the project does not reference is never one the project resolves: what it is, is not said here.

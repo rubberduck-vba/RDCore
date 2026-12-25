@@ -22,8 +22,8 @@ namespace RDCore.Runtime.Execution;
 // call from code of the access's project reaches it (ProjectVisibility.MembersReachedLate, RD-VBAL §5.3.1.1: the members that code sees, and every
 // accessor of a property it sees a Public accessor of). The sweep evaluates each instruction once and follows no path, so the
 // object it accesses the member on says nothing of the classes the code may give it: those are the classes of the objects the module's Set statements give
-// the variable (AssignedClasses), when nothing else can assign it. An object of a class that another class implements, or that another project may
-// implement, is not known.
+// the variable (AssignedClasses), when nothing else can assign it. An object of a class that another class implements may be of that other class, and is
+// not known.
 internal static class LateBoundCandidateFacts
 {
     // the facts of a procedure, each late-bound member access with the members it may reach, when the classes of its object are known.
@@ -113,11 +113,11 @@ internal static class LateBoundCandidateFacts
             .FirstOrDefault()?.WithExpression;
 
     // the classes of the objects the module's Set statements give the variable, when they are every object it can hold: none when what can assign it is not
-    // all seen, or when another project's class may be one of them. A class that another class implements (§5.3.1.9) is not known.
+    // all seen. An object of a class that another class implements may be of that other class (§5.3.1.9), and is not known.
     private static ImmutableArray<VBClassModuleSymbol> ClassesOf(
         StaticEvaluationContext context, ScopeTree tree, Uri moduleUri, ModuleNode module, ExpressionNode receiver, ISessionSymbols symbols)
     {
-        if (AssignedClasses.Instance.ClassesOf(new PossibleClassesQuery(context, receiver, tree, moduleUri, module)) is not { IsComplete: true, MayBeOfAnOutsideClass: false } possible)
+        if (AssignedClasses.Instance.ClassesOf(new PossibleClassesQuery(context, receiver, tree, moduleUri, module)) is not { IsComplete: true } possible)
         {
             return [];
         }

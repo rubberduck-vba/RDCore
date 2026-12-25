@@ -1676,7 +1676,7 @@ public sealed class SymbolRenameTests
         ("IShape", RDCore.Tests.Cli.ModuleWorkspace.ClassModule("IShape", "Public Function Self() As IShape", "End Function")),
         ("Square", RDCore.Tests.Cli.ModuleWorkspace.ClassModule("Square", "Implements IShape", "Public Side As Double",
             "Private Function IShape_Self() As IShape", "End Function")),
-        ("Circle", RDCore.Tests.Cli.ModuleWorkspace.ClassModule("Circle", "Public Side As Double")),
+        ("Disc", RDCore.Tests.Cli.ModuleWorkspace.ClassModule("Disc", "Public Side As Double")),
     ];
 
     // a module that reads Side late-bound, on an object Set as `assigned` says.
@@ -1715,7 +1715,7 @@ public sealed class SymbolRenameTests
         var context = Compose([.. Shapes, ReadsSide(header, assigned)]);
 
         CollectionAssert.AreEqual(new[] { true, true }, LateBoundEditsOfSide(context, "Square"), "the object may be a Square, which implements IShape");
-        Assert.IsEmpty(LateBoundEditsOfSide(context, "Circle"), "a Circle is never held as an IShape");
+        Assert.IsEmpty(LateBoundEditsOfSide(context, "Disc"), "a Disc is never held as an IShape");
     }
 
     // what a With block of the object gives is not followed: the access stays proposed.
@@ -1763,15 +1763,15 @@ public sealed class SymbolRenameTests
 
         CollectionAssert.AreEqual(new[] { true }, LateBoundEditsOfSide(context, "Square"));
         Assert.IsEmpty(LateBoundEditsOfSide(context, "Tile"), "Me is a Square, not what implements Square");
-        Assert.IsEmpty(LateBoundEditsOfSide(context, "Circle"));
+        Assert.IsEmpty(LateBoundEditsOfSide(context, "Disc"));
     }
 
     [TestMethod]
     public void ALateBoundAccess_OfAnObjectHeldAsAClassNothingImplements_IsOfThatClassOnly()
     {
-        var context = Compose([.. Shapes, ReadsSide("Public Sub Bar(ByVal c As Circle)", "    Set o = c")]);
+        var context = Compose([.. Shapes, ReadsSide("Public Sub Bar(ByVal c As Disc)", "    Set o = c")]);
 
-        CollectionAssert.AreEqual(new[] { true, true }, LateBoundEditsOfSide(context, "Circle"));
+        CollectionAssert.AreEqual(new[] { true, true }, LateBoundEditsOfSide(context, "Disc"));
         Assert.IsEmpty(LateBoundEditsOfSide(context, "Square"));
     }
 
@@ -1779,10 +1779,10 @@ public sealed class SymbolRenameTests
     [TestMethod]
     public void ALateBoundAccess_OfAnObjectHeldAsAnExposedClass_IsNotRenamedForAnotherClassOfTheProject()
     {
-        var circle = ("Circle", RDCore.Tests.Cli.ModuleWorkspace.ClassModule("Circle", "Attribute VB_Exposed = True", "Public Side As Double"));
-        var context = Compose(Shapes[0], Shapes[1], circle, ReadsSide("Public Sub Bar(ByVal c As Circle)", "    Set o = c"));
+        var disc = ("Disc", RDCore.Tests.Cli.ModuleWorkspace.ClassModule("Disc", "Attribute VB_Exposed = True", "Public Side As Double"));
+        var context = Compose(Shapes[0], Shapes[1], disc, ReadsSide("Public Sub Bar(ByVal c As Disc)", "    Set o = c"));
 
-        CollectionAssert.AreEqual(new[] { true, true }, LateBoundEditsOfSide(context, "Circle"));
+        CollectionAssert.AreEqual(new[] { true, true }, LateBoundEditsOfSide(context, "Disc"));
         Assert.IsEmpty(LateBoundEditsOfSide(context, "Square"));
     }
 
