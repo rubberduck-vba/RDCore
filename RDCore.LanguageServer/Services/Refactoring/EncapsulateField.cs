@@ -762,11 +762,12 @@ internal static class EncapsulateField
     }
 
     // whether a name is written in the module, or refers from it to anything: a declaration of it would be a duplicate, or change what it refers to. What an As
-    // clause names is a type whatever the module declares.
+    // clause names is a type whatever the module declares, and the module's own name is no name of its scope.
     private static bool IsTaken(RenameContext context, RenameModule source, string name)
     {
         var found = NameOccurrences.Find(context, name, [source]);
-        return found.Occurrences.Any(occurrence => occurrence.Node is not AsTypeExpressionNode) || found.Unknown.Count > 0;
+        return found.Unknown.Count > 0
+            || found.Occurrences.Any(occurrence => occurrence.Node is not AsTypeExpressionNode && occurrence.Kind is not OccurrenceKind.ModuleName);
     }
 
     // the type as the field's declaration writes it, qualified or not: the member and the properties are written in the same module, where that name means

@@ -91,7 +91,7 @@ public static class ReferenceQuery
     {
         var form = occurrence.Kind switch
         {
-            OccurrenceKind.Declaration => ReferenceForm.Declaration,
+            OccurrenceKind.Declaration or OccurrenceKind.ModuleName => ReferenceForm.Declaration,
             OccurrenceKind.Type when occurrence.Node is AsTypeExpressionNode => ReferenceForm.TypeName,
             OccurrenceKind.Type when occurrence.Node is MemberAccessExpressionNode => ReferenceForm.Member,
             OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Type => ReferenceForm.Name,

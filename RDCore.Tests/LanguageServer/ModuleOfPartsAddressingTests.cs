@@ -119,6 +119,59 @@ public sealed class ModuleOfPartsAddressingTests
         Assert.IsTrue(edits.All(edit => edit.NewText == "total"), string.Join("; ", edits));
     }
 
+    // MS-VBAL §4.2: Circle's own part writes its name in its VB_Name, and its Partial part in its header.
+    [TestMethod]
+    [DataRow("Extra.bas", 14, 15, DisplayName = "from the header of the Partial part")]
+    [DataRow("Circle.cls", 4, 24, DisplayName = "from the VB_Name of the other part")]
+    public async Task TheRenameOfAModule_NamesItInEachPart(string file, int line, int character)
+    {
+        var answer = await Sut().RenameAsync(Document(file), new Position(line, character), "Disc", CancellationToken.None);
+
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        AssertEdited(
+            TextOf(answer.Value),
+            ("Extra.bas", PartialPart.Replace("Partial Class Circle", "Partial Class Disc")),
+            ("Circle.cls", Circle.Replace("\"Circle\"", "\"Disc\"")));
+    }
+
+    // Program.bas writes no VB_Name, and its file names it: it is given one, or it would be another module than the Partial part's.
+    [TestMethod]
+    public async Task TheRenameOfAModule_WhoseOwnPartIsNamedByItsFile_NamesItInEachPart()
+    {
+        var answer = await Sut().RenameAsync(Document("Extra.bas"), new Position(0, 16), "Runner", CancellationToken.None);
+
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        AssertEdited(
+            TextOf(answer.Value),
+            ("Extra.bas", PartialPart.Replace("Partial Module Program", "Partial Module Runner")),
+            ("Program.bas", "Attribute VB_Name = \"Runner\"\r\n" + PlainPart));
+    }
+
+    // the header of Extra.bas names Program at (0,15), where Program.bas writes the end of its Option Explicit.
+    [TestMethod]
+    public async Task ThePlaceOfAModulesName_IsNoNameInItsOtherPart()
+    {
+        var answer = await Sut().RenameAsync(Document("Program.bas"), new Position(0, 15), "Runner", CancellationToken.None);
+
+        Assert.IsNull(answer.Value);
+    }
+
+    [TestMethod]
+    [DataRow("Extra.bas", 14, 15, DisplayName = "from the header of the Partial part")]
+    [DataRow("Circle.cls", 4, 24, DisplayName = "from the VB_Name of the other part")]
+    public async Task TheReferences_OfAModule_AreItsNameInEachPart(string file, int line, int character)
+    {
+        var (locations, _) = (await WorkspaceAsync()).References(Document(file), new Position(line, character), includeDeclaration: true);
+
+        CollectionAssert.AreEqual(new[] { "Circle.cls (4,21)-(4,27)", "Extra.bas (14,14)-(14,20)" },
+            locations.Select(location => Place(location.Uri, location.Range)).Order(StringComparer.Ordinal).ToArray());
+    }
+
+    // the text of each document a rename edits, by its file name.
+    private static Dictionary<string, string> TextOf(WorkspaceEdit edit)
+        => Edited(edit.DocumentChanges!.Where(change => change.IsTextDocumentEdit).Select(change => change.TextDocumentEdit!)
+            .Select(change => (change.TextDocument.Uri, change.Edits.Select(each => (RangeOf(each.Range), each.NewText)))));
+
     [TestMethod]
     public async Task TheReferences_OfANameInThePartialPart_AreFoundInEachDocument()
     {

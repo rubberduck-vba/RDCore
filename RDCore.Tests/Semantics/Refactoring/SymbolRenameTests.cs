@@ -406,10 +406,15 @@ public sealed class SymbolRenameTests
         var plan = Rename(context, "Main", line, "Picker", "Chooser");
 
         Assert.AreEqual(Picking("Chooser"), Renamed(context, plan, "Main"));
-        var renamed = plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").Select(edit => edit.Range).ToArray();
-        CollectionAssert.AreEqual(renamed, SymbolNavigation.ReferencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "references");
-        CollectionAssert.AreEqual(renamed, SymbolNavigation.OccurrencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "highlights");
-        CollectionAssert.AreEqual(renamed, ReferenceQuery.At(context, main, at)!.References.Select(reference => reference.Range).ToArray(), "the query");
+        static (string Module, SourceRange Range) Place(Uri module, SourceRange range) => (SymbolUri.ModuleNameOf(module), range);
+        var renamed = plan.Edits.Select(edit => Place(edit.Module, edit.Range)).ToArray();
+        Assert.AreEqual(isForm ? 2 : 1, renamed.Count(edit => edit.Module == "Picker"), "its VB_Name, and the first line of a form's designer");
+        CollectionAssert.AreEqual(
+            renamed, SymbolNavigation.ReferencesAt(context, main, at)!.Sites.Select(site => Place(site.Module, site.Range)).ToArray(), "references");
+        CollectionAssert.AreEqual(
+            renamed, SymbolNavigation.OccurrencesAt(context, main, at)!.Sites.Select(site => Place(site.Module, site.Range)).ToArray(), "highlights");
+        CollectionAssert.AreEqual(
+            renamed, ReferenceQuery.At(context, main, at)!.References.Select(reference => Place(reference.Module, reference.Range)).ToArray(), "the query");
     }
 
     [TestMethod]
@@ -1354,6 +1359,19 @@ public sealed class SymbolRenameTests
 
         Assert.AreEqual(Class1.Replace("\"Class1\"", "\"Account\""), Renamed(context, plan, "Class1"));
         Assert.AreEqual(Module("Main", "Public Sub One()", "    Dim c As Account", "    Set c = New Account", "End Sub"), Renamed(context, plan, "Main"));
+    }
+
+    // MS-VBAL §5.2.3.4: a Private Enum of a module may have the module's name, which only names the module outside of it.
+    [TestMethod]
+    public void AModule_IsRenamedToTheNameOfItsOwnPrivateEnum()
+    {
+        string Tools(string name) => Module(name, "Private Enum Size", "    Small", "End Enum", "Public Sub Go()", "End Sub");
+        var context = Compose(("Tools", Tools("Tools")), ("Main", Module("Main", "Public Sub One()", "    Tools.Go", "End Sub")));
+
+        var plan = Rename(context, "Tools", "VB_Name", "Tools", "Size");
+
+        Assert.AreEqual(Tools("Size"), Renamed(context, plan, "Tools"));
+        Assert.AreEqual(Module("Main", "Public Sub One()", "    Size.Go", "End Sub"), Renamed(context, plan, "Main"));
     }
 
     private static readonly string Shape = Lines(
