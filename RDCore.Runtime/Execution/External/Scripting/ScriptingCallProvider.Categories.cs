@@ -1,4 +1,3 @@
-using RDCore.Runtime.Execution.External.Automation;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Runtime;
@@ -73,19 +72,31 @@ public sealed partial class ScriptingCallProvider
         => key.Equals($"{FileSystemClass}.OpenTextFile", StringComparison.OrdinalIgnoreCase)
             || key.Equals($"{FileClass}.OpenAsTextStream", StringComparison.OrdinalIgnoreCase);
 
+    // the members that return a collection and take no arguments: those a late-bound call gives go to the collection's Item (Answered).
+    private static readonly Dictionary<string, string> Collections = new(StringComparer.OrdinalIgnoreCase)
+    {
+        [$"{FileSystemClass}.Drives"] = DrivesClass,
+        [$"{FolderClass}.Files"] = FilesClass,
+        [$"{FolderClass}.SubFolders"] = FoldersClass,
+    };
+
     /// <inheritdoc/>
     public ExecutionCategory CategoryOf(ExternalCallRequest request)
-        => request.IsCreation || request.Obtains is not null || KeyOf(request.Member) is not { } key ? ExecutionCategory.Workspace
-            : Categories.GetValueOrDefault(key, ExecutionCategory.Workspace);
+        => KeyOf(request) is { } key ? Categories.GetValueOrDefault(key, ExecutionCategory.Workspace) : ExecutionCategory.Workspace;
 
     // a text opened for reading, that it may not create, is read; any other is written. A call whose arguments cannot be read is as one that writes.
     /// <inheritdoc/>
     public ExecutionCategory CategoryOf(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
-        if (KeyOf(request.Member) is not { } key || !OpensAText(key) || ObjectOf(request) is not { } called
-            || Bind(request, called.Handle, resolver) is not { Failure: null } call)
+        if (KeyOf(request) is not { } key || !(OpensAText(key) || Collections.ContainsKey(key))
+            || Bind(request, ObjectOf(request)!.Value.Handle, resolver) is not { Failure: null } call)
         {
             return CategoryOf(request);
+        }
+
+        if (Collections.TryGetValue(key, out var collection))
+        {
+            return Array.Exists(call.Arguments, argument => argument is not null) ? Categories[$"{collection}.Item"] : ExecutionCategory.Workspace;
         }
 
         var given = new Coerced(session, call);
@@ -94,25 +105,34 @@ public sealed partial class ScriptingCallProvider
         return reads && given.Failure is null ? Reads : Writes;
     }
 
+    // a member is the object's, whatever class it is called through: each call is decided by the object it is made on, which the member alone does not say.
     /// <inheritdoc/>
-    public bool CategoryDependsOnArguments(VBTypeMemberSymbol member) => KeyOf(member) is { } key && OpensAText(key);
+    public bool CategoryDependsOnArguments(VBTypeMemberSymbol member) => true;
 
-    // the class and the name of the member a call reaches, as the categories are keyed: an assignment's with "=" after it. Bound late, the enumeration
-    // member is _NewEnum, and the default member is a collection's Item, a file's, a folder's and a drive's Path.
-    private static string? KeyOf(VBTypeMemberSymbol member)
+    // the class of the object a call is made on and the name of the member it reaches (Bind), as the categories are keyed: an assignment's with "=" after
+    // it. None for a call that makes an object, and for one on a dictionary or a text stream, whose members reach nothing.
+    private string? KeyOf(ExternalCallRequest request)
     {
-        if (!LibrarySymbolReader.TryParseExternalTarget(member.GetProperty(SymbolProperties.ExternalTarget), out var target))
+        if (request.IsCreation || request.Obtains is not null || ObjectOf(request) is not { Handle: var handle }
+            || ClassNameOf(handle) is not { } className
+            || !LibrarySymbolReader.TryParseExternalTarget(request.Member.GetProperty(SymbolProperties.ExternalTarget), out var target))
         {
             return null;
         }
 
-        var name = target.Member switch
-        {
-            LateBinding.EnumerationMemberName => "_NewEnum",
-            LateBinding.DefaultMemberName => target.Owner is FilesClass or FoldersClass or DrivesClass ? "Item" : "Path",
-            var named => named,
-        };
-
-        return target.Kind is MemberKind.PropertyLet or MemberKind.PropertySet ? $"{target.Owner}.{name}=" : $"{target.Owner}.{name}";
+        var key = $"{className}.{NameOf(target.Member, handle)}";
+        return target.Kind is MemberKind.PropertyLet or MemberKind.PropertySet ? key + "=" : key;
     }
+
+    private static string? ClassNameOf(object handle) => handle switch
+    {
+        ScriptingFileSystem => FileSystemClass,
+        ScriptingFile => FileClass,
+        ScriptingFolder => FolderClass,
+        ScriptingDrive => DriveClass,
+        ScriptingFileCollection => FilesClass,
+        ScriptingFolderCollection => FoldersClass,
+        ScriptingDriveCollection => DrivesClass,
+        _ => null,
+    };
 }

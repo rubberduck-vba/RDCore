@@ -109,6 +109,21 @@ public sealed record class ExternalCallPipeline(
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
+        // the policy, the interceptors and the providers each read which member is called, from the symbol or from its key: a name no member can have is one
+        // they could read differently, and is no member of the object's.
+        if (request is { IsAutomation: true, IsCreation: false, Obtains: null } && !Automation.LateBinding.IsAMembersName(request.Member.Name))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request.CallSite, $"{request.Describe()}: no object has a member of this name."));
+        }
+
+        // nor is a ProgID with a null character any class's: the policy's rules and the server must read the same name.
+        if ((request.Obtains?.ProgId ?? request.Creates?.GetProperty(SymbolProperties.ProgId))?.Contains('\0') is true)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ActiveXComponentCantCreateObject, request.CallSite, $"{request.Describe()}: no class has this ProgID."));
+        }
+
         // a call of a form's, or of what a form handed out, is the program's own user interface: the platform answers it, which every interceptor is told.
         var platform = Forms.PlatformObjects.Of(Session);
         if (!request.IsAnsweredByPlatform && platform.Answers(Session, request))
