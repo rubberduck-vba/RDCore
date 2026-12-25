@@ -79,6 +79,11 @@ public sealed class FormReadInAServersEventTests
         public Action? Meanwhile { get; set; }
 
         /// <summary>
+        /// What happens inside a call once its event is handled, before the call returns.
+        /// </summary>
+        public Action? Handled { get; set; }
+
+        /// <summary>
         /// Whether the thread that calls the server is in its call. Used on that thread.
         /// </summary>
         public bool IsCalled { get; private set; }
@@ -142,6 +147,7 @@ public sealed class FormReadInAServersEventTests
 
             var raised = ServedCallTests.OnAServersThread(Raise);
             _ = WaitHandle.WaitAny([((IAsyncResult)raised).AsyncWaitHandle, Let]);
+            Handled?.Invoke();
             return null;
         }
 
@@ -580,21 +586,54 @@ public sealed class FormReadInAServersEventTests
     public async Task AUserFormInTheEventsHandler_IsUsed_AndTheCallGoesOn(string before, string changed, string printed)
         => Assert.AreEqual((ExecutionOutcome.Completed, printed), await UserFormAsync(before, changed + ": Debug.Print \"handled\""));
 
+    // the user closes the modal form that the handler shows, and the form writes a cell as it closes: the handler of that second event reads the form, though
+    // the apartment is in a call again, inside the form's loop.
+    [TestMethod]
+    [TestCategory("MSForms")]
+    public async Task AModalUserFormInTheEventsHandler_ThatCallsTheServerAsItIsClosed_IsReadByThatCallsHandler()
+    {
+        var caption = $"ExampleView {Guid.NewGuid():N}";
+        var isClosed = false;
+
+        var ended = await UserFormAsync(string.Empty,
+            $"ExampleView.Caption = \"{caption}\": ExampleView.Show vbModal: Debug.Print \"returned\": Debug.Print \"handled\"",
+            (apartment, _) => new Thread(() =>
+            {
+                // the window is shown inside the program's calls, and the apartment is free there only once the form's loop has begun.
+                var window = IntPtr.Zero;
+                _ = SpinWait.SpinUntil(() => IsWindowVisible(window = FindWindow("RDCore.UserForm", caption)) && !apartment.IsBlocked, Bound);
+                isClosed = PostMessage(window, 0x0010 /* WM_CLOSE */, IntPtr.Zero, IntPtr.Zero);
+            }) { IsBackground = true }.Start(),
+            "Set Answer = New Book.Cell", "Answer.Fill", "Debug.Print \"written\"");
+
+        Assert.AreEqual((ExecutionOutcome.Completed, $"Activate | QueryClose | read {caption} | written | Terminate | returned | handled | filled"), ended);
+        Assert.IsTrue(isClosed);
+    }
+
     // an End hides the form that Main showed; neither the handler nor Main goes on.
     [TestMethod]
     [TestCategory("MSForms")]
     public async Task AnEndInTheEventsHandler_HidesTheUserForm()
     {
         var caption = $"ExampleView {Guid.NewGuid():N}";
+        (bool IsThere, bool IsShown)? form = null;
 
-        var ended = await UserFormAsync($"ExampleView.Caption = \"{caption}\": ExampleView.Show vbModeless", "Debug.Print \"changed\": End");
+        // looked at before the call returns: the end of the program destroys the window.
+        var ended = await UserFormAsync($"ExampleView.Caption = \"{caption}\": ExampleView.Show vbModeless", "Debug.Print \"changed\": End",
+            (_, cells) => cells.Handled = () =>
+            {
+                var window = FindWindow("RDCore.UserForm", caption);
+                form = (window != IntPtr.Zero, IsWindowVisible(window));
+            });
 
         Assert.AreEqual((ExecutionOutcome.Halted, "Activate | changed"), ended);
-        Assert.IsFalse(IsWindowVisible(FindWindow("RDCore.UserForm", caption)));
+        Assert.AreEqual((true, false), form);
     }
 
-    // Main does what is given, then calls the server, whose event's handler is the row's.
-    private static async Task<(ExecutionOutcome Outcome, string Printed)> UserFormAsync(string before, string changed)
+    // Main does what is given, then calls the server, whose event's handler is the row's. The form does what closing says in its QueryClose; an event of its
+    // own cell, Answer, has a handler that reads the form.
+    private static async Task<(ExecutionOutcome Outcome, string Printed)> UserFormAsync(
+        string before, string changed, Action<ComApartment, Cells>? arrange = null, params string[] closing)
     {
         FormHostingTests.RequireMicrosoftForms();
         using var apartment = new ComApartment();
@@ -604,9 +643,13 @@ public sealed class FormReadInAServersEventTests
             "Public Sub Enter()", "    Set Source = New Book.Cell", "    Source.Fill", "End Sub",
             "Private Sub Source_Changed()", "    " + changed.Replace(": ", "\r\n    "), "End Sub");
         var form = FormHostingTests.ExampleView(
+            "Private WithEvents Answer As Book.Cell",
+            "Private Sub Answer_Changed()", "    Debug.Print \"read \" & Me.Caption", "End Sub",
             "Private Sub UserForm_Activate()", "    Debug.Print \"Activate\"", "    If Me.Caption = \"modal\" Then Me.Hide", "End Sub",
-            "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)", "    Debug.Print \"QueryClose\"", "End Sub",
+            "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)", "    Debug.Print \"QueryClose\"",
+            string.Join("\r\n", closing), "End Sub",
             "Private Sub UserForm_Terminate()", "    Debug.Print \"Terminate\"", "End Sub");
+        arrange?.Invoke(apartment, cells);
 
         return await RunAsync(cells, new WindowsFormHost(apartment), cells, [("Sheet", sheet)], ["MSForms"], form, language: null,
             before.Replace(": ", "\r\n"), "Dim entered As Sheet", "Set entered = New Sheet", "entered.Enter", "Debug.Print \"filled\"");
@@ -618,4 +661,8 @@ public sealed class FormReadInAServersEventTests
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool IsWindowVisible(IntPtr window);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostMessage(IntPtr window, uint message, IntPtr wParam, IntPtr lParam);
 }

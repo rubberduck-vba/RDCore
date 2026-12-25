@@ -281,15 +281,26 @@ public sealed class WindowsFormHostTests
     }
 
     // a server's event that its user causes finds the apartment in no call: a form its handler shows is shown by a call of the program all the same.
+    // While a handler runs, the session holds the windows' messages: the apartment takes COM's only, which bring that call.
     [TestMethod]
-    public void AFormShown_OnAnEventsThread_RaisesItsEventsInsideThatCall()
+    [DataRow(false, DisplayName = "the windows' messages are dispatched")]
+    [DataRow(true, DisplayName = "the windows' messages are held")]
+    public void AFormShown_OnAnEventsThread_RaisesItsEventsInsideThatCall(bool isHeld)
     {
         using var host = Host();
         var form = host.Forms.Create(ExampleView());
         var sink = new Activation();
         host.Automation.Advise(form, sink);
 
-        ServedCallTests.IsDone(ServedCallTests.OnAServersThread(() => EventThread.Handle(isWaitedFor: false, () => host.Forms.Show(form, modal: false))));
+        host.Forms.Hold(isHeld);
+        try
+        {
+            ServedCallTests.IsDone(ServedCallTests.OnAServersThread(() => EventThread.Handle(isWaitedFor: false, () => host.Forms.Show(form, modal: false))));
+        }
+        finally
+        {
+            host.Forms.Hold(false);
+        }
 
         Assert.IsTrue(sink.Activated.IsCompleted);
         Assert.IsTrue(sink.IsSynchronous);
