@@ -19,8 +19,12 @@ namespace RDCore.Runtime.LanguageCore.Static;
 
 // MS-VBAL §5.6.12, §6.1.2.8.1.4
 // a fact for tooling, never a declaration: nothing true or not of a class it may hold is a compile error.
+// IsComplete: every class of the session's projects that the object may be of is listed.
 public sealed record class PossibleClasses(ImmutableArray<SemanticId> Classes, bool IsComplete)
 {
+    // MS-VBAL §5.2.4.1.1: the object may also be of a class no project of the session has, which another project made to implement an exposed one.
+    public bool MayBeOfAnOutsideClass { get; init; }
+
     public static PossibleClasses Unknown { get; } = new([], false);
 
     public bool MayBe(SemanticId classModule) => !IsComplete || Classes.Contains(classModule);
@@ -29,13 +33,15 @@ public sealed record class PossibleClasses(ImmutableArray<SemanticId> Classes, b
     {
         var classes = ImmutableArray.CreateBuilder<SemanticId>();
         var isComplete = false;
+        var isOutside = false;
         foreach (var answer in answers)
         {
             classes.AddRange(answer.Classes.Where(candidate => !classes.Contains(candidate)));
             isComplete |= answer.IsComplete;
+            isOutside |= answer.MayBeOfAnOutsideClass;
         }
 
-        return new(classes.ToImmutable(), isComplete);
+        return new(classes.ToImmutable(), isComplete) { MayBeOfAnOutsideClass = isOutside };
     }
 }
 
@@ -73,45 +79,61 @@ public sealed class AssignedClasses : IPossibleClassesSource
         var classes = ImmutableArray.CreateBuilder<SemanticId>();
         var isComplete = IsAssignedInModuleOnly(query.Context.Resolver.ResolveValue(name, ScopeKind.Local, query.Context.Scope.Uri).Symbol)
             && !IsAssignedOtherwise(query, name, variable);
+        var isOutside = false;
         foreach (var (assignment, scope) in ObjectClassInference.SetAssignmentsOf(query.Context, name, variable, query.ScopeTree, query.ModuleUri, query.Module))
         {
-            var (isKnown, assigned) = ClassOf(query.Context with { Scope = scope, EnclosingWithTargetType = null, Bindings = null }, assignment.Value);
-            isComplete &= isKnown;
-            if (assigned is { } known && !classes.Contains(known))
-            {
-                classes.Add(known);
-            }
+            var assigned = ClassesAssigned(
+                query.Context with { Scope = scope, EnclosingWithTargetType = null, Bindings = null }, query.ScopeTree, assignment.Value);
+            isComplete &= assigned.IsComplete;
+            isOutside |= assigned.MayBeOfAnOutsideClass;
+            classes.AddRange(assigned.Classes.Where(candidate => !classes.Contains(candidate)));
         }
 
-        return new(classes.ToImmutable(), isComplete);
+        return new(classes.ToImmutable(), isComplete) { MayBeOfAnOutsideClass = isOutside };
     }
 
-    // the class of the object an assignment assigns, and whether it is known: Nothing is known to be of none.
-    private static (bool IsKnown, SemanticId? Class) ClassOf(StaticEvaluationContext context, ExpressionNode value)
+    // the classes of the object an assignment assigns: Nothing is known to be of none.
+    private static PossibleClasses ClassesAssigned(StaticEvaluationContext context, ScopeTree tree, ExpressionNode value)
     {
         if (value is LiteralExpressionNode { StaticValue: VBNothingValue })
         {
-            return (true, null);
+            return new([], true);
         }
 
         var facts = new ExpressionFactCollector();
         var result = ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = facts }, value);
         if (!result.IsSuccess)
         {
-            return (false, null);
+            return PossibleClasses.Unknown;
         }
 
         if (result.Result is VBClassType typed)
         {
-            return (true, typed.Symbol.SemanticId);
+            if (IsOfExactlyItsClass(context, value))
+            {
+                return new([typed.Symbol.SemanticId], true);
+            }
+
+            // MS-VBAL §5.3.1.9: what is only declared to be of a class may be of one that implements it.
+            var declared = VBProjectSymbol.ResolveClass(context.Resolver, typed.Symbol) ?? typed.Symbol;
+            return new([typed.Symbol.SemanticId, .. Implementers.Of(tree, context.Resolver, typed.Symbol.SemanticId)], true)
+            {
+                MayBeOfAnOutsideClass = declared.Directives.Exposed,
+            };
         }
 
         // a class of a library the project does not reference is never one the project resolves: what it is, is not said here.
         return facts.TryGet(value.Identity, out var fact) && fact.Creates is { Source: not ObjectClassSource.UnreferencedLibrary } creates
             && VBProjectSymbol.ResolveQualifiedType(context.Resolver, creates.Library, creates.ClassName, context.Scope.Uri).Symbol is VBClassModuleSymbol created
-            ? (true, created.SemanticId)
-            : (false, null);
+            ? new([created.SemanticId], true)
+            : PossibleClasses.Unknown;
     }
+
+    // New, Me and the default instance of a class are an object of that class itself.
+    private static bool IsOfExactlyItsClass(StaticEvaluationContext context, ExpressionNode value)
+        => value is NewExpressionNode or InstanceExpressionNode
+            || value is SimpleNameExpressionNode name
+                && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is VBPredeclaredInstanceSymbol;
 
     // a variable that only the code of its own module can assign: a local that is not a parameter, a Private variable of the module.
     private static bool IsAssignedInModuleOnly(Symbol? variable) => variable switch
@@ -142,8 +164,7 @@ public sealed class AssignedClasses : IPossibleClassesSource
             foreach (var expression in written)
             {
                 var argument = expression is NamedArgumentNode named ? named.Value : expression;
-                if (argument is SimpleNameExpressionNode other && string.Equals(other.IdentifierName, name.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                    && ObjectClassInference.Binds(query.Context, query.ScopeTree, query.ModuleUri, other, variable))
+                if (ObjectClassInference.Writes(query.Context, query.ScopeTree, query.ModuleUri, argument, name, variable))
                 {
                     return true;
                 }

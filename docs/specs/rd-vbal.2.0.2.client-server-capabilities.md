@@ -457,7 +457,8 @@ A string is renamed where a member of a library calls a member of a module by it
 A member accessed late-bound (on an `Object` or a `Variant`) with the symbol's name is renamed too, when the symbol is a member of a class that code outside the class can call (not `Private`). Which member the access calls is only known when the code runs (**MS-VBAL §5.6.12**), so the user confirms these edits as well. What is known of the classes the object may hold decides which accesses are proposed (`PossibleClasses`):
 
 - An object may hold any class, unless something knows them all. An access on it is proposed.
-- The code knows them all for a local or a `Private` variable of the module, when every `Set` of it names its class (`New Class1`, a variable or a function `As Class1`, `Me`, `CreateObject` of a class the project resolves, `Nothing`), and the variable is never the variable of a `For Each` loop or a whole argument of a call. An access on it is proposed only when one of those classes is the symbol's.
+- The code knows them all for a local or a `Private` variable of the module, when every `Set` of it names its class (`New Class1`, a variable or a function `As Class1`, `Me`, `CreateObject` of a class the project resolves, `Nothing`), and the variable is never the variable of a `For Each` loop or a whole argument of a call, written by its name alone or through its module's (`Module1.held`). An access on it is proposed only when one of those classes is the symbol's.
+- An object declared as a class may be of a class that implements it (**MS-VBAL §5.3.1.9**): the classes that do are among those it may hold. `New`, `Me` and a default instance are of exactly the class they name. When the class is exposed (`VB_Exposed`), another project's class may implement it too, which no rename of this project reaches.
 - **Extension point:** what else knows the classes (an extension) can say so too (`IPossibleClassesSource`).
 
 > [!NOTE]
