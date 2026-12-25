@@ -6,6 +6,7 @@ using RDCore.External.Protocol;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
 using RDCore.Tests.Runtime.Execution;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 namespace RDCore.Tests.External;
@@ -262,6 +263,35 @@ public sealed class ServedCallTests
 
         Assert.IsTrue(failed!.HResult < 0);
     }
+
+    // what was held while a program ran is dispatched before the apartment's thread ends: Microsoft Forms waits for a message of its own that was not. A key posted
+    // to the thread stands for it, which needs no window and no Microsoft Forms; the pump of a program that runs never takes it.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void WhatWasHeld_IsDispatched_BeforeTheApartmentsThreadEnds()
+    {
+        var apartment = new ComApartment { HoldsMessages = true };
+        var offered = 0;
+        var isPosted = false;
+        Thread? thread = null;
+
+        IsDone(OnAServersThread(() => isPosted = apartment.Invoke(() =>
+        {
+            thread = Thread.CurrentThread;
+            _ = apartment.TranslateKeys(_ => ++offered > 0);
+            return PostThreadMessage(ComApartment.Native.GetCurrentThreadId(), ComApartment.Native.WM_KEYFIRST, IntPtr.Zero, IntPtr.Zero);
+        })));
+        apartment.Dispose();
+
+        Assert.IsTrue(thread!.Join(Bound), "the apartment's thread never ended");
+        Assert.IsTrue(isPosted, "the key was not posted");
+        Assert.AreEqual(1, offered, "the held key was left in the queue");
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool PostThreadMessage(uint thread, uint message, IntPtr wParam, IntPtr lParam);
 
     // what a form is asked is asked on the apartment, which is inside the call that waits for the event: by the event's thread, or by the forms' thread that
     // answers it. An object that isn't a form fails there, which needs no Microsoft Forms.
