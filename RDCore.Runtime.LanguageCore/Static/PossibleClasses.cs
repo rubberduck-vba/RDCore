@@ -121,8 +121,8 @@ public sealed class AssignedClasses : IPossibleClassesSource
     }
 
     // whether an object declared as the class is of that class or of one that implements it, and of no other: a class of the workspace's projects, and a class
-    // of the standard library but for IUnknown. An object of any other library's class is of what its server or its host says when the code runs: a
-    // document module and a form are of classes that nothing here declares them to be.
+    // of the standard library but for IUnknown. An object of any other library's class is of what its server or its host says when the code runs: it may
+    // be a document module or a form with nothing in the code saying so.
     private static bool IsHeldByImplementersOnly(ScopeTree tree, VBClassModuleSymbol declared)
         => Implementers.ClosuresOf(tree.Global).ContainsKey(declared.Uri.AbsoluteUri)
             || declared.GetProperty(SymbolProperties.Library) == StandardLibrary.LibraryName && !SetCoercionFacts.IsRootInterface(declared);
