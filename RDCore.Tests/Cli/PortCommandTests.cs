@@ -70,7 +70,7 @@ public sealed class PortCommandTests
         => [.. written.Where(message => message.Kind == kind).Select(message => message.Text)];
 
     private static async Task<(int ExitCode, (MessageKind Kind, string Text)[] Written)> WrittenByPortAsync(
-        MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null)
+        MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null, RuntimeEnvironmentProfile? environment = null)
     {
         var written = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
@@ -79,8 +79,8 @@ public sealed class PortCommandTests
             var message = call.Arg<ConsoleMessageBuilder>();
             written.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
         });
-        var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
-            ShippedLibrariesTests.Platform);
+        var runner = new BenchRunner(environment ?? RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(),
+            NullLoggerFactory.Instance, ShippedLibrariesTests.Platform);
         var sut = new PortCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), projectWriter ?? new ProjectFileWriter(fileSystem), runner);
         return (await sut.ExecuteAsync([Path.Combine(Root, path)], CancellationToken.None), [.. written]);
     }
@@ -136,6 +136,23 @@ public sealed class PortCommandTests
         CollectionAssert.AreEqual(new[] { "Board.frx" }, project.OtherFiles.Select(file => file.RelativeUri).ToArray(), "the project still lists it");
         Assert.IsTrue(written.Any(message => message.Text.Contains("Board.frx", StringComparison.Ordinal) && message.Text.Contains("Chart1", StringComparison.Ordinal)),
             string.Join(" || ", written));
+    }
+
+    // the .frx holds the items of a list: how many there are, a word that is not read, then each item after its 2-byte length.
+    [TestMethod]
+    public async Task TheTextsOfAFrx_AreReadInTheEnvironmentsCodePage()
+    {
+        var frm = Form("Board").Replace("   End\r\nEnd\r\n",
+            "   End\r\n   Begin VB.ListBox lstBoats \r\n      List            =   \"Board.frx\":0000\r\n   End\r\nEnd\r\n", StringComparison.Ordinal);
+        var item = CodePageEncoding.Of(1251).GetBytes("Привет");
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\"")), ("Board.frm", frm));
+        byte[] frx = [1, 0, 0, 0, (byte)item.Length, 0, .. item];
+        fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Board.frm", environment: RuntimeEnvironmentProfile.Default with { AnsiCodePage = 1251 });
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", written));
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "Board.xaml")), "Привет");
     }
 
     [TestMethod]

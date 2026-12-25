@@ -24,7 +24,9 @@ namespace RDCore.Symbols;
 /// <param name="Unsaved"><see langword="true"/> when the client holds changes of the form that are not saved: the port is of the file as it is.</param>
 /// <param name="Exists">Whether a file exists: asked of the <c>.rdform</c> and the <c>.xaml</c> the port would make.</param>
 /// <param name="Companion">The bytes of the <c>.frx</c> the <c>.frm</c> cites, <see langword="null"/> when there is none.</param>
-public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion);
+/// <param name="AnsiCodePage">The code page the texts in a VB6 form's <c>.frx</c> are in: the environment's (<c>Environment.AnsiCodePage</c>).</param>
+public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion,
+    int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage);
 
 /// <summary>
 /// What a port of a form to RDForms makes: the edit that does it, and what it reports. A port that is refused makes an empty edit and a
@@ -163,7 +165,7 @@ public static class FormPorter
         }
 
         var companion = FormDesigner.CompanionPathOf(frm, request.Text) is { } path ? new Uri(path) : null;
-        var (form, moduleText, moduleLine, findings, error) = Read(kind == FormDesignerKind.MSForms, request.Form, request.Text, request.Companion);
+        var (form, moduleText, moduleLine, findings, error) = Read(kind == FormDesignerKind.MSForms, request);
         if (form is null || moduleText.Length == 0)
         {
             return Refused("Unreadable", name, error ?? string.Empty);
@@ -273,24 +275,24 @@ public static class FormPorter
     // the form, the part of the file after the designer block and its first line, and what the read reports.
     // Error is the reader's: the file holds no form it can read, and its message is the refusal's reason.
     private static (FormDefinition? Form, string ModuleText, int ModuleLine, IReadOnlyList<RefactorNotice> Findings, string? Error) Read(
-        bool userForm, Uri file, string text, byte[]? companion)
+        bool userForm, FormPortRequest request)
     {
         // a finding of a line of the designer file is at the start of that line; one of an MSForms control is of no line.
         RefactorNotice Finding(string name, string message, int? line) => new()
         {
             Code = Code(name), Kind = RefactorNoticeKind.Note, Message = message,
-            Location = line is { } at ? new SourceLocation(file, new SourceRange(new SourcePosition(at - 1, 0), new SourcePosition(at - 1, 0))) : null,
+            Location = line is { } at ? new SourceLocation(request.Form, new SourceRange(new SourcePosition(at - 1, 0), new SourcePosition(at - 1, 0))) : null,
         };
 
         if (userForm)
         {
-            var import = MSFormsFormReader.Read(text, companion);
+            var import = MSFormsFormReader.Read(request.Text, request.Companion);
             return (import.Form, import.ModuleText, import.ModuleLine,
                 [.. import.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, null))],
                 import.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == MSFormsImportSeverity.Error)?.Message);
         }
 
-        var read = VB6FormReader.Read(text, companion);
+        var read = VB6FormReader.Read(request.Text, request.Companion, new VB6ImportOptions { Encoding = SDK.Runtime.CodePageEncoding.Of(request.AnsiCodePage) });
         return (read.Form, read.ModuleText, read.ModuleLine,
             [.. read.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, diagnostic.Line))],
             read.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == VB6ImportSeverity.Error)?.Message);
