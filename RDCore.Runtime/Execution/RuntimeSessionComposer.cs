@@ -121,8 +121,8 @@ public static class RuntimeSessionComposer
         var memory = new SessionMemory(new FreeListManager(), environment.Is64Bit ? PointerSize.x64 : PointerSize.x86, SessionMemory.FirstAddress);
         var callStack = new RuntimeCallStack();
         var storage = new SessionStorage(memory, (int)memory.PointerSize);
-        var symbols = new SessionSymbols(storage, callStack, declared);
         var objects = new SessionObjects();
+        var symbols = new SessionSymbols(storage, callStack, declared, objects.Live);
 
         // the interfaces of an object (ObjPtr) are those of its class, and are let go of with it.
         storage.ClassOf = held => symbols.TryGetInstance(held, out var instance) ? instance.ClassModule.Uri.AbsoluteUri : null;

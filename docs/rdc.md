@@ -131,6 +131,8 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 |`rdc uninstall <title>`||Removes an installed extension from the platform `rdc` runs from. The extension the platform bundles is not removed.|
 |`rdc extensions`||Lists the extensions of the platform `rdc` runs from, each with its version and the RDCore.SDK it was built on, and whether the platform loads it.|
 |`rdc publish-ext <project> --title <Title>`||Publishes an extension's host project for one system and packs it into the package `rdc install` takes (below). It needs a .NET SDK on the machine.|
+|`rdc login`||For the extension marketplace to come: signs you in through your browser (below).|
+|`rdc logout`||For the extension marketplace to come: signs you out on this machine.|
 |`rdc splash`|`s`|Writes the platform's splash as plain text, whether its output is a console or not. It takes no workspace.|
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
@@ -252,10 +254,11 @@ of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
 |---|---|
 |`Board.frm`|Renamed `Board.rdform`. It keeps the `Attribute` lines and the code, rewritten where RDForms needs it (below), and not the form's description above them.|
 |`Board.xaml`|New, beside it: the form and its controls, with the pictures the `.frx` held.|
-|`Board.frx`|Deleted, or kept when part of it could not be read.|
+|`Board.frx`|Deleted when `Board.xaml` holds all the data that the form and its controls have in it, and no other form of the project uses it. Otherwise it stays, and a warning says whose data it still holds, or which form uses it. A `.frx` whose name is not the form's stays too.|
 |`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
 
 A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
+What such a control has in the `.frx`, such as the text of a RichTextBox or a chart's data, is not in the `.xaml`: keep the `.frx` for as long as you need it.
 
 An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
 code for both, in its module and in the others that use it, and lists the lines it changed:
@@ -375,6 +378,38 @@ changes it: stop the platform, then try again.
 |---|---|
 |`0`|The extension is installed, or removed.|
 |`1`|It is not: the folder `rdc` runs from is not a whole platform, or the package or the extension is refused. The message says why.|
+|`2`|The options are not valid.|
+
+### Signing in to the marketplace
+
+> [!NOTE]
+> **Not available yet.** This command arrives with the extension marketplace. Until then, `rdc login` says so and exits. Nothing else in `rdc` needs an account.
+
+`rdc login` opens your browser on Microsoft's sign-in page and waits for you to come back, for five minutes at most. Ctrl+C cancels. Signing in with another
+account replaces the first. No other command starts a sign-in.
+
+`rdc login --device` is for a machine with no browser. It shows an address and a code, which you type in a browser on any machine.
+
+> [!WARNING]
+> Type only a code you asked for yourself. A code someone else sends you signs them in with your account.
+
+The sign-in is kept in the system's protected store, and never in a plain file:
+
+|System|Store|
+|---|---|
+|Windows|A file in `%LOCALAPPDATA%\RDCore\Marketplace` that only your Windows account can decrypt.|
+|macOS|Your Keychain.|
+|Linux|Your keyring, through `libsecret`.|
+
+On a system with no protected store that works, such as a Linux system with no keyring, `rdc login` warns you and still takes you through the sign-in. It keeps
+nothing, and exits with 1.
+
+`rdc logout` removes it from this machine, with or without a network. Your browser can stay signed in to Microsoft.
+
+|Exit code|Meaning|
+|---|---|
+|`0`|You are signed in, or for `rdc logout`, nobody is on this machine.|
+|`1`|There is no marketplace yet, or the sign-in failed, was cancelled, or could not be kept or removed. The message says which.|
 |`2`|The options are not valid.|
 
 ### Publishing an extension

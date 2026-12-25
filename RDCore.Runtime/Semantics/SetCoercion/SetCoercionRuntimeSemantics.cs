@@ -1,7 +1,6 @@
 using RDCore.SDK;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Errors;
-using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
@@ -12,6 +11,7 @@ using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.Runtime.LanguageCore.Static;
 
 namespace RDCore.Runtime.Semantics.SetCoercion;
 
@@ -89,14 +89,8 @@ public sealed record class SetCoercionRuntimeSemantics(IErrorDetailsRecorder Err
             return false;
         }
 
-        return RuntimeExpressionEvaluator.IsInstanceOf(session, source, destinationClass.Symbol) is { } isOf && (isOf || IsRootInterface(destinationClass));
+        return RuntimeExpressionEvaluator.IsInstanceOf(session, source, destinationClass.Symbol) is { } isOf && (isOf || SetCoercionFacts.IsRootInterface(destinationClass.Symbol));
     }
-
-    // a library project's IUnknown is the root interface: an object of any class is one, as it is an Object. A class named IUnknown in a referenced source
-    // project is a class like any other.
-    private static bool IsRootInterface(VBClassType type)
-        => type.Symbol.Name.Equals("IUnknown", StringComparison.OrdinalIgnoreCase)
-            && SymbolProperties.IsOfALibraryProject(type.Symbol) && !string.IsNullOrEmpty(type.Symbol.GetProperty(SymbolProperties.Library));
 
     private VBRuntimeErrorInfo OnSetCoercionTypeMismatch(ExpressionNode expression) =>
         VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, expression.SourceLocation,

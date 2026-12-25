@@ -135,6 +135,14 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
         AssertIsAVariable(form, name);
     }
 
+    [TestMethod]
+    public void AMemberRDVBAAddsToTheVBForm_BesideADeadLocal_IsAVariable()
+    {
+        var form = ComposeVB6Form(Work("#If False Then|    Dim ScrollTop As Long|#End If|ScrollTop = 8"));
+
+        CollectionAssert.AreEqual(new[] { "ScrollTop" }, form.ImplicitVariables, "the run is sent the variable");
+    }
+
     // a form of RDForms' own has the members of the RDForms library, where none is an addition.
     [TestMethod]
     [DataRow("Caption")]
@@ -182,6 +190,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
     [TestMethod]
     [DataRow("local")]
     [DataRow("parameter")]
+    // only composes: VB6 refuses a program that declares a module variable of a form's member's name (CheckDesigner)
     [DataRow("module variable")]
     [DataRow("control")]
     public void ANameTheProgramDeclares_IsWhatItDeclares_AndNotTheFormsMember(string declared)

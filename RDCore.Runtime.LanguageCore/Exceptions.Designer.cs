@@ -1964,5 +1964,14 @@ namespace RDCore.Runtime.LanguageCore {
                 return ResourceManager.GetString("VBCompileError_MemberAlreadyExistsInDesigner_Verbose", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is already a member of the form, so the form&apos;s code can&apos;t declare another one..
+        /// </summary>
+        internal static string VBCompileError_MemberAlreadyExistsInForm_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_MemberAlreadyExistsInForm_Verbose", resourceCulture);
+            }
+        }
     }
 }

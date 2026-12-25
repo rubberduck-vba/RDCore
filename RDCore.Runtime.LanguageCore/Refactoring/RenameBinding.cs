@@ -13,6 +13,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.SDK.Semantics.Refactoring;
+using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
@@ -34,14 +35,8 @@ public static class RenameBinding
 
         if (NameOccurrences.NameAt(source, position) is not { } name)
         {
-            if (DebugNameAt(source, position) is { } debug)
-            {
-                return DebugSymbolOf(context, source, position, debug.Name, debug.IsMember) is { } named ? (debug.Range, named) : null;
-            }
-
-            return NameOccurrences.TypeNameAt(source, position) is { } typeName
-                && context.Resolver.ResolveType(typeName.Name, ScopeKind.Local, NameOccurrences.ScopeOf(context, source, position).Uri).Symbol is { } declared
-                ? (typeName.Range, declared)
+            return DebugNameAt(source, position) is { } debug && DebugSymbolOf(context, source, position, debug.Name, debug.IsMember) is { } named
+                ? (debug.Range, named)
                 : null;
         }
 
@@ -52,14 +47,7 @@ public static class RenameBinding
         }
 
         var here = found.Occurrences.FirstOrDefault(occurrence => Contains(occurrence.Range, position));
-        if (here.Binding is { } binding && NameOccurrences.SymbolOf(context, binding) is { } symbol)
-        {
-            return (here.Range, symbol);
-        }
-
-        return here.Scope is { } scope && context.Resolver.ResolveType(name, ScopeKind.Local, scope.Uri).Symbol is { } type
-            ? (here.Range, type)
-            : null;
+        return (here.Type ?? (here.Binding is { } binding ? NameOccurrences.SymbolOf(context, binding) : null)) is { } symbol ? (here.Range, symbol) : null;
     }
 
     // the member a late-bound access names (IsLateBound), on an object of a class the project Sets it to: the one completion lists by that name after the
@@ -123,9 +111,18 @@ public static class RenameBinding
             : debug.ClassModule;
     }
 
-    // a property is defined by each of its procedures - its Property Get, Let and Set: what an access calls is not known from the name alone.
+    // a property is defined by each of its procedures - its Property Get, Let and Set: what an access calls is not known from the name alone. A class defines
+    // its default instance (VB_PredeclaredId, MS-VBAL §5.2.4.1.2), which its name means where a value is written.
     internal static IEnumerable<Symbol> DefinedTogether(RenameContext context, Symbol symbol)
     {
+        if ((symbol is VBPredeclaredInstanceSymbol instance ? instance.ClassModule : symbol as VBClassModuleSymbol) is { } type)
+        {
+            var instances = context.ScopeTree.ScopeFor(type.Uri).SelfAndAncestors()
+                .SelectMany(scope => scope.DeclaredAs(type.Name))
+                .Where(declared => declared is VBPredeclaredInstanceSymbol { ClassModule: var of } && of.SemanticId == type.SemanticId);
+            return [NameOccurrences.SymbolOf(context, type.SemanticId) ?? type, .. instances];
+        }
+
         if (symbol is not (VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
             || !context.ScopeTree.TryGetScope(NameOccurrences.ModuleOf(symbol.Uri), out var module))
         {
@@ -195,7 +192,7 @@ public static class RenameBinding
     private static PossibleClasses? PossibleClassesOf(RenameContext context, NameOccurrence occurrence)
     {
         if (occurrence.Node is not MemberAccessExpressionNode access
-            || context.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == occurrence.Module.AbsoluteUri) is not { } module
+            || context.Modules.FirstOrDefault(candidate => candidate.Is(occurrence.Module, occurrence.Document)) is not { } module
             || ReceiverOf(module, access) is not { } receiver)
         {
             return null;
@@ -203,34 +200,50 @@ public static class RenameBinding
 
         var query = new PossibleClassesQuery(new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment), receiver,
             context.ScopeTree, module.Module, module.Syntax);
-        return PossibleClasses.Combine(((IReadOnlyList<IPossibleClassesSource>)[AssignedClasses.Instance, .. context.ClassSources ?? []])
-            .Select(source => source.ClassesOf(query))
-            .OfType<PossibleClasses>());
+        return PossibleClasses.Combine(
+            new[] { AssignedInEveryPart(context, query) }
+                .Concat((context.ClassSources ?? []).Select(source => source.ClassesOf(query)))
+                .OfType<PossibleClasses>());
+    }
+
+    // AssignedClasses reads the Set statements of the one tree it is given, and a module of parts (RD-VBAL §5.1) has one for each part: the classes are those of
+    // every part, and are every class the object may be of only when each part's are.
+    private static PossibleClasses? AssignedInEveryPart(RenameContext context, PossibleClassesQuery query)
+    {
+        var answers = context.Modules.Where(part => part.Is(query.ModuleUri, null))
+            .Select(part => AssignedClasses.Instance.ClassesOf(query with { Module = part.Syntax }))
+            .ToList();
+        return answers.All(answer => answer is not null)
+            ? PossibleClasses.Combine(answers.OfType<PossibleClasses>()) with { IsComplete = answers.All(answer => answer!.IsComplete) }
+            : null;
     }
 
     // the object a member is accessed on: the expression before the '.', or the object of the With block the access is in.
     private static ExpressionNode? ReceiverOf(RenameModule module, MemberAccessExpressionNode access)
-        => access.Owner ?? module.Syntax.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.SourceLocation.Range.Start
-                && access.SourceLocation.Range.End <= with.SourceLocation.Range.End)
-            .OrderByDescending(with => with.SourceLocation.Range.Start)
-            .FirstOrDefault()?.WithExpression;
+        => access.Owner ?? module.Syntax.WithExpressionAround(access.SourceLocation);
 
     // how near a symbol is where a name is written: the index of the first scope, from there outward, that declares it; none when no scope there does.
+    // a member RD-VBA adds to a form's class is farther than all of them, as the lookup has it (ScopeTreeSymbolResolver.IsAddition, RD-VBAL §2.3.1.3).
     internal static int ChainIndex(LexicalScope scope, Symbol symbol)
     {
         var index = 0;
+        var isAddition = false;
         foreach (var outer in scope.SelfAndAncestors())
         {
-            if (outer.DeclaredAs(symbol.Name).Any(declared => declared.SemanticId == symbol.SemanticId))
+            if (outer.DeclaredAs(symbol.Name).FirstOrDefault(declared => declared.SemanticId == symbol.SemanticId) is { } found)
             {
-                return index;
+                if (outer.Kind != LexicalScopeKind.Module || !ScopeTreeSymbolResolver.IsAddition(found))
+                {
+                    return index;
+                }
+
+                isAddition = true;
             }
 
             index++;
         }
 
-        return int.MaxValue;
+        return isAddition ? index : int.MaxValue;
     }
 
     private static bool Contains(SourceRange range, SourcePosition position) => range.Start <= position && position <= range.End;

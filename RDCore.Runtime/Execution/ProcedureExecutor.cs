@@ -249,18 +249,26 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     /// <summary>
     /// Runs the one instruction of <paramref name="list"/> at <paramref name="frame"/>'s <c>Pc</c>, as <see cref="Run(IRuntimeSession, ICallStackFrame,
     /// InstructionList, RuntimeEvaluationContext)"/> runs each - its error given the activation's handler - or, given the <paramref name="failed"/> outcome
-    /// of that instruction, which a caller other than this executor ran, the outcome alone. What compiled code hands over of an activation that has an error
-    /// handler.
+    /// of that instruction, which a caller other than this executor ran, the outcome alone. Given a <paramref name="loop"/>, it runs the instructions after it
+    /// too, until the activation is outside the loop. What compiled code hands over of an activation it goes on with.
     /// </summary>
+    /// <param name="session">The session the activation runs in.</param>
+    /// <param name="frame">The activation.</param>
+    /// <param name="list">Its instructions.</param>
+    /// <param name="context">The context it is evaluated in.</param>
+    /// <param name="failed">The outcome of the instruction, when a caller other than this executor ran it.</param>
+    /// <param name="held">The temporary count when compiled code began the statement; <see langword="null"/> when it began none.</param>
+    /// <param name="loop">The offsets in <paramref name="list"/> of the first and the last instruction of the loop to run; <see langword="null"/> for the
+    /// one instruction.</param>
     /// <returns>
     /// <see cref="RuntimeExecutionOutcome.Next"/> when the activation goes on, at the frame's <c>Pc</c>; otherwise what it returns, or what stopped it.
     /// </returns>
     internal RuntimeExecutionOutcome Step(IRuntimeSession session, CallStackFrame frame, InstructionList list, RuntimeEvaluationContext context,
-        RuntimeExecutionOutcome? failed, int? held = null)
+        RuntimeExecutionOutcome? failed, int? held = null, (int First, int Last)? loop = null)
     {
         if (failed is not { } outcome)
         {
-            return Run(session, frame, list, context, once: true, held);
+            return Run(session, frame, list, context, once: true, held, loop);
         }
 
         // a For statement whose start, end or step called a procedure that raised the error leaves its loop as one whose own header raised it does.
@@ -292,7 +300,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     }
 
     private RuntimeExecutionOutcome Run(IRuntimeSession session, ICallStackFrame frame, InstructionList list, RuntimeEvaluationContext context, bool once,
-        int? held = null)
+        int? held = null, (int First, int Last)? loop = null)
     {
         // the temporaries of this activation's statements are those made from here on (ObjectReferences.HoldTemporarily): each statement lets go of
         // its own before the next runs, and the last one before the activation returns. A program that was stopped does not unwind (an End runs no
@@ -302,7 +310,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         RuntimeExecutionOutcome outcome;
         try
         {
-            outcome = RunInstructions(session, frame, list, context, temporaries, once);
+            outcome = RunInstructions(session, frame, list, context, temporaries, once, loop);
         }
         finally
         {
@@ -432,9 +440,10 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         };
 
     private RuntimeExecutionOutcome RunInstructions(IRuntimeSession session, ICallStackFrame frame, InstructionList list, RuntimeEvaluationContext context, int temporaries,
-        bool once)
+        bool once, (int First, int Last)? loop)
     {
         var activation = (CallStackFrame)frame;
+        var begun = list;
 
         // an activation that runs its procedure's body goes on in the edited body it is moved into while the program waits (CallStackFrame.TryRebase): after
         // it waited, and after a call it was in the middle of returns. Code run in it that is not its body - a statement typed at the break - is not moved.
@@ -807,8 +816,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     return RuntimeExecutionOutcome.InternalError;
             }
 
-            // one instruction run (Step): the activation goes on at its Pc, wherever the instruction or its error's handler left it.
-            if (once)
+            // one instruction run (Step), or the last before the activation left the loop: it goes on at its Pc, wherever the instruction or its error's
+            // handler left it. The offsets of the loop are those of the body it was given, which an edit made while the program waited replaces.
+            if (once && !(loop is { } around && ReferenceEquals(list, begun) && activation.Pc >= around.First && activation.Pc <= around.Last))
             {
                 return RuntimeExecutionOutcome.Next;
             }

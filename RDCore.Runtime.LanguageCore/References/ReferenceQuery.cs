@@ -34,7 +34,6 @@ public static class ReferenceQuery
 
         var together = RenameBinding.DefinedTogether(context, symbol).ToList();
         var symbols = together.Select(defined => defined.SemanticId).ToHashSet();
-        var isType = symbol is VBModuleSymbol or VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol;
         var found = NameOccurrences.Find(context, symbol.Name, context.Modules);
 
         var indexes = new Dictionary<string, ModuleIndex>(StringComparer.Ordinal);
@@ -61,32 +60,9 @@ public static class ReferenceQuery
                 continue;
             }
 
-            // a name that means no value where it is written is the type it names: a class that is created with New.
-            var refers = occurrence.Binding is { } binding
-                ? symbols.Contains(binding)
-                : isType && occurrence.Scope is { } scope && RenameBinding.IsTheType(context, symbol, scope.Uri);
-            if (refers)
+            if (occurrence.Meaning is { } meaning && symbols.Contains(meaning))
             {
-                references.Add(ReferenceOf(context, IndexOf(occurrence), occurrence) with { Symbol = occurrence.Binding ?? symbol.SemanticId });
-            }
-        }
-
-        if (isType)
-        {
-            foreach (var source in context.Modules.Where(candidate => candidate.Source.Contains(symbol.Name, StringComparison.OrdinalIgnoreCase)))
-            {
-                foreach (var (name, range) in NameOccurrences.TypeNamesIn(source))
-                {
-                    if (string.Equals(name, symbol.Name, StringComparison.OrdinalIgnoreCase)
-                        && RenameBinding.IsTheType(context, symbol, NameOccurrences.ScopeOf(context, source, range.Start).Uri))
-                    {
-                        references.Add(new SymbolReference(source.Module, range, ReferenceForm.TypeName, ReferenceUse.None)
-                        {
-                            Symbol = symbol.SemanticId,
-                            Document = source.Document,
-                        });
-                    }
-                }
+                references.Add(ReferenceOf(context, IndexOf(occurrence), occurrence) with { Symbol = meaning });
             }
         }
 
@@ -116,7 +92,9 @@ public static class ReferenceQuery
         var form = occurrence.Kind switch
         {
             OccurrenceKind.Declaration => ReferenceForm.Declaration,
-            OccurrenceKind.Name or OccurrenceKind.RaisedEvent => ReferenceForm.Name,
+            OccurrenceKind.Type when occurrence.Node is AsTypeExpressionNode => ReferenceForm.TypeName,
+            OccurrenceKind.Type when occurrence.Node is MemberAccessExpressionNode => ReferenceForm.Member,
+            OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Type => ReferenceForm.Name,
             OccurrenceKind.Member => occurrence.Node is MemberAccessExpressionNode { Owner: null } ? ReferenceForm.WithMember : ReferenceForm.Member,
             OccurrenceKind.NamedArgument => ReferenceForm.NamedArgument,
             OccurrenceKind.Attribute => ReferenceForm.Attribute,

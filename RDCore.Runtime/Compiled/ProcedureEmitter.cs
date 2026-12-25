@@ -901,9 +901,9 @@ internal sealed partial class ProcedureEmitter
         EmitCompare((CompareNode)compared, failure);
     }
 
-    // the instruction at offset run by the interpreter alone (CompiledActivation.Recover). When it falls through to the next instruction, nothing changed
-    // the state of a loop of compiled code - only its statement does, and a Next, which jumps - and only the variables and the function result are read
-    // back; anywhere else, the activation goes on as it does after any recovery (EmitRecover). The exception is the opener of a For or a Select Case: the
+    // the instruction at offset run by the interpreter alone, or the loop left to it that holds it (CompiledActivation.Recover). When it falls through to
+    // the next instruction, nothing changed the state of a loop of compiled code (only its statement does, and a Next, which jumps), and only the variables
+    // and the function result are read back; anywhere else, the activation goes on as it does after any recovery (EmitRecover). The exception is the opener of a For or a Select Case: the
     // interpreter holds the loop's end and step, or the selector, and compiled code reads them back only by the full re-entry, so an opener goes there and
     // its Next, or its Cases, stay compiled.
     private void EmitStepped(int offset)
@@ -1628,11 +1628,11 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ret);
     }
 
-    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not.
+    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not: whichever engine runs the loop's For statement.
     private bool JumpsIntoAFor(GoSubStep goSub)
-        => _analysis.Steps.OfType<ForOpenStep>().Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
+        => _analysis.Loops.Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
 
-    private static bool IsInside(ForOpenStep loop, int offset) => offset > loop.Offset && offset < loop.Past;
+    private static bool IsInside(CompiledForLoop loop, int offset) => offset > loop.Opener && offset < loop.Past;
 
     // the activation is handed to the interpreter between two instructions, before this one, when the program is to stop or a debugger is attached.
     private void EmitPoll(int offset)

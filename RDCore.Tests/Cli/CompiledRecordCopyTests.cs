@@ -2,6 +2,7 @@ using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using System.Reflection;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 using static RDCore.Tests.Cli.ModuleWorkspace;
@@ -377,31 +378,205 @@ public sealed class CompiledRecordCopyTests
             "End Sub",
             .. Named]), Classes, expected: "a-oldb-olderc|");
 
-    // the shape of the bench case Arrays.BenchRecordCopy: each copy compiled, the loop run by compiled code from start to end.
+    // the shape of the bench case Arrays.BenchRecordCopy.
+    private static string BenchCopies() => Module([
+        "Private Type OrderLine", "    Quantity As Long", "    Price As Double", "    Total As Double", "End Type",
+        "Public Sub Main()",
+        "    Debug.Print Copied()",
+        "End Sub",
+        "Private Function Copied() As Double",
+        "    Dim Lines() As OrderLine",
+        "    Dim Copies() As OrderLine",
+        "    ReDim Lines(1 To 100)",
+        "    ReDim Copies(1 To 100)",
+        "    Dim Line As OrderLine",
+        "    Dim I As Long",
+        "    For I = 1 To 100",
+        "        Lines(I).Quantity = I Mod 10 + 1",
+        "        Copies(I) = Lines(I)",
+        "        Line = Copies(I)",
+        "        Line.Total = Line.Quantity * 2",
+        "        Lines(I) = Line",
+        "    Next",
+        "    Copied = Lines(100).Total + Copies(99).Quantity",
+        "End Function"]);
+
+    // a copy of a record that holds no object leaves each array variable holding the array it held: compiled code finds every element, of the copies too, in
+    // the array it keeps, and never looks for the array in its variable again.
     [TestMethod]
-    public async Task TheBenchCaseOfCopies_IsRunByCompiledCodeAlone()
+    public async Task TheCopiesOfALoop_FindTheirElementsInTheArraysCompiledCodeKeeps()
     {
-        var result = await AssertAlikeAsync(Module([
-            "Private Type OrderLine", "    Quantity As Long", "    Price As Double", "    Total As Double", "End Type",
+        var result = await AssertAlikeAsync(BenchCopies(), "Copied", recoveries: 0, classes: Classes, expected: "12");
+
+        // each operation that finds an array in its holder is given the array kept first.
+        var body = result.Body!;
+        var finds = new[] { body.Run.Method, body.Entry }.OfType<MethodInfo>()
+            .SelectMany(CompiledExecutionTests.MemberReferencesOf)
+            .OfType<MethodInfo>()
+            .Where(method => method.DeclaringType == typeof(ArrayOperations) && method.GetParameters().Any(parameter => parameter.Name == "holder"))
+            .ToList();
+        Assert.IsNotEmpty(finds);
+        Assert.IsEmpty(finds.Where(method => method.GetParameters()[0].ParameterType != typeof(KeptArray).MakeByRefType()).Select(method => method.Name));
+    }
+
+    // MS-VBAL §5.4.3.3: a ReDim between two copies gives the variable another array, the source of one copy or the target of the other, in which the elements
+    // are then found.
+    [TestMethod]
+    public async Task AReDimBetweenTwoCopies_IsFollowedByTheCopiesAfterIt()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type TLine", "    N As Long", "    Price As Double", "End Type",
             "Public Sub Main()",
             "    Debug.Print Copied()",
             "End Sub",
-            "Private Function Copied() As Double",
-            "    Dim Lines() As OrderLine",
-            "    Dim Copies() As OrderLine",
-            "    ReDim Lines(1 To 100)",
-            "    ReDim Copies(1 To 100)",
-            "    Dim Line As OrderLine",
-            "    Dim I As Long",
-            "    For I = 1 To 100",
-            "        Lines(I).Quantity = I Mod 10 + 1",
-            "        Copies(I) = Lines(I)",
-            "        Line = Copies(I)",
-            "        Line.Total = Line.Quantity * 2",
-            "        Lines(I) = Line",
+            "Private Function Copied() As String",
+            "    Dim Lines() As TLine, Copies() As TLine, Line As TLine, I As Long",
+            "    ReDim Lines(1 To 2)",
+            "    ReDim Copies(1 To 2)",
+            "    For I = 1 To 6",
+            "        Line.N = I",
+            "        Lines(1) = Line",
+            "        If I = 3 Then ReDim Lines(1 To 4)",
+            "        Copies(1) = Lines(1)",
+            "        If I = 5 Then ReDim Copies(0 To 1)",
+            "        Line = Copies(1)",
+            "        Copied = Copied & Line.N & \" \"",
             "    Next",
-            "    Copied = Lines(100).Total + Copies(99).Quantity",
-            "End Function"]), "Copied", recoveries: 0, classes: Classes, expected: "12");
+            "End Function"), Classes, expected: "1 2 0 4 0 6 ");
+        Assert.IsNotNull(compiled["Copied"].Body, "Copied is compiled");
+    }
+
+    // error 9 on the source of a copy, then on its target, with the arrays kept: nothing is written, and the next pass copies as before.
+    [TestMethod]
+    public async Task ACopyOutsideItsArrayInALoop_WritesNothing_AndTheLoopCopiesOn()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type TLine", "    N As Long", "    Price As Double", "End Type",
+            "Public Sub Main()",
+            "    Debug.Print Copied()",
+            "End Sub",
+            "Private Function Copied() As String",
+            "    Dim Lines(1 To 2) As TLine, Copies() As TLine, Line As TLine, I As Long",
+            "    ReDim Copies(1 To 2)",
+            "    Lines(2).N = 20",
+            "    On Error Resume Next",
+            "    For I = 1 To 4",
+            "        Line.N = I",
+            "        Lines(1) = Line",
+            "        Copies(1) = Lines(I)",
+            "        Copied = Copied & Err.Number & \":\" & Copies(1).N & \" \"",
+            "        Err.Clear",
+            "        Copies(I) = Lines(1)",
+            "        Copied = Copied & Err.Number & \" \"",
+            "        Err.Clear",
+            "    Next",
+            "End Function"), Classes, expected: "0:1 0 0:20 0 9:20 9 9:20 9 ");
+        Assert.IsNotNull(compiled["Copied"].Body, "Copied is compiled");
+    }
+
+    // a copy over a record gives its array fields the source's elements: a field of a variable, and of a With block's record, read them.
+    [TestMethod]
+    public async Task TheArrayFieldsOfARecordCopiedOver_ReadTheElementsOfTheSource()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type TRows", "    Items() As Long", "    Fixed(1 To 2) As Long", "End Type",
+            "Private R As TRows",
+            "Private Other As TRows",
+            "Public Sub Main()",
+            "    ReDim R.Items(1 To 2)",
+            "    ReDim Other.Items(1 To 3)",
+            "    R.Items(1) = 1: R.Fixed(1) = 2",
+            "    Other.Items(1) = 10: Other.Fixed(1) = 20",
+            "    Debug.Print Copied()",
+            "End Sub",
+            "Private Function Copied() As String",
+            "    With R",
+            "        Copied = .Items(1) & \"/\" & .Fixed(1) & \"/\" & UBound(.Items)",
+            "        R = Other",
+            "        Copied = Copied & \" \" & .Items(1) & \"/\" & .Fixed(1) & \"/\" & UBound(.Items)",
+            "    End With",
+            "    Copied = Copied & \" \" & R.Items(1) & \"/\" & R.Fixed(1)",
+            "End Function"), Classes, expected: "1/2/2 10/20/3 10/20");
+        Assert.IsNotNull(compiled["Copied"].Body, "Copied is compiled");
+    }
+
+    // the two ways a record's array field reaches a variable: a Variant assigned it holds a copy, which keeps its elements; an array parameter given it is the
+    // field (MS-VBAL §5.3.1.11), which compiled code finds no element in. No value of the parameter is expected here: no MS-VBA row says what a copy over a
+    // record whose array is passed by reference does, and both engines are to do the same.
+    [TestMethod]
+    public async Task ARecordsArrayFieldGivenToAProcedureThatCopiesOverTheRecord_ReadsTheSameEitherWay()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type TRows", "    Items() As Long", "End Type",
+            "Private R As TRows",
+            "Private Other As TRows",
+            "Public Sub Main()",
+            "    ReDim R.Items(1 To 2)",
+            "    ReDim Other.Items(1 To 2)",
+            "    R.Items(1) = 1: Other.Items(1) = 10",
+            "    Dim Boxed As Variant",
+            "    Boxed = R.Items",
+            "    Held Boxed",
+            "    R.Items(1) = 1",
+            "    Given R.Items",
+            "End Sub",
+            "Private Sub Held(ByVal V As Variant)",
+            "    Dim I As Long",
+            "    For I = 1 To 2",
+            "        Debug.Print V(1);",
+            "        R = Other",
+            "    Next",
+            "End Sub",
+            "Private Sub Given(A() As Long)",
+            "    Dim I As Long",
+            "    On Error Resume Next",
+            "    For I = 1 To 2",
+            "        Debug.Print A(1);",
+            "        R = Other",
+            "    Next",
+            "    Debug.Print \"|done\"",
+            "End Sub"), Classes, expected: "|done");
+        Assert.IsNotNull(compiled["Held"].Body, "Held is compiled");
+    }
+
+    // a copy that lets go of an object runs its Class_Terminate, which gives a module's array another: the element read after the copy is found in it.
+    [TestMethod]
+    public async Task ACopyThatTerminatesAnObjectThatReDimsAnArray_IsFollowedByReadsOfTheNewArray()
+    {
+        var compiled = await AssertAlikeAsync(Program(
+            "Option Explicit",
+            "Private Type THolder", "    N As Long", "    Held As Regrower", "End Type",
+            "Private Grid() As Long",
+            "Public Sub Regrow()",
+            "    ReDim Grid(1 To 3)",
+            "    Grid(1) = 100",
+            "End Sub",
+            "Public Sub Main()",
+            "    ReDim Grid(1 To 2)",
+            "    Grid(1) = 1",
+            "    Debug.Print Copied()",
+            "End Sub",
+            "Private Function Copied() As String",
+            "    Dim Full As THolder, Blank As THolder, N As Long",
+            "    Set Full.Held = New Regrower",
+            "    N = Grid(1)",
+            "    Full = Blank",
+            "    Copied = N & \" \" & Grid(1) & \" \" & UBound(Grid)",
+            "End Function"),
+            [.. Classes, ("Regrower", ClassModule("Regrower", "Option Explicit", "Private Sub Class_Terminate()", "    Regrow", "End Sub"))],
+            expected: "1 100 3");
+        Assert.IsNotNull(compiled["Copied"].Body, "Copied is compiled");
+    }
+
+    // each copy compiled, the loop run by compiled code from start to end.
+    [TestMethod]
+    public async Task TheBenchCaseOfCopies_IsRunByCompiledCodeAlone()
+    {
+        var result = await AssertAlikeAsync(BenchCopies(), "Copied", recoveries: 0, classes: Classes, expected: "12");
         Assert.IsEmpty(result.Stepped, string.Join("; ", result.Stepped.Select(reason => $"{reason.Kind} {reason.Detail}")));
         Assert.IsEmpty(result.SupportCalls, string.Join("; ", result.SupportCalls.Select(reason => $"{reason.Kind} {reason.Detail}")));
         // the two ReDim statements, which the interpreter runs (ArrayStatementStep): none of the 300 copies.

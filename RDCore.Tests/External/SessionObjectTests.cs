@@ -1,5 +1,6 @@
 ﻿using RDCore.External;
 using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.External.Native;
 using RDCore.External.Windows.Automation;
 using RDCore.SDK.Runtime.Libraries;
@@ -331,6 +332,44 @@ public sealed class SessionObjectTests
         }
 
         CollectionAssert.AreEqual(new[] { ("object-1", 2) }, host.Releases.ToArray());
+    }
+
+    // a server calls the program's object on a thread of its own, which the apartment waits for only when the server was called.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ACallAServerMakesToTheProgramsObject_SaysWhetherTheApartmentWaitsForIt()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        var seen = new List<(bool IsHere, bool IsWaitedFor)>();
+        var host = new RecordingHost(_ =>
+        {
+            seen.Add((EventThread.IsHere, EventThread.IsWaitedFor));
+            return null;
+        });
+        var dictionary = server.CreateObject("Scripting.Dictionary");
+        _ = server.Invoke(dictionary, "Add", AutomationInvocation.Method, ["k", new SessionObjectReference("object-1", host)], [false, false], CultureInfo.InvariantCulture);
+        var standIn = server.Invoke(dictionary, "Item", AutomationInvocation.Get, ["k"], [false], CultureInfo.InvariantCulture)!;
+        void Call()
+        {
+            var calling = new Thread(() =>
+            {
+                _ = CallThroughDispatch(standIn, null, 0);
+                seen.Add((EventThread.IsHere, EventThread.IsWaitedFor));
+            }) { IsBackground = true };
+            calling.Start();
+            calling.Join();
+        }
+
+        Call();
+        _ = apartment.Invoke(() => apartment.Counted(() =>
+        {
+            Call();
+            return true;
+        }));
+
+        CollectionAssert.AreEqual(new[] { (true, false), (false, false), (true, true), (false, false) }, seen);
+        server.Release(dictionary);
     }
 
     // a frame of its own, so that nothing of the test's holds the stand-in once the dictionary lets go of it.

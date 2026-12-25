@@ -202,4 +202,18 @@ public sealed class WorkspaceFileOperationUnreadableProjectFileTests
             Arg.Is<ProjectFile>(saved => saved.ProjectInfo.Modules.Select(module => module.RelativeUri).SequenceEqual(new[] { "Renamed.bas" })), Arg.Any<CancellationToken>());
         Assert.AreEqual(Broken, OnDisk, "the primary project file is the user's text, as they left it");
     }
+
+    [TestMethod]
+    public async Task ADelete_OfAProjectFileThatCannotBeRead_StillForgetsTheFile_InTheOtherProjects()
+    {
+        await StartRunningThenBreakTheFileAsync();
+        var otherFile = new ProjectFile(Other, new RDCoreProject { Name = "Other", Modules = [new RDCoreModule { RelativeUri = "Shared.bas" }] });
+        _projects.Add(new WorkspaceProject(Other, otherFile));
+
+        await Assert.ThrowsAsync<ServerCommandRefusedException>(
+            () => _sut.DeletedAsync([new Uri(Path.Combine(Other, "Shared.bas"))], CancellationToken.None));
+
+        await _writer.Received(1).SaveAsync(Arg.Is<ProjectFile>(saved => saved.ProjectInfo.Modules.Length == 0), Arg.Any<CancellationToken>());
+        Assert.AreEqual(Broken, OnDisk, "the primary project file is the user's text, as they left it");
+    }
 }

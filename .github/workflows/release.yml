@@ -347,6 +347,11 @@ jobs:
       - name: Publish the platform tree
         env:
           VERSION_SUFFIX: ${{ needs.prepare.outputs.suffix }}
+          # where rdc login signs in: variables, not secrets, since whoever downloads rdc can read them. A fork's run reads the fork's own variables,
+          # and a pull request's build gets none.
+          RDCORE_MARKETPLACE_TENANT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_TENANT_ID || '' }}
+          RDCORE_MARKETPLACE_CLIENT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_CLIENT_ID || '' }}
+          RDCORE_MARKETPLACE_SCOPE: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_SCOPE || '' }}
         run: |
           $publish = @{ Silent = $true; Configuration = 'Release'; RuntimeIdentifier = $env:RID; PlatformRoot = "$env:RUNNER_TEMP/platform" }
           if ($env:VERSION_SUFFIX) { $publish.VersionSuffix = $env:VERSION_SUFFIX }
@@ -372,6 +377,11 @@ jobs:
           ./tools/release/New-ReleaseMetadata.ps1 @metadata
 
       - name: Check the platform tree
+        # the publish step's values, which the gate compares with platform-settings.json.
+        env:
+          RDCORE_MARKETPLACE_TENANT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_TENANT_ID || '' }}
+          RDCORE_MARKETPLACE_CLIENT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_CLIENT_ID || '' }}
+          RDCORE_MARKETPLACE_SCOPE: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_SCOPE || '' }}
         run: ./tools/release/Test-PlatformTree.ps1 -PlatformRoot "$env:RUNNER_TEMP/platform" -ExpectedCommit $env:GITHUB_SHA -RequireReleaseFiles
 
       # on a copy of the tree; a cold runner starts slower than a workstation
@@ -391,8 +401,12 @@ jobs:
       # what ships is the archive, so gate the archive too, extracted by the system's own tool. its name is the same at every
       # release, so the version is read from the release.json inside, which must also name the RID
       - name: Verify the archive
+        # the publish step's values, which the gate compares with platform-settings.json.
         env:
           VERSION: ${{ needs.prepare.outputs.version }}
+          RDCORE_MARKETPLACE_TENANT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_TENANT_ID || '' }}
+          RDCORE_MARKETPLACE_CLIENT_ID: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_CLIENT_ID || '' }}
+          RDCORE_MARKETPLACE_SCOPE: ${{ github.event_name != 'pull_request' && vars.RDCORE_MARKETPLACE_SCOPE || '' }}
         run: |
           $found = @(Get-ChildItem -Path "$env:RUNNER_TEMP/out" -File | Where-Object { $_.Name -like '*.zip' -or $_.Name -like '*.tar.gz' })
           if ($found.Count -ne 1 -or $found[0].Name -cne $env:ARCHIVE) {

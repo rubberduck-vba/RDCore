@@ -60,8 +60,7 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// server calls, as it does every other member of the form.
 /// </para>
 /// <para>
-/// 🚧 Not yet: the <c>UserForms</c> collection; the window's own events (<c>Activate</c>, <c>Deactivate</c>, the close button's <c>QueryClose</c>); the form
-/// object's other members (<c>Move</c>, <c>Tag</c>…), which say so.
+/// 🚧 Not yet: the form object's other members (<c>Move</c>, <c>Tag</c>…), which say so.
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose forms these are.</param>

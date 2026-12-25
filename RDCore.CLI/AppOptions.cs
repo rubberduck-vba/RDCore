@@ -55,6 +55,12 @@ public class AppOptions
     public bool NativeDialogs { get; init; }
 
     /// <summary>
+    /// Where <c>rdc login</c> signs in to the extension marketplace. Only the platform's settings file sets it (<see cref="SettingReach.Platform"/>).
+    /// </summary>
+    [Setting(SettingReach.Platform)]
+    public App.Marketplace.MarketplaceOptions Marketplace { get; init; } = new();
+
+    /// <summary>
     /// The number of lines a break lists by default (<see cref="BreakListingLines"/>).
     /// </summary>
     public const int DefaultBreakListingLines = 2;
