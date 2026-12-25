@@ -562,17 +562,21 @@ public sealed class FormReadInAServersEventTests
         Assert.AreEqual((ExecutionOutcome.Completed, "42 | filled"), ended);
     }
 
-    // the event comes on a thread of its own, as Excel's does, while the apartment waits for it inside the call: the UserForm is made and used there all the same.
+    // the event comes on a thread of its own, as Excel's does, while the apartment waits for it inside the call: the UserForm is made and used there.
     [TestMethod]
     [TestCategory("MSForms")]
-    [DataRow("", "Dim shown As ExampleView: Set shown = New ExampleView: shown.Caption = \"changed\": shown.Show vbModeless: Debug.Print shown.Caption & \" \" & shown.Visible: Unload shown",
+    [DataRow("",
+        "Dim shown As ExampleView: Set shown = New ExampleView: shown.Caption = \"changed\": shown.Show vbModeless: "
+        + "Debug.Print shown.Caption & \" \" & shown.Visible: Unload shown",
         "Activate | changed True | QueryClose | Terminate | handled | filled", DisplayName = "a new form, shown modeless")]
     [DataRow("", "ExampleView.Caption = \"modal\": ExampleView.Show vbModal: Debug.Print \"returned\": Unload ExampleView",
         "Activate | returned | QueryClose | Terminate | handled | filled", DisplayName = "a modal form, which hides itself")]
     [DataRow("ExampleView.Show vbModeless",
-        "ExampleView.Caption = \"changed\": ExampleView.Left = 30: Debug.Print ExampleView.Caption & \" \" & ExampleView.Left: ExampleView.Hide: Debug.Print ExampleView.Visible: Unload ExampleView",
+        "ExampleView.Caption = \"changed\": ExampleView.Left = 30: Debug.Print ExampleView.Caption & \" \" & ExampleView.Left: "
+        + "ExampleView.Hide: Debug.Print ExampleView.Visible: Unload ExampleView",
         "Activate | changed 30 | False | QueryClose | Terminate | handled | filled", DisplayName = "a form that Main showed")]
-    [DataRow("ExampleView.Show vbModeless", "DoEvents: Unload ExampleView", "Activate | QueryClose | Terminate | handled | filled", DisplayName = "DoEvents, with a form shown")]
+    [DataRow("ExampleView.Show vbModeless", "DoEvents: Unload ExampleView", "Activate | QueryClose | Terminate | handled | filled",
+        DisplayName = "DoEvents, with a form shown")]
     public async Task AUserFormInTheEventsHandler_IsUsed_AndTheCallGoesOn(string before, string changed, string printed)
         => Assert.AreEqual((ExecutionOutcome.Completed, printed), await UserFormAsync(before, changed + ": Debug.Print \"handled\""));
 

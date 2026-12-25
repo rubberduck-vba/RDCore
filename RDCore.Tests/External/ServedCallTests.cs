@@ -188,8 +188,83 @@ public sealed class ServedCallTests
         Assert.AreEqual(1, failed?.HResult);
     }
 
+    // a call that enters the apartment is made on it, inside the call it is in; its failure is the entering thread's.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void ACallThatEntersTheApartment_IsMadeOnIt_WhileItWaitsInACall()
+    {
+        using var apartment = new ComApartment();
+        var isOnTheApartment = false;
+        AutomationException? failed = null;
+        Task? entering = null;
+
+        var isBack = apartment.Invoke(() =>
+        {
+            entering = OnAServersThread(() =>
+            {
+                isOnTheApartment = apartment.Enter(() => apartment.IsCurrent);
+                failed = Assert.ThrowsExactly<AutomationException>(() => apartment.Enter<object>(() => throw new AutomationException(1, "fails")));
+            });
+            return Waited(entering);
+        });
+
+        Assert.IsTrue(isBack, "the server's thread waits still");
+        IsDone(entering!);
+        Assert.IsTrue(isOnTheApartment);
+        Assert.AreEqual(1, failed?.HResult);
+    }
+
+    // a call that was queued first is another's, such as another program's: it waits for the apartment's own call to be over.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void ACallThatEntersTheApartment_LetsNoQueuedCallIn()
+    {
+        using var apartment = new ComApartment();
+        var made = new System.Collections.Concurrent.ConcurrentQueue<string>();
+        bool Make(string call)
+        {
+            made.Enqueue(call);
+            return true;
+        }
+
+        var queued = new Thread(() => apartment.Invoke(() => Make("queued"))) { IsBackground = true };
+        var isBack = apartment.Invoke(() =>
+        {
+            queued.Start();
+
+            // its call is queued once it waits.
+            _ = SpinWait.SpinUntil(() => !queued.IsAlive || (queued.ThreadState & ThreadState.WaitSleepJoin) != 0, Bound);
+            var isEntered = Waited(OnAServersThread(() => apartment.Enter(() => Make("entered"))));
+            _ = Make("over");
+            return isEntered;
+        });
+
+        Assert.IsTrue(isBack, "the server's thread waits still");
+        Assert.IsTrue(queued.Join(Bound), "the queued call was never made");
+        CollectionAssert.AreEqual(new[] { "entered", "over", "queued" }, made.ToArray());
+    }
+
+    // COM can't carry a call to an apartment that is gone: the call fails, and is not taken for one that was made.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void ACallThatEntersAnApartmentThatIsGone_Fails()
+    {
+        var apartment = new ComApartment();
+        var thread = apartment.Invoke(() => Thread.CurrentThread)!;
+        apartment.Dispose();
+        Assert.IsTrue(thread.Join(Bound), "the apartment's thread never ended");
+        AutomationException? failed = null;
+
+        IsDone(OnAServersThread(() => failed = Assert.ThrowsExactly<AutomationException>(() => apartment.Enter(() => true))));
+
+        Assert.IsTrue(failed!.HResult < 0);
+    }
+
     // what a form is asked is asked on the apartment, which is inside the call that waits for the event: by the event's thread, or by the forms' thread that
-    // answers it. An object that is no form fails there, which needs no Microsoft Forms.
+    // answers it. An object that isn't a form fails there, which needs no Microsoft Forms.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
