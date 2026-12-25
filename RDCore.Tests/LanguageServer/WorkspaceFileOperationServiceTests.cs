@@ -230,7 +230,7 @@ public sealed class WorkspaceFileOperationServiceTests
     [DataRow("sub", "Form1.frx,Kept.txt;empty", DisplayName = "a folder, with what it holds")]
     [DataRow("empty", "Form1.frx,Kept.txt,sub/Gone.txt;sub", DisplayName = "a folder that holds nothing it lists")]
     [DataRow("Other.frx", null, DisplayName = "a .frx it does not list: nothing is written")]
-    [DataRow("", null, DisplayName = "the project's own folder: nothing is written")]
+    [DataRow(".|Form1.frx", null, DisplayName = "the project's own folder, with a file it lists: nothing is written")]
     public async Task AFileDeleted_IsNoLongerListedByAnotherProject(string deleted, string? written)
     {
         var second = Path.Combine(Path.GetTempPath(), "rdcore-fileops-second");
@@ -252,7 +252,7 @@ public sealed class WorkspaceFileOperationServiceTests
             () => SupportedLanguages.RDVBA, projects, writer, Substitute.For<IWorkspaceDocumentService>(),
             Substitute.For<RDCore.LanguageServer.Workspace.States.IDocumentStateProvider>(), NullLogger<WorkspaceFileOperationService>.Instance);
 
-        await sut.DeletedAsync([new Uri(deleted.Length == 0 ? second : Path.Combine(second, deleted))], CancellationToken.None);
+        await sut.DeletedAsync([.. deleted.Split('|').Select(path => new Uri(Path.GetFullPath(Path.Combine(second, path))))], CancellationToken.None);
 
         Assert.AreEqual(written, saved.Count == 0
             ? null
