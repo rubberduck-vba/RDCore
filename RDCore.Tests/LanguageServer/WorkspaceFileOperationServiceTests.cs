@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using OmniSharp.Extensions.LanguageServer.Protocol.Server;
+using RDCore.LanguageServer.Services.Workspace;
 using RDCore.LanguageServer.Server.Handlers.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Workspace;
@@ -201,6 +202,56 @@ public sealed class WorkspaceFileOperationServiceTests
         await _sut.DeletedAsync([UriOf(ProjectFile.FileName)], CancellationToken.None);
 
         CollectionAssert.AreEqual(new[] { "A.bas", "src/B.cls", "src/Sheet1.doccls" }, Modules);
+    }
+
+    [TestMethod]
+    public void TheFileOperationsTheServerAsksToBeTold_IncludeTheCompanionFilesOfForms()
+    {
+        var globs = WorkspaceFileOperationFilters.All.Select(filter => filter.Pattern.Glob).ToArray();
+
+        CollectionAssert.Contains(globs, "**/*.frx");
+        CollectionAssert.Contains(globs, "**/*.xaml");
+    }
+
+    [TestMethod]
+    public async Task ACompanionFileRenamedWithItsForm_IsListedUnderItsNewName_AndACreatedOneIsNotListed()
+    {
+        _project = _project with { ProjectInfo = _project.ProjectInfo with { OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }] } };
+        _files.AddFile(Path.Combine(Root, "Form3.frx"), new MockFileData([1]));
+
+        await _sut.RenamedAsync([(UriOf("Form1.frm"), UriOf("Form2.frm")), (UriOf("Form1.frx"), UriOf("Form2.frx"))], CancellationToken.None);
+        await _sut.CreatedAsync([UriOf("Form3.frx")], CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Form2.frx" }, _project.ProjectInfo.OtherFiles.Select(file => file.RelativeUri).ToArray());
+    }
+
+    [TestMethod]
+    [DataRow("Form1.frx", "Kept.txt", DisplayName = "a .frx it lists: the entry is removed")]
+    [DataRow("Other.frx", null, DisplayName = "a .frx it does not list: nothing is written")]
+    [DataRow("", null, DisplayName = "the project's own folder: nothing is written")]
+    public async Task AFileDeleted_IsNoLongerListedByAnotherProject(string deleted, string? written)
+    {
+        var second = Path.Combine(Path.GetTempPath(), "rdcore-fileops-second");
+        var projects = Substitute.For<IWorkspaceProjects>();
+        projects.Folders.Returns(new WorkspaceFolders([Root, second]));
+        projects.Projects.Returns([
+            new WorkspaceProject(Root, _project),
+            new WorkspaceProject(second, new ProjectFile(second, new RDCoreProject
+            {
+                Name = "Second",
+                OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }, new RDCoreFile { RelativeUri = "Kept.txt" }],
+            })),
+        ]);
+        var writer = Substitute.For<IProjectFileWriter>();
+        var saved = new List<ProjectFile>();
+        writer.SaveAsync(Arg.Do<ProjectFile>(saved.Add), Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        var sut = new WorkspaceFileOperationService(_reload, Substitute.For<IProjectFileService>(), _files.Path, _files.File, _files.Directory,
+            () => SupportedLanguages.RDVBA, projects, writer, Substitute.For<IWorkspaceDocumentService>(),
+            Substitute.For<RDCore.LanguageServer.Workspace.States.IDocumentStateProvider>(), NullLogger<WorkspaceFileOperationService>.Instance);
+
+        await sut.DeletedAsync([new Uri(deleted.Length == 0 ? second : Path.Combine(second, deleted))], CancellationToken.None);
+
+        Assert.AreEqual(written, saved.Count == 0 ? null : string.Join(",", saved.Single().ProjectInfo.OtherFiles.Select(file => file.RelativeUri)));
     }
 
     [TestMethod]

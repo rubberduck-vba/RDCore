@@ -227,22 +227,81 @@ internal sealed class WorkspaceFileOperationService(
         return project with { ProjectInfo = info with { Modules = [.. modules], OtherFiles = otherFiles, Folders = folders } };
     }
 
-    // a folder is removed with what it held.
-    public Task<WorkspaceFileOperationResult?> DeletedAsync(IEnumerable<Uri> uris, CancellationToken token)
+    // a folder is removed with what it held, from the primary project and from the others.
+    public async Task<WorkspaceFileOperationResult?> DeletedAsync(IEnumerable<Uri> uris, CancellationToken token)
     {
         var deleted = uris.ToList();
-        return ChangeAsync((project, _) =>
+        return await InOrderAsync(async () =>
         {
-            foreach (var uri in deleted)
+            // as for a rename: a primary project file that cannot be read does not leave the other projects listing what is gone.
+            ServerCommandRefusedException? unreadable = null;
+            WorkspaceFileOperationResult? result = null;
+            try
             {
-                if (RelativeUriOf(project, uri) is { } path)
+                result = await ChangeInOrderAsync((project, _) =>
                 {
-                    project = Remove(project, path);
-                }
+                    foreach (var uri in deleted)
+                    {
+                        if (RelativeUriOf(project, uri) is { } path)
+                        {
+                            project = Remove(project, path);
+                        }
+                    }
+
+                    return project;
+                }, token);
+            }
+            catch (ServerCommandRefusedException refused)
+            {
+                unreadable = refused;
             }
 
-            return project;
-        }, token);
+            await RemoveFromOtherProjectsAsync(deleted, token);
+            return unreadable is null ? result : throw unreadable;
+        });
+    }
+
+    // the projects other than the primary one no longer list what was deleted, each written to its own .rdproj, and the documents are no longer theirs.
+    private async Task RemoveFromOtherProjectsAsync(IReadOnlyList<Uri> deleted, CancellationToken token)
+    {
+        var gone = deleted.Where(uri => uri.IsFile).Select(uri => uri.LocalPath).ToList();
+        foreach (var project in workspaceProjects.Projects.Skip(1))
+        {
+            // a project whose own folder was deleted has no project file left to write, and writing one would bring the folder back.
+            if (gone.Any(path => WorkspaceFolders.Holds(path, project.Root)))
+            {
+                continue;
+            }
+
+            string FullPath(string relativeUri) => ioPath.GetFullPath(ioPath.Combine(project.Root, relativeUri));
+            bool IsGone(string relativeUri) => gone.Any(path => WorkspaceFolders.Holds(path, FullPath(relativeUri)));
+
+            var info = project.Project.ProjectInfo;
+            var files = info.Modules.Select(module => module.RelativeUri).Concat(info.OtherFiles.Select(file => file.RelativeUri)).Where(IsGone).ToList();
+            if (files.Count == 0 && !info.Folders.Any(IsGone))
+            {
+                continue;
+            }
+
+            var changed = project.Project with
+            {
+                ProjectInfo = info with
+                {
+                    Modules = [.. info.Modules.Where(module => !IsGone(module.RelativeUri))],
+                    OtherFiles = [.. info.OtherFiles.Where(file => !IsGone(file.RelativeUri))],
+                    Folders = [.. info.Folders.Where(folder => !IsGone(folder))],
+                },
+            };
+
+            await projectFileWriter.SaveAsync(changed, token);
+            workspaceProjects.Replace(project.Root, changed);
+            foreach (var file in files)
+            {
+                documents.Leave(new TextDocumentIdentifier(new Uri(FullPath(file))), project.Root);
+            }
+
+            logger.LogInformation("🗂️ Project '{project}' no longer lists {files} file(s) the client deleted.", project.Root, files.Count);
+        }
     }
 
     // the operations are done in the order the client did them, each from what the one before made of the project: a file created and then renamed is renamed.
