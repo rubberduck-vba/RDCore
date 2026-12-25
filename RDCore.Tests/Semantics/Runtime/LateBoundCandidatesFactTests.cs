@@ -61,6 +61,7 @@ public sealed class LateBoundCandidatesFactTests
     [DataRow("Set o = New Bag|x = o(1)", "Bag.Item Public", DisplayName = "the default member an argument list goes to")]
     [DataRow("Set o = New Holder|Set o = New Square|x = o.Side", "Square.Side Public", DisplayName = "each class the module's Set statements give it")]
     [DataRow("Set o = New Collection|x = o.Count", "VBA.Collection.Count Public", DisplayName = "a class of a library, addressed under the library")]
+    [DataRow("Dim c As New Collection|Set o = c|x = o.Count", "VBA.Collection.Count Public", DisplayName = "an object held as a class of the standard library")]
     public async Task ALateBoundAccessOfAnObjectOfAKnownClass_MayReachTheMembersOfItsName(string body, string expected)
     {
         var (flags, candidates) = await CandidatesOfAsync("", "Dim o As Object|Dim x As Variant|" + body);

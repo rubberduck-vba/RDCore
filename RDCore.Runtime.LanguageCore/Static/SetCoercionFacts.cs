@@ -45,6 +45,12 @@ internal static class SetCoercionFacts
         return new SetCoercionFact(destinationClass.Name, relation);
     }
 
+    // a library project's IUnknown is the root interface: an object of any class is one, as it is an Object. A class named IUnknown in a referenced source
+    // project is a class like any other.
+    public static bool IsRootInterface(VBClassModuleSymbol classModule)
+        => classModule.Name.Equals("IUnknown", StringComparison.OrdinalIgnoreCase)
+            && SymbolProperties.IsOfALibraryProject(classModule) && !string.IsNullOrEmpty(classModule.GetProperty(SymbolProperties.Library));
+
     private static IReadOnlyDictionary<string, IReadOnlySet<string>>? ClosuresOf(StaticEvaluationContext context)
         => context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Global) is { } global
             ? Implementers.ClosuresOf(global)

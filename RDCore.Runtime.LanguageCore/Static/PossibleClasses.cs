@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.StdLib;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.SDK.Semantics;
@@ -19,9 +20,7 @@ namespace RDCore.Runtime.LanguageCore.Static;
 
 // MS-VBAL §5.6.12, §6.1.2.8.1.4
 // a fact for tooling, never a declaration: nothing true or not of a class it may hold is a compile error.
-// IsComplete: every class of the session's projects that the object may be of is listed - for an object declared as a class, that class, those that
-// implement it, directly or through another interface, and, for a library's class, the document modules and the forms that are of it. A class of no project
-// of the session is not.
+// IsComplete: every class of the session's projects that the object may be of is listed. It is said only where it is proven; anything else may be any class.
 public sealed record class PossibleClasses(ImmutableArray<SemanticId> Classes, bool IsComplete)
 {
     public static PossibleClasses Unknown { get; } = new([], false);
@@ -111,7 +110,7 @@ public sealed class AssignedClasses : IPossibleClassesSource
 
             // MS-VBAL §5.3.1.9: what is only declared to be of a class may be of one that implements it.
             var declared = VBProjectSymbol.ResolveClass(context.Resolver, typed.Symbol) ?? typed.Symbol;
-            return new([typed.Symbol.SemanticId, .. Implementers.HeldAs(tree, context.Resolver, declared)], true);
+            return new([typed.Symbol.SemanticId, .. Implementers.Of(tree, declared.SemanticId)], IsHeldByImplementersOnly(tree, declared));
         }
 
         // a class of a library the project does not reference is never one the project resolves: what it is, is not said here.
@@ -120,6 +119,13 @@ public sealed class AssignedClasses : IPossibleClassesSource
             ? new([created.SemanticId], true)
             : PossibleClasses.Unknown;
     }
+
+    // whether an object declared as the class is of that class or of one that implements it, and of no other: a class of the workspace's projects, and a class
+    // of the standard library but for IUnknown. An object of any other library's class is of what its server or its host says when the code runs: a
+    // document module and a form are of classes that nothing here declares them to be.
+    private static bool IsHeldByImplementersOnly(ScopeTree tree, VBClassModuleSymbol declared)
+        => Implementers.ClosuresOf(tree.Global).ContainsKey(declared.Uri.AbsoluteUri)
+            || declared.GetProperty(SymbolProperties.Library) == StandardLibrary.LibraryName && !SetCoercionFacts.IsRootInterface(declared);
 
     // New, Me and the default instance of a class are an object of that class itself.
     private static bool IsOfExactlyItsClass(StaticEvaluationContext context, ExpressionNode value)

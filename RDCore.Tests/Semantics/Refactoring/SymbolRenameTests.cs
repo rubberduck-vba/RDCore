@@ -1863,12 +1863,12 @@ public sealed class SymbolRenameTests
         Assert.HasCount(1, LateBoundEditsOfSide(context, "Widget"));
     }
 
-    // a library of one class, with a member.
-    private static LibraryDescription LibraryOf(string library, string className, string member) => new()
+    // a library of one class.
+    private static LibraryDescription LibraryOf(string library, string className) => new()
     {
         Name = library,
         Origin = new LibraryOrigin { Guid = "{00000000-0000-0000-0000-0000000000BB}", Version = "1.0", ExportedBy = "tests" },
-        Classes = [new ClassDescription { Name = className, Members = [new MemberDescription { Name = member, Kind = MemberKind.Method }] }],
+        Classes = [new ClassDescription { Name = className }],
     };
 
     // the workspace of the modules, referencing the libraries, with its documents' hosts and its forms' designers.
@@ -1894,34 +1894,70 @@ public sealed class SymbolRenameTests
     private static (string, ModuleType, string, FormDescriptor?) StandardModuleOf((string Name, string Source) module)
         => (module.Name, ModuleType.StdModule, module.Source, null);
 
-    // a sheet is held as the class of its host, and its own members are reached late-bound.
+    // what a library's class holds is its server's or its host's to say when the code runs: it may be any class, a document module or a form among them.
     [TestMethod]
-    public void ALateBoundAccess_OfAnObjectHeldAsAHostsClass_IsRenamedForTheDocumentOfThatClass()
+    [DataRow("Excel", "Worksheet", DisplayName = "a sheet's host class")]
+    [DataRow("Excel", "_Worksheet", DisplayName = "the interface of a sheet's host class")]
+    [DataRow("Excel", "Chart", DisplayName = "a host's class that no document is told to be of")]
+    [DataRow("stdole", "IUnknown", DisplayName = "the root interface")]
+    [DataRow("Acme", "Gadget", DisplayName = "a class of a library nothing names")]
+    public void ALateBoundAccess_OfAnObjectHeldAsALibrarysClass_IsRenamedForAnyClass(string library, string className)
     {
-        var context = ComposeHosted([LibraryOf("Excel", "Worksheet", "Activate")],
+        var context = ComposeHosted([LibraryOf(library, className)],
             ("Sheet1", ModuleType.DocumentModule, Module("Sheet1", "Public Side As Double"), null),
+            ("Unhosted", ModuleType.DocumentModule, Module("Unhosted", "Public Side As Double"), null),
             ("Disc", ModuleType.ClassModule, Class("Disc", "Public Side As Double").Source, null),
-            StandardModuleOf(ReadsSideOfA("Excel.Worksheet")));
+            StandardModuleOf(ReadsSideOfA($"{library}.{className}")));
 
-        Assert.HasCount(1, LateBoundEditsOfSide(context, "Sheet1"));
-        Assert.IsEmpty(LateBoundEditsOfSide(context, "Disc"), "a class of the project is no Worksheet");
+        foreach (var renamed in new[] { "Sheet1", "Unhosted", "Disc" })
+        {
+            CollectionAssert.AreEqual(new[] { false }, LateBoundEditsOfSide(context, renamed), renamed);
+        }
     }
 
-    // a form is of the class of its library that it is made with.
     [TestMethod]
     [DataRow("MSForms", "UserForm", "{C62A69F0-16DC-11CE-9E98-00AA00574A4F}", FormDesignerKind.MSForms, DisplayName = "a UserForm")]
     [DataRow("VB", "Form", "VB.Form", FormDesignerKind.VisualBasic6, DisplayName = "a Visual Basic 6.0 form")]
+    [DataRow("VB", "MDIForm", "VB.MDIForm", FormDesignerKind.VisualBasic6, DisplayName = "a Visual Basic 6.0 MDI form")]
     public void ALateBoundAccess_OfAnObjectHeldAsAFormsLibraryClass_IsRenamedForTheForm(string library, string className, string designerClass, FormDesignerKind kind)
     {
         var source = Lines("VERSION 5.00", $"Begin {designerClass} Dialog ", "   Caption         =   \"Dialog\"", "End", "Attribute VB_Name = \"Dialog\"", "Public Side As Double");
         var designer = new FormDescriptor("Dialog", kind, new FormControlClass(library, className), new Dictionary<string, string>(), []);
-        var context = ComposeHosted([LibraryOf(library, className, "Repaint")],
-            ("Dialog", ModuleType.ClassModule, source, designer),
-            ("Disc", ModuleType.ClassModule, Class("Disc", "Public Side As Double").Source, null),
-            StandardModuleOf(ReadsSideOfA($"{library}.{className}")));
+        var context = ComposeHosted([LibraryOf(library, className)],
+            ("Dialog", ModuleType.ClassModule, source, designer), StandardModuleOf(ReadsSideOfA($"{library}.{className}")));
 
-        Assert.HasCount(1, LateBoundEditsOfSide(context, "Dialog"));
-        Assert.IsEmpty(LateBoundEditsOfSide(context, "Disc"), "a class of the project is no form");
+        CollectionAssert.AreEqual(new[] { false }, LateBoundEditsOfSide(context, "Dialog"));
+    }
+
+    // a class of the project that implements a library's class is one the object is known to hold.
+    [TestMethod]
+    public void ALateBoundAccess_OfAnObjectHeldAsALibrarysClass_IsBackedForAClassThatImplementsIt()
+    {
+        var context = ComposeHosted([LibraryOf("Acme", "Gadget")],
+            ("Widget", ModuleType.ClassModule, Class("Widget", "Implements Acme.Gadget", "Public Side As Double").Source, null),
+            ("Disc", ModuleType.ClassModule, Class("Disc", "Public Side As Double").Source, null),
+            StandardModuleOf(ReadsSideOfA("Acme.Gadget")));
+
+        CollectionAssert.AreEqual(new[] { true }, LateBoundEditsOfSide(context, "Widget"));
+        CollectionAssert.AreEqual(new[] { false }, LateBoundEditsOfSide(context, "Disc"));
+    }
+
+    // the standard library's IUnknown is held by any object, and its other classes by none of the project's. IDispatch is no type the project knows.
+    [TestMethod]
+    [DataRow("IUnknown", true)]
+    [DataRow("VBA.IUnknown", true)]
+    [DataRow("IDispatch", true)]
+    [DataRow("Object", true)]
+    [DataRow("Variant", true)]
+    [DataRow("Collection", false)]
+    public void ALateBoundAccess_IsRenamed_WhereTheTypeItIsHeldAsMayBeOfAnyClass(string declared, bool isRenamed)
+    {
+        var context = ComposeWithHost(Class("Widget", "Public Side As Double"), Main($"Dim held As {declared}", "Dim o As Object",
+            "Set held = New Widget", "Set o = held", "o.Side = 4", "Debug.Print o.Side"));
+
+        CollectionAssert.AreEqual(isRenamed ? new[] { false, false } : [], LateBoundEditsOfSide(context, "Widget"));
+
+        static (string, string) Main(params string[] body) => ("Main", Module("Main", ["Public Sub Bar()", .. body, "End Sub"]));
     }
 
     // a source that knows the classes of every expression it is asked about.
