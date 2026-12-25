@@ -424,9 +424,9 @@ Set (observed in Excel). With `a` an array of `Box`, and `Nxt` a function that r
 |`Look a(Nxt())`|The parameter is only read|`a(2)`, to the object of `a(1)`. `Nxt` runs twice|
 |`Move a(K)`|`K` changes|The element the new `K` selects|
 |`Grow a(1)`|`ReDim a(1 To 5)`, with `Preserve` or without|Element 1 of the new array, whether the parameter was Set or not|
-|`Shrink a(3)`|`ReDim Preserve a(1 To 2)`|Nothing: error 9 (Subscript out of range)|
+|`Shrink a(3)`|`ReDim Preserve a(1 To 2)`|No element: error 9 (Subscript out of range)|
 
-An element whose array the procedure erases (`Erase a`) is error 9 too. That is RD-VBA's own rule: no result of MS-VBA is recorded for it.
+An element of a resizable array that the procedure erases (`Erase a`) is error 9 too. That is RD-VBA's own rule: no result of MS-VBA is recorded for it.
 
 A variable of a different declared type that is declared `WithEvents` is passed as a copy instead, as **MS-VBA** passes it (recorded in Excel): it
 keeps the object it holds and goes on handling that object's events, whatever the parameter is Set to.

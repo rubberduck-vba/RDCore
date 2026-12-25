@@ -58,7 +58,7 @@ public sealed class ObjectTargetFoundAgainTests
         }
     }
 
-    // recorded in Excel (OS1 to OS3): an element only read is Set too, to the object the parameter still holds.
+    // recorded in Excel: an element only read is Set too, to the object the parameter still holds.
     [TestMethod]
     [DataRow("Renew a(Nxt())", "a({0})", "Nxt1 in1 Nxt2 after 1,9,3", DisplayName = "an element, Set")]
     [DataRow("Look a(Nxt())", "a({0})", "Nxt1 in1 Nxt2 after 1,1,3", DisplayName = "an element, only read")]
@@ -76,8 +76,8 @@ public sealed class ObjectTargetFoundAgainTests
     [DataRow("With rr(3): Renew .Bs(Nxt()): End With", "rr(3).Bs({0})", "Nxt1 in1 Nxt2 after 1,9,3", DisplayName = "an element of a field of a With block")]
     public Task AFunctionInTheSubscript_RunsAgain(string statement, string boxes, string expected) => ExpectAsync(expected, statement, boxes);
 
-    // recorded in Excel (QX02) for an element: the second evaluation sees the subscript the procedure changed. Out of the bounds it raises error 9, as
-    // for an element ReDim Preserve left out (QX01), with nothing Set.
+    // recorded in Excel for an element: the second evaluation sees the subscript the procedure changed. Out of the bounds it raises error 9, as
+    // for an element ReDim Preserve left out, with nothing Set.
     [TestMethod]
     [DataRow("K = 1: RenewAndMove a(K), 2", "a({0})", "after 1,9,3", DisplayName = "an element")]
     [DataRow("K = 1: LookAndMove a(K), 2", "a({0})", "after 1,1,3", DisplayName = "an element, only read")]

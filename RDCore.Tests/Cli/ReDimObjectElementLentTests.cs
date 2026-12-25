@@ -9,9 +9,9 @@ namespace RDCore.Tests.Cli;
 /// which doesn't, and the element its subscripts select in the array when the call returns is Set to what it holds.
 /// </summary>
 /// <remarks>
-/// Observed in Excel: the first row of the locked array (QB106) and the first of the resized one (QB107). The other rows follow from these two, from the lock
-/// an element of a number takes (<see cref="ReDimArrayLockTests"/>) and from QX08: a ReDim that keeps nothing, whose element is given back what the parameter
-/// holds, Set or not. An element ReDim Preserve left out is error 9 (QX01). Erase ended Excel: error 9 there is RD-VBA's own rule.
+/// Observed in Excel: the first row of the locked array and the first of the resized one. The other rows follow from these two, from the lock
+/// an element of a number takes (<see cref="ReDimArrayLockTests"/>) and from a ReDim that keeps nothing, whose element is given back what the parameter
+/// holds, Set or not. An element ReDim Preserve left out is error 9 too. Erase ended Excel: error 9 there is RD-VBA's own rule.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.3 ReDim Statement")]

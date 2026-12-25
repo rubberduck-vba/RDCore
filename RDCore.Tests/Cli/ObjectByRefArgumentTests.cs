@@ -119,7 +119,7 @@ public sealed class ObjectByRefArgumentTests
     [DataRow("Dim c As New Collection ;; Dim k As Collection ;; Set k = c ;; Drop k ;; Debug.Print TypeName(k)", "Nothing", DisplayName = "Nothing")]
     public Task AVariable_HoldsWhatTheProcedureSet_WhenItReturns(string main, string expected) => AssertPrintsAsync(expected, main);
 
-    // MS-VBA, observed in Excel (B4; QB107 for the array resized during the call; OS1 and OS3 for the calls).
+    // MS-VBA, observed in Excel, for the array resized during the call and for the calls too.
     [TestMethod]
     [DataRow("Dim a(1 To 2) As Collection ;; Make a(2) ;; Debug.Print TypeName(a(1)); TypeName(a(2))", "NothingCollection", DisplayName = "an element of an array")]
     [DataRow("Dim a() As Collection ;; ReDim a(1 To 2) ;; Make a(Nxt()) ;; Debug.Print TypeName(a(1)); Calls", "Collection 2",
@@ -145,12 +145,12 @@ public sealed class ObjectByRefArgumentTests
         => AssertPrintsAsync(expected, $"ReDim Things(1 To 2) ;; Set Things(1) = Named(\"a\") ;; Widen Things(1), \"{name}\""
             + " ;; Debug.Print UBound(Things) & \" \" & Things(1).Name ;; Erase Things ;; Debug.Print \"after\"");
 
-    // MS-VBA, observed in Excel (WB7): the arguments are written back in the order they are written in, and a variable given twice holds what the last one did.
+    // MS-VBA, observed in Excel: the arguments are written back in the order they are written in, and a variable given twice holds what the last one did.
     [TestMethod]
     public Task AVariableGivenTwice_HoldsWhatTheLastOneDid()
         => AssertPrintsAsync("Collection", "Dim o As Collection ;; DropFirst o, o ;; Debug.Print TypeName(o)");
 
-    // MS-VBA, observed in Excel (WB14, WB15): an argument whose parameter was not Set is written back too, with the object that was given.
+    // MS-VBA, observed in Excel: an argument whose parameter was not Set is written back too, with the object that was given.
     [TestMethod]
     [DataRow("True", "Collection", DisplayName = "only the first parameter")]
     [DataRow("False", "Nothing", DisplayName = "only the second parameter")]

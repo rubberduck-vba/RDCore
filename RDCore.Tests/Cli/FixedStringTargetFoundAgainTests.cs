@@ -58,7 +58,7 @@ public sealed class FixedStringTargetFoundAgainTests
         }
     }
 
-    // recorded in Excel, but for the element in parentheses, recorded for a Declare (OS4). What a ByVal parameter was assigned is not
+    // recorded in Excel, for the element in parentheses too. What a ByVal parameter was assigned is not
     // written: the text that was read is.
     [TestMethod]
     [DataRow("Put1 a(Nxt())", "a({0})", "given [aaaa] Nxt0 Nxt1 after aaaa,ZZZZ,cccc,dddd", DisplayName = "an element, assigned")]
@@ -99,7 +99,7 @@ public sealed class FixedStringTargetFoundAgainTests
     public Task ASubscriptTheProcedureChanged_SelectsTheElementWritten(string statement, string texts, string expected)
         => ExpectAsync(expected, statement, texts);
 
-    // recorded in Excel (FSa, WB8): the text that was read goes over what the procedure assigned the variable itself, by value and by reference alike. By value,
+    // recorded in Excel: the text that was read goes over what the procedure assigned the variable itself, by value and by reference alike. By value,
     // parentheses around the argument change nothing.
     [TestMethod]
     [DataRow("SetAll a(0)", "a({0})", "given [aaaa] after aaaa,bbbb,cccc,dddd", DisplayName = "an element")]
@@ -115,7 +115,7 @@ public sealed class FixedStringTargetFoundAgainTests
     public Task AFieldTheProcedureAssigned_HoldsTheTextThatWasRead()
         => ExpectAsync("given [aaaa] after aaaa,aaaa,aaaa,aaaa", "SetAll r1.F", "r1.F");
 
-    // nothing is written back for a ByRef argument in parentheses (recorded in Excel, WB9), or by a call that raised an error: the variable
+    // nothing is written back for a ByRef argument in parentheses (recorded in Excel), or by a call that raised an error: the variable
     // keeps what the procedure assigned.
     [TestMethod]
     [DataRow("SetByRef (v)", "v", "given [aaaa] after news,news,news,news", DisplayName = "a variable in parentheses, by reference")]
@@ -123,7 +123,7 @@ public sealed class FixedStringTargetFoundAgainTests
     public Task AVariableTheProcedureAssigned_IsKept(string statement, string texts, string expected)
         => ExpectAsync(expected, statement, texts);
 
-    // recorded in Excel (WB1, WB2, WB3, WB6, WB12): the arguments are written back in the order they are written in, though evaluated in another. The
+    // recorded in Excel: the arguments are written back in the order they are written in, though evaluated in another. The
     // last one stays in a variable given twice, a ByVal one's text too, and the first argument's function is the first to run again.
     [TestMethod]
     [DataRow("PutLast v, v", "v", "given [aaaaaaaa] after YYYY,YYYY,YYYY,YYYY", DisplayName = "by value, then by reference")]
