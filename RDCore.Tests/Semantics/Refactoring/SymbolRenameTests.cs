@@ -1852,6 +1852,50 @@ public sealed class SymbolRenameTests
         Assert.IsFalse(run.Edits.Any(edit => edit.IsLateBound), "an object is never a standard module");
     }
 
+    // MS-VBAL §5.6.13.1: an argument named in a late-bound call names a parameter of the member the run finds, which may be the renamed one's.
+    [TestMethod]
+    [DataRow("Public Sub Bar(ByVal late As Object)", "", false, DisplayName = "on an object of any class")]
+    [DataRow("Public Sub Bar()", "    Dim late As Object|    Set late = New Box", true, DisplayName = "on an object Set to the class")]
+    public void AnArgumentNamedInALateBoundCall_IsRenamed_AsAnEditToConfirm(string header, string assigned, bool isBacked)
+    {
+        string[] Calls(string name) =>
+        [
+            header, .. assigned.Split('|', StringSplitOptions.RemoveEmptyEntries),
+            $"    late.Move {name}:=2", $"    Debug.Print late.Move({name}:=2)", "    With late", $"        .Move {name}:=2", "    End With", "End Sub",
+        ];
+        var context = Compose(("Box", Box), ("Main", Module("Main", Calls("left"))));
+
+        var plan = Rename(context, "Box", "Public Function Move", "left", "x");
+        var query = ReferenceQuery.At(context, ModuleUri("Box"), At(context, "Box", "Public Function Move", "left"))!;
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        Assert.AreEqual(Module("Main", Calls("x")), Renamed(context, plan, "Main"));
+        var calls = plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").ToArray();
+        Assert.IsTrue(calls.All(edit => edit.IsLateBound && edit.IsBacked == isBacked), string.Join("; ", calls));
+        CollectionAssert.AreEqual(calls.Select(edit => edit.Range).ToArray(), query.Unknown.Select(reference => reference.Range).ToArray(), "the query");
+    }
+
+    private static readonly string Box = Lines(
+        "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Box\"",
+        "Public Function Move(ByVal left As Long) As Long", "    Move = left", "End Function",
+        "Public Sub Grow(ByVal top As Long)", "End Sub",
+        "Private Sub Hide(ByVal height As Long)", "End Sub");
+
+    [TestMethod]
+    [DataRow("left", "Move", "Class2", DisplayName = "of an object Set to another class only")]
+    [DataRow("left", "Grow", "Box", DisplayName = "in the call of another procedure")]
+    [DataRow("height", "Hide", "Box", DisplayName = "in the call of a Private procedure")]
+    public void AnArgumentNamedInALateBoundCall_ThatCannotBeTheParameter_IsNotRenamed(string parameter, string called, string assigned)
+    {
+        var context = Compose(("Box", Box), ("Class2", Class2), ("Main", Module("Main",
+            "Public Sub Bar()", "    Dim late As Object", $"    Set late = New {assigned}", $"    late.{called} {parameter}:=2", "End Sub")));
+
+        var plan = Rename(context, "Box", $"ByVal {parameter} ", parameter, "x");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        Assert.IsFalse(plan.Edits.Any(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main"), string.Join("; ", plan.Edits));
+    }
+
     // what is known of the classes an object may be of is open: a source the workspace is given says what the code does not.
     [TestMethod]
     public void ALateBoundAccess_IsNotRenamed_WhereASourceSaysTheObjectIsOfAnotherClassOnly()

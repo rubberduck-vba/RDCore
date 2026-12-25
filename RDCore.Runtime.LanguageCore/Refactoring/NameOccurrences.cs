@@ -83,6 +83,9 @@ internal readonly record struct NameOccurrence(
     // what the name refers to: the value or the member it is bound to, or else the type it names. A name of an intrinsic type refers to no declaration.
     public SemanticId? Meaning => Binding ?? (Kind is OccurrenceKind.Type ? null : Type?.SemanticId);
 
+    // MS-VBAL §5.6.13.1: what the call a named argument is written in calls, and what the static pass knows of it; null for any other name.
+    public (ExpressionNode Expression, ExpressionFact Fact)? Callee { get; init; }
+
     // MS-VBAL §3.3.5.3: whether the name is written in brackets, which the range covers and which are not part of the name.
     public bool IsBracketed { get; init; }
 
@@ -259,11 +262,13 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
                 var fact = facts.GetValueOrDefault(node.Identity);
                 var owner = written.Kind is OccurrenceKind.Member && node is MemberAccessExpressionNode { Owner: { } before } ? FactOf(context, before, facts, scope)?.Binding : null;
+                var callee = written.Kind is OccurrenceKind.NamedArgument ? CalleeOf(written.Parent) : null;
                 var occurrence = new NameOccurrence(
                     module.Module, written.Range, binding, written.Kind, scope, Node: node, Fact: fact, Owner: owner, Document: module.Document)
                 {
                     IsBracketed = IsBracketed(lines, written.Range.Start),
                     Type = type,
+                    Callee = callee is not null && FactOf(context, callee, facts, scope) is { } called ? (callee, called) : null,
                 };
                 (known ? occurrences : unknown).Add(occurrence);
             }
@@ -507,14 +512,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 return member is null ? (null, false) : (member.Binding, true);
 
             case NamedArgumentNode argument:
-                var callee = parent switch
-                {
-                    IndexExpressionNode index => index.Callee,
-                    CallStatementNode call => call.Callee,
-                    _ => null,
-                };
-
-                if (callee is null || FactOf(context, callee, facts, scope) is not { } called)
+                if (CalleeOf(parent) is not { } callee || FactOf(context, callee, facts, scope) is not { } called)
                 {
                     return (null, false);
                 }
@@ -539,6 +537,14 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 return (DeclaredSymbol(context, module, node, parent, scope)?.SemanticId, true);
         }
     }
+
+    // what is called where a named argument is written, by the node that has the argument.
+    private static ExpressionNode? CalleeOf(SyntaxNode? call) => call switch
+    {
+        IndexExpressionNode index => index.Callee,
+        CallStatementNode statement => statement.Callee,
+        _ => null,
+    };
 
     private static ExpressionFact? FactOf(RenameContext context, ExpressionNode expression, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
     {
