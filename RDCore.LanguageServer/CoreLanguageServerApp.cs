@@ -505,6 +505,8 @@ internal sealed class CoreLanguageServerApp(
             .Concat(orchestration.Extensions)
             .Where(component => component is not null)
             .ToList();
+        // what an extension answered was answered with the settings it had: forgotten before it is told, and again for what was asked while it was being told.
+        diagnostics.Forget();
         foreach (var component in components)
         {
             try
@@ -518,6 +520,7 @@ internal sealed class CoreLanguageServerApp(
             }
         }
 
+        diagnostics.Forget();
         refresh.Changed();
     }
 

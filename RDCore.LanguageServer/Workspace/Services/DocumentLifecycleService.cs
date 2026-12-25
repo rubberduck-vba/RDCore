@@ -224,6 +224,7 @@ internal sealed class DocumentLifecycleService(
 
         var document = await documents.CloseAsync(documentUri);
         parsing.Invalidate(documentUri);
+        diagnostics.Forget(documentUri);
 
         // a document that is closed has nothing wrong with it to say: what is published for it is cleared. What is on disk, when there is a file, is what the
         // workspace is built on again.

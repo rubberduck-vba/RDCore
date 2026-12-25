@@ -90,6 +90,12 @@ internal interface IDocumentDiagnosticsService
     Task<ModuleSemanticsDto?> SemanticsAsync(Uri module, CancellationToken token);
 
     /// <summary>
+    /// Has the next request ask the providers again about what was not asked about anew since it was answered.
+    /// </summary>
+    /// <param name="documentUri">The document that was closed; <see langword="null"/> for every document: what the providers are configured with changed.</param>
+    void Forget(Uri? documentUri = null);
+
+    /// <summary>
     /// The modules of each project of the workspace, the primary one first, as a provider is sent them when the project is diagnosed.
     /// </summary>
     /// <param name="phase">The phase of the analysis whose facts each module carries.</param>
@@ -146,6 +152,11 @@ internal sealed class DocumentDiagnosticsService(
 
     public bool IsServed => DiagnosticsProviders().Length > 0 || ProjectModulesProviders().Length > 0;
 
+    // what the core extension found the last time it was asked about each module.
+    private readonly KeptAnswers _kept = new();
+
+    public void Forget(Uri? documentUri = null) => _kept.Forget(documentUri?.AbsoluteUri);
+
     public async Task<(IReadOnlyList<Diagnostic> Diagnostics, int Providers)> AnalyzeFragmentAsync(Uri documentUri, string source, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
         var providers = DiagnosticsProviders();
@@ -165,15 +176,16 @@ internal sealed class DocumentDiagnosticsService(
         var semantics = await AnalyzeInHostAsync(moduleName, parseResult, phase, token);
         // a module no project lists is the kind its text and its file say, and is named as the host has it.
         var kind = ModuleKinds.Of((DocClassType?)null, source, documentUri.IsAbsoluteUri ? documentUri.LocalPath : documentUri.OriginalString);
-        var payloadJson = PlatformJson.Serialize(new DiagnoseDocumentPayload(documentUri, 0, parseResult, semantics, phase)
+        var payload = new DiagnoseDocumentPayload(documentUri, 0, parseResult, semantics, phase)
         {
             DisabledCodes = DisabledFor(semantics),
             ModuleKind = kind,
             ModuleName = moduleName,
             // the module the host was just given as the client's own (AnalyzeInHostAsync), of the session and of no project.
             BelongsToNoProject = true,
-        });
-        var reports = await ProvidersAsync(providers, documentUri, [payloadJson], token, progress);
+        };
+        // text the client supplied is of no document that is closed or deleted: nothing of it is kept.
+        var reports = await ProvidersAsync(providers, documentUri, [payload], references: null, token, progress);
 
         return (IgnoreAnnotations.Apply(documentUri, parseResult, Aggregate(reports), phase, Disabled, Catalogue), providers.Length);
     }
@@ -184,20 +196,69 @@ internal sealed class DocumentDiagnosticsService(
 
     // every provider asked at once of each module of the document, and each that answers for all of them reported: how many of them have.
     private async Task<IReadOnlyList<Diagnostic>[]> ProvidersAsync(
-        IRDCoreClientApp[] providers, Uri documentUri, IReadOnlyList<string> payloads, CancellationToken token, IProgress<WorkProgressStep>? progress)
+        IRDCoreClientApp[] providers, Uri documentUri, IReadOnlyList<DiagnoseDocumentPayload> payloads, IReadOnlyList<RDCoreReference>? references,
+        CancellationToken token, IProgress<WorkProgressStep>? progress)
     {
         progress?.Report(new WorkProgressStep(string.Format(ProgressMessages.Providers, 0, providers.Length), ModelShare));
+
+        if (references is not null)
+        {
+            _kept.Declares(documentUri.AbsoluteUri, payloads.Select(payload => payload.DocumentUri.AbsoluteUri).ToHashSet(StringComparer.Ordinal));
+        }
+
+        // each is written once, and hashed only if some provider's answer may be kept.
+        var modules = payloads.Select(payload =>
+        {
+            var json = new Lazy<string>(() => PlatformJson.Serialize(payload));
+            return new AskedModule(payload, json, references is null ? null : new Lazy<byte[]>(() => KeptAnswers.InputOf(json.Value, references)));
+        }).ToList();
 
         var answered = 0;
         var reports = await Task.WhenAll(providers.Select(async provider =>
         {
-            var ofEachModule = await Task.WhenAll(payloads.Select(payloadJson => AnalyzeAsync(provider, documentUri, payloadJson, token)));
+            var ofEachModule = await Task.WhenAll(modules.Select(module => KeptOrAskedAsync(provider, documentUri, module, token)));
             var count = Interlocked.Increment(ref answered);
             progress?.Report(new WorkProgressStep(string.Format(ProgressMessages.Providers, count, providers.Length), ModelShare + (100 - ModelShare) * count / providers.Length));
             return ofEachModule;
         }));
         return [.. reports.SelectMany(ofEachModule => ofEachModule)];
     }
+
+    private sealed record AskedModule(DiagnoseDocumentPayload Payload, Lazy<string> Json, Lazy<byte[]>? Input);
+
+    // the core extension answers from what it is sent and from its own settings, so what it answered stands until one of them changes (Forget, for the
+    // settings), or it is another run of it. Another publisher's extension may answer from what cannot be compared - what it asks the platform for, what it
+    // remembers, a file - so it is asked every time.
+    private async Task<IReadOnlyList<Diagnostic>> KeptOrAskedAsync(
+        IRDCoreClientApp provider, Uri documentUri, AskedModule module, CancellationToken token)
+    {
+        if (module.Input is null || provider.ExtensionInfo?.IsCoreExtension != true)
+        {
+            return await AnalyzeAsync(provider, documentUri, module.Json.Value, token) ?? [];
+        }
+
+        var question = new KeptAnswers.Question(provider, documentUri.AbsoluteUri, module.Payload.DocumentUri.AbsoluteUri, module.Payload.Phase);
+        var epoch = _kept.Epoch;
+        var incarnation = provider.PlatformInfo;
+        if (incarnation is not null && _kept.Find(question, module.Input.Value, incarnation) is { } kept)
+        {
+            return kept;
+        }
+
+        var found = await AnalyzeAsync(provider, documentUri, module.Json.Value, token);
+        // one that was restarted while it was asked leaves no telling which run answered.
+        if (found is not null && incarnation is not null && ReferenceEquals(incarnation, provider.PlatformInfo))
+        {
+            _kept.Keep(question, epoch, module.Input.Value, incarnation, found);
+            _kept.Prune(each => documents.TryGetDocument(new Uri(each), out _));
+        }
+
+        return found ?? [];
+    }
+
+    // the references of the project the document is a module of; none for a document of no project.
+    private IReadOnlyList<RDCoreReference> ReferencesOf(WorkspaceDocument document)
+        => projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, document.WorkspaceRoot))?.Project.ProjectInfo.References.ToArray() ?? [];
 
     public async Task<DocumentDiagnosticsResult> GetAsync(Uri documentUri, string? previousResultId, CancellationToken token, IProgress<WorkProgressStep>? progress = null)
     {
@@ -288,9 +349,9 @@ internal sealed class DocumentDiagnosticsService(
         // that is no file is no module the host has - one of the workspace may have its name - and is analyzed for its syntax alone.
         progress?.Report(new WorkProgressStep(ProgressMessages.SemanticModel, ParsedShare));
         var refused = RefusedOf(document, token);
-        var payloads = (await ModulesOfAsync(document, parseResult, refused, phase, token)).Select(payload => PlatformJson.Serialize(payload)).ToList();
+        var payloads = await ModulesOfAsync(document, parseResult, refused, phase, token);
 
-        var reports = await ProvidersAsync(providers, documentUri, payloads, token, progress);
+        var reports = await ProvidersAsync(providers, documentUri, payloads, ReferencesOf(document), token, progress);
 
         // what the analyzers of the project's modules find in this one is among its findings, which are of the project as it is now.
         var ofProject = await ProjectModulesFindingsAsync(document, phase, token);
@@ -620,7 +681,8 @@ internal sealed class DocumentDiagnosticsService(
         .GroupBy(diagnostic => (diagnostic.Range, diagnostic.Code, diagnostic.Source, diagnostic.Message))
         .Select(group => group.First())];
 
-    private async Task<IReadOnlyList<Diagnostic>> AnalyzeAsync(
+    // null when the provider did not answer: it has nothing to say this time, and nothing to keep.
+    private async Task<IReadOnlyList<Diagnostic>?> AnalyzeAsync(
         IRDCoreClientApp provider, Uri documentUri, string payloadJson, CancellationToken token)
     {
         var name = provider.ExtensionInfo?.Title ?? "extension";
@@ -630,7 +692,7 @@ internal sealed class DocumentDiagnosticsService(
             var response = await provider.SendRequestAsync<DiagnoseDocumentParams, DiagnoseDocumentResult>(
                 new DiagnoseDocumentParams { Json = payloadJson }, token);
 
-            return response?.Diagnostics is { } diagnostics ? ExtensionFindings.Admit(provider.ExtensionInfo, [.. diagnostics], logger) : [];
+            return response?.Diagnostics is { } diagnostics ? ExtensionFindings.Admit(provider.ExtensionInfo, [.. diagnostics], logger) : null;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -640,7 +702,7 @@ internal sealed class DocumentDiagnosticsService(
         {
             // one provider failing must not sink the others' diagnostics.
             logger.LogWarning(exception, "❌ {provider} diagnostics provider failed for {uri}.", name, documentUri);
-            return [];
+            return null;
         }
     }
 
