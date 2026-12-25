@@ -127,7 +127,8 @@ public sealed class RunSessionsTests
             Assert.AreEqual(printed, string.Join("|", ran.Output.Select(line => line.Trim())));
         });
 
-    // MS-VBAL §5.3.1.11: what a call in code raises for the value, before the procedure is entered.
+    // MS-VBAL §5.3.1.11: a value the parameter cannot take raises the error before the procedure is entered. A class or Object parameter given a value that is no
+    // object is 424, an Error value included, as observed in Excel.
     [TestMethod]
     [DataRow("TakesLong", "Object", null, VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, DisplayName = "Nothing to As Long")]
     [DataRow("TakesObject", "Long", "5", VBRuntimeErrorId.ObjectRequired, DisplayName = "a number to As Object")]
