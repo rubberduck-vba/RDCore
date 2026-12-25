@@ -76,8 +76,8 @@ internal readonly record struct NameOccurrence(
     // the type the name names: where a type is named, and where a name means no value. It is the symbol itself, as no scope declares an intrinsic type.
     public Symbol? Type { get; init; }
 
-    // what the name refers to: the value or the member it is bound to, or else the type it names.
-    public SemanticId? Meaning => Binding ?? Type?.SemanticId;
+    // what the name refers to: the value or the member it is bound to, or else the type it names. A name of an intrinsic type refers to no declaration.
+    public SemanticId? Meaning => Binding ?? (Kind is OccurrenceKind.Type ? null : Type?.SemanticId);
 
     // MS-VBAL §3.3.5.3: whether the name is written in brackets, which the range covers and which are not part of the name.
     public bool IsBracketed { get; init; }
@@ -438,7 +438,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         if (written.Kind is OccurrenceKind.Type)
         {
             var type = TypeNamed(context, written.Qualifier, written.Name, scope);
-            return (type?.SemanticId, type, true);
+            return (type is StaticSymbol ? null : type?.SemanticId, type, true);
         }
 
         if (written.IsQualifier)
@@ -453,13 +453,24 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     }
 
     // MS-VBAL §5.6.4: the type a name names in the code of a scope, as New binds the class it creates; none for a name that names no type.
-    // MS-VBA refuses an Enum named by its module (observed in Excel), which is still the one the code means.
     private static Symbol? TypeNamed(RenameContext context, string? qualifier, string name, LexicalScope scope)
-        => VBProjectSymbol.ResolveQualifiedType(context.Resolver, qualifier, name, scope.Uri, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(scope)).Symbol
-            ?? (qualifier is not null && context.Resolver.ResolveQualifier(qualifier, ScopeKind.Global, scope.Uri).Symbol is VBModuleSymbol module
-                && context.ScopeTree.TryGetScope(module.Uri, out var declaring)
-                    ? declaring.DeclaredAs(name).OfType<VBEnumMemberSymbol>().FirstOrDefault()
-                    : null);
+    {
+        Symbol? Named(string? qualifiedBy, string named) => VBProjectSymbol.ResolveQualifiedType(
+            context.Resolver, qualifiedBy, named, scope.Uri, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(scope)).Symbol;
+
+        if (Named(qualifier, name) is { } type || qualifier is null)
+        {
+            return type;
+        }
+
+        // an Enum named by its module (Pens.Color, Proof.Pens.Color) is not bound as a type, and the code of a ReDim, a Const or a field of a Type that names it
+        // so is not refused: it is the Enum of that module that is meant.
+        var (project, module) = VBProjectSymbol.SplitWrittenName(qualifier);
+        var declaring = project is null ? context.Resolver.ResolveQualifier(module, ScopeKind.Global, scope.Uri).Symbol : Named(project, module);
+        return declaring is VBModuleSymbol && context.ScopeTree.TryGetScope(declaring.Uri, out var members)
+            ? members.DeclaredAs(name).OfType<VBEnumMemberSymbol>().FirstOrDefault()
+            : null;
+    }
 
     private static (SemanticId? Binding, bool Known) ValueOf(
         RenameContext context, RenameModule module, SyntaxNode node, SyntaxNode? parent, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
@@ -601,7 +612,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             if (NameWrittenBy(node, parent, lines) is var (name, range, kind))
             {
                 yield return new WrittenName(name, IsBracketed(lines, range.Start) ? NameRange(range.Start, $"[{name}]") : range, isType ? OccurrenceKind.Type : kind,
-                    node, parent, node is AsTypeExpressionNode clause ? clause.QualifierName : isType ? QualifierOf(node) : null, isQualifier);
+                    node, parent, node is AsTypeExpressionNode clause ? WithoutBrackets(clause.QualifierName) : isType ? QualifierOf(node) : null, isQualifier);
             }
         }
     }
@@ -618,6 +629,10 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         MemberAccessExpressionNode => string.Empty,
         _ => null,
     };
+
+    // MS-VBAL §3.3.5.3: an As clause keeps its qualifier as it is written, with the brackets of each of its names.
+    private static string? WithoutBrackets(string? qualifier)
+        => qualifier?.Replace("[", string.Empty, StringComparison.Ordinal).Replace("]", string.Empty, StringComparison.Ordinal);
 
     private static bool IsBracketed(IReadOnlyList<string> lines, SourcePosition start) => TextAt(lines, start, 1) == "[";
 

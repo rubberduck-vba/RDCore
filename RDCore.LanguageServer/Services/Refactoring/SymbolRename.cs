@@ -401,18 +401,16 @@ public static class SymbolRename
             .Select(site => new RenameEdit(site.Module, site.Range, newName, Document: site.Document))], null);
     }
 
-    // a name bound to the default instance of the class, which the class names.
-    private static bool IsDefaultInstanceOf(RenameContext context, SemanticId binding, Symbol type)
-        => NameOccurrences.SymbolOf(context, binding) is VBPredeclaredInstanceSymbol { ClassModule: var predeclaring } && predeclaring.SemanticId == type.SemanticId;
-
-    // where a name means the type: its declaration, where a type is named, and the qualifier of an Enum's member (a value's place). With no type, every place
-    // the name names one.
+    // where a name means the type: its declaration, where a type is named, the qualifier of an Enum's member (a value's place) and a class's default
+    // instance. With no type, every place the name names one.
     private static IEnumerable<(Uri Module, SourceRange Range, LexicalScope Scope, bool IsValue, Uri? Document)> TypeSites(
         RenameContext context, Symbol? type, string name)
-        => NameOccurrences.Find(context, name, context.Modules).Occurrences
-            .Where(occurrence => type is null ? occurrence.Type is not null
-                : occurrence.Meaning == type.SemanticId || occurrence.Binding is { } binding && IsDefaultInstanceOf(context, binding, type))
+    {
+        var meanings = type is null ? null : RenameBinding.DefinedTogether(context, type).Select(defined => defined.SemanticId).ToHashSet();
+        return NameOccurrences.Find(context, name, context.Modules).Occurrences
+            .Where(occurrence => meanings is null ? occurrence.Type is not null : occurrence.Meaning is { } meaning && meanings.Contains(meaning))
             .Select(occurrence => (occurrence.Module, occurrence.NameRange, occurrence.Scope, occurrence.Kind is OccurrenceKind.Name, occurrence.Document));
+    }
 
     // MS-VBAL §5.2.3.3, §5.2.3.4: a Private Type or Enum is named as no other Type or Enum of its module; a Public one as no Public Type or Enum of its
     // project, no module of it, no project and no library.

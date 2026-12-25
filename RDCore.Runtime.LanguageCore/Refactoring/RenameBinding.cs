@@ -110,9 +110,18 @@ public static class RenameBinding
             : debug.ClassModule;
     }
 
-    // a property is defined by each of its procedures - its Property Get, Let and Set: what an access calls is not known from the name alone.
+    // a property is defined by each of its procedures - its Property Get, Let and Set: what an access calls is not known from the name alone. A class defines
+    // its default instance (VB_PredeclaredId, MS-VBAL §5.2.4.1.2), which its name means where a value is written.
     internal static IEnumerable<Symbol> DefinedTogether(RenameContext context, Symbol symbol)
     {
+        if ((symbol is VBPredeclaredInstanceSymbol instance ? instance.ClassModule : symbol as VBClassModuleSymbol) is { } type)
+        {
+            var instances = context.ScopeTree.ScopeFor(type.Uri).SelfAndAncestors()
+                .SelectMany(scope => scope.DeclaredAs(type.Name))
+                .Where(declared => declared is VBPredeclaredInstanceSymbol { ClassModule: var of } && of.SemanticId == type.SemanticId);
+            return [NameOccurrences.SymbolOf(context, type.SemanticId) ?? type, .. instances];
+        }
+
         if (symbol is not (VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
             || !context.ScopeTree.TryGetScope(NameOccurrences.ModuleOf(symbol.Uri), out var module))
         {

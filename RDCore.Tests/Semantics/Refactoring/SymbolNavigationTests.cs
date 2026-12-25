@@ -370,6 +370,17 @@ public sealed class SymbolNavigationTests
             Referenced(context, SymbolNavigation.ReferencesAt(context, main, At(context, "Main", "Set Class1", "Class1"), includeDeclaration: false)));
     }
 
+    // MS-VBAL §2.1: nothing declares an intrinsic type, and no rename changes its name.
+    [TestMethod]
+    public void AnIntrinsicType_HasNoReferences()
+    {
+        var context = Workspace();
+        var (program, position) = (ModuleUri("Program"), At(context, "Program", "Dim count As Long", "Long"));
+
+        Assert.IsEmpty(SymbolNavigation.ReferencesAt(context, program, position)!.Sites);
+        Assert.IsEmpty(SymbolNavigation.OccurrencesAt(context, program, position)!.Sites);
+    }
+
     // a bound of a declared array is an expression of the tree like any other (SyntaxNodeWalk): the constant it names is referred to there.
     [TestMethod]
     public void AConstant_IsReferredTo_InTheBoundsOfTheArraysDeclaredWithIt()

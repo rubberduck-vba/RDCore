@@ -337,6 +337,76 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(ClassNamed("Box"), Renamed(context, plan, "Square"));
     }
 
+    private static string Inks(string name) => Module("Main",
+        $"Private Const Blue As Proof.Pens.{name} = 2",
+        "Private Type Nib",
+        $"    Ink As Proof.Pens.{name}",
+        "End Type",
+        "Public Sub Run()",
+        $"    Dim c() As {name}",
+        $"    ReDim c(1) As Proof.Pens.{name}",
+        "End Sub");
+
+    private static string Pens(string name) => Module("Pens", $"Public Enum {name}", "    Red = 1", "End Enum");
+
+    [TestMethod]
+    [DataRow("Private Const", DisplayName = "at a Const")]
+    [DataRow("Ink As", DisplayName = "at a field of a Type")]
+    [DataRow("ReDim c", DisplayName = "at a ReDim")]
+    [DataRow("Dim c", DisplayName = "at the name alone")]
+    public void AnEnumNamedByItsProjectAndItsModule_IsRenamedThere(string line)
+    {
+        var context = ComposeReferencing([], [("Pens", Pens("Color")), ("Main", Inks("Color"))], "Proof");
+
+        var plan = Rename(context, "Main", line, "Color", "Shade");
+
+        Assert.AreEqual(Inks("Shade"), Renamed(context, plan, "Main"));
+        Assert.AreEqual(Pens("Shade"), Renamed(context, plan, "Pens"));
+    }
+
+    // MS-VBAL §3.3.5.3: the brackets are not part of a name.
+    [TestMethod]
+    public void AClassQualifiedByItsProjectInBrackets_IsRenamedInAnAsClause()
+    {
+        static string Uses(string type) => Module("Main", $"Public first As [Proof].{type}", $"Public second As {type}");
+        var context = ComposeReferencing([], [("Square", ClassNamed("Square")), ("Main", Uses("Square"))], "Proof");
+
+        var plan = Rename(context, "Main", "second", "Square", "Box");
+
+        Assert.AreEqual(Uses("Box"), Renamed(context, plan, "Main"));
+    }
+
+    private static string Picking(string name) => Module("Main",
+        "Public Sub Run()",
+        $"    Dim p As {name}",
+        $"    Set p = New {name}",
+        $"    {name}.Go",
+        $"    Dim q As New {name}",
+        $"    If TypeOf p Is {name} Then {name}.Go",
+        "End Sub");
+
+    // MS-VBAL §5.2.4.1.2: the name of a class with a default instance means the class where a type is named, and the instance where a value is.
+    [TestMethod]
+    [DataRow(false, "Picker.Go", DisplayName = "a class, at its default instance")]
+    [DataRow(false, "Set p = New", DisplayName = "a class, at New")]
+    [DataRow(true, "Picker.Go", DisplayName = "a form, at its default instance")]
+    [DataRow(true, "Set p = New", DisplayName = "a form, at New")]
+    public void TheReferencesOfAClassWithADefaultInstance_AreTheNamesItsRenameChanges(bool isForm, string line)
+    {
+        string[] header = isForm ? ["VERSION 5.00", "Begin VB.Form Picker", "   Caption = \"Pick\"", "End"] : ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END"];
+        var picker = Lines([.. header, "Attribute VB_Name = \"Picker\"", "Attribute VB_PredeclaredId = True", "Public Sub Go()", "End Sub"]);
+        var context = Compose(("Picker", picker), ("Main", Picking("Picker")));
+        var (main, at) = (ModuleUri("Main"), At(context, "Main", line, "Picker"));
+
+        var plan = Rename(context, "Main", line, "Picker", "Chooser");
+
+        Assert.AreEqual(Picking("Chooser"), Renamed(context, plan, "Main"));
+        var renamed = plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").Select(edit => edit.Range).ToArray();
+        CollectionAssert.AreEqual(renamed, SymbolNavigation.ReferencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "references");
+        CollectionAssert.AreEqual(renamed, SymbolNavigation.OccurrencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "highlights");
+        CollectionAssert.AreEqual(renamed, ReferenceQuery.At(context, main, at)!.References.Select(reference => reference.Range).ToArray(), "the query");
+    }
+
     private static string Bags(string type) => Module("Main",
         "Public Sub Run()",
         $"    Dim ours As {type}",

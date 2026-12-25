@@ -5,7 +5,6 @@ using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
-using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
 using RDCore.Symbols;
 using System.Collections;
@@ -188,9 +187,11 @@ public sealed class WrittenNameGuardTests
         ["SimpleNameExpressionNode.TypeHint"] = TypeCharacter,
         ["SimpleNameExpressionNode.WrittenName"] = "the name with the brackets it is written in",
         ["SyntaxNode.Children"] = "the nodes the other places hold, answered on their own",
+        ["SyntaxNode.Identity"] = "where the node is in its tree",
         ["TypeDefDirectiveNode.Token"] = Keyword,
         ["TypeDefDirectiveNode.TypeName"] = "an intrinsic type, which no module declares",
-        ["UnbuiltExpressionTriviaNode.Source"] = "an expression kept as text, whose names a search answers as not known",
+        ["UnbuiltExpressionTriviaNode.Names"] = "the names of an expression kept as text, which a search answers as not known",
+        ["UnbuiltExpressionTriviaNode.Source"] = "an expression kept as text, whose names are answered on their own",
         ["UnbuiltStatementTriviaNode.Source"] = "a statement kept as text, which is not analyzed",
         ["VariableDeclarationNode.TypeHint"] = TypeCharacter,
         ["VBBinaryOperatorExpressionNode.Token"] = Keyword,
@@ -199,9 +200,11 @@ public sealed class WrittenNameGuardTests
         ["WithStatementNode.Body"] = Statements,
     };
 
+    // a string, a node, a collection of either, or a type of the tree's that has one of these.
     private static bool CanHoldAName(Type type)
-        => type == typeof(string) || type == typeof(StatementBlock) || type == typeof(ArrayDimensionBound) || typeof(SyntaxNode).IsAssignableFrom(type)
-            || type.GetGenericArguments().Any(CanHoldAName);
+        => type == typeof(string) || typeof(SyntaxNode).IsAssignableFrom(type) || type.GetGenericArguments().Any(CanHoldAName)
+            || type.Namespace?.StartsWith(typeof(ModuleParseResult).Namespace!, StringComparison.Ordinal) is true
+                && type.GetProperties().Any(property => CanHoldAName(property.PropertyType));
 
     [TestMethod]
     public void EveryPlaceOfTheTreeThatCanHoldAName_IsAnswered()
