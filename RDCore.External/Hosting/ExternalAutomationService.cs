@@ -510,19 +510,12 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             var answered = result.Arguments;
             for (var index = 0; index < answered.Length && index < raised.Arguments.Length; index++)
             {
-                try
-                {
-                    raised.Arguments[index] = ExternalValues.FromWire(answered[index], _handles.ObjectOf, SessionObjectOf);
-                }
-                catch (AutomationException)
-                {
-                    // an object the session let go of as the event ended is the one the server passed, and stays in its argument.
-                }
+                raised.Arguments[index] = ExternalValues.FromWire(answered[index], _handles.ObjectOf, SessionObjectOf);
             }
         }
         catch (AutomationException)
         {
-            // an argument that cannot cross is one the server gets back as it passed it.
+            // an argument that cannot cross either way is one the server gets back as it passed it.
         }
         catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
         {

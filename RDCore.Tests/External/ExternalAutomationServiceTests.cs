@@ -32,15 +32,6 @@ public sealed class ExternalAutomationServiceTests
             return $"{amount} cancelled={arguments[1]}";
         }
 
-        // raises an event that passes an object of its own before what can be cancelled, and says what it finds in both.
-        public string Offer()
-        {
-            var offered = new Valve();
-            var arguments = new object?[] { offered, false };
-            Raise?.Invoke(new AutomationEvent("Offered", arguments, isSynchronous: true, _ => { }));
-            return $"{(ReferenceEquals(offered, arguments[0]) ? "its own" : "another")} cancelled={arguments[1]}";
-        }
-
         public void Break() => throw new AutomationException(unchecked((int)0x800A03EC), "The valve is broken.", "Rig");
     }
 
@@ -208,24 +199,6 @@ public sealed class ExternalAutomationServiceTests
         Assert.AreEqual("Spilled", told!.Name);
         Assert.IsTrue(told.IsSynchronous);
         Assert.AreEqual(Environment.CurrentManagedThreadId, madeOn);
-    }
-
-    // the session lets go of an object the event passed before it answers, and what it left in the arguments after it is still the server's to find.
-    [TestMethod]
-    public void AnObjectLetGoOfWhileItsEventIsHandled_StaysInItsArgument_AndTheServerFindsWhatTheHandlersLeftInTheOthers()
-    {
-        var platform = new FakePlatform();
-        var service = new ExternalAutomationService(platform);
-        var valve = Create(service);
-        _ = service.Advise(new AutomationAdviseParams { Source = valve });
-        service.RaiseOnClient = raised =>
-        {
-            _ = service.Release(new AutomationReleaseParams { Handle = raised.Arguments[0].Handle });
-            return Task.FromResult(new AutomationEventResult { Arguments = [raised.Arguments[0], Wire(true)] });
-        };
-
-        Assert.AreEqual("its own cancelled=True", Invoke(service, valve, "Offer").Returned.Text);
-        Assert.HasCount(1, platform.Released);
     }
 
     [TestMethod]
