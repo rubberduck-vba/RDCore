@@ -118,6 +118,27 @@ public sealed class PortCommandTests
     }
 
     [TestMethod]
+    public async Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_StaysOnDisk_AndTheCommandSaysSo()
+    {
+        var frm = Form("Board").Replace("\"Board\"\r\n   Begin", "\"Board.frx\":0000\r\n   Begin", StringComparison.Ordinal)
+            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin MSChart20Lib.MSChart Chart1 \r\n      OleObjectBlob   =   \"Board.frx\":0006\r\n   End\r\nEnd\r\n",
+                StringComparison.Ordinal);
+        byte[] frx = [5, .. "Board"u8, 1, 2, 3, 4];
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\"", "\"Board.frx\"")), ("Board.frm", frm));
+        fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Board.frm");
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", written));
+        CollectionAssert.AreEqual(new[] { ".rdproj", "Board.frx", "Board.rdform", "Board.xaml" }, FilesOf(fileSystem));
+        CollectionAssert.AreEqual(frx, fileSystem.File.ReadAllBytes(Path.Combine(Root, "Board.frx")));
+        var project = (await TestProjectFileLoader.Of(fileSystem).LoadAsync(Root)).ProjectInfo;
+        CollectionAssert.AreEqual(new[] { "Board.frx" }, project.OtherFiles.Select(file => file.RelativeUri).ToArray(), "the project still lists it");
+        Assert.IsTrue(written.Any(message => message.Text.Contains("Board.frx", StringComparison.Ordinal) && message.Text.Contains("Chart1", StringComparison.Ordinal)),
+            string.Join(" || ", written));
+    }
+
+    [TestMethod]
     public async Task AFoldersForms_ArePorted_ExceptTheOneThatIsRefused_AndThoseOutsideIt()
     {
         var fileSystem = Files((".rdproj", Project("\"Forms/Board.frm\", \"Forms/Moved.frm\", \"Forms/Options.frm\", \"Outside.frm\"")),

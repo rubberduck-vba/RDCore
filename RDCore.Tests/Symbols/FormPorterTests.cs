@@ -210,6 +210,47 @@ public sealed class FormPorterTests
         Assert.IsTrue(port.Findings.Any(finding => finding.Code == "portForm.companionKept"));
     }
 
+    // the text of the form's caption is a record of the .frx, which the port reads, and so is a property of a control that RDForms does not have, which it
+    // does not: the .xaml only cites that one.
+    private static byte[] BoardWith(string control, string property) => Windows1252.GetBytes(
+        "VERSION 5.00\r\nBegin VB.Form Board\r\n   Caption         =   \"Board.frx\":0000\r\n" +
+        $"   Begin {control}\r\n      {property}\r\n   End\r\nEnd\r\n" +
+        "Attribute VB_Name = \"Board\"\r\nOption Explicit\r\n");
+
+    // "Board" at 0, after its 1-byte length; "Notes" at 6, after its 4-byte length.
+    private static readonly byte[] BoardFrx = [5, .. "Board"u8, 5, 0, 0, 0, .. "Notes"u8];
+
+    private static async Task AssertKeepsTheFrxAsync(MockFileSystem files, byte[] frx, string control)
+    {
+        var port = Port(files, "Board");
+        await ApplyAsync(files, port);
+
+        Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
+        Assert.IsTrue(files.File.Exists(PathOf("Board.xaml")), "the form is ported");
+        Assert.IsTrue(files.File.Exists(PathOf("Board.frx")), "the .frx still holds what the port did not carry over");
+        CollectionAssert.AreEqual(frx, files.File.ReadAllBytes(PathOf("Board.frx")));
+        var kept = port.Findings.Single(finding => finding.Code == "portForm.companionKept");
+        StringAssert.Contains(kept.Message, control);
+        StringAssert.Contains(kept.Message, "Board.frx");
+    }
+
+    [TestMethod]
+    [DataRow("MSChart20Lib.MSChart Chart1", "OleObjectBlob   =   \"Board.frx\":0006", "Chart1")]
+    [DataRow("RichTextLib.RichTextBox Notes1", "TextRTF         =   $\"Board.frx\":0006", "Notes1")]
+    public Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_IsKept(string control, string property, string name)
+        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx)), BoardFrx, name);
+
+    [TestMethod]
+    public Task AUserFormsFrxThatHoldsAControlRDFormsDoesNotHave_IsKept()
+    {
+        var frm = Windows1252.GetBytes(
+            "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Board\r\n   Caption         =   \"Board\"\r\n" +
+            "   OleObjectBlob   =   \"Board.frx\":0000\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\nOption Explicit\r\n");
+        var frx = UserFormCompanion.OfAnActiveXControl("Chart1", new Guid("0F5A3B52-6E1D-4C8E-9C55-2B7D31A0E4F7"), [1, 2, 3, 4]);
+
+        return AssertKeepsTheFrxAsync(Files(("Board.frm", frm), ("Board.frx", frx)), frx, "Chart1");
+    }
+
     [TestMethod]
     public async Task AUserFormWhoseFrxIsMissing_IsPorted_WithAFindingAndNothingToDelete()
     {
