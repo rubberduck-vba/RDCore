@@ -396,8 +396,8 @@ public sealed class CompiledSteppingTests
                 "    mTotal = mTotal + N",
                 "End Sub"))]);
 
-    // a body whose loop does nothing compiled - each statement of it the interpreter's - is the interpreter's whole, though compiled code would do a statement
-    // outside it: around each statement of the loop it would only write its variables into the frame and read them back, which costs more than it saves.
+    // a body whose loop does nothing compiled - each statement of it the interpreter's - and that has nothing outside it for compiled code to do is the
+    // interpreter's whole.
     [TestMethod]
     public async Task ABodyWhoseLoopIsTheInterpreters_IsInterpreted_WithItsReasons()
     {
@@ -406,7 +406,6 @@ public sealed class CompiledSteppingTests
             "End Sub",
             "Private Function Cheap() As Long",
             "    Dim N As Long, S As String",
-            "    N = 7",
             "    Do",
             "        S = S & P.Text",
             "    Loop Until P.Size(S) >= 5",

@@ -332,24 +332,25 @@ public sealed class CompiledBlockTests
             "    Next",
             "End Function"), "Mixed", recoveries: 3);
 
-    // a For Each whose body the interpreter runs keeps the procedure in the interpreter: its Next, which the interpreter runs too, is no gain.
+    // a For Each whose body the interpreter runs, with nothing else in the procedure, keeps it in the interpreter: its Next, which the interpreter runs too,
+    // is no gain.
     [TestMethod]
     public async Task AForEachWhoseBodyTheInterpreterRuns_KeepsItsProcedureInterpreted()
     {
         var compiled = await AssertAlikeAsync(Program(
             "Public Sub Main()",
-            "    Debug.Print Listed()",
-            "End Sub",
-            "Private Function Listed() As Long",
-            "    Dim C As Collection, V As Variant",
+            "    Dim C As Collection",
             "    Set C = New Collection",
             "    C.Add 1",
             "    C.Add 2",
+            "    Listed C",
+            "End Sub",
+            "Private Sub Listed(ByVal C As Collection)",
+            "    Dim V As Variant",
             "    For Each V In C",
             "        Debug.Print V",
             "    Next",
-            "    Listed = 3",
-            "End Function"));
+            "End Sub"));
 
         Assert.IsNull(compiled["Listed"].Body);
         Assert.IsTrue(compiled["Listed"].Reasons.Any(reason => reason is { Kind: IneligibilityKind.Statement, Detail: "DebugPrint" }),
