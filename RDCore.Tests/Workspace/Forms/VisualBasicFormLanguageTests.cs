@@ -266,6 +266,85 @@ public sealed class VisualBasicFormLanguageTests
     public async Task AMemberOfAControlsName_IsMemberAlreadyExists()
         => StringAssert.StartsWith(Assert.ContainsSingle(await ErrorsAsync(Form("Private Text1 As Long"))), nameof(VBCompileErrorId.MemberAlreadyExistsInDesigner));
 
+    // ---- a declaration of the name of one of the form's own members (RD-VBAL §5.2.4) ----
+
+    // where Designed puts the first line of the code: after the designer's block, the attributes and Option Explicit
+    private const int FirstCodeLine = 27;
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("VB.Form", "Public Caption As String")]
+    [DataRow("VB.Form", "Private Caption As String")]
+    [DataRow("VB.Form", "Dim Caption As String")]
+    [DataRow("VB.Form", "Public WindowState As Long")]
+    [DataRow("VB.Form", "Private Sub Hide()\r\nEnd Sub")]
+    [DataRow("VB.Form", "Public Sub Hide()\r\nEnd Sub")]
+    [DataRow("VB.Form", "Private Const Tag = 1")]
+    [DataRow("VB.MDIForm", "Public Caption As String")]
+    public async Task ADeclarationOfTheNameOfAFormsOwnMember_IsMemberAlreadyExists_AtItsDeclaration(string designerClass, string declaration)
+    {
+        var error = Assert.ContainsSingle(await ErrorsAsync(Designed(designerClass, declaration)));
+
+        StringAssert.StartsWith(error, $"{nameof(VBCompileErrorId.MemberAlreadyExistsInDesigner)} {FirstCodeLine}: ");
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ADeclarationOfAFormThatVB6IsNotKnownToRefuse_IsNoError()
+    {
+        var errors = await ErrorsAsync(
+            Form(
+                // a member RD-VBA adds to VB.Form, and two that VB6 has not been asked about yet, as it has not of a Function
+                "Public ScrollTop As Long",
+                "Public Name As String",
+                "Private Count As Long",
+                "Public Function Refresh() As Boolean", "End Function",
+                // an event's name is no member's
+                "Private Sub Resize()", "End Sub",
+                // neither a local nor a parameter is a declaration of the module
+                "Private Sub SizeView(ByVal Height As Long, ByVal Width As Long)", "    Dim Left As Long", "    Left = Height + Width", "End Sub"),
+            "Public WindowState As Long");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ADeclarationInABranchThatIsNotCompiled_IsNoDeclarationOfTheForm()
+    {
+        var errors = await ErrorsAsync(Form("#If False Then", "Public Caption As String", "Private Text1 As Long", "#End If"));
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ADeclarationOfAControlsNameThatIsAlsoAFormsMember_IsOneError_TheControls()
+    {
+        var error = Assert.ContainsSingle(await ErrorsAsync(Form("Private Tag As Long").Replace("Text1", "Tag")));
+
+        StringAssert.Contains(error, string.Format(RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_MemberAlreadyExistsInDesigner_Verbose, "Tag"));
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task AnRDFormsFormsCode_DeclaresANameOfItsFormsOwnMember()
+    {
+        var designer = RDCore.SDK.Workspace.Forms.FormXamlDocumentReader.DescriptorOf(
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Ported\" />\n");
+        // Me.Left is there for the form to have the members of its library
+        var code = "Attribute VB_Name = \"Form1\"\r\nAttribute VB_PredeclaredId = True\r\nOption Explicit\r\n" +
+            "Public Caption As String\r\nPrivate Sub Form_Load()\r\n    Me.Left = 1\r\nEnd Sub\r\n";
+
+        var payload = await ModuleWorkspace.SemanticsAsync(
+            [], "Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n", language: SupportedLanguages.VB6, libraries: Libraries(),
+            forms: [("Form1", code, designer)]);
+
+        var errors = payload.Modules.SelectMany(module => module.DeclarationErrors.Concat(module.Procedures.SelectMany(procedure => procedure.CompileErrors)))
+            .Select(error => error.Verbose).ToArray();
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
     // a Line and a Shape raise no events, and a form holds them as it holds any control.
     private const string EventlessControls =
         "VERSION 5.00\r\n" +

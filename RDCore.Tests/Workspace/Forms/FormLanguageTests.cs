@@ -51,6 +51,8 @@ public sealed class FormLanguageTests
                 [
                     new MemberDescription { Name = "Caption", Kind = MemberKind.PropertyGet, Type = "String" },
                     new MemberDescription { Name = "Caption", Kind = MemberKind.PropertyLet, Parameters = [new ParameterDescription { Name = "Caption", Type = "String" }] },
+                    new MemberDescription { Name = "Repaint", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "DesignMode", Kind = MemberKind.PropertyGet, Type = "Boolean", IsHidden = true },
                 ],
                 Events = [new EventDescription { Name = "Click" }],
             },
@@ -111,10 +113,12 @@ public sealed class FormLanguageTests
            "Option Explicit\r\n" +
            string.Join("\r\n", body) + "\r\n";
 
-    private static async Task<IReadOnlyList<(VBCompileErrorId Id, int Line)>> DeclarationErrorsAsync(string form, string program = "")
+    private static async Task<IReadOnlyList<(VBCompileErrorId Id, int Line)>> DeclarationErrorsAsync(
+        string form, string program = "", FormDescriptor? designer = null)
     {
         var payload = await ModuleWorkspace.SemanticsAsync(
-            [], $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n{program}\r\n", libraries: References, forms: [("Form1", form, Designer)]);
+            [], $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n{program}\r\n", libraries: References,
+            forms: [("Form1", form, designer ?? Designer)]);
         return [.. payload.Modules.SelectMany(module => module.DeclarationErrors.Concat(module.Procedures.SelectMany(procedure => procedure.CompileErrors)))
             .Select(error => (error.Id, error.Location.Range.Start.Line))];
     }
@@ -190,6 +194,55 @@ public sealed class FormLanguageTests
         var error = Assert.ContainsSingle(errors);
         Assert.AreEqual(VBCompileErrorId.MemberAlreadyExistsInDesigner, error.Id);
         Assert.AreEqual(11, error.Line, "the line of the declaration, after the header and Option Explicit");
+    }
+
+    // ---- a declaration of the name of one of the form's own members (RD-VBAL §5.2.4) ----
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("Public Caption As String")]
+    [DataRow("Public Sub Repaint()\r\nEnd Sub")]
+    [DataRow("Private Sub Hide()\r\nEnd Sub")]
+    public async Task ADeclarationOfTheNameOfAFormsOwnMember_IsMemberAlreadyExists_AtItsDeclaration(string declaration)
+    {
+        var error = Assert.ContainsSingle(await DeclarationErrorsAsync(Form(declaration)));
+
+        Assert.AreEqual((VBCompileErrorId.MemberAlreadyExistsInDesigner, 11), error);
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ADeclarationOfAFormThatExcelIsNotKnownToRefuse_IsNoError()
+    {
+        var errors = await DeclarationErrorsAsync(
+            Form(
+                // a constant of a member's name compiles in a UserForm. The others have not been asked yet, but for the hidden member
+                "Private Const Tag = 1",
+                "Private Caption As String",
+                "Public Name As String",
+                "Public DesignMode As Boolean",
+                "Public Function Repaint() As Boolean", "End Function",
+                "Private Sub UserForm_Click()", "    Dim Left As Long", "    Left = 1", "End Sub"),
+            "Public Caption As String");
+
+        Assert.IsEmpty(errors, string.Join("; ", errors));
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ADeclarationInABranchThatIsNotCompiled_IsNoDeclarationOfTheForm()
+        => Assert.IsEmpty(await DeclarationErrorsAsync(Form("#If False Then", "Public Caption As String", "Private TextBox1 As Long", "#End If")));
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ADeclarationOfAControlsNameThatIsAlsoAFormsMember_IsOneError()
+    {
+        var designer = new FormDescriptor(
+            "Form1", FormDesignerKind.MSForms, Designer.Class, new Dictionary<string, string>(), [Control("Tag", "TextBox")]);
+
+        var error = Assert.ContainsSingle(await DeclarationErrorsAsync(Form("Public Tag As Long"), designer: designer));
+
+        Assert.AreEqual((VBCompileErrorId.MemberAlreadyExistsInDesigner, 11), error);
     }
 
     [TestMethod]
