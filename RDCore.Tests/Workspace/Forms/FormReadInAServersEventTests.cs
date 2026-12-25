@@ -91,13 +91,17 @@ public sealed class FormReadInAServersEventTests
                 return others.CreateObject(progId);
             }
 
-            return apartment.Invoke(() =>
+            return OnApartment(() =>
             {
                 var cell = new object();
                 _cells.Add(cell, null);
                 return cell;
             })!;
         }
+
+        // where a COM server's objects are called: from the thread that handles an event, and on the apartment for any other, or on the thread it answers.
+        private T? OnApartment<T>(Func<T?> call)
+            => EventThread.IsHere ? apartment.Counted(call) : apartment.Invoke(() => apartment.Counted(call), EventThread.Asker);
 
         public object? Invoke(object target, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference, CultureInfo culture)
         {
@@ -110,7 +114,7 @@ public sealed class FormReadInAServersEventTests
             IsCalled = true;
             try
             {
-                return apartment.Invoke(() => apartment.Counted(() => Fill(target)));
+                return OnApartment(() => Fill(target));
             }
             finally
             {
@@ -121,7 +125,8 @@ public sealed class FormReadInAServersEventTests
         private object? Fill(object target)
         {
             Meanwhile?.Invoke();
-            void Raise() => _cells[target]?.OnEvent(new AutomationEvent("Changed", [], apartment.IsInCall, apartment.Serve));
+            void Raise() => EventThread.Handle(apartment.IsBlocked,
+                () => _cells[target]?.OnEvent(new AutomationEvent("Changed", [], apartment.IsInCall, apartment.Serve)));
             if (!raisesOnAThreadOfItsOwn)
             {
                 Raise();
@@ -457,6 +462,40 @@ public sealed class FormReadInAServersEventTests
         Assert.IsTrue(goesOn, "the other program's handler waits for the click");
         Assert.IsTrue(madeInTheCall);
         Assert.IsInstanceOfType<AvaloniaSynchronizationContext>(context);
+    }
+
+    // what the forms' thread asks of the apartment is handed to a thread the apartment waits for, until that thread is answered. A call of another thread that is made
+    // meanwhile, in the loop of a message box, is inside that answer.
+    [TestMethod]
+    public void OnlyAThreadTheApartmentWaitsFor_IsHandedCalls_UntilItIsAnswered()
+    {
+        RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
+        var program = new RDCore.Forms.Avalonia.Rendering.RDFormsProgram();
+        EventThread? notWaitedFor = null, waitedFor = null, inside = null;
+
+        EventThread.Handle(false, () => notWaitedFor = RDFormsUI.Run(program, () => EventThread.Asker));
+        EventThread.Handle(true, () => RDFormsUI.Run(program, () =>
+        {
+            waitedFor = EventThread.Asker;
+            var isMade = false;
+            var asking = new Thread(() => RDFormsUI.Run(program, () =>
+            {
+                inside = EventThread.Asker;
+                isMade = true;
+            })) { IsBackground = true };
+            asking.Start();
+            _ = SpinWait.SpinUntil(() =>
+            {
+                RDFormsUI.Pump();
+                return isMade;
+            }, Bound);
+        }));
+        var after = RDFormsUI.Run(program, () => EventThread.Asker);
+
+        Assert.IsNull(notWaitedFor);
+        Assert.IsNotNull(waitedFor);
+        Assert.AreSame(waitedFor, inside);
+        Assert.IsNull(after);
     }
 
     // the server's failure is the click's to handle, and the form's thread goes on.

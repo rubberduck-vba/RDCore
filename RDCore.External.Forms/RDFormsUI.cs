@@ -204,10 +204,16 @@ internal static class RDFormsUI
 
         // the call is made for the event of the external host its thread handles, if any: what a handler of the form calls there is too.
         var raised = RemoteAutomationServer.HandlingEvent;
+
+        // what such a handler asks of the automation apartment comes back to this thread, when the apartment waits for it. Any other call made inside this one, in
+        // the loop of a message box, does too: the apartment waits no less.
+        var asker = EventThread.IsWaitedFor ? new EventThread() : null;
         Func<T> asked = () =>
         {
             var outer = RemoteAutomationServer.HandlingEvent;
+            var outerAsker = EventThread.Asker;
             RemoteAutomationServer.HandlingEvent = raised;
+            EventThread.Asker = asker ?? outerAsker;
             try
             {
                 return Run(program, call);
@@ -215,6 +221,7 @@ internal static class RDFormsUI
             finally
             {
                 RemoteAutomationServer.HandlingEvent = outer;
+                EventThread.Asker = outerAsker;
             }
         };
 
@@ -223,12 +230,14 @@ internal static class RDFormsUI
         // the UI thread waits for the server's call that raised the event this thread waits for: it makes this one there, and dispatches nothing.
         if (ServedCall.OfEvent is { } waited && waited.TryAsk(asked, out var made))
         {
+            asker?.WaitFor(made);
             return made.GetAwaiter().GetResult();
         }
 
-        var operation = dispatcher.InvokeAsync(asked, DispatcherPriority.Send);
+        var answer = dispatcher.InvokeAsync(asked, DispatcherPriority.Send).GetTask();
         _ = Arrived.Set();
-        return operation.GetTask().GetAwaiter().GetResult();
+        asker?.WaitFor(answer);
+        return answer.GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
     }
 

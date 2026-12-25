@@ -11,7 +11,7 @@ namespace RDCore.Tests.External;
 
 /// <summary>
 /// A call that the thread of the forms makes on the automation apartment: the thread makes what the handlers of an event of that call ask of it while it waits. Any
-/// other thread only waits.
+/// other thread only waits. What it asks of a server for one of those handlers is made by the thread of that event.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -123,6 +123,123 @@ public sealed class ServedCallTests
 
         Assert.AreEqual(unchecked((int)0x800A03EC), failed?.HResult);
         Assert.IsTrue(apartment.Invoke(() => true), "the apartment goes on too");
+    }
+
+    // the forms' thread answers the thread of an event that the apartment waits for: what it calls a server for is called from that thread, and fails for the caller.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void WhatAServedThreadAsksOfAServer_WhileItAnswersAnEventsThread_IsMadeOnThatThread()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        var asker = new EventThread();
+        int raisedOn = 0, madeOn = 0;
+        ServedCall? served = null;
+        AutomationException? failed = null;
+        var answer = new Task(() =>
+        {
+            EventThread.Asker = asker;
+            server.Reset(new Resettable(() =>
+            {
+                madeOn = Environment.CurrentManagedThreadId;
+                served = ServedCall.Made;
+            }));
+            failed = Assert.ThrowsExactly<AutomationException>(() => server.Reset(new Resettable(() => throw new AutomationException(1, "fails"))));
+        });
+
+        var isAnswered = apartment.Invoke(() =>
+        {
+            var raising = new Thread(() =>
+            {
+                raisedOn = Environment.CurrentManagedThreadId;
+                _ = new SessionTurnTests.AskedThread().Run(() => answer.RunSynchronously(TaskScheduler.Default));
+                asker.WaitFor(answer);
+            }) { IsBackground = true };
+            raising.Start();
+            return raising.Join(Bound);
+        });
+
+        Assert.IsTrue(isAnswered, "the event's thread waits still");
+        Assert.AreEqual(TaskStatus.RanToCompletion, answer.Status);
+        Assert.AreEqual(raisedOn, madeOn);
+        Assert.IsNotNull(served, "an event of the second call has no thread to ask");
+        Assert.AreEqual(1, failed?.HResult);
+    }
+
+    // a thread that handles an event calls a server from where it is, and as any other thread once it is done.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void AnEventsThread_CallsAServerItself()
+    {
+        using var apartment = new ComApartment();
+        using var server = new ComAutomationServer(apartment);
+        var isOnTheApartment = new List<bool>();
+        var enumerator = new Resettable(() => isOnTheApartment.Add(apartment.IsCurrent));
+
+        EventThread.Handle(isWaitedFor: false, () => server.Reset(enumerator));
+        server.Reset(enumerator);
+
+        CollectionAssert.AreEqual(new[] { false, true }, isOnTheApartment);
+    }
+
+    // an enumerator of the runtime's own, which the server resets where it makes its calls.
+    private sealed class Resettable(Action reset) : System.Collections.IEnumerator
+    {
+        public object? Current => null;
+
+        public bool MoveNext() => false;
+
+        public void Reset() => reset();
+    }
+
+    // an event raised while a modal window's loop waits for its user finds the apartment free to make other calls.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void TheApartment_IsBlockedInsideACall_AndNotInAModalWindowsLoop()
+    {
+        using var apartment = new ComApartment();
+        bool IsBlocked()
+        {
+            var isBlocked = false;
+            var looking = new Thread(() => isBlocked = apartment.IsBlocked) { IsBackground = true };
+            looking.Start();
+            Assert.IsTrue(looking.Join(Bound));
+            return isBlocked;
+        }
+
+        bool inACall = false, inTheLoop = true, inACallOfTheLoop = false, afterTheLoop = false;
+        var before = IsBlocked();
+        var onIt = apartment.Invoke(() => apartment.IsBlocked);
+        _ = apartment.Invoke(() => apartment.Counted(() =>
+        {
+            inACall = IsBlocked();
+            var isOver = false;
+            var other = new Thread(() =>
+            {
+                _ = apartment.Invoke(() => inTheLoop = IsBlocked());
+                _ = apartment.Invoke(() => apartment.Counted(() =>
+                {
+                    inACallOfTheLoop = IsBlocked();
+                    return isOver = true;
+                }));
+            }) { IsBackground = true };
+            other.Start();
+            apartment.PumpUntil(() => isOver);
+            afterTheLoop = IsBlocked();
+            return true;
+        }));
+        var after = IsBlocked();
+
+        Assert.IsFalse(before);
+        Assert.IsTrue(onIt, "an event it raises itself is handled on it");
+        Assert.IsTrue(inACall);
+        Assert.IsFalse(inTheLoop);
+        Assert.IsTrue(inACallOfTheLoop);
+        Assert.IsTrue(afterTheLoop);
+        Assert.IsFalse(after);
     }
 
     // the environment host goes while the form's thread makes a call of the event's handler: the event has no answer, and nothing waits for one.

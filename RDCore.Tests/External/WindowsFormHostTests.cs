@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.External.Forms;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
@@ -250,6 +251,21 @@ public sealed class WindowsFormHostTests
         Assert.AreEqual(unchecked((int)0x80040154), failure.HResult);
     }
 
+    [TestMethod]
+    public async Task AnEventOfAForm_IsHandledOnAThreadTheApartmentWaitsFor()
+    {
+        using var host = Host();
+        var form = host.Forms.Create(ExampleView());
+        var sink = new Activation();
+        host.Automation.Advise(form, sink);
+
+        host.Forms.Show(form, modal: false);
+        await sink.Activated.WaitAsync(Patience);
+        host.Forms.Destroy(form);
+
+        Assert.AreEqual((true, true), sink.Thread);
+    }
+
     // completed when the form is shown: the host raises the form's Activate once its window is shown, to whatever listens to the form's events.
     private static Task ActivatedAsync(Hosting host, object form)
     {
@@ -264,10 +280,14 @@ public sealed class WindowsFormHostTests
 
         public Task Activated => _activated.Task;
 
+        // whether the event was handled on an event's thread, and one the apartment waits for.
+        public (bool IsAnEvents, bool IsWaitedFor) Thread { get; private set; }
+
         public void OnEvent(AutomationEvent raised)
         {
             if (raised.Name == FormWindowEvents.Activate)
             {
+                Thread = (EventThread.IsHere, EventThread.IsWaitedFor);
                 _activated.TrySetResult();
             }
         }

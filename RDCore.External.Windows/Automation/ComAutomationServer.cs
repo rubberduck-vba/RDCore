@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.External.Client;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Reflection;
@@ -437,7 +438,8 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
         }
 
         void Raise(string name, object?[] arguments, int? dispatchId)
-            => sink.OnEvent(new AutomationEvent(name, arguments, _apartment.IsInCall, _apartment.Serve) { DispatchId = dispatchId });
+            => EventThread.Handle(_apartment.IsBlocked,
+                () => sink.OnEvent(new AutomationEvent(name, arguments, _apartment.IsInCall, _apartment.Serve) { DispatchId = dispatchId }));
         var receiver = new EventReceiver(declaring, events, (name, dispatchId, arguments) => Raise(name, arguments, dispatchId), ToServer);
         point.Advise(receiver, out var cookie);
         _connections[source] = new Connection(point, cookie, receiver, (name, arguments) => Raise(name, arguments, null));
@@ -702,8 +704,6 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             var arguments = locations.Select(ArgumentAt).ToArray();
             var sent = (object?[])arguments.Clone();
 
-            var outer = _handlingEvent;
-            _handlingEvent = true;
             try
             {
                 raise(name, member, arguments);
@@ -713,10 +713,6 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
                 // an exception must not cross into the server that called: it is the server's call that failed.
                 LastFailure = failure;
                 return unchecked((int)0x80004005);
-            }
-            finally
-            {
-                _handlingEvent = outer;
             }
 
             // what the handlers left in an argument that was passed by reference is what the server reads when this returns.
@@ -951,13 +947,11 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
                 : (flags & Method) != 0 && (flags & PropertyGet) == 0 ? AutomationInvocation.Method
                 : AutomationInvocation.Get;
 
-            object? returned;
-            var outer = _handlingEvent;
-            _handlingEvent = true;
+            object? returned = null;
             try
             {
-                returned = host.Invoke(new SessionObjectCall(
-                    SessionObject, _names.GetValueOrDefault(member), member, invocation, arguments, apartment.IsInCall, apartment.Serve));
+                EventThread.Handle(apartment.IsBlocked, () => returned = host.Invoke(new SessionObjectCall(
+                    SessionObject, _names.GetValueOrDefault(member), member, invocation, arguments, apartment.IsInCall, apartment.Serve)));
             }
             catch (AutomationException failure)
             {
@@ -967,10 +961,6 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             {
                 // a session that is gone answers nothing: the server's call fails.
                 return unchecked((int)0x80004005);
-            }
-            finally
-            {
-                _handlingEvent = outer;
             }
 
             WriteBackChanged(locations, sent, arguments, toServer);
@@ -1146,12 +1136,9 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
     // A server calls the sink of its events on a thread of its own, not on the apartment, which is busy - it is inside the call that raised the event, waiting for the handlers.
     // What the handlers call is therefore called from where they run: COM carries it to the apartment, which handles it while it waits for the server, and the
     // server's objects can be used from a thread that handles an event as they can from the apartment's. Queueing it for the apartment instead would wait on a thread
-    // that waits for this one.
-    [ThreadStatic]
-    private static bool _handlingEvent;
-
+    // that waits for this one. What the forms' thread calls while it answers that thread is called from there too, for the same reason.
     private T? OnApartment<T>(Func<T?> call)
-        => _handlingEvent ? _apartment.Counted(call) : _apartment.Invoke(() => _apartment.Counted(call));
+        => EventThread.IsHere ? _apartment.Counted(call) : _apartment.Invoke(() => _apartment.Counted(call), EventThread.Asker);
 
     // IDispatch, for the one thing the runtime's binder does not offer: asking an object what it is. The members it is declared with are in the order of the
     // interface's table, and the ones that are not called are only there to keep the later ones where they belong.
