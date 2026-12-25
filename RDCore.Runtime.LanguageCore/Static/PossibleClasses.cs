@@ -19,7 +19,9 @@ namespace RDCore.Runtime.LanguageCore.Static;
 
 // MS-VBAL §5.6.12, §6.1.2.8.1.4
 // a fact for tooling, never a declaration: nothing true or not of a class it may hold is a compile error.
-// IsComplete: every class of the session's projects that the object may be of is listed.
+// IsComplete: every class of the session's projects that the object may be of is listed - for an object declared as a class, that class, those that
+// implement it, directly or through another interface, and, for a library's class, the document modules and the forms that are of it. A class of no project
+// of the session is not.
 public sealed record class PossibleClasses(ImmutableArray<SemanticId> Classes, bool IsComplete)
 {
     public static PossibleClasses Unknown { get; } = new([], false);
@@ -108,7 +110,8 @@ public sealed class AssignedClasses : IPossibleClassesSource
             }
 
             // MS-VBAL §5.3.1.9: what is only declared to be of a class may be of one that implements it.
-            return new([typed.Symbol.SemanticId, .. Implementers.Of(tree, context.Resolver, typed.Symbol.SemanticId)], true);
+            var declared = VBProjectSymbol.ResolveClass(context.Resolver, typed.Symbol) ?? typed.Symbol;
+            return new([typed.Symbol.SemanticId, .. Implementers.HeldAs(tree, context.Resolver, declared)], true);
         }
 
         // a class of a library the project does not reference is never one the project resolves: what it is, is not said here.

@@ -1827,6 +1827,103 @@ public sealed class SymbolRenameTests
         Assert.IsFalse(plan.Edits.Any(edit => edit.IsLateBound));
     }
 
+    // a module that reads Side late-bound, on an object Set from a parameter declared as `declared`.
+    private static (string Name, string Source) ReadsSideOfA(string declared) => ("Main", Module("Main",
+        $"Public Sub Bar(ByVal held As {declared})",
+        "    Dim o As Object",
+        "    Set o = held",
+        "    Debug.Print o.Side",
+        "End Sub"));
+
+    private static (string Name, string Source) Class(string name, params string[] body) => (name, RDCore.Tests.Cli.ModuleWorkspace.ClassModule(name, body));
+
+    // MS-VBAL §5.3.1.9: an interface of an interface.
+    [TestMethod]
+    [DataRow("IBase", DisplayName = "through another interface")]
+    [DataRow("IMiddle", DisplayName = "directly")]
+    public void ALateBoundAccess_OfAnObjectHeldAsAnInterfaceOfAnInterface_IsRenamed(string declared)
+    {
+        var context = Compose(Class("IBase"), Class("IMiddle", "Implements IBase"), Class("Widget", "Implements IMiddle", "Public Side As Double"),
+            Class("Disc", "Public Side As Double"), ReadsSideOfA(declared));
+
+        Assert.HasCount(1, LateBoundEditsOfSide(context, "Widget"));
+        Assert.IsEmpty(LateBoundEditsOfSide(context, "Disc"));
+    }
+
+    // Implements that go round, which no compiler takes, are followed to their end.
+    [TestMethod]
+    [DataRow("First")]
+    [DataRow("Second")]
+    [DataRow("Third")]
+    public void ALateBoundAccess_OfAnObjectHeldAsAnInterfaceOfACycle_IsRenamed(string declared)
+    {
+        var context = Compose(Class("First", "Implements Second"), Class("Second", "Implements Third"), Class("Third", "Implements First"),
+            Class("Widget", "Implements First", "Public Side As Double"), ReadsSideOfA(declared));
+
+        Assert.HasCount(1, LateBoundEditsOfSide(context, "Widget"));
+    }
+
+    // a library of one class, with a member.
+    private static LibraryDescription LibraryOf(string library, string className, string member) => new()
+    {
+        Name = library,
+        Origin = new LibraryOrigin { Guid = "{00000000-0000-0000-0000-0000000000BB}", Version = "1.0", ExportedBy = "tests" },
+        Classes = [new ClassDescription { Name = className, Members = [new MemberDescription { Name = member, Kind = MemberKind.Method }] }],
+    };
+
+    // the workspace of the modules, referencing the libraries, with its documents' hosts and its forms' designers.
+    private static RenameContext ComposeHosted(LibraryDescription[] libraries,
+        params (string Name, ModuleType Type, string Source, FormDescriptor? Designer)[] modules)
+    {
+        var parsed = modules.Select(module =>
+        {
+            var parse = new ModuleParser().Parse(new Uri($"file:///c:/ws/{module.Name}{(module.Designer is null ? ".cls" : ".frm")}"), module.Source);
+            Assert.IsTrue(parse.IsSuccess, string.Join("; ", parse.SyntaxErrors.Select(error => error.Verbose)));
+            return (Uri: ModuleUri(module.Name), module.Type, Parse: parse with { Designer = module.Designer }, module.Source);
+        }).ToList();
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(Root, [.. parsed.Select(module => (module.Uri, module.Type, module.Parse))],
+            new IntrinsicSymbolResolver(), true, libraries: [.. new LibrarySymbolReader(Root, true).Read(libraries)],
+            documentHosts: new Dictionary<string, RDCore.SDK.Workspace.DocClassType>
+            {
+                ["Sheet1"] = RDCore.SDK.Workspace.DocClassType.ExcelWorksheet,
+            });
+        return new RenameContext(composition.Resolver, composition.ScopeTree,
+            [.. parsed.Select(module => new RenameModule(module.Uri, module.Parse.SyntaxTree!, module.Source, module.Parse.Designer))]);
+    }
+
+    private static (string, ModuleType, string, FormDescriptor?) StandardModuleOf((string Name, string Source) module)
+        => (module.Name, ModuleType.StdModule, module.Source, null);
+
+    // a sheet is held as the class of its host, and its own members are reached late-bound.
+    [TestMethod]
+    public void ALateBoundAccess_OfAnObjectHeldAsAHostsClass_IsRenamedForTheDocumentOfThatClass()
+    {
+        var context = ComposeHosted([LibraryOf("Excel", "Worksheet", "Activate")],
+            ("Sheet1", ModuleType.DocumentModule, Module("Sheet1", "Public Side As Double"), null),
+            ("Disc", ModuleType.ClassModule, Class("Disc", "Public Side As Double").Source, null),
+            StandardModuleOf(ReadsSideOfA("Excel.Worksheet")));
+
+        Assert.HasCount(1, LateBoundEditsOfSide(context, "Sheet1"));
+        Assert.IsEmpty(LateBoundEditsOfSide(context, "Disc"), "a class of the project is no Worksheet");
+    }
+
+    // a form is of the class of its library that it is made with.
+    [TestMethod]
+    [DataRow("MSForms", "UserForm", "{C62A69F0-16DC-11CE-9E98-00AA00574A4F}", FormDesignerKind.MSForms, DisplayName = "a UserForm")]
+    [DataRow("VB", "Form", "VB.Form", FormDesignerKind.VisualBasic6, DisplayName = "a Visual Basic 6.0 form")]
+    public void ALateBoundAccess_OfAnObjectHeldAsAFormsLibraryClass_IsRenamedForTheForm(string library, string className, string designerClass, FormDesignerKind kind)
+    {
+        var source = Lines("VERSION 5.00", $"Begin {designerClass} Dialog ", "End", "Attribute VB_Name = \"Dialog\"", "Public Side As Double");
+        var designer = new FormDescriptor("Dialog", kind, new FormControlClass(library, className), new Dictionary<string, string>(), []);
+        var context = ComposeHosted([LibraryOf(library, className, "Repaint")],
+            ("Dialog", ModuleType.ClassModule, source, designer),
+            ("Disc", ModuleType.ClassModule, Class("Disc", "Public Side As Double").Source, null),
+            StandardModuleOf(ReadsSideOfA($"{library}.{className}")));
+
+        Assert.HasCount(1, LateBoundEditsOfSide(context, "Dialog"));
+        Assert.IsEmpty(LateBoundEditsOfSide(context, "Disc"), "a class of the project is no form");
+    }
+
     // a source that knows the classes of every expression it is asked about.
     private sealed class KnownClasses(PossibleClasses classes) : IPossibleClassesSource
     {

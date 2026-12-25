@@ -126,7 +126,7 @@ internal static class LateBoundCandidateFacts
         foreach (var assigned in possible.Classes)
         {
             if (!symbols.TryGetModule(assigned.Uri, out var found) || found is not VBClassModuleSymbol classModule
-                || Implementers.Of(tree, context.Resolver, assigned).Any())
+                || Implementers.Of(tree, assigned).Any())
             {
                 return [];
             }
