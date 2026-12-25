@@ -69,6 +69,9 @@ A library's parameter is `ByRef` when its type library declares it so, as the `V
 ([**RD-VBAL §5.6.13**](rd-vbal.5.6.13.index-expressions.md)). `k.Add (v)`, with `k` a `Collection`, adds what the default member
 returns, and `k.Add (d("a"))` adds the object.
 
+The parameters of an event are given the arguments of a `RaiseEvent` by the same rule ([**RD-VBAL §5.4.2.20**](rd-vbal.5.4.2.20.raiseevent-statement.md)).
+The error of an argument is the statement's, and no handler runs.
+
 A `ParamArray` is given what a `ByRef` parameter is. Excel has recorded it for what a call returns, `PA (MadeV())`, and not for a
 variable.
 
