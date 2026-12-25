@@ -241,7 +241,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .AddRange(sizeErrors)
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckSyntax(syntaxTree, blocks, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckObjectModuleOnly(syntaxTree, module, new StaticSemanticsOptions(deadRanges)))
-            .AddRange(DeclarationStaticSemanticsEvaluator.CheckDesigner(syntaxTree, parseResult.Designer))
+            .AddRange(DeclarationStaticSemanticsEvaluator.CheckDesigner(
+                syntaxTree, parseResult.Designer, session.Symbols.Resolver, module, new StaticSemanticsOptions(deadRanges)))
             .AddRange(ReservedNameStaticSemantics.CheckSyntax(syntaxTree, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.Evaluate(module, members, session.Symbols.Resolver, DeclarationRules.DeclaredTypes));
         var declared = DeclarationUsage.DeclaredBy(members).ToList();

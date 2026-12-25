@@ -130,7 +130,8 @@ A user-defined type or a class is no candidate of `ResolveValue` at all: its nam
 MS-VBA permits an implicit `Variant` declaration for an unresolved name (without `Option Explicit`).
 
 In a form's code, the name of one of the form's own members (`Caption`, `Hide`) is resolved: it is that member, and declares no variable. A name that the
-procedure or the module declares, a control included, wins over the member. A member that RD-VBA adds to the Visual Basic 6.0 `VB.Form` (`ScrollTop`) is a
+procedure or the module declares, a control included, wins over the member. A form's code can't declare some of those names at module level
+([**RD-VBAL §5.2.4**](rd-vbal.5.2.4.class-module-declarations.md)). A member that RD-VBA adds to the Visual Basic 6.0 `VB.Form` (`ScrollTop`) is a
 name that VB6 does not know. Where `Option Explicit` is not specified, an undeclared use of it in a VB6 form declares a variable, as in VB6;
 `Me.ScrollTop` is the form's member.
 

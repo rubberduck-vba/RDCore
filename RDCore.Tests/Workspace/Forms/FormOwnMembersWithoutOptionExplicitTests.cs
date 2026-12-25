@@ -182,6 +182,7 @@ public sealed class FormOwnMembersWithoutOptionExplicitTests
     [TestMethod]
     [DataRow("local")]
     [DataRow("parameter")]
+    // only composes: VB6 refuses a program that declares a module variable of a form's member's name (CheckDesigner)
     [DataRow("module variable")]
     [DataRow("control")]
     public void ANameTheProgramDeclares_IsWhatItDeclares_AndNotTheFormsMember(string declared)
