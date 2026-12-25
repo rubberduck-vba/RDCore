@@ -113,9 +113,11 @@ internal sealed class StartingExternalHost(IFormHost? forms = null) : IDisposabl
         public CallChannel Start(Action onExited)
         {
             _ = Interlocked.Increment(ref owner._started);
+            // said once the start waits: what it awaits is not there yet, so it resumes where the context of this thread says.
+            var up = ComeUpAsync();
             owner.Starting.TrySetResult(Thread.CurrentThread);
 #pragma warning disable VSTHRD002
-            ComeUpAsync().GetAwaiter().GetResult();
+            up.GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
 
             var calls = new OneWay();
