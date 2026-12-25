@@ -16,6 +16,7 @@ using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Semantics.Refactoring;
@@ -485,6 +486,45 @@ public sealed class VisualBasicFormLanguageTests
             "On Error Resume Next\r\nDim x As Object\r\nSet x = CreateObject(\"ADODB.Connection\")\r\nDebug.Print Err.Number");
 
         CollectionAssert.AreEqual(new[] { "429" }, printed);
+    }
+
+    // VB6's form has no ScrollTop, ScrollLeft, ScrollWidth or ScrollBars: RDForms adds them to VB.Form. The project's own name is what the form's code
+    // meant in VB6. Me.ScrollTop is the form's.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task ANameOfTheProject_ThatRDFormsAddsToTheVBForm_IsTheProjectsInTheFormsCode_AndTheFormsByMe(VBExecutionEngine engine)
+    {
+        using var running = RDCore.Runtime.Compiled.CompiledExecution.Running(engine);
+        var form = Form(
+            "Public Sub Work()", "Debug.Print ScrollTop", "ScrollTop = 8", "Debug.Print Program.ScrollTop", "ScrollLeft 5", "Debug.Print ScrollWidth", "Debug.Print ScrollBars",
+            "Me.ScrollTop = 30", "Debug.Print Me.ScrollTop", "End Sub");
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"", "Public Enum Parts", "ScrollBars = 4", "End Enum", "Public ScrollTop As Long",
+            "Public Sub ScrollLeft(ByVal n As Long)", "Debug.Print \"Left\"; n", "End Sub",
+            "Public Property Get ScrollWidth() As Long", "ScrollWidth = 6", "End Property",
+            "Public Sub Main()", "ScrollTop = 7", "Form1.Work", "Debug.Print ScrollTop", "Unload Form1", "End Sub", "");
+
+        var printed = await ModuleWorkspace.RunAsync(
+            [], program, Libraries() with { Outside = RDFormsWorld() }, [FormModule(form)], SupportedLanguages.VB6);
+
+        CollectionAssert.AreEqual(new[] { "7", "8", "Left 5", "6", "4", "30", "8" }, printed, string.Join(" | ", printed));
+    }
+
+    [TestMethod]
+    public async Task EveryMemberRDFormsAddsToTheVBForm_YieldsToAConstantOfTheProject()
+    {
+        Assert.IsTrue(RDCore.Forms.Libraries.RDFormsLibraries.Instance.TryGet("VB", out var vb));
+        var added = vb.Classes.Single(declared => declared.Name == "Form").Members.Where(member => member.IsAddition).Select(member => member.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        CollectionAssert.Contains(added, "ScrollTop", "the premise");
+
+        // a constant takes a constant only: a name that is still the form's member is a compile error on its line.
+        var form = Form([.. added.Select((name, i) => $"Private Const C{i} = {name}")]);
+        var program = string.Join("\r\n", added.Select(name => $"Public Const {name} As Long = 7"));
+
+        Assert.IsEmpty(await ErrorsAsync(form, program));
     }
 
     // a value assigned to a control's property is let-coerced to the property's declared type, early-bound or late-bound, as DispInvoke coerces it.

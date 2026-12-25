@@ -13,6 +13,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.SDK.Semantics.Refactoring;
+using RDCore.Runtime.LanguageCore.Services;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
@@ -217,20 +218,27 @@ public static class RenameBinding
             .FirstOrDefault()?.WithExpression;
 
     // how near a symbol is where a name is written: the index of the first scope, from there outward, that declares it; none when no scope there does.
+    // a member RD-VBA adds to a form's class is farther than all of them, as the lookup has it (ScopeTreeSymbolResolver.IsAddition, RD-VBAL §2.3.1.3).
     internal static int ChainIndex(LexicalScope scope, Symbol symbol)
     {
         var index = 0;
+        var isAddition = false;
         foreach (var outer in scope.SelfAndAncestors())
         {
-            if (outer.DeclaredAs(symbol.Name).Any(declared => declared.SemanticId == symbol.SemanticId))
+            if (outer.DeclaredAs(symbol.Name).FirstOrDefault(declared => declared.SemanticId == symbol.SemanticId) is { } found)
             {
-                return index;
+                if (outer.Kind != LexicalScopeKind.Module || !ScopeTreeSymbolResolver.IsAddition(found))
+                {
+                    return index;
+                }
+
+                isAddition = true;
             }
 
             index++;
         }
 
-        return int.MaxValue;
+        return isAddition ? index : int.MaxValue;
     }
 
     private static bool Contains(SourceRange range, SourcePosition position) => range.Start <= position && position <= range.End;
