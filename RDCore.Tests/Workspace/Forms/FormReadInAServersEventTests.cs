@@ -3,13 +3,17 @@ using Avalonia.LogicalTree;
 using Avalonia.Threading;
 using RDCore.External;
 using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
+using RDCore.External.Interaction;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
 using RDCore.Forms.Avalonia.Controls;
+using RDCore.Forms.Avalonia.Dialogs;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
@@ -176,14 +180,16 @@ public sealed class FormReadInAServersEventTests
         IAutomationServer servers, IFormHost forms, Cells cells, string[] references, (string Name, string Source, FormDescriptor Designer) form,
         SupportedLanguage? language, params string[] body)
     {
-        using var host = ExternalHosts.InThisProcess(servers, forms);
+        using var host = ExternalHosts.InThisProcess(servers, forms, RDFormsHosting.DialogsOf(forms));
+        var world = ExternalHosts.WorldOf(host);
+        world = world with { Interaction = new RemoteUserInteraction((RemoteAutomationServer)world.Automation, NoUserInteraction.Instance) };
         var program = ModuleWorkspace.StandardModule("Program", ["Public Sub Main()", .. body, "End Sub"]);
         ExecuteResult? ran = null;
         var running = ModuleWorkspace.InspectAsync([], program, (_, result, _) =>
         {
             ran = result;
             return Task.CompletedTask;
-        }, libraries: new ModuleWorkspace.WorkspaceLibraries([.. references, "Book"], Libraries, Outside: ExternalHosts.WorldOf(host)), language: language, forms: [form]);
+        }, libraries: new ModuleWorkspace.WorkspaceLibraries([.. references, "Book"], Libraries, Outside: world), language: language, forms: [form]);
         try
         {
             if (await Task.WhenAny(running, Task.Delay(Bound)) != running)
@@ -204,7 +210,7 @@ public sealed class FormReadInAServersEventTests
         }
     }
 
-    // Changed is what the row says. Text1's own handler calls the server again when the text is "again".
+    // Changed is what the row says. Command1's handler says the error of its call, and closes the form. Text1's own handler calls the server again when the text is "again".
     private static string VisualBasicForm(string changed) => string.Join("\r\n",
         "VERSION 5.00",
         "Begin VB.Form Form1 ",
@@ -237,7 +243,12 @@ public sealed class FormReadInAServersEventTests
         "Private Sub Command1_Click()",
         "    Set Other = New Book.Cell",
         "    Set Source = New Book.Cell",
+        "    On Error Resume Next",
         "    Source.Fill",
+        "    If Err.Number <> 0 Then",
+        "        Debug.Print \"error \" & Err.Number",
+        "        Unload Me",
+        "    End If",
         "    Debug.Print \"filled\"",
         "End Sub",
         "Private Sub Command2_Click()",
@@ -264,7 +275,7 @@ public sealed class FormReadInAServersEventTests
         => window.GetLogicalDescendants().OfType<Button>().Single(shown => RDFormsControl.GetInstance(shown) is { } control && control.Name == button)
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    // runs a program that shows the form modal, whose user clicks Command1 once it is shown. Meanwhile is what happens while the form's thread waits for the server,
+    // runs a program that shows the form modal, whose user clicks Command1 once it is shown, and answers Yes to a message box. Meanwhile is what happens while the form's thread waits for the server,
     // before the event is raised; the clock is the one the form's Timer counts on, which moves only when it is moved.
     private static async Task<(ExecutionOutcome Outcome, string Printed)> ClickedAsync(string changed, Action<Cells, Window, ManualClock>? meanwhile = null)
     {
@@ -277,6 +288,12 @@ public sealed class FormReadInAServersEventTests
         var user = new RDCore.Forms.Avalonia.Rendering.RDFormsProgram();
         var clicking = RDFormsUI.Run(user, () => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
         {
+            if (window is RDFormsMessageBox dialog)
+            {
+                Dispatcher.UIThread.Post(() => dialog.Choose(VBMsgBoxResult.VBYes));
+                return;
+            }
+
             RDFormsControl.SetTimeProvider(window, clock);
             cells.Meanwhile = () => meanwhile?.Invoke(cells, window, clock);
             Dispatcher.UIThread.Post(() => Click(window, "Command1"), DispatcherPriority.Background);
@@ -293,7 +310,8 @@ public sealed class FormReadInAServersEventTests
         }
         finally
         {
-            RDFormsUI.Run(user, clicking.Dispose);
+            // capped too: a failure that leaves the forms' thread waiting is not to hang the run.
+            await Task.Run(() => RDFormsUI.Run(user, clicking.Dispose)).WaitAsync(Bound);
         }
     }
 
@@ -355,6 +373,43 @@ public sealed class FormReadInAServersEventTests
         Assert.IsTrue(other!.Join(Bound), "the other program's call was never made");
         Assert.IsFalse(madeInTheCall, "the other program's call was made in the middle of the click");
     }
+
+    // the apartment can't tell whose event comes during its call: another program's is taken for one of the call, so that what its handler asks of its forms is made in
+    // the middle of the click, as the event's own is, and in the windows' own context, where what RDForms awaits goes on.
+    [TestMethod]
+    public async Task AnotherProgramsEvent_WhileTheFormWaitsForTheServer_HasItsFormCallsMadeInTheClick()
+    {
+        var goesOn = false;
+        bool? madeInTheCall = null;
+        SynchronizationContext? context = null;
+        var ended = await ClickedAsync("Debug.Print Text1.Text: Unload Me", (cells, _, _) =>
+        {
+            var raise = ServedCallTests.Listened(callsOfAHandler: 1, () => RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () =>
+            {
+                madeInTheCall = cells.IsCalled;
+                context = SynchronizationContext.Current;
+            }));
+            var raising = new Thread(() => raise()) { IsBackground = true };
+            raising.Start();
+            goesOn = raising.Join(Bound);
+        });
+
+        Assert.AreEqual((ExecutionOutcome.Completed, "as designed | filled | back"), ended);
+        Assert.IsTrue(goesOn, "the other program's handler waits for the click");
+        Assert.IsTrue(madeInTheCall);
+        Assert.IsInstanceOfType<AvaloniaSynchronizationContext>(context);
+    }
+
+    // the server's failure is the click's to handle, and the form's thread goes on.
+    [TestMethod]
+    public async Task ACallThatFails_GivesTheClickItsError()
+        => Assert.AreEqual((ExecutionOutcome.Completed, "error 1004 | filled | back"), await ClickedAsync("Debug.Print \"changed\"",
+            (_, _, _) => throw new AutomationException(unchecked((int)0x800A03EC), "The sheet is protected.")));
+
+    // the event's handler shows a message box, which the form's thread shows, and lets its user answer, while it waits.
+    [TestMethod]
+    public async Task AMsgBoxInTheEventsHandler_IsAnswered_AndTheClickGoesOn()
+        => Assert.AreEqual((ExecutionOutcome.Completed, "6 | filled | back"), await ClickedAsync("Debug.Print MsgBox(\"Sure?\", vbYesNo): Unload Me"));
 
     // the event's handler closes the form whose click still runs: the click goes on to its end, and Show returns.
     [TestMethod]

@@ -22,6 +22,38 @@ public sealed class ServedCallTests
 
     private static void OnAServedThread(Action run) => Assert.IsTrue(new SessionTurnTests.AskedThread().Run(run).Join(Bound), "the thread never came back");
 
+    // what raises an event of a server's object, and waits for its handler, which calls the server so many times: each call does what is given, on the thread that
+    // raised the event. A reply given is the handler's answer, whatever its calls do.
+    internal static Action Listened(int callsOfAHandler, Action called, Task<AutomationEventResult>? reply = null)
+    {
+        IAutomationEventSink? sink = null;
+        var platform = Substitute.For<IAutomationServer>();
+        platform.CreateObject("Book.Cell").Returns(new object());
+        platform.When(server => server.Advise(Arg.Any<object>(), Arg.Any<IAutomationEventSink>())).Do(advised => sink = advised.Arg<IAutomationEventSink>());
+        platform.ClassNameOf(Arg.Any<object>()).Returns(_ =>
+        {
+            called();
+            return "Book.Cell";
+        });
+        var service = new ExternalAutomationService(platform);
+        var cell = service.Create(new AutomationCreateParams { ProgId = "Book.Cell" }).Handle;
+        _ = service.Advise(new AutomationAdviseParams { Source = cell });
+        service.RaiseOnClient = raised =>
+        {
+            var handled = Task.Run(() =>
+            {
+                for (var made = 0; made < callsOfAHandler; made++)
+                {
+                    _ = service.ClassName(new AutomationClassNameParams { Target = cell, HandlingEvent = raised.Event });
+                }
+
+                return new AutomationEventResult { Arguments = [] };
+            });
+            return reply ?? handled;
+        };
+        return () => sink!.OnEvent(new AutomationEvent("Changed", [], isSynchronous: true, _ => { }));
+    }
+
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]
@@ -68,6 +100,59 @@ public sealed class ServedCallTests
         Assert.AreSame(outer, then);
     }
 
+    // a server's failure is the call's: the thread that waited has it, and waits no more.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void AServedCallThatFails_FailsOnItsOwnThread_WhichGoesOn()
+    {
+        using var apartment = new ComApartment();
+        AutomationException? failed = null;
+
+        OnAServedThread(() =>
+        {
+            try
+            {
+                _ = apartment.Invoke<object>(() => throw new AutomationException(unchecked((int)0x800A03EC), "The sheet is protected."));
+            }
+            catch (AutomationException failure)
+            {
+                failed = failure;
+            }
+        });
+
+        Assert.AreEqual(unchecked((int)0x800A03EC), failed?.HResult);
+        Assert.IsTrue(apartment.Invoke(() => true), "the apartment goes on too");
+    }
+
+    // the environment host goes while the form's thread makes a call of the event's handler: the event has no answer, and nothing waits for one.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void AnEnvironmentHostThatGoes_WhileItsHandlersCallIsMade_LeavesNothingWaiting()
+    {
+        using var apartment = new ComApartment();
+        var reply = new TaskCompletionSource<AutomationEventResult>();
+        var isAsked = false;
+        var raise = Listened(callsOfAHandler: 1, () => isAsked = ServedCall.OfEvent!.TryAsk(() =>
+        {
+            reply.SetException(new IOException("The environment host is gone."));
+            return true;
+        }, out _), reply.Task);
+
+        // the event comes on a thread of its own, as a COM server's does, while the apartment waits for the server.
+        var isRaised = false;
+        OnAServedThread(() => isRaised = apartment.Invoke(() =>
+        {
+            var raising = new Thread(() => raise()) { IsBackground = true };
+            raising.Start();
+            return raising.Join(Bound);
+        }));
+
+        Assert.IsTrue(isAsked);
+        Assert.IsTrue(isRaised, "the event waits for its handler still");
+    }
+
     [TestMethod]
     public async Task WhatIsAsked_IsMadeOnTheThreadThatWaits_UntilTheCallIsOver()
     {
@@ -98,37 +183,21 @@ public sealed class ServedCallTests
     {
         var call = new ServedCall();
         var seen = new List<ServedCall?>();
-        IAutomationEventSink? sink = null;
-        var platform = Substitute.For<IAutomationServer>();
-        platform.CreateObject("Book.Cell").Returns(new object());
-        platform.When(server => server.Advise(Arg.Any<object>(), Arg.Any<IAutomationEventSink>())).Do(advised => sink = advised.Arg<IAutomationEventSink>());
-        platform.ClassNameOf(Arg.Any<object>()).Returns(_ =>
+        Action? raise = null;
+        raise = Listened(callsOfAHandler: 2, () =>
         {
             seen.Add(ServedCall.OfEvent);
             if (seen.Count == 1)
             {
                 Raise(null);
             }
-
-            return "Book.Cell";
-        });
-        var service = new ExternalAutomationService(platform);
-        var cell = service.Create(new AutomationCreateParams { ProgId = "Book.Cell" }).Handle;
-        _ = service.Advise(new AutomationAdviseParams { Source = cell });
-
-        // each handler calls the server twice, on the thread that raised its event.
-        service.RaiseOnClient = raised => Task.Run(() =>
-        {
-            _ = service.ClassName(new AutomationClassNameParams { Target = cell, HandlingEvent = raised.Event });
-            _ = service.ClassName(new AutomationClassNameParams { Target = cell, HandlingEvent = raised.Event });
-            return new AutomationEventResult { Arguments = [] };
         });
         void Raise(ServedCall? inside)
         {
             ServedCall.Made = inside;
             try
             {
-                sink!.OnEvent(new AutomationEvent("Changed", [], isSynchronous: true, _ => { }));
+                raise!();
             }
             finally
             {
