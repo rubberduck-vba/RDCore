@@ -148,7 +148,8 @@ internal static partial class FormCompanion
         }
     }
 
-    // a number or a text that RDForms has no property for is kept as text; of a picture, a font or a list, that text is only a summary.
+    // a number, a flag or a text that RDForms has no property for is kept as text, in full; of a picture, a font or a list, such as a ListBox's column
+    // widths, that text is only a summary.
     private static bool IsCarried(MSFormsProperties properties, string property, object value, ComponentInstance ported)
     {
         var isText = ported.UnmodelledProperties.Any(kept => IsNamed(kept.Name, property));
@@ -157,7 +158,8 @@ internal static partial class FormCompanion
             MSFormsPicture or MSFormsFont => !isText,
             IReadOnlyList<MSFormsTab> tabs => !isText && tabs.All(tab => HasKey(tab.Caption, tab.Accelerator)),
             char key => isText || !properties.TryGet<string>("Caption", out var caption) || HasKey(caption, key),
-            _ => true,
+            int or uint or double or bool or string => true,
+            _ => false,
         };
     }
 
