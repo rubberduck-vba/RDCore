@@ -99,7 +99,7 @@ internal sealed class HostedForm
     /// <remarks>
     /// What the program wrote reads back as it wrote it, and not rounded to a pixel, while the window is still there and that size: a size the desktop does not
     /// allow (narrower than its smallest window, lower than its frame) reads back as the window's. A negative width or height leaves the window's as it is
-    /// (Excel-measured). Setting a size that changes the client area's raises the form's <c>Resize</c> before the set returns, whether or not the form is shown
+    /// (Excel-measured). A set that changes the size of the client area raises the form's <c>Resize</c> before it returns, whether or not the form is shown
     /// (observed in Excel).
     /// </remarks>
     public FormBounds Bounds

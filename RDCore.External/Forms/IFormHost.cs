@@ -296,7 +296,7 @@ public interface IFormHost
 /// </summary>
 /// <remarks>
 /// <c>Activate</c>, <c>Deactivate</c> and <c>Resize</c> are the VBA form object's events, raised by name. The close button is not an event of the form: it asks
-/// the program to close the form (<see cref="Close"/>), which is the program's to decide - its <c>QueryClose</c> can cancel it - and to do, as <c>Unload</c>
+/// the program to close the form (<see cref="Close"/>). That is the program's to decide (its <c>QueryClose</c> can cancel it) and to do, as <c>Unload</c>
 /// does.
 /// </remarks>
 public static class FormWindowEvents
