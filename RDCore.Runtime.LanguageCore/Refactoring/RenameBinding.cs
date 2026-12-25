@@ -35,14 +35,8 @@ public static class RenameBinding
 
         if (NameOccurrences.NameAt(source, position) is not { } name)
         {
-            if (DebugNameAt(source, position) is { } debug)
-            {
-                return DebugSymbolOf(context, source, position, debug.Name, debug.IsMember) is { } named ? (debug.Range, named) : null;
-            }
-
-            return NameOccurrences.TypeNameAt(source, position) is { } typeName
-                && context.Resolver.ResolveType(typeName.Name, ScopeKind.Local, NameOccurrences.ScopeOf(context, source, position).Uri).Symbol is { } declared
-                ? (typeName.Range, declared)
+            return DebugNameAt(source, position) is { } debug && DebugSymbolOf(context, source, position, debug.Name, debug.IsMember) is { } named
+                ? (debug.Range, named)
                 : null;
         }
 
@@ -53,14 +47,7 @@ public static class RenameBinding
         }
 
         var here = found.Occurrences.FirstOrDefault(occurrence => Contains(occurrence.Range, position));
-        if (here.Binding is { } binding && NameOccurrences.SymbolOf(context, binding) is { } symbol)
-        {
-            return (here.Range, symbol);
-        }
-
-        return here.Scope is { } scope && context.Resolver.ResolveType(name, ScopeKind.Local, scope.Uri).Symbol is { } type
-            ? (here.Range, type)
-            : null;
+        return (here.Type ?? (here.Binding is { } binding ? NameOccurrences.SymbolOf(context, binding) : null)) is { } symbol ? (here.Range, symbol) : null;
     }
 
     // the member a late-bound access names (IsLateBound), on an object of a class the project Sets it to: the one completion lists by that name after the
@@ -124,9 +111,18 @@ public static class RenameBinding
             : debug.ClassModule;
     }
 
-    // a property is defined by each of its procedures - its Property Get, Let and Set: what an access calls is not known from the name alone.
+    // a property is defined by each of its procedures - its Property Get, Let and Set: what an access calls is not known from the name alone. A class defines
+    // its default instance (VB_PredeclaredId, MS-VBAL §5.2.4.1.2), which its name means where a value is written.
     internal static IEnumerable<Symbol> DefinedTogether(RenameContext context, Symbol symbol)
     {
+        if ((symbol is VBPredeclaredInstanceSymbol instance ? instance.ClassModule : symbol as VBClassModuleSymbol) is { } type)
+        {
+            var instances = context.ScopeTree.ScopeFor(type.Uri).SelfAndAncestors()
+                .SelectMany(scope => scope.DeclaredAs(type.Name))
+                .Where(declared => declared is VBPredeclaredInstanceSymbol { ClassModule: var of } && of.SemanticId == type.SemanticId);
+            return [NameOccurrences.SymbolOf(context, type.SemanticId) ?? type, .. instances];
+        }
+
         if (symbol is not (VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol)
             || !context.ScopeTree.TryGetScope(NameOccurrences.ModuleOf(symbol.Uri), out var module))
         {

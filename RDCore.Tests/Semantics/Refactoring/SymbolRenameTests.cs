@@ -283,6 +283,192 @@ public sealed class SymbolRenameTests
         "End Function",
     ];
 
+    private static string ClassNamed(string name) => Lines(
+        "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", $"Attribute VB_Name = \"{name}\"", "Public Size As Long");
+
+    // code that names both a class and a variable, each by the name it is given.
+    private static string ShipYard(bool isLocal, string variable, string type) => Module("Main",
+    [
+        .. isLocal ? Array.Empty<string>() : [$"Private {variable} As Object"],
+        "Public Sub Run(ByVal x As Object)",
+        .. isLocal ? [$"    Dim {variable} As Object"] : Array.Empty<string>(),
+        $"    Dim other As [{type}]",
+        $"    Set {variable} = New {type}",
+        $"    If TypeOf x Is {type} Then {variable}.Size = 1",
+        $"    If TypeOf {variable} Is {type} Then Set other = {variable}",
+        "End Sub",
+    ]);
+
+    // MS-VBAL §5.6.7, §5.6.8: New and TypeOf ... Is name a type, whatever variable has its name.
+    [TestMethod]
+    [DataRow(true, DisplayName = "a local")]
+    [DataRow(false, DisplayName = "a variable of the module")]
+    public void AVariableOfTheNameOfAClass_IsRenamedWithoutTheClass_AndTheClassWithoutIt(bool isLocal)
+    {
+        var context = Compose(("Ship", ClassNamed("Ship")), ("Main", ShipYard(isLocal, "Ship", "Ship")));
+
+        var variable = Rename(context, "Main", "Set Ship", "Ship", "boat");
+        Assert.AreEqual(ShipYard(isLocal, "boat", "Ship"), Renamed(context, variable, "Main"));
+        Assert.AreEqual(ClassNamed("Ship"), Renamed(context, variable, "Ship"));
+
+        var type = Rename(context, "Main", "If TypeOf x", "Ship", "Vessel");
+        Assert.AreEqual(ShipYard(isLocal, "Ship", "Vessel"), Renamed(context, type, "Main"));
+        Assert.AreEqual(ClassNamed("Vessel"), Renamed(context, type, "Ship"));
+    }
+
+    private static string Drawing(string type) => Module("Main",
+        "Public Sub Run(ByVal x As Object)",
+        $"    Dim s As Proof.{type}",
+        $"    Set s = New Proof.{type}",
+        $"    If TypeOf x Is Proof.{type} Then Set s = x",
+        "End Sub");
+
+    [TestMethod]
+    [DataRow("Dim s", DisplayName = "at an As clause")]
+    [DataRow("Set s = New", DisplayName = "at New")]
+    [DataRow("If TypeOf", DisplayName = "at TypeOf ... Is")]
+    public void AClassQualifiedByItsProject_IsRenamedWhereverItIsNamed(string line)
+    {
+        var context = ComposeReferencing([], [("Square", ClassNamed("Square")), ("Main", Drawing("Square"))], "Proof");
+
+        var plan = Rename(context, "Main", line, "Square", "Box");
+
+        Assert.AreEqual(Drawing("Box"), Renamed(context, plan, "Main"));
+        Assert.AreEqual(ClassNamed("Box"), Renamed(context, plan, "Square"));
+    }
+
+    private static string Inks(string name) => Module("Main",
+        $"Private Const Blue As Proof.Pens.{name} = 2",
+        "Private Type Nib",
+        $"    Ink As Proof.Pens.{name}",
+        "End Type",
+        "Public Sub Run()",
+        $"    Dim c() As {name}",
+        $"    ReDim c(1) As Proof.Pens.{name}",
+        "End Sub");
+
+    private static string Pens(string name) => Module("Pens", $"Public Enum {name}", "    Red = 1", "End Enum");
+
+    [TestMethod]
+    [DataRow("Private Const", DisplayName = "at a Const")]
+    [DataRow("Ink As", DisplayName = "at a field of a Type")]
+    [DataRow("ReDim c", DisplayName = "at a ReDim")]
+    [DataRow("Dim c", DisplayName = "at the name alone")]
+    public void AnEnumNamedByItsProjectAndItsModule_IsRenamedThere(string line)
+    {
+        var context = ComposeReferencing([], [("Pens", Pens("Color")), ("Main", Inks("Color"))], "Proof");
+
+        var plan = Rename(context, "Main", line, "Color", "Shade");
+
+        Assert.AreEqual(Inks("Shade"), Renamed(context, plan, "Main"));
+        Assert.AreEqual(Pens("Shade"), Renamed(context, plan, "Pens"));
+    }
+
+    // MS-VBAL §3.3.5.3: the brackets are not part of a name.
+    [TestMethod]
+    public void AClassQualifiedByItsProjectInBrackets_IsRenamedInAnAsClause()
+    {
+        static string Uses(string type) => Module("Main", $"Public first As [Proof].{type}", $"Public second As {type}");
+        var context = ComposeReferencing([], [("Square", ClassNamed("Square")), ("Main", Uses("Square"))], "Proof");
+
+        var plan = Rename(context, "Main", "second", "Square", "Box");
+
+        Assert.AreEqual(Uses("Box"), Renamed(context, plan, "Main"));
+    }
+
+    private static string Picking(string name) => Module("Main",
+        "Public Sub Run()",
+        $"    Dim p As {name}",
+        $"    Set p = New {name}",
+        $"    {name}.Go",
+        $"    Dim q As New {name}",
+        $"    If TypeOf p Is {name} Then {name}.Go",
+        "End Sub");
+
+    private static RenameContext ComposePicking(bool isForm)
+    {
+        string[] header = isForm ? ["VERSION 5.00", "Begin VB.Form Picker", "   Caption = \"Pick\"", "End"] : ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END"];
+        var picker = Lines([.. header, "Attribute VB_Name = \"Picker\"", "Attribute VB_PredeclaredId = True", "Public Sub Go()", "End Sub"]);
+        return Compose(("Picker", picker), ("Main", Picking("Picker")));
+    }
+
+    // MS-VBAL §5.2.4.1.2: the name of a class with a default instance means the class where a type is named, and the instance where a value is.
+    [TestMethod]
+    [DataRow(false, "Picker.Go", DisplayName = "a class, at its default instance")]
+    [DataRow(false, "Set p = New", DisplayName = "a class, at New")]
+    [DataRow(true, "Picker.Go", DisplayName = "a form, at its default instance")]
+    [DataRow(true, "Set p = New", DisplayName = "a form, at New")]
+    public void TheReferencesOfAClassWithADefaultInstance_AreTheNamesItsRenameChanges(bool isForm, string line)
+    {
+        var context = ComposePicking(isForm);
+        var (main, at) = (ModuleUri("Main"), At(context, "Main", line, "Picker"));
+
+        var plan = Rename(context, "Main", line, "Picker", "Chooser");
+
+        Assert.AreEqual(Picking("Chooser"), Renamed(context, plan, "Main"));
+        var renamed = plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").Select(edit => edit.Range).ToArray();
+        CollectionAssert.AreEqual(renamed, SymbolNavigation.ReferencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "references");
+        CollectionAssert.AreEqual(renamed, SymbolNavigation.OccurrencesAt(context, main, at)!.Sites.Select(site => site.Range).ToArray(), "highlights");
+        CollectionAssert.AreEqual(renamed, ReferenceQuery.At(context, main, at)!.References.Select(reference => reference.Range).ToArray(), "the query");
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "a class")]
+    [DataRow(true, DisplayName = "a form")]
+    public void AClassWithADefaultInstance_IsDefinedAtOnePlace(bool isForm)
+    {
+        var context = ComposePicking(isForm);
+        var (main, at) = (ModuleUri("Main"), At(context, "Main", "Set p = New", "Picker"));
+
+        var definition = SymbolNavigation.DefinitionsAt(context, main, at)!;
+        var declaration = SymbolNavigation.DeclarationAt(context, main, at)!;
+
+        Assert.AreEqual(ModuleUri("Picker").AbsoluteUri, definition.Sites.Single().Module.AbsoluteUri);
+        Assert.AreEqual(ModuleUri("Picker").AbsoluteUri, declaration.Sites.Single().Module.AbsoluteUri);
+    }
+
+    private static string Bags(string type) => Module("Main",
+        "Public Sub Run()",
+        $"    Dim ours As {type}",
+        $"    Set ours = New {type}",
+        "    Dim theirs As VBA.Collection",
+        "    Set theirs = New VBA.Collection",
+        "End Sub");
+
+    [TestMethod]
+    public void AClassOfTheNameOfALibrarys_IsRenamedWithoutTheLibrarys()
+    {
+        var context = ComposeWithHost(("Collection", ClassNamed("Collection")), ("Main", Bags("Collection")));
+
+        var plan = Rename(context, "Main", "Dim ours", "Collection", "Bag");
+
+        Assert.AreEqual(Bags("Bag"), Renamed(context, plan, "Main"));
+    }
+
+    private static string Jumps(string variable) => Module("Main",
+        "Public Sub Run(ByVal n As Long)",
+        $"    Dim {variable} As Boolean",
+        "    On Error GoTo Done",
+        "    If n = 1 Then GoTo Done",
+        "    If n = 2 Then GoSub Done",
+        "    On n GoTo Done, Done",
+        "    On n GoSub Done",
+        $"    {variable} = True",
+        "Done:",
+        $"    If {variable} Then Resume Done",
+        "End Sub");
+
+    // MS-VBAL §5.4.1.1: a label is a name of its procedure only, and no variable is meant where one is named.
+    [TestMethod]
+    public void AVariableOfTheNameOfALabel_IsRenamedWithoutTheLabel()
+    {
+        var context = Compose(("Main", Jumps("Done")));
+
+        var plan = Rename(context, "Main", "Done = True", "Done", "finished");
+
+        Assert.AreEqual(Jumps("finished"), Renamed(context, plan, "Main"));
+    }
+
     [TestMethod]
     public void AClassNamedOnlyInTheOtherHeaderOfAProcedure_IsRenamedInItsAsClauses()
     {

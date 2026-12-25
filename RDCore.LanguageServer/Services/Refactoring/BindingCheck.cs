@@ -49,8 +49,8 @@ internal sealed record class BindingChange(
     BindingChangeKind Kind, Uri Module, string Name, SourceRange? Before, SourceRange? After, SemanticId? Was, SemanticId? Is, Uri? Document = null);
 
 /// <summary>
-/// What an edit of the code changes of the references of its names, which a refactoring verifies before it is offered: every name of the edited modules,
-/// and every reference to one of those names in any module, is bound before the edit and again after it, the way a rename binds it
+/// What an edit of the code changes of the references of its names, which a refactoring verifies before it is offered: every name of the edited modules, a
+/// type's included, and every reference to one of those names in any module, is bound before the edit and again after it, the way a rename binds it
 /// (<see cref="NameOccurrences"/>), and the two are compared.
 /// </summary>
 /// <remarks>
@@ -141,7 +141,7 @@ internal static class BindingCheck
         foreach (var module in context.Modules.Where(module => edits.ContainsKey(module.Key)))
         {
             var whole = new SourceRange(SourcePosition.Zero, new SourcePosition(int.MaxValue, int.MaxValue));
-            foreach (var name in NameOccurrences.NamesIn(module, whole))
+            foreach (var name in NameOccurrences.NamesIn(module, whole, withTypes: true))
             {
                 yield return name;
             }

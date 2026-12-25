@@ -411,6 +411,8 @@ What a name refers to is what the static semantics resolve it to (**MS-VBAL §5.
 |A named argument (`count:=`)|The parameter of the procedure that is called.|
 |A member's attribute (`Attribute Value.VB_UserMemId`)|The member.|
 |The key of a dictionary access (`c!key`)|Nothing: it is a string.|
+|The name after `As`, `New`, `TypeOf ... Is` or `Implements`|A type, looked up with its qualifier. It is never a variable of the same name.|
+|The operand of a jump (`GoTo Done`)|A label of its procedure (**MS-VBAL §5.4.1.1**). It is never a variable of the same name.|
 
 The accessors of a property (`Get`, `Let`, `Set`) are one name, and are renamed together.
 
@@ -536,7 +538,7 @@ the position is bound the way a rename binds it (table above), so a navigation l
 |---|---|
 |A variable, a constant, a parameter, a procedure, an event, a `Type` or `Enum` and their members|Its declaration.|
 |A property|Each of its procedures: its `Property Get`, `Let` and `Set`.|
-|A class or a module, after `As` or `New`|Its document, at its start.|
+|A class or a module, after `As`, `New`, `TypeOf ... Is` or `Implements`|Its document, at its start.|
 |A name declared in each branch of an `#If`|Each declaration in a branch that is compiled, or each declaration when none is known to be (**MS-VBAL §3.4**).|
 |A member of a library, or a member accessed late-bound (on an `Object` or a `Variant`)|Nothing: the answer is empty.|
 
@@ -548,7 +550,8 @@ declares. Ranges are in the text of the document: for a program of the BASIC, it
 
 The language server answers `textDocument/references` (**LSP 3.17** §Find References Request) with each name, in every document it holds, that refers to the
 symbol named at the position (`SymbolNavigation.ReferencesAt`): the names a rename of the
-symbol would rename (table above), and, for a class, a module, a `Type` or an `Enum`, the names of the type in `As` clauses and after `New`. The names its
+symbol would rename (table above), and, for a class, a module, a `Type` or an `Enum`, the names of the type in `As` clauses and after `New`, `TypeOf ... Is` and
+`Implements`. For a class with a default instance, the names that mean the class and those that mean the instance are listed together. The names its
 declarations declare are references when the client asks for them (`context.includeDeclaration`), and so are the attributes of a member
 (`Attribute Foo.VB_Description`). A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the

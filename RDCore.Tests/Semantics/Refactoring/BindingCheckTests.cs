@@ -87,6 +87,20 @@ public sealed class BindingCheckTests
     }
 
     [TestMethod]
+    public void ATypeThatShadowsAnother_RetargetsTheNamesOfTheOther()
+    {
+        const string Types = "Attribute VB_Name = \"Module1\"\r\nPublic Enum Color\r\n    Red\r\nEnd Enum\r\n";
+        const string Paint = "Attribute VB_Name = \"Module2\"\r\nPublic Sub Main()\r\n    Dim x As Color\r\nEnd Sub\r\n";
+        var (edits, text) = Edited(Module2, Paint, Edit(1, 0, 0, "Private Enum Color\r\n    Blue\r\nEnd Enum\r\n"));
+
+        var changes = BindingCheck.Changes(Workspace(Types, Paint), Workspace(Types, text), edits);
+
+        var retargeted = changes.Single(change => change.Kind is BindingChangeKind.Retargeted);
+        Assert.AreEqual("Color", retargeted.Name);
+        Assert.AreEqual(new SourceRange(5, 13, 5, 18), retargeted.After, "where the type is named after the edit");
+    }
+
+    [TestMethod]
     public void RemovingAFieldThatAnotherModuleRefersTo_LeavesItsReferencesReferringToNothing()
     {
         var (edits, text) = Edited(Module1, Fields, Edit(2, 0, 20, string.Empty));
