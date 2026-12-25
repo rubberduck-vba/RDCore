@@ -1010,7 +1010,8 @@ public sealed class SessionTurnTests
     }
 
     // two handlers: one waits at a stop with its turn given up, and the other waited for that turn as the stop began. It begins once the first is done, and raises
-    // an event inside itself. "Settled" is said on both ways out, by the handler and by what waits for the stop, so no order is left to chance.
+    // an event inside itself. "settled" is set either way, by the handler if it runs and by the serve of its event if that waits for the stop,
+    // so the order is forced.
     [TestMethod]
     [Timeout(HangCap)]
     public async Task AnEventThatWaitedForTheTurnAsAStopBegan_WaitsForTheStop()
@@ -1225,7 +1226,7 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "beside the stop", "event", "program" }, said);
     }
 
-    // the call of a watch raised an event whose handler is in a call that doesn't return, and that of another ran an End.
+    // the call of a watch raised an event whose handler is in a call that doesn't return, and the handler of another event ran an End.
     [TestMethod]
     [Timeout(HangCap)]
     public async Task CodeBesideAStop_ThatEndsTheProgram_DoesNotWaitForAHandlerInACall()

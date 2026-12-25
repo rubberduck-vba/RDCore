@@ -107,7 +107,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private long _heldBegun;
 
     // the place of the event that waits on this thread for a stop to be over, among those that do (WaitForTheStopToBeOver): kept until one that waited begins here,
-    // since the next stop can hold it too.
+    // since a later stop can hold that event again.
     private readonly ThreadLocal<long?> _ticket = new();
 
     // who the thread that last gave the turn up runs code for: what the events that take it meanwhile are.
@@ -300,7 +300,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         }
     }
 
-    // code that gave the turn up when lastBegun was the last event goes on once no stop is on, unless it runs beside that stop, and the handlers above it are done.
+    // code that gave the turn up when lastBegun was the last event goes on once the handlers above it are done and no stop is on;
+    // code beside a stop ignores the stop.
     // Code that is being ended doesn't wait for those: one may never be done, such as one in a call that doesn't return, or one that shows a form the program hides
     // as it ends.
     private void WaitToGoOn(Hold hold, long lastBegun)
@@ -521,8 +522,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         int? handled = _role.Value is Role.ProgramEvent or Role.SessionEvent or Role.Alongside or Role.AlongsideEvent ? Volatile.Read(ref _beneath) : null;
         bool IsDone() => Volatile.Read(ref _waiting) <= (handled ?? Volatile.Read(ref _beneathTheProgram));
 
-        // only what holds the turn can open it, and there is nothing to open it for when no other event waits. Beside a stop, those that wait can't begin before
-        // the code that pumps is done.
+        // only what holds the turn can open it. There is nothing to open it for when no other event waits, nor while a stop is on,
+        // when those that wait can't begin.
         if (Volatile.Read(ref _stopped) > 0 || !Own.IsIn || IsDone())
         {
             return;
@@ -600,8 +601,9 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         IDisposable? scope = null;
         try
         {
-            // a program that runs prints where it prints; an event that nothing runs for prints where the host says. That is said with the turn, and taken back with
-            // it: what has the turn meanwhile prints where it did.
+            // a program that runs prints where it prints; an event that nothing runs for prints where the host says.
+            // The scope is opened only once the turn is had, and
+            // closed before it is given up: an event that still waits redirects no one's output.
             scope = Volatile.Read(ref _programs) == 0 ? EventScope?.Invoke() : null;
 
             // what the handler lets go of between its calls is of the program's run, as what its calls let go of is.
@@ -654,8 +656,9 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         LookAgain();
     }
 
-    // takes the turn for an event of the program or of the session, which begins while no stop is on. Only with the turn is that known: a stop begins with it, so
-    // one can begin, and another be over, while the event waits for the turn.
+    // takes the turn for an event of the program or of the session, which begins only while no stop is on.
+    // That is certain only once the turn is had: the code that
+    // has the turn can stop while the event waits for it.
     private void TakeWhileNoStopIsOn(Hold hold, Action<TimeSpan>? serve)
     {
         var waited = false;
@@ -685,13 +688,14 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         }
     }
 
-    // whether a stop is on for a thread that runs code of the program or of the session: one that is over is on until the thread that waited there has the turn
-    // back, for every thread but that one. An event raised on that thread runs above the stopped code, and doesn't wait for it to have the turn back.
+    // whether a stop holds a thread that runs code of the program or of the session.
+    // A stop that is over still holds every other thread until the one that waited
+    // there has the turn back. An event raised on that one runs above the stopped code, and doesn't wait for it to have the turn back.
     private bool IsHeldByAStop(Thread thread)
         => Volatile.Read(ref _stopped) > 0 || _resuming is { } resuming && resuming != thread;
 
     // serves the thread of an event until the stop is over. The events that waited begin in the order they came, each once the one before it began. An event that is
-    // raised as the thread is served, and waits too, runs above the one that waits there: it takes that one's place, and that one waits in another.
+    // raised as the thread is served, and waits too, runs above the one that waits there: it takes that one's place, and the one beneath takes a new one.
     private void WaitForTheStopToBeOver(Action<TimeSpan>? serve)
     {
         var spin = new SpinWait();

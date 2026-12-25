@@ -198,7 +198,7 @@ public sealed class ServerEventTests
             }
         }
 
-        // the answer to a call, on a thread that is not the call's: `serves` is called while a stop holds the event.
+        // a synchronous event, raised on a thread that makes no call: `serves` is called while a stop holds it.
         public void RaiseSynchronously(Valve valve, string name, object?[] arguments, Action serves)
         {
             if (_sinks.TryGetValue(valve, out var sink))
@@ -824,8 +824,8 @@ public sealed class ServerEventTests
         }, debug: true, libraries: Libraries(server));
     }
 
-    // event 7 waits for the turn as the program stops, and the statement typed there makes a call, which gives the turn up. The call goes on once event 7 has it, or
-    // waits for the stop: the order in which its handler ran beside the stop is forced, and nothing that handler waits for comes before the statement is answered.
+    // event 7 waits for the turn as the program stops, and the statement typed there makes a call, which gives the turn up. The call raises its event only once
+    // event 7 has run its handler or waits for the stop, so the order is forced: a handler that runs beside the stop does so before the statement is answered.
     [TestMethod]
     [Timeout(120_000)]
     [DataRow("DoEvents", VBExecutionEngine.Interpreter, false, DisplayName = "its handler calls DoEvents, then Continue")]
