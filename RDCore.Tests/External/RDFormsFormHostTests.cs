@@ -775,8 +775,8 @@ public sealed class RDFormsFormHostTests
         }
     }
 
-    // shows the form modal, does what is asked while it is waited for, on the UI thread's frame of that wait, then hides it, unless that unloaded it. What is
-    // asked only notes what it sees, for the test to assert: a failure on that frame would not reach the test.
+    // shows the form modal and runs the action on the UI thread's frame of that wait, then hides the form, unless the action unloaded it. The action asserts
+    // nothing: it notes what it sees, for the test to assert afterwards, because a failure on that frame would not reach the test.
     private static void WhileModal(RDFormsFormHost host, object form, Action asked) => RDFormsUI.Run(host.Server.Program, () =>
     {
         Avalonia.Threading.Dispatcher.UIThread.Post(() =>
@@ -796,7 +796,7 @@ public sealed class RDFormsFormHostTests
         host.Show(form, modal: true);
     });
 
-    // which of the forms' windows take input, one digit each, in the order given.
+    // which of the forms' windows take input, one digit each (1 takes input, 0 does not), in the order given.
     private static string TakingInput(RDFormsFormHost host, params object[] forms) => RDFormsUI.Run(host.Server.Program,
         () => string.Concat(forms.Select(form => RDFormsAutomationServer.HandleOf(form).Form.Window.IsEnabled ? '1' : '0')));
 
@@ -915,7 +915,7 @@ public sealed class RDFormsFormHostTests
         }
     }
 
-    // the form's Enabled is its client area's and its menu bar's: its window's, which a modal form changes, is not the program's.
+    // the Enabled the program sets applies to the form's client area and menu bar. The window's IsEnabled, which a modal form changes, is separate from it.
     [TestMethod]
     public void AFormTheProgramDisabled_StaysDisabled_WhileItIsModal()
     {
