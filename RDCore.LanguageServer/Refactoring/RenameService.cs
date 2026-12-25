@@ -4,6 +4,7 @@ using OmniSharp.Extensions.JsonRpc;
 using OmniSharp.Extensions.JsonRpc.Server;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.Forms.Xaml;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Symbols;
@@ -535,25 +536,37 @@ internal sealed class RenameWorkspace
         // a module's file named after it is renamed with it, after its text is edited (LSP 3.17 RenameFile); the module is named by its VB_Name, so a client
         // that does not rename files is sent the rest of the edit (RenameHandler). The file of a block's module is its file's own module's, and stays.
         if (plan.Module is { } renamedModule && part.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == renamedModule.AbsoluteUri) is { } file
-            && file.Range is null && FileRenameOf(file, target.Name, newName) is { } renameFile)
+            && file.Range is null)
         {
-            // a designer's binary file (Dialog.frx), which its text names, is renamed with it, then its text names the new one. Neither file is renamed over
-            // one that exists: the client refuses the edit, and the text does not name a file it was not renamed to.
-            if (CompanionOf(file, newName) is { } companion)
+            // edited where it is, before any file is renamed: a client that does not rename files is sent it too, as it is sent a .frm's Begin line.
+            if (DocumentNameEditOf(file, target.Name, newName) is { } documentName)
             {
-                renameFile = renameFile with { Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = false } };
-                changes = changes
-                    .Append(new WorkspaceEditDocumentChange(renameFile))
-                    .Append(new WorkspaceEditDocumentChange(companion.Rename))
-                    .Append(new WorkspaceEditDocumentChange(new TextDocumentEdit
-                    {
-                        TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = renameFile.NewUri },
-                        Edits = new TextEditContainer(companion.Names.Select(range => new TextEdit { Range = file.ToTextRange(range), NewText = companion.NewName })),
-                    }));
+                changes = changes.Append(documentName);
             }
-            else
+
+            if (FileRenameOf(file, target.Name, newName) is { } renameFile)
             {
-                changes = changes.Append(new WorkspaceEditDocumentChange(renameFile));
+                // a designer's companion file (Dialog.frx, Board.xaml) is renamed with it, then its text names the new one where it names it. Neither file is
+                // renamed over one that exists: the client refuses the edit, and the text does not name a file it was not renamed to.
+                if (CompanionOf(file, newName) is { } companion)
+                {
+                    renameFile = renameFile with { Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = false } };
+                    changes = changes
+                        .Append(new WorkspaceEditDocumentChange(renameFile))
+                        .Append(new WorkspaceEditDocumentChange(companion.Rename));
+                    if (companion.Names.Count > 0)
+                    {
+                        changes = changes.Append(new WorkspaceEditDocumentChange(new TextDocumentEdit
+                        {
+                            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = renameFile.NewUri },
+                            Edits = new TextEditContainer(companion.Names.Select(range => new TextEdit { Range = file.ToTextRange(range), NewText = companion.NewName })),
+                        }));
+                    }
+                }
+                else
+                {
+                    changes = changes.Append(new WorkspaceEditDocumentChange(renameFile));
+                }
             }
         }
 
@@ -624,31 +637,66 @@ internal sealed class RenameWorkspace
             : (null, new(RenameRefusalKind.UserFormControl, name));
     }
 
-    // the binary file of a designer's file (a form's .frx, a user control's .ctx), when the designer's text names it as the file of the same name
-    // (OleObjectBlob = "Dialog.frx":0000): its rename, and where the text names it, in the text of the module.
-    private static (RenameFile Rename, IReadOnlyList<SDK.Model.Source.SourceRange> Names, string NewName)? CompanionOf(DocumentModule module, string newName)
+    // an RDForms form's document names the form it holds, which follows the module's name. Its root comes first of the places that name it.
+    private static WorkspaceEditDocumentChange? DocumentNameEditOf(DocumentModule module, string oldName, string newName)
     {
         var path = module.Document.Id.Uri.GetFileSystemPath();
-        if (!FormDesigner.CompanionExtensions.TryGetValue(Path.GetExtension(path), out var extension)
-            || CompanionNamedBy(module.Source) is not { } named
-            || !string.Equals(named.FileName, Path.GetFileNameWithoutExtension(path) + extension, StringComparison.OrdinalIgnoreCase))
+        if (!ProjectModuleKinds.IsRDFormsModule(path) || module.Document.Companion.IsEmpty)
         {
             return null;
         }
 
-        var companion = named.FileName;
+        var text = ProjectModuleKinds.ReadText(module.Document.Companion.ToArray());
+        if (!string.Equals(FormXaml.Read(text).Form?.Root.Name, oldName, StringComparison.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+
+        var name = FormXaml.NameRangesOf(text, oldName)[0];
+        return new WorkspaceEditDocumentChange(new TextDocumentEdit
+        {
+            TextDocument = new OptionalVersionedTextDocumentIdentifier
+            {
+                Uri = Sibling(module.Document.Id.Uri, Path.GetFileName(FormDesigner.RDFormsDocumentOf(path))),
+            },
+            Edits = new TextEditContainer(new TextEdit
+            {
+                Range = new LspRange(name.Line - 1, name.Column - 1, name.Line - 1, name.Column - 1 + name.Length),
+                NewText = newName,
+            }),
+        });
+    }
+
+    // the companion file of a designer's file (a form's .frx, a user control's .ctx, an RDForms form's .xaml), when it is the file of the same name: its
+    // rename, and where the text of the module names it (OleObjectBlob = "Dialog.frx":0000), which an RDForms form's does not.
+    private static (RenameFile Rename, IReadOnlyList<SDK.Model.Source.SourceRange> Names, string NewName)? CompanionOf(DocumentModule module, string newName)
+    {
+        var path = module.Document.Id.Uri.GetFileSystemPath();
+        var isRDForms = ProjectModuleKinds.IsRDFormsModule(path);
+
+        // where the companion is, is the SDK's rule. An RDForms form that has no document has none to rename.
+        if (!FormDesigner.CompanionExtensions.TryGetValue(Path.GetExtension(path), out var extension)
+            || FormDesigner.CompanionPathOf(path, module.Source) is not { } at
+            || !string.Equals(at, Path.Combine(Path.GetDirectoryName(path) ?? string.Empty, Path.GetFileNameWithoutExtension(path) + extension),
+                StringComparison.OrdinalIgnoreCase)
+            || (isRDForms && module.Document.Companion.IsEmpty))
+        {
+            return null;
+        }
+
+        var companion = Path.GetFileName(at);
         var names = new List<SDK.Model.Source.SourceRange>();
         var lines = module.Source.Split('\n');
         for (var line = 0; line < lines.Length && !lines[line].TrimStart().StartsWith("Attribute ", StringComparison.OrdinalIgnoreCase); line++)
         {
-            for (var at = lines[line].IndexOf($"\"{companion}\"", StringComparison.OrdinalIgnoreCase); at >= 0;
-                at = lines[line].IndexOf($"\"{companion}\"", at + companion.Length + 2, StringComparison.OrdinalIgnoreCase))
+            for (var index = lines[line].IndexOf($"\"{companion}\"", StringComparison.OrdinalIgnoreCase); index >= 0;
+                index = lines[line].IndexOf($"\"{companion}\"", index + companion.Length + 2, StringComparison.OrdinalIgnoreCase))
             {
-                names.Add(new SDK.Model.Source.SourceRange(line, at + 1, line, at + 1 + companion.Length));
+                names.Add(new SDK.Model.Source.SourceRange(line, index + 1, line, index + 1 + companion.Length));
             }
         }
 
-        if (names.Count == 0)
+        if (names.Count == 0 && !isRDForms)
         {
             return null;
         }

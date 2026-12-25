@@ -1308,4 +1308,87 @@
     <value>{0} module(s), {1} other file(s)</value>
     <comment>{0}: the number of modules; {1}: the number of other files.</comment>
   </data>
+  <data name="CLI_Marketplace_TenantId" xml:space="preserve">
+    <value>The identifier of the tenant rdc login signs people in to: empty while there is no marketplace. Only the platform's settings file sets it.</value>
+  </data>
+  <data name="CLI_Marketplace_ClientId" xml:space="preserve">
+    <value>The public identifier of rdc in that tenant. Only the platform's settings file sets it.</value>
+  </data>
+  <data name="CLI_Marketplace_Scope" xml:space="preserve">
+    <value>The permission rdc login asks for: the downloads of the marketplace. Only the platform's settings file sets it.</value>
+  </data>
+  <data name="Login_Summary" xml:space="preserve">
+    <value>Signs in to the extension marketplace (not open yet), through your browser.</value>
+  </data>
+  <data name="Login_Title" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Login_DeviceHelp" xml:space="preserve">
+    <value>Show a code to type in a browser, on this machine or another, in place of opening the browser.</value>
+  </data>
+  <data name="Login_NotAvailable" xml:space="preserve">
+    <value>The extension marketplace is not available yet: there is nothing to sign in to.</value>
+  </data>
+  <data name="Login_NoStore" xml:space="preserve">
+    <value>This system has no keyring or other protected store that rdc can use. rdc never keeps a sign-in in a plain file, so this one ends with the command.</value>
+  </data>
+  <data name="Login_Opening" xml:space="preserve">
+    <value>Your browser is opening. Sign in there, then come back here. Ctrl+C cancels.</value>
+  </data>
+  <data name="Login_CodeWarning" xml:space="preserve">
+    <value>Type only a code you asked for yourself, with this command. If someone else sent you a code, do not type it: it would sign them in with your account.</value>
+  </data>
+  <data name="Login_Code" xml:space="preserve">
+    <value>Open {0} in a browser and type the code {1}. It works until {2}. Ctrl+C cancels.</value>
+    <comment>{0}: the address of the page; {1}: the code; {2}: a time, such as 14:05.</comment>
+  </data>
+  <data name="Login_SignedIn" xml:space="preserve">
+    <value>You are signed in. rdc logout signs you out.</value>
+  </data>
+  <data name="Login_NotKept" xml:space="preserve">
+    <value>The sign-in worked, but this system could not keep it: it ended with this command.</value>
+  </data>
+  <data name="Login_Cancelled" xml:space="preserve">
+    <value>Cancelled. Nothing changed.</value>
+  </data>
+  <data name="Login_TimedOut" xml:space="preserve">
+    <value>The browser did not answer in time, or was closed. Nothing changed: run rdc login again.</value>
+  </data>
+  <data name="Login_NoBrowser" xml:space="preserve">
+    <value>rdc cannot open a browser here: the session has no display, no program opens web pages, or rdc runs under sudo. Nothing changed.</value>
+  </data>
+  <data name="Login_Declined" xml:space="preserve">
+    <value>The sign-in was declined or cancelled in the browser. Nothing changed.</value>
+  </data>
+  <data name="Login_CodeExpired" xml:space="preserve">
+    <value>The code expired before anyone typed it. Nothing changed: run the command again for a new one.</value>
+  </data>
+  <data name="Login_NoNetwork" xml:space="preserve">
+    <value>The sign-in service cannot be reached. Nothing changed: check your connection, then try again.</value>
+  </data>
+  <data name="Login_Failed" xml:space="preserve">
+    <value>The sign-in failed ({0}). Nothing changed.</value>
+    <comment>{0}: the identifier of the error, such as invalid_client.</comment>
+  </data>
+  <data name="Login_PageDone" xml:space="preserve">
+    <value>You can close this page and go back to rdc.</value>
+  </data>
+  <data name="Login_PageNotDone" xml:space="preserve">
+    <value>The sign-in did not work. Close this page: rdc says why.</value>
+  </data>
+  <data name="Logout_Summary" xml:space="preserve">
+    <value>Signs out of the extension marketplace (not open yet) on this machine.</value>
+  </data>
+  <data name="Logout_Title" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="Logout_Done" xml:space="preserve">
+    <value>You are signed out on this machine.</value>
+  </data>
+  <data name="Logout_NobodySignedIn" xml:space="preserve">
+    <value>Nobody is signed in on this machine.</value>
+  </data>
+  <data name="Logout_NotReached" xml:space="preserve">
+    <value>rdc could not remove the sign-in: this system's protected store did not answer. If it is locked, unlock it and try again. A system that has none keeps no sign-in.</value>
+  </data>
 </root>

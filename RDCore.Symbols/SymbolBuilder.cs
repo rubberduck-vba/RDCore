@@ -241,8 +241,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             yield break;
         }
 
-        var inherited = FormClasses.Of(designer, resolver, moduleUri, workspaceRoot).SelectMany(form => form.Members)
-            .Where(member => member is not VBEventMemberSymbol && !taken.Contains(member.Name));
+        var inherited = FormClasses.MembersOf(designer, resolver, moduleUri, workspaceRoot).Where(member => !taken.Contains(member.Name));
         foreach (var member in inherited)
         {
             if (Rehome(member) is { } rehomed)
@@ -586,12 +585,14 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     // variables and constants, as VBScript's global code does, by a Dim or a Const anywhere in it, a ReDim, or a name it uses; the procedures see them.
     // <paramref name="formMemberNames"/> are the names of the own members of the form whose code this is, without those RD-VBA adds to the library's class: a
     // reference to one declares nothing. A ReDim of one declares an array, as a ReDim of any property's name does, so they are not among the outer names.
+    // <paramref name="conditionalProcedures"/> are the names the module declares procedures by only in the branches of #If blocks, with where.
     public IEnumerable<Symbol> BuildLocals(
         MemberDeclarationNode member, Uri procedureUri, IReadOnlySet<string> outerScopeNames,
         ModuleDirectives directives = default, bool withImplicitDeclarations = true,
         ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure,
         IReadOnlyDictionary<string, ImmutableArray<SourceLocation>>? conditionalOuter = null,
-        Func<SourceLocation, bool>? isConditional = null, bool ofTheModule = false, IReadOnlySet<string>? formMemberNames = null)
+        Func<SourceLocation, bool>? isConditional = null, bool ofTheModule = false, IReadOnlySet<string>? formMemberNames = null,
+        IReadOnlyDictionary<string, ImmutableArray<SourceLocation>>? conditionalProcedures = null)
     {
         if (ofTheModule)
         {
@@ -617,6 +618,11 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
                 ? outer is { } both ? local.AddRange(both) : local
                 : !declared.Contains(name) ? outer : null;
         }
+
+        // MS-VBAL §3.4: where the procedure alone declares a name in the branches of #If blocks, and live code declares it outside the procedure, a use or a
+        // ReDim of the name is of that declaration when those branches are dead: the procedure declares nothing by it. A name the module declares only in
+        // #If branches is in conditionalOuter, and is declared by its use or its ReDim for when each of those is dead too.
+        bool IsOfTheLiveOuter(string name, Func<bool> matches) => conditionalOuter?.ContainsKey(name) is not true && (outerScopeNames.Contains(name) || matches());
 
         Symbol Redimmed(RedimDeclarationNode redim) => ofTheModule ? BuildRedimModuleVariable(redim) : BuildRedimLocal(redim, procedureUri);
 
@@ -671,6 +677,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             var usedBefore = valueNames.Any(used => used.SourceLocation.Range.Start < redim.SourceLocation.Range.Start
                 && string.Equals(used.IdentifierName, redim.Name, StringComparison.OrdinalIgnoreCase));
             if (redim.IsSimpleName && !usedBefore && UnlessLiveOf(redim.Name) is { } unlessLive
+                && !IsOfTheLiveOuter(redim.Name, () => redim.Target is SimpleNameExpressionNode matched && MatchesARedimTarget(matched, procedureUri))
                 && !(redim.Target is SimpleNameExpressionNode redimmed && IsBoundBeyondTheModule(redimmed, asRedimTarget: true)))
             {
                 declared.Add(redim.Name);
@@ -703,12 +710,17 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             {
                 // where the environment declares an implicit variable at module level, it is a site of the module's name beside the dead declarations: the
                 // host defines the live one of them (WorkspaceSymbol.LiveDeclaration), and this language server's scopes leave it out.
-                if (UnlessLiveOf(reference.IdentifierName) is { } unlessLive && !IsBoundBeyondTheModule(reference, asRedimTarget: false))
+                // a procedure of a #If branch has the name only where its branch is live: beside a dead local, the use declares a variable where both are dead.
+                var procedures = conditionalLocals.ContainsKey(reference.IdentifierName) && conditionalProcedures is not null
+                    && conditionalProcedures.TryGetValue(reference.IdentifierName, out var headers) ? headers : [];
+                if (UnlessLiveOf(reference.IdentifierName) is { } unlessLive
+                    && !IsOfTheLiveOuter(reference.IdentifierName, () => procedures.IsEmpty && IsBoundByTheModule(reference))
+                    && !IsBoundBeyondTheModule(reference, asRedimTarget: false))
                 {
                     declared.Add(reference.IdentifierName);
                     declaredUnlessLive.Add(reference.IdentifierName);
                     results.Add((implicitScope == ImplicitDeclarationScope.Module ? BuildImplicitModuleVariable(reference, null) : BuildImplicitLocal(reference, procedureUri, null))
-                        .With(SymbolProperties.UnlessLive, unlessLive));
+                        .With(SymbolProperties.UnlessLive, unlessLive.AddRange(procedures)));
                     continue;
                 }
 
@@ -776,6 +788,14 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             && variable.GetProperty(SymbolProperties.ImplicitlyDeclared)
             && variable.ParentUri.AbsoluteUri == moduleUri.AbsoluteUri;
 
+    // whether a name is bound past the procedure's own declarations: a procedure or a property of this module, the one being read among them (a Function's or
+    // a Property Get's result). A member RD-VBA adds to a library's class (SymbolProperties.LibraryAddition) is not a name of VB6's, and binds nothing here.
+    private bool IsBoundByTheModule(SimpleNameExpressionNode name)
+    {
+        var resolved = resolver.ResolveValue(name, ScopeKind.Local, moduleUri);
+        return !resolved.IsUnbound && resolved.Symbol?.GetProperty(SymbolProperties.LibraryAddition) is not true;
+    }
+
     // whether a name the module declares only in #If branches is bound where the module's own declarations are not seen - a Public of another module, a member
     // of a library - so that where those are dead it binds there, and the procedure declares nothing by it. Of a ReDim's target, only a variable or a
     // constant is a match (MatchesARedimTarget). A lookup that is ambiguous is a match too, which the reference has to qualify.
@@ -793,7 +813,9 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
     private bool MatchesARedimTarget(SimpleNameExpressionNode target, Uri procedureUri)
     {
         var resolved = resolver.ResolveValue(target, ScopeKind.Local, procedureUri);
-        if (IsOwnLocal(resolved, procedureUri))
+        // a local constant it resolves to is the procedure's own too, so the match is looked up past it: one in a dead #If branch is not part of the program
+        // (MS-VBAL §3.4).
+        if (IsOwnLocal(resolved, procedureUri) || resolved.Symbol is VBLocalConstantSymbol)
         {
             resolved = resolver.ResolveValue(target, ScopeKind.Local, moduleUri);
         }

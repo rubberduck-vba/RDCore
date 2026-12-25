@@ -7,8 +7,8 @@ namespace RDCore.External.Client;
 // An event raised for another program while the apartment makes the call counts as raised inside it: the two can't be told apart.
 internal sealed class ServedCall
 {
-    // the one the apartment is making; null for any other call, and between calls. A process has one apartment, which sets it; a server can raise the event on a
-    // thread of its own, which reads it.
+    // the one being made for the apartment; null for any other call, and between calls. A process has one apartment, which sets it, or the thread of an event it
+    // waits for, which makes the call instead (EventThread); a server can raise the event on a thread of its own, which reads it.
     public static volatile ServedCall? Made;
 
     // the one inside which the event was raised whose handlers the calling thread waits for; null for none.
@@ -32,7 +32,7 @@ internal sealed class ServedCall
         }
     }
 
-    // on the apartment: the call is made.
+    // on the thread that made the call: it is over.
     public void Over() => _asked.CompleteAdding();
 
     // on the served thread: makes what is asked until the call is made.

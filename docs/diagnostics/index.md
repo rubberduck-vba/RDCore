@@ -136,7 +136,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09369](vbc09369.md)|Can't change data types of array elements|A `ReDim` gives an array elements of another type than it is declared with|
 |[VBC09370](vbc09370.md)|Expected procedure, not variable|A call statement names a variable or a constant of a module, not a procedure|
 |[VBC09371](vbc09371.md)|Array argument must be ByRef|An argument of an array parameter is written `ByVal`|
-|[VBC09372](vbc09372.md)|Member already exists in an object module from which this object module derives|The code of a form declares something with the name of one of its controls|
+|[VBC09372](vbc09372.md)|Member already exists in an object module from which this object module derives|The code of a form declares something with the name of one of its controls, or of one of the form's own members|
 |[VBC09373](vbc09373.md)|Automation type not supported in Visual Basic|A type is written with the name of a library's module, `Strings`|
 |[VBC09374](vbc09374.md)|Expected user-defined type, not project|A type is written with the name of a project or a library, `VBA`|
 |[VBC09375](vbc09375.md)|Invalid length for fixed-length string|A `String * n` is declared with a length under 1 or past 65526|
@@ -344,6 +344,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00423](rdc00423.md)|Superfluous annotation argument|An annotation with more arguments than its parameters take|
 |[RDC00424](rdc00424.md)|Annotation argument of the wrong kind|An argument that is not of the kind its parameter takes|
 |[RDC00425](rdc00425.md)|Text after an annotation|Text that is not an argument, after an annotation with no colon to start a comment|
+|[RDC00427](rdc00427.md)|Member that VB6's form or control does not have|A member RDForms adds to a VB6 form or control, used on a form that is not ported|
 |[RDC01001](rdc01001.md)|Use meaningful identifier names|A name too short, ending with a digit, or without a vowel|
 |[RDC01002](rdc01002.md)|Hungarian notation|A name that begins with a prefix that states its type|
 |[RDC01003](rdc01003.md)|Empty If block|An `If` or `ElseIf` branch with no statement|

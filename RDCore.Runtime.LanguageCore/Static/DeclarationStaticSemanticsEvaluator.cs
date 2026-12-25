@@ -55,7 +55,10 @@ public static class DeclarationStaticSemanticsEvaluator
     }
 
     // MS-VBA compiles a WithEvents variable of a control's name and class, which only seems to shadow the control: RD-VBA refuses it with the same error.
-    public static ImmutableArray<VBCompileErrorInfo> CheckDesigner(ModuleNode module, FormDescriptor? designer)
+    // RD-VBAL §5.2.4: a form's code can't declare a control's name, nor the name of one of the form's own members. A branch that is not compiled is not part
+    // of the module (MS-VBAL §3.4).
+    public static ImmutableArray<VBCompileErrorInfo> CheckDesigner(
+        ModuleNode module, FormDescriptor? designer, ISymbolResolver resolver, Symbol symbol, StaticSemanticsOptions options = default)
     {
         if (designer is null)
         {
@@ -63,8 +66,9 @@ public static class DeclarationStaticSemanticsEvaluator
         }
 
         var controls = designer.DeclaredControls().Select(control => control.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var members = OwnMemberNames(designer, resolver, symbol);
         var errors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
-        foreach (var child in module.Children)
+        foreach (var child in module.Children.Where(child => !options.IsDeadAt(child.SourceLocation)))
         {
             var name = child switch
             {
@@ -81,10 +85,36 @@ public static class DeclarationStaticSemanticsEvaluator
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
                     string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInDesigner_Verbose, name)));
             }
+            else if (members.Contains(name) && child is not MemberDeclarationNode { MemberKind: MemberKind.Event })
+            {
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
+                    string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInForm_Verbose, name)));
+            }
         }
 
         return errors.ToImmutable();
     }
+
+    // the names of the form's own members a declaration is refused for. A UserControl's members are its base class's, and not its own; what RD-VBA adds or
+    // a library hides is not refused.
+    private static HashSet<string> OwnMemberNames(FormDescriptor designer, ISymbolResolver resolver, Symbol module)
+    {
+        if (designer is not { BaseClass: null, Kind: FormDesignerKind.VisualBasic6 or FormDesignerKind.MSForms })
+        {
+            return [];
+        }
+
+        return FormClasses.MembersOf(designer, resolver, module.Uri, module.WorkspaceRoot)
+            .Where(member => !IsDesignersProperty(member) && !member.GetProperty(SymbolProperties.LibraryAddition)
+                && (member.GetProperty(SymbolProperties.MemberFlags) & SymbolProperties.HiddenMemberFlag) == 0)
+            .Select(member => member.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // the designer gives every UserForm the form object's properties (Tag, Left, Name...), and MS-VBA compiles a declaration of their names. The form object's
+    // methods are the form's own members, as those of the class the designer hosts are.
+    private static bool IsDesignersProperty(VBTypeMemberSymbol member)
+        => member.GetProperty(SymbolProperties.Library) == FormObject.LibraryName && member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol;
 
     // MS-VBAL §5.2
     // reads the syntax tree, not the symbols: a name declared twice as the same kind is one symbol by then. MS-VBAL §3.4: the branches of a conditional

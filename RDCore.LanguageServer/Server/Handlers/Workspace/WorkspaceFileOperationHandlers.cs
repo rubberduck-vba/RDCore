@@ -12,11 +12,13 @@ using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 
 /// <summary>
-/// What the file operations a client tells the server about are filtered by: the source files of every language the platform serves, and folders.
+/// What the file operations a client tells the server about are filtered by: the source files of every language the platform serves, the companion files of
+/// designers (a form's <c>.frx</c>), which a project may list, and folders.
 /// </summary>
 /// <remarks>
 /// A folder is what a client renames or deletes with the source files it holds, so every folder is of interest; the server keeps of it what is the project's
@@ -25,7 +27,9 @@ namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 internal static class WorkspaceFileOperationFilters
 {
     public static Container<FileOperationFilter> All { get; } = new(SupportedLanguages.All
-        .SelectMany(language => language.FileTypes).Distinct()
+        .SelectMany(language => language.FileTypes)
+        .Concat(FormDesigner.CompanionExtensions.Values.Select(extension => "*" + extension))
+        .Distinct()
         .Select(fileType => Filter($"**/{fileType}", FileOperationPatternKind.File))
         .Append(Filter("**/*", FileOperationPatternKind.Folder)));
 

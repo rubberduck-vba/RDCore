@@ -775,6 +775,170 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // shows the form modal and runs the action on the UI thread's frame of that wait, then hides the form, unless the action unloaded it. The action asserts
+    // nothing: it notes what it sees, for the test to assert afterwards, because a failure on that frame would not reach the test.
+    private static void WhileModal(RDFormsFormHost host, object form, Action asked) => RDFormsUI.Run(host.Server.Program, () =>
+    {
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            try
+            {
+                asked();
+            }
+            finally
+            {
+                if (!RDFormsAutomationServer.HandleOf(form).Form.IsDestroyed)
+                {
+                    host.Hide(form);
+                }
+            }
+        });
+        host.Show(form, modal: true);
+    });
+
+    // which of the forms' windows take input, one digit each (1 takes input, 0 does not), in the order given.
+    private static string TakingInput(RDFormsFormHost host, params object[] forms) => RDFormsUI.Run(host.Server.Program,
+        () => string.Concat(forms.Select(form => RDFormsAutomationServer.HandleOf(form).Form.Window.IsEnabled ? '1' : '0')));
+
+    [TestMethod]
+    public void AFormLoadedBeforeAModalForm_TakesInput_WhileItIsModalInTurn()
+    {
+        var host = Host();
+        var first = host.Create(VisualBasicForm());
+        var second = host.Create(VisualBasicForm());
+        var third = host.Create(VisualBasicForm());
+        try
+        {
+            var seen = new List<string>();
+            void See() => seen.Add(TakingInput(host, first, second, third));
+
+            WhileModal(host, first, () =>
+            {
+                See();
+                WhileModal(host, second, () =>
+                {
+                    See();
+                    WhileModal(host, third, See);
+                    See();
+                });
+                See();
+                WhileModal(host, second, See);
+                See();
+            });
+            See();
+
+            CollectionAssert.AreEqual(new[] { "100", "010", "001", "010", "100", "010", "100", "111" }, seen);
+        }
+        finally
+        {
+            host.Destroy(third);
+            host.Destroy(second);
+            host.Destroy(first);
+        }
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "the inner form is unloaded")]
+    [DataRow(true, DisplayName = "the outer form is unloaded while the inner one is up")]
+    public void AModalFormUnloadedWithAnotherInIt_LeavesTheOthersTakingInput(bool outer)
+    {
+        var host = Host();
+        var first = host.Create(VisualBasicForm());
+        var second = host.Create(VisualBasicForm());
+        var third = host.Create(VisualBasicForm());
+        try
+        {
+            var seen = new List<string>();
+            // the form that stays, of the two shown modal, and the one that was never shown.
+            void SeeTheRest() => seen.Add(TakingInput(host, outer ? second : first, third));
+
+            WhileModal(host, first, () =>
+            {
+                WhileModal(host, second, () =>
+                {
+                    seen.Add(TakingInput(host, first, second, third));
+                    host.Destroy(outer ? first : second);
+                    if (outer)
+                    {
+                        SeeTheRest();
+                    }
+                });
+                if (!outer)
+                {
+                    SeeTheRest();
+                }
+            });
+            SeeTheRest();
+
+            CollectionAssert.AreEqual(new[] { "010", "10", "11" }, seen);
+        }
+        finally
+        {
+            host.Destroy(third);
+            host.Destroy(second);
+            host.Destroy(first);
+        }
+    }
+
+    [TestMethod]
+    public void AModalFormWhoseFirstEventFails_IsKeptFromInputAgain()
+    {
+        var host = Host();
+        var first = host.Create(VisualBasicForm());
+        var second = host.Create(VisualBasicForm());
+        try
+        {
+            host.Server.Advise(second, new Recorder { Handler = raised => { if (raised.Name == "Resize") { throw new InvalidOperationException(); } } });
+            var seen = new List<string>();
+
+            WhileModal(host, first, () =>
+            {
+                try
+                {
+                    host.Show(second, modal: true);
+                }
+                catch (AutomationException)
+                {
+                    seen.Add("failed");
+                }
+
+                seen.Add(TakingInput(host, first, second));
+            });
+            seen.Add(TakingInput(host, first, second));
+
+            CollectionAssert.AreEqual(new[] { "failed", "10", "11" }, seen);
+        }
+        finally
+        {
+            host.Destroy(second);
+            host.Destroy(first);
+        }
+    }
+
+    // the Enabled the program sets applies to the form's client area and menu bar. The window's IsEnabled, which a modal form changes, is separate from it.
+    [TestMethod]
+    public void AFormTheProgramDisabled_StaysDisabled_WhileItIsModal()
+    {
+        var host = Host();
+        var first = host.Create(VisualBasicForm());
+        var second = host.Create(VisualBasicForm());
+        try
+        {
+            Let(host, second, "Enabled", false);
+            var window = RDFormsAutomationServer.HandleOf(second).Form.Window;
+            (bool Window, bool Form)? seen = null;
+
+            WhileModal(host, first, () => WhileModal(host, second, () => seen = (window.IsEnabled, window.View.IsEffectivelyEnabled)));
+
+            Assert.AreEqual((true, false), seen);
+        }
+        finally
+        {
+            host.Destroy(second);
+            host.Destroy(first);
+        }
+    }
+
     // the keyboard's focus is the UI thread's, which every RDForms window shares: a row that types runs alone, with no other test's window activated meanwhile.
     [TestMethod]
     [DoNotParallelize]

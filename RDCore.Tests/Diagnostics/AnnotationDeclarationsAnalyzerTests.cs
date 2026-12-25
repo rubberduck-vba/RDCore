@@ -339,7 +339,7 @@ public sealed class AnnotationDeclarationsAnalyzerTests
     [TestMethod]
     [DataRow(AnnotationArgumentKind.Literal, "a.b", "a literal value")]
     [DataRow(AnnotationArgumentKind.Number, "\"x\"", "a number")]
-    [DataRow(AnnotationArgumentKind.ErrorNumber, "\"x\"", "the code or the number of a run-time error")]
+    [DataRow(AnnotationArgumentKind.ErrorNumber, "\"13\"", "the code or the number of a run-time error")]
     [DataRow(AnnotationArgumentKind.Expression, "f(1)", "a constant expression")]
     public void AnArgumentOfTheWrongKind_OfAnExtensionsAnnotation_IsReported(AnnotationArgumentKind takes, string argument, string expected)
     {

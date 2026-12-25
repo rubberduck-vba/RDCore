@@ -92,7 +92,7 @@ Semantic compilation errors are emitted by the resolver and the static semantic 
 |[`VBC09369`](../diagnostics/vbc09369.md)|Can't change data types of array elements|a `ReDim` gives an array elements of another type than it is declared with, `As New` included|
 |[`VBC09370`](../diagnostics/vbc09370.md)|Expected procedure, not variable|a call statement names a variable or a constant of a module, not a procedure|
 |[`VBC09371`](../diagnostics/vbc09371.md)|Array argument must be ByRef|an argument of an array parameter is written `ByVal`|
-|[`VBC09372`](../diagnostics/vbc09372.md)|Member already exists in an object module from which this object module derives|the code of a form declares something with the name of one of its controls|
+|[`VBC09372`](../diagnostics/vbc09372.md)|Member already exists in an object module from which this object module derives|the code of a form declares something with the name of one of its controls, or of one of the form's own members|
 |[`VBC09373`](../diagnostics/vbc09373.md)|Automation type not supported in Visual Basic|a type is written with the name of a library's module, `Strings`|
 |[`VBC09374`](../diagnostics/vbc09374.md)|Expected user-defined type, not project|a type is written with the name of a project or a library, `VBA`|
 |[`VBC09375`](../diagnostics/vbc09375.md)|Invalid length for fixed-length string|a `String * n` is declared with a length under 1 or past 65526|

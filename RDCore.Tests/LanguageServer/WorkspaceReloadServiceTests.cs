@@ -577,10 +577,10 @@ public sealed class WorkspaceReloadServiceTests
             if (Interlocked.Increment(ref syncs) == 1)
             {
                 syncing.SetResult();
-                return release.Task;
+                return release.Task.ContinueWith(_ => true, TaskScheduler.Default);
             }
 
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         });
 
         var first = (await Adding(_sut, "B.cls", []))!;
@@ -609,6 +609,7 @@ public sealed class WorkspaceReloadServiceTests
             var call = Interlocked.Increment(ref syncs) - 1;
             syncing[call].TrySetResult();
             await release[call].Task;
+            return true;
         });
 
         _ = (await Adding(_sut, "B.cls", []))!;
@@ -836,6 +837,107 @@ public sealed class WorkspaceReloadServiceTests
         await _parsing.Received(1).ParseDocumentAsync(UriOf("A.bas"), Arg.Any<CancellationToken>());
         await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
         _refresh.Received(1).Changed();
+    }
+
+    // a form's module and the content of its companion file: the .xaml is bytes here, since no document is read by a test that does not parse.
+    private async Task<TextDocumentIdentifier> LoadFormAsync(string module, string companion)
+    {
+        var header = module.EndsWith(".rdform", StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Form1 \r\n   OleObjectBlob   =   \"Form1.frx\":0000\r\nEnd\r\n";
+        _files.AddFile(Path.Combine(Root, module), new MockFileData(header + "Attribute VB_Name = \"Form1\"\r\n"));
+        _files.AddFile(Path.Combine(Root, companion), new MockFileData("one control"u8.ToArray()));
+        await LoadAsync(module);
+        return new TextDocumentIdentifier(UriOf(module));
+    }
+
+    private byte[] CompanionOf(TextDocumentIdentifier id)
+    {
+        Assert.IsTrue(_documents.TryGetDocument(id.Uri.ToUri(), out var document));
+        return document.Companion.ToArray();
+    }
+
+    [TestMethod]
+    [DataRow("Form1.rdform", "Form1.xaml", false, DisplayName = "the .xaml of a closed .rdform")]
+    [DataRow("Form1.rdform", "Form1.xaml", true, DisplayName = "the .xaml of an open .rdform")]
+    [DataRow("Form1.frm", "Form1.frx", false, DisplayName = "the .frx of a closed .frm")]
+    [DataRow("Form1.frm", "Form1.frx", true, DisplayName = "the .frx of an open .frm")]
+    [DataRow("Form1.FRM", "Form1.frx", false, DisplayName = "a module spelled in upper case")]
+    public async Task AChangedCompanionFile_IsReadAgain_AndTheModuleIsParsedAgain(string module, string companion, bool open)
+    {
+        var id = await LoadFormAsync(module, companion);
+        if (open)
+        {
+            Assert.IsTrue(_documents.TryGetDocument(id.Uri.ToUri(), out var loaded));
+            _documents.Open(id.Uri.ToUri(), loaded.Text + "' not saved\r\n", 5);
+        }
+
+        Assert.IsTrue(_documents.TryGetDocument(id.Uri.ToUri(), out var before));
+        _files.AddFile(Path.Combine(Root, companion), new MockFileData("two controls"u8.ToArray()));
+
+        var result = await _sut.ReloadFilesAsync([UriOf(companion)], CancellationToken.None);
+
+        Assert.AreEqual(1, result?.Reread);
+        CollectionAssert.AreEqual("two controls"u8.ToArray(), CompanionOf(id));
+        Assert.IsTrue(_documents.TryGetDocument(id.Uri.ToUri(), out var after));
+        Assert.AreEqual(before.Text, after.Text);
+        Assert.AreEqual(before.Version, after.Version);
+        // the version is what the parse is kept by: the parse of the old controls is forgotten, and then the module is parsed.
+        Received.InOrder(() =>
+        {
+            _parsing.Invalidate(id.Uri.ToUri());
+            _ = _parsing.ParseDocumentAsync(id.Uri.ToUri(), Arg.Any<CancellationToken>());
+        });
+        await _symbols.Received(1).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
+        _refresh.Received(1).Changed();
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "closed")]
+    [DataRow(true, DisplayName = "open")]
+    public async Task ADeletedCompanionFile_IsGone_AndIsReadAgainWhenItIsBack(bool open)
+    {
+        var id = await LoadFormAsync("Form1.rdform", "Form1.xaml");
+        if (open)
+        {
+            _documents.Open(id.Uri.ToUri(), "Attribute VB_Name = \"Form1\"\r\n", 5);
+        }
+
+        _files.RemoveFile(Path.Combine(Root, "Form1.xaml"));
+        await _sut.ReloadFilesAsync([UriOf("Form1.xaml")], CancellationToken.None);
+        Assert.IsEmpty(CompanionOf(id));
+
+        _files.AddFile(Path.Combine(Root, "Form1.xaml"), new MockFileData("back"u8.ToArray()));
+        await _sut.ReloadFilesAsync([UriOf("Form1.xaml")], CancellationToken.None);
+        CollectionAssert.AreEqual("back"u8.ToArray(), CompanionOf(id));
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "closed")]
+    [DataRow(true, DisplayName = "open")]
+    public async Task ACompanionFileThatIsWhatWasLoaded_ChangesNothing(bool open)
+    {
+        var id = await LoadFormAsync("Form1.rdform", "Form1.xaml");
+        if (open)
+        {
+            _documents.Open(id.Uri.ToUri(), "Attribute VB_Name = \"Form1\"\r\n", 5);
+        }
+
+        Assert.AreSame(WorkspaceReloadResult.Unchanged, await _sut.ReloadFilesAsync([UriOf("Form1.xaml")], CancellationToken.None));
+        _parsing.DidNotReceive().Invalidate(Arg.Any<Uri>());
+    }
+
+    [TestMethod]
+    public async Task TheWatchedFileChanges_ReadACompanionFileAgain()
+    {
+        var reload = Substitute.For<IWorkspaceReloadService>();
+        await LoadAsync("A.bas");
+        var changes = new WatchedFileChanges(reload, _documents, NullLogger<WatchedFileChanges>.Instance);
+
+        await changes.ChangedAsync([new FileEvent { Uri = DocumentUri.FromFileSystemPath(Path.Combine(Root, "Form1.xaml")), Type = FileChangeType.Changed }],
+            Substitute.For<OmniSharp.Extensions.LanguageServer.Protocol.Server.ILanguageServerFacade>());
+
+        await reload.Received(1).BeginReloadFilesAsync(Arg.Is<IReadOnlyList<Uri>>(files => files.Single() == UriOf("Form1.xaml")), Arg.Any<CancellationToken>());
     }
 
     [TestMethod]
