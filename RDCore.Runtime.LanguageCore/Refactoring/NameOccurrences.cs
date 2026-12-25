@@ -458,7 +458,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         Symbol? Named(string? qualifiedBy, string named) => VBProjectSymbol.ResolveQualifiedType(
             context.Resolver, qualifiedBy, named, scope.Uri, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(scope)).Symbol;
 
-        if (Named(qualifier, name) is { } type || qualifier is null)
+        var type = Named(qualifier, name);
+        if (type is not null || qualifier is null)
         {
             return type;
         }
