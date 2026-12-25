@@ -266,7 +266,7 @@ projet est celui du dossier le plus proche, en remontant à partir de là, qui a
 |---|---|
 |`Board.frm`|Renommé `Board.rdform`. Il garde les lignes `Attribute` et le code, réécrit là où RDForms le demande (ci-dessous), mais pas la description du formulaire qui les précède.|
 |`Board.xaml`|Nouveau, à côté : le formulaire et ses contrôles, avec les images que contenait le `.frx`.|
-|`Board.frx`|Supprimé si `Board.xaml` contient toutes les données que le formulaire et ses contrôles y ont, et qu'aucun autre formulaire ne l'utilise. Sinon il reste, et un avertissement dit de quel contrôle il contient encore des données, ou quel formulaire l'utilise.|
+|`Board.frx`|Supprimé si `Board.xaml` contient toutes les données que le formulaire et ses contrôles y ont, et qu'aucun autre formulaire du projet ne l'utilise. Sinon il reste, et un avertissement dit de quel contrôle il contient encore des données, ou quel formulaire l'utilise. Un `.frx` qui ne porte pas le nom du formulaire reste aussi.|
 |`.rdproj`|Liste `Board.rdform` là où il listait `Board.frm`, dans chaque projet de l'espace de travail qui liste le formulaire. Un projet sans `.rdproj` en reçoit un.|
 
 Un contrôle ou une propriété que RDForms n'a pas est conservé dans le `.xaml` sous forme de texte. `rdc port` écrit un message pour chacun, avec sa ligne dans un formulaire VB6.
