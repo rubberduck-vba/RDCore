@@ -5,7 +5,6 @@ using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Semantics;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
-using System.Runtime.CompilerServices;
 
 namespace RDCore.Runtime.LanguageCore.Static;
 
@@ -15,8 +14,6 @@ namespace RDCore.Runtime.LanguageCore.Static;
 // and is not related here.
 internal static class SetCoercionFacts
 {
-    private static readonly ConditionalWeakTable<LexicalScope, IReadOnlyDictionary<string, IReadOnlySet<string>>> Closures = new();
-
     // MS-VBAL §5.4.3.9, §5.3.1.11: the value of a Set statement, and an argument Set-assigned to a parameter declared as a class.
     public static void Record(StaticEvaluationContext context, ExpressionNode expression, VBType source, VBType destination)
     {
@@ -48,40 +45,14 @@ internal static class SetCoercionFacts
         return new SetCoercionFact(destinationClass.Name, relation);
     }
 
-    // each class module of the workspace's projects, by its address, with the addresses of the classes it is: itself, and those it implements, transitively.
+    // a library project's IUnknown is the root interface: an object of any class is one, as it is an Object. A class named IUnknown in a referenced source
+    // project is a class like any other.
+    public static bool IsRootInterface(VBClassModuleSymbol classModule)
+        => classModule.Name.Equals("IUnknown", StringComparison.OrdinalIgnoreCase)
+            && SymbolProperties.IsOfALibraryProject(classModule) && !string.IsNullOrEmpty(classModule.GetProperty(SymbolProperties.Library));
+
     private static IReadOnlyDictionary<string, IReadOnlySet<string>>? ClosuresOf(StaticEvaluationContext context)
         => context.Scope.SelfAndAncestors().FirstOrDefault(scope => scope.Kind == LexicalScopeKind.Global) is { } global
-            ? Closures.GetValue(global, static scope => Build(scope.Declarations.OfType<VBClassModuleSymbol>()))
+            ? Implementers.ClosuresOf(global)
             : null;
-
-    private static IReadOnlyDictionary<string, IReadOnlySet<string>> Build(IEnumerable<VBClassModuleSymbol> classModules)
-    {
-        var closures = new Dictionary<string, IReadOnlySet<string>>(StringComparer.Ordinal);
-        foreach (var classModule in classModules.Where(each => !SymbolProperties.IsOfALibraryProject(each)))
-        {
-            var key = classModule.Uri.AbsoluteUri;
-            if (closures.ContainsKey(key))
-            {
-                continue;
-            }
-
-            var closure = new HashSet<string>(StringComparer.Ordinal);
-            Add(classModule, closure);
-            closures[key] = closure;
-        }
-
-        return closures;
-    }
-
-    // ImplementedInterfaces is resolved recursively (ImplementedInterfaceResolution); a cycle stops at a class already seen.
-    private static void Add(VBClassModuleSymbol classModule, HashSet<string> closure)
-    {
-        if (closure.Add(classModule.Uri.AbsoluteUri))
-        {
-            foreach (var implemented in classModule.ImplementedInterfaces)
-            {
-                Add(implemented, closure);
-            }
-        }
-    }
 }

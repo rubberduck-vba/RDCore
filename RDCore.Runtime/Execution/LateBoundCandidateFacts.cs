@@ -125,7 +125,8 @@ internal static class LateBoundCandidateFacts
         var classes = ImmutableArray.CreateBuilder<VBClassModuleSymbol>();
         foreach (var assigned in possible.Classes)
         {
-            if (!symbols.TryGetModule(assigned.Uri, out var found) || found is not VBClassModuleSymbol classModule || IsImplemented(tree, classModule))
+            if (!symbols.TryGetModule(assigned.Uri, out var found) || found is not VBClassModuleSymbol classModule
+                || Implementers.Of(tree, assigned).Any())
             {
                 return [];
             }
@@ -135,8 +136,4 @@ internal static class LateBoundCandidateFacts
 
         return classes.ToImmutable();
     }
-
-    private static bool IsImplemented(ScopeTree tree, VBClassModuleSymbol classModule)
-        => tree.Global.Declarations.OfType<VBClassModuleSymbol>().Any(other => other.ImplementedInterfaceNames
-            .Any(name => string.Equals(name.Split('.')[^1], classModule.Name, StringComparison.OrdinalIgnoreCase)));
 }
