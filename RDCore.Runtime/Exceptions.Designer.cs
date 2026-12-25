@@ -304,7 +304,7 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} is still loaded when the program run unattended (--unattended) returns from its entry point: nobody is there to unload it, and the run fails..
+        ///   Looks up a localized string similar to {0} is left loaded by a program run unattended (--unattended): nobody is there to unload it, and the run fails..
         /// </summary>
         internal static string VBRuntimeError_NobodyToUnload_Verbose {
             get {

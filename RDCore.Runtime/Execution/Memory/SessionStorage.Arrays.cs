@@ -21,8 +21,9 @@ internal sealed partial class SessionStorage
     public Func<VBArrayValue, int>? LocksOf { get; set; }
 
     /// <summary>
-    /// The address of the <c>SAFEARRAY</c> describing the array held at <paramref name="holder"/> - a dynamic array field of a record, an element, a
-    /// <c>Variant</c> holding an array (<see cref="ArrayDescriptor"/>) - made the first time it is asked for; <c>0</c> for an array that has no dimensions.
+    /// The address of the <c>SAFEARRAY</c> describing the array held at <paramref name="holder"/> (a dynamic array variable in address mode, a dynamic
+    /// array field of a record, an element, or a <c>Variant</c> holding an array; see <see cref="ArrayDescriptor"/>), made the first time it is asked for;
+    /// <c>0</c> for an array that has no dimensions.
     /// </summary>
     /// <returns><see langword="false"/> when nothing at the address holds an array, or there is no room for its descriptor.</returns>
     public bool TryGetArrayPointer(MemoryAddress holder, out long pointer)
@@ -48,6 +49,7 @@ internal sealed partial class SessionStorage
         if (known is not null && known.Rank == array.Rank && (!inVariant || ReferenceEquals(known.Array, array)))
         {
             known.Array = array;
+            KeepImageOf(known.Start);
             pointer = known.Start.Value;
             return true;
         }
@@ -65,10 +67,16 @@ internal sealed partial class SessionStorage
         var made = new ArrayDescriptor(start, holder, array.Rank, array);
         _descriptors[start] = made;
         _descriptorOf[holder] = made;
+        KeepImageOf(start);
         Generation++;
         pointer = start.Value;
         return true;
     }
+
+    // whether what is bound is a dynamic array variable, which is the pointer to its descriptor in address mode, whatever it holds. Outside address mode, its
+    // address is of nothing that has bytes.
+    private bool IsArrayPointer(IBindingHandle handle)
+        => _native is not null && handle is ValueBindingHandle { Value: VBRuntimeValue<VBRuntimeArrayValue> { StoredValue.Array: VBResizableArrayValue } };
 
     // what the bytes of the pointer a dynamic array is are: what was poked into it while it points at no descriptor, the descriptor's address otherwise.
     private long ArrayPointerAt(MemoryAddress holder)
@@ -87,7 +95,7 @@ internal sealed partial class SessionStorage
 
         if (free && descriptor.Holders.Count == 0 && _descriptors.Remove(descriptor.Start))
         {
-            allocator.TryDeallocate(descriptor.Start, out _);
+            TryFree(descriptor.Start);
         }
 
         Generation++;
@@ -112,15 +120,27 @@ internal sealed partial class SessionStorage
     {
         var array = CurrentArrayOf(descriptor);
         var elements = array.Length > 0 && TryAddressOfElement(array, 0, out var first) ? first.Value : 0L;
-        return descriptor.Image(array, elements, LocksOf?.Invoke(array) ?? 0, pointerSize);
+
+        // in address mode, where native code finds the elements: what VarPtr of the first one is.
+        if (elements != 0 && GivesProcessAddresses && TryGetProcessAddress(new MemoryAddress(elements), out var pointer))
+        {
+            elements = pointer;
+        }
+
+        return descriptor.Image(array, elements, LocksOf?.Invoke(array) ?? 0, pointerSize, forNativeCode: GivesProcessAddresses);
     }
 
-    // a POKE into a descriptor: a lower bound moves the elements to other subscripts, a count makes the array shorter, its elements where they are (A11, A12);
-    // anything else is refused - the address of the elements would be memory that is not the array's, which is what the session has no way to be.
+    // a POKE into a descriptor: a lower bound moves the elements to other subscripts, a count makes the array shorter, or as long as it was, its elements
+    // where they are (A11, A12); anything else is refused - the address of the elements would be memory that is not the array's, which is what the session has
+    // no way to be.
     private bool TryPokeDescriptor(ArrayDescriptor descriptor, byte[] image)
     {
         var array = CurrentArrayOf(descriptor);
-        if (descriptor.Reshaped(array, image, DescriptorImage(descriptor), pointerSize) is not { } dimensions)
+
+        // the image is what gives the elements their block.
+        var was = DescriptorImage(descriptor);
+        var elements = _blockOfArray.TryGetValue(array, out var start) ? _arrayBlocks[start.Value].Elements : array.Length;
+        if (descriptor.Reshaped(array, elements, image, was, pointerSize) is not { } dimensions)
         {
             return false;
         }
@@ -140,13 +160,20 @@ internal sealed partial class SessionStorage
         return true;
     }
 
-    // a POKE into the pointer a dynamic array is (B12): 0 makes it an array of no dimensions, and the address of a descriptor makes it the array of that
-    // descriptor, which the two then hold - an element written through either is the other's. What it pointed at is let go of, not freed. A pointer is written
-    // a byte at a time, so one that points at no descriptor is kept as it is written, the array what it was until it does.
+    // a POKE into the pointer a dynamic array is, which is written a byte at a time (TrySetArrayPointer).
     private bool TryPokeArrayPointer(MemoryAddress holder, int within, byte value)
     {
         var bytes = StringHolders.PointerBytes(ArrayPointerAt(holder), pointerSize);
         bytes[within] = value;
+        return TrySetArrayPointer(holder, bytes);
+    }
+
+    // sets the pointer of the dynamic array at holder to bytes (B12): 0 makes it an array of no dimensions, and the address of a descriptor makes it the
+    // array of that descriptor, which the two then hold: an element written through either is the other's. What it pointed at is let go of, not freed. One
+    // that points at no descriptor of the session's is kept as it is written, the array what it was: a POKE has more bytes to write, and a descriptor of
+    // native code's own is not read.
+    private bool TrySetArrayPointer(MemoryAddress holder, byte[] bytes)
+    {
         var pointer = pointerSize == sizeof(int) ? BitConverter.ToInt32(bytes) : BitConverter.ToInt64(bytes);
         var target = _descriptors.GetValueOrDefault(new MemoryAddress(pointer));
         if (pointer != 0 && target is null)

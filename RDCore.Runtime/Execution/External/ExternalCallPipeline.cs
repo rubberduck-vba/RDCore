@@ -1,3 +1,4 @@
+using RDCore.External.Automation;
 using RDCore.External.Client;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Errors.Abstract;
@@ -74,12 +75,16 @@ public sealed record class ExternalCallPipeline(
     // the error the last answered call that raised one raised: what tells an answer's error from the same error of the real member.
     internal IVBRaisableError? AnsweredError { get; private set; }
 
-    // the provider that runs a call: the first that accepts it, in order.
+    // the provider that runs a call: the first that accepts it, in order. A provider that holds an object accepts the calls whose first argument it is, which is
+    // the object a member is called on. A function called on none, as CallByName is, may take an object first: the providers are asked without its arguments.
     private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
     {
+        var asked = request.Arguments is [VBRuntimeValue<VBRuntimeObjectId>, ..] && !StdLibDispatcher.HasReceiver(request.Member)
+            ? request with { Arguments = [] }
+            : request;
         foreach (var provider in Providers)
         {
-            if (provider.CanDispatch(request))
+            if (provider.CanDispatch(asked))
             {
                 return provider;
             }
@@ -109,6 +114,21 @@ public sealed record class ExternalCallPipeline(
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
+        // the policy, the interceptors and the providers each read which member is called, from the symbol or from its key: a name no member can have is one
+        // they could read differently, and is no member of the object's.
+        if (request is { IsAutomation: true, IsCreation: false, Obtains: null } && !Automation.LateBinding.IsAMembersName(request.Member.Name))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request.CallSite, $"{request.Describe()}: no object has a member of this name."));
+        }
+
+        // nor is a ProgID with a null character any class's: the policy's rules and the server must read the same name.
+        if ((request.Obtains?.ProgId ?? request.Creates?.GetProperty(SymbolProperties.ProgId))?.Contains('\0') is true)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ActiveXComponentCantCreateObject, request.CallSite, $"{request.Describe()}: no class has this ProgID."));
+        }
+
         // a call of a form's, or of what a form handed out, is the program's own user interface: the platform answers it, which every interceptor is told.
         var platform = Forms.PlatformObjects.Of(Session);
         if (!request.IsAnsweredByPlatform && platform.Answers(Session, request))
@@ -124,7 +144,18 @@ public sealed record class ExternalCallPipeline(
             // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
             if (interceptor is ExecutionPolicyInterceptor policy)
             {
-                var decision = policy.Intercept(request, ref runner, resolver);
+                ExternalCallDecision decision;
+                try
+                {
+                    decision = policy.Intercept(request, ref runner, resolver);
+                }
+                catch (AutomationException failure)
+                {
+                    // the machine's servers could not say which class the call asks for: it fails as the call to them would have.
+                    return RuntimeSemanticsEvaluationResult.Error(Automation.AutomationErrors.ToError(
+                        failure, request.CallSite, request.Describe(), obtaining: request.Obtains is not null, creating: request.IsCreation));
+                }
+
                 if (decision.IsBlocked)
                 {
                     return Refused(request, decision);

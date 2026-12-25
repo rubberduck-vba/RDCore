@@ -345,5 +345,14 @@ namespace RDCore.Parsing {
                 return ResourceManager.GetString("VBCompileError_ExpectedZeroOrOne_Verbose", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Expected: Base or Compare or Explicit or Private.
+        /// </summary>
+        internal static string VBCompileError_ExpectedBaseOrCompareOrExplicitOrPrivate_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_ExpectedBaseOrCompareOrExplicitOrPrivate_Verbose", resourceCulture);
+            }
+        }
     }
 }

@@ -31,6 +31,27 @@ public sealed class HostSemanticsTests
         CollectionAssert.AreEquivalent(new[] { "Program", "Widget" }, payload.Modules.Select(model => model.Module.Fragment.TrimStart('#')).ToArray());
     }
 
+    // a count makes new lists of declarations: the same ones are the same count.
+    [TestMethod]
+    public async Task TheProjectIsCountedOnce_ForAllItsModules()
+    {
+        (string, string) gadget = ("Gadget", ModuleWorkspace.ClassModule("Gadget", "Public Weight As Long"));
+        await ModuleWorkspace.WithHostAsync([Widget, gadget], Program("Public Sub Main()", "End Sub"), provider =>
+        {
+            var first = provider.Image.ModelsAcrossProject(provider.Session).ToDictionary(model => model.Module.AbsoluteUri);
+            var second = provider.Image.ModelsAcrossProject(provider.Session);
+
+            Assert.HasCount(3, second);
+            foreach (var model in second)
+            {
+                Assert.IsNotEmpty(model.Declarations);
+                Assert.IsTrue(first[model.Module.AbsoluteUri].Declarations == model.Declarations, $"{model.Module.Fragment} was counted again");
+            }
+
+            return Task.CompletedTask;
+        });
+    }
+
     [TestMethod]
     public async Task ASingleModule_CanBeAskedFor()
     {

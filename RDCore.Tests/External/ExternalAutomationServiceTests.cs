@@ -3,6 +3,7 @@ using RDCore.External.Hosting;
 using RDCore.External.Protocol;
 using System.Globalization;
 using System.Reflection;
+using System.Runtime.InteropServices;
 
 namespace RDCore.Tests.External;
 
@@ -45,8 +46,10 @@ public sealed class ExternalAutomationServiceTests
 
         public bool IsAvailable => true;
 
+        public Valve? LastCreated { get; private set; }
+
         public object CreateObject(string progId) => progId == "Rig.Valve"
-            ? new Valve()
+            ? LastCreated = new Valve()
             : throw new AutomationException(unchecked((int)0x800401F3), "Invalid class string.");
 
         public object? Invoke(object target, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference, CultureInfo culture)
@@ -193,6 +196,109 @@ public sealed class ExternalAutomationServiceTests
         Assert.IsTrue(told.IsSynchronous);
         Assert.AreEqual(Environment.CurrentManagedThreadId, madeOn);
     }
+
+    // raises an event with the arguments, which the environment host answers as `answer` does, and gives them back as the server finds them.
+    private static object?[] Raise(object?[] arguments, Func<ExternalAutomationService, ExternalValue[], AutomationEventResult> answer)
+    {
+        var platform = new FakePlatform();
+        var service = new ExternalAutomationService(platform);
+        _ = service.Advise(new AutomationAdviseParams { Source = Create(service) });
+        service.RaiseOnClient = raised => Task.FromResult(answer(service, raised.Arguments));
+
+        platform.LastCreated!.Raise!(new AutomationEvent("Offered", arguments, isSynchronous: true, _ => { }));
+        return arguments;
+    }
+
+    private static void LetGo(ExternalAutomationService service, ExternalValue passed)
+        => Assert.IsNull(service.Release(new AutomationReleaseParams { Handle = passed.Handle }).Failure);
+
+    // Excel's WorkbookBeforeSave(ByVal Wb, ByVal SaveAsUI, Cancel): the session lets go of a Wb no handler kept before it answers.
+    [TestMethod]
+    [DataRow(true, DisplayName = "an object no handler keeps")]
+    [DataRow(false, DisplayName = "an object a handler keeps")]
+    public void WhatTheHandlersLeft_IsWhatTheServerFinds_AfterAnObjectTheEventPassed(bool isLetGo)
+    {
+        var book = new Valve();
+
+        var found = Raise([book, false, false], (service, passed) =>
+        {
+            if (isLetGo)
+            {
+                LetGo(service, passed[0]);
+            }
+
+            return new AutomationEventResult { Arguments = [passed[0], Wire(true), Wire(true)] };
+        });
+
+        CollectionAssert.AreEqual(new object[] { book, true, true }, found);
+    }
+
+    // ADO's WillChangeField(ByVal cFields, ByVal Fields, adStatus, ByVal pRecordset) passes its fields in an array.
+    [TestMethod]
+    public void WhatTheHandlersLeft_IsWhatTheServerFinds_AfterAnArrayOfObjectsNoHandlerKeeps()
+    {
+        var field = new Valve();
+
+        var found = Raise([new[] { new UnknownWrapper(field) }, false], (service, passed) =>
+        {
+            LetGo(service, passed[0].Elements!.Single());
+            return new AutomationEventResult { Arguments = [passed[0], Wire(true)] };
+        });
+
+        Assert.AreSame(field, ((UnknownWrapper[])found[0]!).Single().WrappedObject);
+        Assert.AreEqual(true, found[1]);
+    }
+
+    [TestMethod]
+    public void AnObjectTheEventPassed_LeftInAnotherArgument_IsTheOneTheServerFindsThere()
+    {
+        var other = new Valve();
+
+        var found = Raise([new Valve(), other, false], (service, passed) =>
+        {
+            LetGo(service, passed[0]);
+            LetGo(service, passed[1]);
+            return new AutomationEventResult { Arguments = [passed[1], passed[1], Wire(true)] };
+        });
+
+        CollectionAssert.AreEqual(new object[] { other, other, true }, found);
+    }
+
+    [TestMethod]
+    public void AnObjectTheEventDidNotPass_LeftInAnArgument_IsTheOneTheServerFindsThere()
+    {
+        var own = new Valve();
+
+        var found = Raise([own, false], (service, _) => new AutomationEventResult
+        {
+            Arguments = [new ExternalValue { Kind = ExternalValueKind.Object, Handle = Create(service) }, Wire(true)],
+        });
+
+        Assert.IsInstanceOfType<Valve>(found[0]);
+        Assert.AreNotSame(own, found[0]);
+        Assert.AreEqual(true, found[1]);
+    }
+
+    [TestMethod]
+    public void AnEventThatFailed_LeavesTheServerItsArguments()
+    {
+        var book = new Valve();
+
+        var found = Raise([book, false], (_, passed) => new AutomationEventResult
+        {
+            Arguments = [passed[0], Wire(true)], Failure = new ExternalFailure { HResult = unchecked((int)0x80004005), Message = "The handler failed." },
+        });
+
+        CollectionAssert.AreEqual(new object[] { book, false }, found);
+    }
+
+    // what reads no answer at all is a fault of the platform's, and is not kept from the server's side.
+    [TestMethod]
+    public void AnAnswerThatIsNoValue_IsAFailure_AndIsNotHidden()
+        => Assert.ThrowsExactly<FormatException>(() => Raise([new Valve(), false], (_, passed) => new AutomationEventResult
+        {
+            Arguments = [passed[0], new ExternalValue { Kind = ExternalValueKind.Boolean, Text = "neither" }],
+        }));
 
     [TestMethod]
     public void AnEventNobodyListensTo_IsNotRaised_AndTheServerFindsItsArgumentsAsItPassedThem()

@@ -76,7 +76,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
                 ExecutionOutcome.Completed when run.Returns => ProgramInvocationResult.Returned(run.Value),
                 ExecutionOutcome.Completed => ProgramInvocationResult.Completed(),
                 ExecutionOutcome.RuntimeError => ProgramInvocationResult.RuntimeError(result.ErrorNumber, result.ErrorMessage, result.ErrorCode)
-                    with { ErrorVerbose = result.ErrorVerbose },
+                    with { ErrorVerbose = result.ErrorVerbose, RefusedArgument = run.RefusedArgument },
                 ExecutionOutcome.Halted => ProgramInvocationResult.Ended(ExecutionOutcome.Halted, Resources.Host_TheProgramEnded),
                 var other => ProgramInvocationResult.Ended(other, result.ErrorMessage),
             }) with { EndedProgram = endedProgram };
@@ -359,7 +359,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
                 ? procedure
                 : null;
 
-    // what one run of a plan leaves for the machine: the calls it made, and the run's value, as JSON.
+    // what one run of a plan leaves for the machine: the calls it made, the run's value, as JSON, and the parameter whose argument refused the run.
     private sealed class PlanRun
     {
         public InvocationCalls? Calls { get; set; }
@@ -367,6 +367,17 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
         public bool Returns { get; set; }
 
         public JsonNode? Value { get; set; }
+
+        public string? RefusedArgument { get; private set; }
+
+        // a parameter of a type that no JSON value converts to refuses every argument: the fault is the program's, and the parameter is not named.
+        public void RefuseArgumentOf(VBParameterSymbol parameter)
+        {
+            if (new JsonSchemaSet(static _ => null).SchemaOf(parameter.ResolvedType) is not null)
+            {
+                RefusedArgument = parameter.Name;
+            }
+        }
     }
 
     // what the arguments of a call are made of besides JSON values: the values of the calls, by their names; the run's value, for a result call; the
@@ -544,7 +555,7 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
 
         var procedureArguments = invocation.Arguments.Select(pair => (ProgramArgument)new ProgramValueArgument(pair.Key, pair.Value))
             .Concat(invocation.ProcedureArguments).ToList();
-        var (bound, refusal) = Bind(session, pipeline, procedure!, me, procedureArguments, given);
+        var (bound, refusal) = Bind(session, pipeline, procedure!, me, procedureArguments, given, run);
         if (refusal is not null)
         {
             return refusal;
@@ -741,9 +752,11 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
     // the program's, which keeps its state from one invocation to the next: a reference to it makes it when it holds none, as the class's name does in code.
     // Any other class's is a new object of the class, made as New makes one and held as the invocation's temporary, which lets go of it once the value is
     // taken: its Class_Terminate runs then. A Class_Initialize runs when the object is made, and an error it leaves unhandled is the invocation's.
+    // run is given for the invocation's own arguments only: it is told the parameter whose JSON value does not convert, or that needs one and has none. An
+    // error of the program's code (a Property Let of the object an argument is, the default of an Optional parameter) names none.
     private static (IRuntimeValue[]? Arguments, IVBRaisableError? Refusal) Bind(
         IRuntimeSession session, RuntimeExecutionPipeline pipeline, VBTypeMemberSymbol procedure,
-        (Func<RuntimeSemanticsEvaluationResult> Make, string Class)? me, IReadOnlyList<ProgramArgument> arguments, Given given)
+        (Func<RuntimeSemanticsEvaluationResult> Make, string Class)? me, IReadOnlyList<ProgramArgument> arguments, Given given, PlanRun? run = null)
     {
         var parameters = MemberParameters.Of(procedure);
         var named = new Dictionary<string, ProgramArgument>(StringComparer.OrdinalIgnoreCase);
@@ -805,11 +818,29 @@ internal sealed class ProgramMachine(EnvironmentSessionProvider provider, IError
             }
             else
             {
+                if (!parameter.IsOptional)
+                {
+                    run?.RefuseArgumentOf(parameter);
+                }
+
                 return (null,
                     Refused(VBRuntimeErrorId.ArgumentNotOptional, Verbose(Resources.Host_ArgumentNotOptional_Verbose, parameter.Name, procedure.Name)));
             }
 
-            IVBRaisableError? Converted(JsonNode? value) => json.FromJson(value, parameter.ResolvedType, out var converted) ?? Bound(converted!.RuntimeValue);
+            IVBRaisableError? Converted(JsonNode? value)
+            {
+                if (json.FromJson(value, parameter.ResolvedType, out var converted, out var raisedByProgram) is not { } error)
+                {
+                    return Bound(converted!.RuntimeValue);
+                }
+
+                if (!raisedByProgram)
+                {
+                    run?.RefuseArgumentOf(parameter);
+                }
+
+                return error;
+            }
 
             IVBRaisableError? Bound(IRuntimeValue value)
             {

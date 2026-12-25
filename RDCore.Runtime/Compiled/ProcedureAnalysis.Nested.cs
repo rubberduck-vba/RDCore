@@ -91,9 +91,10 @@ internal sealed partial class ProcedureAnalysis
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set } assignment }
                 when assignment.Target is SimpleNameExpressionNode || ObjectFieldOf(Bind(assignment.Target)) is not null
                 => Bind(assignment.Value) is var value && (value is BoundNew || Calls(value)),
-            // a Set of a property of an object to what a call returns, which is given to its Property Set (AccessorCallOf).
+            // a Set of a property of an object to what a call returns, or to a New, which is given to its Property Set (AccessorCallOf).
             { Kind: InstructionKind.Simple, Node: AssignmentStatementNode { Kind: AssignmentKind.Set, Target: MemberAccessExpressionNode } assignment }
-                => Bind(assignment.Target) is BoundMember { Member: VBPropertyGetMemberSymbol or VBPropertySetMemberSymbol } && Calls(Bind(assignment.Value)),
+                => Bind(assignment.Target) is BoundMember { Member: VBPropertyGetMemberSymbol or VBPropertySetMemberSymbol }
+                    && Bind(assignment.Value) is var given && (given is BoundNew || Calls(given)),
             // a With of what a call returns, or of a New, whose Initialize is a call.
             { Kind: InstructionKind.With, Node: WithStatementNode with }
                 => Bind(with.WithExpression) is var target && (target is BoundNew || Calls(target)),
@@ -125,15 +126,16 @@ internal sealed partial class ProcedureAnalysis
         _ => [],
     };
 
-    // what a Let that calls inside its value, or inside a subscript of its target, assigns: a variable (IsScalarTarget); a field of a record, a member of an
-    // object, or an element of an array of a scalar type or of Variants, each found once the value is evaluated, after its calls, as the interpreter finds
-    // it (MS-VBAL §5.4.3.8). A String field of variable length is not among them: no step of these assigns it, and a Let of it is translated as any is.
+    // what a Let that calls inside its value, or inside a subscript of its target, assigns: a variable (IsScalarTarget); a property of the class whose code
+    // runs, named alone (OwnPropertyOf); a field of a record, a member of an object, or an element of an array of a scalar type or of Variants, each found
+    // once the value is evaluated, after its calls, as the interpreter finds it (MS-VBAL §5.4.3.8). A String field of variable length is not among them: no
+    // step of these assigns it, and a Let of it is translated as any is.
     private bool IsNestedTarget(ExpressionNode target)
     {
         var bound = Bind(target);
         return target switch
         {
-            SimpleNameExpressionNode => IsScalarTarget(bound),
+            SimpleNameExpressionNode => IsScalarTarget(bound) || OwnPropertyOf(bound) is not null,
             MemberAccessExpressionNode => IsMemberOfAnObject(bound) || RecordFieldOf(bound) is (_, var type) && !IsText(type),
             IndexExpressionNode => (FieldElementOf(bound) ?? bound) is BoundIndex index && ArrayOf(index.Callee) is { Class: ElementClass.Scalar or ElementClass.Variant },
             _ => false,

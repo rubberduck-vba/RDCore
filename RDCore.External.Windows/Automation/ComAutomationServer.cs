@@ -73,6 +73,10 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
         return Activator.CreateInstance(type) ?? throw new AutomationException(ClassNotRegistered, $"'{progId}' could not be created.");
     })!;
 
+    // read from the registry, which needs no apartment.
+    /// <inheritdoc/>
+    public IReadOnlyList<string>? RegisteredNamesOf(string name) => RegisteredClasses.NamesOf(name);
+
     // what GetObject asks for that COM says the file, or the moniker, cannot be opened as: MS-VBA's 432 (observed in Excel).
     private const int CannotOpenFile = unchecked((int)0x800401EA);
 
@@ -694,12 +698,18 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
                 return MemberNotFound;
             }
 
-            // the arguments are in the order they are written in, last first.
-            var size = IntPtr.Size == 8 ? 24 : 16;
-            var count = parameters.ArgumentCount;
-            var first = parameters.Arguments;
-            var locations = Enumerable.Range(0, count).Select(index => first + ((count - 1 - index) * size)).ToArray();
-            var arguments = locations.Select(ArgumentAt).ToArray();
+            IntPtr[] locations;
+            try
+            {
+                locations = LocationsOf(name, parameters);
+            }
+            catch (AutomationException failure)
+            {
+                LastFailure = failure;
+                return failure.HResult;
+            }
+
+            var arguments = Array.ConvertAll(locations, ArgumentAt);
             var sent = (object?[])arguments.Clone();
 
             var outer = _handlingEvent;
@@ -722,6 +732,72 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             // what the handlers left in an argument that was passed by reference is what the server reads when this returns.
             WriteBackChanged(locations, sent, arguments, toServer);
             return 0;
+        }
+
+        // where the argument of each parameter is, first to last. The server's named arguments come first (Excel names all of an event's), each with the number of
+        // its parameter in the identifiers; the others follow, last first. A parameter no argument is for is left out. Which parameter an identifier that is no
+        // parameter's, or is another argument's too, was meant for is not known: the event fails.
+        private static IntPtr[] LocationsOf(string name, in DispatchParameters parameters)
+        {
+            const int ParameterNotFound = unchecked((int)0x80020004);
+
+            var size = IntPtr.Size == 8 ? 24 : 16;
+            var count = parameters.ArgumentCount;
+            var named = parameters.NamedArgumentCount;
+            if (named < 0 || named > count)
+            {
+                throw new AutomationException(BadParameterCount, $"The event '{name}' was raised with {count} arguments, {named} of them named.");
+            }
+
+            var length = count - named;
+            for (var index = 0; index < named; index++)
+            {
+                // a type library counts a member's parameters in 16 bits.
+                var parameter = Marshal.ReadInt32(parameters.NamedArgumentIds, index * sizeof(int));
+                if (parameter is < 0 or >= short.MaxValue)
+                {
+                    throw new AutomationException(ParameterNotFound, $"The event '{name}' was raised with an argument for parameter {parameter}, which it cannot have.");
+                }
+
+                length = Math.Max(length, parameter + 1);
+            }
+
+            var locations = new IntPtr[length];
+            for (var index = 0; index < count - named; index++)
+            {
+                locations[index] = parameters.Arguments + ((count - 1 - index) * size);
+            }
+
+            for (var index = 0; index < named; index++)
+            {
+                var parameter = Marshal.ReadInt32(parameters.NamedArgumentIds, index * sizeof(int));
+                if (locations[parameter] != IntPtr.Zero)
+                {
+                    throw new AutomationException(ParameterNotFound, $"The event '{name}' was raised with two arguments for parameter {parameter}.");
+                }
+
+                locations[parameter] = parameters.Arguments + (index * size);
+            }
+
+            for (var index = 0; index < length; index++)
+            {
+                if (locations[index] == IntPtr.Zero)
+                {
+                    locations[index] = LeftOut;
+                }
+            }
+
+            return locations;
+        }
+
+        // the argument of a parameter the server gives none for, as a server passes one it leaves out (DISP_E_PARAMNOTFOUND): by value, so never written. Never freed.
+        private static readonly IntPtr LeftOut = MakeLeftOut();
+
+        private static IntPtr MakeLeftOut()
+        {
+            var argument = NativeVariant.Allocate(1);
+            NativeVariant.Write(Missing.Value, argument);
+            return argument;
         }
 
         // what an event last failed with, for a debugger: the server that raised it is only told that its call failed, or finds an argument as it was.
@@ -777,11 +853,14 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
     }
 
     // whether an argument is what the server passed: an object of the session's is, whichever side's value of it came back, and so is a Currency or an Error
-    // that crossed to another process and back, in another wrapper.
+    // that crossed to another process and back, in another wrapper. An object of a server's is the same only by reference, and is asked nothing: the session can
+    // have let go of it while the event was handled, and a test for an interface then throws.
     // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
 #pragma warning disable CS0618
     private static bool IsSame(object? sent, object? left) => (sent, left) switch
     {
+        _ when ReferenceEquals(sent, left) => true,
+        (not null, _) when Marshal.IsComObject(sent) => false,
         (ISessionObjectStandIn passed, ISessionObjectStandIn returned) => passed.SessionObject == returned.SessionObject,
         (CurrencyWrapper passed, CurrencyWrapper returned) => Equals(passed.WrappedObject, returned.WrappedObject),
         (ErrorWrapper passed, ErrorWrapper returned) => passed.ErrorCode == returned.ErrorCode,

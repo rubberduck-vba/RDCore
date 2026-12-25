@@ -50,6 +50,7 @@ public sealed class LoneDocumentProjectsTests
     private readonly List<HostProjectAnalyzeParams> _analyzed = [];
     private readonly List<HostProjectReleaseParams> _released = [];
     private readonly SymbolSyncService _sync;
+    private readonly WorkspaceCompositionCache _compositions = new();
 
     public LoneDocumentProjectsTests()
     {
@@ -84,7 +85,7 @@ public sealed class LoneDocumentProjectsTests
         var options = Options.Create(new SdkAppOptions());
         var composer = OneProject.Composer(_documents, _parsing, new NoLibraries(), options, _projects);
         _sync = new SymbolSyncService(orchestration, _parsing, _documents, new IntrinsicSymbolResolver(), options,
-            NullLogger<SymbolSyncService>.Instance, _projects, composer);
+            NullLogger<SymbolSyncService>.Instance, _projects, composer, compositions: _compositions);
     }
 
     private bool Parsed(Uri uri, NSubstitute.Core.CallInfo call, int outIndex)
@@ -116,6 +117,17 @@ public sealed class LoneDocumentProjectsTests
             .Select(each => each.ModuleName).Distinct(StringComparer.OrdinalIgnoreCase);
 
     private static bool Same(Uri? left, Uri right) => left is not null && SymbolUri.SameRoot(left, right);
+
+    [TestMethod]
+    public async Task ADocumentNoProjectLists_IsComposedThroughTheCache()
+    {
+        _documents.Initialize(string.Empty);
+        Opened(OneFile);
+
+        await _sync.SyncDocumentAsync(OneFile, CancellationToken.None);
+
+        Assert.AreEqual(1, _compositions.Composed);
+    }
 
     // each path of a document of no project: a file in a folder-less server, an untitled buffer, a file outside the workspace's folders.
     [TestMethod]

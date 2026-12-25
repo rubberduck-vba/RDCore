@@ -515,7 +515,7 @@ public sealed class LetAssignmentEvaluator(
             : null;
 
     // the accessor of the module that declares the property which an assignment invokes: for a Let or, with isSet, a Set assignment.
-    private static VBTypeMemberSymbol? AccessorOf(IRuntimeSession session, VBTypeMemberSymbol property, bool isSet)
+    internal static VBTypeMemberSymbol? AccessorOf(IRuntimeSession session, VBTypeMemberSymbol property, bool isSet)
         => PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri)
             .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))
             .Prepend(property),

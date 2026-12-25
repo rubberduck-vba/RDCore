@@ -204,23 +204,30 @@ internal static class RDFormsUI
 
         // the call is made for the event of the external host its thread handles, if any: what a handler of the form calls there is too.
         var raised = RemoteAutomationServer.HandlingEvent;
-        var operation = dispatcher.InvokeAsync(() =>
+        Func<T> asked = () =>
         {
             var outer = RemoteAutomationServer.HandlingEvent;
             RemoteAutomationServer.HandlingEvent = raised;
             try
             {
-                return Make(program, call);
+                return Run(program, call);
             }
             finally
             {
                 RemoteAutomationServer.HandlingEvent = outer;
             }
-        }, DispatcherPriority.Send);
-        _ = Arrived.Set();
+        };
 
         // the call completes on the UI thread, which is never the thread that waits for it.
 #pragma warning disable VSTHRD002
+        // the UI thread waits for the server's call that raised the event this thread waits for: it makes this one there, and dispatches nothing.
+        if (ServedCall.OfEvent is { } waited && waited.TryAsk(asked, out var made))
+        {
+            return made.GetAwaiter().GetResult();
+        }
+
+        var operation = dispatcher.InvokeAsync(asked, DispatcherPriority.Send);
+        _ = Arrived.Set();
         return operation.GetTask().GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
     }

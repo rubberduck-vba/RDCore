@@ -56,8 +56,9 @@ internal static class ByReferenceArgument
     /// </summary>
     /// <param name="value">The value, as <see cref="IAutomationServer"/> has them.</param>
     /// <param name="argument">The VARIANT the server passed. An array's location is left as it is.</param>
+    /// <param name="freeText">What lets go of the text the location held: SysFreeString unless given.</param>
     /// <exception cref="AutomationException">The location cannot hold the value, or is of a type that is not known: it is as it was.</exception>
-    public static void Write(object? value, IntPtr argument)
+    public static void Write(object? value, IntPtr argument, Action<IntPtr>? freeText = null)
     {
         var passed = (ushort)Marshal.ReadInt16(argument);
         if ((passed & ByReference) == 0 || HasNoLocation(argument))
@@ -82,7 +83,7 @@ internal static class ByReferenceArgument
                 break;
 
             case Bstr:
-                ReplaceText(value, location);
+                ReplaceText(value, location, freeText);
                 break;
 
             case var array when (array & ArrayFlag) != 0:
@@ -96,7 +97,7 @@ internal static class ByReferenceArgument
 
     private static IntPtr LocationOf(IntPtr argument) => Marshal.ReadIntPtr(argument, NativeVariant.ValueOffset);
 
-    private static void ReplaceText(object? value, IntPtr location)
+    private static void ReplaceText(object? value, IntPtr location, Action<IntPtr>? freeText)
     {
         var made = NativeVariant.Allocate(1);
         try
@@ -107,7 +108,7 @@ internal static class ByReferenceArgument
             var replaced = Marshal.ReadIntPtr(location);
             Marshal.WriteIntPtr(location, Marshal.ReadIntPtr(made, NativeVariant.ValueOffset));
             Marshal.WriteIntPtr(made, NativeVariant.ValueOffset, IntPtr.Zero);
-            Marshal.FreeBSTR(replaced);
+            (freeText ?? Marshal.FreeBSTR)(replaced);
         }
         finally
         {

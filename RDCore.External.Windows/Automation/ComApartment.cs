@@ -1,4 +1,5 @@
-﻿using System.Collections.Concurrent;
+﻿using RDCore.External.Client;
+using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
@@ -11,8 +12,9 @@ namespace RDCore.External.Windows.Automation;
 /// <remarks>
 /// <para>
 /// A COM object written for a desktop expects to be called on the thread that created it, and an ActiveX control expects that thread to pump the messages of the
-/// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it - by
-/// a handler of an event it raised, or by a call it is running - is run at once.
+/// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it
+/// (by a handler of an event it raised, or by a call it is running) is run at once. While the thread of the RDForms windows waits for a call, it makes what the
+/// handlers of an event raised inside that call ask of the forms: such a handler can read a form.
 /// </para>
 /// <para>
 /// Between calls the thread waits for the next one or for a message, whichever comes first (<c>MsgWaitForMultipleObjectsEx</c>), so a form that is shown modeless
@@ -99,8 +101,12 @@ public sealed class ComApartment : IDisposable
         T? result = default;
         Exception? failure = null;
         using var done = new ManualResetEventSlim();
+        var served = ServedThread.Current is null ? null : new ServedCall();
         Post(() =>
         {
+            // a call made inside another one, in a modal loop, is its own thread's: what its events ask is not asked of the outer call's.
+            var outer = ServedCall.Made;
+            ServedCall.Made = served;
             try
             {
                 result = call();
@@ -111,6 +117,8 @@ public sealed class ComApartment : IDisposable
             }
             finally
             {
+                ServedCall.Made = outer;
+                served?.Over();
                 done.Set();
             }
         });
@@ -122,6 +130,7 @@ public sealed class ComApartment : IDisposable
             Thread.SpinWait(20);
         }
 
+        served?.Wait();
         done.Wait();
         if (failure is not null)
         {

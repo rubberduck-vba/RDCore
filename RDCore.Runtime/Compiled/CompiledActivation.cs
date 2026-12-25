@@ -1645,7 +1645,7 @@ public sealed partial class CompiledActivation : ILightActivation
     private ScopeTree _scopes = null!;
 
     // what says, as one number, whether anything a call made directly depends on changed: what the interpreter is wanted for, the session's symbols, an
-    // error nothing can trap, and the engine (CompiledExecution.EngineEpoch).
+    // error nothing can trap, the program asked to stop, and the engine (CompiledExecution.EngineEpoch).
     private readonly SessionHalt? _sessionHalt;
     private readonly SymbolTable? _table;
     private readonly SessionErrorState? _errors;
@@ -1681,7 +1681,8 @@ public sealed partial class CompiledActivation : ILightActivation
             return true;
         }
 
-        if (_session.Errors.Untrappable is not null || !ReferenceEquals(_session.Symbols.Scopes, _scopes) || _halt.WantsInterpreter || _executor.Observation is not null
+        if (_session.Errors.Untrappable is not null || _halt.Pending is not null || !ReferenceEquals(_session.Symbols.Scopes, _scopes)
+            || _halt.WantsInterpreter || _executor.Observation is not null
             || CompiledExecution.EngineFor(_session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled)
         {
             return false;
@@ -1734,8 +1735,9 @@ public sealed partial class CompiledActivation : ILightActivation
     /// the procedure was edited while the program waited in the callee, and the activation goes on in its edited body (<see cref="CallStackFrame.HasPendingRebase"/>);
     /// or the session's symbols were defined again while the callee ran - an edit made while the program waited - and what compiled code calls, and how,
     /// may not be what it was compiled for. The interpreter goes on with them as they are now, from the instruction after the call. So it does after a call, or
-    /// an instruction it ran alone, that let go of an object whose <c>Terminate</c> left an error unhandled (<see cref="ISessionErrorState.Untrappable"/>):
-    /// the program stops with it there, before the next instruction, as the interpreter stops it (<c>ProcedureExecutor.RunInstructions</c>). And so it does
+    /// an instruction it ran alone, that let go of an object whose <c>Terminate</c> left an error unhandled (<see cref="ISessionErrorState.Untrappable"/>),
+    /// or ended or stopped the program (<see cref="ISessionHalt.Pending"/>): the program stops with it there, before the next instruction, as the
+    /// interpreter stops it (<c>ProcedureExecutor.RunInstructions</c>). And so it does
     /// after one during which a break was asked for, which is not answered: the interpreter breaks there, before the next instruction, where compiled code
     /// would look only at the back edge of a loop.
     /// </summary>
@@ -1746,7 +1748,8 @@ public sealed partial class CompiledActivation : ILightActivation
     // the error, the interpreter wanted and the symbols defined again are looked at only when the number of what they depend on changed since the activation
     // last found none of them (MayEnterDirectly).
     public bool WantsInterpreterAfterCall => _frame is { HasPendingRebase: true } || _executor.IsCancellationPending
-        || !IsUnchanged && (_session.Errors.Untrappable is not null || _halt.WantsInterpreter || !ReferenceEquals(_session.Symbols.Scopes, _scopes));
+        || !IsUnchanged && (_session.Errors.Untrappable is not null || _halt.Pending is not null || _halt.WantsInterpreter
+            || !ReferenceEquals(_session.Symbols.Scopes, _scopes));
 
     /// <summary>
     /// Hands the activation to the interpreter at the call at <paramref name="pc"/> that did not return: with the error the callee raised, which the

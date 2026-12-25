@@ -3,8 +3,8 @@ using RDCore.SDK.Runtime.Shared;
 
 namespace RDCore.Runtime.Execution.Memory;
 
-// the images of a session in address mode: its blocks whose addresses native code was given, kept in native memory with what the session holds there, and
-// the BSTRs its Strings are in. Native code runs only between SyncBeforeNative and SyncAfterNative, so nothing else changes them.
+// the images of a session in address mode: its blocks whose addresses native code was given or finds in another such block, kept in native memory with what
+// the session holds there, and the BSTRs its Strings are in. Native code runs only between SyncBeforeNative and SyncAfterNative, so nothing else changes them.
 internal sealed partial class SessionStorage
 {
     private NativeImages? _native;
@@ -14,8 +14,23 @@ internal sealed partial class SessionStorage
     /// </summary>
     internal NativeImages? Native => _native;
 
-    // the blocks whose address was given (TryGetProcessAddress), each with the bytes last written to its native memory or read from it.
+    // the blocks whose address was given (TryGetProcessAddress), or is in the bytes of one of them (a SAFEARRAY, its elements), each with the bytes last
+    // written to its native memory or read from it: none until it is first written. A block that is freed leaves them (TryFree).
     private readonly Dictionary<MemoryAddress, byte[]> _images = [];
+
+    /// <summary>
+    /// How many blocks have an image native code reads.
+    /// </summary>
+    internal int ImagedBlocks => _images.Count;
+
+    // the block that starts at an address is written before native code runs, when it is in native memory.
+    private void KeepImageOf(MemoryAddress start)
+    {
+        if (IsInNativeMemory(start))
+        {
+            _images.TryAdd(start, []);
+        }
+    }
 
     private bool IsInNativeMemory(MemoryAddress address) => _native is not null && allocator is SessionMemory memory && memory.IsNative(address);
 
@@ -30,21 +45,35 @@ internal sealed partial class SessionStorage
             return;
         }
 
-        // the blocks first: the pointer a String is makes the BSTR of what it holds now.
-        foreach (var start in _images.Keys.ToList())
+        // the blocks first: the pointer a String is makes the BSTR of what it holds now. The pointer a dynamic array is adds its SAFEARRAY to the blocks, which
+        // may add its elements, and they more arrays: each block added is written in its turn, until there is none.
+        var blocks = _images.Keys.ToList();
+        while (blocks.Count > 0)
         {
-            if (!allocator.TryFindBlock(start, out var found) || found.Address != start || !TryFindImage(start, out var image, out _, out _))
+            foreach (var start in blocks)
             {
-                _images.Remove(start);
-                continue;
+                if (!allocator.TryFindBlock(start, out var found) || found.Address != start || !TryFindImage(start, out var image, out _, out _))
+                {
+                    _images.Remove(start);
+                    continue;
+                }
+
+                // rendering a slot may have freed the block, and allocated another where it was that has no image.
+                if (!_images.TryGetValue(start, out var written))
+                {
+                    continue;
+                }
+
+                var rendered = new byte[found.Size];
+                image.AsSpan(0, Math.Min(image.Length, rendered.Length)).CopyTo(rendered);
+                if (!rendered.AsSpan().SequenceEqual(written))
+                {
+                    _ = ProcessAddressSpace.Instance.TryWriteRange(start, rendered);
+                    _images[start] = rendered;
+                }
             }
 
-            var rendered = new byte[found.Size];
-            image.AsSpan(0, Math.Min(image.Length, rendered.Length)).CopyTo(rendered);
-            if (!rendered.AsSpan().SequenceEqual(_images[start]) && ProcessAddressSpace.Instance.TryWriteRange(start, rendered))
-            {
-                _images[start] = rendered;
-            }
+            blocks = [.. _images.Where(static image => image.Value.Length == 0).Select(static image => image.Key)];
         }
 
         foreach (var block in _stringBlocks.Values)
@@ -74,20 +103,35 @@ internal sealed partial class SessionStorage
         foreach (var (start, written) in _images.ToList())
         {
             var now = new byte[written.Length];
-            if (!ProcessAddressSpace.Instance.TryReadRange(start, now) || now.AsSpan().SequenceEqual(written))
+            if (!_images.ContainsKey(start) || !ProcessAddressSpace.Instance.TryReadRange(start, now) || now.AsSpan().SequenceEqual(written))
             {
                 continue;
             }
 
             _images[start] = now;
+
+            // a SAFEARRAY is read whole: a bound native code changed is never one with some of its bytes only.
+            if (_descriptors.TryGetValue(start, out var descriptor))
+            {
+                if (!TryPokeDescriptor(descriptor, now))
+                {
+                    Refused(start);
+                }
+
+                continue;
+            }
+
             for (var at = 0; at < now.Length; at++)
             {
                 var address = new MemoryAddress(start.Value + at);
-                if (at + pointerSize <= now.Length && TryFindSlot(address, out var holder, out var within, out var type) && within == 0 && type is VBStringType)
+                if (at + pointerSize <= now.Length && TryFindSlot(address, out var holder, out var within, out var type) && within == 0
+                    && type is VBStringType or VBArrayType)
                 {
-                    // the whole pointer at once: a BSTR the session does not hold is taken as native code left it.
-                    if (!now.AsSpan(at, pointerSize).SequenceEqual(written.AsSpan(at, pointerSize))
-                        && !TrySetPointer(holder, now[at..(at + pointerSize)], adopt: true))
+                    // the whole pointer at once: a BSTR the session does not hold is taken as native code left it, and the address of a SAFEARRAY it did not
+                    // make is kept in the slot, the array what it was.
+                    var pointer = now[at..(at + pointerSize)];
+                    if (!pointer.AsSpan().SequenceEqual(written.AsSpan(at, pointerSize))
+                        && !(type is VBStringType ? TrySetPointer(holder, pointer, adopt: true) : TrySetArrayPointer(holder, pointer)))
                     {
                         Refused(start);
                     }

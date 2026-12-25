@@ -116,6 +116,8 @@ public static class RDFormsHosting
 
         public object GetObject(ExternalObjectRequest request) => platform.GetObject(request);
 
+        public IReadOnlyList<string>? RegisteredNamesOf(string name) => platform.RegisteredNamesOf(name);
+
         public object? Invoke(object target, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference, CultureInfo culture)
             => ServerOf(target).Invoke(target, member, invocation, arguments, byReference, culture);
 

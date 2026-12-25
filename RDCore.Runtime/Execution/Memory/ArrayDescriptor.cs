@@ -14,7 +14,8 @@ namespace RDCore.Runtime.Execution.Memory;
 /// </summary>
 /// <remarks>
 /// <para>
-/// A descriptor is made for what holds the array - a field of a record, an element, a <c>Variant</c> - the first time its address is asked for. A dynamic
+/// A descriptor is made for what holds the array (a variable in address mode, a field of a record, an element, a <c>Variant</c>) the first time its
+/// address is asked for or, in address mode, the first time the pointer to it is written to native memory. A dynamic
 /// array's is the same for as long as it holds an array, <c>ReDim</c> or not (A06), and is freed when it holds none, after an <c>Erase</c>; a
 /// <c>Variant</c>'s is the array's, and another array assigned to it has another (B11).
 /// </para>
@@ -46,7 +47,11 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
     /// <param name="elements">The address of its elements.</param>
     /// <param name="locks">How many times it is locked.</param>
     /// <param name="pointerWidth">The session's pointer width.</param>
-    public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth)
+    /// <param name="forNativeCode">
+    /// Whether native code reads the descriptor. An array of objects then doesn't say that it has an interface identifier (<c>FADF_HAVEIID</c>): the flag
+    /// means the 16 bytes before the descriptor are one, and nothing is written there.
+    /// </param>
+    public byte[] Image(VBArrayValue array, long elements, int locks, int pointerWidth, bool forNativeCode)
     {
         // room for the header and the bounds of Rank dimensions.
         var image = new byte[SafeArrayLayout.SizeFor(Rank, pointerWidth)];
@@ -54,19 +59,33 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
         // a 4-byte pointer holds the low 32 bits of the elements' address.
         var data = pointerWidth == sizeof(int) ? unchecked((uint)elements) : elements;
 
+        var features = Features(array.ItemType);
+        if (forNativeCode)
+        {
+            features &= ~SafeArrayLayout.FadfHaveIid;
+        }
+
         // the last dimension first (A02).
         var bounds = array.Dimensions.Reverse().Select(bound => (Count: bound.Length, bound.LowerBound)).ToImmutableArray();
         SafeArrayLayout.Write(image, pointerWidth, new SafeArrayHeader(
-            (short)array.Rank, Features(array.ItemType), ElementWidth(array, pointerWidth), locks, new MemoryAddress(data), bounds));
+            (short)array.Rank, features, ElementWidth(array, pointerWidth), locks, new MemoryAddress(data), bounds));
         return image;
     }
 
     /// <summary>
     /// The dimensions <paramref name="image"/> says <paramref name="array"/> has, when they are the only bytes of it that a <c>POKE</c> changed and they do
-    /// not make the array more elements than it has (A11, A12): a lower bound moves the elements to other subscripts, a count makes the array shorter.
+    /// not make the array more elements than it was made with (A11, A12): a lower bound moves the elements to other subscripts, a count makes the array
+    /// shorter, or gives it back elements that a smaller count took from it.
     /// </summary>
-    /// <returns><see langword="null"/> when the change is to anything else, or makes the array more elements than it has, which would be memory it is not.</returns>
-    public System.Collections.Immutable.ImmutableArray<VBArrayValue.VBArrayDimension>? Reshaped(VBArrayValue array, byte[] image, byte[] was, int pointerWidth)
+    /// <param name="array">The array.</param>
+    /// <param name="elements">How many elements there are where the array's are (<see cref="ArrayBlock.Elements"/>).</param>
+    /// <param name="image">The descriptor's bytes, changed.</param>
+    /// <param name="was">The descriptor's bytes for <paramref name="array"/>.</param>
+    /// <param name="pointerWidth">The session's pointer width.</param>
+    /// <returns><see langword="null"/> when the change is to anything else, or makes the array more elements than there are, which would be memory it is
+    /// not.</returns>
+    public System.Collections.Immutable.ImmutableArray<VBArrayValue.VBArrayDimension>? Reshaped(
+        VBArrayValue array, int elements, byte[] image, byte[] was, int pointerWidth)
     {
         var bounds = SafeArrayLayout.BoundsOffset(pointerWidth);
         if (!image.AsSpan(0, bounds).SequenceEqual(was.AsSpan(0, bounds)) || array.Rank != Rank || !SafeArrayLayout.TryRead(image, pointerWidth, out var header))
@@ -84,11 +103,23 @@ internal sealed class ArrayDescriptor(MemoryAddress start, MemoryAddress holder,
                 return null;
             }
 
+            // an upper bound that is not a Long, which would wrap to one below the lower bound.
+            if ((long)lower + length - 1 > int.MaxValue)
+            {
+                return null;
+            }
+
+            // at each dimension: the product of counts that native code wrote over could pass what a long holds, and be a small number again.
             count *= length;
+            if (count > elements)
+            {
+                return null;
+            }
+
             dimensions[Rank - 1 - dimension] = new VBArrayValue.VBArrayDimension(lower, lower + length - 1);
         }
 
-        return count <= array.Length ? [.. dimensions] : null;
+        return [.. dimensions];
     }
 
     // what MS-VBA says of the elements (FADF_*, B01-B10): a String's are BSTRs, a Variant's VARIANTs, an object's interfaces - IUnknown's or IDispatch's -

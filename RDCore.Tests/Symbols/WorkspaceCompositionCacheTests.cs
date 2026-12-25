@@ -2,7 +2,11 @@ using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Workspace;
+using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Symbols;
 
 namespace RDCore.Tests.Symbols;
@@ -60,6 +64,39 @@ public sealed class WorkspaceCompositionCacheTests
         cache.GetOrCompose(Root, [main], Fallback, true, implicitScope: RDCore.SDK.Model.ImplicitDeclarationScope.Module);
 
         Assert.AreEqual(4, cache.Composed);
+    }
+
+    [TestMethod]
+    public void TheSameParsesUnderAnotherProjectName_AreComposedForThatName()
+    {
+        var cache = new WorkspaceCompositionCache();
+        var main = Module("Main");
+        cache.GetOrCompose(Root, [main], Fallback, true, projectName: "Before");
+
+        var renamed = cache.GetOrCompose(Root, [main], Fallback, true, projectName: "After");
+        var again = cache.GetOrCompose(Root, [main], Fallback, true, projectName: "After");
+
+        Assert.IsNotNull(renamed.Resolver.ResolveValue("After", ScopeKind.Global, Root).Symbol, "the new name is the project's");
+        Assert.IsNull(renamed.Resolver.ResolveValue("Before", ScopeKind.Global, Root).Symbol, "and the old name is nothing's");
+        Assert.AreSame(renamed.ScopeTree, again.ScopeTree, "the same name again is the kept composition");
+    }
+
+    [TestMethod]
+    public void TheSameParsesWithOtherHostClasses_AreComposedForThoseHosts()
+    {
+        var cache = new WorkspaceCompositionCache();
+        var (uri, _, parse) = Module("Sheet1");
+        WorkspaceComposition Compose(DocClassType host) => cache.GetOrCompose(
+            Root, [(uri, ModuleType.DocumentModule, parse)], Fallback, true,
+            documentHosts: new Dictionary<string, DocClassType> { ["Sheet1"] = host });
+        Compose(DocClassType.ExcelWorksheet);
+
+        var rehosted = Compose(DocClassType.ExcelWorkbook);
+        var again = Compose(DocClassType.ExcelWorkbook);
+
+        var sheet = (VBClassModuleSymbol)rehosted.Resolver.ResolveType("Sheet1", ScopeKind.Global, Root).Symbol!;
+        Assert.AreEqual(ModuleKinds.HostClassOf(DocClassType.ExcelWorkbook), sheet.HostClass, "the module is of the new host's class");
+        Assert.AreSame(rehosted.ScopeTree, again.ScopeTree, "the same hosts again, said by another dictionary, are the kept composition");
     }
 
     [TestMethod]

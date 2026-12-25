@@ -363,6 +363,9 @@
   <data name="Run_RuntimeError" xml:space="preserve">
     <value>{0} '{1}' : {2} ({3})</value>
   </data>
+  <data name="Run_CallNotStopped" xml:space="preserve">
+    <value>Le programme a été arrêté, mais un appel qu'il a fait n'a pas pris fin en {0} secondes. Le programme s'est terminé sans l'attendre.</value>
+  </data>
   <data name="Run_WindowsFailed" xml:space="preserve">
     <value>Le programme a été arrêté par {0} dans les fenêtres de ses formulaires : {1}</value>
   </data>

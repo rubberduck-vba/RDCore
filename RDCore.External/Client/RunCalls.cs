@@ -29,9 +29,7 @@ public sealed class RunCalls(ExternalHost host)
 
     private readonly CancellationTokenSource _left = new();
     private CancellationToken _end;
-    private volatile bool _ending;
     private volatile bool _isCut;
-    private volatile bool _wasCut;
     private ITimer? _grace;
 
     /// <summary>
@@ -52,7 +50,7 @@ public sealed class RunCalls(ExternalHost host)
     /// <summary>
     /// Whether the run was stopped: it makes no other call.
     /// </summary>
-    internal bool IsStopped => _ending || _end.IsCancellationRequested;
+    internal bool IsStopped => _end.IsCancellationRequested;
 
     /// <summary>
     /// Cancelled when the run stops waiting for a call that waits for another run's.
@@ -63,11 +61,6 @@ public sealed class RunCalls(ExternalHost host)
     /// Whether the run in progress lost a call to its stop: one that was ended, or one that was not made. What such a call answered is not the program's.
     /// </summary>
     public bool IsCut => _isCut;
-
-    /// <summary>
-    /// Whether the run lost a call to its stop, once it is over too.
-    /// </summary>
-    public bool WasCut => _wasCut;
 
     /// <summary>
     /// Says the current thread runs the code of <paramref name="run"/>, until what is returned is disposed of.
@@ -104,15 +97,8 @@ public sealed class RunCalls(ExternalHost host)
         return new Ends(this, end.UnsafeRegister(static run => ((RunCalls)run!).EndTheCall(), this));
     }
 
-    /// <summary>
-    /// Ends the call the run waits for, as its end does: for a program that is ended while it waits at a stop, in a handler of an event the call raised.
-    /// </summary>
-    /// <remarks>Does nothing for a run that waits for no call.</remarks>
-    public void EndTheCall()
-    {
-        _ending = true;
-        host.EndCallsOf(this);
-    }
+    // does nothing for a run that waits for no call.
+    private void EndTheCall() => host.EndCallsOf(this);
 
     /// <summary>
     /// Calls <paramref name="then"/> once the grace of a stop is over.
@@ -128,11 +114,7 @@ public sealed class RunCalls(ExternalHost host)
     /// <summary>
     /// Says the run lost a call to its stop.
     /// </summary>
-    internal void Cut()
-    {
-        _isCut = true;
-        _wasCut = true;
-    }
+    internal void Cut() => _isCut = true;
 
     /// <summary>
     /// Stops waiting for the call that waits for another run's.
@@ -145,7 +127,6 @@ public sealed class RunCalls(ExternalHost host)
     {
         Interlocked.Exchange(ref _grace, null)?.Dispose();
         _end = default;
-        _ending = false;
         _isCut = false;
     }
 

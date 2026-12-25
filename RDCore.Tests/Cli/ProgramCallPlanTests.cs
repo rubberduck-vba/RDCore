@@ -482,6 +482,58 @@ public sealed class ProgramCallPlanTests
             AssertReturned("\"\"", await TrailOf(machine));
         });
 
+    // the result names a parameter for the invocation's own arguments only: one of a call, or a call's value the procedure does not take, is the host's.
+    [TestMethod]
+    [DataRow(true, DisplayName = "a value for a call's parameter")]
+    [DataRow(false, DisplayName = "a call's value for the procedure's parameter")]
+    public Task AnArgumentThatIsNotOneOfTheInvocations_IsRefused_AndNotNamed(bool ofACall)
+        => WithMachineAsync(async machine =>
+        {
+            var invocation = ofACall
+                ? new ProgramInvocation("Program", "TrailOf", Arguments("{}")) { Calls = [new ProgramCall("made", "Services", "Wants", [Value("N", "x")])] }
+                : new ProgramInvocation("Services", "Count", Arguments("{}"))
+                {
+                    Calls = [Clock(), StoreOf("clock")],
+                    ProcedureArguments = [new ProgramCallArgument("Clock", "store")],
+                };
+
+            var result = await Invoke(machine, invocation);
+
+            AssertError(VBRuntimeErrorId.TypeMismatch, result);
+            Assert.IsNull(result.RefusedArgument, "no JSON value of the invocation was refused");
+        });
+
+    // the argument of a procedure that runs on a factory's object is named as any other's is, and what the run made is let go of.
+    [TestMethod]
+    public Task AnArgumentRefusedAfterTheFactory_IsNamed_AndWhatTheRunMadeIsLetGoOf()
+        => WithMachineAsync(async machine =>
+        {
+            var result = await Invoke(machine, Request(arguments: """{"By":"x"}"""));
+
+            AssertError(VBRuntimeErrorId.TypeMismatch, result);
+            Assert.AreEqual("By", result.RefusedArgument);
+            AssertReturned("\"tsccCST\"", await TrailOf(machine));
+        });
+
+    // the error hook is not asked about an argument that is refused: the procedure did not run. An error of the procedure's, with the same number, is not an
+    // argument's.
+    [TestMethod]
+    public Task ARefusedArgument_IsNamed_WithoutTheErrorHook_AndTheProceduresOwnErrorIsNot()
+        => WithMachineAsync(async machine =>
+        {
+            await Invoke(machine, new ProgramInvocation("Guarded", "Number", Arguments("{}")));
+
+            var refused = await Invoke(machine, new ProgramInvocation("Guarded", "Fails", Arguments("""{"Code":"x"}""")) { OnError = ErrorHook() });
+            var trail = await TrailOf(machine);
+            var raised = await Invoke(machine, new ProgramInvocation("Guarded", "Fails", Arguments("""{"Code":13}""")) { OnError = ErrorHook() });
+
+            AssertError(VBRuntimeErrorId.TypeMismatch, refused);
+            Assert.AreEqual("Code", refused.RefusedArgument);
+            AssertReturned("\"n\"", trail);
+            AssertError(VBRuntimeErrorId.TypeMismatch, raised);
+            Assert.IsNull(raised.RefusedArgument, "the error is the procedure's, and no argument's");
+        });
+
     // each result call is given the run's value, Empty for a Sub, and its own value is the run's from then on: the last one's is the invocation's.
     [TestMethod]
     [DataRow("Program", "Main", 1, "\"value:\"", DisplayName = "a Sub")]

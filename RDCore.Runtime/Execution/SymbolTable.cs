@@ -145,6 +145,31 @@ internal sealed class SymbolTable
     private ModuleIndex? _modules;
 
     /// <summary>
+    /// The members a module declares: every member whose parent is at this address, in the order of <see cref="All"/>; none for an address nothing is under.
+    /// </summary>
+    /// <remarks>
+    /// The address is compared whole, its fragment included, which holds the module's name. The list is the same one until the table changes.
+    /// </remarks>
+    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(Uri moduleUri)
+    {
+        // the version is read before the members are: an index made while another thread changes the table has the number from before the change, and is
+        // made again.
+        var version = Version;
+        if (_members is not { } index || index.Version != version)
+        {
+            _members = index = new MemberIndex(version, All().OfType<VBTypeMemberSymbol>()
+                .GroupBy(member => member.ParentUri.AbsoluteUri, StringComparer.Ordinal)
+                .ToDictionary(members => members.Key, members => members.ToArray(), StringComparer.Ordinal));
+        }
+
+        return index.ByModule.TryGetValue(moduleUri.AbsoluteUri, out var found) ? found : [];
+    }
+
+    private sealed record class MemberIndex(int Version, Dictionary<string, VBTypeMemberSymbol[]> ByModule);
+
+    private MemberIndex? _members;
+
+    /// <summary>
     /// A copy of the table as it is now, which nothing that is done to this one reaches, and so is safe to read from another thread.
     /// </summary>
     /// <remarks>
@@ -176,11 +201,11 @@ internal sealed class SymbolTable
     /// <returns><see langword="false"/> if that tier already holds the declaration: the first one wins.</returns>
     public bool TryAdd(Symbol symbol, ScopeKind scope)
     {
-        _scopeTree = null;
-        _modules = null;
         var added = TableFor(scope).TryAdd(SymbolIdentity.Of(symbol), symbol);
         if (added)
         {
+            _scopeTree = null;
+            _modules = null;
             Version++;
             ForgetTypeScopeTreeOf(symbol);
         }
@@ -194,8 +219,17 @@ internal sealed class SymbolTable
     /// <remarks>
     /// While the number is unchanged, a lookup finds what it found when the number was read, so the result of a lookup can be kept against the number
     /// (<see cref="ObjectInstance.ClassModule"/>). A copy (<see cref="Snapshot"/>) counts its own changes, starting from zero.
+    /// <para>
+    /// It goes up once the change is made and the scope tree of before it is let go of, so a thread that reads a number reads the changes it counts.
+    /// </para>
     /// </remarks>
-    public int Version { get; private set; }
+    public int Version
+    {
+        get => Volatile.Read(ref _version);
+        private set => Volatile.Write(ref _version, value);
+    }
+
+    private int _version;
 
     /// <summary>
     /// Removes the declaration <paramref name="symbol"/> is from the tier its scope belongs to.

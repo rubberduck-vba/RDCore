@@ -18,6 +18,7 @@ public sealed class EventByReferenceArgumentTests
     private const ushort Long = 3;
     private const ushort Text = 8;
     private const ushort Dispatch = 9;
+    private const ushort Bool = 11;
     private const ushort Variant = 12;
     private const ushort Unknown = 13;
     private const ushort ByReference = 0x4000;
@@ -54,12 +55,35 @@ public sealed class EventByReferenceArgumentTests
             return this;
         }
 
-        // raises the event, handled by `handler`, which is given the arguments as the session is.
-        public int Raise(Action<object?[]> handler)
+        // an argument at its place in memory, which is not its parameter's where the server names it.
+        public ServerMemory Entry(int position, int value) => PassByValue(_locations.Length - 1 - position, Long, value);
+
+        // raises the event, handled by `handler`, which is given the arguments as the session is. The first arguments in memory are the ones the server names:
+        // `named` has the number of the parameter each is for.
+        public int Raise(Action<object?[]> handler, params int[] named)
+        {
+            var identifiers = GCHandle.Alloc(named, GCHandleType.Pinned);
+            try
+            {
+                return Raise(handler, identifiers.AddrOfPinnedObject(), named.Length);
+            }
+            finally
+            {
+                identifiers.Free();
+            }
+        }
+
+        private int Raise(Action<object?[]> handler, IntPtr identifiers, int named)
         {
             var receiver = new ComAutomationServer.EventReceiver(
                 Guid.NewGuid(), new Dictionary<int, string> { [EventId] = "Changing" }, (_, _, arguments) => handler(arguments), value => value);
-            var parameters = new ComAutomationServer.DispatchParameters { Arguments = _variants, ArgumentCount = _locations.Length };
+            var parameters = new ComAutomationServer.DispatchParameters
+            {
+                Arguments = _variants,
+                ArgumentCount = _locations.Length,
+                NamedArgumentIds = identifiers,
+                NamedArgumentCount = named,
+            };
             var noInterface = Guid.Empty;
             return receiver.Invoke(EventId, ref noInterface, 0, 1, ref parameters, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         }
@@ -120,6 +144,148 @@ public sealed class EventByReferenceArgumentTests
         _ => -2L,
     };
 
+    // the arguments are given as they are in memory. The named ones come first, each for the parameter its identifier names; the others follow, last first.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(new[] { 10, 20, 30 }, new[] { 0, 1, 2 }, new[] { 10, 20, 30 }, DisplayName = "all named, first to last")]
+    [DataRow(new[] { 30, 20, 10 }, new[] { 2, 1, 0 }, new[] { 10, 20, 30 }, DisplayName = "all named, last to first")]
+    [DataRow(new[] { 20, 30, 10 }, new[] { 1, 2, 0 }, new[] { 10, 20, 30 }, DisplayName = "all named, in another order")]
+    [DataRow(new[] { 30, 20, 10 }, new int[0], new[] { 10, 20, 30 }, DisplayName = "all positional")]
+    [DataRow(new[] { 30, 40, 20, 10 }, new[] { 2, 3 }, new[] { 10, 20, 30, 40 }, DisplayName = "two positional, then two named")]
+    [DataRow(new[] { 10 }, new[] { 0 }, new[] { 10 }, DisplayName = "one, named")]
+    [DataRow(new[] { 10 }, new int[0], new[] { 10 }, DisplayName = "one, positional")]
+    [DataRow(new int[0], new int[0], new int[0], DisplayName = "none")]
+    public void AnArgumentOfAnEvent_IsGivenToTheParameterItIsFor(int[] inMemory, int[] named, int[] expected)
+    {
+        using var memory = new ServerMemory(inMemory.Length);
+        for (var position = 0; position < inMemory.Length; position++)
+        {
+            _ = memory.Entry(position, inMemory[position]);
+        }
+
+        object?[]? given = null;
+        var status = memory.Raise(arguments => given = [.. arguments], named);
+
+        Assert.AreEqual(0, status);
+        CollectionAssert.AreEqual(expected, given);
+    }
+
+    // a save's (Wb, SaveAsUI, Cancel), named first to last: Cancel is the last parameter, and the last of the arguments in memory.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AValueLeftInANamedArgumentPassedByReference_IsWrittenWhereThatArgumentIs()
+    {
+        // the memory's own places are last first: 0 is the last in memory.
+        using var memory = new ServerMemory(3).Pass(2, Long).Pass(1, Bool).Pass(0, Bool);
+
+        var status = memory.Raise(arguments => arguments[2] = true, 0, 1, 2);
+
+        Assert.AreEqual(0, status);
+        Assert.AreEqual("FFFF", Convert.ToHexString(memory.Bytes(0).AsSpan(0, 2)));
+        Assert.IsTrue(memory.Bytes(1).Concat(memory.Bytes(2)).All(value => value == 0), "another argument was written");
+    }
+
+    private static object NewServerObject() => Activator.CreateInstance(Type.GetTypeFromProgID("Scripting.Dictionary", throwOnError: true)!)!;
+
+    // Excel's WorkbookBeforeClose(ByVal Wb, Cancel): the session lets go of a Wb no handler kept before the event returns to the server.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(false, false, DisplayName = "passed by value")]
+    [DataRow(true, false, DisplayName = "passed by reference")]
+    [DataRow(true, true, DisplayName = "passed by reference, and Nothing left in its place")]
+    public void WhatTheHandlersLeft_IsWritten_AfterAnObjectThatWasLetGoOf(bool byReference, bool isReplaced)
+    {
+        using var memory = new ServerMemory(2).Pass(1, Bool);
+        var passed = Marshal.GetIDispatchForObject(NewServerObject());
+        _ = byReference ? memory.Pass(0, Dispatch) : memory.PassByValue(0, Dispatch, passed);
+        Marshal.WriteIntPtr(memory.Location(0), passed);
+
+        var status = memory.Raise(arguments =>
+        {
+            _ = Marshal.FinalReleaseComObject(arguments[0]!);
+            arguments[0] = isReplaced ? new DispatchWrapper(null) : arguments[0];
+            arguments[1] = true;
+        });
+
+        Assert.AreEqual(0, status);
+        Assert.AreEqual("FFFF", Convert.ToHexString(memory.Bytes(1).AsSpan(0, 2)));
+        Assert.AreEqual(isReplaced ? IntPtr.Zero : passed, Marshal.ReadIntPtr(memory.Location(0)));
+        if (!isReplaced)
+        {
+            _ = Marshal.Release(passed);
+        }
+    }
+
+    // ADO's WillChangeField passes its fields in an array, which comes back from the session as another array of the same objects.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void WhatTheHandlersLeft_IsWritten_AfterAnArrayOfAnObjectThatWasLetGoOf_WhichIsNot()
+    {
+        using var memory = new ServerMemory(2).Pass(0, Variant).Pass(1, Bool);
+        NativeVariant.Write(new[] { NewServerObject() }, memory.Location(0));
+        var passed = Marshal.ReadIntPtr(memory.Location(0), 8);
+
+        var status = memory.Raise(arguments =>
+        {
+            var elements = (Array)arguments[0]!;
+            var element = elements.GetValue(0)!;
+            _ = Marshal.FinalReleaseComObject(element is UnknownWrapper wrapper ? wrapper.WrappedObject! : element);
+            arguments[0] = elements.Clone();
+            arguments[1] = true;
+        });
+
+        Assert.AreEqual(0, status);
+        Assert.AreEqual("FFFF", Convert.ToHexString(memory.Bytes(1).AsSpan(0, 2)));
+        Assert.AreEqual(passed, Marshal.ReadIntPtr(memory.Location(0), 8), "the array was written again");
+        NativeVariant.Clear(memory.Location(0));
+    }
+
+    // the server gives the first and the third: the second is left out, as one it says it leaves out is, and there is nowhere to write what a handler puts in it.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AParameterNoArgumentIsFor_IsLeftOut_AndTheOthersAreWritten()
+    {
+        using var memory = new ServerMemory(2).Pass(1, Long).Pass(0, Text);
+        object?[]? given = null;
+
+        var status = memory.Raise(arguments =>
+        {
+            given = [.. arguments];
+            arguments[0] = "first";
+            arguments[1] = 5;
+            arguments[2] = 7;
+        }, 2);
+
+        Assert.AreEqual(0, status);
+        Assert.HasCount(3, given!);
+        Assert.AreSame(Missing.Value, given![1]);
+        Assert.AreEqual("first", memory.TakeText(0));
+        Assert.AreEqual(7, Marshal.ReadInt32(memory.Location(1)));
+    }
+
+    // LastFailure is the process's, so nothing else may fail meanwhile.
+    [TestMethod]
+    [DoNotParallelize]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(new[] { 0, -1 }, DisplayName = "an identifier before the first parameter")]
+    [DataRow(new[] { 0, int.MaxValue }, DisplayName = "an identifier no parameter can have")]
+    [DataRow(new[] { 1, 1 }, DisplayName = "an identifier given twice")]
+    [DataRow(new[] { 0 }, DisplayName = "the identifier of a positional argument's parameter")]
+    [DataRow(new[] { 0, 1, 2 }, DisplayName = "more identifiers than arguments")]
+    public void AnEventWhoseArgumentsCannotBeTold_Fails_AndIsNotHandled(int[] named)
+    {
+        using var memory = new ServerMemory(2).Entry(0, 10).Entry(1, 20);
+        ComAutomationServer.EventReceiver.LastFailure = null;
+        var handled = false;
+
+        var status = memory.Raise(_ => handled = true, named);
+
+        Assert.IsFalse(handled);
+        Assert.IsLessThan(0, status);
+        Assert.IsInstanceOfType<AutomationException>(ComAutomationServer.EventReceiver.LastFailure);
+        Assert.Contains("Changing", ComAutomationServer.EventReceiver.LastFailure.Message);
+    }
+
     // the bytes are those of the type and no more: what follows the location is the server's too.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
@@ -175,72 +341,53 @@ public sealed class EventByReferenceArgumentTests
         Assert.AreEqual(left, memory.TakeText(0));
     }
 
-    // the server's old text is freed, and the new one is the server's. A block of 4 MB is a region of memory of its own, which Windows takes back as it is freed:
-    // it is MEM_FREE unless something else is given the address first. The last old text is freed after every new text is made, so nothing the write allocates
-    // takes it, and no other test runs beside this one; one free address of the eight is enough.
+    // the server's old text is let go of, once, and the new one is the server's. What frees it is given here: Windows does not say what becomes of a freed block.
     [TestMethod]
-    [DoNotParallelize]
     [OSCondition(OperatingSystems.Windows)]
-    public void ATextWritten_FreesTheServersOldText_AndNotTheNewOne()
+    [DataRow("old", "new", DisplayName = "another text")]
+    [DataRow("old", "", DisplayName = "an empty text")]
+    [DataRow(null, "new", DisplayName = "a text where there was none")]
+    public void ATextWritten_LetsGoOfTheServersOldText_Once_AndNotOfTheNewOne(string? held, string written)
     {
-        const int Texts = 8;
-        const int Length = 2 << 20;
-        var large = new string('b', Length);
-        using var memory = new ServerMemory(Texts);
-        var replaced = new IntPtr[Texts];
-        for (var index = 0; index < Texts; index++)
+        using var memory = new ServerMemory(1).Pass(0, Text);
+        var old = Marshal.StringToBSTR(held);
+        Marshal.WriteIntPtr(memory.Location(0), old);
+        var letGo = new List<IntPtr>();
+
+        ByReferenceArgument.Write(written, memory.Argument(0), RecordAndFree(letGo));
+
+        // a null address is no text.
+        IntPtr[] expected = held is null ? [] : [old];
+        CollectionAssert.AreEqual(expected, letGo.Where(address => address != IntPtr.Zero).ToArray());
+        Assert.AreEqual(written, memory.TakeText(0));
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ATextThatCannotBeMade_LetsGoOfNothing_AndLeavesTheArgumentAsItWas()
+    {
+        using var memory = new ServerMemory(1).Pass(0, Text);
+        var old = Marshal.StringToBSTR("old");
+        Marshal.WriteIntPtr(memory.Location(0), old);
+        var letGo = new List<IntPtr>();
+
+        _ = Assert.ThrowsExactly<AutomationException>(() => ByReferenceArgument.Write(new object(), memory.Argument(0), RecordAndFree(letGo)));
+
+        Assert.IsEmpty(letGo);
+        Assert.AreEqual(old, Marshal.ReadIntPtr(memory.Location(0)));
+        Assert.AreEqual("old", memory.TakeText(0));
+    }
+
+    // a text given a second time is recorded and not freed again, so that the test fails and the process's memory is not damaged.
+    private static Action<IntPtr> RecordAndFree(List<IntPtr> letGo) => text =>
+    {
+        var first = !letGo.Contains(text);
+        letGo.Add(text);
+        if (first)
         {
-            replaced[index] = Marshal.StringToBSTR(new string('a', Length));
-            Marshal.WriteIntPtr(memory.Location(index), replaced[index]);
-            _ = memory.Pass(index, Text);
+            Marshal.FreeBSTR(text);
         }
-
-        Assert.IsFalse(replaced.Any(IsFree));
-
-        var status = memory.Raise(arguments =>
-        {
-            for (var index = 0; index < Texts; index++)
-            {
-                // the last is written last, and is as large as the old ones.
-                arguments[index] = index == Texts - 1 ? large : "short";
-            }
-        });
-
-        // asked before anything else is allocated here.
-        var freed = replaced.Count(IsFree);
-
-        Assert.AreEqual(0, status);
-        Assert.IsGreaterThan(0, freed, "none of the server's old texts was freed");
-        Assert.IsFalse(IsFree(Marshal.ReadIntPtr(memory.Location(Texts - 1))), "the server's new text was freed");
-        Assert.AreEqual(large, memory.TakeText(Texts - 1));
-        for (var index = 0; index < Texts - 1; index++)
-        {
-            Assert.AreEqual("short", memory.TakeText(index));
-        }
-    }
-
-    private static bool IsFree(IntPtr address)
-    {
-        const uint Free = 0x10000; // MEM_FREE
-        Assert.AreNotEqual(0, VirtualQuery(address, out var region, Marshal.SizeOf<MemoryRegion>()));
-        return region.State == Free;
-    }
-
-    // MEMORY_BASIC_INFORMATION.
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MemoryRegion
-    {
-        public IntPtr BaseAddress;
-        public IntPtr AllocationBase;
-        public uint AllocationProtect;
-        public IntPtr RegionSize;
-        public uint State;
-        public uint Protect;
-        public uint Type;
-    }
-
-    [DllImport("kernel32.dll")]
-    private static extern nint VirtualQuery(IntPtr address, out MemoryRegion region, nint length);
+    };
 
     // an argument passed by value has no location: its value is not an address to write at, even when it could be one, as here, where it is memory of the test's.
     [TestMethod]
