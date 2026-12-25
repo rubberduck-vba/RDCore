@@ -99,7 +99,8 @@ internal sealed class HostedForm
     /// <remarks>
     /// What the program wrote reads back as it wrote it, and not rounded to a pixel, while the window is still there and that size: a size the desktop does not
     /// allow (narrower than its smallest window, lower than its frame) reads back as the window's. A negative width or height leaves the window's as it is
-    /// (Excel-measured).
+    /// (Excel-measured). Setting a size that changes the client area's raises the form's <c>Resize</c> before the set returns, whether or not the form is shown
+    /// (observed in Excel).
     /// </remarks>
     public FormBounds Bounds
     {
@@ -128,6 +129,7 @@ internal sealed class HostedForm
                 }
             }
 
+            _ = Desktop.GetClientRect(Window, out var before);
             _ = Desktop.SetWindowPos(Window, IntPtr.Zero, PixelsOf(value.Left, dpi), PixelsOf(value.Top, dpi), PixelsOf(value.Width, dpi), PixelsOf(value.Height, dpi),
                 Desktop.SWP_NOZORDER | Desktop.SWP_NOACTIVATE);
             _written = value;
@@ -137,6 +139,12 @@ internal sealed class HostedForm
             _client = (PointsOf(client.Width, dpi), PointsOf(client.Height, dpi));
             var extent = new Size { Width = Himetric(client.Width, dpi), Height = Himetric(client.Height, dpi) };
             _ = ((IOleObject)Form).SetExtent(Ole.ContentAspect, ref extent);
+
+            // last: the handler reads the sides as written and the new inside size, and a size it sets raises a Resize inside this one (observed in Excel).
+            if (client.Width != before.Width || client.Height != before.Height)
+            {
+                Raise(FormWindowEvents.Resize);
+            }
         }
     }
 

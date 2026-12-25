@@ -62,8 +62,9 @@ internal static class FormEvents
 
         using (session.Turn.Yield())
         {
-            // the form's own events: those of the Microsoft Forms UserForm it is, and those of the VBA form object its window raises (Activate, Deactivate), run by its
-            // UserForm_ handlers. Its user closing its window is the session's to do, as Unload does - its QueryClose can cancel it.
+            // the form's own events: those of the Microsoft Forms UserForm it is, and those of the VBA form object its window raises
+            // (Activate, Deactivate, Resize), run by its UserForm_ handlers. Its user closing its window is the session's to do, as Unload
+            // does - its QueryClose can cancel it.
             // a Visual Basic 6.0 form's are those of the VB library's Form, run by its Form_ handlers; its user closing it says why, as its QueryUnload's UnloadMode.
             var visualBasic6 = forms.IsVisualBasic6(live.ClassModule);
             var userForm = VBProjectSymbol.ResolveQualifiedType(
