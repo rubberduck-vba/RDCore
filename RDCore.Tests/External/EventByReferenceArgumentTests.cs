@@ -18,6 +18,7 @@ public sealed class EventByReferenceArgumentTests
     private const ushort Long = 3;
     private const ushort Text = 8;
     private const ushort Dispatch = 9;
+    private const ushort Bool = 11;
     private const ushort Variant = 12;
     private const ushort Unknown = 13;
     private const ushort ByReference = 0x4000;
@@ -54,12 +55,35 @@ public sealed class EventByReferenceArgumentTests
             return this;
         }
 
-        // raises the event, handled by `handler`, which is given the arguments as the session is.
-        public int Raise(Action<object?[]> handler)
+        // an argument at its place in memory, which is not its parameter's where the server names it.
+        public ServerMemory Entry(int position, int value) => PassByValue(_locations.Length - 1 - position, Long, value);
+
+        // raises the event, handled by `handler`, which is given the arguments as the session is. The first arguments in memory are the ones the server names:
+        // `named` has the number of the parameter each is for.
+        public int Raise(Action<object?[]> handler, params int[] named)
+        {
+            var identifiers = GCHandle.Alloc(named, GCHandleType.Pinned);
+            try
+            {
+                return Raise(handler, identifiers.AddrOfPinnedObject(), named.Length);
+            }
+            finally
+            {
+                identifiers.Free();
+            }
+        }
+
+        private int Raise(Action<object?[]> handler, IntPtr identifiers, int named)
         {
             var receiver = new ComAutomationServer.EventReceiver(
                 Guid.NewGuid(), new Dictionary<int, string> { [EventId] = "Changing" }, (_, _, arguments) => handler(arguments), value => value);
-            var parameters = new ComAutomationServer.DispatchParameters { Arguments = _variants, ArgumentCount = _locations.Length };
+            var parameters = new ComAutomationServer.DispatchParameters
+            {
+                Arguments = _variants,
+                ArgumentCount = _locations.Length,
+                NamedArgumentIds = identifiers,
+                NamedArgumentCount = named,
+            };
             var noInterface = Guid.Empty;
             return receiver.Invoke(EventId, ref noInterface, 0, 1, ref parameters, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
         }
@@ -119,6 +143,93 @@ public sealed class EventByReferenceArgumentTests
         16 or 17 => (byte)200,
         _ => -2L,
     };
+
+    // the arguments are given as they are in memory. The named ones come first, each for the parameter its identifier names; the others follow, last first.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(new[] { 10, 20, 30 }, new[] { 0, 1, 2 }, new[] { 10, 20, 30 }, DisplayName = "all named, first to last")]
+    [DataRow(new[] { 30, 20, 10 }, new[] { 2, 1, 0 }, new[] { 10, 20, 30 }, DisplayName = "all named, last to first")]
+    [DataRow(new[] { 20, 30, 10 }, new[] { 1, 2, 0 }, new[] { 10, 20, 30 }, DisplayName = "all named, in another order")]
+    [DataRow(new[] { 30, 20, 10 }, new int[0], new[] { 10, 20, 30 }, DisplayName = "all positional")]
+    [DataRow(new[] { 30, 40, 20, 10 }, new[] { 2, 3 }, new[] { 10, 20, 30, 40 }, DisplayName = "two positional, then two named")]
+    [DataRow(new[] { 10 }, new[] { 0 }, new[] { 10 }, DisplayName = "one, named")]
+    [DataRow(new[] { 10 }, new int[0], new[] { 10 }, DisplayName = "one, positional")]
+    [DataRow(new int[0], new int[0], new int[0], DisplayName = "none")]
+    public void AnArgumentOfAnEvent_IsGivenToTheParameterItIsFor(int[] inMemory, int[] named, int[] expected)
+    {
+        using var memory = new ServerMemory(inMemory.Length);
+        for (var position = 0; position < inMemory.Length; position++)
+        {
+            _ = memory.Entry(position, inMemory[position]);
+        }
+
+        object?[]? given = null;
+        var status = memory.Raise(arguments => given = [.. arguments], named);
+
+        Assert.AreEqual(0, status);
+        CollectionAssert.AreEqual(expected, given);
+    }
+
+    // a save's (Wb, SaveAsUI, Cancel), named first to last: Cancel is the last parameter, and the last of the arguments in memory.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AValueLeftInANamedArgumentPassedByReference_IsWrittenWhereThatArgumentIs()
+    {
+        // the memory's own places are last first: 0 is the last in memory.
+        using var memory = new ServerMemory(3).Pass(2, Long).Pass(1, Bool).Pass(0, Bool);
+
+        var status = memory.Raise(arguments => arguments[2] = true, 0, 1, 2);
+
+        Assert.AreEqual(0, status);
+        Assert.AreEqual("FFFF", Convert.ToHexString(memory.Bytes(0).AsSpan(0, 2)));
+        Assert.IsTrue(memory.Bytes(1).Concat(memory.Bytes(2)).All(value => value == 0), "another argument was written");
+    }
+
+    // the server gives the first and the third: the second is left out, as one it says it leaves out is, and there is nowhere to write what a handler puts in it.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AParameterNoArgumentIsFor_IsLeftOut_AndTheOthersAreWritten()
+    {
+        using var memory = new ServerMemory(2).Pass(1, Long).Pass(0, Text);
+        object?[]? given = null;
+
+        var status = memory.Raise(arguments =>
+        {
+            given = [.. arguments];
+            arguments[0] = "first";
+            arguments[1] = 5;
+            arguments[2] = 7;
+        }, 2);
+
+        Assert.AreEqual(0, status);
+        Assert.HasCount(3, given!);
+        Assert.AreSame(Missing.Value, given![1]);
+        Assert.AreEqual("first", memory.TakeText(0));
+        Assert.AreEqual(7, Marshal.ReadInt32(memory.Location(1)));
+    }
+
+    // LastFailure is the process's, so nothing else may fail meanwhile.
+    [TestMethod]
+    [DoNotParallelize]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(new[] { 0, -1 }, DisplayName = "an identifier before the first parameter")]
+    [DataRow(new[] { 0, int.MaxValue }, DisplayName = "an identifier no parameter can have")]
+    [DataRow(new[] { 1, 1 }, DisplayName = "an identifier given twice")]
+    [DataRow(new[] { 0 }, DisplayName = "the identifier of a positional argument's parameter")]
+    [DataRow(new[] { 0, 1, 2 }, DisplayName = "more identifiers than arguments")]
+    public void AnEventWhoseArgumentsCannotBeTold_Fails_AndIsNotHandled(int[] named)
+    {
+        using var memory = new ServerMemory(2).Entry(0, 10).Entry(1, 20);
+        ComAutomationServer.EventReceiver.LastFailure = null;
+        var handled = false;
+
+        var status = memory.Raise(_ => handled = true, named);
+
+        Assert.IsFalse(handled);
+        Assert.IsLessThan(0, status);
+        Assert.IsInstanceOfType<AutomationException>(ComAutomationServer.EventReceiver.LastFailure);
+        Assert.Contains("Changing", ComAutomationServer.EventReceiver.LastFailure.Message);
+    }
 
     // the bytes are those of the type and no more: what follows the location is the server's too.
     [TestMethod]
