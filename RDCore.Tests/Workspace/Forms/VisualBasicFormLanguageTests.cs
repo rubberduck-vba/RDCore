@@ -337,7 +337,7 @@ public sealed class VisualBasicFormLanguageTests
     [TestCategory(TestCategories.Slow)]
     public async Task AnRDFormsFormsCode_DeclaresANameOfItsFormsOwnMember()
     {
-        var designer = RDCore.SDK.Workspace.Forms.FormXamlDocumentReader.DescriptorOf(
+        var designer = RDCore.Forms.Xaml.FormXamlDocumentReader.DescriptorOf(
             "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\" Caption=\"Ported\" />\n");
         // Me.Left is there for the form to have the members of its library
         var code = "Attribute VB_Name = \"Form1\"\r\nAttribute VB_PredeclaredId = True\r\nOption Explicit\r\n" +
