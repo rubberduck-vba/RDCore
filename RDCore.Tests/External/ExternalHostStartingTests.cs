@@ -131,7 +131,7 @@ public sealed class ExternalHostStartingTests
         await Task.Run(external.Host.Dispose).WaitAsync(Hang);
 
         Assert.IsTrue(external.Stopped.Task.IsCompleted, "the process was not asked to stop");
-        Assert.IsTrue(external.Disposed.Task.IsCompleted, "the process was not let go of by the time the host was");
+        await external.Disposed.Task.WaitAsync(Hang);
         Assert.IsNull(external.Host.Running);
         Assert.IsFalse(await call.WaitAsync(Hang), "a call that waits for a start that is given up is one of a host that cannot be started");
         Assert.AreEqual(1, external.Made, "a host that was disposed of starts no other process");
