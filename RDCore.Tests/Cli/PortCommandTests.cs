@@ -118,10 +118,10 @@ public sealed class PortCommandTests
     }
 
     [TestMethod]
-    public async Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_StaysOnDisk_AndTheCommandSaysSo()
+    public async Task AFrxThatHoldsDataOfAPropertyRDFormsDoesNotHave_StaysOnDisk_AndTheCommandSaysSo()
     {
         var frm = Form("Board").Replace("\"Board\"\r\n   Begin", "\"Board.frx\":0000\r\n   Begin", StringComparison.Ordinal)
-            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin MSChart20Lib.MSChart Chart1 \r\n      OleObjectBlob   =   \"Board.frx\":0006\r\n   End\r\nEnd\r\n",
+            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin VB.Label lblNotes \r\n      Palette         =   \"Board.frx\":0006\r\n   End\r\nEnd\r\n",
                 StringComparison.Ordinal);
         byte[] frx = [5, .. "Board"u8, 1, 2, 3, 4];
         var fileSystem = Files((".rdproj", Project("\"Board.frm\"", "\"Board.frx\"")), ("Board.frm", frm));
@@ -134,7 +134,8 @@ public sealed class PortCommandTests
         CollectionAssert.AreEqual(frx, fileSystem.File.ReadAllBytes(Path.Combine(Root, "Board.frx")));
         var project = (await TestProjectFileLoader.Of(fileSystem).LoadAsync(Root)).ProjectInfo;
         CollectionAssert.AreEqual(new[] { "Board.frx" }, project.OtherFiles.Select(file => file.RelativeUri).ToArray(), "the project still lists it");
-        Assert.IsTrue(written.Any(message => message.Text.Contains("Board.frx", StringComparison.Ordinal) && message.Text.Contains("Chart1", StringComparison.Ordinal)),
+        Assert.IsTrue(
+            written.Any(message => message.Text.Contains("Board.frx", StringComparison.Ordinal) && message.Text.Contains("lblNotes", StringComparison.Ordinal)),
             string.Join(" || ", written));
     }
 
@@ -174,6 +175,26 @@ public sealed class PortCommandTests
             new[] { ".rdproj", "Forms/Board.rdform", "Forms/Board.xaml", "Forms/Moved.frm", "Forms/Moved.xaml", "Forms/Options.rdform", "Forms/Options.xaml",
                 "Outside.frm" },
             FilesOf(fileSystem));
+    }
+
+    [TestMethod]
+    public async Task AFormWithAControlRDFormsCannotShow_StaysAsItIs_AndTheFoldersOthersArePorted()
+    {
+        var charted = Form("Board").Replace("\"Board\"\r\n   Begin", "\"Board.frx\":0000\r\n   Begin", StringComparison.Ordinal)
+            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin MSChart20Lib.MSChart Chart1 \r\n   End\r\nEnd\r\n", StringComparison.Ordinal);
+        byte[] frx = [5, .. "Board"u8];
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\", \"Options.frm\"")), ("Board.frm", charted), ("Options.frm", Form("Options")));
+        fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
+        var before = fileSystem.File.ReadAllBytes(Path.Combine(Root, "Board.frm"));
+
+        var (exitCode, errors) = await PortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(1, exitCode);
+        StringAssert.Contains(Assert.ContainsSingle(errors), "Chart1 (MSChart20Lib.MSChart)");
+        CollectionAssert.AreEqual(before, fileSystem.File.ReadAllBytes(Path.Combine(Root, "Board.frm")));
+        CollectionAssert.AreEqual(frx, fileSystem.File.ReadAllBytes(Path.Combine(Root, "Board.frx")));
+        CollectionAssert.AreEqual(new[] { ".rdproj", "Board.frm", "Board.frx", "Options.rdform", "Options.xaml" }, FilesOf(fileSystem));
+        CollectionAssert.AreEqual(new[] { "Board.frm", "Options.rdform" }, await ModulesAsync(fileSystem));
     }
 
     private const string Placing = "Public Sub Place(ByVal ctl As Object)\r\n    ctl.Left = 5\r\nEnd Sub\r\n";

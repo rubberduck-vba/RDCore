@@ -4,8 +4,8 @@ using System.Text;
 namespace RDCore.Tests.Symbols;
 
 /// <summary>
-/// The bytes of the <c>.frx</c> of an invented UserForm that holds one control: the VBE's 24-byte header, then a compound file ([MS-CFB]) of a form stream
-/// (<c>f</c>, [MS-OFORMS] 2.2.10) and an object stream (<c>o</c>) that holds the control's own data.
+/// The bytes of the <c>.frx</c> of an invented UserForm: the VBE's 24-byte header, then a compound file ([MS-CFB]). The one made here holds one control,
+/// in a form stream (<c>f</c>, [MS-OFORMS] 2.2.10) and an object stream (<c>o</c>) that holds the control's own data.
 /// </summary>
 internal static class UserFormCompanion
 {
@@ -33,6 +33,14 @@ internal static class UserFormCompanion
         0, 2, .. Int16(4), .. Int32(0),
         .. columnWidths.SelectMany(width => (byte[])[0, 2, .. Int16(8), .. Int32(1), .. Int32(width)]),
     ]);
+
+    // puts the header before a form's storage that a fixture has without it.
+    public static byte[] OfStorage(byte[] storage)
+    {
+        byte[] file = [.. new byte[HeaderSize], .. storage];
+        BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), storage.Length);
+        return file;
+    }
 
     private static byte[] Of(string name, int classIndex, Guid classId, byte[] data)
     {

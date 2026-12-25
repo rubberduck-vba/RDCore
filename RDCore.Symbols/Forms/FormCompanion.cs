@@ -41,18 +41,17 @@ internal static partial class FormCompanion
     [GeneratedRegex(@"^(?:[^=\r\n]*=)?[ \t]*\$?""(?<file>[^""\r\n]*)""[ \t]*:", RegexOptions.CultureInvariant | RegexOptions.Multiline)]
     private static partial Regex Citation();
 
-    // the reader keeps the text of each property, bag and control it does not carry over, so a citation left in one of these is data left in the .frx. It
+    // the reader keeps the text of each property and bag it does not carry over, so a citation left in one of these is data left in the .frx. It
     // reads every citation from the one file it is given, so data of another file is not carried over either.
     private static IReadOnlyList<string> LeftOfVisualBasic6Form(FormDefinition form, string designer, string fileName)
     {
-        var owners = form.Components.SelectMany(component => component.UnmodelledProperties.Select(kept => (component.Name, kept.Text))
-                .Concat(component.UnmodelledContents.Select(kept => (kept.Name, kept.Text))))
-            .Where(kept => Citation().IsMatch(kept.Text)).Select(kept => kept.Name);
+        var owners = form.Components.Where(component => component.UnmodelledProperties.Any(kept => Citation().IsMatch(kept.Text)))
+            .Select(component => component.Name);
         var isAllOfThisFile = Citation().Matches(designer).All(citation => IsNamed(citation.Groups["file"].Value, fileName));
         return [.. (isAllOfThisFile ? owners : owners.Append(form.Name)).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    // each control a UserForm's .frx holds is in the form, with each picture, font and tab it stores.
+    // the form holds each control of a UserForm's .frx, as one with a control left out is refused: what can be left is a picture, a font or a list.
     private static IReadOnlyList<string> LeftOfUserForm(FormDefinition form, string designer, byte[] companion)
     {
         try
@@ -76,14 +75,7 @@ internal static partial class FormCompanion
 
         foreach (var child in control.Children)
         {
-            if (ported.Contents.FirstOrDefault(each => IsNamed(each.Name, child.Name)) is { } component)
-            {
-                AddLeft(child, component, owners);
-            }
-            else
-            {
-                owners.AddRange(child.DescendantsAndSelf().Select(left => left.Name));
-            }
+            AddLeft(child, ported.Contents.First(each => IsNamed(each.Name, child.Name)), owners);
         }
     }
 

@@ -24,6 +24,9 @@
   <data name="RootNotForm" xml:space="preserve">
     <value>Le concepteur de {0} est {1}, et seul un formulaire est porté vers RDForms.</value>
   </data>
+  <data name="ControlsNotShown" xml:space="preserve">
+    <value>{0} n'est pas porté : RDForms ne peut pas afficher {1}.</value>
+  </data>
   <data name="Unreadable" xml:space="preserve">
     <value>{0} ne contient aucun formulaire lisible : {1}</value>
   </data>
