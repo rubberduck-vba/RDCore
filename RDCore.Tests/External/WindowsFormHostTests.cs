@@ -266,6 +266,36 @@ public sealed class WindowsFormHostTests
         Assert.AreEqual((true, true), sink.Thread);
     }
 
+    // the window belongs to the apartment's thread, which alone can destroy it, whatever thread the program's last reference to the form is let go of on.
+    [TestMethod]
+    public void AFormLetGoOf_OnAnEventsThread_HasNoWindowLeft()
+    {
+        using var host = Host();
+        var caption = Unique();
+        var form = host.Forms.Create(ExampleView(caption));
+        Assert.AreNotEqual(IntPtr.Zero, WindowOf(caption));
+
+        ServedCallTests.IsDone(ServedCallTests.OnAServersThread(() => EventThread.Handle(isWaitedFor: false, () => host.Automation.Release(form))));
+
+        Assert.AreEqual(IntPtr.Zero, WindowOf(caption), "the window is there still");
+    }
+
+    // a server's event that its user causes finds the apartment in no call: a form its handler shows is shown by a call of the program all the same.
+    [TestMethod]
+    public void AFormShown_OnAnEventsThread_RaisesItsEventsInsideThatCall()
+    {
+        using var host = Host();
+        var form = host.Forms.Create(ExampleView());
+        var sink = new Activation();
+        host.Automation.Advise(form, sink);
+
+        ServedCallTests.IsDone(ServedCallTests.OnAServersThread(() => EventThread.Handle(isWaitedFor: false, () => host.Forms.Show(form, modal: false))));
+
+        Assert.IsTrue(sink.Activated.IsCompleted);
+        Assert.IsTrue(sink.IsSynchronous);
+        host.Forms.Destroy(form);
+    }
+
     // completed when the form is shown: the host raises the form's Activate once its window is shown, to whatever listens to the form's events.
     private static Task ActivatedAsync(Hosting host, object form)
     {
@@ -283,11 +313,15 @@ public sealed class WindowsFormHostTests
         // whether the event was handled on an event's thread, and one the apartment waits for.
         public (bool IsAnEvents, bool IsWaitedFor) Thread { get; private set; }
 
+        // whether the event was raised inside a call of the program.
+        public bool IsSynchronous { get; private set; }
+
         public void OnEvent(AutomationEvent raised)
         {
             if (raised.Name == FormWindowEvents.Activate)
             {
                 Thread = (EventThread.IsHere, EventThread.IsWaitedFor);
+                IsSynchronous = raised.IsSynchronous;
                 _activated.TrySetResult();
             }
         }

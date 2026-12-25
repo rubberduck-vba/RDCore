@@ -21,6 +21,7 @@ using RDCore.Tests.Cli;
 using RDCore.Tests.External;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using Button = Avalonia.Controls.Button;
 using Window = Avalonia.Controls.Window;
@@ -139,7 +140,7 @@ public sealed class FormReadInAServersEventTests
                 return null;
             }
 
-            var raised = Task.Factory.StartNew(Raise, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var raised = ServedCallTests.OnAServersThread(Raise);
             _ = WaitHandle.WaitAny([((IAsyncResult)raised).AsyncWaitHandle, Let]);
             return null;
         }
@@ -190,13 +191,19 @@ public sealed class FormReadInAServersEventTests
     private static async Task<(ExecutionOutcome Outcome, string Printed)> RunAsync(
         IAutomationServer servers, IFormHost forms, Cells cells, string[] references, (string Name, string Source, FormDescriptor Designer) form,
         SupportedLanguage? language, params string[] body)
+        => await RunAsync(servers, forms, cells, [], references, form, language, body);
+
+    // the same, of a program that has classes too.
+    private static async Task<(ExecutionOutcome Outcome, string Printed)> RunAsync(
+        IAutomationServer servers, IFormHost forms, Cells cells, (string Name, string Source)[] classes, string[] references,
+        (string Name, string Source, FormDescriptor Designer) form, SupportedLanguage? language, params string[] body)
     {
         using var host = ExternalHosts.InThisProcess(servers, forms, RDFormsHosting.DialogsOf(forms));
         var world = ExternalHosts.WorldOf(host);
         world = world with { Interaction = new RemoteUserInteraction((RemoteAutomationServer)world.Automation, NoUserInteraction.Instance) };
         var program = ModuleWorkspace.StandardModule("Program", ["Public Sub Main()", .. body, "End Sub"]);
         ExecuteResult? ran = null;
-        var running = ModuleWorkspace.InspectAsync([], program, (_, result, _) =>
+        var running = ModuleWorkspace.InspectAsync(classes, program, (_, result, _) =>
         {
             ran = result;
             return Task.CompletedTask;
@@ -554,4 +561,57 @@ public sealed class FormReadInAServersEventTests
 
         Assert.AreEqual((ExecutionOutcome.Completed, "42 | filled"), ended);
     }
+
+    // the event comes on a thread of its own, as Excel's does, while the apartment waits for it inside the call: the UserForm is made and used there all the same.
+    [TestMethod]
+    [TestCategory("MSForms")]
+    [DataRow("", "Dim shown As ExampleView: Set shown = New ExampleView: shown.Caption = \"changed\": shown.Show vbModeless: Debug.Print shown.Caption & \" \" & shown.Visible: Unload shown",
+        "Activate | changed True | QueryClose | Terminate | handled | filled", DisplayName = "a new form, shown modeless")]
+    [DataRow("", "ExampleView.Caption = \"modal\": ExampleView.Show vbModal: Debug.Print \"returned\": Unload ExampleView",
+        "Activate | returned | QueryClose | Terminate | handled | filled", DisplayName = "a modal form, which hides itself")]
+    [DataRow("ExampleView.Show vbModeless",
+        "ExampleView.Caption = \"changed\": ExampleView.Left = 30: Debug.Print ExampleView.Caption & \" \" & ExampleView.Left: ExampleView.Hide: Debug.Print ExampleView.Visible: Unload ExampleView",
+        "Activate | changed 30 | False | QueryClose | Terminate | handled | filled", DisplayName = "a form that Main showed")]
+    [DataRow("ExampleView.Show vbModeless", "DoEvents: Unload ExampleView", "Activate | QueryClose | Terminate | handled | filled", DisplayName = "DoEvents, with a form shown")]
+    public async Task AUserFormInTheEventsHandler_IsUsed_AndTheCallGoesOn(string before, string changed, string printed)
+        => Assert.AreEqual((ExecutionOutcome.Completed, printed), await UserFormAsync(before, changed + ": Debug.Print \"handled\""));
+
+    // an End hides the form that Main showed; neither the handler nor Main goes on.
+    [TestMethod]
+    [TestCategory("MSForms")]
+    public async Task AnEndInTheEventsHandler_HidesTheUserForm()
+    {
+        var caption = $"ExampleView {Guid.NewGuid():N}";
+
+        var ended = await UserFormAsync($"ExampleView.Caption = \"{caption}\": ExampleView.Show vbModeless", "Debug.Print \"changed\": End");
+
+        Assert.AreEqual((ExecutionOutcome.Halted, "Activate | changed"), ended);
+        Assert.IsFalse(IsWindowVisible(FindWindow("RDCore.UserForm", caption)));
+    }
+
+    // Main does what is given, then calls the server, whose event's handler is the row's.
+    private static async Task<(ExecutionOutcome Outcome, string Printed)> UserFormAsync(string before, string changed)
+    {
+        FormHostingTests.RequireMicrosoftForms();
+        using var apartment = new ComApartment();
+        var cells = new Cells(apartment, raisesOnAThreadOfItsOwn: true, new ComAutomationServer(apartment));
+        var sheet = ModuleWorkspace.ClassModule("Sheet",
+            "Private WithEvents Source As Book.Cell",
+            "Public Sub Enter()", "    Set Source = New Book.Cell", "    Source.Fill", "End Sub",
+            "Private Sub Source_Changed()", "    " + changed.Replace(": ", "\r\n    "), "End Sub");
+        var form = FormHostingTests.ExampleView(
+            "Private Sub UserForm_Activate()", "    Debug.Print \"Activate\"", "    If Me.Caption = \"modal\" Then Me.Hide", "End Sub",
+            "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)", "    Debug.Print \"QueryClose\"", "End Sub",
+            "Private Sub UserForm_Terminate()", "    Debug.Print \"Terminate\"", "End Sub");
+
+        return await RunAsync(cells, new WindowsFormHost(apartment), cells, [("Sheet", sheet)], ["MSForms"], form, language: null,
+            before.Replace(": ", "\r\n"), "Dim entered As Sheet", "Set entered = New Sheet", "entered.Enter", "Debug.Print \"filled\"");
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string className, string title);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool IsWindowVisible(IntPtr window);
 }

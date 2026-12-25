@@ -4,6 +4,7 @@ using RDCore.External.Client;
 using RDCore.External.Hosting;
 using RDCore.External.Protocol;
 using RDCore.External.Windows.Automation;
+using RDCore.External.Windows.Forms;
 using RDCore.Tests.Runtime.Execution;
 using System.Runtime.Versioning;
 
@@ -21,6 +22,26 @@ public sealed class ServedCallTests
     private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
 
     private static void OnAServedThread(Action run) => Assert.IsTrue(new SessionTurnTests.AskedThread().Run(run).Join(Bound), "the thread never came back");
+
+    // a thread as a server raises its events on: of COM's multithreaded apartment.
+    [SupportedOSPlatform("windows")]
+    internal static Task OnAServersThread(Action run)
+    {
+        var made = new Task(run);
+        var thread = new Thread(() => made.RunSynchronously(TaskScheduler.Default)) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.MTA);
+        thread.Start();
+        return made;
+    }
+
+    // waits for it as a call to a server waits: COM's calls to the waiting thread come in meanwhile.
+    private static bool Waited(Task made) => ((IAsyncResult)made).AsyncWaitHandle.WaitOne(Bound);
+
+    internal static void IsDone(Task made)
+    {
+        Assert.IsTrue(Waited(made), "the server's thread waits still");
+        Assert.AreEqual(TaskStatus.RanToCompletion, made.Status, made.Exception?.ToString());
+    }
 
     // what raises an event of a server's object, and waits for its handler, which calls the server so many times: each call does what is given, on the thread that
     // raised the event. A reply given is the handler's answer, whatever its calls do.
@@ -165,6 +186,48 @@ public sealed class ServedCallTests
         Assert.AreEqual(raisedOn, madeOn);
         Assert.IsNotNull(served, "an event of the second call has no thread to ask");
         Assert.AreEqual(1, failed?.HResult);
+    }
+
+    // what a form is asked is asked on the apartment, which is inside the call that waits for the event: by the event's thread, or by the forms' thread that
+    // answers it. An object that is no form fails there, which needs no Microsoft Forms.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    [DataRow(false, DisplayName = "by the event's thread")]
+    [DataRow(true, DisplayName = "by the forms' thread, for the event's")]
+    public void WhatAFormIsAsked_WhileTheApartmentWaitsForTheEvent_IsAnswered(bool isAskedByTheFormsThread)
+    {
+        using var apartment = new ComApartment();
+        var forms = new WindowsFormHost(apartment);
+        AutomationException? failed = null;
+        void Ask() => failed = Assert.ThrowsExactly<AutomationException>(() => forms.IsShown(new object()));
+        var asker = new EventThread();
+        var answer = new Task(() =>
+        {
+            EventThread.Asker = asker;
+            Ask();
+        });
+        Task? handled = null;
+
+        var isAnswered = apartment.Invoke(() => apartment.Counted(() =>
+        {
+            handled = OnAServersThread(() => EventThread.Handle(isWaitedFor: true, () =>
+            {
+                if (!isAskedByTheFormsThread)
+                {
+                    Ask();
+                    return;
+                }
+
+                _ = new SessionTurnTests.AskedThread().Run(() => answer.RunSynchronously(TaskScheduler.Default));
+                asker.WaitFor(answer);
+            }));
+            return Waited(handled);
+        }));
+
+        Assert.IsTrue(isAnswered, "the event's thread waits still");
+        IsDone(handled!);
+        Assert.AreEqual(unchecked((int)0x80070057), failed?.HResult);
     }
 
     // a server raises its events on a thread of its own, as Excel does: the apartment waits for the one raised inside its call, and not for one its user causes.
