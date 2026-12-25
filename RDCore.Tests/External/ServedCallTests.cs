@@ -11,7 +11,7 @@ namespace RDCore.Tests.External;
 
 /// <summary>
 /// A call that the thread of the forms makes on the automation apartment: the thread makes what the handlers of an event of that call ask of it while it waits. Any
-/// other thread waits as it did.
+/// other thread only waits.
 /// </summary>
 [TestClass]
 [DoNotParallelize]
@@ -71,7 +71,7 @@ public sealed class ServedCallTests
         Assert.IsNull(after);
     }
 
-    // a modal window on the apartment lets other calls in: one of another program's is not the form's thread's, and that one's goes on after it.
+    // a modal window on the apartment lets other calls in: one of another program's is not served, and the outer one is again once it returns.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [SupportedOSPlatform("windows")]

@@ -3,7 +3,8 @@ using System.Collections.Concurrent;
 namespace RDCore.External.Client;
 
 // a call that a served thread (ServedThread) waits for the automation apartment to make. The handlers of an event raised inside it can need that thread, and are what
-// the call waits for: the thread makes their calls meanwhile, and nothing else that is asked of it, so that nothing runs in the middle of its own handler.
+// the call waits for: the thread makes their calls meanwhile, and nothing else that is asked of it, so that nothing else runs in the middle of its own handler.
+// An event raised for another program while the apartment makes the call counts as raised inside it: the two can't be told apart.
 internal sealed class ServedCall
 {
     // the one the apartment is making; null for any other call, and between calls. A process has one apartment, which sets it; a server can raise the event on a

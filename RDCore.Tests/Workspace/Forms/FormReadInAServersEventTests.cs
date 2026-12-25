@@ -29,7 +29,7 @@ namespace RDCore.Tests.Workspace.Forms;
 
 /// <summary>
 /// A handler of a form calls a server, which raises an event inside the call, as Excel raises <c>Change</c> while a cell is written: the event's handler reads the
-/// form, and both handlers go on. Nothing else runs in the middle of the form's handler.
+/// form, and both handlers go on. Another click, a timer's tick and another program's call wait for the form's handler; another program's event doesn't.
 /// </summary>
 /// <remarks>
 /// The server is the test's own, called on the external host's own apartment (<see cref="ComApartment"/>), as a COM server's object is.
@@ -275,8 +275,9 @@ public sealed class FormReadInAServersEventTests
         => window.GetLogicalDescendants().OfType<Button>().Single(shown => RDFormsControl.GetInstance(shown) is { } control && control.Name == button)
             .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    // runs a program that shows the form modal, whose user clicks Command1 once it is shown, and answers Yes to a message box. Meanwhile is what happens while the form's thread waits for the server,
-    // before the event is raised; the clock is the one the form's Timer counts on, which moves only when it is moved.
+    // runs a program that shows the form modal, whose user clicks Command1 once it is shown, and answers Yes to a message box. Meanwhile is what happens
+    // while the form's thread waits for the server, before the event is raised; the clock is the one the form's Timer counts on, which moves only when it
+    // is moved.
     private static async Task<(ExecutionOutcome Outcome, string Printed)> ClickedAsync(string changed, Action<Cells, Window, ManualClock>? meanwhile = null)
     {
         using var apartment = new ComApartment();
@@ -325,7 +326,7 @@ public sealed class FormReadInAServersEventTests
 
     // Text1's handler calls the server while the server waits for Changed's: each handler goes on once the one it caused is over, in the order the code says.
     [TestMethod]
-    [Ignore("the server's thread makes no call while it waits for the form's thread, so the program hangs: card change-handler-sets-a-control-that-writes-back")]
+    [Ignore("the apartment makes no queued call while it waits for the event's handler, so the program hangs")]
     public async Task AControlTheEventsHandlerSets_WhoseOwnHandlerCallsTheServer_IsHandledInside()
         => Assert.AreEqual((ExecutionOutcome.Completed, "text again | filled inside | changed | filled"),
             await ValueSetAsync("Text1.Text = \"again\": Debug.Print \"changed\""));
@@ -352,7 +353,7 @@ public sealed class FormReadInAServersEventTests
         => Assert.AreEqual((ExecutionOutcome.Completed, "as designed | filled | tick | back"), await ClickedAsync("Debug.Print Text1.Text",
             (_, _, clock) => clock.Advance(TimeSpan.FromMinutes(1))));
 
-    // the forms of every program are on one thread: another's call waits for the click to be over, as it did.
+    // the forms of every program are on one thread: another's call waits for the click to be over.
     [TestMethod]
     public async Task AnotherProgramsCall_WhileTheFormWaitsForTheServer_IsMadeOnceTheClickIsOver()
     {

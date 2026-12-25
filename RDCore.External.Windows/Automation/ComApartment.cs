@@ -12,9 +12,9 @@ namespace RDCore.External.Windows.Automation;
 /// <remarks>
 /// <para>
 /// A COM object written for a desktop expects to be called on the thread that created it, and an ActiveX control expects that thread to pump the messages of the
-/// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it - by
-/// a handler of an event it raised, or by a call it is running - is run at once. The thread of the RDForms windows makes the calls of the handlers of an event raised
-/// inside its call while it waits: one of them can read a form.
+/// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it
+/// (by a handler of an event it raised, or by a call it is running) is run at once. While the thread of the RDForms windows waits for a call, it makes what the
+/// handlers of an event raised inside that call ask of the forms: such a handler can read a form.
 /// </para>
 /// <para>
 /// Between calls the thread waits for the next one or for a message, whichever comes first (<c>MsgWaitForMultipleObjectsEx</c>), so a form that is shown modeless
