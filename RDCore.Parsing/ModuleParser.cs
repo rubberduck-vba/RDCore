@@ -980,6 +980,11 @@ public partial class ModuleParser(
         {
             ErrorHandler = errorStrategy,
         };
+        using var tables = mode == PredictionMode.Ll ? FullContextTables.Lend() : null;
+        if (tables is not null)
+        {
+            parser.Interpreter = new ParserATNSimulator(parser, tables.Tables) { enable_global_context_dfa = true };
+        }
         parser.Interpreter.PredictionMode = mode;
         parser.RemoveErrorListeners();
         if (errorListener is not null)
