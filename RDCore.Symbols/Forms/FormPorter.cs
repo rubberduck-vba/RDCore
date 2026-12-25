@@ -255,7 +255,8 @@ public static class FormPorter
             var owners = FormCompanion.LeftBehind(kind == FormDesignerKind.MSForms, form, designer, file, data);
             return owners.Count > 0 ? Kept("CompanionKept", string.Join(", ", owners))
                 : !string.Equals(frx, Path.ChangeExtension(frm, ".frx"), StringComparison.OrdinalIgnoreCase) ? Kept("CompanionOfAnotherName", name)
-                : modules.FirstOrDefault(each => each.Uri != module.Uri && FormCompanion.IsCitedBy(each, frx)) is { } other ? Kept("CompanionShared", other.Name)
+                : modules.FirstOrDefault(each => each.Uri.AbsoluteUri != module.Uri.AbsoluteUri && FormCompanion.IsCitedBy(each, frx)) is { } other
+                    ? Kept("CompanionShared", other.Name)
                 : null;
 
             RefactorNotice Kept(string why, string whose) => Note(why, file, whose) with { Code = Code("CompanionKept") };
