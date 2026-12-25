@@ -172,8 +172,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return nodes.OfType<SimpleNameExpressionNode>().Where(name => !others.Contains(name));
     }
 
-    // the names written in a range, but for the declarations; with those of types when they are asked for, where the name of an intrinsic type, which no code
-    // declares, is left out.
+    // the names of values, events and members written in a range, and those of types when they are asked for, but for the intrinsic types, which no code
+    // declares.
     public static IEnumerable<string> NamesIn(RenameModule module, SourceRange range, bool withTypes = false)
         => WrittenNames(module)
             .Where(written => Contains(range, written.Range.Start) && (written.Kind is OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Member
@@ -359,8 +359,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     private static IReadOnlyList<WrittenName> NamesOf(RenameContext context, RenameModule module)
         => context.Environment is { Libraries: not null } ? [.. WrittenNames(module)] : KeptOf(context, module).NamesOf(module);
 
-    // the facts and the names of one module, with everything the static pass reads besides the tree. It holds neither the context nor the module, which have the text of
-    // the documents.
+    // the facts and the names of one module, with everything the static pass reads besides the tree. It holds neither the context nor the module, which have the
+    // text of the documents.
     private sealed class ModuleFacts(RenameContext context, RenameModule module)
     {
         private readonly ModuleNode _syntax = module.Syntax;
@@ -464,8 +464,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             return type;
         }
 
-        // an Enum named by its module (Pens.Color, Proof.Pens.Color) is not bound as a type, and the code of a ReDim, a Const or a field of a Type that names it
-        // so is not refused: it is the Enum of that module that is meant.
+        // an Enum named by its module (Pens.Color, Proof.Pens.Color) is not bound as a type, and the code of a ReDim, a Const or a field of a Type that names
+        // it so is not refused: it is the Enum of that module that is meant.
         var (project, module) = VBProjectSymbol.SplitWrittenName(qualifier);
         var declaring = project is null ? context.Resolver.ResolveQualifier(module, ScopeKind.Global, scope.Uri).Symbol : Named(project, module);
         return declaring is VBModuleSymbol && context.ScopeTree.TryGetScope(declaring.Uri, out var members)
@@ -595,7 +595,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     private readonly record struct WrittenName(
         string Name, SourceRange Range, OccurrenceKind Kind, SyntaxNode Node, SyntaxNode? Parent, string? Qualifier, bool IsQualifier);
 
-    // every name a module writes, each with what it is written for, in the order of its tree. A label is no symbol: the operand of a jump is not one of them
+    // the names a module writes, each with what it is written for, in the order of its tree. A label is not a symbol: the operand of a jump is not one of them
     // (LabelRename has it).
     private static IEnumerable<WrittenName> WrittenNames(RenameModule module)
     {
