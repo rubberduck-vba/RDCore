@@ -7,7 +7,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A program that references a library runs against the real thing: the objects of a server of the machine, ADO's and Excel's, are created, called and let
-/// go of through the whole pipeline. These need the servers of a Windows machine, and are skipped everywhere else.
+/// go of through the whole pipeline. These need the servers of a Windows machine, and are skipped everywhere else. They set no option that Excel keeps for its
+/// user: a workbook of a known number of sheets is made from <c>xlWBATWorksheet</c>, not by <c>SheetsInNewWorkbook</c>.
 /// </summary>
 [TestClass]
 [TestCategory("RD-VBAL §2.3.1.2 References")]
@@ -73,13 +74,12 @@ public sealed class AutomationEndToEndTests
 
         var output = await RunAsync([("Watcher", watcher)], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n" + string.Join("\r\n",
             "Dim app As New Excel.Application",
-            "app.SheetsInNewWorkbook = 2",
             "Dim book As Excel.Workbook",
             "Set book = app.Workbooks.Add",
             "Dim spy As New Watcher",
             "spy.Watch book, app",
             "Dim other As Excel.Workbook",
-            "Set other = app.Workbooks.Add",
+            "Set other = app.Workbooks.Add(xlWBATWorksheet)",
             "book.Close False",
             "Debug.Print app.Workbooks.Count",
             "spy.Unwatch",
@@ -90,7 +90,7 @@ public sealed class AutomationEndToEndTests
 
         // the new workbook was announced, the close was asked for and cancelled by the handler (so both workbooks are still open), and once the variables let go
         // of Excel's objects the close goes through.
-        CollectionAssert.AreEqual(new[] { "new workbook 2", "closing", "2", "0" }, output);
+        CollectionAssert.AreEqual(new[] { "new workbook 1", "closing", "2", "0" }, output);
     }
 
     /// <summary>
@@ -115,8 +115,9 @@ public sealed class AutomationEndToEndTests
         var output = await RunAsync([], "Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n" + string.Join("\r\n",
             "Dim app As New Excel.Application",
             "Dim book As Excel.Workbook",
-            "app.SheetsInNewWorkbook = 3",
-            "Set book = app.Workbooks.Add",
+            "Set book = app.Workbooks.Add(xlWBATWorksheet)",
+            "book.Worksheets.Add",
+            "book.Worksheets.Add",
             "Dim sheet As Excel.Worksheet",
             "Set sheet = book.Worksheets(1)",
             "sheet.Range(\"A1\").Value = 42",
