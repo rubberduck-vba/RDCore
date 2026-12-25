@@ -46,6 +46,9 @@ public sealed class LastFormLetsItsHandlerFinishTests
         // the same, with no handler left: a form alone keeps the program.
         private readonly AutoResetEvent _askedForItsForms = new(false);
         private readonly ManualResetEvent _over = new(false);
+
+        // what was to happen as its wait ends is done.
+        private readonly ManualResetEvent _happened = new(false);
         private readonly ManualResetEvent _ended = new(false);
 
         private volatile Thread? _program;
@@ -62,11 +65,13 @@ public sealed class LastFormLetsItsHandlerFinishTests
             {
                 if (Thread.CurrentThread == _program)
                 {
-                    _asked.Set();
+                    // said first: who is told that the program asked can reset it.
                     if (!Turn.HasHandlers)
                     {
                         _askedForItsForms.Set();
                     }
+
+                    _asked.Set();
                 }
 
                 return _halted ? RuntimeHaltKind.End : (RuntimeHaltKind?)null;
@@ -103,8 +108,11 @@ public sealed class LastFormLetsItsHandlerFinishTests
 
             if (Interlocked.Exchange(ref _asItsWaitEnds, null) is { } happens)
             {
-                _askedForItsForms.Reset();
                 happens();
+
+                // the program asks nothing meanwhile, as this is its thread: what it asked before is forgotten.
+                _askedForItsForms.Reset();
+                _happened.Set();
                 return;
             }
 
@@ -113,6 +121,8 @@ public sealed class LastFormLetsItsHandlerFinishTests
 
         // what happens once, between the end of the program's wait and the turn it takes back.
         public void AsItsWaitEnds(Action happens) => _asItsWaitEnds = happens;
+
+        public void WaitUntilItHappened() => Assert.IsTrue(_happened.WaitOne(Patience), "the program's wait never ends");
 
         public void SayWhetherMessagesAreHeld() => Say(_held ? "messages held" : "messages let through");
 
@@ -398,6 +408,7 @@ public sealed class LastFormLetsItsHandlerFinishTests
         program.UnloadTheLast(form);
         if (!fails)
         {
+            program.WaitUntilItHappened();
             program.SayWhetherItWaitsForItsForms();
             program.Unload(another);
         }
