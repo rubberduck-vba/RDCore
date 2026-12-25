@@ -18,6 +18,7 @@ using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server;
 using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Server.ProtocolExtensions;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
@@ -213,6 +214,36 @@ public sealed class RenameServiceTests
         Assert.AreEqual((new Range(3, 20, 3, 30), "Prompt.frx"), (named.Edits.Single().Range, named.Edits.Single().NewText));
         var designer = changes.First(change => change.IsTextDocumentEdit).TextDocumentEdit!;
         Assert.IsTrue(designer.Edits.Any(edit => edit.Range.Start.Line == 1 && edit.NewText == "Prompt"), "the designer's Begin line");
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsForm_IsRenamedWithItsDocument_WhichNamesTheForm()
+    {
+        const string xaml = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Board\" Caption=\"Board\">\n</Form>\n";
+        var board = new WorkspaceDocument("Board.rdform", Root, "Attribute VB_Name = \"Board\"\r\nPublic Sub Go()\r\nEnd Sub\r\n", version: 1)
+        {
+            Companion = System.Text.Encoding.UTF8.GetBytes(xaml),
+        };
+        var all = _documents.GetAllDocuments().ToList();
+        _documents.GetAllDocuments().Returns([.. all, board]);
+        var uri = board.Id.Uri.ToUri();
+        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = board; return true; });
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(board))));
+
+        var answer = await Sut().RenameAsync(Document("Board.rdform"), new Position(0, 22), "Panel", CancellationToken.None);
+
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        var renames = answer.Value.DocumentChanges!.Where(change => change.IsRenameFile).Select(change => change.RenameFile!).ToList();
+        CollectionAssert.AreEqual(
+            new[] { (Document("Board.rdform").AbsoluteUri, Document("Panel.rdform").AbsoluteUri), (Document("Board.xaml").AbsoluteUri, Document("Panel.xaml").AbsoluteUri) },
+            renames.Select(rename => (rename.OldUri.ToUri().AbsoluteUri, rename.NewUri.ToUri().AbsoluteUri)).ToArray());
+        Assert.IsTrue(renames.All(rename => rename.Options is { Overwrite: false, IgnoreIfExists: false }), "neither file is renamed over one that exists");
+
+        // a client that renames no file keeps the names of the files, and its document still names the form as the module is named.
+        var named = answer.Value.WithoutFileRenames().DocumentChanges!.Select(change => change.TextDocumentEdit!)
+            .Single(change => change.TextDocument.Uri.ToUri().AbsoluteUri == Document("Board.xaml").AbsoluteUri).Edits.Single();
+        var start = xaml.IndexOf("Name=\"Board", StringComparison.Ordinal) + "Name=\"".Length;
+        Assert.AreEqual((new Range(0, start, 0, start + "Board".Length), "Panel"), (named.Range, named.NewText));
     }
 
     [TestMethod]
