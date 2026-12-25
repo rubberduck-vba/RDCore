@@ -333,7 +333,7 @@ public sealed class CompiledBlockTests
             "End Function"), "Mixed", recoveries: 3);
 
     // a For Each whose body the interpreter runs, with nothing else in the procedure, keeps it in the interpreter: its Next, which the interpreter runs too,
-    // is no gain.
+    // is not a gain.
     [TestMethod]
     public async Task AForEachWhoseBodyTheInterpreterRuns_KeepsItsProcedureInterpreted()
     {

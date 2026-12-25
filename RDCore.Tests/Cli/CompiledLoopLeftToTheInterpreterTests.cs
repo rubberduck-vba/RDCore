@@ -160,7 +160,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
                 "    Work = N & \"|\" & P.Calls",
                 "End Function"))], "| 5|5 |");
 
-    // a property the loop assigns, whose value, a Currency given to a Long, compiled code works out and does not convert: the assignment is no gain alone, but
+    // a property the loop assigns, whose value, a Currency given to a Long, compiled code works out and does not convert: the assignment alone is not a gain, but
     // with the For's Next it is what the loop is compiled for, there being nothing else in the procedure. At each of its 5 passes at most the property and
     // the statement that calls P are handed over; the statement after the loop is 1 more.
     [TestMethod]

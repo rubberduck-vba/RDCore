@@ -346,19 +346,20 @@ internal sealed partial class ProcedureAnalysis
     }
 
     /// <summary>
-    /// The loops of a compiled body in which compiled code would do nothing at any pass, each by the offsets of its first and its last instruction, in
-    /// order: the interpreter runs such a loop whole once it is given an instruction of it (<see cref="CompiledActivation.Recover"/>). Those that overlap
-    /// are one, and none holds a <c>For</c> statement compiled code runs and not its <c>Next</c>.
+    /// The loops of a compiled body that the interpreter runs whole, each by the offsets of its first and its last instruction, in order: those with an
+    /// instruction it runs on its own and in which compiled code would do nothing at any pass. It runs such a loop whole once it is given an instruction
+    /// of it (<see cref="CompiledActivation.Recover"/>). Those that overlap are one, and none holds a <c>For</c> statement compiled code runs and not its
+    /// <c>Next</c>.
     /// </summary>
     public (int First, int Last)[] InterpretedLoops { get; private set; } = [];
 
-    // whether compiled code gains anything in a body that steps instructions. Every loop that holds an instruction it steps, the loops around another
-    // included, must have compiled code do something at each pass (a Let, a call, a Property Let or Set of an object included, a condition, a Case it compares
-    // and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print), which saves more than a step around the rest
-    // costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs for compiled code, nor the Next
-    // of a For whose body holds a stepped instruction: the For statement and its Next alone would have every pass handed over. What another loop does saves
-    // nothing of this one's passes: a loop without a gain is left to the interpreter (InterpretedLoops), and the body is compiled when it has one outside.
-    // When it steps nothing in a loop, anything at all will do.
+    // whether compiled code gains anything in a body that steps instructions. A loop that holds an instruction it steps, a loop around another included,
+    // stays compiled only when compiled code does something at each pass (a Let, a call, a Property Let or Set of an object included, a RaiseEvent, a GoSub,
+    // a condition, a Case it compares and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print), which saves
+    // more than a step around the rest costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs
+    // for compiled code, nor the Next of a For whose body holds a stepped instruction and no property assignment (CountsForItsBody): the For statement and its
+    // Next alone would have every pass handed over. What another loop does saves nothing of this one's passes: a loop without a gain is left to the
+    // interpreter (InterpretedLoops), and the body is compiled when it has a gain outside. When it steps nothing in a loop, anything at all will do.
     private bool GainsAnything(InstructionList list)
     {
         var loops = new List<(int First, int Last)>();

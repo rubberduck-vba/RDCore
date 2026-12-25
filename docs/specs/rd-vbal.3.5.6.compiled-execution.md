@@ -729,19 +729,20 @@ frame holds too.
   them back after it only when the program waited.
 - An error either raises goes to the procedure's error handler, as an error of a call does, and the statement is not run again.
 
-The interpreter runs a whole loop when it runs a statement in the loop and compiled code would do nothing at each pass: no assignment, call,
-`RaiseEvent`, `GoSub`, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a `For Each`
-is none of these, since the interpreter runs it, and neither is the `Next` of a `For` loop that holds a statement the interpreter runs, unless that
-loop also assigns a property a value compiled code works out. What is in a loop inside counts for the loop around it too, so of loops inside one
-another the outermost in which compiled code would do nothing is run whole. A loop beside it counts for itself only. A `For` loop with nothing in it
-stays compiled. Compiled code writes its variables into the frame before the loop and reads them back after it, once each time the program enters the
-loop, and does the rest of the procedure.
+The interpreter runs a whole loop when it runs a statement of the loop on its own and compiled code would do nothing at each pass: no assignment,
+call, `Debug.Print`, `RaiseEvent`, `GoSub`, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`.
+These are none of them, since the interpreter runs them: a call statement, `RaiseEvent` or `Set` that compiled code does not do itself, a `ReDim`, an
+`Erase`, the `Let` of an array variable to a `Variant`, the assignment of a property whose value compiled code only works out, and the `Next` of a
+`For Each`. Nor is the `Next` of a `For` loop that holds a statement the interpreter runs on its own, unless that loop also holds such a property
+assignment. What is in a loop inside counts for the loop around it too, so of loops inside one another the outermost in which compiled code would do
+nothing is run whole. A loop beside it counts for itself only. A `For` loop with nothing in it stays compiled. Compiled code writes its variables into
+the frame before the loop and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
 
 These keep the whole procedure in the interpreter:
 
 - a procedure in which compiled code would do nothing itself, because the interpreter runs every statement that does something;
 - a procedure with a loop the interpreter runs whole, when compiled code would do nothing in the rest of the procedure, or when that loop is made
-  with a `GoTo` that goes from inside a `For` loop to before its `For` statement.
+  with a `GoTo` that goes from inside a `For` loop, whose `For` statement compiled code runs, to before that statement.
 
 A procedure whose frame holds something compiled code does not hold, such as the object of a `With` block, is always called with its frame, through
 the interpreter's call, never through the compiled code of its caller. `rdc compilation` lists, for each procedure of a workspace, whether it is

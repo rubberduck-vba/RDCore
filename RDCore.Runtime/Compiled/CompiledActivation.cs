@@ -2131,14 +2131,14 @@ public sealed partial class CompiledActivation : ILightActivation
 
     /// <summary>
     /// Has the interpreter run the instruction at <paramref name="pc"/> alone, or the loop around it that compiled code leaves to the interpreter, from that
-    /// instruction until the activation is outside the loop (<see cref="CompiledBody.InterpretedLoopAt"/>) - or, after a call there that raised an error,
-    /// give the error to the activation's handler - and says where compiled code goes on: at the offset the interpreter left the activation at, every
+    /// instruction until the activation is outside the loop (<see cref="CompiledBody.InterpretedLoopAt"/>). After a call there that raised an error, gives
+    /// the error to the activation's handler instead. Says where compiled code goes on: at the offset the interpreter left the activation at, every
     /// variable, the function result and each loop read back from the frame; or nowhere (<c>-1</c>), when the activation returned, the program stopped, or
     /// the interpreter goes on with it (<see cref="Recovered"/>). Every variable and every loop that was opened has been written into the frame.
     /// </summary>
     /// <remarks>
-    /// The interpreter goes on with the activation when the program waited while the instruction or the loop ran - at an error, which a debugger asked to
-    /// see - or the interpreter is wanted, or the symbols were defined again, or a break was asked for and is not answered
+    /// The interpreter goes on with the activation when the program waited while the instruction or the loop ran (at an error, which a debugger asked to
+    /// see), or the interpreter is wanted, or the symbols were defined again, or a break was asked for and is not answered
     /// (<see cref="WantsInterpreterAfterCall"/>); and when the activation goes on inside a <c>For</c> loop the frame holds no state of, which compiled code
     /// would step with what it does not have. It runs the activation from <paramref name="pc"/> without stepping, when compiled code could not write a variable
     /// into the frame.
