@@ -167,6 +167,29 @@ public sealed class ServedCallTests
         Assert.AreEqual(1, failed?.HResult);
     }
 
+    // a server raises its events on a thread of its own, as Excel does: the apartment waits for the one raised inside its call, and not for one its user causes.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    public void AnEventRaisedOnAnotherThread_IsWaitedForOnlyInsideACallOfTheApartment()
+    {
+        using var apartment = new ComApartment();
+        var seen = new List<(bool IsHere, bool IsWaitedFor)>();
+        var sink = Substitute.For<IAutomationEventSink>();
+        sink.When(listening => listening.OnEvent(Arg.Any<AutomationEvent>())).Do(_ => seen.Add((EventThread.IsHere, EventThread.IsWaitedFor)));
+        bool Raise()
+        {
+            var raising = new Thread(() => ComAutomationServer.Raise(apartment, sink, "Changed", [], dispatchId: null)) { IsBackground = true };
+            raising.Start();
+            return raising.Join(Bound);
+        }
+
+        Assert.IsTrue(apartment.Invoke(() => apartment.Counted(() => Raise())));
+        Assert.IsTrue(Raise());
+
+        CollectionAssert.AreEqual(new[] { (true, true), (true, false) }, seen);
+    }
+
     // a thread that handles an event calls a server from where it is, and as any other thread once it is done.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]

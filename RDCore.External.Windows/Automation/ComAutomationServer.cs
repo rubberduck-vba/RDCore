@@ -437,14 +437,16 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             return null;
         }
 
-        void Raise(string name, object?[] arguments, int? dispatchId)
-            => EventThread.Handle(_apartment.IsBlocked,
-                () => sink.OnEvent(new AutomationEvent(name, arguments, _apartment.IsInCall, _apartment.Serve) { DispatchId = dispatchId }));
-        var receiver = new EventReceiver(declaring, events, (name, dispatchId, arguments) => Raise(name, arguments, dispatchId), ToServer);
+        var receiver = new EventReceiver(declaring, events, (name, dispatchId, arguments) => Raise(_apartment, sink, name, arguments, dispatchId), ToServer);
         point.Advise(receiver, out var cookie);
-        _connections[source] = new Connection(point, cookie, receiver, (name, arguments) => Raise(name, arguments, null));
+        _connections[source] = new Connection(point, cookie, receiver, (name, arguments) => Raise(_apartment, sink, name, arguments, null));
         return null;
     });
+
+    // tells what listens of an event, on the thread that raises it: the apartment's own, or another while the apartment is in a call or free.
+    internal static void Raise(ComApartment apartment, IAutomationEventSink sink, string name, object?[] arguments, int? dispatchId)
+        => EventThread.Handle(apartment.IsBlocked,
+            () => sink.OnEvent(new AutomationEvent(name, arguments, apartment.IsInCall, apartment.Serve) { DispatchId = dispatchId }));
 
     // an event the object did not raise through its connection point, but something else of the apartment raises for it - the form host, for the window a form is
     // in: it goes to whatever listens to the object's events. Called on the apartment.

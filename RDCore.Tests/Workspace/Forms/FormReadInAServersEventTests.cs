@@ -125,8 +125,14 @@ public sealed class FormReadInAServersEventTests
         private object? Fill(object target)
         {
             Meanwhile?.Invoke();
-            void Raise() => EventThread.Handle(apartment.IsBlocked,
-                () => _cells[target]?.OnEvent(new AutomationEvent("Changed", [], apartment.IsInCall, apartment.Serve)));
+            void Raise()
+            {
+                if (_cells[target] is { } sink)
+                {
+                    ComAutomationServer.Raise(apartment, sink, "Changed", [], dispatchId: null);
+                }
+            }
+
             if (!raisesOnAThreadOfItsOwn)
             {
                 Raise();
@@ -216,7 +222,8 @@ public sealed class FormReadInAServersEventTests
     }
 
     // Changed is what the row says. Command1's handler says the error of its call, and closes the form. Text1's own handler calls the server again for some texts:
-    // another cell ("again"), one whose event has a handler that reads the form ("heard"), or another cell after a stop ("stopped").
+    // another cell ("again"), one whose event has a handler that reads the form ("heard"), another cell after a stop ("stopped"), or another cell before
+    // an End ("ended").
     internal static string VisualBasicForm(string changed) => string.Join("\r\n",
         "VERSION 5.00",
         "Begin VB.Form Form1 ",
@@ -280,6 +287,9 @@ public sealed class FormReadInAServersEventTests
         "    Case \"stopped\"",
         "        Stop",
         "        WriteBack Other",
+        "    Case \"ended\"",
+        "        WriteBack Other",
+        "        End",
         "    End Select",
         "End Sub",
         "Private Sub WriteBack(ByVal Target As Book.Cell)",
@@ -348,6 +358,8 @@ public sealed class FormReadInAServersEventTests
     [TestMethod]
     [DataRow("Debug.Print Text1.Text", "as designed | filled", DisplayName = "the event's handler reads a control")]
     [DataRow("Text1.Text = \"new\": Debug.Print \"changed\"", "text new | changed | filled", DisplayName = "the event's handler sets a control, whose own handler runs")]
+    [DataRow("On Error Resume Next: Text1.SelStart = -1: Debug.Print \"error \" & Err.Number: Err.Clear", "error 380 | filled",
+        DisplayName = "the event's handler sets a value the control refuses")]
     [DataRow("Debug.Print \"changed\"", "changed | filled", DisplayName = "the event's handler leaves the form alone")]
     public async Task AVisualBasicFormsClick_ThatCallsAServer_GoesOnOnceTheEventOfTheCallIsHandled(string changed, string printed)
         => Assert.AreEqual((ExecutionOutcome.Completed, printed), await ValueSetAsync(changed));
@@ -518,6 +530,11 @@ public sealed class FormReadInAServersEventTests
     [TestMethod]
     public async Task AnEndInTheEventsHandler_EndsTheProgram()
         => Assert.AreEqual((ExecutionOutcome.Halted, "changed"), await ClickedAsync("Debug.Print \"changed\": End"));
+
+    // the End comes once the control's handler has called the server: none of the three handlers that wait for one another goes on, nor does Main.
+    [TestMethod]
+    public async Task AnEndInTheControlsHandler_AfterItsCallOfTheServer_EndsTheProgram()
+        => Assert.AreEqual((ExecutionOutcome.Halted, "text ended | filled inside"), await ClickedAsync("Text1.Text = \"ended\": Debug.Print \"changed\""));
 
     // a UserForm lives on the apartment itself, where a server in the process raises its events too.
     [TestMethod]
