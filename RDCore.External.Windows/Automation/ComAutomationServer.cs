@@ -73,6 +73,10 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
         return Activator.CreateInstance(type) ?? throw new AutomationException(ClassNotRegistered, $"'{progId}' could not be created.");
     })!;
 
+    // read from the registry, which needs no apartment.
+    /// <inheritdoc/>
+    public IReadOnlyList<string>? RegisteredNamesOf(string name) => RegisteredClasses.NamesOf(name);
+
     // what GetObject asks for that COM says the file, or the moniker, cannot be opened as: MS-VBA's 432 (observed in Excel).
     private const int CannotOpenFile = unchecked((int)0x800401EA);
 

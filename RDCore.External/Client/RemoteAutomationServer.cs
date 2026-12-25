@@ -476,6 +476,11 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     }
 
     /// <inheritdoc/>
+    public IReadOnlyList<string>? RegisteredNamesOf(string name)
+        => Send<AutomationRegisteredNamesParams, AutomationRegisteredNamesResult>(
+            Connect(), ExternalProtocol.AutomationRegisteredNames, new AutomationRegisteredNamesParams { Name = name, HandlingEvent = _handlingEvent }).Names;
+
+    /// <inheritdoc/>
     public object CreateObject(string progId)
     {
         var incarnation = Connect();
