@@ -185,6 +185,61 @@ public sealed class EventByReferenceArgumentTests
         Assert.IsTrue(memory.Bytes(1).Concat(memory.Bytes(2)).All(value => value == 0), "another argument was written");
     }
 
+    private static object NewServerObject() => Activator.CreateInstance(Type.GetTypeFromProgID("Scripting.Dictionary", throwOnError: true)!)!;
+
+    // Excel's WorkbookBeforeClose(ByVal Wb, Cancel): the session lets go of a Wb no handler kept before the event returns to the server.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    [DataRow(false, false, DisplayName = "passed by value")]
+    [DataRow(true, false, DisplayName = "passed by reference")]
+    [DataRow(true, true, DisplayName = "passed by reference, and Nothing left in its place")]
+    public void WhatTheHandlersLeft_IsWritten_AfterAnObjectThatWasLetGoOf(bool byReference, bool isReplaced)
+    {
+        using var memory = new ServerMemory(2).Pass(1, Bool);
+        var passed = Marshal.GetIDispatchForObject(NewServerObject());
+        _ = byReference ? memory.Pass(0, Dispatch) : memory.PassByValue(0, Dispatch, passed);
+        Marshal.WriteIntPtr(memory.Location(0), passed);
+
+        var status = memory.Raise(arguments =>
+        {
+            _ = Marshal.FinalReleaseComObject(arguments[0]!);
+            arguments[0] = isReplaced ? new DispatchWrapper(null) : arguments[0];
+            arguments[1] = true;
+        });
+
+        Assert.AreEqual(0, status);
+        Assert.AreEqual("FFFF", Convert.ToHexString(memory.Bytes(1).AsSpan(0, 2)));
+        Assert.AreEqual(isReplaced ? IntPtr.Zero : passed, Marshal.ReadIntPtr(memory.Location(0)));
+        if (!isReplaced)
+        {
+            _ = Marshal.Release(passed);
+        }
+    }
+
+    // ADO's WillChangeField passes its fields in an array, which comes back from the session as another array of the same objects.
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void WhatTheHandlersLeft_IsWritten_AfterAnArrayOfAnObjectThatWasLetGoOf_WhichIsNot()
+    {
+        using var memory = new ServerMemory(2).Pass(0, Variant).Pass(1, Bool);
+        NativeVariant.Write(new[] { NewServerObject() }, memory.Location(0));
+        var passed = Marshal.ReadIntPtr(memory.Location(0), 8);
+
+        var status = memory.Raise(arguments =>
+        {
+            var elements = (Array)arguments[0]!;
+            var element = elements.GetValue(0)!;
+            _ = Marshal.FinalReleaseComObject(element is UnknownWrapper wrapper ? wrapper.WrappedObject! : element);
+            arguments[0] = elements.Clone();
+            arguments[1] = true;
+        });
+
+        Assert.AreEqual(0, status);
+        Assert.AreEqual("FFFF", Convert.ToHexString(memory.Bytes(1).AsSpan(0, 2)));
+        Assert.AreEqual(passed, Marshal.ReadIntPtr(memory.Location(0), 8), "the array was written again");
+        NativeVariant.Clear(memory.Location(0));
+    }
+
     // the server gives the first and the third: the second is left out, as one it says it leaves out is, and there is nowhere to write what a handler puts in it.
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
