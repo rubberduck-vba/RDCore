@@ -461,18 +461,21 @@ public static class DeclarationUsage
     private static Dictionary<string, References> Tally(IEnumerable<Code> code)
     {
         var references = new Dictionary<string, References>(StringComparer.Ordinal);
+        // a declaration's key is its whole address written again: made once, however many references it has.
+        var keys = new Dictionary<SemanticId, string>();
+        string KeyOf(SemanticId symbol) => keys.TryGetValue(symbol, out var key) ? key : keys[symbol] = Key(symbol);
         foreach (var (procedure, all, byRef) in code)
         {
             var expressions = all as IReadOnlyCollection<ExpressionFact> ?? [.. all];
             var bound = Bound(expressions)
-                .GroupBy(fact => (Key: Key(fact.Binding!.Value), fact.Location.Range.Start))
+                .GroupBy(fact => (Key: KeyOf(fact.Binding!.Value), fact.Location.Range.Start))
                 .SelectMany(group => group.Any(fact => fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall))
                     ? Call(procedure, [.. group], expressions)
                     : group.Select(fact => (Fact: fact, Kind: KindOf(fact, byRef), fact.Flags)))
                 .OrderBy(reference => reference.Fact.Location.Range.Start);
             foreach (var (fact, kind, flags) in bound)
             {
-                var key = Key(fact.Binding!.Value);
+                var key = KeyOf(fact.Binding!.Value);
                 if (!references.TryGetValue(key, out var found))
                 {
                     references[key] = found = new References();
