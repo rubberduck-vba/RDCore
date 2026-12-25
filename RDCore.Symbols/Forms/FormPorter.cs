@@ -96,7 +96,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 
 /// <summary>
 /// Ports a Visual Basic 6.0 form or a UserForm to RDForms: the designer half. The <c>.frm</c> becomes a <c>.rdform</c>, which keeps what
-/// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when the <c>.xaml</c> holds all of its data.
+/// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when the <c>.xaml</c> holds all the data
+/// the form and its controls have in it.
 /// The code that has another meaning with RDForms is rewritten where its object is known to be the form's, in the form's module and in the others. Any other
 /// line that RDForms does differently stays as it is written, with a finding that says what to write.
 /// </summary>
@@ -190,7 +191,6 @@ public static class FormPorter
         var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits));
         var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
 
-        var document = FormXaml.Write(form) + "\n";
         var changes = new List<WorkspaceEditDocumentChange>
         {
             new(new RenameFile
@@ -200,7 +200,7 @@ public static class FormPorter
             }),
             EditOf(rdform, [new TextEdit { Range = new LspRange(0, 0, moduleLine - 1, 0), NewText = string.Empty }, .. own]),
             new(new CreateFile { Uri = DocumentUri.From(xaml), Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = false } }),
-            EditOf(xaml, [new TextEdit { Range = new LspRange(0, 0, 0, 0), NewText = document }]),
+            EditOf(xaml, [new TextEdit { Range = new LspRange(0, 0, 0, 0), NewText = FormXaml.Write(form) + "\n" }]),
         };
         changes.AddRange(code.Where(file => file.Key != request.Form.AbsoluteUri).Select(file => EditOf(new Uri(file.Key), file.Value)));
 
@@ -245,16 +245,15 @@ public static class FormPorter
         }));
         return port;
 
-        // the .frx goes only where the .xaml holds all of it, and where it is this form's alone.
+        // the .frx goes only where the form holds all its controls keep in it, and where it is this form's alone.
         RefactorNotice? WhyKept(string frx, byte[] data)
         {
             var file = Path.GetFileName(frx);
             var designer = request.Text[..^moduleText.Length];
-            var (owners, hasMore) = FormCompanion.LeftBehind(kind == FormDesignerKind.MSForms, form.Name, designer, file, data, document);
+            var owners = FormCompanion.LeftBehind(kind == FormDesignerKind.MSForms, form, findings, designer, file, data);
             return owners.Count > 0 ? Kept("CompanionKept", string.Join(", ", owners))
                 : !string.Equals(frx, Path.ChangeExtension(frm, ".frx"), StringComparison.OrdinalIgnoreCase) ? Kept("CompanionOfAnotherName", name)
                 : modules.FirstOrDefault(each => each.Uri != module.Uri && FormCompanion.IsCitedBy(each, frx)) is { } other ? Kept("CompanionShared", other.Name)
-                : hasMore ? Kept("CompanionHasMore", form.Name)
                 : null;
 
             RefactorNotice Kept(string why, string whose) => Note(why, file, whose) with { Code = Code("CompanionKept") };

@@ -135,9 +135,6 @@
   <data name="CompanionKept" xml:space="preserve">
     <value>{0} est conservé : il contient des données de {1} que le portage n'a pas reprises.</value>
   </data>
-  <data name="CompanionHasMore" xml:space="preserve">
-    <value>{0} est conservé : il contient des données qu'aucune propriété de {1} n'utilise.</value>
-  </data>
   <data name="CompanionOfAnotherName" xml:space="preserve">
     <value>{0} est conservé : son nom n'est pas celui de {1}, donc un autre module peut l'utiliser.</value>
   </data>

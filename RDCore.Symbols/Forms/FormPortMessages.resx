@@ -135,9 +135,6 @@
   <data name="CompanionKept" xml:space="preserve">
     <value>{0} is kept: it holds data of {1} that the port did not carry over.</value>
   </data>
-  <data name="CompanionHasMore" xml:space="preserve">
-    <value>{0} is kept: it holds data that no property of {1} uses.</value>
-  </data>
   <data name="CompanionOfAnotherName" xml:space="preserve">
     <value>{0} is kept: its name is not that of {1}, so another module may use it.</value>
   </data>

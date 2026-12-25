@@ -240,24 +240,23 @@ public sealed class FormPorterTests
     public Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_IsKept(string control, string property, string name)
         => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx)), BoardFrx, name);
 
-    // a property the control's class does not have; and one that is set twice, whose last value is read and the first is not.
+    // what is set twice has its last value; and the citation of another file is read from the one file the port has.
     [TestMethod]
     [DataRow("Palette         =   \"Board.frx\":0006", DisplayName = "a property the class does not have")]
+    [DataRow("BeginProperty Extra\r\n         Picture         =   \"Board.frx\":0006\r\n      EndProperty", DisplayName = "a bag the class does not have")]
     [DataRow("Caption         =   $\"Board.frx\":0006\r\n      Caption         =   \"x\"", DisplayName = "a property that is set twice")]
+    [DataRow("Caption         =   $\"Other.frx\":0006", DisplayName = "a citation of another file")]
     public Task AFrxThatHoldsDataThePortDropsOfAControlItKnows_IsKept(string properties)
         => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", properties)), ("Board.frx", BoardFrx)), BoardFrx, "Notes1");
 
     [TestMethod]
-    public Task AFrxWithDataThatNoPropertyCites_IsKept()
-        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", "Caption         =   \"x\"")), ("Board.frx", BoardFrx)), BoardFrx,
-            "no property of Board");
-
-    [TestMethod]
-    [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006", 15)]
-    [DataRow("Vendor.Chart Chart1", "Height          =   100", 6)]
-    public async Task AFrxWhoseDataIsAllInTheXaml_IsDeleted(string control, string property, int length)
+    [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006")]
+    [DataRow("Vendor.Chart Chart1", "Height          =   100", DisplayName = "a control RDForms does not have, which cites nothing")]
+    [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006\r\n      Index           =   0\r\n   End\r\n   Begin VB.Label Notes1\r\n" +
+        "      Caption         =   \"Board.frx\":0000\r\n      Index           =   1", DisplayName = "a control array")]
+    public async Task AFrxWhoseDataIsAllCarriedOver_IsDeleted(string control, string property)
     {
-        var files = Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx[..length]));
+        var files = Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx));
 
         var port = Port(files, "Board");
         await ApplyAsync(files, port);
