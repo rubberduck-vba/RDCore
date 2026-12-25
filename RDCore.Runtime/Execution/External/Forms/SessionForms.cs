@@ -817,14 +817,14 @@ internal static class FormHandlers
     }
 
     /// <summary>
-    /// Runs a form's handler of an event that has no arguments, if its code has one.
+    /// Runs a form's handler of an event that has no arguments, if its code has one that declares no parameters.
     /// </summary>
     /// <param name="session">The session.</param>
     /// <param name="bindings">What calls a procedure of the session's code.</param>
     /// <param name="form">The form's instance.</param>
     /// <param name="name">The event: <c>Initialize</c>, <c>Terminate</c>.</param>
     public static RuntimeSemanticsEvaluationResult Raise(IRuntimeSession session, ICallableBindingFactory bindings, VBRuntimeObjectId form, string name)
-        => HandlerOf(session, form, name) is { } handler
+        => session.Symbols.TryGetInstance(form, out var live) && CalledBy(live.ClassModule, $"{PrefixOf(session, live.ClassModule)}_{name}", given: 0) is { } handler
             ? bindings.ForMember(handler).Call(session.Symbols.Resolver, [new VBObjectValue(form).RuntimeValue])
             : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
 
@@ -901,6 +901,18 @@ internal static class FormHandlers
             ? live.ClassModule.Members.OfType<VBTypeMemberSymbol>().FirstOrDefault(member =>
                 member is VBProcedureMemberSymbol && string.Equals(member.Name, $"{PrefixOf(session, live.ClassModule)}_{name}", StringComparison.OrdinalIgnoreCase))
             : null;
+
+    /// <summary>
+    /// The procedure of a form's code that an event calls: the one of the event procedure's name, when it declares as many parameters as the event gives. A
+    /// raised event calls no other, as the hint RDC00407 says. The number alone is compared: not the types, nor how each is passed. <c>QueryClose</c>,
+    /// <c>QueryUnload</c> and <c>Unload</c>, which the session asks, do not go through here: their procedure is called whatever the number.
+    /// </summary>
+    /// <param name="form">The form's class.</param>
+    /// <param name="name">The event procedure's name: <c>CommandButton1_Click</c>.</param>
+    /// <param name="given">The number of arguments the event gives.</param>
+    public static VBProcedureMemberSymbol? CalledBy(VBClassModuleSymbol form, string name, int given)
+        => form.Members.OfType<VBProcedureMemberSymbol>().FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) is { } handler
+            && MemberParameters.WithoutMe(MemberParameters.Of(handler)).Length == given ? handler : null;
 
     /// <summary>
     /// What a form's event procedures are named after: <c>Form</c> for a Visual Basic 6.0 form, <c>UserForm</c> for any other.
