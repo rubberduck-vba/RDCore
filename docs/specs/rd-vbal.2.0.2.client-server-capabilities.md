@@ -448,6 +448,8 @@ The module's file is renamed with it when the file has the module's name (`Helpe
 
 A designer's binary file (`.frx` of a `.frm`, `.ctx` of a `.ctl`, `.dsx`, `.pgx`, `.dox`) is renamed with it when the designer's text names it as the file of the same name (`OleObjectBlob = "Dialog.frx":0000`). Once both files are renamed, the renamed text names the new binary file. Neither file is renamed over a file that exists: the client refuses the edit, so the text never names a file it was not renamed to. A client that does not rename files is sent neither rename, and the text keeps the old name.
 
+The document of an RDForms form (`.xaml` of a `.rdform`) is renamed with it too. Where its root names the form as the module was named, that name is edited first, and a client that does not rename files is sent that edit.
+
 A workspace edit cannot write a binary file, so the server writes the renamed `.frx` of a UserForm beside it (`StagedFiles`), and the edit replaces the file before it edits any text. It renames the `.frx` aside, renames the new file into its place, edits the text, and deletes the old `.frx` last. No step renames a file over another, so a client that undoes a failed edit (`workspace.workspaceEdit.failureHandling` `undo` or `transactional`) puts the `.frx` back. When the `.frx` changes after the new file was written (`workspace/didChangeWatchedFiles`, or `workspace/willRenameFiles` as the client is about to put the new file in place), the server deletes the new file, the edit's rename of it fails, and the client undoes the edit. A new file that no edit put in place is deleted when the server next reads the form.
 
 A project of the workspace is renamed where its name qualifies a module or a member (`Billing.Tools.Go`, **MS-VBAL §5.6.12**), and in its project file, where the file writes its `Name` ([`ProjectFile.NameRangeIn`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Workspace.ProjectFile.html)). A project file the server cannot read is left as it is, and the project keeps its old name there. A referenced library is not renamed.
@@ -994,8 +996,8 @@ is what a client says changed, as **LSP 3.17** has it (§DidChangeWatchedFiles N
 
 |Message|Direction|Does|
 |---|---|---|
-|`client/registerCapability`|Server to client|Asks a client that registers capabilities dynamically (`workspace.didChangeWatchedFiles.dynamicRegistration`) to watch `**/.rdproj`, created or changed, and the source files of every language the platform serves (`**/*.{bas,cls,frm,doccls,rdc}`), created, changed or deleted. A client that does not is not asked.|
-|`workspace/didChangeWatchedFiles`|Client to server|Says files of the workspace changed. The server serves it whether or not it asked for it: a client that registers nothing sends it all the same. The workspace's `.rdproj`, created or changed, is read again (below); another folder's `.rdproj`, and a deletion, are left alone, and so is a project file that lists what the workspace is, as the one the server wrote does when a client that watches it says it changed. A file the project lists is read again ([below](#a-file-changed-outside-the-editor)); one it does not list is nothing of the workspace.|
+|`client/registerCapability`|Server to client|Asks a client that registers capabilities dynamically (`workspace.didChangeWatchedFiles.dynamicRegistration`) to watch `**/.rdproj`, created or changed, and the source files of every language the platform serves (`**/*.{bas,cls,frm,doccls,rdc}`), and the companion files of designers (`**/*.{frx,ctx,dsx,pgx,dox,xaml}`), created, changed or deleted. A client that does not is not asked.|
+|`workspace/didChangeWatchedFiles`|Client to server|Says files of the workspace changed. The server serves it whether or not it asked for it: a client that registers nothing sends it all the same. The workspace's `.rdproj`, created or changed, is read again (below); another folder's `.rdproj`, and a deletion, are left alone, and so is a project file that lists what the workspace is, as the one the server wrote does when a client that watches it says it changed. A file the project lists is read again, as is the companion file of a module it lists ([below](#a-file-changed-outside-the-editor)); one it does not list is nothing of the workspace.|
 |`rdcore/host/project/reload`|Language server to environment host|Asks the host to compose its runtime session again from the project file as it is now ([`ProjectReload`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.ProjectReload.html)). A class module's symbol is the project's, so a class the project gained is a type only once the session is composed again. A program that is running or waits keeps the session it runs in.|
 |`rdcore/host/project/analyze`, `rdcore/host/project/release`|Language server to environment host|Composes the analysis session of every other project of the workspace once the workspace is defined, again when its project file changes, and lets go of it when its folder is removed ([`ProjectAnalysis`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Client.ProjectAnalysis.html)). The runtime session is not changed.|
 |`workspace/diagnostic/refresh`, and the other refreshes|Server to client|Asks a client to pull again what it shows of every document, once the workspace is defined again ([Refreshing what the client shows](#refreshing-what-the-client-shows)).|
@@ -1013,14 +1015,15 @@ On the notification, the language server (`WorkspaceReloadService`):
 
 For a file the project lists that changed, was created or was deleted, the language server (`WorkspaceReloadService.ReloadFilesAsync`) reads it again: a module
 is parsed again, a module whose file is gone is discarded from the environment host and its document is missing, and the whole workspace is defined again in its
-three phases, since another module may refer to what changed. A document the client has open is the client's, and is not read; a file whose text is what was
-loaded changes nothing, as when the server wrote it. The client is then asked to pull its diagnostics again.
+three phases, since another module may refer to what changed. The text of a document the client has open is the client's, and is not read. A companion file
+(`.frx`, `.xaml`) that changed reads again that of the listed module of the same name, open or not. A file whose text and companion file are what was loaded
+changes nothing, as when the server wrote it. The client is then asked to pull its diagnostics again.
 
 #### The server's own watch
 
 The client owns the file system. Only for a client that does not say it watches files (no `workspace.didChangeWatchedFiles` capability at all, with or without
-dynamic registration) does the language server watch the workspace's files itself (`WorkspaceFileSystemWatcher`): its `.rdproj`, and the source files under its
-root, except what a folder whose name starts with a dot holds (`.git`, `.github`). What it sees is served as if the client had said it. The events of a moment (a
+dynamic registration) does the language server watch the workspace's files itself (`WorkspaceFileSystemWatcher`): its `.rdproj`, and the source files and designers' companion
+files under its root, except what a folder whose name starts with a dot holds (`.git`, `.github`). What it sees is served as if the client had said it. The events of a moment (a
 save is several, a `git checkout` many) are gathered and served together, once none came for 300 ms.
 
 The setting `Workspace.EnableFileSystemWatchers` (default `true`, read when the workspace loads) turns the server's watch off altogether: a file changed outside
@@ -1032,13 +1035,13 @@ A client that creates, renames or deletes files of the workspace says so as **LS
 Notifications), and the server makes the project what the folder holds now: it writes the `.rdproj`, of which it is the only writer, and the workspace is made what the
 project lists, as on [`workspace/didChangeWatchedFiles`](#workspacedidchangewatchedfiles) (steps 2 to 5). The server says it handles the three in its `initialize`
 result (`workspace.fileOperations`), with filters for the source files of every language the platform serves (`**/*.bas`, `**/*.cls`, `**/*.frm`, `**/*.doccls`,
-`**/*.rdc`) and for folders.
+`**/*.rdc`), for the companion files of designers (`**/*.frx`, `**/*.ctx`, `**/*.dsx`, `**/*.pgx`, `**/*.dox`, `**/*.xaml`) and for folders.
 
 |Notification|The project|
 |---|---|
 |`workspace/didCreateFiles`|A source file of the workspace's language (**RD-VBAL §2.0.2.1.1**) is a module of the project, and each folder it is in a folder of the project. A created folder is added with the source files it holds. Another file is nothing of the project.|
-|`workspace/didRenameFiles`|What the project lists is listed under its new path, a folder with what it holds; a document module keeps its document class. A module renamed to what is not a source file is no longer a module; a file renamed to a source file is one.|
-|`workspace/didDeleteFiles`|What the project listed is no longer listed, a folder with what it held.|
+|`workspace/didRenameFiles`|What the project lists is listed under its new path, a folder with what it holds; a document module keeps its document class. A module renamed to what is not a source file is no longer a module; a file renamed to a source file is one. A companion file renamed to what is not a companion file (one set aside) stays listed.|
+|`workspace/didDeleteFiles`|What a project of the workspace listed is no longer listed by it, a folder with what it held.|
 
 What is outside the workspace root, and what a folder whose name starts with a dot holds (`.git`, `.github`), is nothing of the project. A module name is unique in a
 project (**RD-VBAL §2.2.3.3**): a file created with the `VB_Name` of a module the project has is not added, and `window/showMessage` says so. The operations are made

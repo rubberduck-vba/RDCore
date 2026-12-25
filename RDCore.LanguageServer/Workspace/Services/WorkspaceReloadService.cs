@@ -12,6 +12,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using System.Text.Json;
 using RDCore.SDK.Platform.Components;
 using RDCore.Symbols;
@@ -105,9 +106,10 @@ internal interface IWorkspaceReloadService
     /// again when one of them is not what was loaded.
     /// </summary>
     /// <remarks>
-    /// Only a file the project lists is read: the project file says what the workspace is. A document the client has open is the client's, and is not read. A
-    /// file whose text is what was loaded is nothing changed, as when the server wrote it. A module whose file is gone is taken out of the environment host,
-    /// and its document is missing until the project file no longer lists it.
+    /// Only a file the project lists is read: the project file says what the workspace is. A document the client has open is the client's, and its text is not
+    /// read. A form's companion file (its <c>.frx</c>, its <c>.xaml</c>) is not the client's: one that changed reads again that of the listed module of the
+    /// same name, open or not. A file whose text and companion are what was loaded is nothing changed, as when the server wrote it. A module whose file is gone
+    /// is taken out of the environment host, and its document is missing until the project file no longer lists it.
     /// </remarks>
     /// <param name="files">The files that changed, created or were deleted.</param>
     /// <param name="token">A token that cancels the reload.</param>
@@ -633,10 +635,13 @@ internal sealed class WorkspaceReloadService(
         var reread = 0;
         var toParse = new List<TextDocumentIdentifier>();
         var toDiscard = new List<string>();
-        foreach (var file in files.Where(file => file.IsFile).Distinct())
+        var relativePaths = files.Where(file => file.IsFile)
+            .Select(file => ModuleOf(ioPath.GetRelativePath(root, file.LocalPath).Replace('\\', '/'), listed.Keys))
+            .OfType<string>()
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+        foreach (var relativePath in relativePaths)
         {
             token.ThrowIfCancellationRequested();
-            var relativePath = ioPath.GetRelativePath(root, file.LocalPath).Replace('\\', '/');
             if (!listed.TryGetValue(relativePath, out var isModule))
             {
                 continue;
@@ -645,6 +650,17 @@ internal sealed class WorkspaceReloadService(
             var id = IdOf(root, relativePath);
             if (documentStates.IsTracked(id) && documentStates.GetCurrentState(id) is OpenedDocumentState)
             {
+                // the text is the client's; the companion file is not.
+                if (documents.ReloadCompanion(id))
+                {
+                    reread++;
+                    parsing.Invalidate(id.Uri.ToUri());
+                    if (isModule)
+                    {
+                        toParse.Add(id);
+                    }
+                }
+
                 continue;
             }
 
@@ -667,7 +683,13 @@ internal sealed class WorkspaceReloadService(
             var after = documents.TryGetDocument(id.Uri.ToUri(), out document) ? document : null;
             if (loaded == wasLoaded && string.Equals(before?.Text, after?.Text, StringComparison.Ordinal))
             {
-                continue;
+                if ((before?.Companion ?? default).Span.SequenceEqual((after?.Companion ?? default).Span))
+                {
+                    continue;
+                }
+
+                // the same text is the same version: the parse kept, with the controls of the old companion, would be taken for this one's.
+                parsing.Invalidate(id.Uri.ToUri());
             }
 
             reread++;
@@ -704,6 +726,19 @@ internal sealed class WorkspaceReloadService(
 
             return started;
         }));
+    }
+
+    // the path a change of this one is read under: a designer's companion file is read as the listed module of the same name, spelled as the project lists it
+    // (null when it lists none); any other file as itself.
+    private static string? ModuleOf(string relativePath, IEnumerable<string> listed)
+    {
+        if (!FormDesigner.CompanionExtensions.Values.Contains(Path.GetExtension(relativePath), StringComparer.OrdinalIgnoreCase))
+        {
+            return relativePath;
+        }
+
+        return listed.FirstOrDefault(module => FormDesigner.CompanionExtensions.TryGetValue(Path.GetExtension(module), out var companion)
+            && string.Equals(Path.ChangeExtension(module, companion), relativePath, StringComparison.OrdinalIgnoreCase));
     }
 
     // the names the host has a document's modules under, read off what was parsed of it: its own (fallbackName when its text names none), then its blocks'.
