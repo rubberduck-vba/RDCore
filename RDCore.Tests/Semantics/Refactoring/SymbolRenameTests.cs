@@ -1972,6 +1972,25 @@ public sealed class SymbolRenameTests
         Assert.IsTrue(lateBound.All(edit => edit.IsBacked == isBacked), isBacked ? "a part says it holds a Class1" : "not all it may hold is known");
     }
 
+    // RD-VBAL §5.1, MS-VBAL §5.6.10: a variable Set through its module's name in one part is the one another part reads.
+    [TestMethod]
+    public void ALateBoundAccess_OfAVariableSetThroughItsModulesNameInAnotherPart_IsRenamed()
+    {
+        var context = ComposeParts(
+            [("Crate", ClassWithChild("Crate"))],
+            [
+                ("Main", Module("Main", "Private held As Object", "Public Sub One()", "    Set Main.held = New Crate", "End Sub")),
+                ("Extra", Module("Extra", "Partial Module Main", "Public Sub Two()", "    Debug.Print held.Child", "End Sub", "End Module")),
+            ]);
+
+        var plan = Rename(context, "Crate", "Public Child As Object", "Child", "Item");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var lateBound = plan.Edits.Where(edit => edit.IsLateBound).ToList();
+        Assert.HasCount(1, lateBound);
+        Assert.IsTrue(lateBound[0].IsBacked, "the other part says it holds a Crate");
+    }
+
     // a member that code outside of its class can't call - a Private one, or one of a standard module - is never what a late-bound access calls.
     [TestMethod]
     public void ALateBoundAccess_OfAPrivateMember_OrOfAStandardModulesMember_IsNotRenamed()
