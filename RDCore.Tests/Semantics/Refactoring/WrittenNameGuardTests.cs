@@ -135,6 +135,7 @@ public sealed class WrittenNameGuardTests
     // the places where no name of a symbol is listed, each with what is there.
     private static readonly Dictionary<string, string> Unnamed = new()
     {
+        ["AnnotationTriviaNode.Leftover"] = "the text left over on an annotation's line, with the names of annotations that are not read, which no module declares",
         ["AnnotationTriviaNode.Name"] = "the name of an annotation, which no module declares",
         ["AsTypeExpressionNode.FixedLength"] = "the length of a String * n, which is not listed: a constant written there is one a rename does not find",
         ["AsTypeExpressionNode.QualifierName"] = "the project or the module before a type's name, which is not listed: a rename of either does not find it",
