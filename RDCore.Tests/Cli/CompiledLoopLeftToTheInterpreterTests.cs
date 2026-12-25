@@ -160,17 +160,18 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
                 "    Work = N & \"|\" & P.Calls",
                 "End Function"))], "| 5|5 |");
 
-    // a property the loop assigns, whose value compiled code works out: with the For's Next, it is what the loop is compiled for, there being nothing else in
-    // the procedure. At each of its 5 passes at most the property and the statement that calls P are handed over; the statement after the loop is 1 more.
+    // a property the loop assigns, whose value, a Currency given to a Long, compiled code works out and does not convert: the assignment is no gain alone, but
+    // with the For's Next it is what the loop is compiled for, there being nothing else in the procedure. At each of its 5 passes at most the property and
+    // the statement that calls P are handed over; the statement after the loop is 1 more.
     [TestMethod]
     public async Task APropertyAssignedInAFor_IsWhatTheLoopIsCompiledFor()
         => await AssertHandsOverAtMostAsync(Starting(
-            "    Debug.Print Work(New Piece)",
+            "    Debug.Print Work(New Piece, 1.5)",
             "End Sub",
-            "Private Function Work(ByVal Q As Piece) As String",
+            "Private Function Work(ByVal Q As Piece, ByVal C As Currency) As String",
             "    Dim I As Long, N As Long",
             "    For I = 1 To 5",
-            "        Q.Level = I * 2",
+            "        Q.Level = C * 2",
             "        N = P.Bump(N) + 0",
             "    Next",
             "    Work = N & \"|\" & P.Calls",
