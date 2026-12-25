@@ -21,9 +21,10 @@ A form's class has the members of the form besides those its code declares. A mo
 |Form|The names|
 |---|---|
 |A Visual Basic 6.0 form or MDI form|Those of the members of `VB.Form` or `VB.MDIForm`, `Name` and `Count` included.|
-|A UserForm|Those of the members of `MSForms.UserForm` and of the methods of the form object (`Show`, `Hide`, `Move`, `PrintForm`). The properties of the form object (`Tag`, `Name`, `Left`, `Width`, `Visible`, `StartUpPosition`, `HelpContextID`…), which the designer gives every form, are free.|
+|A UserForm|Those of the members of `MSForms.UserForm` and of the methods of the form object (`Show`, `Hide`, `Move`, `PrintForm`, `WhatsThisMode`). The properties of the form object (`Tag`, `Name`, `Left`, `Width`, `Visible`, `StartUpPosition`, `HelpContextID`…), which the designer gives every form, are free.|
 
-Locals, parameters and the constants of an `Enum` are free, as are the names of the form's events and of the members that RD-VBA adds to the form.
+Locals, parameters, the constants of an `Enum` and declarations in a `#If` branch that is not compiled are free, as are the names of the members that RD-VBA
+adds to the form and of the form's events. `Scroll` and `Zoom`, events of a UserForm that are also its members, are refused.
 
 
 ## 5.2.4.1 Non-Syntactic Class Characteristics

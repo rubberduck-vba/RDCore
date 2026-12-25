@@ -299,7 +299,7 @@ public sealed class VisualBasicFormLanguageTests
     {
         var errors = await ErrorsAsync(
             Form(
-                // an enumeration's constants are no members of the form
+                // an enumeration's constants are not members of the form
                 "Private Enum Side", "    Left", "    Top", "End Enum",
                 // a member RD-VBA adds to VB.Form
                 "Public ScrollTop As Long",
