@@ -369,8 +369,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     public static string Describe(Symbol symbol) => SymbolUri.QualifiedNameOf(symbol.Uri) is { Length: > 0 } path ? path : symbol.Name;
 
-    // the facts of the modules asked about, by the key of each part, kept for each tree, as long as the tree lives: a workspace that changes is composed again,
-    // as another tree, whose facts are its own.
+    // the facts of the modules asked about, by the key of each part, kept as long as their tree: a changed workspace is composed again, as another tree.
     private static readonly ConditionalWeakTable<ScopeTree, ConcurrentDictionary<string, ModuleFacts>> Kept = new();
 
     // what the static pass binds the expressions of each procedure of the module to: on a large-stack thread, which a caller that is on one already is.
@@ -404,7 +403,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         private readonly Lock _pass = new();
         private IReadOnlyDictionary<SyntaxNodeId, ExpressionFact>? _facts;
 
-        // the syntax is compared as the object it is, and not by what it says; the environment by what it says: each request makes its own.
+        // the environment is compared by value, as each request makes its own; the others by reference.
         public bool IsOf(RenameContext asked, RenameModule part)
             => ReferenceEquals(_syntax, part.Syntax) && ReferenceEquals(_designer, part.Designer) && ReferenceEquals(_resolver, asked.Resolver)
                 && _environment == asked.Environment && ReferenceEquals(_language, asked.Language);

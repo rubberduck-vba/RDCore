@@ -17,8 +17,7 @@ using RDCore.Runtime.LanguageCore.Static.Abstract;
 namespace RDCore.Tests.Semantics.Refactoring;
 
 /// <summary>
-/// What the static pass finds of a module is found once for a composed workspace, whatever names are searched for, and never answers for anything other than
-/// what it was found of.
+/// The static pass analyzes a module once for a composed workspace, whatever names are searched for, and again when anything else it reads differs.
 /// </summary>
 [TestClass]
 public sealed class NameOccurrencesFactsTests
@@ -32,7 +31,7 @@ public sealed class NameOccurrencesFactsTests
     private const string Source = "Attribute VB_Name = \"Main\"\r\nOption Explicit\r\nPublic Total As Long\r\nPublic Count As Long\r\nPublic Price As Long\r\n"
         + "Public Sub Run()\r\n    Total = Count + 1\r\nEnd Sub\r\n";
 
-    // counts what the static pass asks it. The first value it is asked for goes through onFirst.
+    // counts the values asked of it. The first one runs onFirst.
     private sealed class CountingResolver(ISymbolResolver resolver, Action? onFirst = null) : ISymbolResolver
     {
         private int _values;
@@ -76,7 +75,7 @@ public sealed class NameOccurrencesFactsTests
         }, resolver);
     }
 
-    // the same workspace, as another request makes it: the tree, the resolver and the syntax are the same objects, and the rest is made again.
+    // the same workspace, as another request makes it: the tree, the resolver and the syntax are the same objects; the modules and the environment are new.
     private static RenameContext AskedAgain(RenameContext context) => context with
     {
         Modules = [.. context.Modules.Select(module => new RenameModule(module.Module, module.Syntax, module.Source, module.Designer))],
@@ -126,7 +125,7 @@ public sealed class NameOccurrencesFactsTests
         Assert.AreEqual(twice, resolver.Values, "the search without one does not");
     }
 
-    // the two trees have a name at the same place, whose nodes have the same identity.
+    // the two syntax trees differ by one name, whose two nodes have the same identity.
     [TestMethod]
     public void AnotherSyntaxOfTheModule_WithTheSameScopes_IsBoundAsItIsWritten()
     {
