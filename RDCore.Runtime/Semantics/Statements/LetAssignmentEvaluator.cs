@@ -533,36 +533,92 @@ public sealed class LetAssignmentEvaluator(
     // whether a target is a call of an accessor, which an assignment to it calls with the value as its last argument (WithAccessorArgumentsFirst): a member
     // of an object, of a Variant or of the object of the enclosing With block, given arguments or none; what an object or a Variant is given arguments, its
     // default member or an element of the array it holds. A variable, an element of an array, a field of a record, what is named through its module, and a
-    // function assigned through what it returns, are none. The owner is what the accessor is called on, null for the object of the With block; the
-    // arguments are the target's, the value not among them. A target's declared types do not change, so it is found once for each target.
-    internal bool IsAnAccessorCall(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, out ExpressionNode? owner,
-        out System.Collections.Immutable.ImmutableArray<ExpressionNode> arguments)
+    // function assigned through what it returns, are none. A target is of one statement, a Let or a Set, and its declared types do not change while the
+    // scopes do not, so it is found once for each target.
+    internal AccessorCall? AccessorCallOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, bool isSet)
     {
-        (owner, arguments) = (null, []);
         if (target is not (MemberAccessExpressionNode or IndexExpressionNode))
         {
-            return false;
+            return null;
         }
 
-        if (!_accessorCalls.TryGetValue(target, out var call))
+        var scopes = session.Symbols.Scopes;
+        if (!_accessorCalls.TryGetValue(target, out var call) || !ReferenceEquals(call.Scopes, scopes))
         {
-            call = AccessorCallOf(session, context, target);
+            call = FindAccessorCall(session, context, scopes, target, isSet);
             _accessorCalls.AddOrUpdate(target, call);
         }
 
-        (owner, arguments) = (call.Owner, call.Arguments);
-        return call.IsCall;
+        return call.IsCall ? call : null;
     }
 
-    private AccessorCall AccessorCallOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target) => target switch
+    private AccessorCall FindAccessorCall(
+        IRuntimeSession session, RuntimeEvaluationContext context, ScopeTree scopes, ExpressionNode target, bool isSet)
     {
-        IndexExpressionNode { Callee: MemberAccessExpressionNode member } index
-            => new(IsAMemberOfAnObject(session, context, member), member.Owner, index.Arguments),
-        IndexExpressionNode index => new(!IsACallOfAFunction(session, context, target) && IsAnObject(session, context, index.Callee), index.Callee,
-            index.Arguments),
-        MemberAccessExpressionNode member => new(IsAMemberOfAnObject(session, context, member), member.Owner, []),
-        _ => new(false, null, []),
-    };
+        var (isCall, owner, arguments) = target switch
+        {
+            IndexExpressionNode { Callee: MemberAccessExpressionNode member } index
+                => (IsAMemberOfAnObject(session, context, member), member.Owner, index.Arguments),
+            IndexExpressionNode index
+                => (!IsACallOfAFunction(session, context, target) && IsAnObject(session, context, index.Callee), index.Callee, index.Arguments),
+            MemberAccessExpressionNode member => (IsAMemberOfAnObject(session, context, member), member.Owner, ImmutableArray<ExpressionNode>.Empty),
+            _ => (false, null, ImmutableArray<ExpressionNode>.Empty),
+        };
+
+        var (named, parameters, isLateBound) = isCall ? CalledBy(session, context, target, isSet) : (null, [], false);
+        return new AccessorCall(scopes, isCall, owner, arguments, named, parameters, isLateBound);
+    }
+
+    // what the index of a target is given to, asked in the order the assignment asks it (AssignTarget): the property the target names by its bare name, when
+    // it takes the arguments; the member it names, reached late or of the class its owner is declared as; and, when neither takes any, the default member of
+    // the class what is indexed is declared as (MS-VBAL §5.6.13), or of whatever object an Object holds, which is called late. What a Variant holds can be an
+    // array, which nothing tells before the Variant is evaluated. For a property that has no such accessor, the index is taken to be its Property Get's, but
+    // in its own body, where its name is its result. The member is the one of the owner's class, when it is given the arguments, or when there are none.
+    private (VBTypeMemberSymbol? Member, ImmutableArray<VBParameterSymbol> Parameters, bool IsLateBound) CalledBy(
+        IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target, bool isSet)
+    {
+        var named = IndexedPropertyOf(session, context, target, isSet) is { } property ? AccessorOf(session, property, isSet)
+            : CalleeOf(session, context, target) is VBPropertyGetMemberSymbol get && get.Uri.AbsoluteUri != context.Scope.AbsoluteUri ? get
+            : null;
+        if (IndexParametersOf(named) is { IsEmpty: false } own)
+        {
+            return (null, own, false);
+        }
+
+        if (expressions.IsALateBoundMember(session, target, context))
+        {
+            return (null, [], true);
+        }
+
+        var use = isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget;
+        if (target is not IndexExpressionNode { Callee: var callee })
+        {
+            return (target is MemberAccessExpressionNode whole ? expressions.MemberOfTheObject(session, context, whole, use) : null, [], false);
+        }
+
+        if (callee is MemberAccessExpressionNode access && expressions.MemberOfTheObject(session, context, access, use) is { } member
+            && IndexParametersOf(member) is { IsEmpty: false } ofTheMember)
+        {
+            return (member, ofTheMember, false);
+        }
+
+        return expressions.ClassOf(session, context, callee) is { } indexedClass
+            ? (null, Execution.ObjectDefaultMember.Of(indexedClass, Assigned(isSet))?.Name is { } name
+                ? IndexParametersOf(RuntimeExpressionEvaluator.MemberOf(session, context, indexedClass, name, use)) : [], false)
+            : (null, [], expressions.DeclaredTypeOf(session, callee, context) is VBObjectType);
+    }
+
+    // the parameters of a member the index of a target is given to: the ones before the value's of a Property Let or a Property Set, all of any other's.
+    private static ImmutableArray<VBParameterSymbol> IndexParametersOf(VBTypeMemberSymbol? member)
+    {
+        if (member is not (VBProcedureMemberSymbol or VBReturningMemberSymbol))
+        {
+            return [];
+        }
+
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(member));
+        return member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && !parameters.IsEmpty ? parameters.RemoveAt(parameters.Length - 1) : parameters;
+    }
 
     private bool IsAMemberOfAnObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode member)
         => expressions.ResolveNamespaceQualified(session, context, member) is null
@@ -575,7 +631,7 @@ public sealed class LetAssignmentEvaluator(
     // MS-VBAL §5.4.3.8: whether the target is where the value let to it is stored: a variable, an element of an array, a field of a record, or the result of
     // the running function or Property Get. A member of an object is not, and nor is a property named alone: a Let of one is the call of its accessor.
     internal bool IsAssignedInPlace(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target)
-        => !IsAnAccessorCall(session, context, target, out _, out _)
+        => AccessorCallOf(session, context, target, isSet: false) is null
             && (expressions.DenotesAVariable(session, context, target)
                 || SymbolNamed(session, context, target) is { } named && ResultFrameOf(session, context, named) is not null);
 
@@ -586,8 +642,6 @@ public sealed class LetAssignmentEvaluator(
         MemberAccessExpressionNode access => expressions.ResolveNamespaceQualified(session, context, access),
         _ => null,
     };
-
-    private sealed record class AccessorCall(bool IsCall, ExpressionNode? Owner, System.Collections.Immutable.ImmutableArray<ExpressionNode> Arguments);
 
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<ExpressionNode, AccessorCall> _accessorCalls = [];
 

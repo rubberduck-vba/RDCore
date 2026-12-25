@@ -1,8 +1,6 @@
 using RDCore.Runtime.LanguageCore.Binding;
-using RDCore.Runtime.LanguageCore.Static;
 using RDCore.SDK.Model.AST.Abstract;
-using RDCore.SDK.Model.AST.Expressions;
-using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Runtime.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Shared;
@@ -21,14 +19,11 @@ public sealed partial class RuntimeExpressionEvaluator
     // call bound late (ArgumentOrder's remarks). MS-VBAL §5.4.3.8 and §5.4.3.9 do not say. The assignment is made with what they evaluated to known,
     // and failed when one of them raised an error; the temporaries they made are put in their order once the owner is evaluated
     // (SettleAccessorArguments).
-    internal TResult WithAccessorArgumentsFirst<TState, TResult>(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode target,
-        ExpressionNode? owner, ImmutableArray<ExpressionNode> arguments, ExpressionNode value, PropertyUse use, TState state,
-        Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
+    internal TResult WithAccessorArgumentsFirst<TState, TResult>(IRuntimeSession session, RuntimeEvaluationContext context, AccessorCall accessor,
+        ExpressionNode value, TState state, Func<TState, RuntimeSemanticsEvaluationResult?, TResult> assign)
     {
-        var bound = BoundTreeOf(session, target, context);
-        var calls = EvaluateArgumentsFirst(session, context, owner is null ? null : BoundTreeOf(session, owner, context), default, arguments.Add(value),
-            statement: true, lateBound: bound is BoundMember { IsLateBound: true },
-            target is IndexExpressionNode { Callee: MemberAccessExpressionNode callee } ? callee : target as MemberAccessExpressionNode, use, out var error);
+        var calls = EvaluateArgumentsFirst(session, context, accessor.Owner is { } owner ? BoundTreeOf(session, owner, context) : null, default,
+            accessor.Arguments.Add(value), statement: true, accessor.IsLateBound, read: null, out var error, accessor);
         if (calls is null)
         {
             return assign(state, error);
@@ -45,6 +40,33 @@ public sealed partial class RuntimeExpressionEvaluator
             _accessorArguments = outer;
             calls.End();
         }
+    }
+
+    // whether an expression is a member reached through an Object or a Variant.
+    internal bool IsALateBoundMember(IRuntimeSession session, ExpressionNode expression, RuntimeEvaluationContext context)
+        => BoundTreeOf(session, expression, context) is BoundMember { IsLateBound: true };
+
+    // the parameter an argument of an assignment's target is given to; null for the value assigned, and when the parameters are not known.
+    private VBParameterSymbol? IndexParameterOf(AccessorCall accessor, ExpressionNode argument)
+    {
+        var parameters = accessor.IndexParameters;
+        if (parameters.IsEmpty || MappedArguments(parameters, accessor.Arguments) is not { Mapped: { } mapped } map)
+        {
+            return null;
+        }
+
+        var written = WrittenValueOf(argument);
+        for (var i = 0; i < Math.Min(parameters.Length, mapped.Length); i++)
+        {
+            if (mapped[i] is { } given && ReferenceEquals(WrittenValueOf(given), written))
+            {
+                return parameters[i];
+            }
+        }
+
+        return !map.ParamArrayArguments.IsDefaultOrEmpty && map.ParamArrayArguments.Any(given => ReferenceEquals(WrittenValueOf(given), written))
+            ? parameters[^1]
+            : null;
     }
 
     // the owner of an assignment's target is evaluated: the temporaries the arguments of the accessor call it is and the owner made are put in their order,

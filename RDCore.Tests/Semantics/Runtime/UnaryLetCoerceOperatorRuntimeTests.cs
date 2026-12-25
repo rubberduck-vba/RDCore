@@ -1,5 +1,6 @@
 using RDCore.Runtime.Semantics.Operators;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 
@@ -33,6 +34,26 @@ public sealed class UnaryLetCoerceOperatorRuntimeTests : OperatorLetCoerceRuntim
         Assert.AreEqual(VBBooleanType.TypeInfo, DetermineEffectiveType(LetCoerce(), new VBBooleanValue(true)).Result);
         Assert.AreEqual(VBDateType.TypeInfo, DetermineEffectiveType(LetCoerce(), new VBDateValue(3)).Result);
     }
+
+    [TestMethod]
+    [DataRow("resizable")]
+    [DataRow("fixed-size")]
+    [DataRow("in a Variant")]
+    public void EffectiveType_OfAnArrayOfLong_IsAnArrayOfLong(string kind)
+    {
+        VBTypedValue array = kind switch
+        {
+            "resizable" => new VBResizableArrayValue([(0, 1)], VBLongType.TypeInfo),
+            "fixed-size" => new VBFixedSizeArrayValue([(0, 1)], VBLongType.TypeInfo),
+            _ => new VBVariantValue(new VBResizableArrayValue([(0, 1)], VBLongType.TypeInfo)),
+        };
+
+        Assert.AreEqual(new VBResizableArrayType(VBLongType.TypeInfo), DetermineEffectiveType(LetCoerce(), array).Result);
+    }
+
+    [TestMethod]
+    public void EffectiveType_OfAnArrayOfByte_IsAnArrayOfByte()
+        => Assert.AreEqual(VBResizableByteArrayType.TypeInfo, DetermineEffectiveType(LetCoerce(), new VBResizableByteArrayValue([(0, 1)])).Result);
 
     [TestMethod]
     public void ANumericOperand_YieldsTheSameValueAndType()

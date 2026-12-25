@@ -238,11 +238,15 @@ public sealed partial class RuntimeExpressionEvaluator
     // the activation whose function result variable a name in the body of a function is (LetAssignmentEvaluator.Assign has the same test): a function of a
     // scalar type, whose body this is.
     private static CallStackFrame? ResultFrameOf(IRuntimeSession session, Symbol symbol, RuntimeEvaluationContext context)
-        => symbol is (VBFunctionMemberSymbol or VBPropertyGetMemberSymbol) and ITypedSymbol { ResolvedType: var type } && ScalarPayload.IsScalar(type)
-            && (ReferenceEquals(symbol.Uri, context.Scope) || symbol.Uri.AbsoluteUri == context.Scope.AbsoluteUri)
+        => symbol is ITypedSymbol { ResolvedType: var type } && ScalarPayload.IsScalar(type) && IsResultVariable(symbol, context)
             && session.CallStack.Current is CallStackFrame frame
                 ? frame
                 : null;
+
+    // whether a name is the function result variable of the function, or of the Property Get, whose body it is in (MS-VBAL §5.3.1).
+    private static bool IsResultVariable(Symbol symbol, RuntimeEvaluationContext context)
+        => symbol is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol
+            && (ReferenceEquals(symbol.Uri, context.Scope) || symbol.Uri.AbsoluteUri == context.Scope.AbsoluteUri);
 
     /// <summary>
     /// Steps a For loop whose counter holds a payload (MS-VBAL §5.4.2.3): the counter is given its value plus the step, and compared with the end - in
@@ -868,6 +872,13 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         var node = bound ?? BoundTreeOf(session, argument, context);
+
+        // what was evaluated ahead of the call, and is known as no payload, is what it was then: a variable in it may have been assigned since.
+        if (KnownOperands.AnyHeld && TryKnownObject(session, node, out _))
+        {
+            return false;
+        }
+
         // a String is evaluated with no effect, so one that is not evaluated here is evaluated as a scalar next, or as it always is.
         if ((isText || isVariant) && TryEvaluateText(session, node, out var text))
         {

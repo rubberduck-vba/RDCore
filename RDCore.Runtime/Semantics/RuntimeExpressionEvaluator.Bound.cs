@@ -537,15 +537,17 @@ public sealed partial class RuntimeExpressionEvaluator
         PlaceTrace? place = null)
     {
         // the target of a member call is evaluated after its arguments; the target of the enclosing With block, which is no owner, was evaluated when
-        // the block began.
-        if (bound is not { Owner: { } target, Arguments: { } written })
+        // the block began: its member's arguments are ordered where they are bound (OrderOf), but for one in parentheses given to a call bound late
+        // (EvaluateArgument).
+        if (bound is not { Arguments: { } written }
+            || bound.Owner is null && !(bound.IsLateBound && written.Arguments.Any(static argument => IsWrittenInParentheses(argument))))
         {
             return EvaluateBoundMemberOf(session, bound, context, place: place);
         }
 
         var statement = _statementCallNodes.ContainsKey(written);
-        var first = EvaluateArgumentsFirst(session, context, target, bound.BoundArguments ?? default, written.Arguments, statement,
-            bound.IsLateBound, bound.Access, PropertyUse.Read, out var error);
+        var first = EvaluateArgumentsFirst(session, context, bound.Owner, bound.BoundArguments ?? default, written.Arguments, statement,
+            bound.IsLateBound, bound.Access, out var error);
         if (error is not null)
         {
             return error.Value;

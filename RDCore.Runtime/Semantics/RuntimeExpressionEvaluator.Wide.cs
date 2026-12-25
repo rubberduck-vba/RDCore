@@ -274,45 +274,60 @@ public sealed partial class RuntimeExpressionEvaluator
     /// declared type of the target, or of the value parameter of a <c>Property Let</c> declared alone, once, from its 80 bits
     /// (<see cref="ExtendedIntermediates"/>). What raises an error in a <c>Single</c> or <c>Double</c> carries the value it rounds to.
     /// </summary>
-    internal RuntimeSemanticsEvaluationResult EvaluateAssigned(IRuntimeSession session, ExpressionNode target, ExpressionNode expression, RuntimeEvaluationContext context)
+    /// <param name="session">The session the value is evaluated in.</param>
+    /// <param name="target">The target of the assignment.</param>
+    /// <param name="expression">The value assigned.</param>
+    /// <param name="context">The evaluation context of the assignment.</param>
+    /// <param name="accessor">The call of an accessor the assignment is; <see langword="null"/> when it is none.</param>
+    internal RuntimeSemanticsEvaluationResult EvaluateAssigned(IRuntimeSession session, ExpressionNode target, ExpressionNode expression,
+        RuntimeEvaluationContext context, AccessorCall? accessor)
     {
         // a value evaluated ahead of the target (WithAccessorArgumentsFirst) is not evaluated again: the 80 bits kept of it are converted
         // (TryKnownExtended), and one known with none is what it was stored as.
         var node = BoundTreeOf(session, expression, context);
         return IsWide(node) && (TryKnownExtended(session, node, out _) || !(KnownOperands.AnyHeld && TryKnown(session, node, out _)))
-            && LetTypeOf(session, target, context) is { } declared
+            && LetTypeOf(session, target, context, accessor) is { } declared
                 ? EvaluateConverted(session, node, declared, context)
                 : EvaluateBoundNode(session, node, context);
     }
 
     // what a Let to the target converts its value to (MS-VBAL §5.4.3.8): the target's declared type - of a property with only a Property Let, which is
     // declared none, the type of the Let's value parameter.
-    private VBType? LetTypeOf(IRuntimeSession session, ExpressionNode target, RuntimeEvaluationContext context)
-        => DeclaredTypeOf(session, target, context) is { } declared and not VBVoidType ? declared : LetValueTypeOf(session, target, context);
+    private VBType? LetTypeOf(IRuntimeSession session, ExpressionNode target, RuntimeEvaluationContext context, AccessorCall? accessor)
+        => DeclaredTypeOf(session, target, context) is { } declared and not VBVoidType ? declared
+            : accessor is not null ? ValueTypeOf(accessor)
+            : LetValueTypeOf(session, target, context);
 
-    // the type of the value parameter of the Property Let a target names, by its name, its module or its object; null for a target that names none.
+    // the type of the value parameter of the Property Let a target names, by its name or its module; null for a target that names none.
     private VBType? LetValueTypeOf(IRuntimeSession session, ExpressionNode target, RuntimeEvaluationContext context)
     {
         var named = target switch
         {
             SimpleNameExpressionNode name => session.Symbols.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope).Symbol,
-            MemberAccessExpressionNode access => ResolveNamespaceQualified(session, context, access) ?? MemberOfTheObject(session, context, access, PropertyUse.LetTarget),
-            // an indexed Property Let is named by the callee; one that takes the value alone is not what an index is given to.
-            IndexExpressionNode { Callee: MemberAccessExpressionNode access }
-                => MemberOfTheObject(session, context, access, PropertyUse.LetTarget) is VBPropertyLetMemberSymbol indexed
-                    && MemberParameters.WithoutMe(indexed.Parameters).Length > 1 ? indexed : null,
+            MemberAccessExpressionNode access => ResolveNamespaceQualified(session, context, access),
             _ => null,
         };
 
         return named is VBPropertyLetMemberSymbol { Parameters: [.., var value] } ? value.ResolvedType : null;
     }
 
-    // the object is typed in the scope the target is written in (DeclaredTypeOf), which types Me: DeclaredTypeOfOwner does not.
-    private Symbol? MemberOfTheObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, PropertyUse use)
-        => (access.Owner ?? context.EnclosingWithTargetExpression) is { } owner
-            && DeclaredTypeOf(session, owner, context) is VBClassType { Symbol: var snapshot }
-            ? PropertyBinding.Bind((VBProjectSymbol.ResolveClass(session.Symbols.Resolver, snapshot) ?? snapshot).DefaultInterfaceMembers
-                .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), use)
+    // the member a use of `owner.name` calls, or the variable it is, of the class the object is declared as; null when it is declared as no class. The
+    // object is typed in the scope the access is written in (DeclaredTypeOf), which types Me: DeclaredTypeOfOwner does not.
+    internal VBTypeMemberSymbol? MemberOfTheObject(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, PropertyUse use)
+        => ClassOf(session, context, ReachedThrough(access, context)) is { } declared
+            ? MemberOf(session, context, declared, access.Member.IdentifierName, use)
+            : null;
+
+    // the member of a class a use of the name calls, or the one it is made through (MS-VBAL §5.4.3.8, §5.4.3.9).
+    internal static VBTypeMemberSymbol? MemberOf(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBClassModuleSymbol declared, string name, PropertyUse use)
+        => PropertyBinding.Bind(InterfaceSeenFrom(session, context, declared)
+            .Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)), use);
+
+    // the class an expression is declared as, as its declaration is now; null when it is declared as anything else.
+    internal VBClassModuleSymbol? ClassOf(IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode? expression)
+        => expression is not null && DeclaredTypeOf(session, expression, context) is VBClassType { Symbol: var snapshot }
+            ? VBProjectSymbol.ResolveClass(session.Symbols.Resolver, snapshot) ?? snapshot
             : null;
 
     /// <summary>
