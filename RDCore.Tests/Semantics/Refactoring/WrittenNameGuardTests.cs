@@ -264,7 +264,7 @@ public sealed class WrittenNameGuardTests
     {
         var isBlock = written.StartsWith("Class ", StringComparison.Ordinal);
         string[] lines = isBlock ? [written, "End Class"]
-            : written.StartsWith("Begin ", StringComparison.Ordinal) ? ["VERSION 5.00", written, "End", "Attribute VB_Name = \"Class1\""]
+            : written.StartsWith("Begin ", StringComparison.Ordinal) ? ["VERSION 5.00", written, "   Caption = \"x\"", "End", "Attribute VB_Name = \"Class1\""]
             : ["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", written];
         var line = Array.FindIndex(lines, each => each.Contains('|'));
         var position = new SourcePosition(line, lines[line].IndexOf('|'));
@@ -272,7 +272,7 @@ public sealed class WrittenNameGuardTests
         var source = string.Join("\r\n", lines).Replace("|", string.Empty) + "\r\n";
 
         // the block's header is not a line of the block's own module: the module here is an empty class at the block's address, with the header's text.
-        var composed = Compose(isBlock ? "VERSION 1.0 CLASS\r\nBEGIN\r\nEND\r\n" : source);
+        var composed = Compose(isBlock ? "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\n" : source);
         var module = composed.Modules.Single() with { Source = source, IsBlock = isBlock, HeaderName = isBlock ? name : null };
         var context = composed with { Modules = [module] };
 
