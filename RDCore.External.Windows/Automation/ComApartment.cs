@@ -334,6 +334,9 @@ public sealed class ComApartment : IDisposable
         _enter = Native.EntryToCurrentContext();
 
         Pump(() => _completed && _work.IsEmpty);
+
+        // what was held is dispatched before the thread ends: Microsoft Forms waits 3 seconds, with Windows' loader lock, for a message of its own that was not.
+        DispatchWaiting();
     }
 
     private void Pump(Func<bool> done)
