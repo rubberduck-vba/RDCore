@@ -272,7 +272,6 @@ public sealed class AutomationEndToEndTests
         DisplayName = "a Variant array holding an Error, into a range")]
     [DataRow(new[] { "sheet.Range(\"D5\").Formula = \"=1/0\"", "Dim v As Variant", "v = sheet.Range(\"D5\").Value", "Debug.Print IsError(v) & \" \" & CLng(v)" },
         "True 2007",
-        IgnoreMessage = "a #DIV/0! cell read back: RD-VBA reads the Long -2146826281 where MS-VBA reads Error 2007, because the .NET late binder turns a VT_ERROR result into a number and RD-VBA does not call IDispatch itself",
         DisplayName = "a #DIV/0! cell read back")]
     public async Task AnError_CrossesToExcelAndBack_AsMSVBAsDoes(string[] lines, string expected)
     {
