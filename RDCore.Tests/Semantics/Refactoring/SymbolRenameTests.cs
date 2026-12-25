@@ -1,4 +1,4 @@
-using RDCore.LanguageServer.Services.Refactoring;
+﻿using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Symbols;
 using RDCore.Parsing;
 using RDCore.SDK.Model.AST;
@@ -13,6 +13,7 @@ using RDCore.Runtime.LanguageCore.References;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Symbols;
+using RDCore.Tests.Cli;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Text.RegularExpressions;
@@ -1646,6 +1647,22 @@ public sealed class SymbolRenameTests
 
         Assert.IsFalse(helper.Edits.Any(edit => edit.IsLateBound), "a Private member is not found late-bound");
         Assert.IsFalse(run.Edits.Any(edit => edit.IsLateBound), "an object is never a standard module");
+    }
+
+    // the value Set is itself a member of a declared class: the class the object holds is what that member is declared As.
+    [TestMethod]
+    public void ALateBoundAccess_OfAnObjectSetToAMemberDeclaredAsTheClass_IsRenamed_AsABackedEdit()
+    {
+        var context = Compose(
+            ("Gear", ModuleWorkspace.ClassModule("Gear", "Public Property Get Cog() As Cog", "End Property")),
+            ("Cog", ModuleWorkspace.ClassModule("Cog", "Public Sub Turn()", "End Sub")),
+            ("Main", Module("Main", "Public Sub Bar(ByVal g As Gear)", "    Dim o As Object", "    Set o = g.Cog", "    o.Turn", "End Sub")));
+
+        var plan = Rename(context, "Cog", "Public Sub Turn", "Turn", "Spin");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        Assert.IsTrue(Assert.ContainsSingle(plan.Edits.Where(edit => edit.IsLateBound)).IsBacked, "the code says the object holds a Cog");
+        StringAssert.Contains(Renamed(context, plan, "Main"), "    o.Spin");
     }
 
     // what is known of the classes an object may be of is open: a source the workspace is given says what the code does not.

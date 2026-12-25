@@ -103,6 +103,12 @@ public sealed class CandidateHoverTests
             Debug.Print book.Balance
             book.Withdraw 10
         End Sub
+
+        Public Sub FromAMember()
+            Dim a As Account
+            Dim o As Object
+            Set o = a.Peer
+        End Sub
         """;
 
     // a class of the workspace, which Main Sets an Object to.
@@ -119,6 +125,9 @@ public sealed class CandidateHoverTests
         Public Sub Deposit(ByVal Amount As Currency)
             Balance = Balance + Amount
         End Sub
+
+        Public Function Peer() As Account
+        End Function
         """;
 
     // a script that Sets a variable to an object of its class block: a script declares no types.
@@ -239,6 +248,14 @@ public sealed class CandidateHoverTests
 
         StringAssert.StartsWith(hover, "```vba\nDim o As Object\n```\n\n"
             + SymbolTexts.Candidates("o", ["Lab.Shelf"], isComplete: true, isInferred: true, CultureInfo.CurrentUICulture));
+    }
+
+    [TestMethod]
+    public async Task AHoverOverAnObjectSetToAMemberDeclaredAsAClass_SaysItMayBeThatClass()
+    {
+        var hover = await MarkdownAsync("Set o = a.Peer", "o");
+
+        StringAssert.Contains(hover, SymbolTexts.Candidates("o", ["Account"], isComplete: true, isInferred: true, CultureInfo.CurrentUICulture));
     }
 
     // a member of an object the code Sets to a class is the member completion lists after the '.', and a hover over it is the hover over its declaration.
