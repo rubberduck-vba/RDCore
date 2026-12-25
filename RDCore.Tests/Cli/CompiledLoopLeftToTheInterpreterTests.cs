@@ -12,7 +12,7 @@ using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 namespace RDCore.Tests.Cli;
 
 /// <summary>
-/// A loop in which compiled code would do nothing, in a procedure with another it does something in: the interpreter runs that loop whole, and the rest of
+/// A loop in which compiled code would do nothing, in a procedure it does something in elsewhere: the interpreter runs that loop whole, and the rest of
 /// the procedure is compiled. A program runs the same either way: what it prints, how often it does each thing, its errors and where they are.
 /// </summary>
 [TestClass]
@@ -26,11 +26,12 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     private static readonly (string Name, string Source)[] Classes =
     [
         ("Piece", ModuleWorkspace.ClassModule("Piece", "Option Explicit",
-            "Public Calls As Long",
+            "Public Calls As Long", "Private M As Long",
             "Public Function Text() As String", "    Calls = Calls + 1", "    Text = \"x\"", "End Function",
             "Public Function Size(ByVal S As String) As Long", "    Size = Len(S)", "End Function",
             "Public Function Following(ByVal N As Long) As Long", "    Calls = Calls + 1", "    If N = 2 Then Err.Raise 1003",
                 "    Following = N + 1", "End Function",
+            "Public Property Let Level(ByVal N As Long)", "    M = N", "End Property",
             "Public Function Bump(N As Long) As Long", "    Calls = Calls + 1", "    N = N + 1", "    Bump = N", "End Function",
             "Public Function Itself() As Object", "    Calls = Calls + 1", "    Set Itself = Me", "End Function")),
         ("Dies", ModuleWorkspace.ClassModule("Dies", "Private Sub Class_Terminate()", "    Debug.Print \"gone\"", "End Sub")),
@@ -137,6 +138,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
         DisplayName = "GoTo out of it and into it, 50 passes")]
     [DataRow("Do|N = P.Bump(N) + 0|Loop Until P.Size(\"\") + N >= 3|For I = 1 To 50|Next", 2L, "3||0|51|3",
         DisplayName = "a For with nothing in it")]
+    [DataRow("T = 4|T = T * 3 + 1|For I = 1 To 2|N = P.Bump(N) + 0|Next", 2L, "2||13|3|2", DisplayName = "among statements, in a procedure with no other loop")]
     public async Task AForLeftToTheInterpreter_IsHandedOverOnceForEachTimeItIsEntered(string body, long atMost, string expected)
         => await AssertHandsOverAtMostAsync(Working(body), "Work", atMost, Classes, $"| {expected} |");
 
@@ -157,6 +159,22 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
                 "    Next",
                 "    Work = N & \"|\" & P.Calls",
                 "End Function"))], "| 5|5 |");
+
+    // a property the loop assigns, whose value compiled code works out: with the For's Next, it is what the loop is compiled for, there being nothing else in
+    // the procedure. At each of its 5 passes at most the property and the statement that calls P are handed over; the statement after the loop is 1 more.
+    [TestMethod]
+    public async Task APropertyAssignedInAFor_IsWhatTheLoopIsCompiledFor()
+        => await AssertHandsOverAtMostAsync(Starting(
+            "    Debug.Print Work(New Piece)",
+            "End Sub",
+            "Private Function Work(ByVal Q As Piece) As String",
+            "    Dim I As Long, N As Long",
+            "    For I = 1 To 5",
+            "        Q.Level = I * 2",
+            "        N = P.Bump(N) + 0",
+            "    Next",
+            "    Work = N & \"|\" & P.Calls",
+            "End Function"), "Work", 11, Classes, "| 5|5 |");
 
     [TestMethod]
     public async Task AGoSubInTheLoop_IsWhatTheLoopIsCompiledFor()
