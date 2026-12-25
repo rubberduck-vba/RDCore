@@ -215,19 +215,6 @@ public sealed class CompiledRefusedOpenerTests
             "    N = 5",
             $"    {resume}"), atMost);
 
-    // a loop whose body is late-bound too, beside a compiled loop or inside one, is handed over once each time it is entered, and not at each of its 5
-    // passes.
-    [TestMethod]
-    [DataRow("For K = 1 To 3|T = T + K|Next|For I = 1 To P.Given(5)|S = S & P.Text|Next", 1L, DisplayName = "beside a compiled loop")]
-    [DataRow("For K = 1 To 3|T = T + K|For I = 1 To P.Given(5)|S = S & P.Text|Next|Next", 3L, DisplayName = "inside a compiled loop")]
-    public async Task ALoopWhoseBodyIsLateBoundToo_IsHandedOver_AtMostOnceForEachTimeItIsEntered(string loops, long atMost)
-        => await AssertTheNextIsCompiledAsync(Walking("Long", [
-            "Dim I As Long, K As Long, T As Long, S As String",
-            .. loops.Split('|'),
-            "Debug.Print S",
-            "Passes = T",
-            "Last = I"]), atMost);
-
     // MS-VBAL §5.4.4.1: the body runs, untested, and the Next steps the counter with the end and the step of a loop never given any: a 0 end, and a step of
     // 1, or of 0 for a loop that writes a Step. The passes and the counter are MS-VBA's, observed in Excel (ForHeaderResumeNextTests).
     [TestMethod]

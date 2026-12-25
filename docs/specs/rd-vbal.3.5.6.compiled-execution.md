@@ -661,7 +661,7 @@ anything other than one of the procedure's object variables, fields and elements
 and a member of what a call returns in any statement but one that calls inside an expression (see Calls inside an expression, above); a statement that
 calls a `Declare`d function inside an expression (`T = T + GetTickCount()`); an element of an array that compiled code does not handle (see Arrays,
 above); and a `For` whose counter or bounds compiled code does not do. When only the start, the end or the step is the reason, the interpreter runs the
-`For` statement once each time the program enters the loop, and the `Next` is compiled, unless the interpreter runs the whole loop (see below).
+`For` statement once each time the program enters the loop, and the `Next` is compiled.
 Compiled code first writes its variables into the frame. The interpreter runs the statement, and compiled code reads the variables back and goes on
 wherever the statement left the procedure. A statement the interpreter runs this way behaves exactly as it does in the interpreter, errors included.
 
@@ -734,10 +734,9 @@ The interpreter runs a whole loop when it runs a statement of the loop on its ow
 call, `Debug.Print`, `RaiseEvent`, `GoSub`, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`.
 These are none of them, since the interpreter runs them: a call statement, `RaiseEvent` or `Set` that compiled code does not do itself, a `ReDim`, an
 `Erase`, the `Let` of an array variable to a `Variant`, the assignment of a property whose value compiled code only works out, and the `Next` of a
-`For Each`. Nor is the `Next` of a `For` loop that holds a statement the interpreter runs on its own, unless that loop also holds such a property
-assignment. What is in a loop inside counts for the loop around it too, so of loops inside one another the outermost in which compiled code would do
-nothing is run whole. A loop beside it counts for itself only. A `For` loop with nothing in it stays compiled. Compiled code writes its variables into
-the frame before the loop and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
+`For Each`, or of a `For` whose counter compiled code does not do. What is in a loop inside counts for the loop around it too, so of loops inside one
+another the outermost in which compiled code would do nothing is run whole. A loop beside it counts for itself only. Compiled code writes its variables
+into the frame before the loop and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
 
 These keep the whole procedure in the interpreter:
 
