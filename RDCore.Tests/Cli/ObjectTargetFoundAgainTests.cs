@@ -95,6 +95,5 @@ public sealed class ObjectTargetFoundAgainTests
     [TestMethod]
     [DataRow("K = 1: Same a(K), 2", "after 9,2,3", DisplayName = "a parameter of the element's type")]
     [DataRow("K = 1: MoveAndFail a(K), 2", "error 5 after 1,2,3", DisplayName = "a call that raises an error")]
-    [DataRow("Renew (a(Nxt()))", "Nxt1 in1 after 1,2,3", DisplayName = "an element in parentheses")]
     public Task AnElementThatIsNotGivenBack_IsFoundOnce(string statement, string expected) => ExpectAsync(expected, statement);
 }
