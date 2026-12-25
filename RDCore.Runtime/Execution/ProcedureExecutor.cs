@@ -146,12 +146,14 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // not disposed of, which waits for what a cancellation in progress does: hiding a form can wait for what this thread does next.
         public void Dispose()
         {
-            // the program can be over between a cancellation and what it was to do here, which is then done now: a library can keep what its call was given.
-            var isMissed = _stopped.Unregister() && _stopped.Token.IsCancellationRequested;
-            isMissed |= _ended.Unregister() && _ended.Token.IsCancellationRequested;
-            if (isMissed)
+            _ = _stopped.Unregister();
+            _ = _ended.Unregister();
+
+            // the program can be over between a cancellation and what it was to do here, dropped now or about to be done: a library can keep what its call was
+            // given. What that does is not waited for either.
+            if (_stopped.Token.IsCancellationRequested || _ended.Token.IsCancellationRequested)
             {
-                _running.Cancel();
+                _ = _running.CancelAsync();
             }
 
             _executor._running = _outer;
