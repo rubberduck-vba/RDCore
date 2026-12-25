@@ -22,7 +22,7 @@ namespace RDCore.External.Client;
 /// <para>
 /// A handler of an event runs while the external host waits for it, and the calls it makes say which event they are made for
 /// (<see cref="AutomationRequest.HandlingEvent"/>): the thread that runs the handler is the one that knows. Code evaluated while the handler waits at a stop makes its
-/// calls for that event too when it is a synchronous one, whose thread makes no other call meanwhile.
+/// calls for the event too when the event is synchronous: the thread that raised it makes no other call meanwhile.
 /// </para>
 /// <para>
 /// It is the form host of the machine too (<see cref="Forms.IFormHost"/>): a form is an object of the external host's automation servers, whose members are called as
@@ -60,8 +60,9 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     [ThreadStatic]
     private static bool _isSynchronous;
 
-    // the event of the external host the calling thread runs a handler of, or code evaluated where that handler is stopped; 0 for none: what the calls it makes
-    // are made for, and whether the thread that raised it makes no other call until it is handled. A thread that makes a call for another takes it from that one.
+    // the event of the external host the calling thread makes its calls for, 0 for none, and whether it is synchronous: the thread that raised one makes no other
+    // call until it is handled. It is the event whose handler the thread runs; for code evaluated at a stop, the synchronous event of the stopped handler. A thread
+    // that makes a call for another takes it from that one.
     internal static (long Number, bool IsSynchronous) HandlingEvent
     {
         get => (_handlingEvent, _isSynchronous);

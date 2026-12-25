@@ -713,8 +713,9 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     {
         // the thread that waits at the stop lends the turn it kept, which the code gives up while it calls and has again afterwards. One that gave it up has
         // nothing to lend: its hold is in again as it goes on, or as an event is handled on it.
-        // It lends a synchronous event it handles too: the external host's thread that raised it makes only the calls made for that event until it is handled. The
-        // thread of an asynchronous one makes any call, and can raise another event meanwhile: it makes no call for the first until that one is handled.
+        // The thread that waits lends the synchronous event it handles too: the external host's thread that raised it makes only the calls made for that event until
+        // it is handled. The thread of an asynchronous one makes any call, and can raise a second event meanwhile: until the second is handled, it makes no call
+        // made for the first.
         var (previous, own, ownEvent) = (_role.Value, Own, RemoteAutomationServer.HandlingEvent);
         (_role.Value, _hold.Value, RemoteAutomationServer.HandlingEvent) = (Role.Alongside, _stoppedHold ?? own, _stoppedEvent);
         return new Scope(() => (_role.Value, _hold.Value, RemoteAutomationServer.HandlingEvent) = (previous, own, ownEvent));
