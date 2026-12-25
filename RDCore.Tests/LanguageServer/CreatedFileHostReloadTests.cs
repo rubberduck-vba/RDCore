@@ -83,7 +83,7 @@ public sealed class CreatedFileHostReloadTests
         _projectFiles = new ProjectFileService(NullLogger<ProjectFileService>.Instance, _files.Path, _files.File, TestProjectFileLoader.Of(_files),
             () => SupportedLanguages.RDVBA);
         _documents = new WorkspaceDocumentService(_documentStates, NullLogger<WorkspaceDocumentService>.Instance, _files.Path, _files.File);
-        var projects = new RDCore.LanguageServer.Workspace.Services.WorkspaceProjects(_projectFiles);
+        var projects = new RDCore.LanguageServer.Workspace.Services.WorkspaceProjects(_projectFiles, _files);
         projects.Initialize(Root, [Root], [Root]);
         var workspace = new WorkspaceService(_state, NullLogger<WorkspaceService>.Instance, _files.Path, _files.File, _projectFiles, _documents,
             _documentStates, () => SupportedLanguages.RDVBA, projects, TestProjectFileLoader.Of(_files));

@@ -236,6 +236,10 @@ public sealed class SplitBlockRunTests
     }
 
     [TestMethod]
+    public async Task ASelectWithNoCase_InADeadBranch_StopsNothing()
+        => AssertRan(await RunAsync(false, "#If C Then", "    Select x", "#End If", "    Debug.Print \"after\""), "after");
+
+    [TestMethod]
     public async Task AU2028InADeadBranch_MovesNoPositionAfterIt()
     {
         var result = await RunAsync(false,

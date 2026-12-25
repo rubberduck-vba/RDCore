@@ -188,8 +188,8 @@ public sealed class RunSessions(
     /// <param name="id">The run session's identifier.</param>
     /// <returns>Whether the session was open.</returns>
     /// <remarks>
-    /// What a <c>Terminate</c> prints is logged: the close protocol has no place for it. A session closed while a program runs in it runs no
-    /// <c>Terminate</c>, as a reset during a run runs none, and is let go of all the same.
+    /// The close protocol has no place for what a <c>Terminate</c> prints: only how many lines there were is logged. A session closed while a program runs
+    /// in it runs no <c>Terminate</c>, as a reset during a run runs none, and is let go of all the same.
     /// </remarks>
     public async Task<bool> CloseAsync(string id)
     {

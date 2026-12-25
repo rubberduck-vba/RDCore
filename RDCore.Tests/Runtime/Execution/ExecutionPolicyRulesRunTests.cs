@@ -1,4 +1,6 @@
 using System.IO.Abstractions;
+using NSubstitute;
+using RDCore.External.Automation;
 using RDCore.Runtime.Compiled;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Model.Errors;
@@ -8,6 +10,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Server.Configuration;
 using RDCore.Tests.Cli;
+using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.Runtime.Execution;
 
@@ -56,7 +59,8 @@ public sealed class ExecutionPolicyRulesRunTests
         "Private Declare PtrSafe Function GetDuck Lib \"no-such-library-quack.dll\" Alias \"GetDuckW\" () As Long",
     ];
 
-    private static async Task<ExecuteResult> RanAsync(ExecutionPolicy policy, VBExecutionEngine engine, string program)
+    private static async Task<ExecuteResult> RanAsync(
+        ExecutionPolicy policy, VBExecutionEngine engine, string program, ModuleWorkspace.WorkspaceLibraries? libraries = null)
     {
         if (engine is VBExecutionEngine.Compiled)
         {
@@ -69,7 +73,7 @@ public sealed class ExecutionPolicyRulesRunTests
         {
             ran = run;
             return Task.CompletedTask;
-        }, libraries: Referenced, engine: engine, environment: profile => profile with { Policy = policy });
+        }, libraries: libraries ?? Referenced, engine: engine, environment: profile => profile with { Policy = policy });
         return ran!;
     }
 
@@ -123,5 +127,32 @@ public sealed class ExecutionPolicyRulesRunTests
             "Set o = CreateObject(\"WScript.Network\"): Debug.Print Err.Number: Err.Clear"));
 
         CollectionAssert.AreEqual(new[] { "429", "70", "70", "429" }, ran.Output.Select(line => line.Trim()).ToArray(), ran.ErrorMessage);
+    }
+
+    // a ProgID with a null character is no class's: CreateObject, GetObject of a running object and of a file, and New of a class described with it, raise
+    // error 429, and the server is asked for none. It is asked for the class no rule names.
+    [TestMethod]
+    public async Task AProgIdWithANullCharacter_IsNoClass_HoweverTheObjectIsAskedFor()
+    {
+        var server = Substitute.For<IAutomationServer>();
+        server.IsAvailable.Returns(true);
+        server.CreateObject(Arg.Any<string>()).Returns(_ => new object());
+        server.GetObject(Arg.Any<ExternalObjectRequest>()).Returns(_ => new object());
+        var kit = new LibraryDescription { Name = "Kit", Classes = [new ClassDescription { Name = "Rack", ProgId = "Lab.Shelf\0", IsCreatable = true }] };
+
+        var ran = await RanAsync(Ruled(ExecutionCategory.Automation, "Lab.Shelf", ExecutionPolicyMode.Block), VBExecutionEngine.Interpreter, Program([],
+            "Set o = CreateObject(\"Lab.Shelf\"): Debug.Print Err.Number: Err.Clear",
+            "Set o = CreateObject(\"Lab.Shelf\" & Chr$(0)): Debug.Print Err.Number: Err.Clear",
+            "Set o = GetObject(, \"Lab.Shelf\" & Chr$(0)): Debug.Print Err.Number: Err.Clear",
+            "Set o = GetObject(\"a.shelf\", \"Lab.Shelf\" & Chr$(0)): Debug.Print Err.Number: Err.Clear",
+            "Set o = New Kit.Rack: Debug.Print Err.Number: Err.Clear",
+            "Set o = CreateObject(\"Lab.Table\"): Debug.Print Err.Number: Err.Clear"),
+            new ModuleWorkspace.WorkspaceLibraries(["Kit"], new InMemoryLibrarySource(kit), server));
+
+        Assert.AreEqual(ExecutionOutcome.Completed, ran.Outcome, ran.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "70", "429", "429", "429", "429", "0" }, ran.Output.Select(line => line.Trim()).ToArray(), ran.ErrorMessage);
+        server.DidNotReceive().CreateObject(Arg.Any<string>());
+        server.Received(1).GetObject(Arg.Any<ExternalObjectRequest>());
+        server.Received(1).GetObject(Arg.Is<ExternalObjectRequest>(request => request.ProgId == "Lab.Table"));
     }
 }

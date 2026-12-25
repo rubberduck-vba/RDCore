@@ -41,6 +41,10 @@ public sealed class CompiledMeVariableTests
             "Public Property Let P(ByVal Value As Long)",
             "    mP = Value",
             "End Property",
+            "Public Property Let Kept(ByVal Value As Long)",
+            "    mP = Value",
+            "    Err.Raise 5",
+            "End Property",
             "Public Property Let Bad(ByVal Value As Long)",
             "    Err.Raise 5",
             "End Property",
@@ -198,6 +202,9 @@ public sealed class CompiledMeVariableTests
     [TestMethod]
     [DataRow("Me.P = 4\nDebug.Print Me.P & P", "44")]
     [DataRow("On Error Resume Next\nMe.Bad = 1\nDebug.Print \"e\" & Err.Number", "e5")]
+    [DataRow("On Error Resume Next\nMe.Kept = 7\nDebug.Print Err.Number & \"/\" & P", "5/7")]
+    [DataRow("Me.P = 4\nMe.P = Me.P + 1\nDebug.Print \"v\" & P", "v5")]
+    [DataRow("With Me\n.P = 4\n.P = .P + 1\nEnd With\nDebug.Print \"v\" & P", "v5")]
     [DataRow("Me.Chain = 3\nDebug.Print \"v\" & N", "v26")]
     [DataRow("Set Me.Peer = New Gauge\nMe.O.N = 7\nDebug.Print O.N & \"/\" & N", "7/20")]
     [DataRow("Set Me.O = New Gauge\nSet Me.O = Nothing\nDebug.Print \"after\"", "gone20i ; after")]
@@ -213,6 +220,8 @@ public sealed class CompiledMeVariableTests
     [TestMethod]
     [DataRow("On Error Resume Next\nMe.B = 7\nMe.B = 300\nDebug.Print Err.Number & \"/\" & B", "6/7")]
     [DataRow("Dim T As String\nT = \"x\"\nOn Error Resume Next\nMe.N = T\nDebug.Print Err.Number & \"/\" & N", "13/20")]
+    [DataRow("Me.P = 4\nOn Error Resume Next\nMe.P = 3000000000#\nDebug.Print Err.Number & \"/\" & P", "6/4")]
+    [DataRow("V = Null\nOn Error Resume Next\nMe.S = V\nDebug.Print Err.Number & \"/\" & S", "94/i")]
     [DataRow("On Error Resume Next\nMe.B = Me.N + Bump() * 100\nDebug.Print Err.Number & \"/\" & B & \"/\" & N", "6/0/21")]
     public async Task AValueTheVariableDoesNotHold_LeavesItAsItWas(string work, string expected)
         => await AssertWorkAsync(work, $"Completed | {expected} ; gone");
@@ -262,6 +271,16 @@ public sealed class CompiledMeVariableTests
         => await AssertWorkAsync(Rounding("N = Me.D * E"), expected: null);
 
     private static string Rounding(string let) => $"Dim E As Double\nMe.D = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\n{let}\nDebug.Print \"v\" & N";
+
+    // the same product, given to a Property Let whose parameter is a Long.
+    [TestMethod]
+    public async Task AProductGivenToALongProperty_IsRoundedOnce()
+        => await AssertWorkAsync("Dim E As Double\nMe.D = 1 + 2 ^ -27\nE = 3.5 - 3.5 * 2 ^ -27\nMe.P = D * E\nDebug.Print \"v\" & P", "Completed | v3 ; gone");
+
+    // MS-VBAL §5.6.10, §5.6.11: a local variable of the member's name is the one the bare name is, and the member is reached through Me.
+    [TestMethod]
+    public async Task ALocalOfTheMembersName_IsNotTheMember()
+        => await AssertWorkAsync("Dim N As String\nN = \"7\"\nMe.N = N\nDebug.Print (Me.N + 1) & \"/\" & N & \"/\" & TypeName(N)", "Completed | 8/7/String ; gone7i");
 
     // MS-VBAL §5.6.9: a variable read beside a call that changes it is read when the interpreter reads it, and the call is made once.
     [TestMethod]

@@ -133,6 +133,15 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The program was stopped, but a call it made did not return within {0} seconds. The program ended without waiting for it..
+        /// </summary>
+        public static string Run_CallNotStopped {
+            get {
+                return ResourceManager.GetString("Run_CallNotStopped", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to The program was ended by {0} in the windows of its forms: {1}.
         /// </summary>
         public static string Run_WindowsFailed {

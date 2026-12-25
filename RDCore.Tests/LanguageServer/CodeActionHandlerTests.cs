@@ -41,6 +41,7 @@ public sealed class CodeActionHandlerTests
 
     private readonly IWorkspaceDocumentService _documents = Substitute.For<IWorkspaceDocumentService>();
     private readonly IParsingClientService _parsing = Substitute.For<IParsingClientService>();
+    private System.IO.Abstractions.TestingHelpers.MockFileSystem _fileSystem = new();
     private RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService _capabilities = Substitute.For<RDCore.SDK.Server.Services.IPlatformClientCapabilitiesService>();
 
     // what the client said it can do, as it initialized; none, a client that takes neither documentChanges nor change annotations.
@@ -91,7 +92,7 @@ public sealed class CodeActionHandlerTests
     private CodeActionHandler Handler()
     {
         var rename = Rename();
-        return new CodeActionHandler(rename, _documents, new System.IO.Abstractions.TestingHelpers.MockFileSystem(),
+        return new CodeActionHandler(rename, _documents, _fileSystem,
             new ExtractMethodService(rename, _parsing, AppOptions(), NoEditorDiagnostics.Service()),
             new MoveMemberService(rename, _parsing), _capabilities, new OmniSharp.Extensions.LanguageServer.Protocol.Serialization.LspSerializer(), _projectFiles,
             _libraries, closerToUsage: new MoveCloserToUsageService(rename), parameterReorder: new ParameterReorderService(rename));
@@ -160,6 +161,23 @@ public sealed class CodeActionHandlerTests
             },
         });
         _capabilities = capabilities;
+    }
+
+    // the client asks for the actions of a folder whose project file was refused, too: the folder is still the workspace's.
+    [TestMethod]
+    [DataRow(".rdproj", 0, DisplayName = "its project file leads to another machine")]
+    [DataRow("Other.txt", 1, DisplayName = "it has no project file")]
+    public async Task AVisualBasic6Project_IsOfferedToBeImported_UnlessItsFolderHasAProjectFile_WhichIsNotFollowed(string link, int offered)
+    {
+        var files = new RDCore.Tests.Workspace.GuardedFileSystem((Path.Combine(Root, link), @"\\host.example\share\Linked"));
+        files.AddFile(Path.Combine(Root, "App.vbp"), new("Name=\"App\"\r\n"));
+        files.StartNoting();
+        _fileSystem = files;
+
+        var actions = await ActionsAsync(new Range(0, 0, 0, 0));
+
+        Assert.AreEqual(offered, actions.Count(action => action.Kind == CodeActionHandler.SourceImportProject));
+        files.AssertNothingLeft();
     }
 
     private static Diagnostic Coded(string code, Range range) => new() { Range = range, Code = code, Source = "RDCore", Message = code };

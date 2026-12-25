@@ -90,6 +90,9 @@ public sealed class JsonInstancesTests
             "Public Property Let Fails(ByVal value As Long)",
             "Err.Raise 1234, , \"fails\"",
             "End Property",
+            "Public Property Let Checks(ByVal value As Long)",
+            "Err.Raise 13",
+            "End Property",
             "Public Sub Shut()",
             "Id = -1",
             "End Sub")),
@@ -117,6 +120,9 @@ public sealed class JsonInstancesTests
     private static readonly string Program = string.Join("\r\n",
         "Public Terminated As Long",
         "Public Kept As Object",
+        "Public Type Spot",
+        "X As Long",
+        "End Type",
         "Public Sub Main()",
         "End Sub",
         "Public Function MakeOrder() As Order",
@@ -158,6 +164,8 @@ public sealed class JsonInstancesTests
         "IsNone = account Is Nothing",
         "End Function",
         "Public Sub Arrive(ByVal it As Doomed)",
+        "End Sub",
+        "Public Sub Place(at As Spot)",
         "End Sub",
         "Public Sub Take(ByVal it As Tracked)",
         "End Sub",
@@ -327,6 +335,36 @@ public sealed class JsonInstancesTests
 
             AssertRaised(1234, result);
             StringAssert.StartsWith(result.ErrorCode, "VBA", "an error the program raised has a program's code");
+        });
+
+    // a value that a member of the argument's object does not take, at any depth, refuses the argument: the result names its parameter, and a Property Let
+    // that is not given the value does not run. An error that a Property Let raises is the program's, whatever its number, and names none.
+    [TestMethod]
+    [DataRow("""{"Id":"x"}""", 13, "account", DisplayName = "a member's value of another type")]
+    [DataRow("""{"Owner":{"Name":[1]}}""", 13, "account", DisplayName = "one of a member's object")]
+    [DataRow("""{"Fails":"x"}""", 13, "account", DisplayName = "a value a Property Let does not take")]
+    [DataRow("""{"Fails":1}""", 1234, null, DisplayName = "an error of a Property Let")]
+    [DataRow("""{"Checks":1}""", 13, null, DisplayName = "an error 13 of a Property Let")]
+    public Task AnArgumentsMember_ThatDoesNotConvert_NamesTheArgument_AndItsPropertyLetsErrorDoesNot(string account, int expected, string? named)
+        => WithMachineAsync(async machine =>
+        {
+            var result = await Invoke(machine, "Describe", $$"""{"account":{{account}}}""");
+
+            AssertRaised(expected, result);
+            Assert.AreEqual(named, result.RefusedArgument);
+        });
+
+    // no JSON value converts to a user-defined type: the procedure takes no argument a host can give it, and the result names none as refused.
+    [TestMethod]
+    [DataRow("""{"at":{}}""", VBRuntimeErrorId.TypeMismatch, DisplayName = "a value")]
+    [DataRow("{}", VBRuntimeErrorId.ArgumentNotOptional, DisplayName = "no value")]
+    public Task AnArgumentOfAUserDefinedType_IsRefused_AndNotNamed(string arguments, VBRuntimeErrorId expected)
+        => WithMachineAsync(async machine =>
+        {
+            var result = await Invoke(machine, "Place", arguments);
+
+            AssertRaised((int)expected, result);
+            Assert.IsNull(result.RefusedArgument, "no value the host gives would do");
         });
 
     // an End in Class_Initialize ends the invocation as an End in the procedure does.

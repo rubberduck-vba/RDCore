@@ -15,6 +15,7 @@ using MemberKind = RDCore.SDK.Runtime.Libraries.MemberKind;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Abstract.StdLib;
 using RDCore.SDK.Runtime.Libraries;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -284,6 +285,9 @@ public sealed class EventHandlerBreakTests
         "    Debug.Print \"after show\"\r\n" +
         "End Sub\r\n";
 
+    // the same program, waiting in a message box and not in a call to the pane.
+    private static readonly string InAMessageBox = Program.Replace("pane.Show", "MsgBox \"wait\"", StringComparison.Ordinal);
+
     // Program's line after the Show.
     private const int AfterShowLine = 6;
 
@@ -491,4 +495,41 @@ public sealed class EventHandlerBreakTests
             Assert.AreEqual(ProgramState.Idle, provider.Execution.State);
             Assert.IsEmpty(said, $"no handler ran after the terminate: {string.Join(" | ", said)}");
         });
+
+    // the debugger's End of a program that waits for the answer of its message box closes it when a handler is what is stopped, as it does when the program runs.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AStopAtAHandlersBreakpoint_WhileTheProgramIsInAMessageBox_ClosesIt(VBExecutionEngine engine)
+    {
+        using var server = new Apartment();
+        var client = new WaitingClient();
+        var clicked = client.Asked.Task.WaitAsync(Patience).ContinueWith(_ => server.Click(server.Created.Single()), TaskScheduler.Default).Unwrap();
+        await InspectAsync(Classes(), InAMessageBox, async (provider, stopped, _) =>
+        {
+            Task<DebugAck>? ending = null;
+            try
+            {
+                Assert.AreEqual((ExecutionOutcome.Suspended, StopLine), (stopped.Outcome, stopped.ErrorLine), stopped.ErrorMessage);
+                var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var closing = client.AskedWith.Register(() => closed.TrySetResult());
+
+                ending = Task.Run(() => new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None));
+
+                await closed.Task.WaitAsync(Patience);
+                Assert.IsTrue((await ending.WaitAsync(Patience)).Acted);
+                await clicked.WaitAsync(Patience);
+                Assert.AreEqual(ProgramState.Idle, provider.Execution.State);
+            }
+            finally
+            {
+                // lets the program go when nothing closed its message box, and the end that waits for it: a failing test leaves no thread behind.
+                client.Answer(VBMsgBoxResult.VBOK);
+                if (ending is not null)
+                {
+                    await Task.WhenAll(ending, clicked).WaitAsync(Patience).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                }
+            }
+        }, debug: true, libraries: Libraries(server), interaction: client, engine: engine);
+    }
 }

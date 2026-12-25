@@ -1,3 +1,4 @@
+using System.IO.Abstractions.TestingHelpers;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -48,7 +49,7 @@ public sealed class RenameServiceProjectsTests
     {
         var primary = Substitute.For<IProjectFileService>();
         primary.Project.Returns(new ProjectFile(RootA, new RDCoreProject { Name = "A" }));
-        _projects = new WorkspaceProjects(primary);
+        _projects = new WorkspaceProjects(primary, new MockFileSystem());
         _projects.Initialize(RootA, [RootA, RootB, Shared], []);
         _projects.Add(new WorkspaceProject(RootB, new ProjectFile(RootB, new RDCoreProject { Name = "B" })));
 
@@ -109,7 +110,7 @@ public sealed class RenameServiceProjectsTests
     [TestMethod]
     public async Task AWorkspaceOfOneProject_IsComposedAsItWas()
     {
-        var single = new WorkspaceProjects(Substitute.For<IProjectFileService>());
+        var single = new WorkspaceProjects(Substitute.For<IProjectFileService>(), new MockFileSystem());
         var libraries = Substitute.For<IReferencedLibraryService>();
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = RootA, Language = "vba" } });
         var sut = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, single), libraries, options,

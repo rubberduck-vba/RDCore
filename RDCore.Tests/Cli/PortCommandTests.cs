@@ -11,6 +11,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Workspace;
 
 namespace RDCore.Tests.Cli;
 
@@ -47,9 +48,10 @@ public sealed class PortCommandTests
         { "Version": "1.3", "ProjectInfo": { "Name": "Boats", "Modules": [ {{modules}} ], "References": [ "VB" ], "OtherFiles": [ {{otherFiles}} ] } }
         """;
 
-    private static MockFileSystem Files(params (string Path, string Text)[] files)
+    private static MockFileSystem Files(params (string Path, string Text)[] files) => AddTo(new MockFileSystem(), files);
+
+    private static T AddTo<T>(T fileSystem, params (string Path, string Text)[] files) where T : MockFileSystem
     {
-        var fileSystem = new MockFileSystem();
         foreach (var (path, text) in files)
         {
             fileSystem.AddFile(Path.Combine(Root, path), new MockFileData(text));
@@ -316,6 +318,27 @@ public sealed class PortCommandTests
         Assert.AreEqual(1, exitCode);
         Assert.HasCount(1, errors);
         CollectionAssert.AreEqual(before, FilesOf(fileSystem));
+    }
+
+    // the form or the project the user names, and the two files the port of a form writes.
+    [TestMethod]
+    [DataRow("Board.frm", "Board.frm")]
+    [DataRow("Boats.vbp", "Boats.vbp")]
+    [DataRow("Board.rdform", "Board.frm", DisplayName = "the form it writes")]
+    [DataRow("Board.xaml", "Board.frm", DisplayName = "the document it writes")]
+    public async Task AFileThatIsALinkToAnotherMachine_IsNotFollowed_AndNothingIsPorted(string link, string given)
+    {
+        var fileSystem = AddTo(new GuardedFileSystem((Path.Combine(Root, link), @"\\host.example\share\Linked")),
+            ("Boats.vbp", "Name=\"Boats\"\r\nForm=Board.frm\r\n"), ("Board.frm", Form("Board")));
+        var before = FilesOf(fileSystem);
+        fileSystem.StartNoting();
+
+        var (exitCode, errors) = await PortAsync(fileSystem, given);
+
+        Assert.AreEqual(1, exitCode);
+        StringAssert.Contains(errors.Single(), link);
+        CollectionAssert.AreEqual(before, FilesOf(fileSystem));
+        fileSystem.AssertNothingLeft();
     }
 
     // two modules of one name are none (MS-VBAL §4.2): what uses the form cannot be told.

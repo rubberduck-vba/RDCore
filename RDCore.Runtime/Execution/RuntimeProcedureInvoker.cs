@@ -313,6 +313,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             {
                 outcome = RuntimeExecutionOutcome.Error(untrappable);
             }
+
+            // one that ended or stopped the program ends the call so, whatever the call's own outcome was.
+            outcome = ProcedureExecutor.StoppedOutcome(Session) ?? outcome;
         }
 
         // A program that was stopped by a Stop, or by a break, is suspended and not over (MS-VBAL 5.4.2.11): "all variables maintain their state if execution resumes". Its
@@ -336,8 +339,9 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     }
 
     // the body run compiled when the session runs compiled code and the procedure is compiled, and in the interpreter otherwise: an
-    // analysis, a session whose calls an interceptor may answer, a debugger attached, an error a Class_Terminate left unhandled and a break asked for that is
-    // not answered yet are the interpreter's, which breaks before the first instruction, where compiled code would look only at the back edge of a loop. A
+    // analysis, a session whose calls an interceptor may answer, a debugger attached, an error a Class_Terminate left unhandled, a program that ended or was
+    // stopped and a break asked for that is not answered yet are the interpreter's, which stops before the first instruction, where compiled code would look
+    // only at the back edge of a loop. A
     // procedure is not compiled when payloads are not used, and the compiler says so (CompiledNow).
     private RuntimeExecutionOutcome Run(CallStackFrame frame, InstructionList body, RuntimeEvaluationContext context, CompilationResult? compiled)
     {
@@ -382,8 +386,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     // what the compiler made of the procedure's body when the session runs compiled code now (Run); null when the interpreter runs it.
     private CompilationResult? CompiledNow(VBTypeMemberSymbol procedure, InstructionList body)
         => CompiledExecution.EngineFor(Session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled
-            || Interprets || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Errors.Untrappable is not null || Executor.IsCancellationPending
-            || Bodies is not ProgramImage image
+            || Interprets || Executor.Observation is not null || Session.Halt.WantsInterpreter || Session.Halt.Pending is not null
+            || Session.Errors.Untrappable is not null || Executor.IsCancellationPending || Bodies is not ProgramImage image
             ? null
             : image.Compiler.Compile(Session, Executor.Expressions, procedure, body);
 
@@ -829,7 +833,8 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
 
     /// <summary>
     /// The end of an activation <see cref="PushCompiledActivation"/> made, as <see cref="InvokeScalars"/> ends one: what an error a <c>Class_Terminate</c> left
-    /// unhandled makes of its outcome, and the frame off the stack - unless the program was stopped in it, which leaves it there. Its parameters and variables
+    /// unhandled, or an <c>End</c> or a <c>Stop</c> in one, makes of its outcome, and the frame off the stack, unless the program was stopped in it, which
+    /// leaves it there. Its parameters and variables
     /// are scalars, which hold no object to let go of. An activation that is on the stack without a frame (<paramref name="light"/>) is taken off it as it is.
     /// </summary>
     /// <returns>The activation's outcome, as its caller is to see it.</returns>
@@ -841,6 +846,7 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
             outcome = RuntimeExecutionOutcome.Error(untrappable);
         }
 
+        outcome = ProcedureExecutor.StoppedOutcome(Session) ?? outcome;
         if (light)
         {
             ((RuntimeCallStack)Session.CallStack).PopLight();
@@ -955,11 +961,17 @@ public sealed class RuntimeProcedureInvoker(IRuntimeSession Session, IReadOnlyDi
     /// <summary>
     /// Whether an error raised where the program is ends it, with nothing unwound: what the activations and the call that failed hold is not let go of.
     /// </summary>
-    internal bool AnErrorEndsTheProgram
-        => Session.Turn.IsRunning && !Executor.EvaluatesACondition
-            && Session.Halt.Gate is not SuspendableExecution { IsSuspended: true }
-            && (Session.Errors.Untrappable is not null
-                || !Session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
+    internal bool AnErrorEndsTheProgram => !Executor.EvaluatesACondition && NothingHandlesAnError(Session);
+
+    /// <summary>
+    /// Whether <paramref name="session"/>'s program runs, and no activation on its stack handles an error raised where it is.
+    /// </summary>
+    /// <param name="session">The session the program runs in.</param>
+    internal static bool NothingHandlesAnError(IRuntimeSession session)
+        => session.Turn.IsRunning
+            && session.Halt.Gate is not SuspendableExecution { IsSuspended: true }
+            && (session.Errors.Untrappable is not null
+                || !session.CallStack.Frames.OfType<CallStackFrame>().Any(frame => frame.ErrorHandler.Mode is not ErrorHandlingMode.Disabled));
 
     /// <summary>
     /// The compiled body of <paramref name="procedure"/>, whose body is <paramref name="list"/>, as this invoker would run it (<see cref="Run"/>);

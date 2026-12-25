@@ -96,7 +96,9 @@ public sealed class ExternalHost : IDisposable
     /// <summary>
     /// The incarnation that is running, started if none is.
     /// </summary>
-    /// <exception cref="ExternalHostUnavailableException">The external host could not be started.</exception>
+    /// <exception cref="ExternalHostUnavailableException">
+    /// The external host could not be started, or none is running and the run that asks for one was stopped (<see cref="RunCalls.IsStopped"/>).
+    /// </exception>
     internal Incarnation Connect()
     {
         lock (_gate)
@@ -109,6 +111,13 @@ public sealed class ExternalHost : IDisposable
             if (_current is { IsLost: false } running)
             {
                 return running;
+            }
+
+            // a run that was stopped makes no other call, so none is started for it: what it asks is refused as a call of it is.
+            if (RunCalls.Current is { IsStopped: true } stopped)
+            {
+                stopped.Cut();
+                throw new ExternalHostUnavailableException(new ExternalHostStoppedException());
             }
 
             // a process that cannot be made is a host that could not be started, as one that fails to come up is.

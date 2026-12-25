@@ -471,6 +471,18 @@
   <data name="VBCompileError_EndSelectWithoutSelectCase" xml:space="preserve">
     <value>End Select without Select Case</value>
   </data>
+  <data name="VBCompileError_StatementInvalidOutsideTypeBlock" xml:space="preserve">
+    <value>Statement invalid outside Type block</value>
+  </data>
+  <data name="VBCompileError_StatementInvalidInsideTypeBlock" xml:space="preserve">
+    <value>Statement invalid inside Type block</value>
+  </data>
+  <data name="VBCompileError_InvalidInsideEnum" xml:space="preserve">
+    <value>Invalid inside Enum</value>
+  </data>
+  <data name="VBCompileError_ExpectedEndSub" xml:space="preserve">
+    <value>Expected End Sub</value>
+  </data>
   <data name="VBCompileError_ExpectedEndWith" xml:space="preserve">
     <value>Expected End With</value>
   </data>

@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using NSubstitute;
 using RDCore.LanguageServer;
 using RDCore.LanguageServer.Parsing;
+using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Symbols;
 using RDCore.SDK.Workspace;
 using RDCore.LanguageServer.Workspace;
@@ -431,6 +432,8 @@ public sealed class SymbolSyncServiceTests
         public readonly List<string> Sent = [];
         public readonly IRDCoreClientApp Host = Substitute.For<IRDCoreClientApp>();
         public readonly SymbolSyncService Sut;
+        public readonly WorkspaceCompositionCache Compositions = new();
+        public readonly RenameService Rename;
         public readonly Uri Mod1 = Address("Mod1");
         private readonly Dictionary<string, ModuleParseResult> _parses = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<WorkspaceDocument> _documents = [];
@@ -459,6 +462,8 @@ public sealed class SymbolSyncServiceTests
             Add("Mod2");
             var documents = Substitute.For<IWorkspaceDocumentService>();
             documents.GetAllDocuments().Returns(_ => [.. _documents]);
+            documents.GetOpenLoneDocuments().Returns([]);
+            documents.WorkspaceRoot.Returns(Root);
             documents.TryGetDocument(Mod1, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = _documents[0]; return true; });
 
             var parsing = Substitute.For<IParsingClientService>();
@@ -466,9 +471,14 @@ public sealed class SymbolSyncServiceTests
                 .Returns(call => { var found = _parses.TryGetValue(NameOf((Uri)call[0]), out var parse); call[1] = parse; return found; });
             parsing.TryGetCached(Arg.Any<Uri>(), Arg.Any<int>(), out Arg.Any<ModuleParseResult>())
                 .Returns(call => { var found = _parses.TryGetValue(NameOf((Uri)call[0]), out var parse); call[2] = parse; return found; });
+            parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(call => Task.FromResult(_parses[NameOf((Uri)call[0])]));
 
+            // the sync and the rename share the cache, as the server's services do.
+            var composer = Composer(documents, parsing);
             Sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
-                NoOtherProjects(), Composer(documents, parsing));
+                NoOtherProjects(), composer, compositions: Compositions);
+            Rename = new RenameService(documents, parsing, composer, new NoLibraries(), Options(), NullLogger<RenameService>.Instance, NoOtherProjects(),
+                Compositions);
         }
 
         private static Uri Address(string name) => new(Path.Combine(Root, "src", $"{name}.bas"));
@@ -541,6 +551,35 @@ public sealed class SymbolSyncServiceTests
         await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
 
         Assert.IsEmpty(workspace.Sent);
+    }
+
+    [TestMethod]
+    public async Task WhatTheSyncComposed_AnswersTheRenameThatFollowsIt_UntilADocumentChanges()
+    {
+        var workspace = new GivenWorkspace();
+
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.AreEqual(1, workspace.Compositions.Composed, "the sync of the workspace composes through the cache");
+        Assert.IsNotNull(await workspace.Rename.ComposeAsync(CancellationToken.None));
+        Assert.AreEqual(1, workspace.Compositions.Composed, "the rename is given the composition the sync made");
+
+        workspace.Parse("Mod1");
+        await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+        Assert.AreEqual(2, workspace.Compositions.Composed, "the changed document has another parse, and its sync composes the workspace again");
+        Assert.IsNotNull(await workspace.Rename.ComposeAsync(CancellationToken.None));
+        Assert.AreEqual(2, workspace.Compositions.Composed, "the rename is given the composition the document's sync made");
+    }
+
+    [TestMethod]
+    public async Task AClientsOwnModule_LeavesNoCompositionInTheCache()
+    {
+        var workspace = new GivenWorkspace();
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        var program = new ModuleParser().Parse(new Uri(Path.Combine(Root, "src", "Program.bas")), "Public Sub Main()\r\nEnd Sub");
+
+        await workspace.Sut.SyncModuleAsync("Program", program, CancellationToken.None);
+
+        Assert.AreEqual(1, workspace.Compositions.Composed, "the workspace's composition, and none of the client's module");
     }
 
     [TestMethod]

@@ -142,10 +142,14 @@ the line ends:
 |`Property X()`|Expected: Get or Let or Set|`X`|
 |`Declare PtrSafe Sub Foo`|Expected: Lib|the end of the line|
 |`Option Compare`|Expected: Text or Binary|the end of the line|
+|`Option`|Expected: Base or Compare or Explicit or Private|the end of the line|
 |`Option Base 2`, or another whole number than 0 or 1|Expected: 0 or 1|the number|
 
 Where the grammar does not tell what was expected, the error is `Syntax error`, at the token. The other syntax errors (`VBC00042` and up, and the
 directives' below) say what their own code says.
+
+Where a block is not closed, and its header or a line after it in the procedure cannot be read either, the error is the first such line's, and the block's
+is not reported.
 
 ## Conditional Compilation
 
@@ -205,7 +209,7 @@ The host evaluates the directives with the session's constants (`PrecompilerLive
 
 > [!NOTE]
 > **Not implemented.**
-> - "Expected End Sub", which **MS-VBA** reports of a live header of another kind than its closing statement, is not reported yet.
+> - Where the live header is of another kind than its closing statement, RD-VBA reports only a `Sub` closed by `End Function` ("Expected End Sub").
 > - The language server's own analysis - completion, diagnostics, navigation - still reads a fused symbol as its first branch declares it.
 
 ## Published Codes
@@ -220,7 +224,7 @@ The host evaluates the directives with the session's constants (`PrecompilerLive
 |[`VBC00046`](../diagnostics/vbc00046.md)|Do without Loop|a `Do` loop is not ended before its procedure is|
 |[`VBC00047`](../diagnostics/vbc00047.md)|End If without block If|an `End If` statement ends no block `If`|
 |[`VBC00048`](../diagnostics/vbc00048.md)|Block If without End If|a block `If` is not ended before its procedure is|
-|[`VBC00049`](../diagnostics/vbc00049.md)|Else without If|an `Else` statement belongs to no block `If`|
+|[`VBC00049`](../diagnostics/vbc00049.md)|Else without If|an `Else` or an `ElseIf` statement belongs to no block `If`|
 |[`VBC00050`](../diagnostics/vbc00050.md)|Case without Select Case|a `Case` clause belongs to no `Select Case` statement|
 |[`VBC00051`](../diagnostics/vbc00051.md)|Select Case without End Select|a `Select Case` statement is not ended before its procedure is|
 |[`VBC00052`](../diagnostics/vbc00052.md)|End With without With|an `End With` statement ends no `With` block|
@@ -236,6 +240,10 @@ The host evaluates the directives with the session's constants (`PrecompilerLive
 |[`VBC00062`](../diagnostics/vbc00062.md)|Invalid in a Class or Module block|an `Attribute`, `VERSION`, `BEGIN` or `Option Private Module` line is written inside a block ([**RD-VBAL §5.1**](rd-vbal.5.1.module-body-structure.md#several-modules-in-one-file))|
 |[`VBC00063`](../diagnostics/vbc00063.md)|Wend without While|a `Wend` statement ends no `While` loop|
 |[`VBC00064`](../diagnostics/vbc00064.md)|End Select without Select Case|an `End Select` statement ends no `Select Case` block|
+|[`VBC00065`](../diagnostics/vbc00065.md)|Statement invalid outside Type block|a `Dim` in a procedure has no name before its `As`|
+|[`VBC00066`](../diagnostics/vbc00066.md)|Statement invalid inside Type block|a line of a `Type` block is a name alone|
+|[`VBC00067`](../diagnostics/vbc00067.md)|Invalid inside Enum|a line of an `Enum` block is a number alone|
+|[`VBC00068`](../diagnostics/vbc00068.md)|Expected End Sub|a `Sub` is closed by `End Function`|
 
 ## Directives That Are Wrong
 

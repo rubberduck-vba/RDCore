@@ -2,8 +2,13 @@ using System.Collections;
 using System.Collections.Immutable;
 using System.Text.Json.Serialization.Metadata;
 using RDCore.Runtime.LanguageCore.Instructions;
+using RDCore.Runtime.LanguageCore.Static;
+using RDCore.SDK.Extensibility.Annotations;
+using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Semantics;
+using RDCore.SDK.Semantics.Flags;
 using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.Runtime.Execution;
@@ -154,10 +159,13 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     /// <param name="session">The session the module is defined in.</param>
     /// <param name="moduleUri">The <see cref="Symbol.Uri"/> of the module symbol.</param>
     /// <returns>The members; every member the session has of the module when no definition of it was recorded.</returns>
-    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(IRuntimeSession session, Uri moduleUri)
+    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(IRuntimeSession session, Uri moduleUri) => MembersOf(session, moduleUri, _declared);
+
+    private static IReadOnlyList<VBTypeMemberSymbol> MembersOf(
+        IRuntimeSession session, Uri moduleUri, ImmutableDictionary<string, ImmutableHashSet<string>> declarations)
     {
         var members = session.Symbols.MembersOf(moduleUri);
-        return _declared.TryGetValue(moduleUri.AbsoluteUri, out var declared)
+        return declarations.TryGetValue(moduleUri.AbsoluteUri, out var declared)
             ? [.. members.Where(member => declared.Contains(member.Uri.ToString()))]
             : members;
     }
@@ -176,6 +184,74 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
     /// <returns>The model, unchanged where the module declares no trusted library, or where the program would call its trusted libraries in process.</returns>
     public RDCore.SDK.Semantics.ModuleSemanticModel WithTrustedDeclaresKeptExternal(IRuntimeSession session, RDCore.SDK.Semantics.ModuleSemanticModel model)
         => External.Native.SessionTrustedLibraries.WithTrustedDeclaresKeptExternal(session, this, MembersOf(session, model.Module), model);
+
+    /// <summary>
+    /// The model of every module whose code has been analyzed, with the references to a declaration that only the modules of the session's project can refer
+    /// to counted over all of them (<see cref="SemanticModelStore.AcrossProject"/>).
+    /// </summary>
+    /// <param name="session">The session the modules are defined in.</param>
+    /// <param name="annotations">The annotations the platform's extensions declare; none when omitted.</param>
+    /// <remarks>
+    /// The project is counted once, and again when a symbol of the session, what a module declares or which models are stored changes, or a call gives another
+    /// session or other annotations. Symbols that don't say when they change are counted at each call. The facts that come of evaluating the code are those the
+    /// models have at the call.
+    /// </remarks>
+    public IReadOnlyCollection<ModuleSemanticModel> ModelsAcrossProject(IRuntimeSession session, AnnotationCatalogue? annotations = null)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+
+        SemanticModelStore.State state;
+        ProjectCount count;
+        // requests that arrive together wait for one count. Nothing here takes another lock of the image or of its models, nor waits for an evaluation.
+        lock (_counting)
+        {
+            // each is read once, before anything is counted: where one changes while the project is counted, the next call finds another, and counts again.
+            state = Semantics.Current;
+            var declared = _declared;
+            var version = (session.Symbols as SessionSymbols)?.Version;
+            if (_projectCount is { } kept && version == kept.Version && state.Stores == kept.Stores
+                && ReferenceEquals(session, kept.Session) && ReferenceEquals(declared, kept.Declared) && ReferenceEquals(annotations, kept.Annotations))
+            {
+                count = kept;
+            }
+            else
+            {
+                count = new ProjectCount(session, version ?? 0, state.Stores, declared, annotations, CountsOf(state, session, declared, annotations));
+                // symbols that don't say when they change are counted at each call.
+                _projectCount = version is null ? null : count;
+            }
+        }
+
+        return [.. state.Models.Select(stored => stored.Value.Model with
+        {
+            Declarations = count.Modules[stored.Key].Declarations,
+            Class = count.Modules[stored.Key].Class,
+        })];
+    }
+
+    // what counting over the project changes of each model, by the address of its module.
+    private static Dictionary<string, (ImmutableArray<DeclarationFact> Declarations, ClassModuleSemanticFlags? Class)> CountsOf(
+        SemanticModelStore.State state, IRuntimeSession session, ImmutableDictionary<string, ImmutableHashSet<string>> declared,
+        AnnotationCatalogue? annotations)
+    {
+        List<VBModuleSymbol> project = [.. session.Symbols.ScopeOf(StaticSymbol.GlobalUri)?.Declarations.OfType<VBModuleSymbol>()
+            .Where(module => module.GetProperty(SymbolProperties.Library) is null) ?? []];
+        // a program's Public members are counted, and a library's count as used by the projects that reference it. A member an extension calls by an
+        // annotation it declares as an entry point is said to be one.
+        return SemanticModelStore.AcrossProject(
+                state, project, MemberRoles.EntryPointOf(session, project), session.Build?.IsLibrary == true,
+                module => MembersOf(session, module.Uri, declared), annotations)
+            .ToDictionary(model => model.Module.AbsoluteUri, model => (model.Declarations, model.Class), StringComparer.Ordinal);
+    }
+
+    // the counts of a project, and what they were made from: the session, whose build does not change, and the version of its symbols; the models, by how many
+    // were stored or removed; what the modules declare; and the annotations. They stand while each is the one a call finds.
+    private sealed record class ProjectCount(
+        IRuntimeSession Session, int Version, int Stores, ImmutableDictionary<string, ImmutableHashSet<string>> Declared, AnnotationCatalogue? Annotations,
+        Dictionary<string, (ImmutableArray<DeclarationFact> Declarations, ClassModuleSemanticFlags? Class)> Modules);
+
+    private readonly Lock _counting = new();
+    private ProjectCount? _projectCount;
 
     /// <summary>
     /// Whether anything has been loaded for a module.

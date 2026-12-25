@@ -86,6 +86,9 @@ public sealed class AutomationCallProvider(IRuntimeSession session, IAutomationS
         }
     }
 
+    // the class of the object a call asks for by name, as this machine's servers resolve it.
+    internal RequestedClass ClassOf(ExternalCallRequest request) => RequestedClass.Of(request, server);
+
     // CreateObject and GetObject: the object, an instance of the class of a referenced library that declares it, or a late-bound one (LateBinding).
     private RuntimeSemanticsEvaluationResult Obtain(ExternalObjectRequest request, IRuntimeSymbolResolver resolver)
     {

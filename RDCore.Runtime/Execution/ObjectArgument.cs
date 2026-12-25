@@ -1,4 +1,5 @@
 using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -12,10 +13,12 @@ namespace RDCore.Runtime.Execution;
 /// </summary>
 /// <remarks>
 /// The parameter is not a second name for the variable while the call runs, and a call that raises an error leaves the variable as it was (MS-VBA, observed
-/// in Excel). The cell holds the object as a variable does: whoever makes it counts the reference, and lets go of it when the call is over
+/// in Excel). An element of an array or a field of a record is found again when the call returned: the variable Set is the one the argument selects then, which
+/// is not the one the object was read from when the call changed a subscript or the array (observed in Excel).
+/// The cell holds the object as a variable does: whoever makes it counts the reference, and lets go of it when the call is over
 /// (<see cref="ObjectReferences"/>).
 /// </remarks>
-internal sealed record class ObjectArgument : ValueBindingHandle
+internal sealed record class ObjectArgument : ValueBindingHandle, IWrittenBackArgument
 {
     /// <summary>
     /// The parameter's variable, holding <paramref name="given"/>.
@@ -24,20 +27,27 @@ internal sealed record class ObjectArgument : ValueBindingHandle
     /// <param name="argument">The argument, as written: where the assignment back is raised as an error when the variable cannot hold the object.</param>
     /// <param name="declaredType">The declared type of the caller's variable.</param>
     /// <param name="variable">Where the caller's variable is; <see langword="null"/> for the result variable of the function whose code makes the call.</param>
-    public ObjectArgument(VBObjectValue given, ExpressionNode argument, VBType declaredType, VBRuntimeReference? variable)
+    /// <param name="foundThrough">
+    /// The parameter an element or a field is found again through when the call returned; <see langword="null"/> for a variable the argument names, which is
+    /// <paramref name="variable"/> whatever the call did.
+    /// </param>
+    public ObjectArgument(VBObjectValue given, ExpressionNode argument, VBType declaredType, VBRuntimeReference? variable,
+        VBParameterSymbol? foundThrough)
         : base(given.RuntimeValue)
     {
         Argument = argument;
         DeclaredType = declaredType;
         Variable = variable;
+        FoundThrough = foundThrough;
     }
 
     public ExpressionNode Argument { get; }
 
     public VBType DeclaredType { get; }
 
-    // where the variable is and not its cell: an element or a field the callee's assignments gave another cell is found again.
     public VBRuntimeReference? Variable { get; }
+
+    public VBParameterSymbol? FoundThrough { get; }
 
     /// <summary>
     /// The object the parameter holds as of now, and not a view of the cell.

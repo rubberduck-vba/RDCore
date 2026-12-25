@@ -40,7 +40,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC00046](vbc00046.md)|Do without Loop|A `Do` loop is not ended before its procedure is|
 |[VBC00047](vbc00047.md)|End If without block If|An `End If` statement ends no block `If`|
 |[VBC00048](vbc00048.md)|Block If without End If|A block `If` is not ended before its procedure is|
-|[VBC00049](vbc00049.md)|Else without If|An `Else` statement belongs to no block `If`|
+|[VBC00049](vbc00049.md)|Else without If|An `Else` or an `ElseIf` statement belongs to no block `If`|
 |[VBC00050](vbc00050.md)|Case without Select Case|A `Case` clause belongs to no `Select Case` statement|
 |[VBC00051](vbc00051.md)|Select Case without End Select|A `Select Case` statement is not ended before its procedure is|
 |[VBC00052](vbc00052.md)|End With without With|An `End With` statement ends no `With` block|
@@ -56,6 +56,10 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC00062](vbc00062.md)|Invalid in a Class or Module block|A line that only a module file has (`Attribute`, `VERSION`, `Option Private Module`) is written inside a block|
 |[VBC00063](vbc00063.md)|Wend without While|A `Wend` statement ends no `While` loop|
 |[VBC00064](vbc00064.md)|End Select without Select Case|An `End Select` statement ends no `Select Case` block|
+|[VBC00065](vbc00065.md)|Statement invalid outside Type block|A declaration in a procedure has no name before its `As`|
+|[VBC00066](vbc00066.md)|Statement invalid inside Type block|A line of a `Type` block is a name alone|
+|[VBC00067](vbc00067.md)|Invalid inside Enum|A line of an `Enum` block is a number alone|
+|[VBC00068](vbc00068.md)|Expected End Sub|A `Sub` is closed by `End Function`|
 
 ### Semantic compilation errors
 
@@ -252,7 +256,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00735](vbr00735.md)|Can't save file to TEMP|A file cannot be saved to the temporary directory|
 |[VBR00744](vbr00744.md)|Search text not found|The text searched for is not found|
 |[VBR00746](vbr00746.md)|Replacements too long|The replacement text is too long|
-|[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
+|[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog or leaves a form loaded, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
 |[VBR50002](vbr50002.md)|Unusable dialog answer|The client that shows a program's dialogs answers one with what it can't be answered with, or can't be reached (untrappable)|
 |[VBR50003](vbr50003.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts (untrappable)|
 |[VBR50004](vbr50004.md)|Argument that a library in another process can't use|An address from `VarPtr` or `StrPtr` is passed by value to a library that runs in the external host, a value such as `Null` is passed by value to an `As Any` parameter, or a `Declare` has an argument or a result no library function can take or return|

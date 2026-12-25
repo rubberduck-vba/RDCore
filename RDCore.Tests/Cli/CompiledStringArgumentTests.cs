@@ -407,12 +407,11 @@ public sealed class CompiledStringArgumentTests
     }
 
     // Strings given by name, in another order than their parameters, and an Optional String omitted: the callee is given each where its parameter is, and
-    // its default when it is omitted. S is "y", "yd", "ydy", then "ydyd". Compiled code makes the call given names, at each of 2 passes; it gives no
-    // argument of an omitted parameter, so the interpreter makes that call, as a support call, at each of 2 passes, stepping nothing: 0.
+    // its default when it is omitted. S is "y", "yd", "ydy", then "ydyd". Compiled code makes both calls, at each of 2 passes: 4.
     [TestMethod]
-    public async Task StringsGivenByName_AreGivenWhereTheirParametersAre_AndAnOmittedOneIsTheInterpretersToGive()
+    public async Task StringsGivenByName_AreGivenWhereTheirParametersAre_AndAnOmittedOneIsItsDefault()
     {
-        var program = Program(
+        var result = await AssertAlikeAsync(Program(
             "Public Sub Main()",
             "    Debug.Print Tagged()",
             "End Sub",
@@ -426,11 +425,9 @@ public sealed class CompiledStringArgumentTests
             "End Function",
             "Private Sub Tag(ByRef T As String, Optional ByVal Suffix As String = \"d\")",
             "    T = T & Suffix",
-            "End Sub");
-        var result = await AssertAlikeAsync(program, "Tagged", recoveries: 0, expected: " 1 ");
+            "End Sub"), "Tagged", recoveries: 0, expected: " 1 ");
 
-        AssertCallsAreSupportCalls(program, result, "Call Tag(S)");
-        AssertCalledDirectly(result, 2);
+        AssertCalledDirectly(result, 4);
     }
 
     // how many activations of the procedure named were given a frame after they were entered: by the interpreter running a statement of theirs, or
