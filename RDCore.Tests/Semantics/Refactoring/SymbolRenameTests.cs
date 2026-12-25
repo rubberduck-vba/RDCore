@@ -1698,7 +1698,7 @@ public sealed class SymbolRenameTests
     // the late-bound edits of the module that renaming the Side of the class would make.
     private static List<bool> LateBoundEditsOfSide(RenameContext context, string className)
     {
-        var plan = Rename(context, className, "Public Side", "Side", "Width");
+        var plan = Rename(context, className, "Public Side", "Side", "Breadth");
         Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
         return [.. plan.Edits.Where(edit => edit.IsLateBound).Select(edit => edit.IsBacked)];
     }
