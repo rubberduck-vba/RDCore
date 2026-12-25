@@ -11,9 +11,13 @@ using RDCore.SDK.Model.Symbols.Completion;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Semantics;
@@ -365,14 +369,57 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     public static string Describe(Symbol symbol) => SymbolUri.QualifiedNameOf(symbol.Uri) is { Length: > 0 } path ? path : symbol.Name;
 
+    // the facts of the modules asked about, by the key of each part, kept as long as their tree: a changed workspace is composed again, as another tree.
+    private static readonly ConditionalWeakTable<ScopeTree, ConcurrentDictionary<string, ModuleFacts>> Kept = new();
+
     // what the static pass binds the expressions of each procedure of the module to: on a large-stack thread, which a caller that is on one already is.
-    private static Dictionary<SyntaxNodeId, ExpressionFact> FactsOf(RenameContext context, RenameModule module)
+    private static IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> FactsOf(RenameContext context, RenameModule module)
     {
         if (!LargeStackThread.IsCurrent)
         {
             return LargeStackThread.Run(() => FactsOf(context, module));
         }
 
+        // a library source is not part of what the tree is made of, and what it answers can change while the tree lives.
+        if (context.Environment is { Libraries: not null })
+        {
+            return Analyze(context, module);
+        }
+
+        return Kept.GetOrCreateValue(context.ScopeTree)
+            .AddOrUpdate(module.Key, _ => new ModuleFacts(context, module), (_, kept) => kept.IsOf(context, module) ? kept : new ModuleFacts(context, module))
+            .Of(context, module);
+    }
+
+    // the facts of one module, with everything the static pass reads besides the tree. It holds neither the context nor the module, which have the text of
+    // the documents.
+    private sealed class ModuleFacts(RenameContext context, RenameModule module)
+    {
+        private readonly ModuleNode _syntax = module.Syntax;
+        private readonly FormDescriptor? _designer = module.Designer;
+        private readonly ISymbolResolver _resolver = context.Resolver;
+        private readonly StaticEnvironment? _environment = context.Environment;
+        private readonly SDK.Workspace.SupportedLanguage? _language = context.Language;
+        private readonly Lock _pass = new();
+        private IReadOnlyDictionary<SyntaxNodeId, ExpressionFact>? _facts;
+
+        // the environment is compared by value, as each request makes its own; the others by reference.
+        public bool IsOf(RenameContext asked, RenameModule part)
+            => ReferenceEquals(_syntax, part.Syntax) && ReferenceEquals(_designer, part.Designer) && ReferenceEquals(_resolver, asked.Resolver)
+                && _environment == asked.Environment && ReferenceEquals(_language, asked.Language);
+
+        // a request that asks while another's pass runs waits for it. A pass that throws leaves no facts: the one that waited makes its own.
+        public IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> Of(RenameContext asked, RenameModule part)
+        {
+            lock (_pass)
+            {
+                return _facts ??= Analyze(asked, part);
+            }
+        }
+    }
+
+    private static Dictionary<SyntaxNodeId, ExpressionFact> Analyze(RenameContext context, RenameModule module)
+    {
         var facts = new Dictionary<SyntaxNodeId, ExpressionFact>();
         foreach (var declaration in module.Syntax.Children.OfType<MemberDeclarationNode>().Where(declaration => declaration.MemberKind.IsProcedure()))
         {
@@ -408,7 +455,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     // what the name refers to, and whether that is known: the fact of the pass, or the expression evaluated on its own where the pass did not evaluate it.
     private static (SemanticId? Binding, bool Known) BindingOf(
-        RenameContext context, RenameModule module, SyntaxNode node, SyntaxNode? parent, Dictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
+        RenameContext context, RenameModule module, SyntaxNode node, SyntaxNode? parent, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
     {
         switch (node)
         {
@@ -454,7 +501,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
     }
 
-    private static ExpressionFact? FactOf(RenameContext context, ExpressionNode expression, Dictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
+    private static ExpressionFact? FactOf(RenameContext context, ExpressionNode expression, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
     {
         if (facts.TryGetValue(expression.Identity, out var fact))
         {
