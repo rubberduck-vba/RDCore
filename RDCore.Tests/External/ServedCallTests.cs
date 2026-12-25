@@ -153,9 +153,8 @@ public sealed class ServedCallTests
         Assert.IsTrue(isRaised, "the event waits for its handler still");
     }
 
-    // each answer is waited for on this thread: after an await, the rest of the test could run on the thread that made the call, and wait for itself.
     [TestMethod]
-    public void WhatIsAsked_IsMadeOnTheThreadThatWaits_UntilTheCallIsOver()
+    public async Task WhatIsAsked_IsMadeOnTheThreadThatWaits_UntilTheCallIsOver()
     {
         var call = new ServedCall();
         var waits = 0;
@@ -167,14 +166,16 @@ public sealed class ServedCallTests
         waiting.Start();
 
         Assert.IsTrue(call.TryAsk(() => Environment.CurrentManagedThreadId, out var made));
-        Assert.AreEqual(made.WaitAsync(Bound).GetAwaiter().GetResult(), waits);
+        Assert.AreEqual(await made.WaitAsync(Bound), waits);
 
         // what fails fails for the one that asked, and the thread goes on.
         Assert.IsTrue(call.TryAsk<int>(() => throw new AutomationException(1, "fails"), out var failed));
-        _ = Assert.ThrowsExactly<AutomationException>(() => failed.WaitAsync(Bound).GetAwaiter().GetResult());
+        _ = await Assert.ThrowsExactlyAsync<AutomationException>(() => failed.WaitAsync(Bound));
 
         call.Over();
-        Assert.IsTrue(waiting.Join(Bound), "the thread waits still");
+
+        // on another thread: an await above can go on on the one that made the call, which is then not to wait for itself.
+        Assert.IsTrue(await Task.Run(() => waiting.Join(Bound)), "the thread waits still");
         Assert.IsFalse(call.TryAsk(() => 1, out _));
     }
 
