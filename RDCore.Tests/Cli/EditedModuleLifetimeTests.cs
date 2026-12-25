@@ -1,5 +1,6 @@
 using RDCore.Runtime.Support.Host;
 using RDCore.SDK.Model.AST.Declarations;
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 
 namespace RDCore.Tests.Cli;
@@ -16,6 +17,9 @@ public sealed class EditedModuleLifetimeTests
 {
     // only a hang guard: what is waited for is due.
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
+
+    // how long a version may stay before it counts as held: far longer than an evaluation takes to let go of its code.
+    private static readonly TimeSpan HeldForGood = TimeSpan.FromMinutes(1);
 
     private static readonly string Counter = ModuleWorkspace.ClassModule("Counter", "Friend Sub Add()", "End Sub");
 
@@ -41,11 +45,24 @@ public sealed class EditedModuleLifetimeTests
                 AssertReplaced(provider, older[^1]);
             }
 
+            await CollectAsync(older);
+            Assert.AreEqual("", string.Join(", ", older.Index().Where(version => version.Item.IsAlive).Select(version => version.Index)), "the versions still held");
+        }, modules: [("Util", Util)]);
+
+    // the end of an evaluation may run the test on its own stack, which holds what the evaluation was given until the test leaves it: yields, and collects
+    // until every version is gone. A version that something holds is still there when the time is up, and the test fails.
+    private static async Task CollectAsync(List<WeakReference> older)
+    {
+        var waited = Stopwatch.StartNew();
+        do
+        {
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
-            Assert.AreEqual("", string.Join(", ", older.Index().Where(version => version.Item.IsAlive).Select(version => version.Index)), "the versions still held");
-        }, modules: [("Util", Util)]);
+            await Task.Yield();
+        }
+        while (older.Exists(version => version.IsAlive) && waited.Elapsed < HeldForGood);
+    }
 
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static void AssertReplaced(EnvironmentSessionProvider provider, WeakReference older)
