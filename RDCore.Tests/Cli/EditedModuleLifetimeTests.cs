@@ -18,7 +18,7 @@ public sealed class EditedModuleLifetimeTests
     // only a hang guard: what is waited for is due.
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    // how long a version is still there before it is said to be held: far longer than a thread that is done takes to end.
+    // how long a version is still there before it is said to be held: far longer than leaving that stack takes.
     private static readonly TimeSpan HeldForGood = TimeSpan.FromMinutes(1);
 
     private static readonly string Counter = ModuleWorkspace.ClassModule("Counter", "Friend Sub Add()", "End Sub");
@@ -49,8 +49,8 @@ public sealed class EditedModuleLifetimeTests
             Assert.AreEqual("", string.Join(", ", older.Index().Where(version => version.Item.IsAlive).Select(version => version.Index)), "the versions still held");
         }, modules: [("Util", Util)]);
 
-    // an evaluation is over before its thread is, which holds what the evaluation was given until it ends: collects until every version is gone. A version
-    // that something holds is still there when the time is up, and the test fails.
+    // the end of an evaluation may run the test on its own stack, which holds what the evaluation was given until the test leaves it: yields, and collects
+    // until every version is gone. A version that something holds is still there when the time is up, and the test fails.
     private static async Task CollectAsync(List<WeakReference> older)
     {
         var waited = Stopwatch.StartNew();
