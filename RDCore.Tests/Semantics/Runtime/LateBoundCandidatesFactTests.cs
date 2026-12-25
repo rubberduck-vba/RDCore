@@ -52,6 +52,7 @@ public sealed class LateBoundCandidatesFactTests
     [TestMethod]
     [DataRow("Set o = New Holder|x = o.Value", "Holder.Value Public, Holder.Value]Let Public", DisplayName = "a property: its Get and its Let")]
     [DataRow("Set o = New Holder|x = o.Level", "Holder.Level Public, Holder.Level]Let Private", DisplayName = "a Public Get brings its Private Let")]
+    [DataRow("Dim c As New Collection|Set o = c|x = o.Count", "VBA.Collection.Count Public", DisplayName = "an object held as a class of the standard library")]
     [DataRow("Set o = New Holder|x = o.Tag", "Holder.Tag Public", DisplayName = "a public variable")]
     [DataRow("Set o = New Holder|x = o.Badge", "Holder.Badge Friend", DisplayName = "a Friend member, from code of its project")]
     [DataRow("Set o = New Holder|x = o.Secret", "", DisplayName = "a Private member: none, which raises 438")]
@@ -61,7 +62,6 @@ public sealed class LateBoundCandidatesFactTests
     [DataRow("Set o = New Bag|x = o(1)", "Bag.Item Public", DisplayName = "the default member an argument list goes to")]
     [DataRow("Set o = New Holder|Set o = New Square|x = o.Side", "Square.Side Public", DisplayName = "each class the module's Set statements give it")]
     [DataRow("Set o = New Collection|x = o.Count", "VBA.Collection.Count Public", DisplayName = "a class of a library, addressed under the library")]
-    [DataRow("Dim c As New Collection|Set o = c|x = o.Count", "VBA.Collection.Count Public", DisplayName = "an object held as a class of the standard library")]
     public async Task ALateBoundAccessOfAnObjectOfAKnownClass_MayReachTheMembersOfItsName(string body, string expected)
     {
         var (flags, candidates) = await CandidatesOfAsync("", "Dim o As Object|Dim x As Variant|" + body);
