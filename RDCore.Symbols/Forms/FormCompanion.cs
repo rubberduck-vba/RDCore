@@ -7,8 +7,7 @@ using RDCore.SDK.Workspace.Forms;
 namespace RDCore.Symbols;
 
 /// <summary>
-/// Whether the form that a port read holds everything its <c>.frx</c> does. The port
-/// keeps the file otherwise.
+/// Whether the form that a port read holds everything its <c>.frx</c> does. The port keeps the file otherwise.
 /// </summary>
 internal static partial class FormCompanion
 {
