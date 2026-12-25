@@ -102,7 +102,7 @@ public sealed class FormLifecycleTests
             }, libraries: Libraries, forms: [("LifeForm", form, Designer)]);
     }
 
-    // Initialize is no event of the form's: its error is the error of what made the form.
+    // Initialize is not an event of the form's: its error is the error of what made the form.
     [TestMethod]
     public async Task AnErrorInInitialize_IsTheErrorOfWhatLoadedTheForm()
         => CollectionAssert.AreEqual(
