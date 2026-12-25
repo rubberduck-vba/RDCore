@@ -365,6 +365,18 @@ public sealed class DocumentLifecycleServiceTests
     }
 
     [TestMethod]
+    public async Task ADocumentThatIsClosed_HasNothingKeptOfWhatWasFoundInIt()
+    {
+        var sut = WaitingForMoreEdits();
+        sut.Opened(Mod1, "a", 1);
+        await sut.WhenRefreshedAsync(Mod1);
+
+        await sut.ClosedAsync(Mod1);
+
+        _diagnostics.Received(1).Forget(Mod1);
+    }
+
+    [TestMethod]
     public async Task ARequestForEveryDocument_StartsEachRefreshThatWaits_AndWaitsForEach()
     {
         var sut = WaitingForMoreEdits();
