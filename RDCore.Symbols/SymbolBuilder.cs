@@ -241,8 +241,7 @@ public sealed class SymbolBuilder(Uri workspaceRoot, Uri moduleUri, ScopeKind me
             yield break;
         }
 
-        var inherited = FormClasses.Of(designer, resolver, moduleUri, workspaceRoot).SelectMany(form => form.Members)
-            .Where(member => member is not VBEventMemberSymbol && !taken.Contains(member.Name));
+        var inherited = FormClasses.MembersOf(designer, resolver, moduleUri, workspaceRoot).Where(member => !taken.Contains(member.Name));
         foreach (var member in inherited)
         {
             if (Rehome(member) is { } rehomed)

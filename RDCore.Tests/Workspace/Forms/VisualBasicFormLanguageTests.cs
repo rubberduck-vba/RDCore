@@ -300,6 +300,7 @@ public sealed class VisualBasicFormLanguageTests
                 "Private Count As Long",
                 "Public Function Refresh() As Boolean", "End Function",
                 // an event's name is no member's
+                "Private Sub Load()", "End Sub",
                 "Private Sub Resize()", "End Sub",
                 // neither a local nor a parameter is a declaration of the module
                 "Private Sub SizeView(ByVal Height As Long, ByVal Width As Long)", "    Dim Left As Long", "    Left = Height + Width", "End Sub"),

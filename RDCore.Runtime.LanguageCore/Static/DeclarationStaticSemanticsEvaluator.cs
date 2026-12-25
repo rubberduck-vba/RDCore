@@ -114,7 +114,7 @@ public static class DeclarationStaticSemanticsEvaluator
             return [];
         }
 
-        var names = FormClasses.Of(designer, resolver, module.Uri, module.WorkspaceRoot).SelectMany(form => form.Members)
+        var names = FormClasses.MembersOf(designer, resolver, module.Uri, module.WorkspaceRoot)
             .Where(member => !member.GetProperty(SymbolProperties.LibraryAddition)
                 && (member.GetProperty(SymbolProperties.MemberFlags) & SymbolProperties.HiddenMemberFlag) == 0)
             .Select(member => member.Name)

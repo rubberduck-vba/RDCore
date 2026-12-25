@@ -222,6 +222,9 @@ public sealed class FormLanguageTests
                 "Public Name As String",
                 "Public DesignMode As Boolean",
                 "Public Function Repaint() As Boolean", "End Function",
+                // an event's name is no member's: the form object's, then Microsoft Forms'
+                "Public Sub Initialize()", "End Sub",
+                "Private Sub Click()", "End Sub",
                 "Private Sub UserForm_Click()", "    Dim Left As Long", "    Left = 1", "End Sub"),
             "Public Caption As String");
 
