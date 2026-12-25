@@ -306,6 +306,15 @@ public sealed class FormPorterTests
         return AssertKeepsTheFrxAsync(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), frx, "Check1");
     }
 
+    // RDForms has no ColumnWidths, and the port writes only how many there were.
+    [TestMethod]
+    public Task AUserFormsFrxThatHoldsColumnWidths_IsKept()
+    {
+        var frx = UserFormCompanion.OfAListBox("Boats", 2117, 4233);
+
+        return AssertKeepsTheFrxAsync(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), frx, "Boats");
+    }
+
     [TestMethod]
     public async Task AUserFormWhoseFrxIsMissing_IsPorted_WithAFindingAndNothingToDelete()
     {

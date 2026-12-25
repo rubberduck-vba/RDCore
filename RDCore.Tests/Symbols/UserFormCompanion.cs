@@ -13,7 +13,7 @@ internal static class UserFormCompanion
     private const uint EndOfChain = 0xFFFFFFFE, Free = 0xFFFFFFFF, FatSector = 0xFFFFFFFD;
 
     // a class of the form's own table, and Microsoft Forms' CheckBox ([MS-OFORMS] 2.4.5).
-    private const int FirstOfTheTable = 0x8000, CheckBox = 26;
+    private const int FirstOfTheTable = 0x8000, ListBox = 24, CheckBox = 26;
 
     public static byte[] OfAnActiveXControl(string name, Guid classId, byte[] data) => Of(name, FirstOfTheTable, classId, data);
 
@@ -23,6 +23,15 @@ internal static class UserFormCompanion
         0, 2, .. Int16(12), .. Int32(1 << 28), .. Int32(0), 0xFF, 0xFF, 0, 0,
         .. new Guid("0BE35204-8F91-11CE-9DE3-00AA004BB851").ToByteArray(), .. Int32(0x746C), .. Int32(picture.Length), .. picture,
         0, 2, .. Int16(4), .. Int32(0),
+    ]);
+
+    // a MorphDataControl that stores how many columns have a width (bit 15) alone, then a TextProps that stores nothing, then each width, in HIMETRIC
+    // ([MS-OFORMS] 2.2.5.6).
+    public static byte[] OfAListBox(string name, params int[] columnWidths) => Of(name, ListBox, Guid.Empty,
+    [
+        0, 2, .. Int16(12), .. Int32(1 << 15), .. Int32(0), .. Int16(columnWidths.Length), 0, 0,
+        0, 2, .. Int16(4), .. Int32(0),
+        .. columnWidths.SelectMany(width => (byte[])[0, 2, .. Int16(8), .. Int32(1), .. Int32(width)]),
     ]);
 
     private static byte[] Of(string name, int classIndex, Guid classId, byte[] data)
