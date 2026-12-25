@@ -307,12 +307,16 @@ internal sealed partial class ProcedureAnalysis
 
     // the argument of a String parameter, as the interpreter gives it (MS-VBAL §5.3.1.11): a String variable of the activation given by reference is given
     // its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value are given their text, of which the
-    // callee makes a cell of its own. Anything else (a Variant, a number, a field given by reference, an element) is let-coerced or passed by the
-    // interpreter, which makes the call.
+    // callee makes a cell of its own, and so is an optional String the call leaves out, given the text of its default (vbNullString when it declares none).
+    // Anything else (a Variant, a number, a field given by reference, an element) is let-coerced or passed by the interpreter, which makes the call, and so
+    // is a default that raises an error, or that holds an odd number of bytes.
     private PayloadNode? TextArgumentOf(BoundArgument argument) => argument switch
     {
         { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when TextSlotOf(variable) is { } slot => new TextReferenceNode(slot),
         { Passing: ArgumentPassing.Value, Value: { } given } => Text(given) is { } text ? new TextArgumentNode(text) : null,
+        { Passing: ArgumentPassing.Omitted, Parameter: var parameter }
+            when _evaluator.OmittedArgument(_session, parameter) is { IsSuccess: true, Result: VBStringValue { TrailingByte: null } omitted }
+            => new TextArgumentNode(new TextConstantNode(omitted.IsNullString ? null : omitted.Value)),
         _ => null,
     };
 }

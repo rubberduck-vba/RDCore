@@ -1309,11 +1309,9 @@ internal sealed partial class ProcedureAnalysis
         var order = site is { IsLateBound: true }
             ? ArgumentOrder.InWrittenOrder(arguments.Select(static argument => argument.Value).ToArray())
             : ArgumentOrder.Of(arguments);
-        var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null });
         var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode or NewNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
         if (EvaluatesAgainAfterACall(order, values, holdsObjects: holdingObjects + targetReturned > 0)
-            || returnedObjects > 0 && use is CallUse.Object
             || site is { Owner: { } owner } && TargetArgumentsCall(owner))
         {
             return null;
@@ -1471,13 +1469,13 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // MS-VBAL §5.3.1.11: what an optional parameter of kind the call leaves out is given, as the interpreter gives it (RuntimeExpressionEvaluator.OmittedArgument):
-    // the default the parameter declares, let-coerced to its type, or the default value of its type. One whose default is the calling module's Option
-    // Compare, and one whose default raises an error, are the interpreter's to give.
+    // the default the parameter declares, let-coerced to its type, or the default value of its type, a Long for an enumeration (MS-VBAL §5.2.3.4). One
+    // whose default is the calling module's Option Compare, and one whose default raises an error, are the interpreter's to give.
     private ConstantNode? OmittedArgumentOf(VBParameterSymbol parameter, ScalarKind kind)
     {
         if (parameter.TryGetProperty(SymbolProperties.DefaultsToOptionCompare, out var callers) && callers
             || _evaluator.OmittedArgument(_session, parameter) is not { IsSuccess: true, Result: { } omitted }
-            || !ScalarPayload.TryOf(parameter.ResolvedType, omitted.RuntimeValue, out var payload) || ScalarKinds.Of(payload.Type) != kind)
+            || !ScalarPayload.TryOf(ScalarKinds.TypeOf(kind), omitted.RuntimeValue, out var payload))
         {
             return null;
         }
