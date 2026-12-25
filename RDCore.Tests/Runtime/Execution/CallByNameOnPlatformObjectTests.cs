@@ -1,5 +1,8 @@
 using System.IO.Abstractions;
+using System.IO.Abstractions.TestingHelpers;
 using RDCore.External.Automation;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
@@ -107,6 +110,73 @@ public sealed class CallByNameOnPlatformObjectTests
     public async Task ALibrarysFunctionGivenThePlatformsObjectFirst_IsTheLibrarys(VBExecutionEngine engine)
         => CollectionAssert.AreEqual(new[] { "True", "0" },
             await RunAsync(engine, new ShelfLibrary().Libraries, Dictionary, "Debug.Print Shelf.Takes(o)", "Debug.Print Err.Number"));
+
+    private static readonly string Root = OperatingSystem.IsWindows() ? @"C:\data" : "/data";
+    private static readonly string FileA = Path.Combine(Root, "a.txt");
+
+    // with Scripting referenced, a call by name is refused where the policy refuses what the member does, and made where it doesn't, as the call in source is.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, "CreateObject(\"Scripting.FileSystemObject\")")]
+    [DataRow(VBExecutionEngine.Compiled, "CreateObject(\"Scripting.FileSystemObject\")")]
+    [DataRow(VBExecutionEngine.Interpreter, "New Scripting.FileSystemObject")]
+    [DataRow(VBExecutionEngine.Compiled, "New Scripting.FileSystemObject")]
+    public async Task ACallOfAReferencedLibrarysMember_IsRefused_AsTheCallInSourceIs(VBExecutionEngine engine, string made)
+    {
+        const string ByName = "CallByName o, \"DeleteFile\", VbMethod, a";
+
+        var (byName, isKept) = await RunUnderAsync(ExecutionPolicyMode.Block, engine, made, ByName);
+        var (inSource, _) = await RunUnderAsync(ExecutionPolicyMode.Block, engine, made, "o.DeleteFile a");
+        var (allowed, isKeptWhereAllowed) = await RunUnderAsync(ExecutionPolicyMode.Allow, engine, made, ByName);
+
+        CollectionAssert.AreEqual(new[] { "0", "70" }, byName.Output.Select(line => line.Trim()).ToArray(), byName.ErrorMessage);
+        CollectionAssert.AreEqual(inSource.Output.ToArray(), byName.Output.ToArray());
+        Assert.IsTrue(isKept);
+        CollectionAssert.AreEqual(new[] { "0", "0" }, allowed.Output.Select(line => line.Trim()).ToArray(), allowed.ErrorMessage);
+        Assert.IsFalse(isKeptWhereAllowed, "the member runs where the policy lets files be written");
+    }
+
+    // a halt ends the program at the call, by name as in source: On Error Resume Next doesn't go on after it.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter, true)]
+    [DataRow(VBExecutionEngine.Compiled, true)]
+    [DataRow(VBExecutionEngine.Interpreter, false)]
+    [DataRow(VBExecutionEngine.Compiled, false)]
+    public async Task ACallThePolicyHalts_EndsTheProgram_AsTheCallInSourceDoes(VBExecutionEngine engine, bool referenced)
+    {
+        const string Made = "CreateObject(\"Scripting.FileSystemObject\")";
+
+        var (byName, isKept) = await RunUnderAsync(ExecutionPolicyMode.Halt, engine, Made, "CallByName o, \"DeleteFile\", VbMethod, a", referenced);
+        var (inSource, _) = await RunUnderAsync(ExecutionPolicyMode.Halt, engine, Made, "o.DeleteFile a", referenced);
+
+        Assert.AreEqual(50003, byName.ErrorNumber, byName.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "0" }, byName.Output.Select(line => line.Trim()).ToArray(), "nothing after the call runs");
+        Assert.IsTrue(isKept);
+        Assert.AreEqual((inSource.Outcome, inSource.ErrorNumber), (byName.Outcome, byName.ErrorNumber));
+    }
+
+    // what came of a program that makes an object and runs a statement where writing files has this rule, and whether its file is there after it.
+    private static async Task<(ExecuteResult Run, bool IsKept)> RunUnderAsync(
+        ExecutionPolicyMode writing, VBExecutionEngine engine, string made, string statement, bool referenced = true)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        var disk = new MockFileSystem(new Dictionary<string, MockFileData> { [FileA] = new("one") }, Root);
+        ExecuteResult? ran = null;
+        await ModuleWorkspace.InspectAsync([], string.Join("\r\n",
+        [
+            "Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Dim o As Object, a As String", "    On Error Resume Next",
+            $"    a = \"{FileA}\"", $"    Set o = {made}", "    Debug.Print Err.Number", $"    {statement}", "    Debug.Print Err.Number", "End Sub", "",
+        ]), (_, run, _) =>
+        {
+            ran = run;
+            return Task.CompletedTask;
+        }, libraries: referenced ? Referenced : null, engine: engine,
+            environment: profile => profile with { Policy = ExecutionPolicy.Default with { FileSystemWrite = new(writing) } }, sessionFileSystem: disk);
+        return (ran!, disk.File.Exists(FileA));
+    }
 
     // a run that stops before its end fails the test with what the run says.
     private static Task<string[]> RunAsync(VBExecutionEngine engine, ModuleWorkspace.WorkspaceLibraries? libraries, string made, params string[] lines)
