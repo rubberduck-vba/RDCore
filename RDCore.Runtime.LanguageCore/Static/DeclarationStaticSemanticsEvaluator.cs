@@ -85,8 +85,7 @@ public static class DeclarationStaticSemanticsEvaluator
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
                     string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInDesigner_Verbose, name)));
             }
-            else if (members.Contains(name)
-                && child is VariableDeclarationNode or ConstantDeclarationNode or MemberDeclarationNode { MemberKind: MemberKind.Procedure })
+            else if (members.Contains(name) && IsRefusedAsAFormsMember(child, designer.Kind))
             {
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
                     string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInForm_Verbose, name)));
@@ -96,11 +95,21 @@ public static class DeclarationStaticSemanticsEvaluator
         return errors.ToImmutable();
     }
 
+    // VB6 refuses a constant and a Private variable of a member's name; Excel compiles a UserForm's Private constant, and was not asked about its Private
+    // variable.
+    private static bool IsRefusedAsAFormsMember(SyntaxNode declaration, FormDesignerKind kind) => declaration switch
+    {
+        VariableDeclarationNode variable => kind == FormDesignerKind.VisualBasic6 || variable.AccessModifier == AccessModifier.Public,
+        ConstantDeclarationNode => kind == FormDesignerKind.VisualBasic6,
+        MemberDeclarationNode { MemberKind: MemberKind.Procedure } => true,
+        _ => false,
+    };
+
     // the names of the form's own members a declaration is refused for. A UserControl's members are its base class's, and not its own; what RD-VBA adds or
     // a library hides is not refused.
     private static HashSet<string> OwnMemberNames(FormDescriptor designer, ISymbolResolver resolver, Symbol module)
     {
-        if (designer is not { BaseClass: null, Kind: FormDesignerKind.VisualBasic6 })
+        if (designer is not { BaseClass: null, Kind: FormDesignerKind.VisualBasic6 or FormDesignerKind.MSForms })
         {
             return [];
         }

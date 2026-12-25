@@ -15,8 +15,9 @@ other members need an instance to be reached through, but a declared type needs 
 ([**RD-VBAL §5.2.3** Module Declarations](rd-vbal.5.2.3.module-declarations.md), §5.2.3.3 and §5.2.3.4).
 
 A form's class has the members of the form besides those its code declares, and a module-level declaration of one of their names is
-[VBC09372](../diagnostics/vbc09372.md). In a Visual Basic 6.0 form or MDI form, that is a `Sub`, a variable or a constant, `Public` or `Private`. Locals and
-parameters are free, and so are the members that RD-VBA adds to the form.
+[VBC09372](../diagnostics/vbc09372.md). In a Visual Basic 6.0 form or MDI form, that is a `Sub`, a variable or a constant, `Public` or `Private`. In a UserForm,
+it is a `Sub` or a `Public` variable: **MS-VBA** compiles a `Private Const` of a member's name there. Locals and parameters are free, and so are the members
+that RD-VBA adds to the form.
 
 
 ## 5.2.4.1 Non-Syntactic Class Characteristics
