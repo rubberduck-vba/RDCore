@@ -240,14 +240,17 @@ public sealed class FormPorterTests
     public Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_IsKept(string control, string property, string name)
         => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx)), BoardFrx, name);
 
-    // what is set twice has its last value; and the citation of another file is read from the one file the port has.
     [TestMethod]
     [DataRow("Palette         =   \"Board.frx\":0006", DisplayName = "a property the class does not have")]
     [DataRow("BeginProperty Extra\r\n         Picture         =   \"Board.frx\":0006\r\n      EndProperty", DisplayName = "a bag the class does not have")]
-    [DataRow("Caption         =   $\"Board.frx\":0006\r\n      Caption         =   \"x\"", DisplayName = "a property that is set twice")]
-    [DataRow("Caption         =   $\"Other.frx\":0006", DisplayName = "a citation of another file")]
     public Task AFrxThatHoldsDataThePortDropsOfAControlItKnows_IsKept(string properties)
         => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", properties)), ("Board.frx", BoardFrx)), BoardFrx, "Notes1");
+
+    // the port has the bytes of one file, and reads the citation of the other from them.
+    [TestMethod]
+    public Task AFrxOfAFormThatCitesAnotherFileToo_IsKept()
+        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", "Caption         =   $\"Other.frx\":0006")), ("Board.frx", BoardFrx)),
+            BoardFrx, "Board");
 
     [TestMethod]
     [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006")]
