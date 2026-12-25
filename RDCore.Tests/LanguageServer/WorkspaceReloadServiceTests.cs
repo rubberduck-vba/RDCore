@@ -577,10 +577,10 @@ public sealed class WorkspaceReloadServiceTests
             if (Interlocked.Increment(ref syncs) == 1)
             {
                 syncing.SetResult();
-                return release.Task;
+                return release.Task.ContinueWith(_ => true, TaskScheduler.Default);
             }
 
-            return Task.CompletedTask;
+            return Task.FromResult(true);
         });
 
         var first = (await Adding(_sut, "B.cls", []))!;
@@ -609,6 +609,7 @@ public sealed class WorkspaceReloadServiceTests
             var call = Interlocked.Increment(ref syncs) - 1;
             syncing[call].TrySetResult();
             await release[call].Task;
+            return true;
         });
 
         _ = (await Adding(_sut, "B.cls", []))!;

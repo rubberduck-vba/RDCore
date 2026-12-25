@@ -34,7 +34,9 @@ internal interface ISymbolSyncService
     /// <param name="progress">Where each module is reported as it is defined, and then as its code is loaded.</param>
     /// <param name="replace">Whether a module the host has already been sent is defined again, which a workspace that was loaded again asks for: a module it
     /// gained can declare the type another one names. The first sync of a workspace defines each module once.</param>
-    Task SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false);
+    /// <returns>Whether the sync ran to its end: <c>false</c> when it was cancelled or failed as a whole. A module that failed by itself does not make it
+    /// <c>false</c>: it is in <see cref="Unsynced"/>.</returns>
+    Task<bool> SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false);
 
     /// <summary>
     /// Says that the host's session was composed again - the workspace was loaded into it again - and holds nothing it was sent: what each module's code load
@@ -264,7 +266,7 @@ internal sealed class SymbolSyncService(
         return moduleUri;
     }
 
-    public async Task SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false)
+    public async Task<bool> SyncWorkspaceAsync(CancellationToken token, IProgress<WorkProgressStep>? progress = null, bool replace = false)
     {
         // what this sync did not define or load, and the modules whose code it loaded: those it did not reach, when it is cancelled, are not loaded either.
         var failed = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -291,7 +293,7 @@ internal sealed class SymbolSyncService(
             {
                 LogIfEnabled(LogLevel.Warning,
                     "Environment host does not provide the DefineSymbols capability; workspace symbols will not be defined.");
-                return;
+                return true;
             }
 
             var parsesBefore = ParsesNow();
@@ -312,7 +314,7 @@ internal sealed class SymbolSyncService(
             {
                 LogIfEnabled(LogLevel.Information, "Symbol sync found no parsed workspace modules.");
                 await SyncOtherProjectsAsync(host, token);
-                return;
+                return true;
             }
 
             var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, token: token).Resolver;
@@ -384,16 +386,19 @@ internal sealed class SymbolSyncService(
 
             LogIfEnabled(LogLevel.Information, $"✅ Workspace symbols defined in the environment host ({totalDefined} total)");
             await SyncOtherProjectsAsync(host, token);
+            return true;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
             LogIfEnabled(LogLevel.Information, "Symbol sync was cancelled.");
             Unfinished(failed, loaded, collected, WorkspaceMessages.SyncCancelled);
+            return false;
         }
         catch (Exception exception)
         {
             logger.LogError(exception, "❌ Symbol sync failed.");
             Unfinished(failed, loaded, collected, exception.Message);
+            return false;
         }
         finally
         {

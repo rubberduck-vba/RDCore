@@ -257,8 +257,7 @@ internal sealed class DocumentLifecycleService(
     {
         try
         {
-            await symbols.SyncWorkspaceAsync(token, replace: true);
-            return true;
+            return await symbols.SyncWorkspaceAsync(token, replace: true);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

@@ -125,6 +125,8 @@ public sealed class CreatedFileHostReloadTests
                     Directives = module.Parse.SyntaxTree.GetModuleDirectives(),
                 }, CancellationToken.None);
             }
+
+            return true;
         });
     }
 

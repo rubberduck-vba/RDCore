@@ -40,7 +40,7 @@ public sealed class SymbolSyncServiceTests
     }
 
     // a project that references no library but the standard library.
-    private sealed class NoLibraries : IReferencedLibraryService
+    internal sealed class NoLibraries : IReferencedLibraryService
     {
         public RDCore.SDK.Runtime.Libraries.ReferencedLibraries Libraries => RDCore.SDK.Runtime.Libraries.ReferencedLibraries.None;
 
@@ -212,10 +212,19 @@ public sealed class SymbolSyncServiceTests
     {
         var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"), providesCapability: false);
 
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.IsTrue(await sut.SyncWorkspaceAsync(CancellationToken.None), "there is nothing to do again");
 
         await host.DidNotReceive().SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(
             Arg.Any<DefineSymbolsParams>(), Arg.Any<CancellationToken>());
+    }
+
+    [TestMethod]
+    public async Task ASyncThatFailsAsAWhole_DidNotRunToItsEnd()
+    {
+        var (sut, host) = Build(Parse("Public Sub Foo()\r\nEnd Sub"));
+        host.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.FromException(new InvalidOperationException("no host")));
+
+        Assert.IsFalse(await sut.SyncWorkspaceAsync(CancellationToken.None));
     }
 
     [TestMethod]
@@ -334,7 +343,7 @@ public sealed class SymbolSyncServiceTests
         var sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
             NoOtherProjects(), Composer(documents, parsing));
 
-        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.IsTrue(await sut.SyncWorkspaceAsync(CancellationToken.None), "one module's own failure does not stop the sync");
 
         Assert.AreEqual("the host refused it", sut.Unsynced.Single(module => module.Key == "Mod2").Value);
         Assert.IsFalse(sut.Unsynced.ContainsKey("Mod1"));
@@ -377,7 +386,7 @@ public sealed class SymbolSyncServiceTests
         using var stopped = new CancellationTokenSource();
         await stopped.CancelAsync();
         host.WaitForReadyAsync(stopped.Token).Returns(Task.FromCanceled(stopped.Token));
-        await sut.SyncWorkspaceAsync(stopped.Token, replace: true);
+        Assert.IsFalse(await sut.SyncWorkspaceAsync(stopped.Token, replace: true));
 
         Assert.AreEqual("the host refused it", sut.Unsynced.Single().Value);
         Assert.AreEqual("Mod2", sut.Unsynced.Single().Key);
