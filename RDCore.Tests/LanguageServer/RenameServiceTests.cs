@@ -238,6 +238,8 @@ public sealed class RenameServiceTests
             new[] { (Document("Board.rdform").AbsoluteUri, Document("Panel.rdform").AbsoluteUri), (Document("Board.xaml").AbsoluteUri, Document("Panel.xaml").AbsoluteUri) },
             renames.Select(rename => (rename.OldUri.ToUri().AbsoluteUri, rename.NewUri.ToUri().AbsoluteUri)).ToArray());
         Assert.IsTrue(renames.All(rename => rename.Options is { Overwrite: false, IgnoreIfExists: false }), "neither file is renamed over one that exists");
+        Assert.IsFalse(answer.Value.DocumentChanges!.SkipWhile(change => !change.IsRenameFile).Any(change => change.IsTextDocumentEdit),
+            "the texts are edited before their files are renamed");
 
         // a client that renames no file keeps the names of the files, and its document still names the form as the module is named.
         var named = answer.Value.WithoutFileRenames().DocumentChanges!.Select(change => change.TextDocumentEdit!)

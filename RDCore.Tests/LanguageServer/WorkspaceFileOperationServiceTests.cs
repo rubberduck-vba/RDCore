@@ -207,7 +207,7 @@ public sealed class WorkspaceFileOperationServiceTests
     [TestMethod]
     public void TheFileOperationsTheServerAsksToBeTold_IncludeTheCompanionFilesOfForms()
     {
-        var globs = WorkspaceFileOperationFilters.All.Select(filter => filter.Pattern.Glob).ToArray();
+        var globs = WorkspaceFileOperationFilters.All.Select(filter => filter.Pattern!.Glob).ToArray();
 
         CollectionAssert.Contains(globs, "**/*.frx");
         CollectionAssert.Contains(globs, "**/*.xaml");
