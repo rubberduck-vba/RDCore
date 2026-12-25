@@ -661,9 +661,9 @@ anything other than one of the procedure's object variables, fields and elements
 and a member of what a call returns in any statement but one that calls inside an expression (see Calls inside an expression, above); a statement that
 calls a `Declare`d function inside an expression (`T = T + GetTickCount()`); an element of an array that compiled code does not handle (see Arrays,
 above); and a `For` whose counter or bounds compiled code does not do. When only the start, the end or the step is the reason, the interpreter runs the
-`For` statement once each time the program enters the loop, and the `Next` is compiled.
-Compiled code first writes its variables into the frame. The interpreter runs the statement, and compiled code reads the variables back and goes on
-wherever the statement left the procedure. A statement the interpreter runs this way behaves exactly as it does in the interpreter, errors included.
+`For` statement once each time the program enters the loop, and the `Next` is compiled. Compiled code first writes its variables into the frame. The
+interpreter runs the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the
+interpreter runs this way behaves exactly as it does in the interpreter, errors included.
 
 The interpreter runs a call statement that compiled code does not make (`Err.Clear`, `C.Add 1` with `C` a `Collection`, a call given a late-bound
 argument, a call of a `Declare`d procedure that compiled code does not make, see Procedures declared with `Declare`, above), a `RaiseEvent` that compiled code does not make (see below; MS-VBAL §5.4.2.20), and a `Set` it does not do (see
