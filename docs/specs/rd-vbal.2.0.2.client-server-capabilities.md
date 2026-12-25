@@ -1032,13 +1032,13 @@ A client that creates, renames or deletes files of the workspace says so as **LS
 Notifications), and the server makes the project what the folder holds now: it writes the `.rdproj`, of which it is the only writer, and the workspace is made what the
 project lists, as on [`workspace/didChangeWatchedFiles`](#workspacedidchangewatchedfiles) (steps 2 to 5). The server says it handles the three in its `initialize`
 result (`workspace.fileOperations`), with filters for the source files of every language the platform serves (`**/*.bas`, `**/*.cls`, `**/*.frm`, `**/*.doccls`,
-`**/*.rdc`) and for folders.
+`**/*.rdc`), for the companion files of designers (`**/*.frx`, `**/*.ctx`, `**/*.dsx`, `**/*.pgx`, `**/*.dox`, `**/*.xaml`) and for folders.
 
 |Notification|The project|
 |---|---|
 |`workspace/didCreateFiles`|A source file of the workspace's language (**RD-VBAL §2.0.2.1.1**) is a module of the project, and each folder it is in a folder of the project. A created folder is added with the source files it holds. Another file is nothing of the project.|
 |`workspace/didRenameFiles`|What the project lists is listed under its new path, a folder with what it holds; a document module keeps its document class. A module renamed to what is not a source file is no longer a module; a file renamed to a source file is one.|
-|`workspace/didDeleteFiles`|What the project listed is no longer listed, a folder with what it held.|
+|`workspace/didDeleteFiles`|What a project of the workspace listed is no longer listed by it, a folder with what it held.|
 
 What is outside the workspace root, and what a folder whose name starts with a dot holds (`.git`, `.github`), is nothing of the project. A module name is unique in a
 project (**RD-VBAL §2.2.3.3**): a file created with the `VB_Name` of a module the project has is not added, and `window/showMessage` says so. The operations are made

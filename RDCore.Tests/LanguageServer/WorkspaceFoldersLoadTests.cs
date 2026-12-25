@@ -236,6 +236,22 @@ public sealed class WorkspaceFoldersLoadTests
         return (loaded, writer);
     }
 
+    [TestMethod]
+    [DataRow(false, DisplayName = "the file")]
+    [DataRow(true, DisplayName = "the folder that holds it")]
+    public async Task ADeletedSharedFile_IsNoLongerListed_ByAnyProject(bool folder)
+    {
+        var files = Files();
+        var loaded = await new Loaded(files).LoadAsync(App, App, Shared, Lib);
+        files.File.Delete(Util);
+
+        await loaded.FileOperations(files, Substitute.For<IProjectFileWriter>()).DeletedAsync([new Uri(folder ? Shared : Util)], CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Main.bas" }, ListedBy(loaded.ProjectFiles.Project), "the primary project");
+        CollectionAssert.AreEqual(new[] { "Lib.bas" }, ListedBy(loaded.Projects.Projects.Single(project => project.Root == Lib).Project), "and the other");
+        Assert.IsFalse(loaded.Documents.TryGetDocument(new Uri(Util), out _));
+    }
+
     private static string[] ListedBy(ProjectFile project) => [.. project.ProjectInfo.Modules.Select(module => module.RelativeUri.Replace('\\', '/')).Order()];
 
     [TestMethod]

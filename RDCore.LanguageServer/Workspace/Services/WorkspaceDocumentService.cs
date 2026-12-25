@@ -436,7 +436,18 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         }
 
         // read with no lock held, as with the text.
-        var companion = ReadCompanion(document.Text, id.Uri.GetFileSystemPath());
+        ReadOnlyMemory<byte> companion;
+        try
+        {
+            companion = ReadCompanion(document.Text, id.Uri.GetFileSystemPath());
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            // the other files that changed are read all the same.
+            logger.LogWarning(exception, "❌ The companion file of '{uri}' could not be read.", id.Uri);
+            return false;
+        }
+
         using (Locked())
         {
             if (!_documents.TryGetValue(id, out var current) || current.Companion.Span.SequenceEqual(companion.Span))

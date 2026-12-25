@@ -5,6 +5,7 @@ using RDCore.LanguageServer.Services.Workspace;
 using RDCore.SDK.Server.Commands;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.LanguageServer.Workspace.Services;
 
@@ -86,7 +87,12 @@ internal sealed class WorkspaceFileOperationService(
     // a file or a folder renamed or moved; a folder is renamed with what it holds.
     public async Task<WorkspaceFileOperationResult?> RenamedAsync(IEnumerable<(Uri OldUri, Uri NewUri)> renames, CancellationToken token)
     {
-        var renamed = renames.ToList();
+        // a companion file renamed to what is no companion file was set aside, as a rename of a UserForm's control does with the .frx it replaces
+        // (StagedFile): the client says so of that rename only, not of the file that takes its place, so the entry stays.
+        var renamed = renames.Where(rename => !IsCompanionFile(rename.OldUri) || IsCompanionFile(rename.NewUri)).ToList();
+
+        static bool IsCompanionFile(Uri uri)
+            => FormDesigner.CompanionExtensions.Values.Contains(Path.GetExtension(uri.LocalPath), StringComparer.OrdinalIgnoreCase);
 
         // the primary project and the others are one operation in the order the client did them: a second rename reads the projects the first made.
         return await InOrderAsync(async () =>
@@ -238,18 +244,7 @@ internal sealed class WorkspaceFileOperationService(
             WorkspaceFileOperationResult? result = null;
             try
             {
-                result = await ChangeInOrderAsync((project, _) =>
-                {
-                    foreach (var uri in deleted)
-                    {
-                        if (RelativeUriOf(project, uri) is { } path)
-                        {
-                            project = Remove(project, path);
-                        }
-                    }
-
-                    return project;
-                }, token);
+                result = await ChangeInOrderAsync((project, _) => RemoveDeleted(project, deleted), token);
             }
             catch (ServerCommandRefusedException refused)
             {
@@ -261,47 +256,51 @@ internal sealed class WorkspaceFileOperationService(
         });
     }
 
+    // what a project lists of what was deleted: a file or folder of its own, or one of another folder of the workspace (..\Shared\Util.bas).
+    private ProjectFile RemoveDeleted(ProjectFile project, IReadOnlyList<Uri> deleted)
+    {
+        foreach (var uri in deleted)
+        {
+            if ((RelativeUriOf(project, uri) ?? OutsideUriOf(project, uri)) is { } path)
+            {
+                project = Remove(project, path);
+            }
+        }
+
+        return project;
+    }
+
     // the projects other than the primary one no longer list what was deleted, each written to its own .rdproj, and the documents are no longer theirs.
     private async Task RemoveFromOtherProjectsAsync(IReadOnlyList<Uri> deleted, CancellationToken token)
     {
-        var gone = deleted.Where(uri => uri.IsFile).Select(uri => uri.LocalPath).ToList();
         foreach (var project in workspaceProjects.Projects.Skip(1))
         {
             // a project whose own folder was deleted has no project file left to write, and writing one would bring the folder back.
-            if (gone.Any(path => WorkspaceFolders.Holds(path, project.Root)))
+            if (deleted.Any(uri => uri.IsFile && WorkspaceFolders.Holds(uri.LocalPath, project.Root)))
             {
                 continue;
             }
 
-            string FullPath(string relativeUri) => ioPath.GetFullPath(ioPath.Combine(project.Root, relativeUri));
-            bool IsGone(string relativeUri) => gone.Any(path => WorkspaceFolders.Holds(path, FullPath(relativeUri)));
-
-            var info = project.Project.ProjectInfo;
-            var files = info.Modules.Select(module => module.RelativeUri).Concat(info.OtherFiles.Select(file => file.RelativeUri)).Where(IsGone).ToList();
-            if (files.Count == 0 && !info.Folders.Any(IsGone))
+            var changed = RemoveDeleted(project.Project, deleted);
+            var (before, after) = (project.Project.ProjectInfo, changed.ProjectInfo);
+            var files = FilesOf(before).Except(FilesOf(after)).ToList();
+            if (files.Count == 0 && after.Folders.Length == before.Folders.Length)
             {
                 continue;
             }
-
-            var changed = project.Project with
-            {
-                ProjectInfo = info with
-                {
-                    Modules = [.. info.Modules.Where(module => !IsGone(module.RelativeUri))],
-                    OtherFiles = [.. info.OtherFiles.Where(file => !IsGone(file.RelativeUri))],
-                    Folders = [.. info.Folders.Where(folder => !IsGone(folder))],
-                },
-            };
 
             await projectFileWriter.SaveAsync(changed, token);
             workspaceProjects.Replace(project.Root, changed);
             foreach (var file in files)
             {
-                documents.Leave(new TextDocumentIdentifier(new Uri(FullPath(file))), project.Root);
+                documents.Leave(new TextDocumentIdentifier(new Uri(ioPath.GetFullPath(ioPath.Combine(project.Root, file)))), project.Root);
             }
 
             logger.LogInformation("🗂️ Project '{project}' no longer lists {files} file(s) the client deleted.", project.Root, files.Count);
         }
+
+        static IEnumerable<string> FilesOf(RDCoreProject info)
+            => info.Modules.Select(module => module.RelativeUri).Concat(info.OtherFiles.Select(file => file.RelativeUri));
     }
 
     // the operations are done in the order the client did them, each from what the one before made of the project: a file created and then renamed is renamed.

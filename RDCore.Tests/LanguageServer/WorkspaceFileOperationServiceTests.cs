@@ -226,7 +226,9 @@ public sealed class WorkspaceFileOperationServiceTests
     }
 
     [TestMethod]
-    [DataRow("Form1.frx", "Kept.txt", DisplayName = "a .frx it lists: the entry is removed")]
+    [DataRow("Form1.frx", "Kept.txt,sub/Gone.txt;empty,sub", DisplayName = "a .frx it lists: the entry is removed")]
+    [DataRow("sub", "Form1.frx,Kept.txt;empty", DisplayName = "a folder, with what it holds")]
+    [DataRow("empty", "Form1.frx,Kept.txt,sub/Gone.txt;sub", DisplayName = "a folder that holds nothing it lists")]
     [DataRow("Other.frx", null, DisplayName = "a .frx it does not list: nothing is written")]
     [DataRow("", null, DisplayName = "the project's own folder: nothing is written")]
     public async Task AFileDeleted_IsNoLongerListedByAnotherProject(string deleted, string? written)
@@ -239,7 +241,8 @@ public sealed class WorkspaceFileOperationServiceTests
             new WorkspaceProject(second, new ProjectFile(second, new RDCoreProject
             {
                 Name = "Second",
-                OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }, new RDCoreFile { RelativeUri = "Kept.txt" }],
+                OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }, new RDCoreFile { RelativeUri = "Kept.txt" }, new RDCoreFile { RelativeUri = "sub/Gone.txt" }],
+                Folders = ["empty", "sub"],
             })),
         ]);
         var writer = Substitute.For<IProjectFileWriter>();
@@ -251,7 +254,19 @@ public sealed class WorkspaceFileOperationServiceTests
 
         await sut.DeletedAsync([new Uri(deleted.Length == 0 ? second : Path.Combine(second, deleted))], CancellationToken.None);
 
-        Assert.AreEqual(written, saved.Count == 0 ? null : string.Join(",", saved.Single().ProjectInfo.OtherFiles.Select(file => file.RelativeUri)));
+        Assert.AreEqual(written, saved.Count == 0
+            ? null
+            : $"{string.Join(",", saved.Single().ProjectInfo.OtherFiles.Select(file => file.RelativeUri))};{string.Join(",", saved.Single().ProjectInfo.Folders)}");
+    }
+
+    [TestMethod]
+    public async Task ACompanionFileSetAside_KeepsItsEntry()
+    {
+        _project = _project with { ProjectInfo = _project.ProjectInfo with { OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }] } };
+
+        await _sut.RenamedAsync([(UriOf("Form1.frx"), UriOf($"Form1.frx.{new string('a', 32)}.bak"))], CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Form1.frx" }, _project.ProjectInfo.OtherFiles.Select(file => file.RelativeUri).ToArray());
     }
 
     [TestMethod]
