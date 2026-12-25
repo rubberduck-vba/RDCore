@@ -181,7 +181,7 @@ public sealed class PortCommandTests
     public async Task AFormWithAControlRDFormsCannotShow_StaysAsItIs_AndTheFoldersOthersArePorted()
     {
         var charted = Form("Board").Replace("\"Board\"\r\n   Begin", "\"Board.frx\":0000\r\n   Begin", StringComparison.Ordinal)
-            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin MSChart20Lib.MSChart Chart1 \r\n   End\r\nEnd\r\n", StringComparison.Ordinal);
+            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin MSChart20Lib.MSChart Chart1 \r\n      Height          =   1335\r\n   End\r\nEnd\r\n", StringComparison.Ordinal);
         byte[] frx = [5, .. "Board"u8];
         var fileSystem = Files((".rdproj", Project("\"Board.frm\", \"Options.frm\"")), ("Board.frm", charted), ("Options.frm", Form("Options")));
         fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
