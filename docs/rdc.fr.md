@@ -140,6 +140,8 @@ aucun de ses dossiers est refusé, avec la raison pour chacun.
 |`rdc uninstall <title>`||Retire une extension installée de la plateforme d'où `rdc` est lancé. L'extension que fournit la plateforme n'est pas retirée.|
 |`rdc extensions`||Liste les extensions de la plateforme d'où `rdc` est lancé, chacune avec sa version et le RDCore.SDK sur lequel elle est construite, et indique si la plateforme la charge.|
 |`rdc publish-ext <project> --title <Title>`||Publie le projet hôte d'une extension pour un système et l'emballe dans le paquet que prend `rdc install` (plus bas). Il faut un SDK .NET sur la machine.|
+|`rdc login`||Pour la place de marché des extensions à venir : ouvre une session avec votre navigateur (plus bas).|
+|`rdc logout`||Pour la place de marché des extensions à venir : ferme la session sur cette machine.|
 |`rdc splash`|`s`|Écrit l'écran d'accueil de la plateforme en texte brut, que sa sortie soit une console ou non. Elle ne prend pas d'espace de travail.|
 
 Dans une console, une commande commence par l'écran d'accueil de la plateforme. Une sortie redirigée vers un fichier ou un tube n'en a pas : elle ne contient que ce que la commande écrit.
@@ -395,6 +397,38 @@ d'utilisation, aucune des deux commandes ne la modifie : arrêtez la plateforme,
 |---|---|
 |`0`|L'extension est installée, ou retirée.|
 |`1`|Elle ne l'est pas : le dossier d'où `rdc` est lancé n'est pas une plateforme complète, ou le paquet ou l'extension est refusé. Le message indique pourquoi.|
+|`2`|Les options ne sont pas valides.|
+
+### Ouvrir une session dans la place de marché
+
+> [!NOTE]
+> **Pas encore offerte.** Cette commande arrive avec la place de marché des extensions. D'ici là, `rdc login` le dit et se termine. Rien d'autre dans `rdc` ne demande de compte.
+
+`rdc login` ouvre votre navigateur à la page d'ouverture de session de Microsoft et attend votre retour, cinq minutes au plus. Ctrl+C annule. Une session
+ouverte avec un autre compte remplace la première. Aucune autre commande n'ouvre de session.
+
+`rdc login --device` est pour une machine sans navigateur. Elle affiche une adresse et un code, que vous tapez dans un navigateur sur n'importe quelle machine.
+
+> [!WARNING]
+> Ne tapez qu'un code que vous avez demandé vous-même. Un code que quelqu'un d'autre vous envoie ouvre sa session avec votre compte.
+
+La session est gardée dans le stockage protégé du système, et jamais dans un simple fichier :
+
+|Système|Stockage|
+|---|---|
+|Windows|Un fichier de `%LOCALAPPDATA%\RDCore\Marketplace` que seul votre compte Windows peut déchiffrer.|
+|macOS|Votre trousseau d'accès.|
+|Linux|Votre trousseau, par `libsecret`.|
+
+Sur un système sans stockage protégé qui fonctionne, comme un système Linux sans trousseau, `rdc login` vous avertit et vous fait quand même ouvrir la
+session. Elle ne garde rien et se termine avec le code 1.
+
+`rdc logout` la retire de cette machine, avec ou sans réseau. Votre navigateur peut garder sa session Microsoft ouverte.
+
+|Code de sortie|Signification|
+|---|---|
+|`0`|Votre session est ouverte ou, pour `rdc logout`, aucune ne l'est sur cette machine.|
+|`1`|Il n'y a pas encore de place de marché, ou l'ouverture de session a échoué, a été annulée, ou la session n'a pas pu être gardée ou retirée. Le message dit lequel.|
 |`2`|Les options ne sont pas valides.|
 
 ### Publier une extension
