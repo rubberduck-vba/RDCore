@@ -111,10 +111,10 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <para>
 /// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
-/// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when a module of the project has a syntax error, which leaves code unchecked. No code of a
-/// project that parses refuses it: what <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A
-/// <c>.frx</c> with data that the <c>.xaml</c> does not hold is kept, and so is one that another form may use, with a notice that says whose. The port runs no
-/// git.
+/// <c>UserControl</c>, a <c>PropertyPage</c>), when the form holds a control RDForms cannot show, at any depth, which the refusal names with its class, and
+/// when a module of the project has a syntax error, which leaves code unchecked. No code of a project that parses refuses it: what <see cref="FormsPortMap"/>
+/// ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A <c>.frx</c> with data that the <c>.xaml</c> does not hold is kept,
+/// and so is one that another form may use, with a notice that says whose. The port runs no git.
 /// </para>
 /// </remarks>
 public static class FormPorter
@@ -174,6 +174,13 @@ public static class FormPorter
         if (!ReferenceEquals(form.Root.Class, ComponentClasses.Form))
         {
             return Refused("RootNotForm", name, form.Root.Class.ClassName);
+        }
+
+        // the ported form would not have the control: the reader keeps one it has no class for in its container.
+        var notShown = form.Components.SelectMany(component => component.UnmodelledContents).Select(kept => $"{kept.Name} ({kept.TypeName})").ToList();
+        if (notShown.Count > 0)
+        {
+            return Refused("ControlsNotShown", name, string.Join(", ", notShown));
         }
 
         // the code is checked against the project it is in: a form that is not a module of it, or a module that was not read whole, leaves code unchecked.
