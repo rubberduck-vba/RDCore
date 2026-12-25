@@ -22,7 +22,7 @@ namespace RDCore.External.Client;
 /// <para>
 /// A handler of an event runs while the external host waits for it, and the calls it makes say which event they are made for
 /// (<see cref="AutomationRequest.HandlingEvent"/>): the thread that runs the handler is the one that knows. Code evaluated while the handler waits at a stop makes its
-/// calls for that event too.
+/// calls for that event too when it is a synchronous one, whose thread makes no other call meanwhile.
 /// </para>
 /// <para>
 /// It is the form host of the machine too (<see cref="Forms.IFormHost"/>): a form is an object of the external host's automation servers, whose members are called as
@@ -57,12 +57,15 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
     [ThreadStatic]
     private static long _handlingEvent;
 
+    [ThreadStatic]
+    private static bool _isSynchronous;
+
     // the event of the external host the calling thread runs a handler of, or code evaluated where that handler is stopped; 0 for none: what the calls it makes
-    // are made for. A thread that makes a call for another takes it from that one.
-    internal static long HandlingEvent
+    // are made for, and whether the thread that raised it makes no other call until it is handled. A thread that makes a call for another takes it from that one.
+    internal static (long Number, bool IsSynchronous) HandlingEvent
     {
-        get => _handlingEvent;
-        set => _handlingEvent = value;
+        get => (_handlingEvent, _isSynchronous);
+        set => (_handlingEvent, _isSynchronous) = value;
     }
 
     /// <summary>
@@ -151,8 +154,8 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return new SessionInvokeResult { Failure = new ExternalFailure { HResult = unchecked((int)0x800A01A8), Message = "The object of the session is gone." } };
         }
 
-        var outer = _handlingEvent;
-        _handlingEvent = call.Event;
+        var outer = HandlingEvent;
+        HandlingEvent = (call.Event, call.IsSynchronous);
         try
         {
             var arguments = call.Arguments.Select(argument => ExternalValues.FromWire(argument, handle => ObjectOf(incarnation, handle))).ToArray();
@@ -173,7 +176,7 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         }
         finally
         {
-            _handlingEvent = outer;
+            HandlingEvent = outer;
         }
     }
 
@@ -675,8 +678,8 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
             return new AutomationEventResult { Arguments = raised.Arguments };
         }
 
-        var outer = _handlingEvent;
-        _handlingEvent = raised.Event;
+        var outer = HandlingEvent;
+        HandlingEvent = (raised.Event, raised.IsSynchronous);
         try
         {
             var arguments = raised.Arguments.Select(argument => ExternalValues.FromWire(argument, handle => ObjectOf(incarnation, handle))).ToArray();
@@ -691,7 +694,7 @@ public sealed class RemoteAutomationServer : IAutomationServer, Forms.IFormHost
         }
         finally
         {
-            _handlingEvent = outer;
+            HandlingEvent = outer;
         }
     }
 

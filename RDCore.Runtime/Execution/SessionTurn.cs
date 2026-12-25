@@ -119,8 +119,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private volatile Hold? _stoppedHold;
     private volatile Thread? _resuming;
 
-    // the event of the external host that the thread that waits at the stop handles; 0 for none, and while no stop is on.
-    private long _stoppedEvent;
+    // the synchronous event of the external host that the thread that waits at the stop handles; none for an asynchronous one, and while no stop is on.
+    private (long Number, bool IsSynchronous) _stoppedEvent;
 
     /// <inheritdoc/>
     public Func<IDisposable>? EventScope { get; set; }
@@ -713,7 +713,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     {
         _stoppedThread = Thread.CurrentThread;
         _stoppedHold = Own;
-        _stoppedEvent = RemoteAutomationServer.HandlingEvent;
+        var handled = RemoteAutomationServer.HandlingEvent;
+        _stoppedEvent = handled.IsSynchronous ? handled : default;
         _ = Interlocked.Increment(ref _stopped);
         return new Scope(() =>
         {
@@ -725,7 +726,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
             _stoppedThread = null;
             _stoppedHold = null;
-            _stoppedEvent = 0;
+            _stoppedEvent = default;
             _ = Interlocked.Decrement(ref _stopped);
             LookAgain();
         });
@@ -736,7 +737,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     {
         // the thread that waits at the stop lends the turn it kept, which the code gives up while it calls and has again afterwards. One that gave it up has
         // nothing to lend: its hold is in again as it goes on, or as an event is handled on it.
-        // It lends the event it handles too: the external host's thread that raised it waits for the handler, and makes only the calls made for that event.
+        // It lends a synchronous event it handles too: the external host's thread that raised it makes only the calls made for that event until it is handled. The
+        // thread of an asynchronous one makes any call, and can raise another event meanwhile: it makes no call for the first until that one is handled.
         var (previous, own, ownEvent) = (_role.Value, Own, RemoteAutomationServer.HandlingEvent);
         (_role.Value, _hold.Value, RemoteAutomationServer.HandlingEvent) = (Role.Alongside, _stoppedHold ?? own, _stoppedEvent);
         return new Scope(() => (_role.Value, _hold.Value, RemoteAutomationServer.HandlingEvent) = (previous, own, ownEvent));

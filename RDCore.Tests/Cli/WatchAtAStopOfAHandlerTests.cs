@@ -50,6 +50,9 @@ public sealed class WatchAtAStopOfAHandlerTests
         "   Begin VB.CommandButton Command1 ",
         "      TabIndex        =   1",
         "   End",
+        "   Begin VB.CommandButton Command2 ",
+        "      TabIndex        =   2",
+        "   End",
         "End",
         "Attribute VB_Name = \"Form1\"",
         "Attribute VB_GlobalNameSpace = False",
@@ -62,27 +65,33 @@ public sealed class WatchAtAStopOfAHandlerTests
         "    Debug.Print Text1.Text",
         "    Unload Me",
         "End Sub",
+        "Private Sub Command2_Click()",
+        "    Debug.Print \"second\"",
+        "End Sub",
         string.Empty);
 
-    private static readonly string ShowsTheForm = StandardModule("Program",
-        "Public Sub Main()",
-        "Form1.Show vbModal",
-        "Debug.Print \"back\"",
-        "End Sub");
+    private static void Click(Window window, string button)
+        => window.GetLogicalDescendants().OfType<Button>().FirstOrDefault(shown => RDFormsControl.GetInstance(shown) is { } control && control.Name == button)
+            ?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
 
-    // stops the program in Command1_Click, and hands the stop to the test: the user clicks the button once the form is shown, inside the program's own call.
-    private static async Task StoppedInTheClickAsync(Func<EnvironmentSessionProvider, ExternalHost, Task> test)
+    // stops the program in Command1_Click, and hands the stop to the test, with the form's window: the user clicks the button once the form is shown. A modal
+    // form's click is raised inside the program's own call; a modeless one's once Main is over, by the user alone.
+    private static async Task StoppedInTheClickAsync(Func<EnvironmentSessionProvider, ExternalHost, Window, Task> test, bool isModal = true)
     {
+        var program = StandardModule("Program", "Public Sub Main()", isModal ? "Form1.Show vbModal" : "Form1.Show", "Debug.Print \"back\"", "End Sub");
+        Window? form = null;
         using var lab = new EventfulServer { HostsForms = true };
         using var host = new ExternalHost(lab.NewProcess, NullLogger<ExternalHost>.Instance);
         RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
         var user = new RDCore.Forms.Avalonia.Rendering.RDFormsProgram();
-        var clicking = RDFormsUI.Run(user, () => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) => Dispatcher.UIThread.Post(
-            () => window.GetLogicalDescendants().OfType<Button>().FirstOrDefault(button => RDFormsControl.GetInstance(button) is { Name: "Command1" })
-                ?.RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent)), DispatcherPriority.Background)));
+        var clicking = RDFormsUI.Run(user, () => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+        {
+            form = window;
+            Dispatcher.UIThread.Post(() => Click(window, "Command1"), DispatcherPriority.Background);
+        }));
         try
         {
-            await InspectAsync([], ShowsTheForm, (provider, stopped, _) => AtTheStopAsync(provider, stopped, host, test), debug: true,
+            await InspectAsync([], program, (provider, stopped, _) => AtTheStopAsync(provider, stopped, host, (_, _) => test(provider, host, form!)), debug: true,
                 libraries: new WorkspaceLibraries(["VB", "VBRUN"], EventfulServer.Libraries, Outside: ExternalHosts.WorldOf(host)),
                 language: SupportedLanguages.VB6, forms: [("Form1", Form, FormDesigner.Read(Form)!)]);
         }
@@ -161,7 +170,7 @@ public sealed class WatchAtAStopOfAHandlerTests
     [DataRow(false, DisplayName = "a watch or a hover, then Continue")]
     [DataRow(true, DisplayName = "a watch or a hover, then Stop")]
     public async Task AWatchOrAHover_InTheClickOfAModalForm_ReadsAControl(bool stops)
-        => await StoppedInTheClickAsync(async (provider, host) =>
+        => await StoppedInTheClickAsync(async (provider, host, _) =>
         {
             var read = await WatchAsync(provider, host, "Text1.Text");
 
@@ -175,13 +184,40 @@ public sealed class WatchAtAStopOfAHandlerTests
     [DataRow(false, DisplayName = "a typed statement, then Continue")]
     [DataRow(true, DisplayName = "a typed statement, then Stop")]
     public async Task AStatementTypedInTheClickOfAModalForm_SetsAControl(bool stops)
-        => await StoppedInTheClickAsync(async (provider, host) =>
+        => await StoppedInTheClickAsync(async (provider, host, _) =>
         {
             var set = await TypeAsync(provider, host, "Text1.Text = \"as typed\"");
 
             Assert.IsTrue(set.Success, set.Error);
             await ThenAsync(provider, stops, "as typed|back");
         });
+
+    // a modeless form's events are raised by the user, and its thread does the windows' work while a handler waits at the stop: another click is raised then, inside
+    // the wait of the first, and waits for the stop to be over. That click's wait is the one that makes the watch's call.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(false, DisplayName = "then Continue")]
+    [DataRow(true, DisplayName = "then Stop")]
+    public async Task AWatch_InTheClickOfAModelessForm_ReadsAControl_WhileAnotherClickWaits(bool stops)
+        => await StoppedInTheClickAsync(async (provider, host, form) =>
+        {
+            // once this job runs, the thread goes back to the first click's wait only when the second is handled.
+            var clicks = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            RDFormsUI.Dispatcher.Post(() =>
+            {
+                clicks.SetResult();
+                Click(form, "Command2");
+            });
+            await clicks.Task.WaitAsync(Bound);
+
+            var read = await WatchAsync(provider, host, "Text1.Text");
+
+            Assert.IsTrue(read.Success, read.Error);
+            Assert.AreEqual("\"as designed\"", read.Value);
+
+            // the first handler's next call waits for the thread, which is done with the second click by then.
+            await ThenAsync(provider, stops, "second|as designed");
+        }, isModal: false);
 
     // an object of a library that is not a form's: the event is raised inside the server's own member, on the one thread its objects are called on, as a
     // worksheet's Change is while the program sets a cell.
