@@ -34,10 +34,6 @@ public sealed class LateBoundNameTests
     private static readonly ExecutionPolicy NoWrites = ExecutionPolicy.Default with { FileSystemWrite = new(ExecutionPolicyMode.Block) };
     private static readonly ExecutionPolicy NoReads = ExecutionPolicy.Default with { FileSystemRead = new(ExecutionPolicyMode.Block) };
 
-    // why a row is not run: the provider of a Scripting object takes the call of CallByName itself, whose first argument the object is, for a call of the
-    // object's member (ScriptingCallProvider.CanDispatch), and the run ends there.
-    private const string CallByNameOfScripting = "CallByName on an object of the Scripting library ends the run with an internal error, whatever the member";
-
     // a library of the workspace's own, whose IUnknown any object is one of, as every library's is.
     private static readonly LibraryDescription Lab = new()
     {
@@ -97,12 +93,12 @@ public sealed class LateBoundNameTests
     // a name with a dot is no member's: the call and the assignment, however they are written, are 438 under a policy that refuses the member the name ends
     // with as under one that refuses nothing, and the file is as it was.
     [TestMethod]
-    [DataRow(VBExecutionEngine.Interpreter, "CallByName fso, \"x.DeleteFile\", VbMethod, a", IgnoreMessage = CallByNameOfScripting)]
-    [DataRow(VBExecutionEngine.Compiled, "CallByName fso, \"x.DeleteFile\", VbMethod, a", IgnoreMessage = CallByNameOfScripting)]
+    [DataRow(VBExecutionEngine.Interpreter, "CallByName fso, \"x.DeleteFile\", VbMethod, a")]
+    [DataRow(VBExecutionEngine.Compiled, "CallByName fso, \"x.DeleteFile\", VbMethod, a")]
     [DataRow(VBExecutionEngine.Interpreter, "fso.[x.DeleteFile] a")]
     [DataRow(VBExecutionEngine.Compiled, "fso.[x.DeleteFile] a")]
     [DataRow(VBExecutionEngine.Interpreter, "fso.[x.DeleteFile] FileSpec:=a")]
-    [DataRow(VBExecutionEngine.Interpreter, "CallByName f, \"x.Name\", VbLet, \"c.txt\"", IgnoreMessage = CallByNameOfScripting)]
+    [DataRow(VBExecutionEngine.Interpreter, "CallByName f, \"x.Name\", VbLet, \"c.txt\"")]
     [DataRow(VBExecutionEngine.Interpreter, "f.[x.Name] = \"c.txt\"")]
     [DataRow(VBExecutionEngine.Compiled, "f.[x.Name] = \"c.txt\"")]
     [DataRow(VBExecutionEngine.Interpreter, "Set u = fso: u.[x.DeleteFile] a")]
@@ -175,7 +171,6 @@ public sealed class LateBoundNameTests
     }
 
     [TestMethod]
-    [Ignore(CallByNameOfScripting)]
     [DataRow(VBExecutionEngine.Interpreter)]
     [DataRow(VBExecutionEngine.Compiled)]
     public async Task CallByName_OnAFileSystemObject_IsDecidedAsTheMemberItNames(VBExecutionEngine engine)
@@ -197,7 +192,7 @@ public sealed class LateBoundNameTests
     [DataRow(VBExecutionEngine.Compiled, "Set v = f.Files(\"a.txt\")", "0 53")]
     [DataRow(VBExecutionEngine.Interpreter, "Set v = f.SubFolders(\"e\")", "0 76")]
     [DataRow(VBExecutionEngine.Interpreter, "Set v = fso.Drives(\"C\")", null)]
-    [DataRow(VBExecutionEngine.Interpreter, "Set v = CallByName(f, \"Files\", VbGet, \"a.txt\")", "0 53", IgnoreMessage = CallByNameOfScripting)]
+    [DataRow(VBExecutionEngine.Interpreter, "Set v = CallByName(f, \"Files\", VbGet, \"a.txt\")", "0 53")]
     public async Task ArgumentsGivenToACollectionsMember_AreDecidedAsTheItemTheyRead(VBExecutionEngine engine, string statement, string? allowed)
     {
         string[] program = ["Set f = fso.CreateFolder(d)", "Set v = f.Files", "Debug.Print Err.Number", statement, "Debug.Print Err.Number"];

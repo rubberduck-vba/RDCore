@@ -410,13 +410,53 @@ public sealed class StdInteraction(
             bound[index] = coerced.Result!.RuntimeValue;
         }
 
-        var called = callables.ForMember(target, objectValue.RuntimeValue).Call(session.Symbols.Resolver, bound);
+        var binding = callables.ForMember(target, objectValue.RuntimeValue);
+        var called = binding is ExternalBindingHandle ? CallOutside(binding, bound, parameters) : binding.Call(session.Symbols.Resolver, bound);
         if (!called.IsSuccess)
         {
             return CallFailed(called);
         }
 
         return Succeed(called.Result is null or VBVoidValue ? new VBVariantValue(VBEmptyValue.Empty) : InVariant(called.Result));
+    }
+
+    // a member no procedure of the workspace is: what runs it reads a variable at its address, as the call written in source gives it, and knows no cell. A
+    // variable that has no address is given one for as long as the call runs, and one that has an address keeps it.
+    private RuntimeSemanticsEvaluationResult CallOutside(ICallableBinding binding, IRuntimeValue[] bound, VBParameterSymbol[] parameters)
+    {
+        var lent = new List<MemoryAddress>();
+        try
+        {
+            for (var index = 0; index < bound.Length; index++)
+            {
+                if (bound[index] is not CellReference { Cell: var cell } given)
+                {
+                    continue;
+                }
+
+                var declared = given.ReferencedType ?? parameters[index].ResolvedType;
+                if (cell is not IAddressedCell { Address: { } address })
+                {
+                    if (!session.Storage.TryAllocate(declared.DefaultValue.Size, cell, out address))
+                    {
+                        return Fail<VBVariantValue>(VBRuntimeErrorId.OutOfMemory, $"There is no memory left to pass '{parameters[index].Name}' by reference.");
+                    }
+
+                    lent.Add(address);
+                }
+
+                bound[index] = new VBRuntimeReference(address, declared);
+            }
+
+            return binding.Call(session.Symbols.Resolver, bound);
+        }
+        finally
+        {
+            foreach (var address in lent)
+            {
+                session.Storage.TryDeallocate(address);
+            }
+        }
     }
 
     // what the call CallByName made raised, or the internal error of a call that has no answer: an End or a Stop in the member called, which the session
