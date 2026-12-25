@@ -901,9 +901,9 @@ internal sealed partial class ProcedureEmitter
         EmitCompare((CompareNode)compared, failure);
     }
 
-    // the instruction at offset run by the interpreter alone (CompiledActivation.Recover). When it falls through to the next instruction, nothing changed
-    // the state of a loop of compiled code - only its statement does, and a Next, which jumps - and only the variables and the function result are read
-    // back; anywhere else, the activation goes on as it does after any recovery (EmitRecover). The exception is the opener of a For or a Select Case: the
+    // the instruction at offset run by the interpreter alone, or the loop left to it that holds it (CompiledActivation.Recover). When it falls through to
+    // the next instruction, nothing changed the state of a loop of compiled code (only its statement does, and a Next, which jumps), and only the variables
+    // and the function result are read back; anywhere else, the activation goes on as it does after any recovery (EmitRecover). The exception is the opener of a For or a Select Case: the
     // interpreter holds the loop's end and step, or the selector, and compiled code reads them back only by the full re-entry, so an opener goes there and
     // its Next, or its Cases, stay compiled.
     private void EmitStepped(int offset)
