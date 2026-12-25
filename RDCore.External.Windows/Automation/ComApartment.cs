@@ -14,7 +14,8 @@ namespace RDCore.External.Windows.Automation;
 /// A COM object written for a desktop expects to be called on the thread that created it, and an ActiveX control expects that thread to pump the messages of the
 /// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it
 /// (by a handler of an event it raised, or by a call it is running) is run at once. While the thread of the RDForms windows waits for a call, it makes what the
-/// handlers of an event raised inside that call ask of the forms: such a handler can read a form.
+/// handlers of an event raised inside that call ask of the forms: such a handler can read a form. What the forms' thread asks of a server while it does so, as
+/// from the handler of a control that the event's handler sets, is made by the thread of that event, when the apartment is inside the call that raised it.
 /// </para>
 /// <para>
 /// Between calls the thread waits for the next one or for a message, whichever comes first (<c>MsgWaitForMultipleObjectsEx</c>), so a form that is shown modeless
@@ -39,6 +40,9 @@ public sealed class ComApartment : IDisposable
     private volatile bool _holding;
     private int _inCall;
     private int _modal;
+
+    // the calls that were being made when the innermost modal window's loop began: it runs inside them, and makes what is asked meanwhile.
+    private volatile int _callsAroundTheLoop;
     private IntPtr[]? _comWindows;
 
     /// <summary>
@@ -66,6 +70,10 @@ public sealed class ComApartment : IDisposable
     /// </summary>
     public bool IsInCall => Volatile.Read(ref _inCall) > 0;
 
+    // whether the apartment makes no other call until an event raised now is handled: the event is raised on it, or inside a call that is not a modal window's loop.
+    // A call made on the thread of another event counts: COM carries it to the apartment.
+    internal bool IsBlocked => IsCurrent || Volatile.Read(ref _inCall) > _callsAroundTheLoop;
+
     /// <summary>
     /// Makes a call the program waits for, counted as one while it is made (<see cref="IsInCall"/>). Called on the apartment.
     /// </summary>
@@ -90,7 +98,11 @@ public sealed class ComApartment : IDisposable
     /// <typeparam name="T">What the call returns.</typeparam>
     /// <param name="call">The call.</param>
     /// <returns>What it returned. What it threw is thrown here.</returns>
-    public T? Invoke<T>(Func<T?> call)
+    public T? Invoke<T>(Func<T?> call) => Invoke(call, null);
+
+    // the same, for a call that an event's thread makes, when one is given, instead of the apartment, which waits for that event. A server's objects can be
+    // used from there; the window of a form can't, so its host names no thread.
+    internal T? Invoke<T>(Func<T?> call, EventThread? instead)
     {
         _ = _thread.Value;
         if (IsCurrent)
@@ -102,7 +114,7 @@ public sealed class ComApartment : IDisposable
         Exception? failure = null;
         using var done = new ManualResetEventSlim();
         var served = ServedThread.Current is null ? null : new ServedCall();
-        Post(() =>
+        Action made = () =>
         {
             // a call made inside another one, in a modal loop, is its own thread's: what its events ask is not asked of the outer call's.
             var outer = ServedCall.Made;
@@ -121,7 +133,15 @@ public sealed class ComApartment : IDisposable
                 served?.Over();
                 done.Set();
             }
-        });
+        };
+        if (instead is null)
+        {
+            Post(made);
+        }
+        else
+        {
+            instead.Hand(made);
+        }
 
         // most calls are answered at once: the caller looks for the answer for a moment before it sleeps, so that the apartment does not have to wake it.
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -155,12 +175,15 @@ public sealed class ComApartment : IDisposable
 
         // a modal window's loop is a program that waits: what was held is dispatched first, in the order it came.
         _modal++;
+        var outer = _callsAroundTheLoop;
+        _callsAroundTheLoop = Volatile.Read(ref _inCall);
         try
         {
             Pump(() => done() || _completed);
         }
         finally
         {
+            _callsAroundTheLoop = outer;
             _modal--;
         }
     }
