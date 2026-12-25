@@ -31,7 +31,7 @@ namespace RDCore.Runtime.Execution;
 /// </para>
 /// <para>
 /// While a stop is on, no event of the program or of the session begins, and no code of theirs whose call returned goes on. Only the code beside the stop runs, and
-/// the handlers of the events its calls raise.
+/// the handlers of the events its calls raise. The events that waited run after the code that stopped goes on, or before it when such a handler is not done.
 /// </para>
 /// <para>
 /// The program is over once every handler of its events is done, however it ended (<see cref="WaitForHandlers"/>): until then a handler can still use the
@@ -283,7 +283,15 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
     private void TakeBack(Hold hold, long lastBegun)
     {
         hold.Take();
-        if (_begun.Count > 0 && _begun[^1] > lastBegun || IsHeldByAStop(Thread.CurrentThread))
+        var isBeneathAHandler = _begun.Count > 0 && _begun[^1] > lastBegun;
+        if (isBeneathAHandler)
+        {
+            // a handler that began beside the stop this thread waited at is not done, and its call can raise an event that waits for this thread to go on. The
+            // events that waited may go now: they begin before this thread goes on, each as what has the turn gives it up.
+            Resumed();
+        }
+
+        if (isBeneathAHandler || IsHeldByAStop(Thread.CurrentThread))
         {
             WaitToGoOn(hold, lastBegun);
         }
@@ -291,7 +299,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         _ = Interlocked.Decrement(ref _yielded);
     }
 
-    // lets the events go that waited for this thread to have the turn back after its stop. Does nothing for a thread that was at none.
+    // lets the events go that waited for this thread to go on after its stop. Does nothing for a thread that was at none.
     private void Resumed()
     {
         if (Interlocked.CompareExchange(ref _resuming, null, Thread.CurrentThread) == Thread.CurrentThread)
@@ -690,7 +698,7 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
 
     // whether a stop holds a thread that runs code of the program or of the session.
     // A stop that is over still holds every other thread until the one that waited
-    // there has the turn back. An event raised on that one runs above the stopped code, and doesn't wait for it to have the turn back.
+    // there goes on, or finds a handler above it (TakeBack). An event raised on that one runs above the stopped code, and doesn't wait for it to go on.
     private bool IsHeldByAStop(Thread thread)
         => Volatile.Read(ref _stopped) > 0 || _resuming is { } resuming && resuming != thread;
 
@@ -722,7 +730,8 @@ internal sealed class SessionTurn(ISessionHalt? halt = null) : ISessionTurn
         _ = Interlocked.Increment(ref _stopped);
         return new Scope(() =>
         {
-            // a thread that gave the turn up to wait takes it back before the events that waited: they run after the code it goes on with.
+            // a thread that gave the turn up to wait takes it back before the events that waited: they run after the code it goes on with, or before that when a
+            // handler that began beside the stop is not done (TakeBack).
             if (_stoppedHold is null)
             {
                 _resuming = _stoppedThread;
