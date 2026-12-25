@@ -132,22 +132,28 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     {
         private readonly ProcedureExecutor _executor;
         private readonly CancellationTokenSource? _outer;
+        private readonly CancellationTokenSource _running = new();
         private readonly CancellationTokenRegistration _stopped;
         private readonly CancellationTokenRegistration _ended;
 
         public Running(ProcedureExecutor executor, CancellationToken cancellation, CancellationToken ended)
         {
-            var running = new CancellationTokenSource();
-            (_executor, _outer, executor._running) = (executor, executor._running, running);
-            _stopped = cancellation.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), running);
-            _ended = ended.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), running);
+            (_executor, _outer, executor._running) = (executor, executor._running, _running);
+            _stopped = cancellation.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), _running);
+            _ended = ended.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), _running);
         }
 
         // not disposed of, which waits for what a cancellation in progress does: hiding a form can wait for what this thread does next.
         public void Dispose()
         {
-            _ = _stopped.Unregister();
-            _ = _ended.Unregister();
+            // the program can be over between a cancellation and what it was to do here, which is then done now: a library can keep what its call was given.
+            var isMissed = _stopped.Unregister() && _stopped.Token.IsCancellationRequested;
+            isMissed |= _ended.Unregister() && _ended.Token.IsCancellationRequested;
+            if (isMissed)
+            {
+                _running.Cancel();
+            }
+
             _executor._running = _outer;
         }
     }
