@@ -51,7 +51,7 @@ internal static partial class FormCompanion
         return [.. (isAllOfThisFile ? owners : owners.Append(form.Name)).Distinct(StringComparer.OrdinalIgnoreCase)];
     }
 
-    // the form holds each control of a UserForm's .frx, as one with a control left out is refused: what can be left is a picture, a font or a list.
+    // each control a UserForm's .frx holds is in the form, with each picture, font and tab it stores.
     private static IReadOnlyList<string> LeftOfUserForm(FormDefinition form, string designer, byte[] companion)
     {
         try
@@ -75,7 +75,14 @@ internal static partial class FormCompanion
 
         foreach (var child in control.Children)
         {
-            AddLeft(child, ported.Contents.First(each => IsNamed(each.Name, child.Name)), owners);
+            if (ported.Contents.FirstOrDefault(each => IsNamed(each.Name, child.Name)) is { } component)
+            {
+                AddLeft(child, component, owners);
+            }
+            else
+            {
+                owners.AddRange(child.DescendantsAndSelf().Select(left => left.Name));
+            }
         }
     }
 

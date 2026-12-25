@@ -270,9 +270,10 @@ projet est celui du dossier le plus proche, en remontant à partir de là, qui a
 |`.rdproj`|Liste `Board.rdform` là où il listait `Board.frm`, dans chaque projet de l'espace de travail qui liste le formulaire. Un projet sans `.rdproj` en reçoit un.|
 
 Un formulaire VB6 ou un UserForm qui contient un contrôle que RDForms ne peut pas afficher, comme un contrôle ActiveX, un contrôle `OLE` de VB6 ou un
-UserControl de votre projet, n'est pas porté, et le message nomme chacun de ces contrôles avec sa classe. Le `.frx` d'un UserForm donne la classe d'un
-contrôle ActiveX sous la forme de son identifiant de classe. Une propriété que RDForms n'a pas n'empêche pas le portage : elle est conservée dans le `.xaml`
-sous forme de texte. Ce qu'elle a dans le `.frx` n'est pas dans le `.xaml`, et le `.frx` reste donc.
+UserControl de votre projet, n'est pas porté. Le message nomme chacun de ces contrôles avec sa classe, mais pas ceux qui sont à l'intérieur d'un
+de ces contrôles, comme ceux des onglets d'un `SSTab`. Le `.frx` d'un UserForm donne la classe d'un contrôle ActiveX sous la forme de son identifiant de
+classe. Une propriété que RDForms n'a pas n'empêche pas le portage : elle est conservée dans le `.xaml` sous forme de texte. Ce qu'elle a dans le `.frx` n'est
+pas dans le `.xaml`, et le `.frx` reste donc.
 
 Les classes d'un formulaire RDForms sont celles de RDForms, et son code lit les positions et les tailles en pixels, celui d'un formulaire VB6 en twips. Le portage
 réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées :
