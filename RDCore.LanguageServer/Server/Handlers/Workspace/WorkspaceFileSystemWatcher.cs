@@ -38,7 +38,7 @@ internal sealed class WorkspaceFileSystemWatcher(
         .Distinct()];
 
     /// <summary>
-    /// The extensions of the binary files of designers (a form's .frx), without their dot: watched for the renames that replace them (StagedFiles).
+    /// The extensions of the binary files of designers (a form's .frx), without their dot: watched for the renames that replace them (StagedFiles), and for the forms they are read with.
     /// </summary>
     public static IReadOnlyList<string> CompanionExtensions { get; } = [.. FormDesigner.CompanionExtensions.Values
         .Select(extension => extension.TrimStart('.').ToLowerInvariant())

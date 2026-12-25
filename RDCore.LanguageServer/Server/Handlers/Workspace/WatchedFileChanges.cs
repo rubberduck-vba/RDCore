@@ -6,7 +6,6 @@ using RDCore.LanguageServer.Workspace;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Server;
 using RDCore.SDK.Workspace;
-using RDCore.SDK.Workspace.Forms;
 
 namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 
@@ -17,8 +16,8 @@ namespace RDCore.LanguageServer.Server.Handlers.Workspace;
 /// <remarks>
 /// <para>
 /// The workspace's own <c>.rdproj</c>, created or changed, is read again (<see cref="IWorkspaceReloadService.ReloadAsync"/>); a deleted one, and another folder's,
-/// are left alone. A file the project lists that was changed, created or deleted is read again (<see cref="IWorkspaceReloadService.ReloadFilesAsync"/>); one it
-/// does not list is nothing of the workspace.
+/// are left alone. A file the project lists that was changed, created or deleted is read again (<see cref="IWorkspaceReloadService.ReloadFilesAsync"/>), as is the
+/// form of a companion file that was (its <c>.frx</c>, its <c>.xaml</c>); one it does not list is nothing of the workspace.
 /// </para>
 /// <para>
 /// What the server wrote itself, coming back, is what the workspace is, and nothing is done. A client that pulls its diagnostics is asked to pull them again
@@ -54,7 +53,7 @@ internal sealed class WatchedFileChanges(
             await RunAsync(() => reload.BeginReloadAsync(CancellationToken.None), server, projectFile: true);
         }
 
-        var files = changes.Where(change => !IsTheProjectFile(change) && !IsCompanion(change)).Select(change => change.Uri.ToUri()).ToList();
+        var files = changes.Where(change => !IsTheProjectFile(change)).Select(change => change.Uri.ToUri()).ToList();
         if (files.Count > 0)
         {
             await RunAsync(() => reload.BeginReloadFilesAsync(files, CancellationToken.None), server, projectFile: false);
@@ -82,10 +81,6 @@ internal sealed class WatchedFileChanges(
             logger.LogError(exception, "❌ Files of the workspace changed, and the workspace could not be made what they are.");
         }
     }
-
-    // a form's binary file (its .frx), which is watched for the renames that replace it, and is not a module of the project.
-    private static bool IsCompanion(FileEvent change)
-        => FormDesigner.CompanionExtensions.Values.Contains(Path.GetExtension(change.Uri.GetFileSystemPath()), StringComparer.OrdinalIgnoreCase);
 
     private bool IsTheProjectFile(FileEvent change)
         => string.Equals(Path.GetFullPath(change.Uri.GetFileSystemPath()), Path.GetFullPath(Path.Combine(documents.WorkspaceRoot, ProjectFile.FileName)), PathComparison);

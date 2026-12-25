@@ -102,8 +102,17 @@ internal interface IWorkspaceDocumentService
     bool Reset(TextDocumentIdentifier id);
 
     /// <summary>
+    /// Reads again the companion file (a form's <c>.frx</c> or <c>.xaml</c>) of a document, as its text names it: the text, the version and the state of the
+    /// document stay what they are, so that whatever was parsed of it is the caller's to forget.
+    /// </summary>
+    /// <param name="id">The document.</param>
+    /// <returns>Whether the companion is other than the one the document had; <see langword="false"/> when there is no such document.</returns>
+    bool ReloadCompanion(TextDocumentIdentifier id);
+
+    /// <summary>
     /// Moves a document to another path, as the client renamed its file: the document keeps its text, its version, whether it is open, and the projects it is a module
-    /// of - nothing is read from disk, so that the text a client has open and has not saved is not lost. A document the client has open at the new path is kept instead - its text, version and open state - and gains the projects of the old one; one that was only read from disk is replaced.
+    /// of - nothing is read from disk, so that the text a client has open and has not saved is not lost. Its companion file goes with it unless its extension changes, as a
+    /// form's does when it is ported (<c>.frm</c> to <c>.rdform</c>): a companion is of its module's extension. A document the client has open at the new path is kept instead - its text, version and open state - and gains the projects of the old one; one that was only read from disk is replaced.
     /// </summary>
     /// <param name="id">The document at the path it had.</param>
     /// <param name="newId">The path it has now.</param>
@@ -419,6 +428,27 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
         }
     }
 
+    public bool ReloadCompanion(TextDocumentIdentifier id)
+    {
+        if (!_documents.TryGetValue(id, out var document) || !document.IsFile)
+        {
+            return false;
+        }
+
+        // read with no lock held, as with the text.
+        var companion = ReadCompanion(document.Text, id.Uri.GetFileSystemPath());
+        using (Locked())
+        {
+            if (!_documents.TryGetValue(id, out var current) || current.Companion.Span.SequenceEqual(companion.Span))
+            {
+                return false;
+            }
+
+            _documents[id] = current with { Companion = companion };
+            return true;
+        }
+    }
+
     public void Leave(TextDocumentIdentifier id, string projectRoot)
     {
         using (Locked())
@@ -471,6 +501,10 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             var root = document.WorkspaceRoot;
             var newPath = newId.Uri.GetFileSystemPath();
             var moved = AddressedFrom(document, root, newPath, document.Projects);
+            if (!string.Equals(Path.GetExtension(id.Uri.GetFileSystemPath()), Path.GetExtension(newPath), StringComparison.OrdinalIgnoreCase))
+            {
+                moved = moved with { Companion = default };
+            }
 
             // a client closes the old path and opens the new one before it says the file was renamed: a document the client has open at the new path is the client's - its text,
             // its version, and that it is open - and is a module of the projects the old one was. One that is not open was only read from disk, and the document that was moved
@@ -480,7 +514,7 @@ internal class WorkspaceDocumentService(IDocumentStateProvider documentStateProv
             {
                 var projects = (IReadOnlyList<string>)[.. there.Projects.Union(document.Projects, WorkspacePaths.Comparer)];
                 _documents[moved.Id] = keptTheOneThere
-                    ? there with { Projects = projects, Companion = there.Companion.IsEmpty ? document.Companion : there.Companion }
+                    ? there with { Projects = projects, Companion = there.Companion.IsEmpty ? moved.Companion : there.Companion }
                     : moved with { Projects = projects };
             }
             else
