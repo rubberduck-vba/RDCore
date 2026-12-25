@@ -243,10 +243,14 @@ public sealed class WatchAtAStopOfAHandlerTests
         {
             await InspectAsync([], program, (provider, stopped, _) => AtTheStopAsync(provider, stopped, host, async (_, _) =>
             {
+                // each answer has what was printed since the one before: the stop's has the line before it, the typed call prints nothing, and Continue has the rest.
+                Assert.AreEqual("text stopped", EventfulServer.OutputOf(stopped));
+
                 var typed = await TypeAsync(provider, host, "Other.Fill");
 
                 Assert.IsTrue(typed.Success, typed.Error);
-                await ThenAsync(provider, stops, "text stopped|filled inside|changed|filled");
+                Assert.IsEmpty(typed.Output);
+                await ThenAsync(provider, stops, "filled inside|changed|filled");
             }), debug: true, libraries: new WorkspaceLibraries(["VB", "VBRUN", "Book"], FormReadInAServersEventTests.Libraries, Outside: ExternalHosts.WorldOf(host)),
                 language: SupportedLanguages.VB6, forms: [("Form1", form, FormDesigner.Read(form)!)]);
         }
