@@ -208,6 +208,11 @@ output, and its exit code is 2.
 The rules that file gives for libraries, entry points and classes apply as the platform's own do; the program writes what is wrong with one to its error
 output when it starts ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
+`rdc build` and `rdc compose` name what they write after the project, and refuse a project whose name cannot be a file's: one with a character such as
+`\` or `/`, or a name that Windows reserves, such as `NUL`. Change the name in the project file, name the program with `--name` (`rdc build`), or name
+the file with `--output` (`rdc compose`). Without `--output`, both also refuse to write when the project's output folder, or something in it, leads to
+another machine.
+
 The executable is made of the .NET application host for the program's runtime. `rdc` comes with the hosts for `win-x64`, `win-arm64`, `linux-x64`,
 `osx-x64` and `osx-arm64`, the runtimes the platform is published for, so it builds a program for any of them wherever it runs. For another runtime, it
 uses the host in an installed .NET SDK. Where neither has it, the program is built without an executable; run with `dotnet <name>.dll`, it makes no call

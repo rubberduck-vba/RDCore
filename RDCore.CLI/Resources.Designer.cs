@@ -106,6 +106,24 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Nothing is written: '{0}', in '{1}', leads to another machine, or to a device. Remove the link, or say where to write with --output..
+        /// </summary>
+        public static string Output_LeavesTheMachine {
+            get {
+                return ResourceManager.GetString("Output_LeavesTheMachine", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing is written: the output is named after the project, and '{0}' cannot be the name of a file. A file's name is not blank, has no character such as \ or /, and is not a name that Windows reserves, such as CON or NUL. Change the project's name in its project file, or use {1}..
+        /// </summary>
+        public static string Output_NameIsNoFileName {
+            get {
+                return ResourceManager.GetString("Output_NameIsNoFileName", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to A program cannot be named {0}: the runtime it runs on has an assembly of that name. Name it with --name..
         /// </summary>
         public static string Build_NameTaken {
@@ -1694,7 +1712,7 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} decides what a program may do to this machine. Change it only for code you trust..
+        ///   Looks up a localized string similar to {0} decides what a program may do to this machine, or where the platform reads files from. Change it only for what you trust..
         /// </summary>
         public static string Config_TrustSensitive {
             get {
