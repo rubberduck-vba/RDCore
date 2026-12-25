@@ -359,8 +359,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     private static IReadOnlyList<WrittenName> NamesOf(RenameContext context, RenameModule module)
         => context.Environment is { Libraries: not null } ? [.. WrittenNames(module)] : KeptOf(context, module).NamesOf(module);
 
-    // the facts and the names of one module, with everything the static pass reads besides the tree. It holds neither the context nor the module, which have the
-    // text of the documents.
+    // the facts and the names of one module, with everything the static pass reads besides the tree. It holds neither the context nor the module, which have
+    // the text of the documents.
     private sealed class ModuleFacts(RenameContext context, RenameModule module)
     {
         private readonly ModuleNode _syntax = module.Syntax;
