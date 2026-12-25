@@ -765,7 +765,9 @@ internal sealed partial class ProcedureAnalysis
 
         if (assignment.Target is MemberAccessExpressionNode)
         {
-            return IsMemberOfAnObject(Bind(assignment.Target)) ? MemberLetOf(offset, assignment) : AnalyzeFieldLet(offset, assignment);
+            return IsMemberOfAnObject(Bind(assignment.Target))
+                ? MemberLetOf(offset, assignment)
+                : FoundMemberLetOf(offset, assignment) ?? AnalyzeFieldLet(offset, assignment);
         }
 
         if (assignment.Target is IndexExpressionNode)
@@ -895,6 +897,12 @@ internal sealed partial class ProcedureAnalysis
                 }
 
                 return Text(assigned) is { } resultText ? new TextResultLetStep(offset, resultText) : null;
+
+            // a property of the class whose code runs, named alone: assigned what a call returns once the call returned, as the interpreter assigns it, or its
+            // Property Let called with the value.
+            case var named when OwnPropertyOf(named) is not null
+                && (AssignedCallOf(assigned, offset) ?? OwnAccessorCallOf(offset, assignment, isSet: false)) is { } ownLet:
+                return ownLet;
             default:
                 Refuse(IneligibilityKind.AssignmentTarget, ((SimpleNameExpressionNode)assignment.Target).IdentifierName, assignment.SourceLocation);
                 return null;

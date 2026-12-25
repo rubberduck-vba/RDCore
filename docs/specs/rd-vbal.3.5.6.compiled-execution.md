@@ -327,10 +327,18 @@ assigned. A member of `Nothing` raises error 91 after the value is evaluated. Co
 reads them back after it, as around a call, because a `Property Let` runs code of its own. An error the assignment raises goes to the procedure's error
 handler, and the statement is not run again. What the statement held while it ran is let go of when it is over, as in the interpreter.
 
-A `Let` or `Set` of a property of one of the procedure's object variables, of `Me` (`Me.X = A`), or of the object of the enclosing `With` block (`.X = A`,
-`Set .Strategy = S`), is a call compiled code makes (MS-VBAL §5.4.3.8, §5.4.3.9): it calls the `Property Let` or `Property Set` of the class the object is
-declared as, or the one implementing it when the object's class implements that class as an interface, with the value as its last argument. The value is
-passed as a value, even to a parameter declared `ByRef`: what the property procedure writes to its parameter is not written to the variable the value was
+A `Let` of a member of any other object (what a call, a property or a default member returns, or an object declared `Object`: `Label.Font.Size = 9`,
+`Items(I).Visible = False`) is assigned the same way, when the value calls nothing and is a value compiled code evaluates. The interpreter runs the
+statement instead for a `String`, for a `Single`, `Double` or `Date` expression, and when a call among the arguments of the object could change the value.
+For an object declared `Object`, a value that isn't a constant is compiled only when the object is found without running code: it
+is a variable or a parameter, a field of a record or an element of an array, each part before it one of these too, and each subscript is a literal, a `Const`
+named alone or a variable of a number type. A variable given to such a member is read after the object is found (RD-VBAL §5.3.1.11), and code that runs to find
+it could change the variable.
+
+A `Let` or `Set` of a property of one of the procedure's object variables, of `Me` (`Me.X = A`, or `X = A` with the property named alone), or of the object
+of the enclosing `With` block (`.X = A`, `Set .Strategy = S`), is a call compiled code makes (MS-VBAL §5.4.3.8, §5.4.3.9): it calls the `Property Let` or
+`Property Set` of the class the object is declared as, or the one implementing it when the object's class implements that class as an interface, with the
+value as its last argument. The value is passed as a value, even to a parameter declared `ByRef`: what the property procedure writes to its parameter is not written to the variable the value was
 read from. While the property procedure runs, its caller is located at the statement. Compiled code makes this call only for a value it converts to the
 parameter's type itself: a value of the parameter's type, an integer or a `Boolean` (except a `LongLong` given to a `Single`), or a `Single` or `Double`
 given to a `Single`, a `Double`, a `Boolean` or an integer type, which it rounds (above), or a `Currency` given to a `Single`, a `Double` or a
@@ -441,7 +449,8 @@ Compiled code calls a function inside an expression, such as `X = F(A) + 1`, `If
   (**MS-VBAL §5.5.1.2.12**): a `Long` when `F` and `Size` return one. The value is evaluated once. When the interpreter runs the `Let` after the
   call, because an operation raises an error or because the `Variant` holds an object, it is given what was evaluated, and the call is not made again;
 - a `Let` of a field of a record (`this.N = F(2) + 1`), of a public variable or a `Property Let` of an object variable of the procedure
-  (`P.X = F(2) + 1`), or of an element of an array (`A(I) = F(2) + 1`) (**MS-VBAL §5.4.3.8**). The value is evaluated first, then the target is
+  (`P.X = F(2) + 1`) or of the procedure's own class named alone (`Size = F(2) + 1`), or of an element of an array (`A(I) = F(2) + 1`)
+  (**MS-VBAL §5.4.3.8**). The value is evaluated first, then the target is
   found, as the interpreter finds it: a subscript is read as the call left it. When the target cannot be assigned after the call, because a subscript
   is out of range or the object variable holds `Nothing`, the interpreter raises the error, given what was evaluated, and the call is not made again;
 - a `Let` of an element whose subscripts call, whatever the value (`this.State(Position.X, Position.Y) = Hit`). A value that calls is evaluated
