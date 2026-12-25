@@ -389,8 +389,7 @@ internal static class NativeRecords
 
     // the elements of an array of two or more, held as bytes (VBArrayValue.ElementEncoding), laid out after `offset` as one run that crosses as its memory
     // (NativeField.AsBytes): copied out of the array and let back into it with one copy each, so nothing is made for an element and no cell of one. False,
-    // with nothing laid out, for an array of fewer, one held otherwise, or one whose elements cross another way (a LongPtr is as wide as the environment's
-    // pointer): each element is then a field.
+    // with nothing laid out, for an array of fewer, one held otherwise, or one whose elements cross another way: each element is then a field.
     private static bool TryLayRun(VBArrayValue elements, VBType itemType, int start, int offset, List<Leaf> leaves, out int end, out int alignment)
     {
         end = offset;
@@ -418,8 +417,8 @@ internal static class NativeRecords
         return true;
     }
 
-    // what the function left in a Boolean, taken as NativeValues.Typed takes it: True, -1, for anything but 0. Compiled code takes back an array of
-    // Booleans so too (CompiledActivation.Declares.cs).
+    // what the function left in a Boolean, taken as NativeValues.Typed takes it: True, -1, for anything but 0. Booleans the function was given where they
+    // are in an array are taken so too (PinnedElement).
     internal static void TrueAsMinusOne(Span<byte> booleans)
     {
         for (var index = 0; index + 1 < booleans.Length; index += 2)
@@ -448,7 +447,7 @@ internal static class NativeRecords
     };
 
     // the subscripts of the element at a flat index: the first dimension varies fastest, as the array's own store does.
-    private static int[] SubscriptsOf(VBArrayValue array, int flatIndex)
+    internal static int[] SubscriptsOf(VBArrayValue array, int flatIndex)
     {
         var subscripts = new int[array.Rank];
         for (var dimension = 0; dimension < array.Rank; dimension++)

@@ -48,6 +48,7 @@ internal sealed class RunCommand(IFileSystem fileSystem, IProjectFileLoader proj
     public string Name => CommandNames.RunCommand.Name;
     public IReadOnlyList<string> Aliases => [CommandNames.RunCommand.Alias];
     public string Summary => Resources.Run_Summary;
+    public bool RunsPrograms => true;
 
     public async Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
     {

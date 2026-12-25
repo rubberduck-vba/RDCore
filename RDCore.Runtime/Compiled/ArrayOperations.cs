@@ -234,6 +234,21 @@ public static class ArrayOperations
     public static object? HeldVariantCell(object found, int index) => VariantCellOf(Unsafe.As<VBArrayValue>(found).CellAt(index));
 
     /// <summary>
+    /// The text of the element <see cref="HeldElement"/> found, of which <see cref="ReadHeld"/> read no payload: what its <c>Variant</c> holds
+    /// (<see cref="VariantOperations.ReadText"/>), or the text of an element of an array of <c>String</c>s a <c>Variant</c> holds
+    /// (<see cref="StringOperations.TryRead(object?, out string?)"/>).
+    /// </summary>
+    /// <param name="found">The array <see cref="HeldElement"/> found.</param>
+    /// <param name="index">The flat index it found.</param>
+    /// <param name="text">The text; <see langword="null"/> for <c>vbNullString</c>.</param>
+    /// <returns><see langword="false"/> when the interpreter let-coerces the element.</returns>
+    public static bool ElementText(object found, int index, out string? text)
+    {
+        var element = Unsafe.As<VBArrayValue>(found).CellAt(index);
+        return VariantCellOf(element) is { } cell ? VariantOperations.ReadText(cell, out text) : StringOperations.TryRead(element, out text);
+    }
+
+    /// <summary>
     /// <c>TypeName</c> of a Variant of the subtype <see cref="HeldSubtype"/> read (MS-VBAL §6.1.2.7.1.12), as <see cref="VariantOperations.TypeName"/>
     /// names it.
     /// </summary>

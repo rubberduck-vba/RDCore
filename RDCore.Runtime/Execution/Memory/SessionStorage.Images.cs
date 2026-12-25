@@ -59,10 +59,12 @@ internal sealed partial class SessionStorage
     /// <summary>
     /// Reads back what native code wrote into each image, as a <c>POKE</c> of it would be: after native code ran, whether it returned or failed. The pointers
     /// in the blocks first, then the <c>BSTR</c>s they still point at: one whose pointer left its slot is never read again, as native code may have freed it.
+    /// The cells of a pinned array or record an address was given in, which native code writes in place, read their bytes again.
     /// Nothing outside address mode. A Debug build then checks every image against native memory (<c>AssertCoherent</c>).
     /// </summary>
     public void SyncAfterNative()
     {
+        RereadGivenBlocks();
         if (_native is null)
         {
             return;

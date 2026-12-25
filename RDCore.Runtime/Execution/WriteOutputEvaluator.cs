@@ -45,15 +45,33 @@ public sealed record class WriteOutputEvaluator(RuntimeExpressionEvaluator Expre
     /// <param name="context">The evaluation context of the statement.</param>
     /// <param name="items">The output list, in source order.</param>
     /// <param name="output">Where the characters go.</param>
+    /// <param name="clauses">Writes the <c>Spc(n)</c> and <c>Tab(n)</c> clauses, by the rules <c>Print #</c> writes them.</param>
     public RuntimeExecutionOutcome Execute(
         IRuntimeSession session, RuntimeEvaluationContext context,
-        ImmutableArray<PrintOutputItemNode> items, IRuntimeOutput output)
+        ImmutableArray<PrintOutputItemNode> items, IRuntimeOutput output, PrintOutputEvaluator clauses)
     {
+        // whether the last thing written is a Spc or Tab clause, which a ';' then writes no comma after (observed in MS-VBA).
+        var afterClause = false;
         for (var index = 0; index < items.Length; index++)
         {
             var item = items[index];
-            if (item.Value is not null)
+            if (item.Value is PrintSpcClauseNode or PrintTabClauseNode)
             {
+                // a bare Tab is a comma in a record, and no move to a print zone.
+                if (item.Value is PrintTabClauseNode { Column: null })
+                {
+                    output.Write(",");
+                }
+                else if (clauses.WriteClause(session, context, item.Value, output) is { } clauseFailure)
+                {
+                    return clauseFailure;
+                }
+
+                afterClause = true;
+            }
+            else if (item.Value is not null)
+            {
+                afterClause = false;
                 var evaluated = Expressions.Evaluate(session, item.Value, context);
                 if (!evaluated.IsSuccess)
                 {
@@ -103,10 +121,16 @@ public sealed record class WriteOutputEvaluator(RuntimeExpressionEvaluator Expre
             // a char-position between two values is an <output-item> of its own (the grammar's `outputItem :
             // charPosition` alternative), so `Write #1, "a", "b"` is three items and the comma is one of them.
             // Both ',' and ';' write a comma, because a Write record is comma-separated whichever the source
-            // used - the separator only decides whether the record ends here (below).
+            // used - the separator only decides whether the record ends here (below). The exception is a ';' after a
+            // Spc or Tab clause, which writes nothing.
             if (item.Separator is "," or ";")
             {
-                output.Write(",");
+                if (!afterClause || item.Separator == ",")
+                {
+                    output.Write(",");
+                }
+
+                afterClause = false;
             }
         }
 

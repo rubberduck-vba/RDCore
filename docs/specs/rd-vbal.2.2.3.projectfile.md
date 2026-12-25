@@ -162,7 +162,8 @@ A reference to a project (`IsProject`) names the one project of the workspace wh
 |Procedural module without `Option Private Module` (**MS-VBAL §5.2.1.4**)|The module, and its `Public` or `Global` variables, constants, procedures, `Enum`s and user-defined types (**MS-VBAL §5.2.3**, and **MS-VBAL §5.3.1** for procedures).|
 |Any other module|None.|
 
-A `Friend` member is a name of its own project only. The names of what the referenced project references are not names of the project that references it. Projects that reference one another in a circle, directly or through other projects, are a circular reference of projects (`RDC31001`); the reference that closes the circle gives no names.
+The members of a referenced project's global class module are not names of the referencing project: they are called through an object
+([**RD-VBAL §2.3.1.3** Name Resolution](rd-vbal.2.3.1.3.name-resolution.md#class-members-are-not-global-names)). A `Friend` member is a name of its own project only. The names of what the referenced project references are not names of the project that references it. Projects that reference one another in a circle, directly or through other projects, are a circular reference of projects (`RDC31001`); the reference that closes the circle gives no names.
 
 The language server binds the names a referenced project gives in every project of the workspace: for completion, hover, go to definition, references,
 rename, and the types that declarations name. The environment host defines them in the referencing project's session, beside the session's own modules:
@@ -177,9 +178,7 @@ The members of an exposed class bind in the referencing project's code as the me
 The default instance of an exposed class whose `VB_PredeclaredId` is `True` (**MS-VBAL §5.2.4.1.2**) is a name of the referencing project too, named as the class: `Board.Reset` names `Reset` on the default instance of the referenced project's `Board` (`ReferencedProjectSymbols.DefaultInstanceOf`, at the address [`SymbolUri.DefaultInstance`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolUri.html) gives it). This is an RD-VBA addition: among a referenced project's names, **MS-VBAL §5.6.10** lists the members of a global class module's default instance, and no default instance itself. The session's own default instance of the same name keeps the name. The environment host defines the referenced instance once and keeps the object it holds, until the class is sent again without `VB_PredeclaredId`, which removes it. The default instance of a class that is not exposed is a name of its own project's code only.
 
 > [!NOTE]
-> **Not implemented.**
-> - A referenced module that is edited while a session runs is defined again in its own project's session only: the referencing session keeps the module as it was loaded.
-> - The members of a referenced project's global class module (`VB_GlobalNamespace = True`) are not names of the referencing project.
+> **Not implemented.** A referenced module that is edited while a session runs is defined again in its own project's session only: the referencing session keeps the module as it was loaded.
 
 A reference with a `Guid` is resolved against the library descriptions that ship with the platform, without the Windows registry: each description states the identifier and version of the type library it was made from. A reference whose identifier and version match no description cannot be resolved, and the library of its name is not used in its place ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md#the-library-a-reference-is)).
 
@@ -271,6 +270,7 @@ A VB6 project (`.vbp`) is imported as the `RDCoreProject` of its folder ([`VbpPr
 |`UserControl`, `PropertyPage`, `UserDocument`|A module: a class module built on the class its designer block names.|
 |`Designer`|A file of the project (`OtherFiles`), which is not compiled; the import says so. Its objects are in its binary `.dsx`, which the platform does not read.|
 |`RelatedDoc`, `ResFile32`|A file of the project.|
+|`Startup="Sub Main"`|The entry point of the `build` section, `"entryPoint": "Main"`. It names no module: a run finds it in the standard modules ([RDC30001](../diagnostics/rdc30001.md), [RDC30002](../diagnostics/rdc30002.md)). `(None)` names no startup object.|
 |`Reference` (`*\G{GUID}#version#lcid#path#description`)|A reference to the library the platform ships with that GUID, at the version (written in hexadecimal: `2.a` is 2.10). `VBA`, the standard library, is no reference ([§2.2.3.1](#2231-rdcoreproject)): a `.vbp` line that references VBA's type library adds none.|
 |`CondComp`|The project's `PrecompilerConstants` (`"DEBUG = 1 : TRACE = 0"`): `name = n` arguments separated by colons, spaces optional, each a name and a whole number from -32768 to 32767 with an optional sign. As vb6.exe does, a line with any other argument - a string, `&H10`, `True`, `1.5`, a name without a value, a colon at the end - is refused whole, and the import says so.|
 
@@ -286,11 +286,11 @@ What cannot be carried over is skipped, and the import says what and why, in the
 |A reference to another project (`*\A`)|A project cannot reference another one yet.|
 |A control (`Object`)|The platform hosts no ActiveX controls.|
 |A file at an absolute path that cannot be written relative to the project's folder (another drive)|A project file lists no absolute path.|
-|The startup object (`Startup`)|A project file does not say it yet.|
+|A startup object (`Startup`) other than `Sub Main`, such as a form|A project file does not say it yet.|
 |The project's type (`Type=Exe`, `OleDll`, `OleExe`, `Control`)|A project file does not say it yet: whether the project is run, or used by being referenced.|
 |Conditional compilation arguments VB6 refuses|VB6 refuses the whole line.|
 
-A folder that has a `.rdproj` already keeps what the `.vbp` does not describe ([`VbpImport.Into`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.VbpImport.html)). The `.vbp` describes the project's name, references, modules and other files, their folders, and its conditional compilation arguments, which replace what the `.rdproj` says of them: a file the `.vbp` no longer lists is no longer the project's. The project file's settings files (`Configuration`), the document class of a module (`Super`, by its path), and the type library information of a reference (`TypeLibInfoPath`, by its name) are kept, so a client that keeps a `.vbp` and a `.rdproj` in step can import the `.vbp` again after each change. A `.rdproj` that cannot be read is replaced whole. The `.rdproj` the import writes records the `.vbp` it was made of (`SourceProject`).
+A folder that has a `.rdproj` already keeps what the `.vbp` does not describe ([`VbpImport.Into`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Workspace.VbpImport.html)). The `.vbp` describes the project's name, references, modules and other files, their folders, and its conditional compilation arguments, which replace what the `.rdproj` says of them: a file the `.vbp` no longer lists is no longer the project's. A `Startup` of `Sub Main` gives the `build` section its entry point, unless the section already names one. The project file's settings files (`Configuration`), the document class of a module (`Super`, by its path), and the type library information of a reference (`TypeLibInfoPath`, by its name) are kept, so a client that keeps a `.vbp` and a `.rdproj` in step can import the `.vbp` again after each change. A `.rdproj` that cannot be read is replaced whole. The `.rdproj` the import writes records the `.vbp` it was made of (`SourceProject`).
 
 `rdcore.importProject` imports a VB6 project in a client of the platform ([**RD-VBAL §2.0.2**](rd-vbal.2.0.2.client-server-capabilities.md#workspaceexecutecommand)). `rdc import <path>` does in command mode, without starting the platform: `<path>` is the `.vbp`, or a folder with one. It writes what was skipped as warnings. A folder that has a `.rdproj` already keeps it, unless `--force` is given. It exits with `1` when `<path>` is not found, or is a folder with no `.vbp` or several.
 

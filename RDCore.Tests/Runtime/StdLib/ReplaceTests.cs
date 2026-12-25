@@ -53,6 +53,15 @@ public sealed class ReplaceTests
         => Assert.AreEqual(expected, TextOf(Replace(expression, find, "X", start, count)));
 
     [TestMethod]
+    public void Replace_MakingMoreThanAStringCanHold_IsError14()
+    {
+        var (expression, replacement) = (new string('b', 1100), new string('x', 1 << 20));
+
+        Assert.AreEqual((int)VBRuntimeErrorId.OutOfStringSpace, ErrorOf(Replace(expression, "b", replacement)));
+        Assert.AreEqual(1099 + replacement.Length, TextOf(Replace(expression, "b", replacement, count: 1)).Length, "one match is replaced, and there is room for it");
+    }
+
+    [TestMethod]
     public void Replace_ReplacesAtMostCountMatches()
     {
         Assert.AreEqual("aXcb", TextOf(Replace("abcb", "b", "X", 1, 1)));

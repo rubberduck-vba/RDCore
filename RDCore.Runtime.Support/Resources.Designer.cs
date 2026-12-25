@@ -133,6 +133,15 @@ namespace RDCore.Runtime.Support {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to The program was ended by {0} in the windows of its forms: {1}.
+        /// </summary>
+        public static string Run_WindowsFailed {
+            get {
+                return ResourceManager.GetString("Run_WindowsFailed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to a program is running.
         /// </summary>
         public static string Host_AProgramIsRunning {
@@ -285,6 +294,11 @@ namespace RDCore.Runtime.Support {
         ///   Looks up a localized string similar to a module added while the program waits, which the program has no code of, and which is part of the project once the program is over; remove it to go on.
         /// </summary>
         public static string Host_Edit_ModuleAdded => ResourceManager.GetString("Host_Edit_ModuleAdded", resourceCulture)!;
+
+        /// <summary>
+        ///   Looks up a localized string similar to a module that became a class module, or stopped being one, while the program waits; it changes once the program is over; undo the edit to go on.
+        /// </summary>
+        public static string Host_Edit_ModuleKind => ResourceManager.GetString("Host_Edit_ModuleKind", resourceCulture)!;
 
         /// <summary>
         ///   Looks up a localized string similar to a constant a procedure the program is in already read, given another value, which is not applied to a program that waits yet.

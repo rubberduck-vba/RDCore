@@ -221,7 +221,7 @@ public sealed partial class CompiledActivation : ILightActivation
         var frame = _entered is { } member && _me is { } me
             ? _invoker.CreateMemberFrame(member, _list, _instance!.ObjectId, me)
             : _invoker.CreateCompiledFrame(_procedure!, _list);
-        (frame.Pc, frame.RunsCompiled, frame.ErrorHandler) = (_pc, true, _errorHandler);
+        (frame.Pc, frame.RunsCompiled, frame.ErrorHandler, frame.LetsGoBefore) = (_pc, true, _errorHandler, _letsGoBefore);
         if (_call >= 0)
         {
             _ = frame.EnterCall(_body.Callees[_call].CallLocation);
@@ -939,10 +939,10 @@ public sealed partial class CompiledActivation : ILightActivation
     private VBTypeMemberSymbol? InvokedOf(CompiledCallee called, VBClassModuleSymbol actual)
     {
         _body.CountMemberLookedUp();
-        // a member called late-bound is the one of its name the object's class has, as the procedure's project sees the class (MS-VBAL §5.6.12, §5.3.1.1).
+        // a member called late-bound is the one of its name the object's class has, as the procedure's project reaches it (MS-VBAL §5.6.12, §5.3.1.1).
         if (called.Site is { IsLateBound: true } site)
         {
-            return RuntimeExpressionEvaluator.InvocableMemberOf(_session, _context, actual, site.Access.Member.IdentifierName);
+            return RuntimeExpressionEvaluator.InvocableMemberOf(_session, _context, actual, site.Access.Member.IdentifierName, site.Access.Owner);
         }
 
         var declared = called.DefaultOf ?? (called.Procedure is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol ? called.Site!.DeclaredClass : null);
@@ -1105,9 +1105,13 @@ public sealed partial class CompiledActivation : ILightActivation
                 continue;
             }
 
-            arguments[first + i] = i < _references.Length && _references[i] is { } cell
-                ? new CellReference(Unsafe.As<ScalarCell>(cell))
-                : new ScalarPayload(ScalarKinds.TypeOf(kind), _arguments[i].Integral, _arguments[i].Floating).Box();
+            // a variable given by reference to a member of a library or of a server is given by its address (SetScalarReference).
+            arguments[first + i] = (i < _references.Length ? _references[i] : null) switch
+            {
+                null => new ScalarPayload(ScalarKinds.TypeOf(kind), _arguments[i].Integral, _arguments[i].Floating).Box(),
+                IRuntimeValue address => address,
+                var cell => new CellReference(Unsafe.As<ScalarCell>(cell)),
+            };
         }
 
         ForgetReferences(called);
@@ -2422,8 +2426,10 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     private long _membersLookedUp;
 
     /// <summary>
-    /// How many times the body's calls of a member of an object, or of the default member of one, looked up the member the object's class invokes for them
-    /// (<see cref="CompiledActivation.CanCallMember"/>): a call looks it up once for a class, and again only on an object of another class than at its last.
+    /// How many times the body looked up a member in an object's class: the one a call of a member, or of the default member, invokes
+    /// (<see cref="CompiledActivation.CanCallMember"/>), or the one an access of a public variable finds. Each call and access looks it up once for a class,
+    /// and again on an object of another class than at its last. An access also looks it up each time it meets an object whose class has a procedure for
+    /// the member, and for another object that was given the variable after it was made.
     /// </summary>
     public long MembersLookedUp => Interlocked.Read(ref _membersLookedUp);
 
@@ -2513,7 +2519,8 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// </summary>
     public IReadOnlyList<CompiledNativeCall> Natives { get; init; } = [];
 
-    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call.
+    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call. While the
+    // function of one runs, its place holds the site kept for a call made meanwhile, or none.
     internal NativeSite?[] NativeSites => _nativeSites ??= new NativeSite?[Natives.Count];
 
     private NativeSite?[]? _nativeSites;

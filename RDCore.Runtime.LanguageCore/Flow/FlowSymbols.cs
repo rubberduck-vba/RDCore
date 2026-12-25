@@ -22,8 +22,9 @@ internal static class FlowSymbols
             : null;
 
     /// <summary>
-    /// What a statement itself evaluates, every expression under it in tree order, and not what is in the blocks it guards: those are instructions of
-    /// their own.
+    /// What a statement itself evaluates, every expression under it in tree order: the values of the clauses of a <c>Case</c> are among them. What is in the
+    /// blocks it guards is not, since a block is not a child of its statement (a <c>Do While</c> or <c>Do Until</c> the parser could not build aside): its
+    /// statements are instructions of their own.
     /// </summary>
     /// <param name="node">The statement, or an expression of one; <see langword="null"/> for none.</param>
     public static IEnumerable<SyntaxNode> ExpressionsOf(SyntaxNode? node)
@@ -31,7 +32,7 @@ internal static class FlowSymbols
         foreach (var child in node?.Children ?? [])
         {
             // the name of the event a RaiseEvent raises is not evaluated (MS-VBAL §5.4.2.20).
-            if (child is StatementNode || node is KeywordStatementNode { Token: Tokens.RaiseEvent } raise && ReferenceEquals(child, raise.Inputs[0]))
+            if (node is KeywordStatementNode { Token: Tokens.RaiseEvent } raise && ReferenceEquals(child, raise.Inputs[0]))
             {
                 continue;
             }

@@ -242,7 +242,7 @@ public sealed class ReferencedProjectSymbolsTests
             ],
         };
         var module = SymbolDescriptorReader.LibraryModuleOf(request)!;
-        var members = SymbolDescriptorReader.Read(request, name => IntrinsicVBTypes.TryResolve(name, out var type) ? type : null);
+        var members = SymbolDescriptorReader.Read(request, name => IntrinsicVBTypes.TryResolve(name, is64Bit: true, out var type) ? type : null);
 
         var names = ReferencedProjectSymbols.Of(ReferencingRoot, "NavalLib", [module, .. members], 1);
 

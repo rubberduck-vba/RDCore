@@ -171,7 +171,7 @@ public sealed class ConditionalCompilationTests
     [DataRow("#If Nothing Then", "Invalid use of object")]
     [DataRow("#If Empty Then", "Type mismatch")]
     [DataRow("#If \"a\" Then", "Type mismatch")]
-    [DataRow("#If Null Then", "Type mismatch")]
+    [DataRow("#If Null Then", "Invalid use of Null")]
     public async Task AConditionThatIsNotANumberOrABoolean_IsACompileError(string condition, string error)
     {
         var errors = await ModuleWorkspace.LoadErrorsAsync([], Module("Public Sub Main()", condition, "Debug.Print \"x\"", "#End If", "End Sub"));

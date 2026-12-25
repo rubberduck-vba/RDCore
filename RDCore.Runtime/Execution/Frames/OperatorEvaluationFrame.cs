@@ -43,7 +43,8 @@ namespace RDCore.Runtime.Execution.Frames
         /// </summary>
         /// <remarks>
         /// The operands are let-coerced to the effective type before the operation is evaluated, which leaves no Variant among them: this is said of the
-        /// operands as the operation was given them, where a Variant operand is the <see cref="VBVariantValue"/> its declaration reads as.
+        /// operands as the operation was given them, where a Variant operand is the <see cref="VBVariantValue"/> its declaration reads as,
+        /// or the one that holds the value of an object: one reached late, or whose default member returns a Variant.
         /// </remarks>
         public bool HasVariantOperand { get; init; }
 

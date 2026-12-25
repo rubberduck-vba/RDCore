@@ -7,7 +7,7 @@ namespace RDCore.Tests.Cli;
 /// module or library is the match - an array to re-dimension, or an error - and a name that matches nothing declares a new array.
 /// </summary>
 /// <remarks>
-/// Each expected outcome is what MS-VBA did with the same code, in Excel (64-bit, en-US), under <c>Option Explicit</c>.
+/// Each expected outcome is what MS-VBA did with the same code, in Excel (64-bit, en-US), under <c>Option Explicit</c> except where a test says otherwise.
 /// </remarks>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.3.3 ReDim Statement")]
@@ -58,6 +58,15 @@ public sealed class RedimTargetTests
     [DataRow("ReDim Globals.Dyn(5)", "Debug.Print UBound(Dyn)", "5", DisplayName = "qualified")]
     public Task AVariableOfAnotherModule_IsTheArrayTheReDimReDimensions(string redim, string print, string expected)
         => AssertPrinted(expected, redim, print);
+
+    // where an undeclared name declares a variable, every use of a name that another module declares is still that module's variable (MS-VBA, observed
+    // in Excel for a use after the ReDim).
+    [TestMethod]
+    [DataRow("ReDim Dyn(2): Dyn(1) = 7", DisplayName = "used after the ReDim")]
+    [DataRow("Erase Dyn: ReDim Dyn(2): Dyn(1) = 7", DisplayName = "used before the ReDim too")]
+    public async Task WithoutOptionExplicit_AUseBesideTheReDim_IsTheVariableOfTheOtherModule(string body)
+        => CollectionAssert.AreEqual(new[] { "7" }, await RunAsync([], Modules,
+            ProgramWithoutProbe(body, "Debug.Print Globals.Dyn(1)").Replace("Option Explicit\r\n", string.Empty, StringComparison.Ordinal)));
 
     [TestMethod]
     [DataRow("ReDim Count(1)", DisplayName = "another module's Long")]

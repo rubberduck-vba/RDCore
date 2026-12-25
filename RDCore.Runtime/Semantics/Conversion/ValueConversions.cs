@@ -195,7 +195,8 @@ public static partial class ValueConversions
     }
 
     // a decimal number: for an integral type, it is rounded to a whole number by Banker's rounding, and that is the number that must be within the range (a
-    // Currency of -32768.5 is the Integer -32768, observed in Excel). A Currency is its ten-thousandths, rounded half to even (VBRuntimeCurrencyValue).
+    // Currency of -32768.5 is the Integer -32768, observed in Excel). A Currency is its ten-thousandths, rounded half to even, and the
+    // rounded number is the one that must be within the range too (922337203685477.58074 is the greatest Currency, observed in Excel).
     private static VBRuntimeErrorId? FixedTo(decimal value, VBNumericType destination, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
@@ -206,19 +207,20 @@ public static partial class ValueConversions
                 var whole = Math.Round(value, MidpointRounding.ToEven);
                 return whole >= lowest && whole <= highest ? WholeTo((long)whole, destination, out integral, out floating) : VBRuntimeErrorId.Overflow;
             case VBCurrencyType:
-                if (value < CurrencyMinValue || value > CurrencyMaxValue)
+                var rounded = Math.Round(value, 4, MidpointRounding.ToEven);
+                if (rounded < CurrencyMinValue || rounded > CurrencyMaxValue)
                 {
                     return VBRuntimeErrorId.Overflow;
                 }
 
-                integral = new VBRuntimeCurrencyValue(value).StoredValue;
+                integral = new VBRuntimeCurrencyValue(rounded).StoredValue;
                 return null;
             default:
                 return FloatingTo((double)value, destination, out integral, out floating);
         }
     }
 
-    // a number read as a Double, scaled by its exponent: within the range of the type, an integral type's is the whole number it rounds to by Banker's
+    // a number read as a Double, with its exponent: within the range of the type, an integral type's is the whole number it rounds to by Banker's
     // rounding, a Currency's the ten-thousandths the type makes of it (VBCurrencyType), and a floating-point type's the value; a NaN is an overflow.
     private static VBRuntimeErrorId? ScaledTo(double value, VBNumericType destination, out long integral, out double floating)
     {
@@ -317,7 +319,7 @@ public static partial class ValueConversions
             return ValueOfPayload(error, destination, integral, floating);
         }
 
-        return ReadNumber(text, regional ?? RegionalSettings.Default, out var bits, out _, out var writtenValue, out var scaledValue) switch
+        return ReadNumber(text, destination, regional ?? RegionalSettings.Default, out var bits, out _, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => ValueConversionResult.Failure(VBRuntimeErrorId.TypeMismatch),
             NumberRead.Overflow => Overflow,
@@ -344,7 +346,7 @@ public static partial class ValueConversions
     internal static VBRuntimeErrorId? TextToNumber(string? text, VBNumericType destination, RegionalSettings regional, out long integral, out double floating)
     {
         (integral, floating) = (0, 0);
-        return ReadNumber(text, regional, out var bits, out var digits, out var writtenValue, out var scaledValue) switch
+        return ReadNumber(text, destination, regional, out var bits, out var digits, out var writtenValue, out var scaledValue) switch
         {
             NumberRead.None => VBRuntimeErrorId.TypeMismatch,
 
@@ -364,7 +366,7 @@ public static partial class ValueConversions
     /// <param name="regional">The regional settings the number is written by.</param>
     /// <returns>Whether the text reads as a number a <c>Double</c> holds.</returns>
     public static bool IsNumber(string? text, RegionalSettings regional)
-        => ReadNumber(text, regional, out _, out var digits, out _, out var scaledValue, wantsValue: false) switch
+        => ReadNumber(text, VBDoubleType.TypeInfo, regional, out _, out var digits, out _, out var scaledValue, wantsValue: false) switch
         {
             NumberRead.None or NumberRead.Overflow => false,
 
@@ -374,8 +376,9 @@ public static partial class ValueConversions
             _ => !double.IsNaN(scaledValue) && Ranged(scaledValue, VBDoubleType.TypeInfo),
         };
 
-    // what a String reads as (NumberGrammar): the bits of a radix literal; the decimal number it is written as, when it has no exponent and a Decimal holds
-    // it ("9223372036854775807" is the largest LongLong, which no Double is); or the Double it reads as, scaled by its exponent.
+    // what a String reads as (NumberGrammar): the bits of a radix literal; the decimal number it is written as, when a Decimal holds
+    // it ("9223372036854775807" is the largest LongLong, which no Double is) and, of a text with an exponent, the destination is not a Single or a Double;
+    // or the Double it reads as, with its exponent.
     private enum NumberRead
     {
         None,
@@ -390,10 +393,12 @@ public static partial class ValueConversions
 
     private const NumberStyles DigitStyles = NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint;
 
+    private const NumberStyles ExponentStyles = DigitStyles | NumberStyles.AllowExponent;
+
     // for a caller that does not want the value (IsNumber), a number of at most 28 characters with no exponent is written without being read: a Decimal
     // holds it and a Double reads it, whatever its digits are.
-    private static NumberRead ReadNumber(string? text, RegionalSettings regional, out ulong bits, out int radixDigits, out decimal writtenValue,
-        out double scaledValue, bool wantsValue = true)
+    private static NumberRead ReadNumber(string? text, VBNumericType destination, RegionalSettings regional, out ulong bits, out int radixDigits,
+        out decimal writtenValue, out double scaledValue, bool wantsValue = true)
     {
         (bits, radixDigits, writtenValue, scaledValue) = (0, 0, 0, 0);
         var span = text.AsSpan();
@@ -416,23 +421,37 @@ public static partial class ValueConversions
         }
 
         var digits = buffer[reading.Digits];
-        if (!wantsValue && reading.Exponent is null && digits.Length <= 28)
+        if (reading.Exponent is not null)
+        {
+            return ReadWithExponent(digits, destination, out writtenValue, out scaledValue);
+        }
+
+        if (!wantsValue && digits.Length <= 28)
         {
             return NumberRead.Written;
         }
 
-        if (!double.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out var interpretedValue))
+        if (!double.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out scaledValue))
         {
             return NumberRead.None;
         }
 
-        if (reading.Exponent is null && decimal.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out writtenValue))
+        return decimal.TryParse(digits, DigitStyles, CultureInfo.InvariantCulture, out writtenValue) ? NumberRead.Written : NumberRead.Scaled;
+    }
+
+    // a number written with an exponent, read once with it (observed in Excel): to a Single or a Double, the Double nearest it ("4.35e2" is 435); to any other
+    // type, every digit of it when a Decimal holds it ("1.2345678901234567890123E5"). A zero has no exponent (NumberGrammar).
+    private static NumberRead ReadWithExponent(ReadOnlySpan<char> digits, VBNumericType destination, out decimal writtenValue, out double scaledValue)
+    {
+        writtenValue = 0;
+        if (!double.TryParse(digits, ExponentStyles, CultureInfo.InvariantCulture, out scaledValue))
         {
-            return NumberRead.Written;
+            return NumberRead.None;
         }
 
-        scaledValue = reading.Exponent is { } exponent ? interpretedValue * Math.Pow(10, exponent) : interpretedValue;
-        return NumberRead.Scaled;
+        return destination is not IFloatingPointNumericType && decimal.TryParse(digits, ExponentStyles, CultureInfo.InvariantCulture, out writtenValue)
+            ? NumberRead.Written
+            : NumberRead.Scaled;
     }
 
     // the digits of an &H or &O literal, as MS-VBA converts them (observed in Excel, 64-bit): they are read as

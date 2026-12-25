@@ -29,6 +29,13 @@ public enum FormStartUpPosition
 public readonly record struct FormBounds(double Left, double Top, double Width, double Height);
 
 /// <summary>
+/// The size of the screen the forms are shown on, in pixels of 1/96 inch.
+/// </summary>
+/// <param name="Width">The screen's width.</param>
+/// <param name="Height">The screen's height.</param>
+public readonly record struct ScreenSize(double Width, double Height);
+
+/// <summary>
 /// A form to host: its name, the designer's state of it, and how its window starts up.
 /// </summary>
 /// <param name="Name">The name of the form, as its module is named.</param>
@@ -192,6 +199,17 @@ public interface IFormHost
     /// <param name="owner">The handle of the form that owns it, or <see langword="null"/> when it has none.</param>
     /// <exception cref="Automation.AutomationException">The handle is not a form of this host, or the form was destroyed.</exception>
     void Show(object form, bool modal, object? owner = null);
+
+    /// <summary>
+    /// The size of the primary screen, which needs no form. It starts the windows of the host when none are started.
+    /// </summary>
+    /// <param name="unattended">Whether the program runs unattended, which has the windows started where no screen is needed.</param>
+    /// <returns>The size.</returns>
+    /// <exception cref="Automation.AutomationException">
+    /// The host has no RDForms to read the size with, as in the default implementation, or its windows cannot be started.
+    /// </exception>
+    ScreenSize GetScreenSize(bool unattended)
+        => throw new Automation.AutomationException(unchecked((int)0x80040154), ExternalMessages.ScreenUnavailable);
 
     /// <summary>
     /// Hides a form, which ends the wait of the <see cref="Show"/> that showed it modal. A form that is not shown is left as it is.

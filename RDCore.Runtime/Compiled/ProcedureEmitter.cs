@@ -555,6 +555,14 @@ internal sealed partial class ProcedureEmitter
                     EmitPoll(goSub.Offset);
                 }
 
+                // the interpreter runs one that jumps into a For loop, as it runs a GoTo: the loop's For statement may never have run, and Recover goes on in
+                // compiled code only when the frame holds the loop's state.
+                if (JumpsIntoAFor(goSub))
+                {
+                    _il.Emit(OpCodes.Br, RecoverAt(goSub.Offset));
+                    break;
+                }
+
                 _il.Emit(OpCodes.Ldarg_0);
                 _il.Emit(OpCodes.Ldc_I4, goSub.Offset + 1);
                 _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.GoSub))!);
@@ -715,6 +723,7 @@ internal sealed partial class ProcedureEmitter
 
             case NativeCallStep native:
                 EmitNativeCall(native);
+                EmitGoOnAt(native.Offset + 1);
                 break;
 
             case WithStep with:
@@ -952,8 +961,8 @@ internal sealed partial class ProcedureEmitter
         // the arguments, each held where it is - a variable, a constant - or in a local of its own; one that fails fails the instruction before anything is called.
         // A String compiled code reads nothing of - one that ends with a lone byte, or is held in no cell of its own - is the interpreter's: the instruction
         // is run by it alone, as a Let of one is. They are evaluated in the order of the call (CompiledCallee.Order): of one bound early, the calls first, left
-        // to right, then the others, right to left, an argument that is no call, whose calls no call follows, evaluated whole with the calls; of one bound
-        // late, left to right as written.
+        // to right, those inside an argument too (EmitCallAhead), then the others, right to left, the rest of that argument among them; of one bound late, left
+        // to right as written.
         var arguments = new Operand[call.Arguments.Count];
         var order = _analysis.Callees[call.Callee].Order;
         Debug.Assert(order.Count == arguments.Length, "the analysis orders every argument of the call");
@@ -967,21 +976,36 @@ internal sealed partial class ProcedureEmitter
             EmitSettling(nameof(CompiledActivation.BeginSettling), call.Callee);
         }
 
+        List<object>? kept = null;
         foreach (var step in order)
         {
-            if (step.CallsOnly || !order.Hoists(step.Index))
+            var argument = call.Arguments[step.Index];
+            if (settles)
             {
-                if (settles)
-                {
-                    var gives = call.Arguments[step.Index] is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null };
-                    EmitSettling(nameof(CompiledActivation.OpenPiece), call.Callee, (step.Index, gives));
-                }
+                var gives = argument is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null };
+                EmitSettling(nameof(CompiledActivation.OpenPiece), call.Callee, (step.Index, gives));
+            }
 
-                arguments[step.Index] = EmitArgument(call.Arguments[step.Index],
-                    call.Arguments[step.Index] is TextArgumentNode or TextReferenceNode ? Fail(RecoverAt(call.Offset)) : failure);
+            var failing = argument is TextArgumentNode or TextReferenceNode ? Fail(RecoverAt(call.Offset)) : failure;
+            if (!step.CallsOnly)
+            {
+                arguments[step.Index] = EmitArgument(argument, failing);
+                continue;
+            }
+
+            // a call already kept was made ahead for the call this one is an argument of (the default member of an element, `a(i)(F() + 1, 2)`, which
+            // ArgumentOrder counts as no call): it is not made again.
+            foreach (var made in _analysis.Callees[call.Callee].CallsAhead[step.Index]!)
+            {
+                if (!_ahead.ContainsKey(made.Node))
+                {
+                    EmitCallAhead(made, failing);
+                    (kept ??= []).Add(made.Node);
+                }
             }
         }
 
+        kept?.ForEach(node => _ahead.Remove(node));
         EmitElementChecks(call, failure);
 
         // a member of what a call returns: that call made after the arguments, as the interpreter evaluates the target of a member call.
@@ -1082,10 +1106,12 @@ internal sealed partial class ProcedureEmitter
                 }
 
                 // a record or an array variable is given its cell, which the parameter is a second name for; one the frame holds in no cell compiled code
-                // reads is given its address, through the invoker.
+                // reads, or in one whose address cannot be found (a record in a record, read at its address, or an element's own cell), is given its
+                // address, through the invoker.
                 if (call.Arguments[i] is AliasReferenceNode alias)
                 {
                     LoadAliasCell(alias);
+                    _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.IsAliasCell))!);
                     _il.Emit(OpCodes.Brfalse, indirect);
                 }
             }
@@ -1224,6 +1250,19 @@ internal sealed partial class ProcedureEmitter
         {
             _il.Emit(OpCodes.Ldarg_0);
             _il.Emit(OpCodes.Ldc_I4, i);
+
+            // a scalar variable given by reference to a member of an object: its cell, or its address, which is what a library's member is given. One
+            // compiled code cannot give is the interpreter's, which makes the call.
+            if (call.IsOfAMember && call.Arguments[i] is ReferenceNode scalar)
+            {
+                Load(arguments[i], scalar.Kind);
+                _il.Emit(OpCodes.Ldc_I4, call.Callee);
+                _il.Emit(OpCodes.Ldc_I4, scalar.Slot);
+                _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.SetScalarReference))!);
+                _il.Emit(OpCodes.Brfalse, Fail(RecoverAt(call.Offset)));
+                continue;
+            }
+
             if (call.Arguments[i] is ReferenceNode or ElementReferenceNode)
             {
                 Load(arguments[i], call.Arguments[i].Kind);
@@ -1333,8 +1372,7 @@ internal sealed partial class ProcedureEmitter
         _il.MarkLabel(returned);
         if (holds)
         {
-            _il.Emit(OpCodes.Ldarg_0);
-            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.EndStatement))!);
+            EmitEndStatement(call.Offset + 1);
         }
 
         return (integral, floating);
@@ -1587,6 +1625,12 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ret);
     }
 
+    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not.
+    private bool JumpsIntoAFor(GoSubStep goSub)
+        => _analysis.Steps.OfType<ForOpenStep>().Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
+
+    private static bool IsInside(ForOpenStep loop, int offset) => offset > loop.Offset && offset < loop.Past;
+
     // the activation is handed to the interpreter between two instructions, before this one, when the program is to stop or a debugger is attached.
     private void EmitPoll(int offset)
     {
@@ -1621,7 +1665,7 @@ internal sealed partial class ProcedureEmitter
         // the opener is over once the counter is given the start: what its calls returned is let go of before its first test (EmitObjectStatement).
         if (_inObjectStatement)
         {
-            EmitEndStatement();
+            EmitEndStatement(open.Offset + 1);
         }
 
         EmitPastTheEnd(loop, start, open.Kind, _instructions[open.Past]);
@@ -1766,6 +1810,7 @@ internal sealed partial class ProcedureEmitter
         TemporaryNode temporary => ReadsVariant(temporary.Value),
         LibraryCallNode library => library.Arguments.Any(argument => argument is not VariantOfNode { Value: var value } || ReadsVariant(value)),
         IntrinsicNode intrinsic => intrinsic.Arguments.Any(argument => argument is TextArgumentNode || ReadsVariant(argument)),
+        TextCompareNode compare => ProcedureAnalysis.ReadsTheTextOfAVariant(compare),
         _ => false,
     };
 
@@ -2194,6 +2239,11 @@ internal sealed partial class ProcedureEmitter
     // evaluates a payload into a local - or names the local or the constant it is - leaving nothing on the stack, so that a failure branches from an empty one.
     private Operand EmitPayload(PayloadNode node, Label failure)
     {
+        if (_ahead.TryGetValue(node, out var made))
+        {
+            return (Operand)made;
+        }
+
         switch (node)
         {
             // a variable held in a cell is read where it is: a cell that holds no payload - what the interpreter wrote into it, of another representation - is
@@ -2694,6 +2744,13 @@ internal sealed partial class ProcedureEmitter
     // declines going to failure.
     private void EmitVariantInto(VariantNode node, LocalBuilder result, Label failure)
     {
+        if (_ahead.TryGetValue(node, out var made))
+        {
+            _il.Emit(OpCodes.Ldloc, (LocalBuilder)made);
+            _il.Emit(OpCodes.Stloc, result);
+            return;
+        }
+
         switch (node)
         {
             case VariantSlotNode slot:

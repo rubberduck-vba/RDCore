@@ -95,6 +95,14 @@ internal interface IDocumentDiagnosticsService
     /// <param name="phase">The phase of the analysis whose facts each module carries.</param>
     /// <param name="token">A token that cancels the request.</param>
     Task<IReadOnlyList<DiagnoseProjectModulesPayload>> ProjectModulesAsync(AnalysisPhase phase, CancellationToken token);
+
+    /// <summary>
+    /// Has the analyzers that read every module of a project at once read each project of the workspace, once it is loaded, and publishes the findings of
+    /// each module they find something in, open or not. Only for a client that is pushed to: one that pulls has a project
+    /// analyzed by its first pull of one of its modules.
+    /// </summary>
+    /// <param name="token">A token that ends the analysis, and the publications under way: the server is stopping.</param>
+    Task TellProjectFindingsAsync(CancellationToken token);
 }
 
 /// <summary>
@@ -681,6 +689,31 @@ internal sealed class DocumentDiagnosticsService(
         return found;
     }
 
+    public async Task TellProjectFindingsAsync(CancellationToken token)
+    {
+        var providers = ProjectModulesProviders();
+        if (publisher?.IsEnabled != true || providers.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            var roots = documents.GetAllDocuments().Select(document => document.WorkspaceRoot).Where(root => root.Length > 0).Distinct(WorkspacePaths.Comparer);
+            foreach (var root in roots.ToList())
+            {
+                foreach (var phase in new[] { AnalysisPhase.Static, AnalysisPhase.Runtime }.Where(each => PhaseNow(AnalysisPhase.All).HasFlag(each)))
+                {
+                    _ = await ProjectRunAsync(root, phase, providers, asking: null, token);
+                }
+            }
+        }
+        catch (Exception exception) when (!token.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "❌ The projects of the workspace could not be analyzed once it was loaded.");
+        }
+    }
+
     public async Task<IReadOnlyList<DiagnoseProjectModulesPayload>> ProjectModulesAsync(AnalysisPhase phase, CancellationToken token)
     {
         // the projects the workspace loaded, the primary one first; without a project list, the folders its documents are modules of.
@@ -720,9 +753,9 @@ internal sealed class DocumentDiagnosticsService(
     }
 
     // what the providers find of a project at a phase: what they found before, when no module of it changed since and the workspace did not; otherwise they
-    // are asked again, and a module whose findings changed is told again, though it did not.
+    // are asked again, and a module whose findings changed is told again, though it did not: all but the one whose findings are being asked for, if one is.
     private async Task<IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>>> ProjectRunAsync(
-        string root, AnalysisPhase phase, IRDCoreClientApp[] providers, Uri asking, CancellationToken token)
+        string root, AnalysisPhase phase, IRDCoreClientApp[] providers, Uri? asking, CancellationToken token)
     {
         ProjectRun run;
         lock (_projectRuns)
@@ -765,7 +798,8 @@ internal sealed class DocumentDiagnosticsService(
             run.Gate.Release();
         }
 
-        Retell([.. changed.Where(document => document != asking)]);
+        // the others are told whatever becomes of the request that found it.
+        Retell([.. changed.Where(document => document != asking)], asking is null ? token : CancellationToken.None);
         return run.Found;
     }
 
@@ -801,7 +835,7 @@ internal sealed class DocumentDiagnosticsService(
         => (diagnostic.Range, diagnostic.Code?.String, diagnostic.Source, diagnostic.Message);
 
     // the documents whose findings changed though their text did not: a client that is pushed to is told each again, and one that pulls is asked to pull again.
-    private void Retell(IReadOnlyList<Uri> others)
+    private void Retell(IReadOnlyList<Uri> others, CancellationToken token)
     {
         if (others.Count == 0)
         {
@@ -816,18 +850,20 @@ internal sealed class DocumentDiagnosticsService(
 
         foreach (var document in others)
         {
-            _ = RepublishAsync(document);
+            _ = RepublishAsync(document, token);
         }
     }
 
-    private async Task RepublishAsync(Uri documentUri)
+    private async Task RepublishAsync(Uri documentUri, CancellationToken token)
     {
         try
         {
-            var result = await GetAsync(documentUri, previousResultId: null, CancellationToken.None);
-            publisher!.Publish(documentUri, Resolve(documentUri)?.Version, result.Diagnostics);
+            // the version the findings are of: a client that has a later text can tell.
+            var version = Resolve(documentUri)?.Version;
+            var result = await GetAsync(documentUri, previousResultId: null, token);
+            publisher!.Publish(documentUri, version, result.Diagnostics);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (!token.IsCancellationRequested)
         {
             logger.LogWarning(exception, "❌ The findings of {uri} could not be published again.", documentUri);
         }

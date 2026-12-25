@@ -47,7 +47,7 @@ from within `Foo`'s own body). A bare `Foo`, from within `Foo`'s own body, reads
 ### A Function That Returns an Array
 
 The argument list written after a function that returns an array is the call's, and an argument list after that one indexes what it returns
-(recorded in Excel, oracle\s55):
+(recorded in Excel):
 
 |Code|Of|Is|
 |---|---|---|
@@ -60,7 +60,7 @@ The argument list written after a function that returns an array is the call's, 
 > [!IMPORTANT]
 > **MS-VBAL §5.6.13** lets the arguments of a function "with a parameter list that cannot accept any parameters" index what it returns, when its
 > declared type is an array and they are as many as its rank: `F(1)` would be an element. **MS-VBA** gives them to the function, and refuses the
-> call at compile time (oracle\s55 A01). **RD-VBA** follows MS-VBA. A function that takes no parameters and returns a `Variant` or an object is
+> call at compile time (recorded in Excel). **RD-VBA** follows MS-VBA. A function that takes no parameters and returns a `Variant` or an object is
 > not given them: they index what it returns, as the spec says.
 
 ### Variant Holding an Array
@@ -97,7 +97,7 @@ The subscripts are evaluated before the array is read. An element whose subscrip
 ### Empty Argument List
 
 An array written with an empty argument list is the array itself (**MS-VBAL §5.6.13**), with the classification and the declared type of the array:
-`f()` is `f`, wherever it is written. MS-VBA agrees (recorded in Excel, oracle\s53), for a fixed-size array and a dynamic one alike:
+`f()` is `f`, wherever it is written. MS-VBA agrees (recorded in Excel), for a fixed-size array and a dynamic one alike:
 
 |Code|Is|
 |---|---|
@@ -114,7 +114,7 @@ written either way.
 > [!IMPORTANT]
 > **MS-VBAL §5.6.13** makes an array given a second empty argument list, `f()()`, invalid: the rule takes an empty argument list only of an array that
 > "an empty argument list has not already been specified for". **MS-VBA** compiles it as the array (`UBound(f()())` compiles), and raises run-time error 9
-> (Subscript out of range) whenever it runs (oracle\s53 E07, E08, F07, F08). **RD-VBA** follows MS-VBA, and warns:
+> (Subscript out of range) whenever it runs (recorded in Excel). **RD-VBA** follows MS-VBA, and warns:
 > [RDC11025](../diagnostics/rdc11025.md).
 
 ### Object Callee
@@ -192,7 +192,7 @@ See [**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.
 
 ## 5.6.13.2 Argument List Queues
 
-This section corresponds to [**MS-VBAL §5.6.13.2** Argument List Queues](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a66cbdb-d2af-40e4-b6f2-b63bcde2a1f3).
-
 > [!NOTE]
-> Reserved. This section has no content yet.
+> This section describes the implementation of [**MS-VBAL §5.6.13.2** Argument List Queues](https://learn.microsoft.com/en-us/openspecs/microsoft_general_purpose_programming_languages/ms-vbal/9a66cbdb-d2af-40e4-b6f2-b63bcde2a1f3).
+
+RD-VBA keeps no queue object. In `a(0)(1)`, each argument list is an index expression of its own, whose callee is the expression before it, and each is applied to what that one yields.

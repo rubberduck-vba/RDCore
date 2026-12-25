@@ -56,7 +56,7 @@ internal sealed class NotAllPathsReturnValueAnalyzer : IModuleAnalyzer
         var fixes = new List<EditFix>();
         if (members.FirstOrDefault(member => member.SourceLocation.Range.Start.Line == fact.Location.Range.Start.Line
                 && string.Equals(member.Name, fact.Name, StringComparison.OrdinalIgnoreCase)) is { } procedure
-            && FixOf(context.ParseResult, procedure, hasDefType) is { } assigned)
+            && FixOf(context.ParseResult, procedure, hasDefType, context.Semantics!.Is64Bit ?? true) is { } assigned)
         {
             fixes.Add(assigned);
         }
@@ -76,10 +76,10 @@ internal sealed class NotAllPathsReturnValueAnalyzer : IModuleAnalyzer
     // the return value assigned its default value before the first statement, which every call starts with (MS-VBAL §5.3.1.6, a fresh function result variable
     // at each call, in a Static procedure too): the code does what it did, and says so. Not offered for a type whose default has no literal (a user-defined
     // type, an array, a class or an Enum that only the declaration knows), nor for a return type a DefType statement may set.
-    private static EditFix? FixOf(ModuleParseResult parse, MemberDeclarationNode procedure, bool hasDefType)
+    private static EditFix? FixOf(ModuleParseResult parse, MemberDeclarationNode procedure, bool hasDefType, bool is64Bit)
     {
         var asType = procedure.Children.OfType<AsTypeExpressionNode>().FirstOrDefault();
-        if (asType is { IsArrayDef: true } || DefaultOf(asType, procedure.TypeHint, hasDefType) is not { } value)
+        if (asType is { IsArrayDef: true } || DefaultOf(asType, procedure.TypeHint, hasDefType, is64Bit) is not { } value)
         {
             return null;
         }
@@ -102,11 +102,11 @@ internal sealed class NotAllPathsReturnValueAnalyzer : IModuleAnalyzer
     }
 
     // the literal of the default value of the return type, as the As clause or the type character states it; a qualified type name has none here.
-    private static string? DefaultOf(AsTypeExpressionNode? asType, string? typeHint, bool hasDefType)
+    private static string? DefaultOf(AsTypeExpressionNode? asType, string? typeHint, bool hasDefType, bool is64Bit)
     {
         if (asType is not null)
         {
-            return asType.QualifierName is not { Length: > 0 } && IntrinsicVBTypes.TryResolve(asType.TypeName, out var declared)
+            return asType.QualifierName is not { Length: > 0 } && IntrinsicVBTypes.TryResolve(asType.TypeName, is64Bit, out var declared)
                 ? IntrinsicVBTypes.DefaultLiteralOf(declared)
                 : null;
         }
