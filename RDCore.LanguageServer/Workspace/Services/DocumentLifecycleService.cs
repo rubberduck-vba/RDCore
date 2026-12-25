@@ -252,13 +252,12 @@ internal sealed class DocumentLifecycleService(
     }
 
     // the other modules are defined again against what one declares now - what their declarations are bound to, and what their code calls - as when a module
-    // changes outside the editor; whether they all were. A host that could not be told has some of them as they were.
+    // changes outside the editor; whether the sync ran to its end. A host that could not be told has some of them as they were.
     private async Task<bool> SyncWorkspaceAsync(CancellationToken token)
     {
         try
         {
-            await symbols.SyncWorkspaceAsync(token, replace: true);
-            return true;
+            return await symbols.SyncWorkspaceAsync(token, replace: true);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

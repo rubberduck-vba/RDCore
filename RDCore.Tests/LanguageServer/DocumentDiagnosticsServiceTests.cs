@@ -315,7 +315,7 @@ public sealed class DocumentDiagnosticsServiceTests
         _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>()).Returns(_ =>
         {
             order.Add("synced");
-            return fails ? Task.FromException(new InvalidOperationException("no host")) : Task.CompletedTask;
+            return fails ? Task.FromException<bool>(new InvalidOperationException("no host")) : Task.FromResult(true);
         });
 
         var diagnostics = Substitute.For<IDocumentDiagnosticsService>();

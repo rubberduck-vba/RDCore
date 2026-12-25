@@ -1,14 +1,24 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
 using NSubstitute;
+using NSubstitute.Core;
 using NSubstitute.ExceptionExtensions;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using RDCore.LanguageServer;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.LanguageServer.Workspace.States;
 using RDCore.Parsing;
+using RDCore.SDK.Client;
 using RDCore.SDK.Model.AST;
+using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Server.Configuration;
+using RDCore.SDK.Server.Progress;
+using RDCore.Symbols;
+using System.Collections.Concurrent;
 using System.IO.Abstractions.TestingHelpers;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 using RDCore.SDK.Extensibility.Diagnostics;
@@ -51,11 +61,12 @@ public sealed class DocumentLifecycleServiceTests
 
         // a client that is pushed to; one that pulls is told nothing (ForAClientThatPulls_NothingIsFoundOutOrPublished).
         _publisher.IsEnabled.Returns(true);
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>()).Returns(true);
         _sut = Lifecycle(TimeSpan.Zero);
     }
 
-    private DocumentLifecycleService Lifecycle(TimeSpan? editDelay, Func<TimeSpan, CancellationToken, Task>? wait = null)
-        => new(_documents, _parsing, _symbols, _diagnostics, _publisher, _refresh, NullLogger<DocumentLifecycleService>.Instance, editDelay, wait);
+    private DocumentLifecycleService Lifecycle(TimeSpan? editDelay, Func<TimeSpan, CancellationToken, Task>? wait = null, ISymbolSyncService? symbols = null)
+        => new(_documents, _parsing, symbols ?? _symbols, _diagnostics, _publisher, _refresh, NullLogger<DocumentLifecycleService>.Instance, editDelay, wait);
 
     // a lifecycle whose refresh of an edit waits until it is hurried or superseded: no burst of edits is ever over on its own.
     private DocumentLifecycleService WaitingForMoreEdits()
@@ -624,8 +635,12 @@ public sealed class DocumentLifecycleServiceTests
     private void SyncingTheWorkspace(Func<int, Task> each)
     {
         var calls = 0;
-        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<RDCore.SDK.Server.Progress.WorkProgressStep>?>(), Arg.Any<bool>())
-            .Returns(_ => each(Interlocked.Increment(ref calls)));
+        _symbols.SyncWorkspaceAsync(Arg.Any<CancellationToken>(), Arg.Any<IProgress<WorkProgressStep>?>(), Arg.Any<bool>())
+            .Returns(async _ =>
+            {
+                await each(Interlocked.Increment(ref calls));
+                return true;
+            });
     }
 
     // a character typed, then taken back while the others are defined again against it: the text tells what it did before, and the others are defined
@@ -679,6 +694,81 @@ public sealed class DocumentLifecycleServiceTests
 
         await _symbols.Received(2).SyncWorkspaceAsync(Arg.Any<CancellationToken>(), null, true);
         _refresh.Received(2).Changed();
+    }
+
+    // the service's own answer for a sync it was stopped in: a substitute that throws says what the real one never does.
+    [TestMethod]
+    public async Task ASyncTheServiceWasStoppedIn_IsDoneAgain_ByAnEditOfABody()
+    {
+        var mod2 = new Uri(Path.Combine(Root, "Mod2.bas"));
+        var parses = new ConcurrentDictionary<Uri, ModuleParseResult>();
+        _parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            var uri = call.Arg<Uri>();
+            var parse = new ModuleParser().Parse(uri, _documents.TryGetDocument(uri, out var document) ? document.Text : string.Empty);
+            parses[uri] = parse;
+            return Task.FromResult(parse);
+        });
+        bool Cached(Uri uri, CallInfo call, int argument)
+        {
+            var found = parses.TryGetValue(uri, out var parse);
+            call[argument] = parse;
+            return found;
+        }
+
+        _parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>()).Returns(call => Cached((Uri)call[0], call, 1));
+        _parsing.TryGetCached(Arg.Any<Uri>(), Arg.Any<int>(), out Arg.Any<ModuleParseResult>()).Returns(call => Cached((Uri)call[0], call, 2));
+
+        var sent = new ConcurrentQueue<string>();
+        var held = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holdMod2 = false;
+        var first = Task.CompletedTask;
+        var waitForFirst = false;
+        var host = Substitute.For<IRDCoreClientApp>();
+        host.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
+        host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(DefineSymbols)] });
+        host.SendRequestAsync<DefineSymbolsParams, DefineSymbolsResult>(Arg.Any<DefineSymbolsParams>(), Arg.Any<CancellationToken>()).Returns(async call =>
+        {
+            var request = call.Arg<DefineSymbolsParams>();
+            sent.Enqueue(request.ModuleName);
+            if (holdMod2 && request.ModuleName == "Mod2")
+            {
+                holdMod2 = false;
+                held.SetResult();
+                await Task.Delay(Timeout.Infinite, call.Arg<CancellationToken>());
+            }
+
+            // the edit of the body is not compared until the sync it superseded has said what it did.
+            if (waitForFirst)
+            {
+                waitForFirst = false;
+                await first;
+            }
+
+            return new DefineSymbolsResult { Defined = 1 };
+        });
+        var orchestration = Substitute.For<IPlatformOrchestrationService>();
+        orchestration.RuntimeEnvironment.Returns(host);
+        var options = Options.Create(new SdkAppOptions());
+        var projects = OneProject.Registry();
+        var service = new SymbolSyncService(orchestration, _parsing, _documents, new IntrinsicSymbolResolver(), options, NullLogger<SymbolSyncService>.Instance,
+            projects, OneProject.Composer(_documents, _parsing, new SymbolSyncServiceTests.NoLibraries(), options, projects));
+        var sut = Lifecycle(TimeSpan.Zero, symbols: service);
+        sut.Opened(mod2, "Public Sub Other()\r\n    Foo\r\nEnd Sub\r\n", 1);
+        await sut.WhenRefreshedAsync(mod2);
+        sut.Opened(Mod1, Declares, 1);
+        await sut.WhenRefreshedAsync(Mod1);
+
+        holdMod2 = true;
+        sut.Changed(Mod1, 2, [Full(Declares.Replace("Foo", "Bar"))]);
+        first = sut.WhenRefreshedAsync(Mod1);
+        await held.Task.WaitAsync(Patience);
+        sent.Clear();
+        waitForFirst = true;
+        sut.Changed(Mod1, 3, [Full(Declares.Replace("Foo", "Bar").Replace("Debug.Print 1", "Debug.Print 2"))]);
+        await sut.WhenRefreshedAsync(Mod1).WaitAsync(Patience);
+
+        CollectionAssert.Contains(sent.ToArray(), "Mod2", "Mod2 was never defined against what Mod1 declares now");
     }
 
     [TestMethod]
