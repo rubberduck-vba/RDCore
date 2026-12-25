@@ -311,8 +311,16 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static Uri ModuleOf(Uri symbol)
         => new UriBuilder(symbol) { Fragment = SymbolUri.ModuleNameOf(symbol) }.Uri;
 
+    // whether the code or a designer of the workspace declares the symbol. A form's class has the members of its library's form (Show, Caption) at the form's
+    // address too: they are the library's, and so are their parameters. A control is the form's own.
     public static bool IsDeclaredBy(RenameContext context, Symbol symbol)
     {
+        var member = symbol is VBParameterSymbol ? SymbolOf(context, new SemanticId(symbol.ParentUri)) : symbol;
+        if (member is not null && FormObject.IsDeclaredBy(member) && !member.GetProperty(SymbolProperties.DesignerControl))
+        {
+            return false;
+        }
+
         var module = ModuleOf(symbol.Uri).AbsoluteUri;
         return context.Modules.Any(candidate => candidate.Module.AbsoluteUri == module);
     }
