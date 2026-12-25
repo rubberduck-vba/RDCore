@@ -35,12 +35,13 @@ public sealed class EncapsulateFieldTests
 
     private sealed record class Workspace(RenameContext Context, ModuleParseResult Parse, string Text);
 
-    private static Workspace Compose(string module1, string module2, ModuleType type1 = ModuleType.StdModule)
+    private static Workspace Compose(
+        string module1, string module2, ModuleType type1 = ModuleType.StdModule, ModuleType type2 = ModuleType.StdModule)
     {
         var first = new ModuleParser().Parse(Module1, module1);
         var second = new ModuleParser().Parse(Module2, module2);
         var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            Root, [(Module1, type1, first), (Module2, ModuleType.StdModule, second)], new IntrinsicSymbolResolver(), true);
+            Root, [(Module1, type1, first), (Module2, type2, second)], new IntrinsicSymbolResolver(), true);
         var context = new RenameContext(composition.Resolver, composition.ScopeTree,
             [new RenameModule(Module1, first.SyntaxTree!, module1), new RenameModule(Module2, second.SyntaxTree!, module2)]);
         return new(context, first, module1);
@@ -113,6 +114,18 @@ public sealed class EncapsulateFieldTests
 
         Assert.AreEqual(Enum.Parse<EncapsulationRefusalKind>(kind), refusal?.Kind);
         Assert.AreEqual(backing, refusal?.Name);
+    }
+
+    // MS-VBAL §5.6.8: the class a module creates is named in its code, where an As clause names it too.
+    [TestMethod]
+    public void ABackingField_IsNotNamedAsAClassTheModuleCreates()
+    {
+        var module1 = Header + "Public count As Long\r\nPublic Sub Make()\r\n    Dim made As Object\r\n    Set made = New Module2\r\nEnd Sub\r\n";
+
+        var (_, refusal) = Encapsulate(Compose(module1, UserHeader, type2: ModuleType.ClassModule), "count", new EncapsulationOptions(BackingField: "Module2"));
+
+        Assert.AreEqual(EncapsulationRefusalKind.NameTaken, refusal?.Kind);
+        Assert.AreEqual("Module2", refusal?.Name);
     }
 
     [TestMethod]
