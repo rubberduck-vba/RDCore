@@ -449,13 +449,11 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     /// both — which is what lets <c>Len</c> answer "the number of bytes required to store a variable" instead
     /// of guessing. <c>Date</c> and <c>Double</c> both store a <c>double</c> and are indistinguishable here.
     /// <para>
-    /// 🚧 TODO with the first member that declares a <c>Date</c>, <c>Decimal</c>, <c>LongPtr</c> or <c>Object</c>
-    /// parameter. The first three store what another type stores — a <c>double</c>, a <c>decimal</c>, a
-    /// <c>long</c> or an <c>int</c> — so the argument recovers as a <c>Double</c>, a <c>Currency</c>, a
-    /// <c>LongLong</c> or a <c>Long</c>, which such a parameter refuses, and a <c>Decimal</c> beyond
-    /// <c>Currency</c>'s range throws instead; and an object reference has no case here at all, so it is refused
-    /// too. A <c>Variant</c> argument is unaffected, carrying its typed value whole. The declared type is what has
-    /// to decide the rest.
+    /// 🚧 TODO with the first member that declares a <c>Date</c>, <c>Decimal</c> or <c>Object</c> parameter. The first two
+    /// store what another type stores, a <c>double</c> and a <c>decimal</c>, so the argument recovers as a <c>Double</c>
+    /// or a <c>Currency</c>, which such a parameter refuses, and a <c>Decimal</c> beyond <c>Currency</c>'s range throws
+    /// instead; and an object reference has no case here at all, so it is refused too. A <c>Variant</c> argument is
+    /// unaffected, carrying its typed value whole. The declared type is what has to decide the rest.
     /// </para>
     /// </remarks>
     private static VBTypedValue? TypedValue(IRuntimeValue argument) => argument switch

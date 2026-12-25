@@ -49,8 +49,12 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 [
                     new MemberDescription { Name = "Label", Kind = MemberKind.PropertyGet, Type = "String" },
                     new MemberDescription { Name = "Content", Kind = MemberKind.PropertyGet, Type = "Variant" },
+                    // declared, and not answered by the provider: a read of it is error 438.
+                    new MemberDescription { Name = "Weight", Kind = MemberKind.PropertyGet, Type = "Long" },
                     new MemberDescription { Name = "Shake", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Run", Kind = MemberKind.Method, Parameters = [Sql] },
+                    new MemberDescription { Name = "Stack", Kind = MemberKind.Method, Parameters = [new() { Name = "Below", Type = "Box", IsByVal = true }] },
+                    new MemberDescription { Name = "Owner", Kind = MemberKind.PropertyLet, Parameters = [new() { Name = "Value", Type = "Object", IsByVal = true }] },
                 ],
             },
         ],
@@ -75,6 +79,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     new MemberDescription { Name = "Break", Kind = MemberKind.Method },
                     new MemberDescription { Name = "Spin", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription { Name = "Wait", Kind = MemberKind.Method },
+                    new MemberDescription { Name = "Waited", Kind = MemberKind.Method, Type = "Boolean" },
                     new MemberDescription
                     {
                         Name = "AsText", Kind = MemberKind.Method, Type = "String", Parameters = [new() { Name = "Json", Type = "String", IsByVal = true }],
@@ -109,6 +114,9 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
 
     // the boxes the session let go of, as the library is told of them.
     public List<object> Released { get; } = [];
+
+    // the member each call of Box.Stack and of Box.Owner made, in order.
+    public List<string> Taken { get; } = [];
 
     // for each call of Shelf.Witness, whether the thread that made it ran an event of the program: code that runs with the turn while the program gave it up.
     public List<bool> Witnessed { get; } = [];
@@ -179,6 +187,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                 ("Shelf", "Break") => Break(call),
                 ("Shelf", "Spin") => Spin(request),
                 ("Shelf", "Wait") => Wait(call, request),
+                ("Shelf", "Waited") => Wait(call, request) is { IsSuccess: false } failed ? failed : Success(VBBooleanValue.True),
                 ("Shelf", "AsText")
                     => runtime.Json.FromJson(System.Text.Json.Nodes.JsonNode.Parse(Text(call, 0)), VBStringType.TypeInfo, request.CallSite),
                 ("Shelf", "Fail") => runtime.Error(Number(call, 0), Optional(call, 1), Optional(call, 2), request.CallSite, "the shelf failed"),
@@ -196,6 +205,7 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
                     "Label" => Success(new VBStringValue(self.Label)),
                     "Content" => Success(self.Content),
                     "Run" => Success(VBEmptyValue.Empty),
+                    "Stack" or "Owner" => Take(member),
                     _ => call.NotSupported(),
                 },
                 _ => call.NotSupported(),
@@ -236,6 +246,12 @@ internal sealed class ShelfLibrary : IExtensionLibraryFactory
             }
 
             library.WaitCancelled = false;
+            return Success(VBEmptyValue.Empty);
+        }
+
+        private RuntimeSemanticsEvaluationResult Take(string member)
+        {
+            library.Taken.Add(member);
             return Success(VBEmptyValue.Empty);
         }
 

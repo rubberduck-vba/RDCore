@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics.Flags;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using RDCore.Runtime.LanguageCore.Static.Expressions;
 using System.Collections.Immutable;
 using RDCore.SDK.Semantics;
 using RDCore.SDK;
@@ -159,7 +160,7 @@ public static class ObjectValueStaticSemantics
             // MS-VBAL §5.3.1.11: a variable of the parameter's own type, given to a ByRef parameter, is passed by reference; its value is not taken.
             var byReference = value is not ByValArgumentExpressionNode && parameter.ParameterKind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef
                 && passed is not VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryLetCoerceOp } && DenotesAVariable(context, passed)
-                && string.Equals(type.Name, parameter.ResolvedType.Name, StringComparison.OrdinalIgnoreCase);
+                && (type.Equals(parameter.ResolvedType) || string.Equals(type.Name, parameter.ResolvedType.Name, StringComparison.OrdinalIgnoreCase));
             if (ValueOf(byReference ? context with { Facts = null } : context, passed, type, destination) is { IsError: true } refused)
             {
                 return refused.ErrorInfo as VBCompileErrorInfo;
@@ -249,7 +250,7 @@ public static class ObjectValueStaticSemantics
         _ => false,
     };
 
-    private static bool IsAVariable(Symbol? symbol) => symbol is { Kind: SymbolKindExt.Variable or SymbolKindExt.Field } or VBParameterSymbol;
+    internal static bool IsAVariable(Symbol? symbol) => symbol is { Kind: SymbolKindExt.Variable or SymbolKindExt.Field } or VBParameterSymbol;
 
     public static ImmutableArray<VBParameterSymbol>? ParametersOfCallee(StaticEvaluationContext context, ExpressionNode callee)
         => MemberOfCallee(context, callee) is { } member ? MemberParameters.Of(member) : null;
@@ -291,17 +292,12 @@ public static class ObjectValueStaticSemantics
     }
 
     // the member of a class a call or a read of the name invokes, as the class is declared now: a Sub, a Function or a Property Get - not a Property Let or
-    // Set of the same name, which an assignment invokes. Code of another project calls no Friend member of the class.
+    // Set of the same name, which an assignment invokes. The members are those a read of the name is typed by, a document module's host's class's among them.
     private static VBTypeMemberSymbol? CalledMemberOf(StaticEvaluationContext context, VBClassType classType, MemberAccessExpressionNode access)
-    {
-        var declared = VBProjectSymbol.ResolveClass(context.Resolver, classType.Symbol) ?? classType.Symbol;
-        return PropertyBinding.Bind(ProjectVisibility.MembersSeenFrom(declared.DefaultInterfaceMembers, declared, context.Scope)
-            .Where(member => string.Equals(member.Name, access.Member.IdentifierName, StringComparison.OrdinalIgnoreCase)), PropertyUse.Read)
+        => MemberAccessExpressionStaticSemantics.ValueMemberOf(context, classType, access.Member.IdentifierName)
             is (VBReturningMemberSymbol or VBProcedureMemberSymbol) and not (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var called
             ? called
             : null;
-    }
-
 
     // MS-VBAL §5.6.13: a Function or Property Get that declares no parameters, which an argument list does not call: it is called with none, and the
     // arguments apply to what it returns.

@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
+using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -136,7 +137,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return false;
         }
 
-        var converted = ValueConversions.ToNumeric(value, VBLongType.TypeInfo);
+        var converted = ValueConversions.ToNumeric(value, VBLongType.TypeInfo, session.Environment.Regional);
         if (converted.IsSuccess)
         {
             number = (int)((VBNumericTypedValue)converted.Value!).AsDouble;
@@ -153,13 +154,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         return false;
     }
 
-    // how many default members an argument is read through before it is taken for a chain that never ends in a value.
-    private const int MostDefaultMembers = 64;
-
-    // a Variant argument's value, out of any Variant: an object is its "simple data value" (MS-VBAL 5.5.1.2.13), what its default
-    // member returns when it is called with no arguments, read again while that is an object. Nothing is error 91; what has no value
-    // is the error ObjectDefaultMember.NoValue says (438, 450, or 13 for an object a default member returned); what the default member
-    // raises is its error; and a chain of default members that does not end in a value is out of stack space, as it is to Let-coercion.
+    // a Variant argument's value, out of any Variant: an object is its simple data value, or the error reading it raises (ObjectDefaultMember.ValueOf).
     // refusesAnObjectResult: Len and LenB raise error 458 when a default member returns an object, where the others read on to its own default member
     // (measured in Excel).
     private bool TryReadValue(
@@ -167,44 +162,32 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         bool refusesAnObjectResult = false)
     {
         value = Unwrapped(argument);
-        for (var depth = 0; value is VBObjectValue reference; depth++)
+        var read = refusesAnObjectResult && value is VBObjectValue reference
+            ? ObjectDefaultMember.EnclosedValueOf(session, reference)
+            : ObjectDefaultMember.ValueOf(session, value);
+        if (!read.IsSuccess)
         {
-            if (reference.IsNothing())
+            // an error with no location is the reading's own, and the function's: any other is what the default member raised.
+            error = read.ErrorInfo switch
             {
-                error = Failure(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, member, $"{parameter} is Nothing");
-                return false;
-            }
-
-            if (depth > 0 && refusesAnObjectResult)
-            {
-                error = Failure(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, member, $"{parameter}'s default member returns an object");
-                return false;
-            }
-
-            if (depth == MostDefaultMembers)
-            {
-                error = Failure(VBRuntimeErrorId.OutOfStackSpace, member, $"{parameter}'s default members never return a value that is not an object");
-                return false;
-            }
-
-            if (ObjectDefaultMember.Call(session, reference) is not { } called)
-            {
-                var noValue = ObjectDefaultMember.NoValue(session, reference, returnedByADefaultMember: depth > 0);
-                error = Failure((VBRuntimeErrorId)noValue.ErrorId, member, $"{parameter}: {noValue.Verbose}");
-                return false;
-            }
-
-            if (called.ErrorInfo is { } raised)
-            {
-                error = raised;
-                return false;
-            }
-
-            value = Unwrapped(called.Result!);
+                null => VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, default,
+                    $"{member}: {parameter} is an object whose default member gave no answer."),
+                VBRuntimeErrorInfo { Location: var location } own when location == default
+                    => Failure((VBRuntimeErrorId)own.ErrorId, member, $"{parameter}: {own.Verbose}"),
+                var raised => raised,
+            };
+            return false;
         }
 
-        error = null;
-        return true;
+        value = Unwrapped(read.Result!);
+        error = value switch
+        {
+            VBObjectValue returned when returned.IsNothing()
+                => Failure(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, member, $"{parameter}'s default member returned Nothing"),
+            VBObjectValue => Failure(VBRuntimeErrorId.VariableUsesAutomationTypeNotSupported, member, $"{parameter}'s default member returns an object"),
+            _ => null,
+        };
+        return error is null;
     }
 
     // an explicit Compare is vbBinaryCompare, vbTextCompare, vbDatabaseCompare where the member takes it, or the identifier of a locale, whose text comparison
@@ -395,9 +378,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         }
 
         // "if the variable name is a Variant, Len/LenB treats it the same as a String": a number, a Boolean or a Date a Variant holds is
-        // measured as its text, what Let-coercion to String writes, and so is the value an Object variable's default member returns.
-        // A variable declared as another type has no such text, only its size.
-        if (expression.ReferencedType is null or VBObjectType && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
+        // measured as its text, what Let-coercion to String writes, and so is the value the default member of
+        // an object returns, whether its variable is declared Object or as its class. A variable declared as another type has no such text, only its size.
+        if (expression.ReferencedType is null or VBObjectType or VBClassType && value is VBNumericTypedValue or VBBooleanValue or VBDateValue)
         {
             var text = ValueConversions.ToText(value, session.Environment.Culture, session.Environment.Regional);
             if (text.Value is VBStringValue converted)
@@ -721,16 +704,16 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// settings of the session's environment, its date symbols in the session's calendar ("if the calendar is Hijri, all date format
     /// symbols [...] apply to the Hijri calendar"). Without a Format, or with a zero-length one, the expression is the String a
     /// Let-coercion writes ("similar to the Str function, although it is internationally aware", with no leading space), and Null
-    /// is Null. A named format is read in any case; any other is user-defined, of up to four sections, "truncated to 257 characters"
-    /// (<see cref="FormatExpression"/>). A Null is Null unless the format has a section for it: the fourth of a number format, the second
-    /// of a string format.
+    /// is a zero-length String (MS-VBA). A named format is read in any case; any other is user-defined, of up to four sections,
+    /// "truncated to 257 characters" (<see cref="FormatExpression"/>). Null and Empty give a zero-length String unless the format has a
+    /// section for them: the fourth of a number format, the second of a string format.
     /// </para>
     /// <para>
     /// 👉 Expression is read as itself, "any valid expression": Null, Empty, a Boolean, a number, a <c>Date</c> or a <c>String</c>, and a
     /// <c>Byte()</c> as its <c>String</c>; Nothing is error 91, and anything else error 13, as a <c>String</c> parameter would raise. Format
     /// is read as a <c>String</c> parameter would be, so a Null one is error 94. FirstDayOfWeek and FirstWeekOfYear are values of their
-    /// enumerations, else error 5, checked after a Null Expression has made the result Null. A date outside the range of dates is error
-    /// 6, and one before the first day of the Hijri calendar error 5, as they are to the <c>DateTime</c> module.
+    /// enumerations, else error 5, checked after a Null Expression that no section writes has made the result zero-length. A date outside the
+    /// range of dates is error 6, and one before the first day of the Hijri calendar error 5, as they are to the <c>DateTime</c> module.
     /// </para>
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> Format(VBVariantValue expression, VBVariantValue? format = default, VBDayOfWeek firstDayOfWeek = VBDayOfWeek.VBSunday, VBFirstWeekOfYear firstWeekOfYear = VBFirstWeekOfYear.VBFirstJan1)
@@ -758,7 +741,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
 
         if (value is VBNullValue && !FormatExpression.WritesNull(pattern))
         {
-            return InVariant(VBNullValue.Null);
+            return InVariant(string.Empty);
         }
 
         if (!TryFormatSettings(nameof(Format), firstDayOfWeek, firstWeekOfYear, out var settings, out error))
@@ -774,9 +757,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         var output = new TextBuilder(stackalloc char[FormattedCapacity]);
         try
         {
-            var failure = FormatExpression.Write(ref output, value, pattern, settings, out var isNull);
-            return failure is not null ? Fail<VBVariantValue>(Failure(failure.Error, nameof(Format), failure.Rule))
-                : isNull ? InVariant(VBNullValue.Null)
+            var failure = FormatExpression.Write(ref output, value, pattern, settings);
+            return failure is not null
+                ? Fail<VBVariantValue>(Failure(failure.Error, nameof(Format), failure.Rule))
                 : InVariant(output.ToString());
         }
         catch (OutOfMemoryException)
@@ -862,7 +845,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
         var output = new TextBuilder(stackalloc char[FormattedCapacity]);
         try
         {
-            if (FormatExpression.Write(ref output, value, format, settings, out var isNull) is not null || isNull)
+            if (FormatExpression.Write(ref output, value, format, settings) is not null)
             {
                 return false;
             }
@@ -967,8 +950,9 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     /// </para>
     /// <para>
     /// 👉 Expression is Let-coerced as a <c>Double</c> parameter would be, except that a number is read as the value it is, so a
-    /// Currency, a Decimal or a LongLong keeps every digit: Empty is 0, a Boolean -1 or 0, a <c>Date</c> its serial number, a numeric
-    /// <c>String</c> read in the regional settings; Null is error 94, Nothing 91, and anything else error 13. NumDigitsAfterDecimal
+    /// Currency, a Decimal or a LongLong keeps every digit: Empty is 0, and a zero-length String to <c>FormatNumber</c>, a Boolean -1 or 0,
+    /// a <c>Date</c> its serial number, a numeric <c>String</c> read in the regional settings; Null is error 94, Nothing 91, and anything else
+    /// error 13. NumDigitsAfterDecimal
     /// left out is the declared -1, the regional settings' places, and one below -1 is error 5. A tristate other than <c>vbTrue</c> (-1),
     /// <c>vbFalse</c> (0) or <c>vbUseDefault</c> (-2) is error 5: the tables' 1 and 2 are read as the enumeration's -1 and -2
     /// (<strong>MS-VBAL §6.1.1.15</strong>).
@@ -991,7 +975,7 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
     // FormatNumber, FormatCurrency and FormatPercent: Expression's coercion, then the values' checks in the order they are declared.
     private RuntimeSemanticsEvaluationResult<VBStringValue> Styled(string member, NumberStyle style, VBVariantValue expression, VBLongValue? numDigitsAfterDecimal, VBTriState includeLeadingDigit, VBTriState useParensForNegativeNumbers, VBTriState groupDigits)
     {
-        if (!TryReadNumber(expression, member, out var number, out var error))
+        if (!TryReadNumber(expression, member, out var number, out var isEmpty, out var error))
         {
             return Fail<VBStringValue>(error);
         }
@@ -1012,6 +996,12 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             || !TryTriState(groupDigits, member, "GroupDigits", out var grouped, out error))
         {
             return Fail<VBStringValue>(error);
+        }
+
+        // MS-VBA: FormatNumber of Empty is a zero-length String.
+        if (isEmpty && style is NumberStyle.Number)
+        {
+            return Succeed(new VBStringValue(string.Empty));
         }
 
         TryFormatSettings(member, VBDayOfWeek.VBSunday, VBFirstWeekOfYear.VBFirstJan1, out var settings, out _);
@@ -1066,13 +1056,16 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
 
     // the number FormatNumber's family formats: a number, a Date, a Boolean and Empty as the number they are, and a String as a Double
     // parameter's Let-coercion reads it, in the regional settings; Null is 94, Nothing 91, anything else 13.
-    private bool TryReadNumber(VBVariantValue expression, string member, out NumberValue number, [NotNullWhen(false)] out IVBRaisableError? error)
+    private bool TryReadNumber(VBVariantValue expression, string member, out NumberValue number, out bool isEmpty, [NotNullWhen(false)] out IVBRaisableError? error)
     {
         number = default;
+        isEmpty = false;
         if (!TryReadValue(expression, member, "Expression", out var value, out error))
         {
             return false;
         }
+
+        isEmpty = value is VBEmptyValue;
 
         if (value is VBNumericTypedValue or VBDateValue or VBBooleanValue or VBEmptyValue)
         {
@@ -1399,7 +1392,10 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Fail<VBStringValue>(error);
         }
 
-        return Succeed(new VBStringValue(string.Join(separator, elements.Select(Text))));
+        var length = elements.Sum(element => (long)Text(element).Length) + (long)separator.Length * Math.Max(0, elements.Count - 1);
+        return length > LongestString
+            ? Fail<VBStringValue>(VBRuntimeErrorId.OutOfStringSpace, nameof(Join), "the result is more than a String can hold")
+            : Succeed(new VBStringValue(string.Join(separator, elements.Select(Text))));
     }
 
     /// <inheritdoc/>
@@ -1866,12 +1862,22 @@ public sealed class StdStrings(IRuntimeSession session) : IStdStringsModule
             return Succeed(new VBStringValue(rest));
         }
 
-        var matches = rules.FindAll(rest, pattern);
+        var found = rules.FindAll(rest, pattern);
+        var matches = most == -1 ? found : found.Take(most);
+        var replacement = Text(replace);
+
+        // the matches are counted first only where a match at every character would make more than a String can hold.
+        if (rest.Length * (replacement.Length + 1L) > LongestString
+            && rest.Length + matches.Sum(match => (long)replacement.Length - match.Length) > LongestString)
+        {
+            return Fail<VBStringValue>(VBRuntimeErrorId.OutOfStringSpace, nameof(Replace), "the result is more than a String can hold");
+        }
+
         var replaced = new StringBuilder(rest.Length);
         var copied = 0;
-        foreach (var (index, length) in most == -1 ? matches : matches.Take(most))
+        foreach (var (index, length) in matches)
         {
-            replaced.Append(rest, copied, index - copied).Append(Text(replace));
+            replaced.Append(rest, copied, index - copied).Append(replacement);
             copied = index + length;
         }
 

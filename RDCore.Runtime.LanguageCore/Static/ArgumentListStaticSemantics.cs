@@ -215,13 +215,22 @@ internal static class ArgumentListStaticSemantics
     // The element types are matched as they are declared, except that every Enum is the same element type: an array of an Enum is no array of Long, nor
     // an array of Long one of an Enum, but it is an array of another Enum; an array of String * N is no array of String.
     // The standard library's array parameters are checked too: IRR given a Variant, or an array in parentheses.
-    // ArrayError checks those; ByRefError leaves an array parameter to it. A ParamArray and a Declare's parameter are not checked here.
+    // ArrayError checks those; ByRefError leaves an array parameter to it. A ParamArray's is not checked here, and of a Declare's only what
+    // DeclareArrayError says.
     private static VBCompileErrorInfo? ArrayError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
         if (parameter.ResolvedType is not VBArrayType { ItemType: var expected } || parameter is ParamArrayParameterSymbol
-            || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
-            || argument is MissingArgumentNode or ByValArgumentExpressionNode
-            || ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument) is not { IsSuccess: true, Result: { } given })
+            || argument is MissingArgumentNode or ByValArgumentExpressionNode)
+        {
+            return null;
+        }
+
+        if (procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
+        {
+            return DeclareArrayError(context, expected, argument);
+        }
+
+        if (ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument) is not { IsSuccess: true, Result: { } given })
         {
             return null;
         }
@@ -237,6 +246,35 @@ internal static class ArgumentListStaticSemantics
             NameOf(argument)) : null;
     }
 
+    // MS-VBA refuses at compile time an array of an Enum given to a Declare's array of Long, a variable or a record's field (observed in Excel). `a()` is
+    // the array itself, as `a` is (MS-VBAL §5.6.13.1). What a function returns, and a field of it, are not checked (not recorded in Excel).
+    private static VBCompileErrorInfo? DeclareArrayError(StaticEvaluationContext context, VBType expected, ExpressionNode argument)
+    {
+        if (argument is IndexExpressionNode { Callee: SimpleNameExpressionNode } emptyList && IndexExpressionNode.IsEmptyArgumentList(emptyList.Arguments))
+        {
+            argument = emptyList.Callee;
+        }
+
+        // the variable that is given, or whose field is: none for a field reached through a With block.
+        var variable = argument is MemberAccessExpressionNode access && IsRecordField(context, argument) ? access.Owner : argument;
+        if (expected is not VBLongType
+            || variable is not null && (variable is not SimpleNameExpressionNode name
+                || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol symbol
+                || ExpressionStaticSemanticsEvaluator.IsProcedure(symbol))
+            || ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument)
+                is not { IsSuccess: true, Result: VBArrayType { ItemType: VBEnumType } })
+        {
+            return null;
+        }
+
+        return VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatchArrayOrUserDefinedTypeExpected, argument.SourceLocation, NameOf(argument));
+    }
+
+    private static bool IsRecordField(StaticEvaluationContext context, ExpressionNode argument)
+        => argument is MemberAccessExpressionNode access
+            && (access.Owner is { } owner
+                ? ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, owner) is { IsSuccess: true, Result: VBUserDefinedType }
+                : context.EnclosingWithTargetType is VBUserDefinedType);
 
     private static string NameOf(ExpressionNode argument) => argument switch
     {

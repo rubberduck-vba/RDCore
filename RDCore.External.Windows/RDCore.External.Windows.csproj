@@ -18,4 +18,8 @@
     <ProjectReference Include="..\RDCore.External\RDCore.External.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="RDCore.Tests" />
+  </ItemGroup>
+
 </Project>

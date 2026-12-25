@@ -135,6 +135,33 @@ public sealed record class FormApplicationNameParams : AutomationRequest
     public string Name { get; init; } = string.Empty;
 }
 
+/// <summary>
+/// Request for <see cref="ExternalProtocol.FormScreen"/>.
+/// </summary>
+public sealed record class FormScreenParams : AutomationRequest
+{
+    /// <summary>
+    /// Whether the program that asks runs unattended.
+    /// </summary>
+    public bool Unattended { get; init; }
+}
+
+/// <summary>
+/// Response for <see cref="ExternalProtocol.FormScreen"/>.
+/// </summary>
+public sealed record class FormScreenResult : ExternalResult
+{
+    /// <summary>
+    /// The screen's width, in pixels of 1/96 inch.
+    /// </summary>
+    public double Width { get; init; }
+
+    /// <summary>
+    /// The screen's height, in pixels of 1/96 inch.
+    /// </summary>
+    public double Height { get; init; }
+}
+
 /// <summary>Request for <see cref="ExternalProtocol.FormHide"/> and <see cref="ExternalProtocol.FormIsShown"/>.</summary>
 public sealed record class FormParams : AutomationRequest
 {

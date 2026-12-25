@@ -216,7 +216,17 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
         BinaryArithmeticOperatorSemanticContext context, 
         ExpressionNode expression,
         OperatorEvaluationFrame frame)
-        => EffectiveTypeOf(OperationPlanner.ForValues(Operator, frame[InputIndex.BinaryLeftOperand].TypeInfo, frame[InputIndex.BinaryRightOperand].TypeInfo), expression);
+    {
+        var left = frame[InputIndex.BinaryLeftOperand];
+        var right = frame[InputIndex.BinaryRightOperand];
+        var plan = OperationPlanner.ForValues(Operator, left.TypeInfo, right.TypeInfo);
+
+        // MS-VBAL 5.6.9.3.2: only + has a String effective type, of two strings or of a string and Empty. A Variant whose subtype is not known reads as Empty
+        // and may hold a number: its operation with a string is the addition the table of 5.6.9.3 has, in Double, not a concatenation.
+        return plan.EffectiveType is VBStringType && (HasUnknownSubtype(left) || HasUnknownSubtype(right))
+            ? DetermineOperatorEffectiveTypeResult.Success(VBDoubleType.TypeInfo)
+            : EffectiveTypeOf(plan, expression);
+    }
 
     // MS-VBAL 5.6.9.3: "If the value type of any operand is an array, UDT or Error, runtime error 13 (Type mismatch) is raised."
     protected override LetCoercionResult ValidateOperand(IRuntimeSymbolResolver resolver, ExpressionNode expression, OperatorEvaluationFrame frame, InputIndex index)
@@ -257,6 +267,7 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
     /// Evaluates the <see cref="VBDateType"/> runtime semantics of a <em>binary arithmetic operator</em>.<br/>
     /// 👉 <see cref="VBDateValue"/> operands have been <em>let-coerced</em> to <see cref="VBDoubleValue"/> values for evaluation.
     /// </summary>
+    /// <param name="frame">The frame of the operation: what it says of its operands as they were given decides what an overflow does.</param>
     /// <param name="effectiveType">The <see cref="VBDateType"/> determined <em>effective data type</em> of the <em>arithmetic operation</em>.</param>
     /// <param name="lhs">The resolved <see cref="VBNumericTypedValue"/> of the left-hand side (LHS) <em>date binary expression</em> operand.</param>
     /// <param name="rhs">The resolved <see cref="VBNumericTypedValue"/> of the right-hand side (RHS) <em>date binary expression</em> operand.</param>
@@ -274,15 +285,18 @@ public abstract record class BinaryArithmeticOperatorRuntimeSemantics(
     /// </list>
     /// </returns>
     protected virtual RuntimeSemanticsEvaluationResult EvaluateBinaryExpressionResult(
+        OperatorEvaluationFrame frame,
         VBDateType effectiveType,
         VBNumericTypedValue lhs, VBNumericTypedValue rhs,
         ExpressionNode expression)
     {
-        // a result that is not a date - #12/31/9999# + 1 - is an overflow (MS-VBA, recorded in Excel).
+        // a result that is not a date - #12/31/9999# + 1 - is an overflow, or the Double with a Variant operand (MS-VBA, recorded in Excel).
         var serial = EvaluateManagedNumericOp(((VBDoubleValue)lhs).Value, ((VBDoubleValue)rhs).Value);
         return VBDateType.IsValidSerial(serial)
             ? RuntimeSemanticsEvaluationResult.Success(new VBDateValue(serial))
-            : OnOverflow(expression, Exceptions.VBRuntimeError_ArithmeticOverflow);
+            : VariantArithmeticOverflow.WidensDate(frame, serial)
+                ? RuntimeSemanticsEvaluationResult.Success(new VBDoubleValue(serial))
+                : OnOverflow(expression, Exceptions.VBRuntimeError_ArithmeticOverflow);
     }
 
     /// <summary>

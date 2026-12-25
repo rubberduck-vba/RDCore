@@ -4,6 +4,7 @@ using RDCore.External.Forms.RDForms;
 using RDCore.Forms.Model;
 using RDCore.SDK.Workspace.Forms;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace RDCore.Tests.External;
 
@@ -120,6 +121,26 @@ public sealed class RDFormsFontsTests
         Assert.AreEqual("Arial", name);
         Assert.IsFalse(label.Get(Properties.Font).Italic, "what is drawn is what the session says the font holds once it changed");
     }
+
+    // CS0618: a Currency is a CurrencyWrapper, as a server gives one.
+#pragma warning disable CS0618
+    [TestMethod]
+    public void ASize_IsGivenAsACurrency_ByAComponentsOwnFont_AndByAFontOfTheProgram()
+    {
+        var host = Substitute.For<ISessionObjectHost>();
+        host.Invoke(Arg.Is<SessionObjectCall>(call => call.Name == "Size")).Returns(new CurrencyWrapper(9.75m));
+        var own = Label("Label1");
+        var shared = Label("Label2");
+        var fonts = new RDFormsFonts();
+        fonts.Share(shared, Properties.Font, ProgramFont(host), Arial);
+        Assign(fonts.FontOf(own, Properties.Font), "Size", 12m);
+
+        Assert.AreEqual(12m, Assert.IsInstanceOfType<CurrencyWrapper>(SizeOf(fonts.FontOf(own, Properties.Font))).WrappedObject);
+        Assert.AreEqual(9.75m, Assert.IsInstanceOfType<CurrencyWrapper>(SizeOf(fonts.FontOf(shared, Properties.Font))).WrappedObject);
+
+        static object? SizeOf(RDFormsFont font) => RDFormsFontMembers.Invoke(font, "Size", AutomationInvocation.Get, [], CultureInfo.InvariantCulture);
+    }
+#pragma warning restore CS0618
 
     // Form1, with Text1, a TextBox in the form's font.
     private const string Designer =

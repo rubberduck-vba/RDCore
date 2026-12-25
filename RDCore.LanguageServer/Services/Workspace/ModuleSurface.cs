@@ -65,7 +65,8 @@ public sealed record class ModuleSurface(string Declarations, string References)
             block => !procedures.Any(procedure
                 => procedure.Uri == block.Uri && procedure.Range.Start < block.Range.Start && block.Range.Start <= procedure.Range.End));
 
-        var (declarations, references) = (new StringBuilder(), new StringBuilder());
+        // a class is a type the other modules name, and a standard module is not. The header that makes a module a class is trivia, not a declaration of the tree.
+        var (declarations, references) = (new StringBuilder(ModuleKinds.Of(parse, path: null).ToString()).Append('\n'), new StringBuilder());
         Append(declarations, references, tree, inBody: false, branches);
 
         // an annotation is trivia, and what a module says of itself: '@PredeclaredId, '@Exposed.

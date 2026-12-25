@@ -390,6 +390,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         }
 
         return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, assignment.Target, owner, arguments, assignment.Value,
+            isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget,
             (Provider: this, session, context, assignment, isSet),
             static (state, failed) => failed is { } error
                 ? error.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(error.ErrorInfo!)
@@ -456,9 +457,15 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
     // MS-VBA assigns what IEEE 754 arithmetic made of an operation that raised an error - an infinity, a NaN - to the Single or Double variable the
     // operation is assigned to, then raises it: `s = s * 10` leaves s infinite, `d = 0 / 0` a NaN. MS-VBAL §5.6.9.3.5 says so of a division of operands
     // declared Double; MS-VBA does it for any Single or Double arithmetic, and for a Double let-coerced to a Single. A variable of any other type - a
-    // Variant, a Long, a Currency - is left as it was (observed in Excel). The error is raised either way.
+    // Variant, a Long, a Currency - is left as it was, and so is a member of an object, whose accessor is not called (observed in Excel). The error is
+    // raised either way.
     private void AssignFloatingPointValue(IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, VBNumericTypedValue ieee)
     {
+        if (!_assignments.IsAssignedInPlace(session, context, assignment.Target))
+        {
+            return;
+        }
+
         VBTypedValue? assigned = _expressionEvaluator.DeclaredTypeOf(session, assignment.Target, context) switch
         {
             VBSingleType => new VBSingleValue((float)ieee.AsDouble),
@@ -567,7 +574,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         // MS-VBAL §5.4.3.9: a property is Set by invoking its Property Set with the value - one of a standard module on nothing, from anywhere, by its bare
         // name or through its module (MS-VBA, observed in Excel); one of a class, from the class's own code, on the object whose code it is. It has no storage of
         // its own for the value to be written to.
-        if (!isOwnResult && target is IVBPropertyMemberSymbol && ((Symbol)target).Uri.AbsoluteUri != context.Scope.AbsoluteUri
+        if (!isOwnResult && target is IVBPropertyMemberSymbol
             && SetAccessorOf(session, (VBTypeMemberSymbol)target) is { } setter)
         {
             return SetProperty(session, context, assignment, setter, valueResult.Result!);
