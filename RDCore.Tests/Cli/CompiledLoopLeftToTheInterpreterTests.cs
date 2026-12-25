@@ -98,6 +98,7 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
     [DataRow("Do|S = S & P.Text|Do|N = P.Bump(N) + 0|Loop Until P.Size(S) < N|Loop Until P.Size(S) >= 3|" + Hot, 2L, DisplayName = "one inside another")]
     [DataRow("One:|S = S & P.Text|Two:|N = P.Bump(N) + 0|If P.Size(S) < 3 Then GoTo One|If P.Size(S) + 2 > N Then GoTo Two|" + Hot, 2L,
         DisplayName = "two made with GoTo that overlap")]
+    [DataRow("T = 4|T = T * 3 + 1|Do|N = P.Bump(N) + 0|Loop Until P.Size(\"ab\") <= N", 2L, DisplayName = "among statements, in a procedure with no other loop")]
     public async Task TheLoopIsHandedOver_OnceForEachTimeItIsEntered(string body, long atMost)
         => await AssertHandsOverAtMostAsync(Working(body), "Work", atMost, Classes);
 
@@ -127,6 +128,12 @@ public sealed class CompiledLoopLeftToTheInterpreterTests
                 "    Loop Until P.Size(\"abcde\") <= N",
                 "    Work = N & \"|\" & P.Calls",
                 "End Function"))], "| 5|5 |");
+
+    // so is a GoSub whose subroutine compiled code runs: at each of 5 passes, at most the statement of the subroutine and the condition are handed over.
+    [TestMethod]
+    public async Task AGoSubInTheLoop_IsWhatTheLoopIsCompiledFor()
+        => await AssertHandsOverAtMostAsync(Working("Do|GoSub Count|Loop Until P.Size(\"abcde\") <= N", "Count:|N = P.Bump(N) + 0|Return"), "Work", 11, Classes,
+            "| 5||0|0|5 |");
 
     // where the program leaves the loop, and what it finds there: a For around it still has its counter, its end and its step, and a loop entered at its last
     // instruction, which falls through to the next, has its variables read back too.
