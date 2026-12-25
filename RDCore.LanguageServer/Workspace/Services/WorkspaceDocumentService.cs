@@ -106,13 +106,17 @@ internal interface IWorkspaceDocumentService
     /// document stay what they are, so that whatever was parsed of it is the caller's to forget.
     /// </summary>
     /// <param name="id">The document.</param>
-    /// <returns>Whether the companion is other than the one the document had; <see langword="false"/> when there is no such document.</returns>
+    /// <returns>
+    /// Whether the companion is other than the one the document had; <see langword="false"/> when there is no such document of a file, or access to the
+    /// companion is denied.
+    /// </returns>
     bool ReloadCompanion(TextDocumentIdentifier id);
 
     /// <summary>
     /// Moves a document to another path, as the client renamed its file: the document keeps its text, its version, whether it is open, and the projects it is a module
-    /// of - nothing is read from disk, so that the text a client has open and has not saved is not lost. Its companion file goes with it unless its extension changes, as a
-    /// form's does when it is ported (<c>.frm</c> to <c>.rdform</c>): a companion is of its module's extension. A document the client has open at the new path is kept instead - its text, version and open state - and gains the projects of the old one; one that was only read from disk is replaced.
+    /// of. Nothing is read from disk, so that the text a client has open and has not saved is not lost. Its companion file goes with it unless its extension
+    /// changes, as a form's does when it is ported (<c>.frm</c> to <c>.rdform</c>): a companion is of its module's extension. A document the client has open at
+    /// the new path is kept instead (its text, version and open state) and gains the projects of the old one; one that was only read from disk is replaced.
     /// </summary>
     /// <param name="id">The document at the path it had.</param>
     /// <param name="newId">The path it has now.</param>

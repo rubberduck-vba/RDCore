@@ -538,7 +538,7 @@ internal sealed class RenameWorkspace
         if (plan.Module is { } renamedModule && part.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == renamedModule.AbsoluteUri) is { } file
             && file.Range is null)
         {
-            // edited where it is, before any file is renamed: a client that does not rename files is sent it too, as it is a .frm's Begin line.
+            // edited where it is, before any file is renamed: a client that does not rename files is sent it too, as it is sent a .frm's Begin line.
             if (DocumentNameEditOf(file, target.Name, newName) is { } documentName)
             {
                 changes = changes.Append(documentName);

@@ -107,9 +107,9 @@ internal interface IWorkspaceReloadService
     /// </summary>
     /// <remarks>
     /// Only a file the project lists is read: the project file says what the workspace is. A document the client has open is the client's, and its text is not
-    /// read. A form's companion file (its <c>.frx</c>, its <c>.xaml</c>) is no client's: one that changed reads again that of the listed module of the same
-    /// name, open or not. A file whose text and companion are what was loaded is nothing changed, as when the server wrote it. A module whose file is gone is
-    /// taken out of the environment host, and its document is missing until the project file no longer lists it.
+    /// read. A form's companion file (its <c>.frx</c>, its <c>.xaml</c>) is not the client's: one that changed reads again that of the listed module of the
+    /// same name, open or not. A file whose text and companion are what was loaded is nothing changed, as when the server wrote it. A module whose file is gone
+    /// is taken out of the environment host, and its document is missing until the project file no longer lists it.
     /// </remarks>
     /// <param name="files">The files that changed, created or were deleted.</param>
     /// <param name="token">A token that cancels the reload.</param>
