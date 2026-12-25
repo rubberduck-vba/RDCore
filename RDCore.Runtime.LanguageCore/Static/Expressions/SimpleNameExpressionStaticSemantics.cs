@@ -83,15 +83,17 @@ public sealed record class SimpleNameExpressionStaticSemantics : IStaticSemantic
     // be told apart from the character, and is not. A function of the library whose name is reserved (Len, CVar, Abs, CInt ...) takes any character, which
     // MS-VBA ignores: Len$("abc") is 3, a Long, and CVar$(5) is 5, an Integer (observed in Excel), where an
     // ordinary function of the library refuses it (Asc$, Sqr$).
+    // The character on the name of an array is the type of its elements: Dim a$() is an array of String, and a$(1) is one of them.
     private static VBCompileErrorInfo? TypeDeclarationCharacterMismatch(SimpleNameExpressionNode name, Symbol symbol)
     {
         if (name.TypeHint is not { Length: > 0 } hint
             || string.Equals(symbol.Name, name.WrittenName, StringComparison.OrdinalIgnoreCase)
             || ReservedNameStaticSemantics.IsReservedFunctionOfTheLibrary(name, symbol)
             || symbol is not ITypedSymbol { ResolvedType: var declared }
-            || declared is VBUnknownType
+            || (declared is VBArrayType { ItemType: var item } ? item : declared) is not { } stated
+            || stated is VBUnknownType
             || !IntrinsicVBTypes.TryResolveTypeHint(hint, out var hinted)
-            || hinted.Equals(declared))
+            || hinted.Equals(stated))
         {
             return null;
         }
