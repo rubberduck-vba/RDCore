@@ -583,6 +583,8 @@ public sealed class FormReadInAServersEventTests
         "Activate | changed 30 | False | QueryClose | Terminate | handled | filled", DisplayName = "a form that Main showed")]
     [DataRow("ExampleView.Show vbModeless", "DoEvents: Unload ExampleView", "Activate | QueryClose | Terminate | handled | filled",
         DisplayName = "DoEvents, with a form shown")]
+    [DataRow("", "ExampleView.Width = 300: Debug.Print \"set\": Unload ExampleView", "Resize 300 | set | QueryClose | Terminate | handled | filled",
+        DisplayName = "a size, whose Resize runs inside")]
     public async Task AUserFormInTheEventsHandler_IsUsed_AndTheCallGoesOn(string before, string changed, string printed)
         => Assert.AreEqual((ExecutionOutcome.Completed, printed), await UserFormAsync(before, changed + ": Debug.Print \"handled\""));
 
@@ -648,6 +650,7 @@ public sealed class FormReadInAServersEventTests
             "Private Sub UserForm_Activate()", "    Debug.Print \"Activate\"", "    If Me.Caption = \"modal\" Then Me.Hide", "End Sub",
             "Private Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)", "    Debug.Print \"QueryClose\"",
             string.Join("\r\n", closing), "End Sub",
+            "Private Sub UserForm_Resize()", "    Debug.Print \"Resize \" & Me.Width", "End Sub",
             "Private Sub UserForm_Terminate()", "    Debug.Print \"Terminate\"", "End Sub");
         arrange?.Invoke(apartment, cells);
 
