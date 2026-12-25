@@ -13,8 +13,8 @@ namespace RDCore.External.Hosting;
 /// <remarks>
 /// <para>
 /// Every request is a call the program is waiting for, and is made as it arrives, on the thread it arrives on: the platform's server takes it to the thread it has to be
-/// made from. A call made by a handler of an event, or by code evaluated where the handler is stopped, is the exception (<see cref="AutomationRequest.HandlingEvent"/>):
-/// the thread the server raised the event on is waiting for the handlers, and is the one that makes it.
+/// made from. A call made by a handler of an event, or by code evaluated where the handler of a synchronous one is stopped, is the exception
+/// (<see cref="AutomationRequest.HandlingEvent"/>): the thread the server raised the event on is waiting for the handlers, and is the one that makes it.
 /// </para>
 /// <para>
 /// An event goes to the environment host, which says when it is handled, and the thread that raised it waits for the answer - doing meanwhile the calls the handlers make,

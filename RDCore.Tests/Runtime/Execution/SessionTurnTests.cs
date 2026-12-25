@@ -1587,31 +1587,32 @@ public sealed class SessionTurnTests
         CollectionAssert.AreEqual(new[] { "handled", "later", "inside the program" }, said);
     }
 
-    // the external host's thread that raised an event makes only the calls that say they are made for it, until its handler is done: code beside a stop of that
-    // handler makes its calls for that event.
+    // the external host's thread that raised a synchronous event makes only the calls that say they are made for it, until its handler is done: code beside a stop
+    // of that handler makes its calls for that event. The thread of an asynchronous one makes any call, and that code's are made for no event.
     [TestMethod]
-    [DataRow(7L, DisplayName = "in the handler of an event")]
-    [DataRow(0L, DisplayName = "where no event is handled")]
-    public async Task CodeBesideAStop_HasTheEventOfTheThreadThatWaitsThere_AndItsThreadHasItsOwnAgainAfter(long handled)
+    [DataRow(7L, true, 7L, DisplayName = "in the handler of a synchronous event")]
+    [DataRow(7L, false, 0L, DisplayName = "in the handler of an asynchronous event")]
+    [DataRow(0L, false, 0L, DisplayName = "where no event is handled")]
+    public async Task CodeBesideAStop_HasTheSynchronousEventOfTheThreadThatWaitsThere_AndItsThreadHasItsOwnAgainAfter(long handled, bool isSynchronous, long lent)
     {
         var turn = new SessionTurn();
         var (beside, after, onceOver) = (-1L, -1L, -1L);
 
         await OnItsOwnThread(() =>
         {
-            RemoteAutomationServer.HandlingEvent = handled;
+            RemoteAutomationServer.HandlingEvent = (handled, isSynchronous);
             turn.Enter();
             using (turn.Stopped())
             {
                 Started(() =>
                 {
-                    RemoteAutomationServer.HandlingEvent = 3;
+                    RemoteAutomationServer.HandlingEvent = (3, true);
                     using (turn.Alongside())
                     {
-                        beside = RemoteAutomationServer.HandlingEvent;
+                        beside = RemoteAutomationServer.HandlingEvent.Number;
                     }
 
-                    after = RemoteAutomationServer.HandlingEvent;
+                    after = RemoteAutomationServer.HandlingEvent.Number;
                 }).Join();
             }
 
@@ -1619,13 +1620,13 @@ public sealed class SessionTurnTests
             {
                 using (turn.Alongside())
                 {
-                    onceOver = RemoteAutomationServer.HandlingEvent;
+                    onceOver = RemoteAutomationServer.HandlingEvent.Number;
                 }
             }).Join();
             turn.Exit();
         }).WaitAsync(Hang);
 
-        Assert.AreEqual(handled, beside, "beside the stop");
+        Assert.AreEqual(lent, beside, "beside the stop");
         Assert.AreEqual(3L, after, "the thread's own, after");
         Assert.AreEqual(0L, onceOver, "once the stop is over");
     }

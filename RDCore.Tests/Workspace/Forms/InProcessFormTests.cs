@@ -900,7 +900,7 @@ public sealed class InProcessFormTests
         var handler = RDFormsUI.Dispatcher.InvokeAsync(() =>
         {
             var outer = RemoteAutomationServer.HandlingEvent;
-            RemoteAutomationServer.HandlingEvent = 7;
+            RemoteAutomationServer.HandlingEvent = (7, true);
             try
             {
                 Dispatcher.UIThread.Post(() =>
@@ -909,7 +909,7 @@ public sealed class InProcessFormTests
                     dispatched.SetResult();
                 }, DispatcherPriority.Background);
                 ServedThread.Current!.WaitFor(answered.WaitHandle);
-                said.Enqueue($"handler of {RemoteAutomationServer.HandlingEvent}");
+                said.Enqueue($"handler of {RemoteAutomationServer.HandlingEvent.Number}");
             }
             finally
             {
@@ -920,10 +920,10 @@ public sealed class InProcessFormTests
         var asked = Task.Run(() =>
         {
             var outer = RemoteAutomationServer.HandlingEvent;
-            RemoteAutomationServer.HandlingEvent = 8;
+            RemoteAutomationServer.HandlingEvent = (8, true);
             try
             {
-                RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () => said.Enqueue($"call for {RemoteAutomationServer.HandlingEvent}"));
+                RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () => said.Enqueue($"call for {RemoteAutomationServer.HandlingEvent.Number}"));
             }
             finally
             {
