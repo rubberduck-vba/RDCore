@@ -14,8 +14,8 @@ namespace RDCore.Tests.Symbols;
 
 /// <summary>
 /// The designer half of a form's port to RDForms: the edit that turns a <c>.frm</c> and its <c>.frx</c> into a <c>.rdform</c> and a <c>.xaml</c>, applied
-/// to files; each reason the port is refused, with an empty edit; the companion that is kept when it cannot be read in full; and the share of the file
-/// that the <c>.rdform</c> keeps.
+/// to files; each reason the port is refused, with an empty edit; the companion that is kept when the <c>.xaml</c> does not hold all of its data, or when
+/// another form may use it; and the share of the file that the <c>.rdform</c> keeps.
 /// </summary>
 [TestClass]
 public sealed class FormPorterTests
@@ -240,15 +240,71 @@ public sealed class FormPorterTests
     public Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_IsKept(string control, string property, string name)
         => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx)), BoardFrx, name);
 
+    // a property the control's class does not have; and one that is set twice, whose last value is read and the first is not.
+    [TestMethod]
+    [DataRow("Palette         =   \"Board.frx\":0006", DisplayName = "a property the class does not have")]
+    [DataRow("Caption         =   $\"Board.frx\":0006\r\n      Caption         =   \"x\"", DisplayName = "a property that is set twice")]
+    public Task AFrxThatHoldsDataThePortDropsOfAControlItKnows_IsKept(string properties)
+        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", properties)), ("Board.frx", BoardFrx)), BoardFrx, "Notes1");
+
+    [TestMethod]
+    public Task AFrxWithDataThatNoPropertyCites_IsKept()
+        => AssertKeepsTheFrxAsync(Files(("Board.frm", BoardWith("VB.Label Notes1", "Caption         =   \"x\"")), ("Board.frx", BoardFrx)), BoardFrx,
+            "no property of Board");
+
+    [TestMethod]
+    [DataRow("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006", 15)]
+    [DataRow("Vendor.Chart Chart1", "Height          =   100", 6)]
+    public async Task AFrxWhoseDataIsAllInTheXaml_IsDeleted(string control, string property, int length)
+    {
+        var files = Files(("Board.frm", BoardWith(control, property)), ("Board.frx", BoardFrx[..length]));
+
+        var port = Port(files, "Board");
+        await ApplyAsync(files, port);
+
+        CollectionAssert.AreEquivalent(new[] { "Board.rdform", "Board.xaml" }, files.AllFiles.Select(Path.GetFileName).ToArray());
+        Assert.IsFalse(port.Findings.Any(finding => finding.Code == "portForm.companionKept"));
+    }
+
+    // Options is a copy of Board, made by hand, and cites its .frx.
+    [TestMethod]
+    [DataRow("Board", "Options")]
+    [DataRow("Options", "Options.frm")]
+    public async Task AFrxTwoFormsCite_IsKept_WhicheverIsPorted(string ported, string named)
+    {
+        var board = BoardWith("VB.Label Notes1", "Caption         =   $\"Board.frx\":0006");
+        var options = Windows1252.GetBytes(Windows1252.GetString(board).Replace("VB.Form Board", "VB.Form Options", StringComparison.Ordinal)
+            .Replace("VB_Name = \"Board\"", "VB_Name = \"Options\"", StringComparison.Ordinal));
+        // the helper hands a form the bytes of the .frx of its own name
+        var files = Files(("Board.frm", board), ("Options.frm", options), ("Board.frx", BoardFrx), ("Options.frx", BoardFrx));
+
+        var port = Port(files, ported);
+        await ApplyAsync(files, port);
+
+        Assert.IsTrue(files.File.Exists(PathOf(ported + ".xaml")), "the form is ported");
+        Assert.IsTrue(files.File.Exists(PathOf("Board.frx")), "the other form still needs it");
+        StringAssert.Contains(port.Findings.Single(finding => finding.Code == "portForm.companionKept").Message, named);
+    }
+
+    private static readonly byte[] BoardUserForm = Windows1252.GetBytes(
+        "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Board\r\n   Caption         =   \"Board\"\r\n" +
+        "   OleObjectBlob   =   \"Board.frx\":0000\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\nOption Explicit\r\n");
+
     [TestMethod]
     public Task AUserFormsFrxThatHoldsAControlRDFormsDoesNotHave_IsKept()
     {
-        var frm = Windows1252.GetBytes(
-            "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Board\r\n   Caption         =   \"Board\"\r\n" +
-            "   OleObjectBlob   =   \"Board.frx\":0000\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\nOption Explicit\r\n");
         var frx = UserFormCompanion.OfAnActiveXControl("Chart1", new Guid("0F5A3B52-6E1D-4C8E-9C55-2B7D31A0E4F7"), [1, 2, 3, 4]);
 
-        return AssertKeepsTheFrxAsync(Files(("Board.frm", frm), ("Board.frx", frx)), frx, "Chart1");
+        return AssertKeepsTheFrxAsync(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), frx, "Chart1");
+    }
+
+    // an RDForms CheckBox shows no picture, so the port writes only what it was: its format and its length.
+    [TestMethod]
+    public Task AUserFormsFrxThatHoldsAPictureThePortDrops_IsKept()
+    {
+        var frx = UserFormCompanion.OfACheckBox("Check1", [(byte)'B', (byte)'M', 1, 2]);
+
+        return AssertKeepsTheFrxAsync(Files(("Board.frm", BoardUserForm), ("Board.frx", frx)), frx, "Check1");
     }
 
     [TestMethod]

@@ -133,7 +133,16 @@
     <value>Le portage a réécrit du code pour RDForms, qui a ses propres classes et dont les longueurs sont en pixels : {0}</value>
   </data>
   <data name="CompanionKept" xml:space="preserve">
-    <value>{0} est conservé : une partie n'a pas pu être lue, et le portage ne supprime rien de ce qu'il n'a pas repris.</value>
+    <value>{0} est conservé : il contient des données de {1} que le portage n'a pas reprises.</value>
+  </data>
+  <data name="CompanionHasMore" xml:space="preserve">
+    <value>{0} est conservé : il contient des données qu'aucune propriété de {1} n'utilise.</value>
+  </data>
+  <data name="CompanionOfAnotherName" xml:space="preserve">
+    <value>{0} est conservé : son nom n'est pas celui de {1}, donc un autre module peut l'utiliser.</value>
+  </data>
+  <data name="CompanionShared" xml:space="preserve">
+    <value>{0} est conservé : {1} l'utilise aussi.</value>
   </data>
   <data name="HistoryWeak" xml:space="preserve">
     <value>{0} de {1} est conservé dans {2}, sous les {3} que vise le portage pour que git suive le renommage. Validez ensemble la suppression de {1} et l'ajout de {2} (git add -A) : git suit un renommage qui garde au moins la moitié du fichier.</value>

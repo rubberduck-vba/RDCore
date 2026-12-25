@@ -96,7 +96,7 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 
 /// <summary>
 /// Ports a Visual Basic 6.0 form or a UserForm to RDForms: the designer half. The <c>.frm</c> becomes a <c>.rdform</c>, which keeps what
-/// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when everything in it was read.
+/// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when the <c>.xaml</c> holds all of its data.
 /// The code that has another meaning with RDForms is rewritten where its object is known to be the form's, in the form's module and in the others. Any other
 /// line that RDForms does differently stays as it is written, with a finding that says what to write.
 /// </summary>
@@ -110,7 +110,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
 /// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when a module of the project has a syntax error, which leaves code unchecked. No code of a
 /// project that parses refuses it: what <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A
-/// companion that cannot be read in full is kept, with a notice. The port runs no git.
+/// <c>.frx</c> with data that the <c>.xaml</c> does not hold is kept, and so is one that another form may use, with a notice that says whose. The port runs no
+/// git.
 /// </para>
 /// </remarks>
 public static class FormPorter
@@ -161,7 +162,7 @@ public static class FormPorter
         }
 
         var companion = FormDesigner.CompanionPathOf(frm, request.Text) is { } path ? new Uri(path) : null;
-        var (form, moduleText, moduleLine, findings, lost, error) = Read(kind == FormDesignerKind.MSForms, request.Form, request.Text, request.Companion);
+        var (form, moduleText, moduleLine, findings, error) = Read(kind == FormDesignerKind.MSForms, request.Form, request.Text, request.Companion);
         if (form is null || moduleText.Length == 0)
         {
             return Refused("Unreadable", name, error ?? string.Empty);
@@ -189,6 +190,7 @@ public static class FormPorter
         var code = FormCodeEdits.Of(uses.SelectMany(use => use.Edits));
         var own = code.GetValueOrDefault(request.Form.AbsoluteUri) ?? [];
 
+        var document = FormXaml.Write(form) + "\n";
         var changes = new List<WorkspaceEditDocumentChange>
         {
             new(new RenameFile
@@ -198,7 +200,7 @@ public static class FormPorter
             }),
             EditOf(rdform, [new TextEdit { Range = new LspRange(0, 0, moduleLine - 1, 0), NewText = string.Empty }, .. own]),
             new(new CreateFile { Uri = DocumentUri.From(xaml), Options = new CreateFileOptions { Overwrite = false, IgnoreIfExists = false } }),
-            EditOf(xaml, [new TextEdit { Range = new LspRange(0, 0, 0, 0), NewText = FormXaml.Write(form) + "\n" }]),
+            EditOf(xaml, [new TextEdit { Range = new LspRange(0, 0, 0, 0), NewText = document }]),
         };
         changes.AddRange(code.Where(file => file.Key != request.Form.AbsoluteUri).Select(file => EditOf(new Uri(file.Key), file.Value)));
 
@@ -214,11 +216,11 @@ public static class FormPorter
             notes.Add(Note("CodePorted", Where(rewritten)));
         }
 
-        if (companion is { } cited && request.Companion is not null)
+        if (companion is { } cited && request.Companion is { } data)
         {
-            if (lost)
+            if (WhyKept(cited.LocalPath, data) is { } kept)
             {
-                notices.Add(Note("CompanionKept", Path.GetFileName(cited.LocalPath)));
+                notices.Add(kept);
             }
             else
             {
@@ -243,6 +245,21 @@ public static class FormPorter
         }));
         return port;
 
+        // the .frx goes only where the .xaml holds all of it, and where it is this form's alone.
+        RefactorNotice? WhyKept(string frx, byte[] data)
+        {
+            var file = Path.GetFileName(frx);
+            var designer = request.Text[..^moduleText.Length];
+            var (owners, hasMore) = FormCompanion.LeftBehind(kind == FormDesignerKind.MSForms, form.Name, designer, file, data, document);
+            return owners.Count > 0 ? Kept("CompanionKept", string.Join(", ", owners))
+                : !string.Equals(frx, Path.ChangeExtension(frm, ".frx"), StringComparison.OrdinalIgnoreCase) ? Kept("CompanionOfAnotherName", name)
+                : modules.FirstOrDefault(each => each.Uri != module.Uri && FormCompanion.IsCitedBy(each, frx)) is { } other ? Kept("CompanionShared", other.Name)
+                : hasMore ? Kept("CompanionHasMore", form.Name)
+                : null;
+
+            RefactorNotice Kept(string why, string whose) => Note(why, file, whose) with { Code = Code("CompanionKept") };
+        }
+
         RefactorNotice Note(string kind, params string[] arguments) => new()
         {
             Code = Code(kind), Kind = RefactorNoticeKind.Note, Message = Format(kind, arguments), Location = new SourceLocation(request.Form, default),
@@ -254,9 +271,9 @@ public static class FormPorter
         }, [], []);
     }
 
-    // the form, the part of the file after the designer block and its first line, what the read reports, and whether it lost what the companion holds.
+    // the form, the part of the file after the designer block and its first line, and what the read reports.
     // Error is the reader's: the file holds no form it can read, and its message is the refusal's reason.
-    private static (FormDefinition? Form, string ModuleText, int ModuleLine, IReadOnlyList<RefactorNotice> Findings, bool Lost, string? Error) Read(
+    private static (FormDefinition? Form, string ModuleText, int ModuleLine, IReadOnlyList<RefactorNotice> Findings, string? Error) Read(
         bool userForm, Uri file, string text, byte[]? companion)
     {
         // a finding of a line of the designer file is at the start of that line; one of an MSForms control is of no line.
@@ -271,15 +288,12 @@ public static class FormPorter
             var import = MSFormsFormReader.Read(text, companion);
             return (import.Form, import.ModuleText, import.ModuleLine,
                 [.. import.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, null))],
-                import.Diagnostics.Any(diagnostic => diagnostic.Kind
-                    is MSFormsImportDiagnosticKind.MissingCompanion or MSFormsImportDiagnosticKind.UnreadableDesignerData),
                 import.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == MSFormsImportSeverity.Error)?.Message);
         }
 
         var read = VB6FormReader.Read(text, companion);
         return (read.Form, read.ModuleText, read.ModuleLine,
             [.. read.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, diagnostic.Line))],
-            read.Diagnostics.Any(diagnostic => diagnostic.Kind is VB6ImportDiagnosticKind.MissingCompanion or VB6ImportDiagnosticKind.MissingRecord),
             read.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == VB6ImportSeverity.Error)?.Message);
     }
 

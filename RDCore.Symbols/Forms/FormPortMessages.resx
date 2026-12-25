@@ -133,7 +133,16 @@
     <value>The port rewrote code for RDForms, whose classes are its own and whose lengths are in pixels: {0}</value>
   </data>
   <data name="CompanionKept" xml:space="preserve">
-    <value>{0} is kept: part of it could not be read, and the port deletes nothing it did not carry over.</value>
+    <value>{0} is kept: it holds data of {1} that the port did not carry over.</value>
+  </data>
+  <data name="CompanionHasMore" xml:space="preserve">
+    <value>{0} is kept: it holds data that no property of {1} uses.</value>
+  </data>
+  <data name="CompanionOfAnotherName" xml:space="preserve">
+    <value>{0} is kept: its name is not that of {1}, so another module may use it.</value>
+  </data>
+  <data name="CompanionShared" xml:space="preserve">
+    <value>{0} is kept: {1} uses it too.</value>
   </data>
   <data name="HistoryWeak" xml:space="preserve">
     <value>{0} of {1} is kept in {2}, under the {3} the port aims at for git to follow the rename. Commit the deletion of {1} and the addition of {2} together (git add -A): git follows a rename that keeps at least half of the file.</value>

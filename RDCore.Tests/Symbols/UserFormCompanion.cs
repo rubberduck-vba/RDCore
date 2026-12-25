@@ -4,18 +4,31 @@ using System.Text;
 namespace RDCore.Tests.Symbols;
 
 /// <summary>
-/// The bytes of the <c>.frx</c> of an invented UserForm that holds one ActiveX control, which is of no class of Microsoft Forms: the VBE's 24-byte header, then
-/// a compound file ([MS-CFB]) of a form stream (<c>f</c>, [MS-OFORMS] 2.2.10) and an object stream (<c>o</c>) that holds the control's own data.
+/// The bytes of the <c>.frx</c> of an invented UserForm that holds one control: the VBE's 24-byte header, then a compound file ([MS-CFB]) of a form stream
+/// (<c>f</c>, [MS-OFORMS] 2.2.10) and an object stream (<c>o</c>) that holds the control's own data.
 /// </summary>
 internal static class UserFormCompanion
 {
     private const int HeaderSize = 24, SectorSize = 512, EntrySize = 128;
     private const uint EndOfChain = 0xFFFFFFFE, Free = 0xFFFFFFFF, FatSector = 0xFFFFFFFD;
 
-    public static byte[] OfAnActiveXControl(string name, Guid classId, byte[] data)
+    // a class of the form's own table, and Microsoft Forms' CheckBox ([MS-OFORMS] 2.4.5).
+    private const int FirstOfTheTable = 0x8000, CheckBox = 26;
+
+    public static byte[] OfAnActiveXControl(string name, Guid classId, byte[] data) => Of(name, FirstOfTheTable, classId, data);
+
+    // a MorphDataControl ([MS-OFORMS] 2.2.5) that stores its Picture (bit 28) alone, then the picture, then a TextProps that stores nothing.
+    public static byte[] OfACheckBox(string name, byte[] picture) => Of(name, CheckBox, Guid.Empty,
+    [
+        0, 2, .. Int16(12), .. Int32(1 << 28), .. Int32(0), 0xFF, 0xFF, 0, 0,
+        .. new Guid("0BE35204-8F91-11CE-9DE3-00AA004BB851").ToByteArray(), .. Int32(0x746C), .. Int32(picture.Length), .. picture,
+        0, 2, .. Int16(4), .. Int32(0),
+    ]);
+
+    private static byte[] Of(string name, int classIndex, Guid classId, byte[] data)
     {
         // the sectors after the file's header: the FAT, the directory, then the two streams, of one sector each.
-        var form = FormStream(name, classId, data.Length);
+        var form = FormStream(name, classIndex, classId, data.Length);
         var file = new byte[HeaderSize + SectorSize * 5];
         BinaryPrimitives.WriteInt32LittleEndian(file.AsSpan(4), SectorSize * 5);
         var storage = file.AsSpan(HeaderSize);
@@ -70,14 +83,14 @@ internal static class UserFormCompanion
     }
 
     // a FormControl that stores no property, a class table of the one class, and the site of the one control.
-    private static byte[] FormStream(string name, Guid classId, int size)
+    private static byte[] FormStream(string name, int classIndex, Guid classId, int size)
     {
         var written = Encoding.Latin1.GetBytes(name);
         byte[] padded = [.. written, .. new byte[(4 - written.Length % 4) % 4]];
 
-        // the site's Name (0), ID (2), ObjectStreamSize (5), TabIndex (6) and ClsidCacheIndex (7): the first class of the table is 0x8000.
+        // the site's Name (0), ID (2), ObjectStreamSize (5), TabIndex (6) and ClsidCacheIndex (7).
         const int Mask = 1 | 1 << 2 | 1 << 5 | 1 << 6 | 1 << 7;
-        byte[] site = [.. Int32(Mask), .. Int32(written.Length | int.MinValue), .. Int32(1), .. Int32(size), .. Int16(0), .. Int16(0x8000), .. padded];
+        byte[] site = [.. Int32(Mask), .. Int32(written.Length | int.MinValue), .. Int32(1), .. Int32(size), .. Int16(0), .. Int16(classIndex), .. padded];
         return
         [
             0, 4, .. Int16(4), .. Int32(0),
