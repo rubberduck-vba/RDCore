@@ -130,12 +130,17 @@ property after the target would. This holds for a variable, `Me`, a public varia
 
 | The target holds | Result |
 |---|---|
-| An object whose class has a default property | The property is assigned. |
+| An object whose class has a default property with a `Property Let` | The property is assigned, whether or not it has a `Property Get`. |
 | `Nothing`, declared `As New` | The target is given its object first, and that object's property is assigned. |
 | `Nothing` | Error 91. |
 | An object whose class has no default property | Error 438. |
 | An object whose default property can only be read, and returns no object | Error 451. Where the target is declared `Object`, the `Property Get` runs first, and an error it raises is the statement's. |
 | An object whose default member is a function that can be called with no argument | Error 438 when the target is declared as a class; error 450 when it is reached late-bound. |
+
+A default property that has a `Property Let` and no `Property Get` is assigned with the arguments the target is given: `h = 5`, `h(1) = 5` and
+`GetH()(1) = 5` call it, early-bound or late-bound (observed in Excel). An argument that it takes and the target does not give is error 449. It has no value
+to read: `x = h(1)` is the compile error [VBC09345](../diagnostics/vbc09345.md) where `h` is declared as the class, and `x = o` and
+`x = o(1)` are error 450 where `o` is an `Object`.
 
 A target declared as an interface class has the default property of that class: the Let runs the `Property Let` that the object's class implements it with
 ([**RD-VBAL §5.3.1.9**](rd-vbal.5.3.1.9.implemented-name-declarations.md)), whatever default member the object's own class has. This holds for a
