@@ -198,7 +198,7 @@ public sealed class ServerEventObjectTests
         Assert.IsEmpty(server.HeldParts);
     }
 
-    // the debugger's Stop, at a Stop statement of the handler, which holds the event's object then.
+    // the debugger's Stop, which wipes the session, at a Stop statement of the handler, which holds the event's object then.
     [TestMethod]
     [Timeout(60_000)]
     [DataRow(VBExecutionEngine.Interpreter)]
@@ -214,7 +214,7 @@ public sealed class ServerEventObjectTests
             {
                 Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
                 Assert.HasCount(1, server.HeldParts);
-                Assert.IsTrue((await new HostDebugTerminateHandler(sessionProvider).Handle(new HostDebugTerminateParams(), CancellationToken.None)).Acted);
+                Assert.IsTrue((await new HostDebugTerminateHandler(sessionProvider).Handle(new HostDebugTerminateParams { Wipe = true }, CancellationToken.None)).Acted);
             },
             debug: true, libraries: Libraries(server), engine: engine);
 
