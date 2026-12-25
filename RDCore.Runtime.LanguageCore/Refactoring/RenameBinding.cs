@@ -34,14 +34,8 @@ public static class RenameBinding
 
         if (NameOccurrences.NameAt(source, position) is not { } name)
         {
-            if (DebugNameAt(source, position) is { } debug)
-            {
-                return DebugSymbolOf(context, source, position, debug.Name, debug.IsMember) is { } named ? (debug.Range, named) : null;
-            }
-
-            return NameOccurrences.TypeNameAt(source, position) is { } typeName
-                && context.Resolver.ResolveType(typeName.Name, ScopeKind.Local, NameOccurrences.ScopeOf(context, source, position).Uri).Symbol is { } declared
-                ? (typeName.Range, declared)
+            return DebugNameAt(source, position) is { } debug && DebugSymbolOf(context, source, position, debug.Name, debug.IsMember) is { } named
+                ? (debug.Range, named)
                 : null;
         }
 
@@ -52,14 +46,7 @@ public static class RenameBinding
         }
 
         var here = found.Occurrences.FirstOrDefault(occurrence => Contains(occurrence.Range, position));
-        if (here.Binding is { } binding && NameOccurrences.SymbolOf(context, binding) is { } symbol)
-        {
-            return (here.Range, symbol);
-        }
-
-        return here.Scope is { } scope && context.Resolver.ResolveType(name, ScopeKind.Local, scope.Uri).Symbol is { } type
-            ? (here.Range, type)
-            : null;
+        return (here.Type ?? (here.Binding is { } binding ? NameOccurrences.SymbolOf(context, binding) : null)) is { } symbol ? (here.Range, symbol) : null;
     }
 
     // the member a late-bound access names (IsLateBound), on an object of a class the project Sets it to: the one completion lists by that name after the

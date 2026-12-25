@@ -9,12 +9,14 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Completion;
 using RDCore.SDK.Model.Symbols.VBProject;
+using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using RDCore.Runtime.LanguageCore.Symbols;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
@@ -36,6 +38,9 @@ internal enum OccurrenceKind
 
     // MS-VBAL §5.6.12
     Member,
+
+    // MS-VBAL §5.6.4: the last name of what an As clause, New, TypeOf ... Is or Implements names. No value of its name is meant there.
+    Type,
 
     // MS-VBAL §5.6.13.1
     NamedArgument,
@@ -68,6 +73,12 @@ internal readonly record struct NameOccurrence(
     // what names the part of its module it is written in (RenameModule.Key): its range is a position of that part's document.
     public string Key => RenameModule.KeyOf(Module, Document ?? Module);
 
+    // the type the name names: where a type is named, and where a name means no value. It is the symbol itself, as no scope declares an intrinsic type.
+    public Symbol? Type { get; init; }
+
+    // what the name refers to: the value or the member it is bound to, or else the type it names.
+    public SemanticId? Meaning => Binding ?? Type?.SemanticId;
+
     // MS-VBAL §3.3.5.3: whether the name is written in brackets, which the range covers and which are not part of the name.
     public bool IsBracketed { get; init; }
 
@@ -81,46 +92,15 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 {
     public static string? NameAt(RenameModule module, SourcePosition position)
     {
-        var lines = LinesOf(module.Source);
-        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
+        foreach (var written in WrittenNames(module))
         {
-            if (WrittenName(node, parent, lines) is { } written && Contains(written.Range, position))
+            if (Contains(written.Range, position))
             {
                 return written.Name;
             }
         }
 
         return null;
-    }
-
-    public static (string Name, SourceRange Range)? TypeNameAt(RenameModule module, SourcePosition position)
-        => TypeNamesIn(module).Select(written => ((string Name, SourceRange Range)?)written).FirstOrDefault(written => Contains(written!.Value.Range, position));
-
-    public static IEnumerable<(string Name, SourceRange Range)> TypeNamesIn(RenameModule module)
-    {
-        var lines = LinesOf(module.Source);
-        foreach (var (node, _) in module.Syntax.WrittenNodesWithParent())
-        {
-            if (node is not AsTypeExpressionNode { TypeName: { Length: > 0 } name } clause)
-            {
-                continue;
-            }
-
-            // the clause's range runs from New, or a qualifier, to the name: the name is the last of what it writes.
-            var range = clause.SourceLocation.Range;
-            if (range.Start.Line != range.End.Line || range.Start.Line < 0 || range.Start.Line >= lines.Count)
-            {
-                continue;
-            }
-
-            var line = lines[range.Start.Line];
-            var end = Math.Min(range.End.Character, line.Length);
-            var start = end > 0 ? line.LastIndexOf(name, end - 1, StringComparison.OrdinalIgnoreCase) : -1;
-            if (start >= range.Start.Character)
-            {
-                yield return (line.Substring(start, name.Length), NameRange(new SourcePosition(range.Start.Line, start), name));
-            }
-        }
     }
 
     // MS-VBAL §5.6.2.1, §5.4.3.6, §5.4.3.7
@@ -192,31 +172,19 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return nodes.OfType<SimpleNameExpressionNode>().Where(name => !others.Contains(name));
     }
 
-    public static IEnumerable<string> NamesIn(RenameModule module, SourceRange range)
-    {
-        var lines = LinesOf(module.Source);
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
-        {
-            if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Member } written
-                && Contains(range, written.Range.Start) && seen.Add(written.Name))
-            {
-                yield return written.Name;
-            }
-        }
-    }
+    // the names written in a range, but for the declarations; with those of types when they are asked for, where the name of an intrinsic type, which no code
+    // declares, is left out.
+    public static IEnumerable<string> NamesIn(RenameModule module, SourceRange range, bool withTypes = false)
+        => WrittenNames(module)
+            .Where(written => Contains(range, written.Range.Start) && (written.Kind is OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Member
+                || withTypes && written.Kind is OccurrenceKind.Type && !IntrinsicVBTypes.IsIntrinsic(written.Name)))
+            .Select(written => written.Name)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
 
     public static IEnumerable<SourcePosition> DeclarationsIn(RenameModule module, SourceRange range)
-    {
-        var lines = LinesOf(module.Source);
-        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
-        {
-            if (WrittenName(node, parent, lines) is { Kind: OccurrenceKind.Declaration } written && Contains(range, written.Range.Start))
-            {
-                yield return written.Range.Start;
-            }
-        }
-    }
+        => WrittenNames(module)
+            .Where(written => written.Kind is OccurrenceKind.Declaration && Contains(range, written.Range.Start))
+            .Select(written => written.Range.Start);
 
     // the names written in a range of a module (MS-VBAL §5.6.10), each bound as Find binds it, in the order of the text: a name whose meaning is not known is
     // left out. The static pass runs once, on one large-stack thread.
@@ -228,19 +196,13 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
 
         var facts = FactsOf(context, module);
-        var lines = LinesOf(module.Source);
         var written = new List<NameOccurrence>();
-        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
+        foreach (var name in NamesOf(context, module).Where(name => name.Kind is OccurrenceKind.Name && Contains(range, name.Range.Start)))
         {
-            if (WrittenName(node, parent, lines) is not { Kind: OccurrenceKind.Name } name || !Contains(range, name.Range.Start))
-            {
-                continue;
-            }
-
             var scope = ScopeAt(context, module, name.Range.Start);
-            if (BindingOf(context, module, node, parent, facts, scope) is { Known: true } bound)
+            if (BindingOf(context, module, name, facts, scope) is { Known: true } bound)
             {
-                written.Add(new NameOccurrence(module.Module, name.Range, bound.Binding, name.Kind, scope, Node: node, Document: module.Document));
+                written.Add(new NameOccurrence(module.Module, name.Range, bound.Binding, name.Kind, scope, Node: name.Node, Document: module.Document));
             }
         }
 
@@ -261,7 +223,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         {
             var facts = FactsOf(context, module);
             var lines = LinesOf(module.Source);
-            foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
+            foreach (var node in module.Syntax.WrittenDescendants())
             {
                 // a name written in an expression the parser kept as text is not analyzed (RD-VBAL 2.6.1): what it refers to there is not known.
                 if (node is UnbuiltExpressionTriviaNode unbuilt)
@@ -275,14 +237,13 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 }
 
                 unknown.AddRange(NamedByStrings(context, module, node, lines, name));
+            }
 
-                if (WrittenName(node, parent, lines) is not { } written || !string.Equals(written.Name, name, StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-
+            foreach (var written in NamesOf(context, module).Where(written => string.Equals(written.Name, name, StringComparison.OrdinalIgnoreCase)))
+            {
+                var node = written.Node;
                 var scope = ScopeAt(context, module, written.Range.Start);
-                var (binding, known) = BindingOf(context, module, node, parent, facts, scope);
+                var (binding, type, known) = BindingOf(context, module, written, facts, scope);
 
                 // the name of an event its module does not declare names nothing: no value, and no type.
                 if (written.Kind is OccurrenceKind.RaisedEvent && binding is null)
@@ -291,11 +252,12 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 }
 
                 var fact = facts.GetValueOrDefault(node.Identity);
-                var owner = node is MemberAccessExpressionNode { Owner: { } before } ? FactOf(context, before, facts, scope)?.Binding : null;
+                var owner = written.Kind is OccurrenceKind.Member && node is MemberAccessExpressionNode { Owner: { } before } ? FactOf(context, before, facts, scope)?.Binding : null;
                 var occurrence = new NameOccurrence(
                     module.Module, written.Range, binding, written.Kind, scope, Node: node, Fact: fact, Owner: owner, Document: module.Document)
                 {
                     IsBracketed = IsBracketed(lines, written.Range.Start),
+                    Type = type,
                 };
                 (known ? occurrences : unknown).Add(occurrence);
             }
@@ -386,12 +348,18 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             return Analyze(context, module);
         }
 
-        return Kept.GetOrCreateValue(context.ScopeTree)
-            .AddOrUpdate(module.Key, _ => new ModuleFacts(context, module), (_, kept) => kept.IsOf(context, module) ? kept : new ModuleFacts(context, module))
-            .Of(context, module);
+        return KeptOf(context, module).Of(context, module);
     }
 
-    // the facts of one module, with everything the static pass reads besides the tree. It holds neither the context nor the module, which have the text of
+    private static ModuleFacts KeptOf(RenameContext context, RenameModule module)
+        => Kept.GetOrCreateValue(context.ScopeTree)
+            .AddOrUpdate(module.Key, _ => new ModuleFacts(context, module), (_, kept) => kept.IsOf(context, module) ? kept : new ModuleFacts(context, module));
+
+    // the names the module writes, kept with its facts.
+    private static IReadOnlyList<WrittenName> NamesOf(RenameContext context, RenameModule module)
+        => context.Environment is { Libraries: not null } ? [.. WrittenNames(module)] : KeptOf(context, module).NamesOf(module);
+
+    // the facts and the names of one module, with everything the static pass reads besides the tree. It holds neither the context nor the module, which have the text of
     // the documents.
     private sealed class ModuleFacts(RenameContext context, RenameModule module)
     {
@@ -402,6 +370,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         private readonly SDK.Workspace.SupportedLanguage? _language = context.Language;
         private readonly Lock _pass = new();
         private IReadOnlyDictionary<SyntaxNodeId, ExpressionFact>? _facts;
+        private IReadOnlyList<WrittenName>? _names;
 
         // the environment is compared by value, as each request makes its own; the others by reference.
         public bool IsOf(RenameContext asked, RenameModule part)
@@ -414,6 +383,14 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             lock (_pass)
             {
                 return _facts ??= Analyze(asked, part);
+            }
+        }
+
+        public IReadOnlyList<WrittenName> NamesOf(RenameModule part)
+        {
+            lock (_pass)
+            {
+                return _names ??= [.. WrittenNames(part)];
             }
         }
     }
@@ -453,8 +430,33 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return facts;
     }
 
-    // what the name refers to, and whether that is known: the fact of the pass, or the expression evaluated on its own where the pass did not evaluate it.
-    private static (SemanticId? Binding, bool Known) BindingOf(
+    // what the name refers to, the type it names, and whether that is known: a type is looked up as one and never as a value; for a value, the fact of the
+    // pass, or the expression evaluated on its own where the pass did not evaluate it.
+    private static (SemanticId? Binding, Symbol? Type, bool Known) BindingOf(
+        RenameContext context, RenameModule module, WrittenName written, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
+    {
+        if (written.Kind is OccurrenceKind.Type)
+        {
+            var type = TypeNamed(context, written.Qualifier, written.Name, scope);
+            return (type?.SemanticId, type, true);
+        }
+
+        if (written.IsQualifier)
+        {
+            return (context.Resolver.ResolveQualifier(written.Name, ScopeKind.Global, scope.Uri).Symbol?.SemanticId, null, true);
+        }
+
+        var (binding, known) = ValueOf(context, module, written.Node, written.Parent, facts, scope);
+
+        // a name that means no value where one is written can be a type's: a class with no default instance.
+        return (binding, known && binding is null && written.Kind is OccurrenceKind.Name ? TypeNamed(context, null, written.Name, scope) : null, known);
+    }
+
+    // MS-VBAL §5.6.4: the type a name names in the code of a scope, as New binds the class it creates; none for a name that names no type.
+    private static Symbol? TypeNamed(RenameContext context, string? qualifier, string name, LexicalScope scope)
+        => VBProjectSymbol.ResolveQualifiedType(context.Resolver, qualifier, name, scope.Uri, ProjectVisibility.Instance, ProjectVisibility.ProjectOf(scope)).Symbol;
+
+    private static (SemanticId? Binding, bool Known) ValueOf(
         RenameContext context, RenameModule module, SyntaxNode node, SyntaxNode? parent, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
     {
         switch (node)
@@ -571,11 +573,46 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return null;
     }
 
-    // the name a node writes, and where, with the brackets it is written in (MS-VBAL §3.3.5.3).
-    private static (string Name, SourceRange Range, OccurrenceKind Kind)? WrittenName(SyntaxNode node, SyntaxNode? parent, IReadOnlyList<string> lines)
-        => NameWrittenBy(node, parent, lines) is not { } written ? null
-            : IsBracketed(lines, written.Range.Start) ? written with { Range = NameRange(written.Range.Start, $"[{written.Name}]") }
-            : written;
+    // a name a module writes, the node that writes it and that node's parent: the range has the brackets it is written in (MS-VBAL §3.3.5.3). The qualifier is
+    // what is written before a type's name, and a name that is one, or a part of one, names a project or a module, and no value.
+    private readonly record struct WrittenName(
+        string Name, SourceRange Range, OccurrenceKind Kind, SyntaxNode Node, SyntaxNode? Parent, string? Qualifier, bool IsQualifier);
+
+    // every name a module writes, each with what it is written for, in the order of its tree. A label is no symbol: the operand of a jump is not one of them
+    // (LabelRename has it).
+    private static IEnumerable<WrittenName> WrittenNames(RenameModule module)
+    {
+        var lines = LinesOf(module.Source);
+        var qualifiers = new HashSet<SyntaxNode>(ReferenceEqualityComparer.Instance);
+        foreach (var (node, parent) in module.Syntax.WrittenNodesWithParent())
+        {
+            var isQualifier = qualifiers.Remove(node);
+            var isType = IsTypeName(node, parent);
+            if ((isType || isQualifier) && node is MemberAccessExpressionNode { Owner: { } owner })
+            {
+                qualifiers.Add(owner);
+            }
+
+            if (NameWrittenBy(node, parent, lines) is var (name, range, kind))
+            {
+                yield return new WrittenName(name, IsBracketed(lines, range.Start) ? NameRange(range.Start, $"[{name}]") : range, isType ? OccurrenceKind.Type : kind,
+                    node, parent, node is AsTypeExpressionNode clause ? clause.QualifierName : isType ? QualifierOf(node) : null, isQualifier);
+            }
+        }
+    }
+
+    // whether an expression names a type where it is written: after New (MS-VBAL §5.6.8), TypeOf ... Is (§5.6.7) and Implements (§5.2.4.2).
+    private static bool IsTypeName(SyntaxNode node, SyntaxNode? parent)
+        => parent is NewExpressionNode or ImplementsDirectiveNode || parent is TypeOfIsExpressionNode test && ReferenceEquals(test.TypeExpression, node);
+
+    // what is written before the last name of a type's, which can be the name of a project and of its module.
+    private static string? QualifierOf(SyntaxNode type) => type switch
+    {
+        MemberAccessExpressionNode { Owner: MemberAccessExpressionNode owner } => $"{QualifierOf(owner)}.{owner.Member.IdentifierName}",
+        MemberAccessExpressionNode { Owner: SimpleNameExpressionNode owner } => owner.IdentifierName,
+        MemberAccessExpressionNode => string.Empty,
+        _ => null,
+    };
 
     private static bool IsBracketed(IReadOnlyList<string> lines, SourcePosition start) => TextAt(lines, start, 1) == "[";
 
@@ -588,11 +625,22 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
             case SimpleNameExpressionNode name when parent is KeywordStatementNode { Token: Tokens.RaiseEvent } raise && ReferenceEquals(raise.Inputs[0], name):
                 return (name.IdentifierName, NameRange(name.SourceLocation.Range.Start, name.IdentifierName), OccurrenceKind.RaisedEvent);
 
+            case SimpleNameExpressionNode when parent is StatementNode jump && jump.JumpTargets().Any(target => ReferenceEquals(target, node)):
+                return null;
+
             case SimpleNameExpressionNode name when parent is not (MemberAccessExpressionNode or DictionaryAccessExpressionNode) || IsOwner(parent, name):
                 return (name.IdentifierName, NameRange(name.SourceLocation.Range.Start, name.IdentifierName), OccurrenceKind.Name);
 
             case MemberAccessExpressionNode access:
                 return (access.Member.IdentifierName, NameRange(access.Member.SourceLocation.Range.Start, access.Member.IdentifierName), OccurrenceKind.Member);
+
+            // the clause's range runs from New, or a qualifier, to the name: the name is the last of what it writes.
+            case AsTypeExpressionNode { TypeName: { Length: > 0 } name, SourceLocation.Range: var clause }
+                when clause.Start.Line == clause.End.Line && clause.Start.Line >= 0 && clause.Start.Line < lines.Count:
+                var end = Math.Min(clause.End.Character, lines[clause.Start.Line].Length);
+                var start = end > 0 ? lines[clause.Start.Line].LastIndexOf(name, end - 1, StringComparison.OrdinalIgnoreCase) : -1;
+                return start < clause.Start.Character ? null
+                    : (name.Trim('[', ']'), NameRange(new SourcePosition(clause.Start.Line, start), name), OccurrenceKind.Type);
 
             case NamedArgumentNode argument when IsWrittenAt(lines, argument.SourceLocation.Range.Start, argument.Name)
                 || IsWrittenAt(lines, argument.SourceLocation.Range.Start, $"[{argument.Name}]"):

@@ -348,6 +348,28 @@ public sealed class SymbolNavigationTests
         Assert.HasCount(4, SymbolNavigation.ReferencesAt(context, ModuleUri("Program"), position, includeDeclaration: false)!.Sites);
     }
 
+    // MS-VBAL §5.6.7, §5.6.8: New and TypeOf ... Is name a type, whatever variable has its name.
+    [TestMethod]
+    public void AClass_IsDefinedAndReferredTo_WhereItIsNamed_AndNotWhereAVariableOfItsNameIs()
+    {
+        var context = Compose(("Class1", Class1), ("Main", Module("Main",
+            "Public Sub Main(ByVal x As Object)",
+            "    Dim Class1 As Object",
+            "    Set Class1 = New Class1",
+            "    If TypeOf x Is Class1 Then Class1.Value = 1",
+            "End Sub")));
+        var main = ModuleUri("Main");
+
+        Assert.AreEqual("#Class1", SingleSite(context, "Main", "Set Class1", "Class1", occurrence: 2).Module.Fragment);
+        Assert.AreEqual("#Class1", SingleSite(context, "Main", "If TypeOf", "Class1").Module.Fragment);
+        Assert.AreEqual("#Main", SingleSite(context, "Main", "Set Class1", "Class1").Module.Fragment);
+
+        CollectionAssert.AreEqual(new[] { "Main:Set Class1 = New Class1", "Main:If TypeOf x Is Class1 Then Class1.Value = 1" },
+            Referenced(context, SymbolNavigation.ReferencesAt(context, main, At(context, "Main", "Set Class1", "Class1", 2), includeDeclaration: false)));
+        CollectionAssert.AreEqual(new[] { "Main:Set Class1 = New Class1", "Main:If TypeOf x Is Class1 Then Class1.Value = 1" },
+            Referenced(context, SymbolNavigation.ReferencesAt(context, main, At(context, "Main", "Set Class1", "Class1"), includeDeclaration: false)));
+    }
+
     // a bound of a declared array is an expression of the tree like any other (SyntaxNodeWalk): the constant it names is referred to there.
     [TestMethod]
     public void AConstant_IsReferredTo_InTheBoundsOfTheArraysDeclaredWithIt()

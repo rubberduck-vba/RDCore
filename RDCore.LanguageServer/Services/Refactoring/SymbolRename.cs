@@ -2,7 +2,6 @@ using RDCore.Runtime.LanguageCore.Refactoring;
 using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
-using RDCore.SDK.Model.AST.Directives;
 using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Source;
@@ -103,11 +102,7 @@ public static class SymbolRename
 
         if (NameOccurrences.NameAt(source, position) is not { } name)
         {
-            // the name of a type in an As clause.
-            return NameOccurrences.TypeNameAt(source, position) is { } typeName
-                && context.Resolver.ResolveType(typeName.Name, ScopeKind.Local, NameOccurrences.ScopeOf(context, source, position).Uri).Symbol is { } named
-                ? PrepareType(context, module, typeName.Range, named)
-                : new(null, new RenameRefusal(RenameRefusalKind.NoName, string.Empty));
+            return new(null, new RenameRefusal(RenameRefusalKind.NoName, string.Empty));
         }
 
         var found = NameOccurrences.Find(context, name, [source]);
@@ -117,12 +112,14 @@ public static class SymbolRename
         }
 
         var here = found.Occurrences.FirstOrDefault(occurrence => Contains(occurrence.Range, position));
+        if (here.Type is { } type)
+        {
+            return PrepareType(context, module, here.Range, type);
+        }
+
         if (here.Binding is not { } binding || NameOccurrences.SymbolOf(context, binding) is not { } symbol)
         {
-            // a name that means no value where it is written can be that of a type: a class that is created, an Enum whose member is qualified by it.
-            return here.Scope is { } scope && context.Resolver.ResolveType(name, ScopeKind.Local, scope.Uri).Symbol is { } type
-                ? PrepareType(context, module, here.Range, type)
-                : new(null, new RenameRefusal(RenameRefusalKind.NotDeclaredByWorkspace, name));
+            return new(null, new RenameRefusal(RenameRefusalKind.NotDeclaredByWorkspace, name));
         }
 
         // the default instance of a class (VB_PredeclaredId, MS-VBAL §5.2.4.1.2) is named by its class: renaming it renames the class.
@@ -404,47 +401,18 @@ public static class SymbolRename
             .Select(site => new RenameEdit(site.Module, site.Range, newName, Document: site.Document))], null);
     }
 
-    // where a name is written as a type's: its declaration, an As clause, the qualifier of an Enum's member (a value's place). With no type, every place the
-    // name is written as one.
     // a name bound to the default instance of the class, which the class names.
     private static bool IsDefaultInstanceOf(RenameContext context, SemanticId binding, Symbol type)
         => NameOccurrences.SymbolOf(context, binding) is VBPredeclaredInstanceSymbol { ClassModule: var predeclaring } && predeclaring.SemanticId == type.SemanticId;
 
+    // where a name means the type: its declaration, where a type is named, and the qualifier of an Enum's member (a value's place). With no type, every place
+    // the name names one.
     private static IEnumerable<(Uri Module, SourceRange Range, LexicalScope Scope, bool IsValue, Uri? Document)> TypeSites(
         RenameContext context, Symbol? type, string name)
-    {
-        bool Means(LexicalScope scope)
-            => type is null
-                ? context.Resolver.ResolveType(name, ScopeKind.Local, scope.Uri).Symbol is not null
-                : RenameBinding.IsTheType(context, type, scope.Uri);
-
-        foreach (var occurrence in NameOccurrences.Find(context, name, context.Modules).Occurrences)
-        {
-            if (occurrence.Binding is { } binding)
-            {
-                if (type is not null && (binding == type.SemanticId || IsDefaultInstanceOf(context, binding, type)))
-                {
-                    yield return (occurrence.Module, occurrence.NameRange, occurrence.Scope, occurrence.Kind is OccurrenceKind.Name, occurrence.Document);
-                }
-            }
-            else if (occurrence.Kind is OccurrenceKind.Name && occurrence.Scope is { } scope && Means(scope))
-            {
-                yield return (occurrence.Module, occurrence.NameRange, scope, true, occurrence.Document);
-            }
-        }
-
-        foreach (var source in context.Modules.Where(candidate => candidate.Source.Contains(name, StringComparison.OrdinalIgnoreCase)))
-        {
-            foreach (var (written, range) in NameOccurrences.TypeNamesIn(source))
-            {
-                var scope = NameOccurrences.ScopeOf(context, source, range.Start);
-                if (string.Equals(written, name, StringComparison.OrdinalIgnoreCase) && Means(scope))
-                {
-                    yield return (source.Module, range, scope, false, source.Document);
-                }
-            }
-        }
-    }
+        => NameOccurrences.Find(context, name, context.Modules).Occurrences
+            .Where(occurrence => type is null ? occurrence.Type is not null
+                : occurrence.Meaning == type.SemanticId || occurrence.Binding is { } binding && IsDefaultInstanceOf(context, binding, type))
+            .Select(occurrence => (occurrence.Module, occurrence.NameRange, occurrence.Scope, occurrence.Kind is OccurrenceKind.Name, occurrence.Document));
 
     // MS-VBAL §5.2.3.3, §5.2.3.4: a Private Type or Enum is named as no other Type or Enum of its module; a Public one as no Public Type or Enum of its
     // project, no module of it, no project and no library.
@@ -540,11 +508,6 @@ public static class SymbolRename
         if (DesignerNameRange(context, module) is { } designed)
         {
             edits.Add(new RenameEdit(designed.Module, designed.Range, newName, Document: designed.Document));
-        }
-
-        foreach (var (at, range, document) in ImplementsNames(context, module))
-        {
-            edits.Add(new RenameEdit(at, range, newName, Document: document));
         }
 
         if (module is VBClassModuleSymbol && BindingEdits(context, [module], newName, edits) is { } refusal)
@@ -717,32 +680,6 @@ public static class SymbolRename
         catch (FormDesignerFormatException)
         {
             return null;
-        }
-    }
-
-    // the name an Implements directive writes, where it is the module's.
-    private static IEnumerable<(Uri Module, SourceRange Range, Uri? Document)> ImplementsNames(RenameContext context, Symbol module)
-    {
-        foreach (var source in context.Modules)
-        {
-            foreach (var directive in source.Syntax.Children.OfType<ImplementsDirectiveNode>())
-            {
-                var name = directive.NameExpression switch
-                {
-                    SimpleNameExpressionNode simple => simple,
-                    MemberAccessExpressionNode access => access.Member,
-                    _ => null,
-                };
-
-                if (name is not null && string.Equals(name.IdentifierName, module.Name, StringComparison.OrdinalIgnoreCase)
-                    && RenameBinding.IsTheType(context, module, NameOccurrences.ScopeOf(context, source, directive.SourceLocation.Range.Start).Uri))
-                {
-                    // the brackets the name is written in stay.
-                    var (line, start) = name.SourceLocation.Range.Start;
-                    start += name.IsBracketed ? 1 : 0;
-                    yield return (source.Module, new SourceRange(line, start, line, start + name.IdentifierName.Length), source.Document);
-                }
-            }
         }
     }
 
