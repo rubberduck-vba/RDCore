@@ -257,8 +257,8 @@ of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
 
 A VB6 form or a UserForm that holds a control RDForms cannot show, such as an ActiveX control, a VB6 `OLE` control or a UserControl of your project, is not
 ported, and the message names each such control with its class, but not the controls inside it, such as those on the tabs of an `SSTab`. For an ActiveX
-control of a UserForm, that class is its class id. A property RDForms does not have does not stop the port: it is kept in the `.xaml` as text, and `rdc port`
-writes a message for each one, with its line in a VB6 form. What such a property has in the `.frx` is not in the `.xaml`, so the `.frx` stays.
+control of a UserForm, that class is its class id. A property RDForms does not have does not stop the port: it is kept in the `.xaml` as text.
+What such a property has in the `.frx` is not in the `.xaml`, so the `.frx` stays.
 
 An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
 code for both, in its module and in the others that use it, and lists the lines it changed:
