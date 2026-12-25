@@ -686,8 +686,8 @@ evaluates it: a jump out of the block and back in finds the same object, and a b
 Compiled code makes a `RaiseEvent` (MS-VBAL §5.4.2.20) of an event of the class the procedure is a member of when every parameter of the event is a scalar or a
 `String`, passed by value, and each argument is given by position and calls nothing. It evaluates the arguments once, then calls the handler of each subscriber
 the raise started with, in the order the subscribers were attached, as it calls a member of an object. A handler whose parameters are those of the event is
-called through its typed entry, and any other through its binding. An error a handler leaves unhandled ends the raise, no later handler runs, and the error
-reaches the activation's handler as the error of the `RaiseEvent`. A `RaiseEvent` of an event with a `ByRef`, object or `Variant` parameter, or with an argument
+called through its typed entry, and any other through its binding. An error a handler leaves unhandled ends the raise and the program: no later handler
+runs, and the activation's own error handler does not catch it. A `RaiseEvent` of an event with a `ByRef`, object or `Variant` parameter, or with an argument
 that calls something, is the interpreter's, as is every `RaiseEvent` while a debugger or an analysis observes the program.
 
 A variable that such a statement gives an address, with `VarPtr` or as an argument passed `ByRef` to a `Declare`d procedure, is read and written at that

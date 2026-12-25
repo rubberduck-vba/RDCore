@@ -101,6 +101,9 @@ In a called procedure, that value reaches the caller as the result of the call. 
 propagates like any other runtime error, so the caller's own error-handling policy applies to it. See
 [**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md).
 
+An error that leaves an event's handler does not propagate to the code that raised the event: it ends the program, and no `On Error` statement of a
+caller catches it. The handler needs an `On Error` statement of its own ([**RD-VBAL §5.3.1.8**](rd-vbal.5.3.1.8.event-handler-declarations.md#runtime-semantics)).
+
 ### Per-activation state
 
 `activation.ErrorHandler`, of type [ErrorHandlerState](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Shared.ErrorHandlerState.html), is a

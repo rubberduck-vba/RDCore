@@ -83,8 +83,8 @@ application que le programme a démarrée avec `CreateObject` et qui a son propr
 sans fenêtre.
 
 Un appel que fait un gestionnaire d'événement est interrompu de la même façon, même quand le programme attend à un arrêt, ou attend ses formulaires une fois
-son propre code terminé. Il en va de même d'un appel en cours quand un autre gestionnaire met fin au programme, avec une instruction `End` ou par une erreur que
-rien ne gère pendant que le programme attend ses formulaires. Le programme est terminé quand ses gestionnaires le sont.
+son propre code terminé. Il en va de même d'un appel en cours quand un autre gestionnaire met fin au programme, avec une instruction `End` ou par une erreur
+qu'il ne gère pas lui-même. Le programme est terminé quand ses gestionnaires le sont.
 
 Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
 l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :

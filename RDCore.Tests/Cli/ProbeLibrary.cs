@@ -87,7 +87,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
     // the depth of the stack at each call of Probe.Trace, which looks at every activation on it, as a debugger's view of the stack or an error's trace does.
     public List<int> Traced { get; } = [];
 
-    // what a call of Probe.CallBack does: nothing when omitted. What it throws is an error of the call, but for an exception a process can't go on after,
+    // what a call of Probe.CallBack does, and one of Probe.MakePoint before it makes the point: nothing when omitted. What it throws is an error of the call, but for an exception a process can't go on after,
     // which the platform lets go by.
     public Action? CalledBack { get; set; }
 
@@ -205,6 +205,7 @@ internal sealed class ProbeLibrary : IExtensionLibraryFactory
             switch (request.Member.Name)
             {
                 case "MakePoint":
+                    library.CalledBack?.Invoke();
                     return ObjectOf(resolver, new Point(TextOf(request.Arguments[0]), new Point("next", null)));
 
                 case "Mark":
