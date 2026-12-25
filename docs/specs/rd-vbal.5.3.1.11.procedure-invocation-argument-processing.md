@@ -300,8 +300,11 @@ Read, the element is a `Variant` holding the variable's value as its declared ty
 `Long`. The element's cell is a [VariantReferenceBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.VariantReferenceBindingHandle.html)
 over the variable's own cell. An assignment to the element is coerced to the type it gives
 (`VariantReferenceBindingHandle.DeclaredTypeOf`), and an object the variable holds is the variable's to let go of, not the
-array's. A variable that is an array, a record or a fixed-length `String` is still given as a copy: MS-VBA's behaviour
-with one is not recorded yet.
+array's. A variable that is an array or a record is still given as a copy: MS-VBA's behaviour with one is not recorded yet.
+
+> [!NOTE]
+> **Not implemented.** A fixed-length `String` given to a `ParamArray` is a copy: what the procedure assigns to the element does not reach the variable.
+> MS-VBA writes it back (observed in Excel).
 
 A member of a server called late-bound takes its arguments as a `ParamArray` ([**RD-VBAL §6.0**](rd-vbal.6.0.standard-library.md#late-bound-calls)).
 An element that is a variable is given to the server by reference (`VT_BYREF`), as the type the variable is declared, and
@@ -357,6 +360,7 @@ its bounds kept.
 |---|---|---|
 |`ByVal`|Any|A fresh, Let-coerced [ValueBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.ValueBindingHandle.html), which never aliases the caller's storage.|
 |`ByRef`|An addressable, writable variable whose declared type exactly matches the parameter's: a name (`x`), that name through its module (`Module1.x`), or an element of an array a variable holds (`arr(1)`, `v(1)`)|A reference binding.|
+|`ByRef String`|A fixed-length `String` variable, field or element|A `String` of its own, which is written back when the call returns; see [A fixed-length String](#a-fixed-length-string).|
 |`ByRef`|A public variable of an object, named as its member (`obj.Count`, `Me.Count`, `.Count`), or an element of one (`obj.V(0)`)|A copy, as **MS-VBA** passes it; see [A public variable of an object](#a-public-variable-of-an-object).|
 |`ByRef`, of any type, of a procedure that is not a `Declare`|A variable declared `WithEvents`|A copy, as **MS-VBA** passes it; see [A `WithEvents` variable](#a-withevents-variable).|
 |`ByRef`, declared `Variant`|An addressable, writable variable, of either of those|A reference binding.|
@@ -412,14 +416,60 @@ own for as long as the call runs (**MS-VBAL §5.3.1.11**):
 The variable can be a local, a module variable, a parameter, a field of a record, an element of an array, or the result variable of the
 function that makes the call. A procedure that ends with an error does not set the variable back.
 
-The procedure can resize the array of an element it is given so, with a `ReDim Preserve` that keeps the element: the element of the resized array is the one
-that is Set (recorded in Excel).
+An element of an array, or a field of one, is evaluated again when the procedure returns, and the variable the second evaluation selects is the one that is
+Set (observed in Excel). With `a` an array of `Box`, and `Nxt` a function that returns `1`, then `2`:
+
+|Call, to a `ByRef As Object` parameter|In the procedure|Set when it returns|
+|---|---|---|
+|`Renew a(Nxt())`|The parameter is Set to a new object|`a(2)`, to the new object; `a(1)` keeps its own. `Nxt` runs twice|
+|`Look a(Nxt())`|The parameter is only read|`a(2)`, to the object of `a(1)`. `Nxt` runs twice|
+|`Move a(K)`|`K` changes|The element the new `K` selects|
+|`Grow a(1)`|`ReDim a(1 To 5)`, with `Preserve` or without|Element 1 of the new array, whether the parameter was Set or not|
+|`Shrink a(3)`|`ReDim Preserve a(1 To 2)`|No element: error 9 (Subscript out of range)|
+
+An element of a resizable array that the procedure erases (`Erase a`) is error 9 too. That is RD-VBA's own rule: no result of MS-VBA is recorded for it.
 
 #### A `WithEvents` variable
 
 A variable declared `WithEvents` is passed to a `ByRef` parameter as a copy, as **MS-VBA** passes it (recorded in Excel for a parameter of the variable's
 own class and for `Object`): it keeps the object it holds and goes on handling that object's events, whatever the parameter is Set to, while the call
 runs and after it.
+
+#### A fixed-length String
+
+A fixed-length `String` given to a `String` parameter is given as a `String` made of its characters. When the call returns, the
+text is written back, padded with spaces or cut to the length. A call that raises an error writes nothing.
+
+MS-VBA evaluates an element, or a field of one, twice: the calls in it run twice, and the text is written to the element the
+second evaluation selects (observed in Excel). RD-VBA does the same. With `a` an array of `String * 4` that
+holds `aaaa`, `bbbb`, `cccc` and `dddd`, `rs` an array of records with the same texts in the field `F`, and `Nxt` a
+function that returns `0`, then `1`:
+
+|Call|The parameter|Given|`Nxt` runs|Written|
+|---|---|---|---|---|
+|`Fill a(Nxt())`, `Fill rs(Nxt()).F`|`ByRef`, assigned `"ZZZZ"`|`aaaa`|Twice|`ZZZZ` to element 1|
+|`Look a(Nxt())`|`ByRef`, not assigned|`aaaa`|Twice|`aaaa` to element 1|
+|`Fill2 a(Nxt())`|`ByVal`, assigned `"ZZZZ"`|`aaaa`|Twice|`aaaa` to element 1|
+|`CharUpperA a(Nxt())`|`ByVal`, of a `Declare`|`aaaa`|Twice|`AAAA` to element 1|
+|`Len(a(Nxt()))`|The library's|`aaaa`|Once|Nothing|
+
+An element of an array of variable-length `String`s is evaluated once. RD-VBA also evaluates an element of an array that a
+`Variant` holds once.
+
+The second evaluation comes when the call returns, for a `Declare`'s `ByRef String` too, and it sees what the procedure
+changed (observed in Excel): with `a(K)`, the text goes to the element `K` selects after the call, and a `K` that is
+then out of the bounds raises error 9 (Subscript out of range), with nothing written.
+
+An argument given to a procedure's `ByVal String` parameter is written back as well, with the text that was read. When the
+procedure assigns the variable itself, that text goes over what it assigned (observed in Excel). With `s` a module's
+`String * 4` that holds `old1`, and a procedure that runs `s = "new"`, `s` holds `old1` after `Tidy s`. Parentheses
+around the argument change nothing for a `ByVal` parameter (observed in Excel): `s` holds `old1` after `Tidy (s)` too. For a
+`ByRef` parameter they make a copy, which is not written back: `s` holds `new`.
+
+The arguments of a call are written back in the order they are written in, named ones too, though they are evaluated in another
+order (observed in Excel). Of two arguments that are the same variable, the last one's text stays: with a
+`Sub Clean(ByVal x As String, ByRef y As String)` that runs `y = "news"`, `s` holds `news` after `Clean s, s`. The object
+variables above are Set in the same order.
 
 #### A public variable of an object
 
