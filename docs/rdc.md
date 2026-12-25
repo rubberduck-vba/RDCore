@@ -254,10 +254,11 @@ of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
 |---|---|
 |`Board.frm`|Renamed `Board.rdform`. It keeps the `Attribute` lines and the code, rewritten where RDForms needs it (below), and not the form's description above them.|
 |`Board.xaml`|New, beside it: the form and its controls, with the pictures the `.frx` held.|
-|`Board.frx`|Deleted, or kept when part of it could not be read.|
+|`Board.frx`|Deleted when `Board.xaml` holds all the data that the form and its controls have in it, and no other form of the project uses it. Otherwise it stays, and a warning says whose data it still holds, or which form uses it. A `.frx` whose name is not the form's stays too.|
 |`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
 
 A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
+What such a control has in the `.frx`, such as the text of a RichTextBox or a chart's data, is not in the `.xaml`: keep the `.frx` for as long as you need it.
 
 An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
 code for both, in its module and in the others that use it, and lists the lines it changed:

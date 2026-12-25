@@ -24,7 +24,9 @@ namespace RDCore.Symbols;
 /// <param name="Unsaved"><see langword="true"/> when the client holds changes of the form that are not saved: the port is of the file as it is.</param>
 /// <param name="Exists">Whether a file exists: asked of the <c>.rdform</c> and the <c>.xaml</c> the port would make.</param>
 /// <param name="Companion">The bytes of the <c>.frx</c> the <c>.frm</c> cites, <see langword="null"/> when there is none.</param>
-public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion);
+/// <param name="AnsiCodePage">The code page the texts in a VB6 form's <c>.frx</c> are in: the environment's (<c>Environment.AnsiCodePage</c>).</param>
+public sealed record FormPortRequest(Uri Module, Uri Form, string Text, bool Unsaved, Func<Uri, bool> Exists, byte[]? Companion,
+    int AnsiCodePage = ModuleFileText.DefaultAnsiCodePage);
 
 /// <summary>
 /// What a port of a form to RDForms makes: the edit that does it, and what it reports. A port that is refused makes an empty edit and a
@@ -96,7 +98,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 
 /// <summary>
 /// Ports a Visual Basic 6.0 form or a UserForm to RDForms: the designer half. The <c>.frm</c> becomes a <c>.rdform</c>, which keeps what
-/// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when everything in it was read.
+/// follows the designer block, and a <c>.xaml</c> of the same base name holds the form; the <c>.frx</c> is deleted when the <c>.xaml</c> holds all the data
+/// the form and its controls have in it.
 /// The code that has another meaning with RDForms is rewritten where its object is known to be the form's, in the form's module and in the others. Any other
 /// line that RDForms does differently stays as it is written, with a finding that says what to write.
 /// </summary>
@@ -110,7 +113,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <c>.rdform</c> or a <c>.xaml</c> of the name exists, and when the file holds no form, or a root that is not one (an <c>MDIForm</c>, a
 /// <c>UserControl</c>, a <c>PropertyPage</c>). It is refused too when a module of the project has a syntax error, which leaves code unchecked. No code of a
 /// project that parses refuses it: what <see cref="FormsPortMap"/> ports to something else and <see cref="FormPortCode"/> does not rewrite is a finding. A
-/// companion that cannot be read in full is kept, with a notice. The port runs no git.
+/// <c>.frx</c> with data that the <c>.xaml</c> does not hold is kept, and so is one that another form may use, with a notice that says whose. The port runs no
+/// git.
 /// </para>
 /// </remarks>
 public static class FormPorter
@@ -161,7 +165,7 @@ public static class FormPorter
         }
 
         var companion = FormDesigner.CompanionPathOf(frm, request.Text) is { } path ? new Uri(path) : null;
-        var (form, moduleText, moduleLine, findings, lost, error) = Read(kind == FormDesignerKind.MSForms, request.Form, request.Text, request.Companion);
+        var (form, moduleText, moduleLine, findings, error) = Read(kind == FormDesignerKind.MSForms, request);
         if (form is null || moduleText.Length == 0)
         {
             return Refused("Unreadable", name, error ?? string.Empty);
@@ -214,11 +218,11 @@ public static class FormPorter
             notes.Add(Note("CodePorted", Where(rewritten)));
         }
 
-        if (companion is { } cited && request.Companion is not null)
+        if (companion is { } cited && request.Companion is { } data)
         {
-            if (lost)
+            if (WhyKept(cited.LocalPath, data) is { } kept)
             {
-                notices.Add(Note("CompanionKept", Path.GetFileName(cited.LocalPath)));
+                notices.Add(kept);
             }
             else
             {
@@ -243,6 +247,21 @@ public static class FormPorter
         }));
         return port;
 
+        // the .frx goes only where the form holds all its controls keep in it, and where it is this form's alone.
+        RefactorNotice? WhyKept(string frx, byte[] data)
+        {
+            var file = Path.GetFileName(frx);
+            var designer = request.Text[..^moduleText.Length];
+            var owners = FormCompanion.LeftBehind(kind == FormDesignerKind.MSForms, form, designer, file, data);
+            return owners.Count > 0 ? Kept("CompanionKept", string.Join(", ", owners))
+                : !string.Equals(frx, Path.ChangeExtension(frm, ".frx"), StringComparison.OrdinalIgnoreCase) ? Kept("CompanionOfAnotherName", name)
+                : modules.FirstOrDefault(each => each.Uri.AbsoluteUri != module.Uri.AbsoluteUri && FormCompanion.IsCitedBy(each, frx)) is { } other
+                    ? Kept("CompanionShared", other.Name)
+                : null;
+
+            RefactorNotice Kept(string why, string whose) => Note(why, file, whose) with { Code = Code("CompanionKept") };
+        }
+
         RefactorNotice Note(string kind, params string[] arguments) => new()
         {
             Code = Code(kind), Kind = RefactorNoticeKind.Note, Message = Format(kind, arguments), Location = new SourceLocation(request.Form, default),
@@ -254,32 +273,29 @@ public static class FormPorter
         }, [], []);
     }
 
-    // the form, the part of the file after the designer block and its first line, what the read reports, and whether it lost what the companion holds.
+    // the form, the part of the file after the designer block and its first line, and what the read reports.
     // Error is the reader's: the file holds no form it can read, and its message is the refusal's reason.
-    private static (FormDefinition? Form, string ModuleText, int ModuleLine, IReadOnlyList<RefactorNotice> Findings, bool Lost, string? Error) Read(
-        bool userForm, Uri file, string text, byte[]? companion)
+    private static (FormDefinition? Form, string ModuleText, int ModuleLine, IReadOnlyList<RefactorNotice> Findings, string? Error) Read(
+        bool userForm, FormPortRequest request)
     {
         // a finding of a line of the designer file is at the start of that line; one of an MSForms control is of no line.
         RefactorNotice Finding(string name, string message, int? line) => new()
         {
             Code = Code(name), Kind = RefactorNoticeKind.Note, Message = message,
-            Location = line is { } at ? new SourceLocation(file, new SourceRange(new SourcePosition(at - 1, 0), new SourcePosition(at - 1, 0))) : null,
+            Location = line is { } at ? new SourceLocation(request.Form, new SourceRange(new SourcePosition(at - 1, 0), new SourcePosition(at - 1, 0))) : null,
         };
 
         if (userForm)
         {
-            var import = MSFormsFormReader.Read(text, companion);
+            var import = MSFormsFormReader.Read(request.Text, request.Companion);
             return (import.Form, import.ModuleText, import.ModuleLine,
                 [.. import.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, null))],
-                import.Diagnostics.Any(diagnostic => diagnostic.Kind
-                    is MSFormsImportDiagnosticKind.MissingCompanion or MSFormsImportDiagnosticKind.UnreadableDesignerData),
                 import.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == MSFormsImportSeverity.Error)?.Message);
         }
 
-        var read = VB6FormReader.Read(text, companion);
+        var read = VB6FormReader.Read(request.Text, request.Companion, new VB6ImportOptions { Encoding = SDK.Runtime.CodePageEncoding.Of(request.AnsiCodePage) });
         return (read.Form, read.ModuleText, read.ModuleLine,
             [.. read.Diagnostics.Select(diagnostic => Finding(diagnostic.Kind.ToString(), diagnostic.Message, diagnostic.Line))],
-            read.Diagnostics.Any(diagnostic => diagnostic.Kind is VB6ImportDiagnosticKind.MissingCompanion or VB6ImportDiagnosticKind.MissingRecord),
             read.Diagnostics.FirstOrDefault(diagnostic => diagnostic.Severity == VB6ImportSeverity.Error)?.Message);
     }
 
