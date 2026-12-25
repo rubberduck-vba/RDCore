@@ -367,6 +367,12 @@ public sealed class ComApartment : IDisposable
             _ = _ready.Reset();
             if (_work.IsEmpty && !done())
             {
+                // the program can have ended since the look, and its wake-up been reset above: what was held is looked at again.
+                if (holding != (_holding && _modal == 0))
+                {
+                    continue;
+                }
+
                 // what is held stays in the queue: the wait is for what comes next, not for what is there already (which would wake it at once, and again).
                 // what came between the look and the reset is looked for once more, or it would be taken as seen and wake nothing.
                 if (holding)
