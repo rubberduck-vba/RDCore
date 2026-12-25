@@ -90,7 +90,8 @@ internal sealed partial class ProcedureAnalysis
     {
         if (target is BoundVariable { Variable: ITypedSymbol { ResolvedType: VBUserDefinedType declared } } variable && RecordSlotOf(variable) is { } slot)
         {
-            return (new FieldPath(slot, [], declared), declared);
+            var current = CurrentRecordOf(declared);
+            return (new FieldPath(slot, [], current), current);
         }
 
         return target is BoundMember && RecordFieldOf(target) is ({ IsBlock: false, Subscripts: null } path, VBUserDefinedType type) ? (path, type) : null;
@@ -111,8 +112,13 @@ internal sealed partial class ProcedureAnalysis
     private FieldPath? ElementOfWith(BoundNode target)
         => target is BoundIndex && RecordElementOf(target) is var (element, _) ? element : null;
 
-    // the declared type of a place rooted in a variable or in the record block of the instruction being analyzed, and whether its path subscripts an array.
+    // the declared type of a place rooted in a variable or in the record block of the instruction being analyzed, a record's as the session has it now
+    // (CurrentRecordOf), and whether its path subscripts an array.
     private (VBType Type, bool Subscripts)? PlaceTypeOf(BoundNode node)
+        => DeclaredPlaceTypeOf(node) is not var (type, subscripts) ? null
+            : (type is VBUserDefinedType record ? CurrentRecordOf(record) : type, subscripts);
+
+    private (VBType Type, bool Subscripts)? DeclaredPlaceTypeOf(BoundNode node)
     {
         switch (node)
         {

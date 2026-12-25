@@ -162,6 +162,11 @@ public sealed class ProgramImage : IReadOnlyDictionary<SemanticId, InstructionLi
             : members;
     }
 
+    // whether the code of a member's module, as it was last defined, declares the member: one that only an earlier definition declared stays defined in the
+    // session (Declare).
+    internal bool Declares(Symbol member)
+        => !_declared.TryGetValue(member.ParentUri.AbsoluteUri, out var declared) || declared.Contains(member.Uri.ToString());
+
     /// <summary>
     /// A module's model with each <c>Declare</c> of it whose library the session's execution policy trusts, and whose calls a program run in its own process
     /// would make in the external host all the same, with the reason (<see cref="RDCore.SDK.Semantics.ModuleSemanticModel.TrustedDeclaresKeptExternal"/>).

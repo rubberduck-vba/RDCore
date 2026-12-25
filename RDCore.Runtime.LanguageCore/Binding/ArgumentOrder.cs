@@ -31,6 +31,9 @@ namespace RDCore.Runtime.LanguageCore.Binding;
 /// <c>O</c> declared <c>Object</c> and <c>B</c> declared as the class: <c>O.Sum2F(1 / 0, CLng("x"))</c> raises 11 and <c>B.Sum2F(1 / 0, CLng("x"))</c>
 /// raises 13; <c>O.Sum2F(1 / X, Vl("b", 2))</c> raises 11 without calling <c>Vl</c>, and <c>B.Sum2F(1 / X, Vl("b", 2))</c> calls <c>Vl</c> first;
 /// <c>O.Item(1 / 0) = CLng("x")</c> raises 11 and <c>B.Item(1 / 0) = CLng("x")</c> raises 13.
+/// <para>
+/// A <c>RaiseEvent</c> has an order of its own (<see cref="LeftToRight"/>): each argument is evaluated whole at its place, left to right.
+/// </para>
 /// </remarks>
 public readonly struct ArgumentOrder
 {
@@ -95,6 +98,10 @@ public readonly struct ArgumentOrder
     public static ArgumentOrder InWrittenOrder(IReadOnlyList<BoundNode?> arguments)
         => Of(arguments.Count, arguments, lastCalls: false,
             static (state, i) => state[i] is { } value && !IsReference(value) ? ArgumentEvaluation.Call : ArgumentEvaluation.Plain);
+
+    // the order of a RaiseEvent (observed in Excel): each argument evaluated whole at its place, left to right. A variable passed by reference is found there,
+    // and one passed as a copy it is set back from is copied there.
+    public static ArgumentOrder LeftToRight(int count) => Of(count, 0, lastCalls: false, static (_, _) => ArgumentEvaluation.Call);
 
     // an argument a parameter passed by reference can be given as the variable, the element or the field it is: not evaluated ahead of the binding.
     public static bool IsReference(BoundNode node) => node is BoundVariable || node is BoundIndex or BoundMember && !IsCall(node);

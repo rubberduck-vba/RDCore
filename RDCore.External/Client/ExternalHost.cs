@@ -17,26 +17,45 @@ namespace RDCore.External.Client;
 /// as MS-VBA tells a program whose out-of-process server stopped; the call it was making when it stopped, if any, failed the same way. The next call that needs the
 /// external host starts another one - an <em>incarnation</em> of its own, whose objects are never mistaken for the last one's.
 /// </para>
+/// <para>
+/// A run that is stopped while the external host makes its automation or <c>Declare</c> call ends the process, after <see cref="StopGrace"/>
+/// (<see cref="RunCalls"/>); a call that shows a form or acts on its window is not ended. Only the external
+/// host's own process is ended: a server that runs in a process of its own, such as an Excel the program created, is not.
+/// </para>
 /// </remarks>
 public sealed class ExternalHost : IDisposable
 {
     private readonly Func<IExternalHostProcess> _processes;
     private readonly ILogger _logger;
+    private readonly TimeProvider _clock;
     private readonly object _gate = new();
     private Incarnation? _current;
     private int _incarnations;
     private bool _disposed;
     private int _preparing;
+    private Task _ending = Task.CompletedTask;
+
+    /// <summary>
+    /// How long a call goes on once its run is stopped, before it is ended: a call that returns meanwhile leaves the external host running, with every object
+    /// it holds.
+    /// </summary>
+    public static TimeSpan StopGrace { get; } = TimeSpan.FromMilliseconds(500);
+
+    // how long the process of a call that was ended is given to stop: up to ten seconds once it is asked to, after which its connection ends it, and some
+    // to spare.
+    private static readonly TimeSpan EndTimeout = TimeSpan.FromSeconds(20);
 
     /// <summary>
     /// Creates the external host of an environment host; nothing is started until a call needs it.
     /// </summary>
     /// <param name="processes">Creates a process of the external host, not started yet: an <see cref="ExternalHostProcess"/> of <c>rdc</c>.</param>
     /// <param name="logger">A standard logger.</param>
-    public ExternalHost(Func<IExternalHostProcess> processes, ILogger logger)
+    /// <param name="clock">What times <see cref="StopGrace"/>; the system's when it is <see langword="null"/>.</param>
+    public ExternalHost(Func<IExternalHostProcess> processes, ILogger logger, TimeProvider? clock = null)
     {
         _processes = processes;
         _logger = logger;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -82,7 +101,11 @@ public sealed class ExternalHost : IDisposable
     {
         lock (_gate)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_disposed)
+            {
+                throw new ExternalHostUnavailableException(new ObjectDisposedException(nameof(ExternalHost)));
+            }
+
             if (_current is { IsLost: false } running)
             {
                 return running;
@@ -115,7 +138,9 @@ public sealed class ExternalHost : IDisposable
                         return new ExternalDoneResult();
                     });
 
-                var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(ExternalProtocol.AutomationStatus, new AutomationStatusParams());
+                // the answer depends on no call of this process, and nothing else is run meanwhile: a call that needed the external host would start another.
+                var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(
+                    ExternalProtocol.AutomationStatus, new AutomationStatusParams(), served: null);
                 incarnation.IsAutomationAvailable = status.IsAvailable;
                 incarnation.IsFormHostAvailable = status.IsFormHostAvailable;
                 incarnation.HostsVisualBasic6Forms = status.HostsVisualBasic6Forms;
@@ -181,11 +206,73 @@ public sealed class ExternalHost : IDisposable
     }
 
     /// <summary>
-    /// Stops the incarnation that is running, if one is.
+    /// Ends the call a stopped run waits for, once <see cref="StopGrace"/> is over and it has not returned. Returns at once.
+    /// </summary>
+    /// <param name="run">The run.</param>
+    internal void EndCallsOf(RunCalls run)
+    {
+        // read without the lock, which a start holds until the process is up: a process that is being started makes no call of a program's yet, and none of
+        // the stopped run's is sent to it once it is up.
+        if (Volatile.Read(ref _current) is { IsLost: false } incarnation && incarnation.InProgress.Has(run))
+        {
+            run.AfterTheGrace(_clock, () => EndCallsOf(run, incarnation));
+        }
+    }
+
+    private void EndCallsOf(RunCalls run, Incarnation incarnation)
+    {
+        switch (incarnation.InProgress.TakeFrom(run))
+        {
+            case CallsInProgress.Waits.ForItsOwnCall:
+                End(incarnation);
+                break;
+            case CallsInProgress.Waits.BehindAnother:
+                run.Leave();
+                break;
+        }
+    }
+
+    // ends a process that is making a call nobody waits for any longer. Its callers are answered as the channel closes, before the process has stopped, and
+    // the next call starts another process.
+    private void End(Incarnation incarnation)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_current, incarnation))
+            {
+                return;
+            }
+
+            _current = null;
+            incarnation.MarkLost();
+            var stop = Task.Factory.StartNew(() => StopEnded(incarnation), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            _ending = _ending.IsCompleted ? stop : Task.WhenAll(_ending, stop);
+        }
+
+        _logger.LogInformation("🔌 External host #{Incarnation} is ended: the program was stopped in a call that did not return.", incarnation.Number);
+        incarnation.Calls?.Dispose();
+    }
+
+    private void StopEnded(Incarnation incarnation)
+    {
+        try
+        {
+            incarnation.Process.Stop(EndTimeout);
+            incarnation.Process.Dispose();
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "🔌 External host #{Incarnation} could not be stopped.", incarnation.Number);
+        }
+    }
+
+    /// <summary>
+    /// Stops the incarnation that is running, if one is, and waits for the ones a stopped run ended.
     /// </summary>
     public void Dispose()
     {
         Incarnation? stopping;
+        Task ending;
         lock (_gate)
         {
             if (_disposed)
@@ -196,6 +283,7 @@ public sealed class ExternalHost : IDisposable
             _disposed = true;
             stopping = _current;
             _current = null;
+            ending = _ending;
         }
 
         if (stopping is not null)
@@ -205,6 +293,11 @@ public sealed class ExternalHost : IDisposable
             stopping.Process.Stop(TimeSpan.FromSeconds(5));
             stopping.Process.Dispose();
         }
+
+        // a process that was ended is stopped on a thread that does not keep this one alive: a program that is over would leave it running.
+#pragma warning disable VSTHRD002
+        _ = ending.Wait(EndTimeout);
+#pragma warning restore VSTHRD002
     }
 }
 
@@ -231,6 +324,11 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
     /// The channel the calls go over, once it is attached.
     /// </summary>
     public CallChannel? Calls { get; private set; }
+
+    /// <summary>
+    /// The calls that wait for an answer of this process.
+    /// </summary>
+    public CallsInProgress InProgress { get; } = new();
 
     /// <summary>
     /// Attaches the channel the calls go over, and starts it: the process is lost when the channel closes, which it does as soon as the process stops.
@@ -291,23 +389,108 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
     /// </summary>
     /// <param name="method">The method the request calls.</param>
     /// <param name="request">What it is called with.</param>
-    /// <exception cref="ExternalHostStoppedException">The process stopped before it answered.</exception>
+    /// <exception cref="ExternalHostStoppedException">
+    /// The process stopped before it answered, or the run that makes the call was stopped (<see cref="RunCalls.IsCut"/>).
+    /// </exception>
     /// <exception cref="CallChannelException">The process failed to answer.</exception>
-    public TResult Send<TParams, TResult>(string method, TParams request)
+    /// <remarks>
+    /// The one place a thread waits for the external host. A thread others ask for calls (<see cref="ServedThread"/>) makes them meanwhile: the answer can
+    /// depend on one, when the process raises an event first whose handler reads a control.
+    /// </remarks>
+    public TResult Send<TParams, TResult>(string method, TParams request) => Send<TParams, TResult>(method, request, ServedThread.Current);
+
+    // served: how the calling thread is served while it waits; null when it waits and does nothing else.
+    internal TResult Send<TParams, TResult>(string method, TParams request, ServedThread? served)
     {
         if (IsLost || Calls is not { } calls)
         {
             throw new ExternalHostStoppedException();
         }
 
+        var run = RunCalls.Current;
+        var number = InProgress.Add(method, request, run, out var canLeave);
+        var left = false;
         try
         {
-            return calls.Call<TParams, TResult>(method, request);
+            if (canLeave)
+            {
+                return SendBehindAnother<TParams, TResult>(calls, method, request, run!, number, served, out left);
+            }
+
+            if (served is null)
+            {
+                return calls.Call<TParams, TResult>(method, request);
+            }
+
+            var answer = calls.CallAsync<TParams, TResult>(method, request);
+            served.WaitFor(((IAsyncResult)answer).AsyncWaitHandle);
+
+            // the answer came: its result is read, and not waited for.
+#pragma warning disable VSTHRD002
+            return answer.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
         }
-        catch (CallChannelException) when (calls.Closed.IsCompleted)
+        catch (CallChannelException) when (calls.Closed.IsCompleted || IsLost)
         {
+            // a process that stops on its own while the run is being stopped ends the call as the stop would have, and the program is told no error.
+            if (run is { IsStopped: true })
+            {
+                run.Cut();
+            }
+
             MarkLost();
             throw new ExternalHostStoppedException();
+        }
+        finally
+        {
+            if (!left)
+            {
+                InProgress.Remove(number);
+            }
+        }
+    }
+
+    // a call that waits for another run's to be over, whose run can stop waiting for both (left): the process still has the call then, and makes it in its turn.
+    private TResult SendBehindAnother<TParams, TResult>(
+        CallChannel calls, string method, TParams request, RunCalls run, long number, ServedThread? served, out bool left)
+    {
+        left = false;
+        var answer = calls.CallAsync<TParams, TResult>(method, request);
+#pragma warning disable VSTHRD002
+        try
+        {
+            if (served is not null)
+            {
+                // over with the answer, or once the run stops waiting: the thread makes the calls asked of it until then.
+                var over = answer.WaitAsync(run.Left);
+                served.WaitFor(((IAsyncResult)over).AsyncWaitHandle);
+                return over.GetAwaiter().GetResult();
+            }
+
+            _ = Task.WaitAny([answer], run.Left);
+        }
+        catch (OperationCanceledException)
+        {
+            left = true;
+            _ = answer.ContinueWith(_ => InProgress.Remove(number), TaskScheduler.Default);
+            throw new ExternalHostStoppedException();
+        }
+
+        return answer.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+    }
+
+    /// <summary>
+    /// Sends a request without waiting for the answer, which nobody reads.
+    /// </summary>
+    /// <typeparam name="TParams">What the method is called with.</typeparam>
+    /// <param name="method">The method the request calls.</param>
+    /// <param name="request">What it is called with.</param>
+    public void Post<TParams>(string method, TParams request)
+    {
+        if (!IsLost && Calls is { } calls)
+        {
+            _ = calls.CallAsync<TParams, ExternalDoneResult>(method, request);
         }
     }
 }

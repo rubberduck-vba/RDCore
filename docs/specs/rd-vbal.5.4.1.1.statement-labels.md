@@ -19,6 +19,19 @@ whitespace is no token of the syntactic grammar (**MS-VBAL §3.3**), and MS-VBA 
 moves a label to the first column; a module written in any other editor, or code typed at the BASIC prompt, may
 not, and `    Retry:` is the label `Retry` all the same.
 
+|Written|Rule|
+|---|---|
+|`Name:`|A line label. Spaces may stand before the colon. A name followed by a colon at the start of a line is a label, never a call of a procedure of that name.|
+|`10` or `10:`|A line number. The colon is optional.|
+|`10 Name:`|A line number and a line label on the same line. Both are defined.|
+
+- `DoEvents`, `End`, `Close`, `Else`, `Loop`, `Next`, `Randomize`, `Rem`, `Resume`, `Return`, `Stop` and `Wend` are
+  not label names.
+- A line number may be written in decimal, hexadecimal (`&H10`) or octal, and is keyed by its value: `&H10` and `16`
+  are the same line number.
+- A negative line number is accepted. A jump operand cannot name one.
+- A number with a fraction, or outside the range of a `Long`, defines no line number.
+
 ## Static Semantics
 
 A procedure declaration must contain exactly one definition of each label value it declares

@@ -33,6 +33,7 @@ public sealed class PortedHandlersTests
         "   ClientWidth     =   4680",
         "   Begin VB.TextBox Text1 ",
         "      Height          =   285",
+        "      Left            =   480",
         "      TabIndex        =   0",
         "   End",
         "   Begin VB.CheckBox Check1 ",
@@ -106,7 +107,13 @@ public sealed class PortedHandlersTests
         "End Sub",
         "Public Sub Poke()",
         "    Check1_Click",
+        "End Sub",
+        "Public Sub Place(ByVal x As Object)",
+        "    x.Left = Text1.Left + 120",
         "End Sub");
+
+    // a class of the project with a member of the name of a control's.
+    private static readonly string Marker = Lines("Attribute VB_Name = \"Marker\"", "Option Explicit", "Public Left As Long");
 
     private static string Program(string main)
         => Lines("Attribute VB_Name = \"Program\"", "Option Explicit", "Public Sub Main()", "    Load Form1", $"    {main}", "    Unload Form1", "End Sub");
@@ -114,15 +121,16 @@ public sealed class PortedHandlersTests
     private static ModuleWorkspace.WorkspaceLibraries Libraries
         => new ModuleWorkspace.WorkspaceLibraries([], VisualBasicFormLifecycleTests.Shipped) with { Outside = VisualBasicFormLifecycleTests.RDFormsWorld() };
 
-    // the port of Form1: its .rdform's code and the .xaml's form.
-    private static async Task<(string Code, FormDescriptor Designer)> PortedAsync()
+    // the port of Form1, or of another form of its name, in a project of the other modules: its .rdform's code and the .xaml's form.
+    private static async Task<(string Code, FormDescriptor Designer)> PortedAsync(string? form = null, params (string File, string Source)[] others)
     {
+        var source = form ?? Form1;
         var folder = Path.Combine(Path.GetTempPath(), "rdcore-form-porter");
-        var (composition, modules) = FormPortCodeTests.Compose(("Form1.frm", Form1));
-        var port = FormPorter.Port(new FormPortRequest(FormPortCodeTests.ModuleOf("Form1"), new Uri(Path.Combine(folder, "Form1.frm")), Form1, false, _ => false, null),
+        var (composition, modules) = FormPortCodeTests.Compose([("Form1.frm", source), .. others]);
+        var port = FormPorter.Port(new FormPortRequest(FormPortCodeTests.ModuleOf("Form1"), new Uri(Path.Combine(folder, "Form1.frm")), source, false, _ => false, null),
             composition, modules);
         Assert.IsFalse(port.IsRefused, port.Refusal?.Message);
-        var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(folder, "Form1.frm")] = new(Form1) });
+        var files = new MockFileSystem(new Dictionary<string, MockFileData> { [Path.Combine(folder, "Form1.frm")] = new(source) });
         var applied = await new WorkspaceEditFiles(files, ModuleFileText.DefaultAnsiCodePage).ApplyAsync(port.Edit, _ => null, CancellationToken.None);
         Assert.IsTrue(applied.Applied, applied.FailureReason);
         return (files.File.ReadAllText(Path.Combine(folder, "Form1.rdform")), FormXamlDocumentReader.DescriptorOf(files.File.ReadAllText(Path.Combine(folder, "Form1.xaml"))));
@@ -140,14 +148,31 @@ public sealed class PortedHandlersTests
     [DataRow("Form1.Combo1.ListIndex = 1: Form1.Combo1.Text = \"typed\"", new[] { "C1 Click  1", "C1 Change typed-1" }, DisplayName = "a pick, then text set")]
     [DataRow("Form1.List1.ListIndex = 0: Form1.List1.ListIndex = -1", new[] { "L1 Click  0", "L1 Click -1" }, DisplayName = "a ListBox's item selected, then none")]
     [DataRow("Form1.Poke", new[] { "K1 Click" }, DisplayName = "a handler called by name")]
+    [DataRow("Dim m As New Marker: Form1.Place m: Debug.Print m.Left", new[] { "600" }, DisplayName = "a length given to an object that is not the form's")]
     public async Task TheProgram_PrintsTheSame_BeforeAndAfterTheFormIsPorted(string main, string[] expected)
     {
-        var before = await ModuleWorkspace.RunAsync([], Program(main), Libraries, [("Form1", Form1, FormDesigner.Read(Form1)!)], SupportedLanguages.VB6);
+        var before = await ModuleWorkspace.RunAsync(
+            [("Marker", Marker)], Program(main), Libraries, [("Form1", Form1, FormDesigner.Read(Form1)!)], SupportedLanguages.VB6);
         var (code, designer) = await PortedAsync();
-        var after = await ModuleWorkspace.RunAsync([], Program(main), Libraries, [("Form1", code, designer)], SupportedLanguages.VB6);
+        var after = await ModuleWorkspace.RunAsync([("Marker", Marker)], Program(main), Libraries, [("Form1", code, designer)], SupportedLanguages.VB6);
 
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), before, "the .frm: " + string.Join(" | ", before));
         CollectionAssert.AreEqual(new[] { "Load" }.Concat(expected).ToArray(), after, "the port: " + string.Join(" | ", after));
+    }
+
+    // Paste is a member of an RDForms form and not of a VB6 form: the form's code still calls the program's.
+    [TestMethod]
+    public async Task TheProgramsProcedure_NamedLikeAMemberTheFormGains_IsCalled_BeforeAndAfterTheFormIsPorted()
+    {
+        var form = Form1.Replace("    Debug.Print \"Load\"", "    Paste");
+        var program = Program("Debug.Print \"loaded\"") + Lines("Public Sub Paste()", "    Debug.Print \"pasted\"", "End Sub");
+
+        var before = await ModuleWorkspace.RunAsync([], program, Libraries, [("Form1", form, FormDesigner.Read(form)!)], SupportedLanguages.VB6);
+        var (code, designer) = await PortedAsync(form, ("Program.bas", program));
+        var after = await ModuleWorkspace.RunAsync([], program, Libraries, [("Form1", code, designer)], SupportedLanguages.VB6);
+
+        CollectionAssert.AreEqual(new[] { "pasted", "loaded" }, before, "the .frm: " + string.Join(" | ", before));
+        CollectionAssert.AreEqual(new[] { "pasted", "loaded" }, after, "the port: " + string.Join(" | ", after));
     }
 
     // UserForm1: a ListBox, with a Click handler that prints what it is. Its designer is the one its .frx gives, without the .frx.
@@ -172,12 +197,11 @@ public sealed class PortedHandlersTests
         var designer = new FormDescriptor("UserForm1", FormDesignerKind.MSForms, new FormControlClass("MSForms", "UserForm"), new Dictionary<string, string>(),
             [new FormControlDescriptor("List1", new FormControlClass("MSForms", "ListBox"), null, null, [])]);
         var (composition, modules) = FormPortCodeTests.Compose([("UserForm1.frm", UserForm1, ReadOnlyMemory<byte>.Empty)], _ => designer);
-        var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, UserForm1, true, modules, composition,
+        var uses = FormPortCode.UsesOf(FormsPortMap.MSForms, FormPortCodeTests.ModuleOf("UserForm1"), designer, UserForm1, FormScale.Twips, modules, composition,
             FormPortCodeTests.SuppressionsOfAList1(multiSelect ? RDCore.Forms.Model.ListBoxMultiSelect.Simple : RDCore.Forms.Model.ListBoxMultiSelect.None));
-        Assert.IsTrue(uses.All(use => use.Edits is not null), "the port refuses the form");
 
         var lines = UserForm1.Split("\r\n").ToList();
-        var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits!)).Values.SelectMany(each => each)
+        var edits = FormCodeEdits.Of(uses.SelectMany(use => use.Edits)).Values.SelectMany(each => each)
             .OrderByDescending(edit => edit.Range.Start.Line).ThenByDescending(edit => edit.Range.Start.Character);
         foreach (var edit in edits)
         {

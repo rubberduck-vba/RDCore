@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Logging;
+using RDCore.External.Client;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.External.Native;
 using RDCore.Runtime.Execution.Frames;
@@ -75,9 +76,12 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     private SuspendableExecution? _execution;
 
     // the debugger's End of the program that runs under it (TerminateAsync): the run's own cancellation, which its pipeline is composed with. It ends a call
-    // the program makes outside it that waits on it (a library's), and the wait of a program for its Visual Basic 6.0 forms to be unloaded
-    // (RuntimeExecutionPipeline.RunProgram).
+    // the program makes outside it, one that waits on it (a library's) at once and one to the external host after a grace (RunCalls), and the wait of a
+    // program for its Visual Basic 6.0 forms to be unloaded (RuntimeExecutionPipeline.RunProgram).
     private CancellationTokenSource _ending = new();
+
+    // the calls to the external host of the program that runs under a debugger: one that waits at a stop in an event's handler is in a call underneath.
+    private RunCalls? _calls;
     private RuntimeOutputBuffer _output = new();
     private ProgramEdits? _suspendedWith;
     private bool _terminating;
@@ -91,6 +95,11 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     private bool _streaming;
     private long _streamed;
     private bool _inTurn;
+
+    // whether a run of the session asked for what makes its calls to a library's objects, and to the functions it declares, to be started (PrepareOutside).
+    // Used only by the run that starts, which is one at a time.
+    private bool _automationPrepared;
+    private bool _librariesPrepared;
 
     // a statement or an expression runs alongside the program that waits, in its session and on its stack: nothing else resumes, moves, ends or runs beside the program
     // until it is done. Set and cleared with the lock held; the code itself runs with nothing locked (OffTheConnectionAsync).
@@ -345,6 +354,12 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         var session = provider.Session;
         var debug = ending is not null;
 
+        // every run starts here: a program, a statement of a console, a procedure of a run session or of a machine.
+        if (session.Environment.ExecutionPolicy.RefusedSettings is { } refusal)
+        {
+            return Task.FromResult(Refused(refusal.Message));
+        }
+
         // code loaded after the session's trusted libraries were decided to run in this process (a statement at a prompt, an edit that applies when the
         // program runs again, in a session that is run again on attach) gives them no address of the session's own, and declares nothing the settings do not
         // trust: a run of a program that holds one is not started.
@@ -392,14 +407,46 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         session.Halt.Clear();
         SessionWipe.Abandon(session);
 
-        // an edit made while it runs or waits takes no value from it (HeldDefinitions).
-        HeldDefinitions.Hold(session);
+        // an edit of an array's bounds applies now; one made while it runs or waits takes no value from it (HeldDefinitions).
+        HeldDefinitions.Start(session);
+        PrepareOutside(session);
 
         return invoked is not null
             ? OffTheConnectionAsync(() => invoked(session))
             : ending is not null
                 ? RunUnderDebuggerAsync(session, pipeline, entryPoint, ending.Token, token)
                 : OffTheConnectionAsync(() => RunToTheEnd(session, pipeline, entryPoint, token, started));
+    }
+
+    // what makes the program's calls to the outside world is started as the program starts, in the background, and never before: a workspace that is only
+    // opened starts none. The program does not wait for it: a call made before it is up does. A project that references no library makes no call of an
+    // object of one, and a console application's user interface is its console: what makes such a call, which hosts its forms too, is started when the
+    // program first makes one.
+    // Each is asked for once a session, by the first run that may need it, which an edit can make a later one: where it cannot start, a host that runs a
+    // program for every request does not try again at each. A call that needs it starts it all the same. A failure here is not the program's, which runs.
+    private void PrepareOutside(IRuntimeSession session)
+    {
+        try
+        {
+            var world = provider.Outside;
+            if (!_automationPrepared && provider.Composed is { Libraries.Count: > 0 } composed && !session.Environment.ExecutionPolicy.Automation.Refuses
+                && !Build.ProgramDialogs.IsConsole(composed.Project.Build))
+            {
+                _automationPrepared = true;
+                world.Automation.Prepare();
+            }
+
+            if (!_librariesPrepared
+                && SessionTrustedLibraries.Of(session).DeclaresForTheExternalHost(session, provider.Image, world.InProcessLibraries is not null))
+            {
+                _librariesPrepared = true;
+                world.Libraries.Prepare();
+            }
+        }
+        catch (Exception exception)
+        {
+            logger?.LogWarning(exception, "🔌 The external host could not be got ready for the program: the first call that needs it starts it.");
+        }
     }
 
     /// <summary>
@@ -1086,8 +1133,10 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// <param name="wipe">Whether the session is wiped, as an <c>End</c> wipes it, or keeps what the program made of it.</param>
     /// <param name="token">
     /// Stops the wait for a program that is running to stop. A call outside it that waits on the run's cancellation (a library's, a dialog, a script host's
-    /// <c>Sleep</c>) is ended at once; one in a call that does not (a <c>Declare</c>, an automation object) stops when the call returns, and the end that was
-    /// asked of it stands meanwhile.
+    /// <c>Sleep</c>) is ended at once. A call of a <c>Declare</c>d procedure or to an automation object, made in the external host, is ended after
+    /// <see cref="ExternalHost.StopGrace"/>, with the external host when it is the call being made (<see cref="RunCalls"/>). A <c>Declare</c> of a trusted
+    /// library, called in this process, and a call that shows a form or acts on its window end when they return, and the end that was asked of the program
+    /// stands meanwhile.
     /// </param>
     /// <returns>Whether there was a program to end, and whether it had not stopped yet when the wait was stopped.</returns>
     public async Task<DebugAck> TerminateAsync(bool wipe, CancellationToken token = default)
@@ -1281,7 +1330,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             var arguments = started is null
                 ? RuntimeProcedureInvoker.ProgramArguments(entryPoint)
                 : RuntimeProcedureInvoker.ProgramArguments(entryPoint, started.Arguments);
-            return ReportEnd(pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, token), session, output, token);
+            return ReportEnd(pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, token, endsCalls: true), session, output, token);
         }
         finally
         {
@@ -1349,6 +1398,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         lock (_sync)
         {
             execution = _execution = new SuspendableExecution(session);
+            _calls = pipeline.Calls;
             _output = NewSegmentOutput();
             provider.Output.Target = _output;
             if (_stopWhenStarted)
@@ -1362,7 +1412,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         {
             using var registration = token.Register(() => Pause());
             var arguments = RuntimeProcedureInvoker.ProgramArguments(entryPoint);
-            var stop = await execution.StartAsync(() => pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, end));
+            var stop = await execution.StartAsync(() => pipeline.RunProgram(entryPoint, session.Symbols.Resolver, arguments, end, endsCalls: true));
             return Segment(session, stop);
         }
         catch
@@ -1370,6 +1420,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             lock (_sync)
             {
                 _execution = null;
+                _calls = null;
             }
 
             Finished(session);
@@ -1386,19 +1437,24 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
         var output = _output;
         if (!stop.IsSuspended)
         {
+            bool ended, wipe;
+            RunCalls? calls;
+            lock (_sync)
+            {
+                (ended, wipe, calls) = (_terminating, _wipeOnTerminate, _calls);
+            }
+
+            // a program the debugger's End was asked of lets go of its objects without waiting: another session's call may be in progress in the external
+            // host, which lets go of them after it.
+            using var lettingGo = ended ? RunCalls.LettingGo() : RunCalls.OnThisThread(null);
             try
             {
                 // a program the debugger's End was asked of that ends with an error before its next instruction ended with what a call it was in answered
                 // once the run's cancellation was cancelled (a library's query, cancelled): the error is the End's and not the program's, and the run is
-                // ended as the End ends it, saying no error, as MS-VBA's Reset ends one.
-                bool ended, wipe;
-                lock (_sync)
+                // ended as the End ends it, saying no error, as MS-VBA's Reset ends one. So is a program whose call to the external host was ended.
+                if (ended && !stop.Result!.Value.IsSuccess && (session.Halt.Pending is null || calls is { WasCut: true }))
                 {
-                    (ended, wipe) = (_terminating, _wipeOnTerminate);
-                }
-
-                if (ended && !stop.Result!.Value.IsSuccess && session.Halt.Pending is null)
-                {
+                    session.Halt.Clear();
                     if (wipe)
                     {
                         SessionWipe.End(session);
@@ -1414,6 +1470,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 lock (_sync)
                 {
                     _execution = null;
+                    _calls = null;
                 }
 
                 Finished(session);
@@ -1461,11 +1518,17 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
     /// <param name="mode">Which. The session's, and it is still so when the program is started again.</param>
     public void SetErrorBreak(ErrorBreakMode mode) => provider.Session.Halt.BreakOnErrors = mode;
 
-    // ends the program that waits. Called with the lock held.
+    // ends the program that waits. Called with the lock held, so nothing here waits for a call to the external host: another session's may never return, and
+    // the objects this session lets go of (a wipe, an edit applied) are let go of there after it.
     private void EndSuspended(IRuntimeSession session, bool wipe)
     {
+        using var lettingGo = RunCalls.LettingGo();
+
+        // a program that waits in the handler of an event is in the call that raised it, which may never return once the handler has.
+        _calls?.EndTheCall();
         _execution?.Abandon();
         _execution = null;
+        _calls = null;
         if (wipe)
         {
             SessionWipe.End(session);
@@ -1548,7 +1611,7 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
 
     // What the invoker answered, as the caller sees it. An internal error means the interpreter met
     // something it has no implementation for - unless the run was cancelled, in which case that is
-    // exactly what an interrupted run looks like from here.
+    // exactly what an interrupted run looks like from here, and so is one that ends with an error.
     private ExecuteResult Report(
         RuntimeSemanticsEvaluationResult invocation, IRuntimeSession session, RuntimeOutputBuffer output, CancellationToken token)
     {
@@ -1593,9 +1656,25 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             };
         }
 
+        var error = invocation.ErrorInfo!;
+
+        // a run that was cancelled and ends with an error ended with what the call it was in answered once cancelled (a library's query, cancelled): it is
+        // interrupted there, and the error is the cancellation's and not the program's, so Err keeps none of it.
+        if (token.IsCancellationRequested)
+        {
+            _ = session.Errors.Clear();
+            return new ExecuteResult
+            {
+                Outcome = ExecutionOutcome.Interrupted,
+                Output = output.Lines,
+                ErrorMessage = Resources.Host_TheProgramWasInterrupted,
+                ErrorLine = error.Location.Range.Start.Line,
+                ErrorCharacter = error.Location.Range.Start.Character,
+            };
+        }
+
         // the error itself says what and where; the session's own error state says the rest, because that is
         // where Err lives - its Source, and the stack trace captured when the error was raised.
-        var error = invocation.ErrorInfo!;
         return new ExecuteResult
         {
             Outcome = ExecutionOutcome.RuntimeError,

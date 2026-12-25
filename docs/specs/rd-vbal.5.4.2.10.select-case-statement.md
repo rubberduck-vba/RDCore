@@ -31,11 +31,21 @@ See [**RD-VBAL §3.4.1** Block Statements](rd-vbal.3.4.1.block-statements.md) an
 ### Select
 
 1. Evaluate the header expression (the selector) once.
-2. Store the selector on the activation, keyed by the `Select` instruction's own offset.
+2. Store the selector on the activation, keyed by the `Select` instruction's own offset: the value it has then, copied
+   out of the variable, field or element it was read from. An object, or a `Variant` that holds one, is not copied.
 3. Fall through into the body, to the first `Case` header.
 
 **MS-VBAL §5.4.2.10** says "the select-expression is immediately evaluated": the selector is evaluated once, ahead
 of every case-clause. RD-VBA passes the evaluated selector to every clause comparison, in accordance with this.
+
+A `Case` expression that changes the variable does not change the selector: with `t` = `"1"`, a first `Case` that sets `t` to `"2"` without matching
+leaves `Case "1"` to match, as in MS-VBA.
+
+An object selector is read at each comparison: its default member is called each time, and a `Case` that sets the object
+variable to another object changes what is compared from then on.
+
+An object nothing else holds is held until a `Case` matches or none is left to compare: `Select Case Make()`, where the function `Make` returns a
+new object, compares the value of that object.
 
 ### Case Header
 
@@ -49,7 +59,8 @@ condition.
 3. Otherwise, match the header's range clauses against the selector, as a comparison or logical expression, with
    the value of each clause converted to the declared type of the selector (see
    [The Value of a Clause Is Converted to the Selector's Type](#the-value-of-a-clause-is-converted-to-the-selectors-type)).
-   A `Variant` selector is compared as the `Variant` it is.
+   A `Variant` selector is compared as the `Variant` it is, and an object as the value its default member returns
+   ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)).
 4. On a match, fall through into the branch's body. Otherwise, go to the header's `Else` offset: the next header in
    the chain, the first instruction of the `Case Else` body, or the `End Select` closer.
 5. After the branch's body runs, the synthesized trailing `Jump` goes to the `End Select` closer, where a step or a
@@ -80,8 +91,8 @@ clause.
 ### The Value of a Clause Is Converted to the Selector's Type
 
 Before it is compared, the value of each range clause (each end of a `To` clause) is let-coerced to the declared type of
-the selector, and the two are compared in that type. This is what MS-VBA does (Excel, `oracle\s46` F15a-g and
-`oracle\s48`). Neither **MS-VBAL §5.4.2.10** nor Microsoft Learn's `Select Case` page says so.
+the selector, and the two are compared in that type. This is what MS-VBA does (observed in Excel).
+Neither **MS-VBAL §5.4.2.10** nor Microsoft Learn's `Select Case` page says so.
 
 |Selector|Clause|MS-VBA, and RD-VBA|The expression of the two|
 |---|---|---|---|
@@ -98,10 +109,10 @@ the selector, and the two are compared in that type. This is what MS-VBA does (E
 - A fixed-length `String` selector converts to `String`: `Case "ab"` does not match a `String * 5` holding `"ab"`,
   which is `"ab   "`.
 - A `Single` or `Double` selector converts a value too: with `s As Single` = `0.1`, `Case 0.1` matches, and with
-  `d As Double` = `0.1`, `Case CSng(0.1)` does not (`oracle\s48` M01-M07). An integer is the exception: a `Single`
+  `d As Double` = `0.1`, `Case CSng(0.1)` does not. An integer is the exception: a `Single`
   selector compares it at its exact value, as MS-VBA loads it on the x87 without rounding it to a `Single` (see
   [**RD-VBAL §5.6.9.3**](rd-vbal.5.6.9.3.arithmetic-operators.md)). With `s` = `16777216`, `Case 16777217` does not
-  match, and `Case Is < 16777217` does (`oracle\s48` M02, `oracle\s42` D22).
+  match, and `Case Is < 16777217` does.
 - A value the conversion cannot make raises the conversion's error, at the `Case`: `Case "abc"` raises 13 for a
   `Long` selector, `Case 40000` raises 6 for an `Integer`, `Case Null` raises 94. Under `On Error Resume Next`, execution
   goes on in that `Case`'s body, as it does in MS-VBA.
@@ -110,8 +121,13 @@ the selector, and the two are compared in that type. This is what MS-VBA does (E
   `Variant` number compared with a `String` is compared as text; [**RD-VBAL §5.6.9.5**](rd-vbal.5.6.9.5.relational-operators.md)).
 - So is a selector that is an expression over a `Variant`, which is declared `Variant`: with `v` holding `1`, `Select Case v + 1`
   does not match `Case "2.0"`, where `Select Case n + 1` of a `Long` `n` converts `"2.0"` to `2` and does. With `v` holding
-  `"2.5"`, `Case 2` matches neither `v` nor `v + 0`, as a `String` and a number are compared as `Double` values
-  (`oracle\s56` R08-R14).
+  `"2.5"`, `Case 2` matches neither `v` nor `v + 0`, as a `String` and a number are compared as `Double` values.
+- An object selector is compared as its value is. A variable of a class whose default member is declared `As String` is a `String` selector: when the
+  member returns `"20"`, `Case 1 To 9` matches it and `Case Is > 4` does not. The same object in an `Object` or a `Variant`, or one whose default
+  member returns a `Variant`, is a `Variant` selector: `Case Is > 4` matches it and `Case 1 To 9` does not (observed in Excel).
+- An object given as a `Case` of a `Variant` selector is compared as a `Variant`, even when it is declared as its class: with `v` holding `5`
+  and `h` of a class whose default member is declared `As String` and returns `"5"`, `Case h` does not match, although `h = v` is `True`
+  (observed in Excel).
 
 **MS-VBAL §5.4.2.10** says only that a single value "is compared with the value of select-expression", so `Case 1.7`
 has nothing to depart from. For the two other forms it states the expression that is evaluated:
@@ -131,19 +147,17 @@ that departure is the expression's, not the clause's.
 - `ProcedureExecutor` dispatches `Select`, and the `ConditionalBranch` of a `Case` header.
 - The selector is stored through `CallStackFrame.SetBlockState` and read back through
   [ICallStackFrame](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Runtime.Abstract.Execution.ICallStackFrame.html)`.TryGetBlockState`, keyed by
-  the opener's offset. A single block-state value is enough for the selector. There is no separate closer
-  instruction to pop the stored state on exit
-  ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).
+  the opener's offset. A single block-state value is enough for the selector. No instruction clears the stored value
+  on the way out ([**RD-VBAL §3.5.4** Execution](rd-vbal.3.5.4.execution.md)).
 - A `Case` header's `Matching` is the same field a `ForNext` instruction uses for its back-reference to its opener
   ([**RD-VBAL §5.4.2.3** For Statement](rd-vbal.5.4.2.3.for-statement.md)).
-- `Select Case` needs no synthesized closer: leaving the last branch, or `Case Else`, already reaches the offset
-  that the construct's own `End`/`Else` chaining designates
+- The synthesized `End Select` closer is a `Jump` to the next instruction
   ([**RD-VBAL §3.5.3** Lowering Block Statements](rd-vbal.3.5.3.lowering-block-statements.md)).
 - `ProcedureExecutor.ExecuteCaseHeader`'s `Null`-selector short-circuit unwraps a `Variant` selector before testing
   it for `Null`. The clauses are matched against the selector as it was evaluated, the `Variant` included.
 - `CaseMatchEvaluator` converts the value of a clause to the selector's declared type through the
-  `ILetCoercionRuntimeSemanticsProvider`, with `ConversionSite.CaseTest`. A selector evaluated on payloads (IR lowering
-  S1.6) is converted to the payload's type when the conversion is exact; anything else takes the path above. A
+  `ILetCoercionRuntimeSemanticsProvider`, with `ConversionSite.CaseTest`. A selector evaluated on payloads by lowered code
+  is converted to the payload's type when the conversion is exact; anything else takes the path above. A
   selector declared `Variant` is never evaluated on payloads, since the payload would be of the `Variant`'s subtype.
 - `RDCore.Runtime.Execution.CaseMatchEvaluator` matches the range clauses against the selector. It calls the specific
   operator strategy directly rather than going through `OperatorRuntimeSemanticsProvider`'s token dispatch, because

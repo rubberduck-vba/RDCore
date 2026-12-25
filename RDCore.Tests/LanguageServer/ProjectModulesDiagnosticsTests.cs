@@ -228,4 +228,66 @@ public sealed class ProjectModulesDiagnosticsTests
         Assert.AreEqual(before, ownOnly, "the module asked has its findings in its answer");
         Assert.IsGreaterThan(ownOnly, _refresh.Generation);
     }
+
+    // ---- once the workspace is loaded ----
+
+    // a cap on a hang, not a budget: each wait is on the publication itself.
+    private static readonly TimeSpan SafetyCap = TimeSpan.FromSeconds(30);
+
+    private readonly Channel<(Uri Document, int[] Lines)> _published = Channel.CreateUnbounded<(Uri, int[])>();
+
+    private DocumentDiagnosticsService Pushing()
+    {
+        var publisher = Substitute.For<IDiagnosticsPublisher>();
+        publisher.IsEnabled.Returns(true);
+        publisher.When(each => each.Publish(Arg.Any<Uri>(), Arg.Any<int?>(), Arg.Any<IReadOnlyList<Diagnostic>>()))
+            .Do(call => _published.Writer.TryWrite((call.ArgAt<Uri>(0), LinesOf(call.ArgAt<IReadOnlyList<Diagnostic>>(2)))));
+        return Sut(publisher);
+    }
+
+    private async Task<(Uri Document, int[] Lines)> PublishedAsync() => await _published.Reader.ReadAsync().AsTask().WaitAsync(SafetyCap);
+
+    // every module that has a finding is told of it though the client has none open, the first of the project as the others.
+    [TestMethod]
+    public async Task OnceLoaded_EveryModuleWithAFindingOfItsProject_IsPublished_TheFirstOneToo()
+    {
+        _answer = FindsIn((Orders, 4), (Helpers, 0));
+
+        await Pushing().TellProjectFindingsAsync(CancellationToken.None);
+        var published = new[] { await PublishedAsync(), await PublishedAsync() };
+
+        CollectionAssert.AreEquivalent(new[] { Orders.Id.Uri.ToUri(), Helpers.Id.Uri.ToUri() }, published.Select(each => each.Document).ToArray());
+        CollectionAssert.AreEqual(new[] { 4 }, published.Single(each => each.Document == Orders.Id.Uri.ToUri()).Lines);
+        CollectionAssert.AreEqual(new[] { 0 }, published.Single(each => each.Document == Helpers.Id.Uri.ToUri()).Lines);
+        CollectionAssert.AreEqual(new[] { AnalysisPhase.Static, AnalysisPhase.Runtime }, _sent.Select(sent => sent.Phase).ToArray(), "analyzed once");
+    }
+
+    // a client that pulls has its projects analyzed by its first pull: the load asks nothing of a provider.
+    [TestMethod]
+    public async Task OnceLoaded_NothingIsAskedOfAProvider_ForAClientThatPulls()
+    {
+        _answer = FindsIn((Orders, 4), (Helpers, 0));
+
+        await Sut().TellProjectFindingsAsync(CancellationToken.None);
+
+        Assert.IsEmpty(_sent);
+    }
+
+    // a server that stops while a project is analyzed asks nothing more, and tells nothing.
+    [TestMethod]
+    public async Task OnceTheServerStops_TheAnalysisOfTheProjectsEnds_AndNothingIsPublished()
+    {
+        using var stopping = new CancellationTokenSource();
+        var finds = FindsIn((Orders, 4), (Helpers, 0));
+        _answer = payload =>
+        {
+            stopping.Cancel();
+            return finds(payload);
+        };
+
+        _ = await Assert.ThrowsAsync<OperationCanceledException>(() => Pushing().TellProjectFindingsAsync(stopping.Token));
+
+        Assert.HasCount(1, _sent);
+        Assert.IsFalse(_published.Reader.TryRead(out _));
+    }
 }

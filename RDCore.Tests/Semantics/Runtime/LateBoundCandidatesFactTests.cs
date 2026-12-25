@@ -17,6 +17,8 @@ public sealed class LateBoundCandidatesFactTests
         "Public Tag As Long",
         "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "Value = m", "End Property",
         "Public Property Let Value(ByVal v As Long)", "Attribute Value.VB_UserMemId = 0", "m = v", "End Property",
+        "Public Property Get Level() As Long", "Level = m", "End Property",
+        "Private Property Let Level(ByVal v As Long)", "m = v", "End Property",
         "Friend Function Badge() As String", "Badge = \"b\"", "End Function",
         "Private Function Secret() As Long", "Secret = 1", "End Function"));
 
@@ -46,6 +48,7 @@ public sealed class LateBoundCandidatesFactTests
 
     [TestMethod]
     [DataRow("Set o = New Holder|x = o.Value", "Holder.Value Public, Holder.Value]Let Public", DisplayName = "a property: its Get and its Let")]
+    [DataRow("Set o = New Holder|x = o.Level", "Holder.Level Public, Holder.Level]Let Private", DisplayName = "a Public Get brings its Private Let")]
     [DataRow("Set o = New Holder|x = o.Tag", "Holder.Tag Public", DisplayName = "a public variable")]
     [DataRow("Set o = New Holder|x = o.Badge", "Holder.Badge Friend", DisplayName = "a Friend member, from code of its project")]
     [DataRow("Set o = New Holder|x = o.Secret", "", DisplayName = "a Private member: none, which raises 438")]

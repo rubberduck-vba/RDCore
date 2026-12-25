@@ -24,9 +24,7 @@ instance, so it lasts exactly as long as the object does.
 An object is a member as itself: it is passed to a `Variant` parameter by `Set`-assignment, and the parameter holds the object, not what the object's default member
 returns ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)).
 
-> [!NOTE]
-> **Not implemented.** A collection does not count the objects it holds. An object that only a collection holds is not kept alive by it, and one that was held by it is
-> not let go of when it is removed; the same gap `ObjectReferences` documents for an array element and a field.
+A collection holds its objects as a variable does: an object stays alive while it is a member, and removing it lets go of that reference.
 
 ## Keys, Positions and Errors
 
@@ -35,11 +33,11 @@ A key is a `String`, and is the same key whatever the case of its letters. A mem
 |Situation|Runtime error|
 |---|---|
 |A position that is not in the collection (`Item`, `Remove`, `Before`, `After`).|9, `Subscript out of range`.|
-|Any position of an empty collection (`Item`, `Remove`, `Before`, `After`).|5, as **MS-VBA** raises it (recorded in Excel, `Before` and `After` too: `oracle\s58` C01).|
+|Any position of an empty collection (`Item`, `Remove`, `Before`, `After`).|5, as **MS-VBA** raises it (recorded in Excel, `Before` and `After` too).|
 |A key that no member has.|5, `Invalid procedure call or argument`.|
 |A key that a member already has (`Add`).|457, `This key is already associated with an element of this collection`. Nothing is added.|
 |Both `Before` and `After` given (`Add`).|5.|
-|A key that is not a `String`, an index that is neither a number nor a `String`, a user-defined type as a member.|13, `Type mismatch`.|
+|A key that is not a `String`, an index that is neither a number nor a `String`, nor an object whose value is one, a user-defined type as a member.|13, `Type mismatch`.|
 
 ## Enumeration
 

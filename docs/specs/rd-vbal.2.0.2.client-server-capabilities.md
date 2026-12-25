@@ -900,6 +900,61 @@ The settings are the server's (`Formatting`, [**RD-VBAL §2.3.3**](rd-vbal.2.3.3
 > Two of Rubberduck's indenter cases are not met: a line number on a line of its own inside a continued statement is not placed, and a hexadecimal line number
 > is not listed in decimal, as the VBE lists a line from its compiled form.
 
+### `textDocument/onTypeFormatting`
+
+The language server answers `textDocument/onTypeFormatting` (**LSP 3.17** §Document on Type Formatting Request) for a line break and for a `"`, when `Formatting.FormatOnType` is on.
+
+On a line break, the line the break ends and the new line are indented, and an unclosed block that the first of them opens gets its closer when `Formatting.CompleteBlocks` is on. The new line is indented as the block's body either way.
+
+A string literal (**MS-VBAL §3.3.4**) the break is typed in is completed, with `|` where the caret was:
+
+|Typed|After Enter|
+|---|---|
+|`x = "abc\|`|`x = "abc"`|
+|`x = "abc\|def"`|`x = "abc" & _`, and `"def"` on the new line, indented as a continued line is|
+|`x = "a"\|"b"`, between the two quotes of a doubled one|`x = "a""" & _`, and `"b"` on the new line|
+
+A literal that nothing after the caret closes gets its closing quote where the line ends, spaces included, unless the line ends with ` _`. A literal is not split in a directive, an `Attribute` line or a `Declare`, nor in a logical line that has its 24 line continuations, nor when `Formatting.SplitStrings` is off.
+
+The blanks before the position of the request are the indentation the client gave the new line, and are replaced; what is after it is the user's text.
+
+> [!NOTE]
+> `&` binds less tightly than an arithmetic operator, and a literal is split without parentheses: `1 + "23"`, split after the `2`, is `1 + "2" & "3"`, another value.
+
+On a `"` typed after a backslash, right before the quote that closes the string literal, the closing one is deleted: an editor that reads the backslash as an escape writes a second quote there, and `"C:\"` would end with two.
+
+A `.rdc` program is given no edit.
+
+### `rdcore/textDocument/keyEdits`
+
+A key can leave something to do that `textDocument/onTypeFormatting` has no character for. A client asks for it with `rdcore/textDocument/keyEdits` ([`KeyEditsParams`](https://rubberduck-vba.github.io/RDCore.SDK.Protocols/api/RDCore.SDK.Platform.Protocol.KeyEditsParams.html)): the document (`textDocument`), a `range` (empty, at the caret, except for `wrapped`), and the `kind` of key.
+
+|`kind`|Sent|The edits|
+|---|---|---|
+|`deletedOpener`|After Backspace deleted a `(`, a `[` or a `"`, which is `deleted`|Delete its closer, or join the string literal to the one it was split from|
+|`breakString`|When Ctrl+Enter is pressed, the document not changed yet|Split the string literal at the caret in two, with a `vbNewLine` between them|
+|`wrapped`|After a selection was put in quotes; `range` is the text between them|Double each quote in the text|
+
+The answer is a list of edits, each a `range` and its `newText`, or `null` when there is nothing to add. For `breakString`, `null` means that the client does what the key usually does. The answer has no caret: text inserted at the caret goes before it, and after a `breakString` the caret goes to the end of the last edit's text.
+
+With `|` where the caret is:
+
+|Before|Key|After|
+|---|---|---|
+|`((\|2 + 2) + 42)`|Backspace|`(\|2 + 2 + 42)`|
+|`x = "\|abc"`|Backspace|`x = \|abc`|
+|`x = "ab\|cd"`|Ctrl+Enter|`x = "ab" & vbNewLine & _`, and `"\|cd"` on the new line, indented as a continued line is|
+|`"ab" & _`, and `"\|cd"` on the next line|Backspace|`"ab\|cd"`|
+|`say "hi"`, selected|`"`|`"say ""hi"""`|
+
+- **A closer** is looked for in the logical line (**MS-VBAL §3.2.2**). A `)`, a `]` or a `"` in a string literal, a comment or a name in brackets is text. When it was alone on its line, the line goes too, with the line continuation before it.
+- **No closer is deleted when it may be another opener's**: a `(` around the deleted one has none, or the deleted quote left the line in a string literal that is not closed.
+- **Two string literals are joined** when a `&` and a line continuation are all there is between them, or a `vbNewLine`, `vbCrLf`, `vbCr` or `vbLf` with its two `&`. The answer is `null` when either literal is an operand of an arithmetic operator, which binds tighter than `&` (**MS-VBAL §5.6.9**): `"a" &` above `"1" * 2` is not `"a1" * 2`.
+- **A string literal is split** where a line break splits one. With `Formatting.SplitStrings` off, none is split or joined.
+- **In a string literal**, the quotes put around a selection are doubled too. A selection of several lines, or in a comment, is left as it is.
+
+A change to the document that arrives meanwhile ends the request, answered `ContentModified` (-32801). The answer to a request about a `.rdc` program, or a document the server does not hold, is `null`.
+
 ### `textDocument/foldingRange`
 
 The language server answers `textDocument/foldingRange` (**LSP 3.17** §Folding Range Request) with what folds in each module of a document, a block's included:

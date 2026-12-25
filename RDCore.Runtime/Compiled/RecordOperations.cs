@@ -388,7 +388,7 @@ public static class RecordOperations
             : ScalarPayload.TryOf(ScalarKinds.TypeOf(kind), field.RuntimeValue, out payload);
     }
 
-    // the field holds a value of its declared type, as the interpreter's Let makes it: a LongPtr field a LongPtr, of the payload of the type it is an alias of.
+    // the field holds a value of its declared type, as the interpreter's Let makes it: a LongPtr field a value of the type it is an alias of.
     // A field held as bytes of the kind's encoding is written in them, which is what letting it a value of its type writes, with no cell made of it. Any
     // other is a field of the record itself, at the place of its position, as TryRead reads it.
     private static bool TryWrite(object? record, int place, ScalarKind kind, ScalarPayload payload)
@@ -429,11 +429,6 @@ public static class RecordOperations
         if (!ScalarPayload.TryOf(payload.Type, before.RuntimeValue, out _))
         {
             return false;
-        }
-
-        if (before.TypeInfo is VBLongPtrType_x64 or VBLongPtrType_x86)
-        {
-            return held.TryLetFieldAt(place, (payload with { Type = before.TypeInfo }).Typed());
         }
 
         // a field of the payload's own type is written in its cell, as TryLetFieldAt writes a value of the field's type: the value stored there, with no value

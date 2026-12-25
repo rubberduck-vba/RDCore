@@ -128,7 +128,7 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
         List<string> declaration = [$"{indent}{Declaration(local, type)}"];
         if (procedure.IsStatic)
         {
-            if (ResetOf(local, type) is not { } reset)
+            if (ResetOf(local, type, semantics.Is64Bit ?? true) is not { } reset)
             {
                 return null;
             }
@@ -170,17 +170,18 @@ internal sealed class ImplicitResultLocalAnalyzer : IModuleAnalyzer
 
     // the statement that gives the local the default value of the type; none for a type whose default only its declaration knows (a class, a user-defined type,
     // an Enum).
-    private static string? ResetOf(string local, (string Name, bool IsArray) type)
+    private static string? ResetOf(string local, (string Name, bool IsArray) type, bool is64Bit)
         => type.IsArray
             ? $"Erase {local}"
-            : IntrinsicVBTypes.TryResolve(type.Name, out var intrinsic) && IntrinsicVBTypes.DefaultLiteralOf(intrinsic) is { } value
+            : IntrinsicVBTypes.TryResolve(type.Name, is64Bit, out var intrinsic) && IntrinsicVBTypes.DefaultLiteralOf(intrinsic) is { } value
                 ? intrinsic is VBObjectType ? $"Set {local} = {value}" : $"{local} = {value}"
                 : null;
 
     // "result", or the first of "result2", "result3"... that names nothing the module declares or the body refers to.
     private static string LocalName(SyntaxNode[] body, ModuleSemanticsDto semantics)
     {
-        var taken = semantics.Declarations.Select(declaration => declaration.Name)
+        // the name of a record's field stays free for the module to declare.
+        var taken = semantics.Declarations.Where(declaration => declaration.Kind is not DeclarationKind.TypeMember).Select(declaration => declaration.Name)
             .Concat(body.OfType<SimpleNameExpressionNode>().Select(name => name.IdentifierName))
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var candidate = "result";

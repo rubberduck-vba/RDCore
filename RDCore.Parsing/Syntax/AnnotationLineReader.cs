@@ -1,13 +1,23 @@
 using Antlr4.Runtime;
 using Antlr4.Runtime.Misc;
 using Antlr4.Runtime.Tree;
+using RDCore.SDK.Model.AST.Abstract;
+using RDCore.SDK.Model.Source;
 
 namespace RDCore.Parsing.Syntax;
 
 /// <summary>
-/// Reads the annotations of a comment (<strong>RD-VBAL §3.0.1.1</strong>): the longest run of the comment's first tokens that is an annotation list, read by
-/// a parse of its own that starts at the grammar's <c>annotationLine</c> rule. The tokens after that run are the rest of the comment, whatever they are:
-/// <c>'@Authorize "Admins" admins only</c> is the annotation <c>@Authorize "Admins"</c>, and the comment <c>admins only</c>.
+/// The annotations a comment begins with, and the text left over after them.
+/// </summary>
+/// <param name="List">The annotations, as the grammar read them.</param>
+/// <param name="Leftover">The text after them that no colon starts as a comment; <see langword="null"/> when there is none.</param>
+internal sealed record class AnnotationLine(VBAParser.AnnotationListContext List, AnnotationLeftover? Leftover);
+
+/// <summary>
+/// Reads the annotations of a comment (<strong>RD-VBAL §3.0.1.1</strong>), by a parse of its own that starts at the grammar's <c>annotationLine</c> rule. The
+/// first colon ends them, and starts a comment that nothing reads: <c>'@Authorize "Admins" : admins only</c>. When the tokens before it are not an annotation
+/// list, the longest run of them that is one is read, and the tokens after that run are left over: <c>admins only</c> of
+/// <c>'@Authorize "Admins" admins only</c>.
 /// </summary>
 /// <remarks>
 /// No rule of a module reads an annotation list: one that did would have to take any token after an expression, and the module's SLL prediction would then
@@ -16,11 +26,11 @@ namespace RDCore.Parsing.Syntax;
 internal static class AnnotationLineReader
 {
     /// <summary>
-    /// The annotation list a comment begins with, or none when the comment writes none.
+    /// The annotations a comment begins with, or none when the comment writes none.
     /// </summary>
     /// <param name="comment">The comment, from its <c>'</c>, as the module's grammar read it.</param>
     /// <param name="ruleDepthCeiling">How many rules the parse may be inside at once: the module parser's own (<see cref="StackDepthGuardListener"/>).</param>
-    public static VBAParser.AnnotationListContext? Read(VBAParser.CommentContext comment, int ruleDepthCeiling)
+    public static AnnotationLine? Read(VBAParser.CommentContext comment, int ruleDepthCeiling)
     {
         t_parses = 0;
         if (comment.commentBody() is not { ChildCount: > 0 } body || body.GetChild(0) is not ITerminalNode { Symbol.Type: VBAParser.AT })
@@ -29,8 +39,8 @@ internal static class AnnotationLineReader
         }
 
         // the module's tokens, as tokens a stream can't number: a stream numbers each token it reads that it can, and the module's tokens keep the numbers the
-        // module's own stream gave them, which the walk tells them apart by.
-        var tokens = Tokens(comment).Select(token => (IToken)new ModuleToken(token)).ToList();
+        // module's own stream gave them, which the walk tells them apart by. A := is a token of its own, as is a string or a date literal with a colon in it.
+        var tokens = Tokens(comment).TakeWhile(token => token.Type != VBAParser.COLON).Select(token => (IToken)new ModuleToken(token)).ToList();
 
         // the parentheses still open after each run of the tokens, and its @s. An annotation's own parenthesis may be left open ('@A("x"), but an argument's
         // never is, and each annotation has an @: a run that leaves more open than it has @s, or closes one it didn't open, is not an annotation list.
@@ -61,7 +71,7 @@ internal static class AnnotationLineReader
             parser.AddParseListener(new StackDepthGuardListener(ruleDepthCeiling));
             try
             {
-                return parser.annotationLine().annotationList();
+                return new AnnotationLine(parser.annotationLine().annotationList(), LeftoverOf(comment, tokens.GetRange(end, tokens.Count - end)));
             }
             catch (ParseCanceledException)
             {
@@ -71,6 +81,26 @@ internal static class AnnotationLineReader
 
         return null;
     }
+
+    // the text the tokens after the annotations write, from the first that is not a blank or a line continuation to the end of the last.
+    private static AnnotationLeftover? LeftoverOf(VBAParser.CommentContext comment, List<IToken> rest)
+    {
+        var first = rest.FindIndex(token => token.Type is not (VBAParser.WS or VBAParser.LINE_CONTINUATION));
+        if (first < 0)
+        {
+            return null;
+        }
+
+        var last = rest[^1];
+        return new AnnotationLeftover(new SourceRange(comment.RangeWithin(rest[first], 0, 0).Start, comment.RangeWithin(last, 0, last.Text.Length).End))
+        {
+            Names = [.. rest.Zip(rest.Skip(1)).Where(pair => pair.First.Type == VBAParser.AT && IsName(pair.Second)).Select(pair => pair.Second.Text)],
+            StartsWithApostrophe = rest[first].Type == VBAParser.SINGLEQUOTE,
+        };
+    }
+
+    // a keyword names an annotation as an identifier does.
+    private static bool IsName(IToken token) => token.Type == VBAParser.IDENTIFIER || char.IsLetter(token.Text, 0);
 
     // ' @ and a name.
     private const int MinimumLength = 3;

@@ -76,6 +76,33 @@ public static class RDFormsHosting
     public static IUserInteraction? DialogsOf(IFormHost forms, IHelpViewer? help = null)
         => forms is RoutingFormHost { VisualBasic: { } rdForms } ? new RDFormsUserInteraction(rdForms, help) : null;
 
+    /// <summary>
+    /// Tells a run of an exception of the windows themselves, one that no call of its program made, such as one in a window that draws itself: the run is
+    /// told, its forms are then hidden, so that nothing of it waits for one of them, and the windows go on. An exception that comes while no run is listening
+    /// ends the process, unless a run of this process was told of an earlier one: it is then let go.
+    /// </summary>
+    /// <param name="forms">The form host <see cref="Compose"/> made, whose forms are the run's.</param>
+    /// <param name="failed">What is told, on the windows' thread.</param>
+    /// <returns>What ends the telling when it is disposed.</returns>
+    public static IDisposable OnFailure(IFormHost forms, Action<Exception> failed) => RDFormsUI.OnFailure(failure =>
+    {
+        failed(failure);
+        if (forms is RoutingFormHost { VisualBasic: { } rdForms })
+        {
+            foreach (var form in rdForms.Server.Forms.ToArray())
+            {
+                try
+                {
+                    form.Hide();
+                }
+                catch (Exception)
+                {
+                    // a window that fails again as it is hidden: the run has its reason to end already, and the other forms are still to hide.
+                }
+            }
+        }
+    });
+
     // the objects of RDForms to RDForms, by their handles, and everything else to the platform's server: creating an object by its name included.
     private sealed class RoutingAutomationServer(RDFormsAutomationServer forms, IAutomationServer platform) : IAutomationServer
     {
@@ -163,6 +190,9 @@ public static class RDFormsHosting
         public object Create(FormDefinition form) => form.Kind is FormDesignerKind.VisualBasic6 or FormDesignerKind.RDForms
             ? ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).Create(form)
             : microsoftForms.Create(form);
+
+        // RDForms reads the screen, whatever hosts a form: a UserForm's host is not asked.
+        public ScreenSize GetScreenSize(bool unattended) => ((IFormHost?)visualBasic ?? UnavailableFormHost.Instance).GetScreenSize(unattended);
 
         // an owner from another host is not one of this host's forms.
         public void Show(object form, bool modal, object? owner = null)

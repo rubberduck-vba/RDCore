@@ -283,6 +283,9 @@
   <data name="Port_AtLine" xml:space="preserve">
     <value>{0}, ligne {1} : {2}</value>
   </data>
+  <data name="Port_Done" xml:space="preserve">
+    <value>Formulaires portés : {0} sur {1}. Avertissements : {2}.</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>PRÊT.</value>
   </data>
@@ -520,9 +523,6 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>la requête ne portait aucune instruction</value>
   </data>
-  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
-    <value>une instruction tapée à un arrêt s'exécute dans une activation du programme en attente (rdcore/host/debug/execute)</value>
-  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Chronomètre l'interpréteur sur un workspace, ou sur le corpus intégré : parsing, chargement, analyse, puis chaque cas Bench*.</value>
   </data>
@@ -603,6 +603,9 @@
   </data>
   <data name="Compilation_Reason_OperandPassedByReference" xml:space="preserve">
     <value>une variable lue dans une expression qui la passe aussi par référence à un appel : {0}</value>
+  </data>
+  <data name="Compilation_Reason_ResultGivenToCall" xml:space="preserve">
+    <value>un résultat de fonction donné à un appel qui peut en prendre l'adresse : {0}</value>
   </data>
   <data name="Compilation_Reason_Member" xml:space="preserve">
     <value>un membre d'un objet : {0}</value>
@@ -996,6 +999,17 @@
   </data>
   <data name="BenchMsVba_DeclareNeeds64Bit" xml:space="preserve">
     <value>Les cas Declare requièrent Excel 64 bits, et cet Excel est {0} : la section declare n&apos;a pas été exécutée, et le fichier conserve celle qu&apos;il a.</value>
+  </data>
+  <data name="BenchMsVba_DeclareNotTrusted" xml:space="preserve">
+    <value>Les cas Declare ne s&apos;exécutent que lorsque kernel32 est appelée dans le processus : la politique d&apos;exécution ne le permet pas; la section declare n&apos;a donc pas été exécutée, et le fichier conserve celle qu&apos;il a. Faites confiance à la bibliothèque avec Environment.ExecutionPolicy.LibraryImports.TrustedLibraries.</value>
+  </data>
+  <data name="BenchMsVba_Spread" xml:space="preserve">
+    <value>Cas dont les rondes s&apos;écartent de plus de {0} fois (l&apos;exécution la plus rapide de la ronde la plus lente, divisée par celle de la ronde la plus rapide) :</value>
+    <comment>{0}: the ratio above which a case is listed.</comment>
+  </data>
+  <data name="BenchMsVba_SpreadCase" xml:space="preserve">
+    <value>  {0} : MS-VBA {1:0.00}, RD-VBA {2:0.00}</value>
+    <comment>{0}: the case. {1}: MS-VBA's ratio. {2}: RD-VBA's ratio.</comment>
   </data>
   <data name="BenchMsVba_NeedsWindows" xml:space="preserve">
     <value>rdc bench-msvba exécute MS-VBA dans Excel, et l&apos;automatisation d&apos;Excel requiert Windows : rien n&apos;a été exécuté.</value>

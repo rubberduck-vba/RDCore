@@ -49,21 +49,21 @@ internal sealed partial class ProcedureAnalysis
     /// <summary>
     /// The slots of the <c>String</c> variables a Let appends to (<see cref="TextAppendStep"/>) or a <c>Mid</c> statement changes (<see cref="MidStep"/>),
     /// each held in an appender of the activation while it is appended to or changed. A parameter by reference is neither: it is the caller's variable,
-    /// which other names reach, and its cell holds what it is assigned at once.
+    /// which other names reach, and its cell holds what it is assigned at once; nor is one whose address may be given in address mode (<see cref="IsWrittenAtOnce"/>).
     /// </summary>
     public IReadOnlySet<int> AppendedTextSlots
         => Steps.Select(step => step switch
             {
                 TextAppendStep append => append.Slot,
-                MidStep mid when !IsPassedByReference(mid.Slot) => mid.Slot,
+                MidStep mid when !IsWrittenAtOnce(mid.Slot) => mid.Slot,
                 _ => (int?)null,
             }).OfType<int>().ToHashSet();
 
     // S = S & a & b: the texts appended to S, in order, when what is assigned is S joined on its left. A parameter by reference is the caller's variable, which
-    // the caller reads once the call returned: it is assigned the String joined.
+    // the caller reads once the call returned: it is assigned the String joined. So is one whose address may be given in address mode.
     private TextAppendStep? AppendOf(int offset, int slot, TextNode text)
     {
-        if (IsPassedByReference(slot) || _textFieldSlots.Contains(slot))
+        if (IsWrittenAtOnce(slot) || _textFieldSlots.Contains(slot))
         {
             return null;
         }
@@ -115,11 +115,13 @@ internal sealed partial class ProcedureAnalysis
     private int? TextValueSlotOf(BoundVariable variable)
         => TextSlotOf(variable) ?? (FieldSlotOf(variable) is { } field && _textFieldSlots.Contains(field) ? field : null);
 
+    private TextNode? Text(BoundNode node) => Called(node, TextOf(node));
+
     // TryEvaluateText, case for case: a String literal, a String variable of the activation, a String field of one of its records or a String element of one
-    // of its arrays, parentheses, and two of them joined by & (or by +, of two Strings); and a whole number, a Variant variable, the library's Chr$ of a
-    // whole number, the typed form of a function of the library and & of a Variant, which TryEvaluateText leaves to the let-coercion, the call and the
-    // Variant operation. Strings joined that are all literals are the text they make, joined once.
-    private TextNode? Text(BoundNode node)
+    // of its arrays, parentheses, and two of them joined by & (or by +, of two Strings); and a number, a Variant variable, an element of an array of
+    // Variants, the library's Chr$ of a whole number, the typed form of a function of the library and & of a Variant, which TryEvaluateText leaves to the
+    // let-coercion, the call and the Variant operation. Strings joined that are all literals are the text they make, joined once.
+    private TextNode? TextOf(BoundNode node)
     {
         switch (node)
         {
@@ -148,6 +150,11 @@ internal sealed partial class ProcedureAnalysis
 
             case BoundIndex or BoundMember when IsTextElement(node):
                 return TextElement(ElementOf(node)!);
+
+            // an element of an array of Variants, where a Variant variable is read. An instruction that calls inside an expression admits neither (Admits):
+            // refused here, before the step is made, a call statement given one is a support call, and not stepped.
+            case BoundIndex or BoundMember when _nesting is null && IsVariantElement(node):
+                return VariantElement(ElementOf(node)!) is VariantElementNode variantElement ? new VariantElementTextNode(variantElement) : null;
 
             case BoundMember member when ErrTextOf(member) is { } errText:
                 return errText;
@@ -281,6 +288,22 @@ internal sealed partial class ProcedureAnalysis
 
         return new TextCompareNode(comparison, left, right);
     }
+
+    // whether a comparison of a Variant's value is one of two Strings: each side an expression of Strings Text translates, one of them at least joined by an &
+    // of a Variant, which is a String unless both its operands are Null (MS-VBAL §5.6.9.4) - and Text gives a Null to the interpreter. A side of any other
+    // type, a Variant variable among them, is compared as its value type says.
+    private bool ComparesJoinedText(BoundBinary compared)
+        => compared.Plan is { } plan && VariantOperators.ComparisonOf(plan.Operator) is not null
+            && (IsJoinedOfAVariant(compared.Left) || IsJoinedOfAVariant(compared.Right))
+            && IsStringItem(compared.Left) && IsStringItem(compared.Right);
+
+    private static bool IsJoinedOfAVariant(BoundNode node) => node switch
+    {
+        BoundUnary { Operation.Token: OperatorSymbolNames.UnaryArithmeticPrecedenceOp or OperatorSymbolNames.UnaryLetCoerceOp, Operand: var enclosed }
+            => IsJoinedOfAVariant(enclosed),
+        BoundBinary { Plan: { IsDeferred: true, Operator: Tokens.ConcatOp } } => true,
+        _ => false,
+    };
 
     // the argument of a String parameter, as the interpreter gives it (MS-VBAL §5.3.1.11): a String variable of the activation given by reference is given
     // its cell, or its address through the invoker, which the parameter is a second name for; Strings given by value are given their text, of which the

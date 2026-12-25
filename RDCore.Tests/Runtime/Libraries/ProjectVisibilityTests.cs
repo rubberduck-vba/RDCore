@@ -81,6 +81,51 @@ public sealed class ProjectVisibilityTests
         Assert.IsFalse(ProjectVisibility.Instance.IsVisibleFrom(Procedure(AccessModifier.Public), hidden, ReferencingRoot));
     }
 
+    // the accessors of a property Rank of an exposed class: its Get, Let and Set, of the access levels given, as the class of a session has them.
+    private static VBClassModuleSymbol ClassOf(AccessModifier get, AccessModifier let, AccessModifier set)
+    {
+        var crew = new VBClassModuleSymbol(Root, Root, "Crew");
+        VBTypeMemberSymbol[] members =
+        [
+            new VBPropertyGetMemberSymbol(Root, crew.Uri, ScopeKind.Module, "Rank", R, R, get),
+            new VBPropertyLetMemberSymbol(Root, crew.Uri, "Rank", ScopeKind.Module, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, let),
+            new VBPropertySetMemberSymbol(Root, crew.Uri, "Rank", ScopeKind.Module, SymbolKindExt.Property, VBVoidType.TypeInfo, R, R, set),
+            new VBProcedureMemberSymbol(Root, crew.Uri, "Hide", ScopeKind.Module, SymbolKindExt.Procedure, VBVoidType.TypeInfo, R, R, AccessModifier.Private),
+        ];
+        return crew with
+        {
+            Directives = new ModuleDirectives(Exposed: true),
+            Members = [.. members],
+            DefaultInterfaceMembers = [.. members.Where(member => member.AccessModifier is not AccessModifier.Private)],
+        };
+    }
+
+    // RD-VBAL §5.3.1.1: the name is reached as soon as the code sees a Public accessor of it, and every accessor with it. A Friend one is seen from its own
+    // project, and brings no Private one.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
+    [DataRow(AccessModifier.Public, AccessModifier.Friend, AccessModifier.Private, true, "Friend, Private, Public", DisplayName = "a Public Get, another project")]
+    [DataRow(AccessModifier.Public, AccessModifier.Friend, AccessModifier.Private, false, "Friend, Private, Public", DisplayName = "a Public Get, its own project")]
+    [DataRow(AccessModifier.Friend, AccessModifier.Friend, AccessModifier.Friend, true, "", DisplayName = "every accessor Friend, another project")]
+    [DataRow(AccessModifier.Friend, AccessModifier.Private, AccessModifier.Private, false, "Friend", DisplayName = "a Friend Get, its own project")]
+    [DataRow(AccessModifier.Private, AccessModifier.Private, AccessModifier.Private, false, "", DisplayName = "every accessor Private, its own project")]
+    public void TheAccessorsALateBoundAccessReaches_AreAllOfThem_WhereItsCodeSeesAPublicOne(
+        AccessModifier get, AccessModifier let, AccessModifier set, bool fromAnotherProject, string expected)
+    {
+        var reached = ProjectVisibility.MembersReachedLate(ClassOf(get, let, set), "rank", fromAnotherProject ? ReferencingRoot : Root);
+
+        Assert.AreEqual(expected, string.Join(", ", reached.Select(member => member.AccessModifier.ToString()).Order(StringComparer.Ordinal)));
+    }
+
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
+    public void TheAccessorsALateBoundAccessReaches_OfATypeLibrarysClass_AreItsInterfaces()
+    {
+        var crew = (VBClassModuleSymbol)ClassOf(AccessModifier.Public, AccessModifier.Public, AccessModifier.Private).With(SymbolProperties.Library, "Naval");
+
+        Assert.HasCount(2, ProjectVisibility.MembersReachedLate(crew, "Rank", Root));
+    }
+
     [TestMethod]
     public void CodeOfNoKnownProject_SeesNoMember()
     {

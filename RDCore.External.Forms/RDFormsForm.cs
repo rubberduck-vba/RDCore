@@ -154,8 +154,15 @@ internal sealed class RDFormsForm : IComponentEventSink
 
     public void Hide()
     {
-        Window.Hide();
-        EndModal();
+        // a modal Show returns even when the window fails as it is hidden.
+        try
+        {
+            Window.Hide();
+        }
+        finally
+        {
+            EndModal();
+        }
     }
 
     public void Destroy()
@@ -216,7 +223,7 @@ internal sealed class RDFormsForm : IComponentEventSink
         }
 
         object?[] raised = [.. first == 1 ? [element] : Array.Empty<object?>(), .. arguments.Select(argument => RDFormsValues.ToNeutral(argument, HandleOf))];
-        sink.OnEvent(new AutomationEvent(name, raised, RDFormsUI.IsInCallOf(Program), _ => RDFormsUI.Serve()));
+        RDFormsUI.Raise(sink, name, raised, Program);
         for (var index = 0; index < arguments.Length; index++)
         {
             arguments[index] = RDFormsValues.FromNeutral(raised[first + index], arguments[index]);
@@ -238,6 +245,6 @@ internal sealed class RDFormsForm : IComponentEventSink
             return;
         }
 
-        sink.OnEvent(new AutomationEvent(FormWindowEvents.Close, [(short)mode], RDFormsUI.IsInCallOf(Program), _ => RDFormsUI.Serve()));
+        RDFormsUI.Raise(sink, FormWindowEvents.Close, [(short)mode], Program);
     }
 }

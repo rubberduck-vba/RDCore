@@ -2,11 +2,13 @@ using CommandLine;
 using RDCore.CLI.App.Bench;
 using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
+using RDCore.SDK.Runtime;
 using System.Globalization;
 using System.IO.Abstractions;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace RDCore.CLI.App.Commands;
 
@@ -42,7 +44,7 @@ internal sealed class BenchMsVbaCommandOptions
 /// (<see cref="MsVbaHarness"/>) imported into a new workbook, and the harness function of the section called. RD-VBA's side is this <c>rdc</c> run again
 /// (<see cref="IRdcProcess"/>): <c>rdc bench</c> on the built-in corpus with the compiled engine, or <c>rdc run</c> of the section's program. On both sides
 /// the Excel automation cases automate an Excel instance of their own, in another process. The Declare cases need 64-bit Excel: on 32-bit, their section is
-/// not run, and the others are.
+/// not run, and the others are. Their section is not run either unless the execution policy lets every <c>Declare</c> of theirs be called in process.
 /// </para>
 /// <para>
 /// <c>--only</c> runs the sections it names and rewrites them in the existing file, which it needs; the others are kept as they are. Nothing is written unless
@@ -51,18 +53,22 @@ internal sealed class BenchMsVbaCommandOptions
 /// </remarks>
 /// <param name="writer">Writes the platform's messages: what went wrong.</param>
 /// <param name="fileSystem">The file system the modules and the reference data are written to.</param>
+/// <param name="environment">The environment <c>rdc run</c> runs a program in: its execution policy says whether the Declare cases run in process.</param>
 /// <param name="output">Where the progress is written; the console unless said otherwise.</param>
 /// <param name="host">Runs MS-VBA's side; Excel when none is given.</param>
 /// <param name="rdc">Runs RD-VBA's side; this <c>rdc</c> when none is given.</param>
 /// <param name="isWindows">Whether this is Windows; the operating system says when none is given.</param>
 /// <param name="clock">The date the reference data is stamped with.</param>
-internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSystem fileSystem, TextWriter? output = null, IMsVbaHost? host = null,
-    IRdcProcess? rdc = null, Func<bool>? isWindows = null, TimeProvider? clock = null)
+internal sealed partial class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSystem fileSystem, RuntimeEnvironmentProfile environment,
+    TextWriter? output = null, IMsVbaHost? host = null, IRdcProcess? rdc = null, Func<bool>? isWindows = null, TimeProvider? clock = null)
     : CliCommand<BenchMsVbaCommandOptions>
 {
     private const string MsVba = "MS-VBA";
     private const string RdVba = "RD-VBA";
     private const string Engine = "Compiled";
+
+    // a case is said when the fastest run of its slowest round is more than this many times that of its fastest round, on either side.
+    private const double SteadySpread = 1.15;
 
     private static readonly TimeSpan ListTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan BenchTimeout = TimeSpan.FromMinutes(20);
@@ -71,9 +77,13 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
 
     private TextWriter Output => output ?? System.Console.Out;
 
+    [GeneratedRegex("\\bDeclare PtrSafe (?:Function|Sub) (?<member>\\w+) Lib \"(?<library>\\w+)\"", RegexOptions.CultureInvariant)]
+    private static partial Regex DeclareStatement();
+
     public override string Name => CommandNames.BenchMsVbaCommand.Name;
     public override IReadOnlyList<string> Aliases => [CommandNames.BenchMsVbaCommand.Alias];
     public override string Summary => Resources.BenchMsVba_Summary;
+    public override bool RunsPrograms => true;
 
     protected override async Task<int> ExecuteAsync(BenchMsVbaCommandOptions options, CancellationToken token)
     {
@@ -128,6 +138,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         {
             var modules = WriteModules(corpus, programs, cases);
             var written = new List<ReferenceSection>();
+            var unsteady = new List<string>();
             foreach (var section in sections)
             {
                 var figures = await RunSectionAsync(section, options, msvba, rdvba, corpus, modules, programs, token);
@@ -141,17 +152,37 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
                     continue;
                 }
 
-                IReadOnlyList<string> names = section == ReferenceData.Corpus ? cases : [.. figures.MsVba.Keys.Union(figures.RdVba.Keys)];
+                IReadOnlyList<string> names = section == ReferenceData.Corpus ? cases : [.. figures.MsVba.Fastest.Keys.Union(figures.RdVba.Fastest.Keys)];
                 if (Missing(names, figures))
                 {
                     return 1;
                 }
 
-                written.Add(new ReferenceSection(section, Stamp(section, options, figures.Excel ?? string.Empty),
-                    [.. names.Select(name => KeyValuePair.Create(name, new ReferenceFigure(figures.MsVba[name], figures.RdVba[name])))]));
+                var sectionFigures = names.Select(name => KeyValuePair.Create(name, new ReferenceFigure(
+                    figures.MsVba.Fastest[name], figures.RdVba.Fastest[name], figures.MsVba.Spread(name), figures.RdVba.Spread(name)))).ToArray();
+                unsteady.AddRange(sectionFigures
+                    .Where(figure => figure.Value.MsVbaSpread > SteadySpread || figure.Value.RdVbaSpread > SteadySpread)
+                    .Select(figure => string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_SpreadCase, figure.Key,
+                        figure.Value.MsVbaSpread, figure.Value.RdVbaSpread)));
+                written.Add(new ReferenceSection(section, Stamp(section, options, figures.Excel ?? string.Empty), sectionFigures));
             }
 
-            return written.Count == 0 ? 1 : Write(path, written);
+            if (written.Count == 0)
+            {
+                return 1;
+            }
+
+            var exitCode = Write(path, written);
+            if (unsteady.Count > 0)
+            {
+                await Output.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Spread, SteadySpread));
+                foreach (var line in unsteady)
+                {
+                    await Output.WriteLineAsync(line);
+                }
+            }
+
+            return exitCode;
         }
         catch (MsVbaHostException exception)
         {
@@ -178,6 +209,13 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         var figures = new Figures();
         var rounds = Rounds(options, section);
         var runs = Runs(options, section);
+        if (section == ReferenceData.Declare && !RunsDeclaresInProcess(programs[section]))
+        {
+            writer.Message(MessageKind.Warning, null, Resources.BenchMsVba_DeclareNotTrusted);
+            figures.Skipped = true;
+            return figures;
+        }
+
         for (var round = 1; round <= rounds; round++)
         {
             await Output.WriteLineAsync(string.Format(CultureInfo.CurrentCulture, Resources.BenchMsVba_Round, round, rounds, section));
@@ -197,13 +235,13 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
                     }
 
                     figures.Excel ??= result.Excel;
-                    BenchFigures.ReadHarness(result.Output, figures.MsVba, problems);
+                    figures.MsVba.Round(fastest => BenchFigures.ReadHarness(result.Output, fastest, problems));
                 }
                 else if (section == ReferenceData.Corpus)
                 {
                     string[] bench = ["bench", "--runs", Invariant(runs), "--engine", Engine];
                     var (benched, report) = await rdvba.RunAsync(bench, BenchTimeout, token);
-                    BenchFigures.ReadRdcBench(report, figures.RdVba, problems);
+                    figures.RdVba.Round(fastest => BenchFigures.ReadRdcBench(report, fastest, problems));
                     Ended(bench, benched, BenchTimeout, problems);
                 }
                 else
@@ -211,7 +249,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
                     var before = msvba.ExcelProcesses();
                     string[] run = ["run", programs[section], "--", Invariant(runs)];
                     var (ran, printed) = await rdvba.RunAsync(run, ProgramTimeout, token);
-                    BenchFigures.ReadHarness(printed, figures.RdVba, problems);
+                    figures.RdVba.Round(fastest => BenchFigures.ReadHarness(printed, fastest, problems));
                     Ended(run, ran, ProgramTimeout, problems);
                     if (section == ReferenceData.Excel)
                     {
@@ -232,6 +270,17 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         }
 
         return figures;
+    }
+
+    // whether rdc run would make the Declare cases' calls in its own process: one Declare the policy does not trust, or refuses, puts every call of the program
+    // in the external host (RD-VBAL 2.3.4). The command only asks: the settings alone grant trust.
+    private bool RunsDeclaresInProcess(string program)
+    {
+        var policy = environment.ExecutionPolicy;
+        var source = fileSystem.File.ReadAllText(fileSystem.Path.Combine(program, MsVbaHarness.DeclareCasesFile));
+        return DeclareStatement().Matches(source)
+            .Select(declare => new ExecutionTarget(declare.Groups["library"].Value.ToLowerInvariant(), declare.Groups["member"].Value.ToLowerInvariant()))
+            .All(target => policy.Trusts(target) && !policy.RuleFor(ExecutionCategory.LibraryImports, target).Refuses);
     }
 
     // what MS-VBA imports, beside the corpus in its folder: the corpus as MS-VBA reads it, the Excel automation cases, the Declare cases, and the harness;
@@ -295,7 +344,7 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
         var missing = false;
         foreach (var name in names)
         {
-            foreach (var (side, sideFigures) in new[] { (MsVba, figures.MsVba), (RdVba, figures.RdVba) })
+            foreach (var (side, sideFigures) in new[] { (MsVba, figures.MsVba.Fastest), (RdVba, figures.RdVba.Fastest) })
             {
                 if (!sideFigures.ContainsKey(name))
                 {
@@ -340,13 +389,36 @@ internal sealed class BenchMsVbaCommand(IConsoleMessageWriter writer, IFileSyste
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
 
-    // a section's fastest run of each case on each side, in milliseconds, in the order the cases ran; the Excel that ran MS-VBA; and whether the section was
-    // not run (the Declare cases on 32-bit Excel).
+    // a section's figures of each side; the Excel that ran MS-VBA; and whether the section was not run (the Declare cases on 32-bit Excel, or where their
+    // calls would not be made in process).
     private sealed class Figures
     {
-        public OrderedDictionary<string, double> MsVba { get; } = [];
-        public OrderedDictionary<string, double> RdVba { get; } = [];
+        public Side MsVba { get; } = new();
+        public Side RdVba { get; } = new();
         public string? Excel { get; set; }
         public bool Skipped { get; set; }
+    }
+
+    // a side's fastest run of each case, in milliseconds, in the order the cases ran, over all the rounds; and the fastest run of its slowest round.
+    private sealed class Side
+    {
+        private readonly Dictionary<string, double> _slowestRound = [];
+
+        public OrderedDictionary<string, double> Fastest { get; } = [];
+
+        // a round: what reads its report keeps the fastest run of each case in the dictionary it is given.
+        public void Round(Action<IDictionary<string, double>> read)
+        {
+            var round = new OrderedDictionary<string, double>();
+            read(round);
+            foreach (var (name, milliseconds) in round)
+            {
+                Fastest[name] = Fastest.TryGetValue(name, out var fastest) ? Math.Min(fastest, milliseconds) : milliseconds;
+                _slowestRound[name] = _slowestRound.TryGetValue(name, out var slowest) ? Math.Max(slowest, milliseconds) : milliseconds;
+            }
+        }
+
+        // the slowest round's fastest run over the fastest round's, to two decimals; a case timed at 0 has no ratio, and is given 1.
+        public double Spread(string name) => Fastest[name] > 0 ? Math.Round(_slowestRound[name] / Fastest[name], 2) : 1;
     }
 }

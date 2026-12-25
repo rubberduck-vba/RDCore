@@ -54,9 +54,9 @@ internal sealed partial class ProcedureAnalysis
     // function has none of those types; nothing is refused then, and the call is made as any other. Sgn of an extended intermediate is its sign, of its 80
     // bits (ExtendedSignOf). Len and LenB of a scalar variable are the size of its type (DeclaredSizeOf).
     private PayloadNode? IntrinsicOf(BoundNode node)
-        => ExtendedSignOf(node) ?? DeclaredSizeOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
+        => Called(node, ExtendedSignOf(node) ?? DeclaredSizeOf(node) ?? (FormOf(node, method => ResultKindOf(method) is not null) is (var method, var values)
             ? new IntrinsicNode(method, values, ResultKindOf(method)!.Value)
-            : null);
+            : null));
 
     // the library's Len and LenB (IStdStringsModule), by the members the library declares them as.
     private static readonly ImmutableHashSet<string> LenFunctions = ImmutableHashSet.Create(StringComparer.Ordinal,
