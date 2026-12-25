@@ -1,4 +1,7 @@
+using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.SDK.Model.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
@@ -14,8 +17,8 @@ namespace RDCore.Runtime.Execution.External;
 /// <inheritdoc cref="IExternalDispatcher"/>
 /// <remarks>
 /// Every call to anything outside the workspace passes through here, in order: the interceptors see it and
-/// may refuse it, then the provider that can reach it runs it. A refused call never reaches a provider, and a
-/// call nothing can reach is a run-time error saying so rather than a silent nothing.
+/// may refuse it or answer it, then the provider that can reach it runs it. A call refused or answered never reaches a
+/// provider, and a call nothing can reach is a run-time error saying so rather than a silent nothing.
 /// <para>
 /// 🎯 That ordering is the point, not an implementation detail. A native library call is a way to run
 /// arbitrary code, and the historical answer has been for administrators to turn the whole language off
@@ -25,7 +28,7 @@ namespace RDCore.Runtime.Execution.External;
 /// </remarks>
 /// <param name="Session">The session whose calls this runs, and whose environment its policy reads.</param>
 /// <param name="Interceptors">
-/// In the order they see a call. Every one of them sees it; the first to refuse it stops it there.
+/// In the order they see a call: each sees it until one refuses it or answers it, which stops it there.
 /// </param>
 /// <param name="Providers">
 /// The things that can actually run a call, asked in order. Which of them exist is what a platform can do:
@@ -62,12 +65,26 @@ public sealed record class ExternalCallPipeline(
     // no program.
     internal ProcedureExecutor? Run { get; init; }
 
-    // the provider that runs a call: the first that accepts it, in order.
+    // the calls the program makes to the external host, which end with its run; none when its outside world has no external host.
+    internal RunCalls? Calls { get; init; }
+
+    // whether anything but the platform's own policy sees the calls: it may answer any of them, so nothing may make a call, or work out what one returns,
+    // without asking it.
+    internal bool HasOtherInterceptors => Interceptors is not ([] or [ExecutionPolicyInterceptor]);
+
+    // the error the last answered call that raised one raised: what tells an answer's error from the same error of the real member.
+    internal IVBRaisableError? AnsweredError { get; private set; }
+
+    // the provider that runs a call: the first that accepts it, in order. A provider that holds an object accepts the calls whose first argument it is, which is
+    // the object a member is called on. A function called on none, as CallByName is, may take an object first: the providers are asked without its arguments.
     private IExternalCallProvider? RunnerOf(ExternalCallRequest request)
     {
+        var asked = request.Arguments is [VBRuntimeValue<VBRuntimeObjectId>, ..] && !StdLibDispatcher.HasReceiver(request.Member)
+            ? request with { Arguments = [] }
+            : request;
         foreach (var provider in Providers)
         {
-            if (provider.CanDispatch(request))
+            if (provider.CanDispatch(asked))
             {
                 return provider;
             }
@@ -97,6 +114,21 @@ public sealed record class ExternalCallPipeline(
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult Invoke(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
+        // the policy, the interceptors and the providers each read which member is called, from the symbol or from its key: a name no member can have is one
+        // they could read differently, and is no member of the object's.
+        if (request is { IsAutomation: true, IsCreation: false, Obtains: null } && !Automation.LateBinding.IsAMembersName(request.Member.Name))
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, request.CallSite, $"{request.Describe()}: no object has a member of this name."));
+        }
+
+        // nor is a ProgID with a null character any class's: the policy's rules and the server must read the same name.
+        if ((request.Obtains?.ProgId ?? request.Creates?.GetProperty(SymbolProperties.ProgId))?.Contains('\0') is true)
+        {
+            return RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
+                VBRuntimeErrorId.ActiveXComponentCantCreateObject, request.CallSite, $"{request.Describe()}: no class has this ProgID."));
+        }
+
         // a call of a form's, or of what a form handed out, is the program's own user interface: the platform answers it, which every interceptor is told.
         var platform = Forms.PlatformObjects.Of(Session);
         if (!request.IsAnsweredByPlatform && platform.Answers(Session, request))
@@ -110,15 +142,28 @@ public sealed record class ExternalCallPipeline(
         foreach (var interceptor in Interceptors)
         {
             // the platform's policy reads the arguments of a call whose category depends on them; any other interceptor is given the call as it is.
-            var decision = interceptor is ExecutionPolicyInterceptor policy
-                ? policy.Intercept(request, ref runner, resolver)
-                : interceptor.Intercept(request, Session);
-            if (decision.IsBlocked)
+            if (interceptor is ExecutionPolicyInterceptor policy)
             {
-                // MS-VBAL has a code for a blocked call, so a handler written for VBA behaves as its author expected: 70, "Permission denied". A halted
-                // call stops the program, whatever handler it has. The verbose says which call, arguments and all.
-                return RuntimeSemanticsEvaluationResult.Error(
-                    ExecutionPolicyInterceptor.Refusal(Session, decision.IsHalted, request.CallSite, request.Describe(), decision.Reason!));
+                ExternalCallDecision decision;
+                try
+                {
+                    decision = policy.Intercept(request, ref runner, resolver);
+                }
+                catch (AutomationException failure)
+                {
+                    // the machine's servers could not say which class the call asks for: it fails as the call to them would have.
+                    return RuntimeSemanticsEvaluationResult.Error(Automation.AutomationErrors.ToError(
+                        failure, request.CallSite, request.Describe(), obtaining: request.Obtains is not null, creating: request.IsCreation));
+                }
+
+                if (decision.IsBlocked)
+                {
+                    return Refused(request, decision);
+                }
+            }
+            else if (DecidedBy(interceptor, request, resolver) is { } decided)
+            {
+                return decided;
             }
         }
 
@@ -134,14 +179,67 @@ public sealed record class ExternalCallPipeline(
             request = request with { Cancellation = cancellation };
         }
 
-        // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
-        // an object a library made for it (CreateObject's, an enumerator) lives until whatever it is assigned to holds it.
+        // the thread of an event's handler makes calls of the run too, and is not the one the run started on.
         RuntimeSemanticsEvaluationResult result;
         using (platform.Answering(request))
+        using (RunCalls.OnThisThread(Calls))
         {
             result = provider.Dispatch(request, resolver);
         }
 
+        // the run was stopped, and the call it waited for ended with it: what it failed with is not the program's error, which no handler of the program sees.
+        if (Calls is { IsCut: true } && Session.Halt.Pending is not RuntimeHaltKind.End)
+        {
+            Session.Halt.Request(RuntimeHaltKind.Break, request.CallSite);
+            return RuntimeSemanticsEvaluationResult.InternalError();
+        }
+
+        return Returned(result);
+    }
+
+    // what the interceptors beside the platform's policy make of a call whose result is worked out without a provider (Abs of an extended intermediate):
+    // what the call yields when one refuses or answers it; null when they all let it through.
+    internal RuntimeSemanticsEvaluationResult? Intercept(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
+    {
+        foreach (var interceptor in Interceptors)
+        {
+            if (interceptor is not ExecutionPolicyInterceptor && DecidedBy(interceptor, request, resolver) is { } decided)
+            {
+                return decided;
+            }
+        }
+
+        return null;
+    }
+
+    // what a call yields when interceptor refuses or answers it; null when it lets the call through.
+    private RuntimeSemanticsEvaluationResult? DecidedBy(IExternalCallInterceptor interceptor, ExternalCallRequest request, IRuntimeSymbolResolver resolver)
+    {
+        var decision = interceptor.Intercept(request, Session);
+        if (decision.IsBlocked)
+        {
+            return Refused(request, decision);
+        }
+
+        if (decision.Answer is not { } answer)
+        {
+            return null;
+        }
+
+        var answered = Returned(AnsweredCalls.Yield(Session, Run?.Expressions, request, answer, resolver));
+        AnsweredError = answered.ErrorInfo;
+        return answered;
+    }
+
+    // MS-VBAL has a code for a blocked call, so a handler written for VBA behaves as its author expected: 70, "Permission denied". A halted
+    // call stops the program, whatever handler it has. The verbose says which call, arguments and all.
+    private RuntimeSemanticsEvaluationResult Refused(ExternalCallRequest request, ExternalCallDecision decision)
+        => RuntimeSemanticsEvaluationResult.Error(
+            ExecutionPolicyInterceptor.Refusal(Session, decision.IsHalted, request.CallSite, request.Describe(), decision.Reason!));
+
+    // what a call that was made, or answered, gives its call site.
+    private RuntimeSemanticsEvaluationResult Returned(RuntimeSemanticsEvaluationResult result)
+    {
         // a handler of an event the call raised ended the program (an End, a debugger that ended it there), and the statement that made the call has
         // no answer to go on with: the call ends with the program, as the session says (the End of MS-VBAL §5.4.2.20 runs nothing more of it).
         if (Session.Halt.Pending is RuntimeHaltKind.End)
@@ -149,6 +247,8 @@ public sealed record class ExternalCallPipeline(
             return RuntimeSemanticsEvaluationResult.InternalError();
         }
 
+        // what the call returned is the value of the expression, which the statement holds until it is over (ObjectReferences.HoldTemporarily):
+        // an object a library made for it (CreateObject's, an enumerator) lives until whatever it is assigned to holds it.
         if (result.IsSuccess)
         {
             ObjectReferences.HoldTemporarily(Session, result.Result);

@@ -221,7 +221,7 @@ public sealed partial class CompiledActivation : ILightActivation
         var frame = _entered is { } member && _me is { } me
             ? _invoker.CreateMemberFrame(member, _list, _instance!.ObjectId, me)
             : _invoker.CreateCompiledFrame(_procedure!, _list);
-        (frame.Pc, frame.RunsCompiled, frame.ErrorHandler) = (_pc, true, _errorHandler);
+        (frame.Pc, frame.RunsCompiled, frame.ErrorHandler, frame.LetsGoBefore) = (_pc, true, _errorHandler, _letsGoBefore);
         if (_call >= 0)
         {
             _ = frame.EnterCall(_body.Callees[_call].CallLocation);
@@ -939,10 +939,10 @@ public sealed partial class CompiledActivation : ILightActivation
     private VBTypeMemberSymbol? InvokedOf(CompiledCallee called, VBClassModuleSymbol actual)
     {
         _body.CountMemberLookedUp();
-        // a member called late-bound is the one of its name the object's class has, as the procedure's project sees the class (MS-VBAL §5.6.12, §5.3.1.1).
+        // a member called late-bound is the one of its name the object's class has, as the procedure's project reaches it (MS-VBAL §5.6.12, §5.3.1.1).
         if (called.Site is { IsLateBound: true } site)
         {
-            return RuntimeExpressionEvaluator.InvocableMemberOf(_session, _context, actual, site.Access.Member.IdentifierName);
+            return RuntimeExpressionEvaluator.InvocableMemberOf(_session, _context, actual, site.Access.Member.IdentifierName, site.Access.Owner);
         }
 
         var declared = called.DefaultOf ?? (called.Procedure is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol ? called.Site!.DeclaredClass : null);
@@ -1105,9 +1105,13 @@ public sealed partial class CompiledActivation : ILightActivation
                 continue;
             }
 
-            arguments[first + i] = i < _references.Length && _references[i] is { } cell
-                ? new CellReference(Unsafe.As<ScalarCell>(cell))
-                : new ScalarPayload(ScalarKinds.TypeOf(kind), _arguments[i].Integral, _arguments[i].Floating).Box();
+            // a variable given by reference to a member of a library or of a server is given by its address (SetScalarReference).
+            arguments[first + i] = (i < _references.Length ? _references[i] : null) switch
+            {
+                null => new ScalarPayload(ScalarKinds.TypeOf(kind), _arguments[i].Integral, _arguments[i].Floating).Box(),
+                IRuntimeValue address => address,
+                var cell => new CellReference(Unsafe.As<ScalarCell>(cell)),
+            };
         }
 
         ForgetReferences(called);
@@ -1641,7 +1645,7 @@ public sealed partial class CompiledActivation : ILightActivation
     private ScopeTree _scopes = null!;
 
     // what says, as one number, whether anything a call made directly depends on changed: what the interpreter is wanted for, the session's symbols, an
-    // error nothing can trap, and the engine (CompiledExecution.EngineEpoch).
+    // error nothing can trap, the program asked to stop, and the engine (CompiledExecution.EngineEpoch).
     private readonly SessionHalt? _sessionHalt;
     private readonly SymbolTable? _table;
     private readonly SessionErrorState? _errors;
@@ -1677,7 +1681,8 @@ public sealed partial class CompiledActivation : ILightActivation
             return true;
         }
 
-        if (_session.Errors.Untrappable is not null || !ReferenceEquals(_session.Symbols.Scopes, _scopes) || _halt.WantsInterpreter || _executor.Observation is not null
+        if (_session.Errors.Untrappable is not null || _halt.Pending is not null || !ReferenceEquals(_session.Symbols.Scopes, _scopes)
+            || _halt.WantsInterpreter || _executor.Observation is not null
             || CompiledExecution.EngineFor(_session.Environment.ExecutionEngine) is not VBExecutionEngine.Compiled)
         {
             return false;
@@ -1730,8 +1735,9 @@ public sealed partial class CompiledActivation : ILightActivation
     /// the procedure was edited while the program waited in the callee, and the activation goes on in its edited body (<see cref="CallStackFrame.HasPendingRebase"/>);
     /// or the session's symbols were defined again while the callee ran - an edit made while the program waited - and what compiled code calls, and how,
     /// may not be what it was compiled for. The interpreter goes on with them as they are now, from the instruction after the call. So it does after a call, or
-    /// an instruction it ran alone, that let go of an object whose <c>Terminate</c> left an error unhandled (<see cref="ISessionErrorState.Untrappable"/>):
-    /// the program stops with it there, before the next instruction, as the interpreter stops it (<c>ProcedureExecutor.RunInstructions</c>). And so it does
+    /// an instruction it ran alone, that let go of an object whose <c>Terminate</c> left an error unhandled (<see cref="ISessionErrorState.Untrappable"/>),
+    /// or ended or stopped the program (<see cref="ISessionHalt.Pending"/>): the program stops with it there, before the next instruction, as the
+    /// interpreter stops it (<c>ProcedureExecutor.RunInstructions</c>). And so it does
     /// after one during which a break was asked for, which is not answered: the interpreter breaks there, before the next instruction, where compiled code
     /// would look only at the back edge of a loop.
     /// </summary>
@@ -1742,7 +1748,8 @@ public sealed partial class CompiledActivation : ILightActivation
     // the error, the interpreter wanted and the symbols defined again are looked at only when the number of what they depend on changed since the activation
     // last found none of them (MayEnterDirectly).
     public bool WantsInterpreterAfterCall => _frame is { HasPendingRebase: true } || _executor.IsCancellationPending
-        || !IsUnchanged && (_session.Errors.Untrappable is not null || _halt.WantsInterpreter || !ReferenceEquals(_session.Symbols.Scopes, _scopes));
+        || !IsUnchanged && (_session.Errors.Untrappable is not null || _halt.Pending is not null || _halt.WantsInterpreter
+            || !ReferenceEquals(_session.Symbols.Scopes, _scopes));
 
     /// <summary>
     /// Hands the activation to the interpreter at the call at <paramref name="pc"/> that did not return: with the error the callee raised, which the
@@ -2126,16 +2133,18 @@ public sealed partial class CompiledActivation : ILightActivation
     private RuntimeExecutionOutcome _recovered;
 
     /// <summary>
-    /// Has the interpreter run the instruction at <paramref name="pc"/> alone - or, after a call there that raised an error, give the error to the
-    /// activation's handler - and says where compiled code goes on: at the offset the interpreter left the activation at, every variable,
-    /// the function result and each loop read back from the frame; or nowhere (<c>-1</c>), when the activation returned, the program stopped, or the
-    /// interpreter goes on with it (<see cref="Recovered"/>). Every variable and every loop that was opened has been written into the frame.
+    /// Has the interpreter run the instruction at <paramref name="pc"/> alone, or the loop around it that compiled code leaves to the interpreter, from that
+    /// instruction until the activation is outside the loop (<see cref="CompiledBody.InterpretedLoopAt"/>). After a call there that raised an error, gives
+    /// the error to the activation's handler instead. Says where compiled code goes on: at the offset the interpreter left the activation at, every
+    /// variable, the function result and each loop read back from the frame; or nowhere (<c>-1</c>), when the activation returned, the program stopped, or
+    /// the interpreter goes on with it (<see cref="Recovered"/>). Every variable and every loop that was opened has been written into the frame.
     /// </summary>
     /// <remarks>
-    /// The interpreter goes on with the activation when the program waited while the instruction ran - at its error, which a debugger asked to see - or the
-    /// interpreter is wanted, or the symbols were defined again, or a break was asked for and is not answered (<see cref="WantsInterpreterAfterCall"/>); and
-    /// when the activation goes on inside a <c>For</c> loop the frame holds no state of, which compiled code would step with what it does not have. It runs
-    /// the activation from <paramref name="pc"/> without stepping, when compiled code could not write a variable into the frame.
+    /// The interpreter goes on with the activation when the program waited while the instruction or the loop ran (at an error, which a debugger asked to
+    /// see), or the interpreter is wanted, or the symbols were defined again, or a break was asked for and is not answered
+    /// (<see cref="WantsInterpreterAfterCall"/>); and when the activation goes on inside a <c>For</c> loop the frame holds no state of, which compiled code
+    /// would step with what it does not have. It runs the activation from <paramref name="pc"/> without stepping, when compiled code could not write a variable
+    /// into the frame.
     /// </remarks>
     public int Recover(int pc)
     {
@@ -2162,7 +2171,7 @@ public sealed partial class CompiledActivation : ILightActivation
         }
 
         var suspensions = Suspensions;
-        var outcome = _executor.Step(_session, frame, list, _context, failed, HandStatement());
+        var outcome = _executor.Step(_session, frame, list, _context, failed, HandStatement(), failed is null ? _body.InterpretedLoopAt(pc) : null);
         if (outcome.Kind is not RuntimeExecutionOutcomeKind.Next)
         {
             _recovered = outcome;
@@ -2420,8 +2429,10 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     private long _membersLookedUp;
 
     /// <summary>
-    /// How many times the body's calls of a member of an object, or of the default member of one, looked up the member the object's class invokes for them
-    /// (<see cref="CompiledActivation.CanCallMember"/>): a call looks it up once for a class, and again only on an object of another class than at its last.
+    /// How many times the body looked up a member in an object's class: the one a call of a member, or of the default member, invokes
+    /// (<see cref="CompiledActivation.CanCallMember"/>), or the one an access of a public variable finds. Each call and access looks it up once for a class,
+    /// and again on an object of another class than at its last. An access also looks it up each time it meets an object whose class has a procedure for
+    /// the member, and for another object that was given the variable after it was made.
     /// </summary>
     public long MembersLookedUp => Interlocked.Read(ref _membersLookedUp);
 
@@ -2511,7 +2522,8 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     /// </summary>
     public IReadOnlyList<CompiledNativeCall> Natives { get; init; } = [];
 
-    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call.
+    // each of Natives as a session found it: the function, and what its calls are given and given back in (NativeSite); none until its first call. While the
+    // function of one runs, its place holds the site kept for a call made meanwhile, or none.
     internal NativeSite?[] NativeSites => _nativeSites ??= new NativeSite?[Natives.Count];
 
     private NativeSite?[]? _nativeSites;
@@ -2611,6 +2623,29 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     public IReadOnlyList<CompiledSelect> Selects { get; init; } = [];
 
     /// <summary>
+    /// The loops of the body the interpreter runs whole, each by the offsets of its first and its last instruction
+    /// (<see cref="ProcedureAnalysis.InterpretedLoops"/>).
+    /// </summary>
+    public (int First, int Last)[] InterpretedLoops { get; init; } = [];
+
+    /// <summary>
+    /// The loop of <see cref="InterpretedLoops"/> that holds the instruction at <paramref name="pc"/>; <see langword="null"/> when none does.
+    /// </summary>
+    /// <param name="pc">The offset of the instruction.</param>
+    internal (int First, int Last)? InterpretedLoopAt(int pc)
+    {
+        foreach (var loop in InterpretedLoops)
+        {
+            if (pc >= loop.First && pc <= loop.Last)
+            {
+                return loop;
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
     /// The classes the body's <c>TypeOf</c> expressions test against, by the number compiled code knows each by (<see cref="ProcedureAnalysis.Classes"/>).
     /// </summary>
     public IReadOnlyList<VBClassModuleSymbol> Classes { get; init; } = [];
@@ -2687,7 +2722,7 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
     private long _recovered;
 
     /// <summary>
-    /// How many times an activation of the body had the interpreter run one instruction and went on compiled: an error its handler
+    /// How many times an activation of the body had the interpreter run one instruction, or a loop it runs whole, and went on compiled: an error its handler
     /// caught, a <c>Resume</c>, an <c>On...GoTo</c> (<see cref="CompiledActivation.Recover"/>). An error its <c>On Error Resume Next</c> was given where
     /// compiled code is counts too (<see cref="CompiledActivation.TryResumeNext"/>).
     /// </summary>
@@ -2726,10 +2761,11 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
 /// A <c>For</c> loop of a compiled body.
 /// </summary>
 /// <param name="Opener">The offset of its opener, which its state is stashed by.</param>
+/// <param name="Past">The offset right past the loop.</param>
 /// <param name="Counter">The variable it counts with.</param>
 /// <param name="Control">The counter's expression.</param>
 /// <param name="Kind">The kind it counts in, the counter's.</param>
-internal sealed record class CompiledForLoop(int Opener, Symbol Counter, ExpressionNode Control, ScalarKind Kind);
+internal sealed record class CompiledForLoop(int Opener, int Past, Symbol Counter, ExpressionNode Control, ScalarKind Kind);
 
 /// <summary>
 /// A <c>Select Case</c> of a scalar selector or of a <c>String</c> one, of a compiled body (MS-VBAL §5.4.2.10).

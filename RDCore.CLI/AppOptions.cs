@@ -30,9 +30,9 @@ public class AppOptions
 
     /// <summary>
     /// Directory scanned for a user's <c>*.theme</c> files, in addition to the built-in themes: relative to the platform root, or absolute. A user's theme of a
-    /// built-in theme's name replaces it.
+    /// built-in theme's name replaces it. A workspace does not set it: its file would have the console read a folder of another machine.
     /// </summary>
-    [Setting(SettingReach.NextStart)]
+    [Setting(SettingReach.NextStart), TrustSensitiveSetting]
     public string ThemesDiscoveryPath { get; init; } = "./Themes";
 
     /// <summary>The name of the theme to select once themes are loaded.</summary>
@@ -53,6 +53,12 @@ public class AppOptions
     /// </summary>
     [Setting(SettingReach.NextStart)]
     public bool NativeDialogs { get; init; }
+
+    /// <summary>
+    /// Where <c>rdc login</c> signs in to the extension marketplace. Only the platform's settings file sets it (<see cref="SettingReach.Platform"/>).
+    /// </summary>
+    [Setting(SettingReach.Platform)]
+    public App.Marketplace.MarketplaceOptions Marketplace { get; init; } = new();
 
     /// <summary>
     /// The number of lines a break lists by default (<see cref="BreakListingLines"/>).

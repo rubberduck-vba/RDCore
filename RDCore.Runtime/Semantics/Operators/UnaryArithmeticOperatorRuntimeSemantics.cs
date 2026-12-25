@@ -113,16 +113,20 @@ public abstract record class UnaryArithmeticOperatorRuntimeSemantics(
     /// Evaluates the runtime semantics of a unary arithmetic operator whose effective type is <see cref="VBDateType"/>.<br/>
     /// 👉 the operand has been let-coerced to a <see cref="VBDoubleValue"/> during validation.
     /// </summary>
+    /// <param name="frame">The frame of the operation: what it says of the operand as it was given decides what an overflow does.</param>
     /// <param name="effectiveType">The <em>effective data type</em> of the operation.</param>
     /// <param name="operand">The unary operand being evaluated.</param>
     /// <param name="expression">The unary operator expression, for error attribution.</param>
-    protected virtual RuntimeSemanticsEvaluationResult EvaluateRuntimeSemantics(VBDateType effectiveType, VBNumericTypedValue operand, ExpressionNode expression)
+    protected virtual RuntimeSemanticsEvaluationResult EvaluateRuntimeSemantics(
+        OperatorEvaluationFrame frame, VBDateType effectiveType, VBNumericTypedValue operand, ExpressionNode expression)
     {
-        // a result that is not a date (the negation of a date past 1700) is an overflow (MS-VBA, recorded in Excel).
+        // a result that is not a date (the negation of a date past 1700) is an overflow, or the Double with a Variant operand (MS-VBA, recorded in Excel).
         var serial = EvaluateNumericOp(((VBDoubleValue)operand).Value);
         return VBDateType.IsValidSerial(serial)
             ? RuntimeSemanticsEvaluationResult.Success(new VBDateValue(serial))
-            : RuntimeSemanticsEvaluationResult.Error(OnRuntimeError(VBRuntimeErrorId.Overflow, expression, Exceptions.VBRuntimeError_ArithmeticOverflow));
+            : VariantArithmeticOverflow.WidensDate(frame, serial)
+                ? RuntimeSemanticsEvaluationResult.Success(new VBDoubleValue(serial))
+                : RuntimeSemanticsEvaluationResult.Error(OnRuntimeError(VBRuntimeErrorId.Overflow, expression, Exceptions.VBRuntimeError_ArithmeticOverflow));
     }
 
     /// <summary>

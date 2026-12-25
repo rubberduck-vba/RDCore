@@ -7,9 +7,24 @@ Class modules defined in _workspace source code_ have no means to _inherit_ anot
 _Object-Oriented Programming_ sense of inheritance
 ([**RD-VBAL §2.4.2** Non-intrinsic Types](rd-vbal.2.4.2.non-intrinsic-types.md)).
 
+`Implements`, `Event` and `WithEvents` are written in a class module. In a standard module each is
+[VBC09384](../diagnostics/vbc09384.md) _Only valid in object module_.
+
 A public `Enum` and a public user-defined type declared in a class module reach the project scope. A class module's
 other members need an instance to be reached through, but a declared type needs none
 ([**RD-VBAL §5.2.3** Module Declarations](rd-vbal.5.2.3.module-declarations.md), §5.2.3.3 and §5.2.3.4).
+
+A form's class has the members of the form besides those its code declares. A module-level declaration of one of those names is
+[VBC09372](../diagnostics/vbc09372.md), whatever it declares: a `Sub`, a `Function`, a `Property`, a `Declare`, a variable or a constant, `Public` or
+`Private`.
+
+|Form|The names|
+|---|---|
+|A Visual Basic 6.0 form or MDI form|Those of the members of `VB.Form` or `VB.MDIForm`, `Name` and `Count` included.|
+|A UserForm|Those of the members of `MSForms.UserForm` and of the methods of the form object (`Show`, `Hide`, `Move`, `PrintForm`, `WhatsThisMode`). The properties of the form object (`Tag`, `Name`, `Left`, `Width`, `Visible`, `StartUpPosition`, `HelpContextID`…), which the designer gives every form, are free.|
+
+Locals, parameters, the constants of an `Enum` and declarations in a `#If` branch that is not compiled are free, as are the names of the members that RD-VBA
+adds to the form and of the form's events. `Scroll` and `Zoom`, events of a UserForm that are also its members, are refused.
 
 
 ## 5.2.4.1 Non-Syntactic Class Characteristics

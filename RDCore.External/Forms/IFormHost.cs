@@ -29,6 +29,13 @@ public enum FormStartUpPosition
 public readonly record struct FormBounds(double Left, double Top, double Width, double Height);
 
 /// <summary>
+/// The size of the screen the forms are shown on, in pixels of 1/96 inch.
+/// </summary>
+/// <param name="Width">The screen's width.</param>
+/// <param name="Height">The screen's height.</param>
+public readonly record struct ScreenSize(double Width, double Height);
+
+/// <summary>
 /// A form to host: its name, the designer's state of it, and how its window starts up.
 /// </summary>
 /// <param name="Name">The name of the form, as its module is named.</param>
@@ -194,6 +201,17 @@ public interface IFormHost
     void Show(object form, bool modal, object? owner = null);
 
     /// <summary>
+    /// The size of the primary screen, which needs no form. It starts the windows of the host when none are started.
+    /// </summary>
+    /// <param name="unattended">Whether the program runs unattended, which has the windows started where no screen is needed.</param>
+    /// <returns>The size.</returns>
+    /// <exception cref="Automation.AutomationException">
+    /// The host has no RDForms to read the size with, as in the default implementation, or its windows cannot be started.
+    /// </exception>
+    ScreenSize GetScreenSize(bool unattended)
+        => throw new Automation.AutomationException(unchecked((int)0x80040154), ExternalMessages.ScreenUnavailable);
+
+    /// <summary>
     /// Hides a form, which ends the wait of the <see cref="Show"/> that showed it modal. A form that is not shown is left as it is.
     /// </summary>
     /// <param name="form">The handle of the form.</param>
@@ -230,7 +248,8 @@ public interface IFormHost
     FormBounds GetBounds(object form);
 
     /// <summary>
-    /// Moves a form's window and sizes it, in points. The form inside it is sized to the window's client area.
+    /// Moves a form's window and sizes it, in points. The form inside it is sized to the window's client area. If that size changes,
+    /// <see cref="FormWindowEvents.Resize"/> is raised before this returns.
     /// </summary>
     /// <param name="form">The handle of the form.</param>
     /// <param name="bounds">Where the window goes, and its size.</param>
@@ -276,8 +295,9 @@ public interface IFormHost
 /// runs its handlers.
 /// </summary>
 /// <remarks>
-/// <c>Activate</c> and <c>Deactivate</c> are the VBA form object's events, raised by name. The close button is not an event of the form: it asks the program to close
-/// the form (<see cref="Close"/>), which is the program's to decide - its <c>QueryClose</c> can cancel it - and to do, as <c>Unload</c> does.
+/// <c>Activate</c>, <c>Deactivate</c> and <c>Resize</c> are the VBA form object's events, raised by name. The close button is not an event of the form: it asks
+/// the program to close the form (<see cref="Close"/>). That is the program's to decide (its <c>QueryClose</c> can cancel it) and to do, as <c>Unload</c>
+/// does.
 /// </remarks>
 public static class FormWindowEvents
 {
@@ -286,6 +306,12 @@ public static class FormWindowEvents
 
     /// <summary>Another form is shown, and is the active one: the form object's <c>Deactivate</c>.</summary>
     public const string Deactivate = "Deactivate";
+
+    /// <summary>
+    /// <see cref="IFormHost.SetBounds"/> gave the inside of the form's window another size: the form object's <c>Resize</c>. Not raised as the form is made or
+    /// shown, or for a new place alone.
+    /// </summary>
+    public const string Resize = "Resize";
 
     /// <summary>
     /// The user closed the form's window - its close button, Alt+F4: the program asks the form (<c>QueryClose</c>, with <c>vbFormControlMenu</c>) and unloads it

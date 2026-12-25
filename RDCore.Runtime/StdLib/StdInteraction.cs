@@ -5,6 +5,7 @@ using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.LanguageCore.Symbols;
 using RDCore.Runtime.Semantics.Conversion;
+using RDCore.Runtime.Semantics.SetCoercion;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
@@ -42,13 +43,19 @@ namespace RDCore.Runtime.StdLib;
 /// </remarks>
 /// <param name="session">The session whose objects <see cref="CallByName"/> calls, and whose turn <see cref="DoEvents"/> gives up.</param>
 /// <param name="outside">What the dialogs, the desktop and the settings are.</param>
-/// <param name="cancellation">The run's cancellation: a dialog that is open when the run is stopped stops being waited for.</param>
+/// <param name="cancellation">
+/// Gives the run's cancellation as a dialog opens: one that is open when the run is stopped stops being waited for. It gives none once the program was
+/// resumed from the stop, or is over (<see cref="ProcedureExecutor.CallCancellation"/>): a token that was cancelled would close every later dialog.
+/// </param>
 /// <param name="environment">The environment variables of <see cref="Environ"/>; the process's own unless said otherwise.</param>
 public sealed class StdInteraction(
-    IRuntimeSession session, ExternalWorld? outside = null, CancellationToken cancellation = default, ProcessEnvironment? environment = null) : IStdInteractionModule
+    IRuntimeSession session, ExternalWorld? outside = null, Func<CancellationToken>? cancellation = null, ProcessEnvironment? environment = null) : IStdInteractionModule
 {
     private readonly ExternalWorld _outside = outside ?? ExternalWorld.None;
     private readonly ProcessEnvironment _environment = environment ?? ProcessEnvironment.Current;
+
+    // what a late-bound read asks for: a method and a property to get at once.
+    private const VBCallType LateRead = VBCallType.VBMethod | VBCallType.VBGet;
 
     // the error a member RD-VBA has no code for returns, rather than a plausible value it could not stand behind.
     private static VBRuntimeErrorInfo NotImplementedError(string member, string because)
@@ -189,18 +196,33 @@ public sealed class StdInteraction(
     /// <remarks>
     /// The member is looked up by name on the default interface of the object's class - late-bound, as <c>IDispatch</c> would look it up - whether the class is the
     /// workspace's or a library's, and invoked the way a call written in source invokes it. <see cref="VBCallType.VBMethod"/> finds a <c>Sub</c> or a
-    /// <c>Function</c> (or, failing those, a <c>Property Get</c>); <see cref="VBCallType.VBGet"/> a <c>Property Get</c>, a <c>Function</c> or a public variable;
+    /// <c>Function</c> (on a library's class, failing those, a <c>Property Get</c>); <see cref="VBCallType.VBGet"/> a <c>Property Get</c> or a public variable;
     /// <see cref="VBCallType.VBLet"/> and <see cref="VBCallType.VBSet"/> a <c>Property Let</c> and a <c>Property Set</c>, the value assigned being the last argument.
+    /// On a class that is not a library's, <see cref="VBCallType.VBMethod"/> combined with <see cref="VBCallType.VBGet"/> finds whichever of those the object has,
+    /// and a <see cref="VBCallType.VBLet"/> of a property that has a <c>Property Get</c> and no <c>Property Let</c> runs the Get, and assigns the default member
+    /// of the object it returns. On such a class, an accessor that is <c>Private</c>, or <c>Friend</c> in another project, is found too where the
+    /// calling code sees a <c>Public</c> accessor of the property (RD-VBAL §5.3.1.1).
     /// <para>
     /// A variable given to a <c>ByRef</c> parameter of a member of the workspace's classes is passed by reference, as MS-VBA passes it: the member writes it. A
     /// <c>Variant</c> parameter is given a variable of any type, which keeps its type; a variable of another type than a typed parameter's is a type mismatch.
     /// Any other argument, a value, is passed by value, Let-coerced to the type of its parameter; the member of a late-bound object, or of an object a server
     /// holds, is given every argument as written, a variable by reference, and a failure the server reports keeps its number only. An omitted
-    /// <c>Optional</c> parameter is given what a call written in source gives it: its declared default, or Missing for a <c>Variant</c> that declares none. <see cref="VBCallType.VBLet"/> and
-    /// <see cref="VBCallType.VBSet"/> of a public variable assign it, as an assignment written in source does.
+    /// <c>Optional</c> parameter, one skipped before another argument included, is given what a call written in source gives it: its declared default, or
+    /// Missing for a <c>Variant</c> that declares none. <see cref="VBCallType.VBLet"/> and <see cref="VBCallType.VBSet"/> of a public variable assign it, as
+    /// an assignment written in source does.
+    /// </para>
+    /// <para>
+    /// A parameter of a class or <c>Object</c>, and a <see cref="VBCallType.VBSet"/> of a public variable of one, takes an object of that class,
+    /// <c>Nothing</c>, and the literal <c>Empty</c> as <c>Nothing</c>. Anything else is a type mismatch, <c>Null</c> and a variable that holds <c>Empty</c>
+    /// included. So is the literal <c>Empty</c> given to a member of a library's class.
     /// </para>
     /// </remarks>
     public RuntimeSemanticsEvaluationResult<VBVariantValue> CallByName(VBObjectValue objectValue, VBStringValue procName, VBCallType callType, params VBVariantValue[] args)
+        => CallNamed(objectValue, procName, callType, args, defaultMembersFollowed: 0);
+
+    // defaultMembersFollowed counts the objects a Let through a Property Get has gone on to (LetThroughGet).
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> CallNamed(
+        VBObjectValue objectValue, VBStringValue procName, VBCallType callType, VBVariantValue[] args, int defaultMembersFollowed)
     {
         // MS-VBA: Nothing is an invalid argument (5), where a call written in source on Nothing is 91 (observed in Excel).
         if (objectValue.IsNothing())
@@ -239,15 +261,19 @@ public sealed class StdInteraction(
                 : CallFailed(answered, keepsOnlyTheNumber: true);
         }
 
-        // MS-VBAL §5.3.1.1: the members the calling code reaches by name, as a late-bound access of it does: a Friend one from the class's own project only.
+        // MS-VBAL §5.3.1.1: the members the calling code sees: a Friend one from the class's own project only.
         var caller = session.CallStack.Current is CallStackFrame { Procedure: { } procedure }
             ? ProjectVisibility.ProjectOf(session.Symbols, procedure.Uri)
             : null;
-        var candidates = ProjectVisibility.MembersSeenFrom(instance.ClassModule.DefaultInterfaceMembers, instance.ClassModule, caller)
+        IReadOnlyList<VBTypeMemberSymbol> candidates = ProjectVisibility.MembersSeenFrom(instance.ClassModule.DefaultInterfaceMembers, instance.ClassModule, caller)
             .Where(member => string.Equals(member.Name, procName.Value, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
-        if (callType is VBCallType.VBGet && candidates.FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable) is { } field)
+        // MS-VBA tells what kind of member a name lacks (450, or a Let through its Get). A library's class keeps its own answers.
+        var tellsTheKind = !SymbolProperties.IsOfALibraryProject(instance.ClassModule);
+
+        if ((callType is VBCallType.VBGet || tellsTheKind && callType is LateRead)
+            && candidates.FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable) is { } field)
         {
             return args.Length == 0
                 ? Succeed(InVariant(field.ResolvedType.CreateValue(instance.GetValue(field).ForReading())))
@@ -257,18 +283,47 @@ public sealed class StdInteraction(
         if (callType is VBCallType.VBLet or VBCallType.VBSet
             && candidates.FirstOrDefault(member => member.Kind is SymbolKindExt.Field or SymbolKindExt.Variable) is { } assigned)
         {
-            return AssignVariable(objectValue, instance, assigned, callType is VBCallType.VBSet, args);
+            return AssignVariable(objectValue, instance, assigned, callType is VBCallType.VBSet, args, caller);
         }
 
-        if (MemberOf(candidates, callType) is not { } target)
+        var target = MemberOf(candidates, callType, tellsTheKind);
+        if (target is null)
         {
-            // a Sub or a Function asked for as a property, to get, to let or to set, is the member, called the wrong way (MS-VBA: 450, observed in Excel);
-            // a name that is no member to be called so at all is 438.
-            return callType is not VBCallType.VBMethod && candidates.Any(IsMethod)
-                ? Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, $"'{procName.Value}' is a method, and no property to {callType}.")
-                : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object has no member '{procName.Value}' that can be called as {callType}.");
+            // an accessor the code does not see runs, as a late-bound access runs it, where it sees a Public one of the property.
+            candidates = ProjectVisibility.MembersReachedLate(instance.ClassModule, procName.Value, caller);
+            target = MemberOf(candidates, callType, tellsTheKind);
         }
 
+        if (target is null)
+        {
+            if (tellsTheKind && callType is VBCallType.VBLet && PropertyBinding.Bind(candidates, PropertyUse.LetTarget) is VBPropertyGetMemberSymbol get)
+            {
+                return LetThroughGet(objectValue, procName, get, args, defaultMembersFollowed);
+            }
+
+            // a property without the accessor asked for, or a Sub or a Function asked for as a property, is 450, whatever the value (observed in Excel). A call
+            // type that names no one kind, and a name with no such member, are 438. A library's class says 450 of the other assignment's accessor and of a method.
+            var calledTheWrongWay = tellsTheKind
+                ? callType is VBCallType.VBMethod or VBCallType.VBGet or VBCallType.VBLet or VBCallType.VBSet or LateRead
+                    && candidates.Any(member => ProjectVisibility.IsAccessor(member) || callType is not VBCallType.VBMethod && IsMethod(member))
+                : callType is VBCallType.VBLet or VBCallType.VBSet
+                    && PropertyBinding.HasOnlyTheOtherAccessor(candidates, callType is VBCallType.VBSet ? PropertyUse.SetTarget : PropertyUse.LetTarget)
+                    || callType is not VBCallType.VBMethod && candidates.Any(IsMethod);
+
+            return calledTheWrongWay
+                ? Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                    $"'{procName.Value}' cannot be called as {callType}.")
+                : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+                    $"The object has no member '{procName.Value}' that can be called as {callType}.");
+        }
+
+        return CallMember(callables, objectValue, target, callType, args);
+    }
+
+    // the member called on the object with the arguments, each converted to the type of its parameter.
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> CallMember(
+        ICallableBindingFactory callables, VBObjectValue objectValue, VBTypeMemberSymbol target, VBCallType callType, VBVariantValue[] args)
+    {
         var parameters = MemberParameters.WithoutMe(MemberParameters.Of(target)).ToArray();
 
         // VbLet and VbSet assign the last argument, which is the property's last parameter - its value - whatever index parameters come before it, Optional ones
@@ -276,7 +331,8 @@ public sealed class StdInteraction(
         var assignsValue = callType is VBCallType.VBLet or VBCallType.VBSet && parameters.Length > 0;
         if (assignsValue && args.Length == 0)
         {
-            return Fail<VBVariantValue>(VBRuntimeErrorId.ArgumentNotOptional, $"'{target.Name}' was not given the value it is assigned.");
+            // MS-VBA, observed in Excel, for a Property Let and a Property Set.
+            return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportNamedArguments, $"'{target.Name}' was not given the value it is assigned.");
         }
 
         // MS-VBAL §5.3.1.11: a ParamArray, the last parameter, collects the arguments from its position on, none included.
@@ -300,7 +356,7 @@ public sealed class StdInteraction(
                 continue;
             }
 
-            if (!isValue && index >= given)
+            if (!isValue && (index >= given || parameter.IsOptional && IsSkipped(args[index])))
             {
                 if (!parameter.IsOptional)
                 {
@@ -337,7 +393,7 @@ public sealed class StdInteraction(
                     continue;
                 }
 
-                // an object variable given an object parameter of another class is unmeasured, and passed as it was: by value.
+                // an object variable of another declared type is passed by value, when the object it holds is one the parameter takes (Coerce).
                 if (variable.DeclaredType is VBVariantType || !(IsOfObjects(variable.DeclaredType) || IsOfObjects(parameter.ResolvedType)))
                 {
                     return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch,
@@ -345,7 +401,7 @@ public sealed class StdInteraction(
                 }
             }
 
-            var coerced = Coerce(args[argument], parameter.ResolvedType);
+            var coerced = Coerce(args[argument], parameter.ResolvedType, target);
             if (!coerced.IsSuccess)
             {
                 return RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(coerced.ErrorInfo!);
@@ -354,13 +410,53 @@ public sealed class StdInteraction(
             bound[index] = coerced.Result!.RuntimeValue;
         }
 
-        var called = callables.ForMember(target, objectValue.RuntimeValue).Call(session.Symbols.Resolver, bound);
+        var binding = callables.ForMember(target, objectValue.RuntimeValue);
+        var called = binding is ExternalBindingHandle ? CallOutside(binding, bound, parameters) : binding.Call(session.Symbols.Resolver, bound);
         if (!called.IsSuccess)
         {
             return CallFailed(called);
         }
 
         return Succeed(called.Result is null or VBVoidValue ? new VBVariantValue(VBEmptyValue.Empty) : InVariant(called.Result));
+    }
+
+    // a member no procedure of the workspace is: what runs it reads a variable at its address, as the call written in source gives it, and knows no cell. A
+    // variable that has no address is given one for as long as the call runs, and one that has an address keeps it.
+    private RuntimeSemanticsEvaluationResult CallOutside(ICallableBinding binding, IRuntimeValue[] bound, VBParameterSymbol[] parameters)
+    {
+        var lent = new List<MemoryAddress>();
+        try
+        {
+            for (var index = 0; index < bound.Length; index++)
+            {
+                if (bound[index] is not CellReference { Cell: var cell } given)
+                {
+                    continue;
+                }
+
+                var declared = given.ReferencedType ?? parameters[index].ResolvedType;
+                if (cell is not IAddressedCell { Address: { } address })
+                {
+                    if (!session.Storage.TryAllocate(declared.DefaultValue.Size, cell, out address))
+                    {
+                        return Fail<VBVariantValue>(VBRuntimeErrorId.OutOfMemory, $"There is no memory left to pass '{parameters[index].Name}' by reference.");
+                    }
+
+                    lent.Add(address);
+                }
+
+                bound[index] = new VBRuntimeReference(address, declared);
+            }
+
+            return binding.Call(session.Symbols.Resolver, bound);
+        }
+        finally
+        {
+            foreach (var address in lent)
+            {
+                session.Storage.TryDeallocate(address);
+            }
+        }
     }
 
     // what the call CallByName made raised, or the internal error of a call that has no answer: an End or a Stop in the member called, which the session
@@ -372,12 +468,73 @@ public sealed class StdInteraction(
             ? RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(keepsOnlyTheNumber ? Execution.External.Automation.AutomationErrors.NumberOnly(error) : error)
             : RuntimeSemanticsEvaluationResult<VBVariantValue>.InternalError();
 
+    // VbLet of a property with a Property Get and no Property Let: the Get is given the arguments before the value, and the value goes to the default member of
+    // the object it returns. A result that isn't an object is 451 (ObjectDefaultMember.LetErrorThrough), and Nothing, or an object with no default member, 438,
+    // for which the Get runs a second time. Too few arguments are 450, and no value is 446 (all observed in Excel). Arguments given to a Get that takes none go
+    // to the default member of the object it returns (MS-VBAL §5.6.13).
+    private RuntimeSemanticsEvaluationResult<VBVariantValue> LetThroughGet(
+        VBObjectValue owner, VBStringValue procName, VBPropertyGetMemberSymbol get, VBVariantValue[] args, int defaultMembersFollowed)
+    {
+        if (args.Length == 0)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportNamedArguments, $"'{get.Name}' was not given the value it is assigned.");
+        }
+
+        var parameters = MemberParameters.WithoutMe(MemberParameters.Of(get));
+        if (args.Length - 1 < parameters.Count(parameter => !parameter.IsOptional && parameter is not ParamArrayParameterSymbol))
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment,
+                $"'{get.Name}' was not given all its arguments before the value it is assigned.");
+        }
+
+        if (!ObjectDefaultMember.RunsBeforeALet(get, args.Length - 1))
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject,
+                $"'{get.Name}' does not take {args.Length - 1} argument(s) before the value it is assigned.");
+        }
+
+        var (given, assigned) = parameters.IsEmpty ? (Array.Empty<VBVariantValue>(), args) : (args[..^1], args[^1..]);
+        var read = CallNamed(owner, procName, VBCallType.VBGet, given, defaultMembersFollowed);
+        if (!read.IsSuccess)
+        {
+            return read;
+        }
+
+        var refused = ObjectDefaultMember.LetErrorThrough(read.Result!);
+        if (refused is VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject || Unwrapped(read.Result!) is not VBObjectValue returned)
+        {
+            return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, $"'{get.Name}' returned no object to assign.");
+        }
+
+        if (refused is not null || DefaultMemberAssigned(returned, assigned.Length - 1) is not { } defaultMember)
+        {
+            var again = CallNamed(owner, procName, VBCallType.VBGet, given, defaultMembersFollowed);
+            return again.IsSuccess
+                ? Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"What '{get.Name}' returned has no default member to assign.")
+                : again;
+        }
+
+        // a default Property Get that returns its own object would be followed for ever.
+        return defaultMembersFollowed == ObjectDefaultMember.DeepestDefaultMember
+            ? Fail<VBVariantValue>(VBRuntimeErrorId.OutOfStackSpace,
+                $"The default member of what '{get.Name}' returned leads on to another object without end.")
+            : CallNamed(returned, new VBStringValue(defaultMember.Name), VBCallType.VBLet, assigned, defaultMembersFollowed + 1);
+    }
+
+    // the default member that a Let giving that many arguments before the value assigns: given none, it is one that can be called with none.
+    private VBTypeMemberSymbol? DefaultMemberAssigned(VBObjectValue returned, int arguments)
+        => !session.Symbols.TryGetInstance(returned.Value, out var instance) ? null
+            : arguments > 0 ? ObjectDefaultMember.Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Let)
+            : ObjectDefaultMember.TryFind(instance.ClassModule, out var member) ? member
+            : null;
+
     // VbLet and VbSet of a public variable of the object assign it, as `obj.Name = value` and `Set obj.Name = value` do: the value is the one argument (MS-VBA,
     // observed in Excel). None is error 446 and more than one 451, as MS-VBA has it; a Let of an object
-    // is a Let of its default member's value; a Let into a variable of an object assigns the object's default member, of which Nothing has none (91); a Set
+    // is a Let of its default member's value; a Let into a variable of an object assigns the object's default member, of which Nothing has none (91), and some
+    // values are errors where that object can take none (ObjectDefaultMember.LetRefusal); a Set
     // into a variable that holds no object is 451, and of what is no object, or an object of another class, 13.
     private RuntimeSemanticsEvaluationResult<VBVariantValue> AssignVariable(
-        VBObjectValue owner, IObjectInstance instance, VBTypeMemberSymbol variable, bool isSet, VBVariantValue[] args)
+        VBObjectValue owner, IObjectInstance instance, VBTypeMemberSymbol variable, bool isSet, VBVariantValue[] args, Uri? caller)
     {
         if (args.Length == 0)
         {
@@ -401,15 +558,9 @@ public sealed class StdInteraction(
                 return Fail<VBVariantValue>(VBRuntimeErrorId.PropertyLetNotDefinedPropertyGetDidNotReturnObject, $"'{variable.Name}' is a {declared.Name}, which holds no object to Set.");
             }
 
-            if (value is not VBObjectValue assignedObject)
+            if (ObjectOf(args[0], declared, variable) is not { } assignedObject)
             {
-                return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"What is Set into '{variable.Name}' is no object.");
-            }
-
-            if (declared is VBClassType { Symbol: var classModule } && !assignedObject.IsNothing()
-                && (!session.Symbols.TryGetInstance(assignedObject.Value, out var assignedInstance) || !IsOrImplements(assignedInstance!.ClassModule, classModule, [])))
-            {
-                return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"'{variable.Name}' is a {declared.Name}, and the object Set into it is not one.");
+                return Fail<VBVariantValue>(VBRuntimeErrorId.TypeMismatch, $"'{variable.Name}' is a {declared.Name}, and what is Set into it is no object of it.");
             }
 
             stored = declared is VBVariantType ? new VBVariantValue(assignedObject) : assignedObject;
@@ -423,7 +574,19 @@ public sealed class StdInteraction(
                 return Fail<VBVariantValue>(VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, $"'{variable.Name}' holds Nothing, which has no default member to assign.");
             }
 
-            return session.Symbols.TryGetInstance(held.Value, out var heldInstance) && ObjectDefaultMember.TryFind(heldInstance!.ClassModule, out var defaultMember)
+            if (ObjectDefaultMember.LetRefusal(session, held, declared, value, caller) is { } refusal)
+            {
+                return Fail<VBVariantValue>(refusal, $"The object '{variable.Name}' holds cannot be assigned this value through its default member.");
+            }
+
+            // an object held as an interface class is assigned through that class's default member (MS-VBAL §5.3.1.9; MS-VBA, observed in Excel).
+            if (session.Symbols.TryGetInstance(held.Value, out var heldInstance) && session.Callables is { } callables
+                && ObjectDefaultMember.LetOfTheInterface(heldInstance.ClassModule, declared) is { } interfaceLet)
+            {
+                return CallMember(callables, held, interfaceLet.Implementation, VBCallType.VBLet, args);
+            }
+
+            return heldInstance is not null && ObjectDefaultMember.TryFind(heldInstance.ClassModule, out var defaultMember)
                 ? CallByName(held, new VBStringValue(defaultMember.Name), VBCallType.VBLet, args)
                 : Fail<VBVariantValue>(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, $"The object '{variable.Name}' holds has no default member to assign.");
         }
@@ -442,7 +605,7 @@ public sealed class StdInteraction(
                 assigned = InVariant(read.Result!);
             }
 
-            var coerced = Coerce(assigned, declared);
+            var coerced = Coerce(assigned, declared, variable);
             if (!coerced.IsSuccess)
             {
                 return RuntimeSemanticsEvaluationResult<VBVariantValue>.Error(coerced.ErrorInfo!);
@@ -469,16 +632,14 @@ public sealed class StdInteraction(
         return Succeed(new VBVariantValue(VBEmptyValue.Empty));
     }
 
-    // whether a class is, or implements, another.
-    private static bool IsOrImplements(VBClassModuleSymbol classModule, VBClassModuleSymbol target, HashSet<string> visited)
-        => classModule.Uri.AbsoluteUri == target.Uri.AbsoluteUri
-            || visited.Add(classModule.Uri.AbsoluteUri) && classModule.ImplementedInterfaces.Any(implemented => IsOrImplements(implemented, target, visited));
-
-    private static VBTypeMemberSymbol? MemberOf(IReadOnlyList<VBTypeMemberSymbol> candidates, VBCallType callType)
+    private static VBTypeMemberSymbol? MemberOf(IReadOnlyList<VBTypeMemberSymbol> candidates, VBCallType callType, bool tellsTheKind)
     {
         return callType switch
         {
+            // a property isn't a method to call, one with a Property Get included: VbMethod of it is 450 (observed in Excel).
+            VBCallType.VBMethod when tellsTheKind => candidates.FirstOrDefault(IsMethod),
             VBCallType.VBMethod => candidates.FirstOrDefault(IsMethod) ?? PropertyBinding.Bind(candidates, PropertyUse.Read) as VBPropertyGetMemberSymbol,
+            LateRead when tellsTheKind => PropertyBinding.Invoked(candidates),
             // a Function is no property to get: VbGet of one is 450, as MS-VBA has it (observed in Excel).
             VBCallType.VBGet => PropertyBinding.Bind(candidates, PropertyUse.Read) as VBPropertyGetMemberSymbol,
             VBCallType.VBLet => PropertyBinding.Bind(candidates, PropertyUse.LetTarget) as VBPropertyLetMemberSymbol,
@@ -506,9 +667,22 @@ public sealed class StdInteraction(
         return new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(collected));
     }
 
+    // an argument the call leaves out before another one (CallByName(o, "M", VbMethod, , 4)), which is given as Missing.
+    private static bool IsSkipped(VBVariantValue argument) => argument.Handle is not VariantReferenceBindingHandle && Unwrapped(argument) is VBMissingValue;
+
+    // the object an argument gives a parameter of a member, or a public variable: an object of its class, Nothing, and Nothing too for an Empty no variable
+    // holds, unless the member is of a library's class (MS-VBA, observed in Excel). Null for anything else, which is a type mismatch.
+    private VBObjectValue? ObjectOf(VBVariantValue argument, VBType declared, VBTypeMemberSymbol called) => Unwrapped(argument) switch
+    {
+        VBObjectValue given when SetCoercionRuntimeSemantics.IsObjectOf(session, given.Value, declared) => given,
+        VBEmptyValue when IsOfObjects(declared) && argument.Handle is not VariantReferenceBindingHandle
+            && !RuntimeCallableBindingFactory.IsLibraryMember(called) => VBObjectValue.Nothing,
+        _ => null,
+    };
+
     // what the argument of a call written in source is Let-coerced to, from the value alone: a Variant takes it as it is, an object parameter the object
     // as the reference it is, and a parameter of any other type the object's simple data value (MS-VBAL §5.5.1.2.13).
-    private RuntimeSemanticsEvaluationResult<VBTypedValue> Coerce(VBVariantValue argument, VBType declared)
+    private RuntimeSemanticsEvaluationResult<VBTypedValue> Coerce(VBVariantValue argument, VBType declared, VBTypeMemberSymbol called)
     {
         var value = Unwrapped(argument);
         if (declared is VBVariantType)
@@ -516,7 +690,14 @@ public sealed class StdInteraction(
             return RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(argument);
         }
 
-        if (value is VBObjectValue && !IsOfObjects(declared))
+        if (IsOfObjects(declared))
+        {
+            return ObjectOf(argument, declared, called) is { } given
+                ? RuntimeSemanticsEvaluationResult<VBTypedValue>.Success(given)
+                : Fail<VBTypedValue>(VBRuntimeErrorId.TypeMismatch, $"What a parameter declared {declared.Name} is given is no object of it.");
+        }
+
+        if (value is VBObjectValue)
         {
             var read = ObjectDefaultMember.ValueOf(session, value);
             if (!read.IsSuccess)
@@ -527,7 +708,7 @@ public sealed class StdInteraction(
             value = read.Result!;
         }
 
-        Func<VBTypedValue, ValueConversionResult>? conversion = value is VBObjectValue ? null : declared switch
+        Func<VBTypedValue, ValueConversionResult>? conversion = declared switch
         {
             VBNumericType numeric => source => ValueConversions.ToNumeric(source, numeric, session.Environment.Regional),
             VBStringType => source => ValueConversions.ToText(source, session.Environment.Culture, session.Environment.Regional),
@@ -597,7 +778,14 @@ public sealed class StdInteraction(
             text.Result!.ToString()!, caption.Result!.ToString()!, buttons, HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
-            return Succeed(new VBLongValue((int)_outside.Interaction.ShowMessage(request, cancellation)));
+            // the program waits for the dialog with its turn given up, as for any call: what its forms raise meanwhile is handled now.
+            VBMsgBoxResult chosen;
+            using (session.Turn.Yield())
+            {
+                chosen = _outside.Interaction.ShowMessage(request, cancellation?.Invoke() ?? CancellationToken.None);
+            }
+
+            return Succeed(new VBLongValue((int)chosen));
         }
         catch (OperationCanceledException)
         {
@@ -643,8 +831,14 @@ public sealed class StdInteraction(
             HelpFileOf(file), context is { Result: VBLongValue topic } ? topic.Value : null);
         try
         {
+            string? answer;
+            using (session.Turn.Yield())
+            {
+                answer = _outside.Interaction.Prompt(request, cancellation?.Invoke() ?? CancellationToken.None);
+            }
+
             // a dialog that was cancelled answers vbNullString, and one that was confirmed with nothing in it a zero-length string: StrPtr tells them apart.
-            return Succeed(_outside.Interaction.Prompt(request, cancellation) is { } typed ? new VBStringValue(typed) : VBStringValue.VBNullString);
+            return Succeed(answer is not null ? new VBStringValue(answer) : VBStringValue.VBNullString);
         }
         catch (OperationCanceledException)
         {
@@ -688,9 +882,9 @@ public sealed class StdInteraction(
         using (session.Turn.Yield())
         {
             _outside.Forms.DoEvents();
+            _outside.Desktop.DoEvents();
         }
 
-        _outside.Desktop.DoEvents();
         return Succeed(new VBIntegerValue(0));
     }
 
@@ -748,7 +942,11 @@ public sealed class StdInteraction(
 
         try
         {
-            _outside.Desktop.SendKeys(@string.Value, IsTrue(waits.Result!));
+            using (session.Turn.Yield())
+            {
+                _outside.Desktop.SendKeys(@string.Value, IsTrue(waits.Result!));
+            }
+
             return Done();
         }
         catch (FormatException exception)

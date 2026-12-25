@@ -15,15 +15,21 @@ internal sealed record class FormatFailure(VBRuntimeErrorId Error, string Rule);
 /// </summary>
 /// <remarks>
 /// <para>
-/// What a value is formatted as is what the section that writes it formats. A number, a <c>Date</c>, a <c>Boolean</c> and
-/// <c>Empty</c> are numbers to a number section and dates to a date section, each Let-coerced as it would be to a <c>Double</c> or a
-/// <c>Date</c>; a <c>String</c> is a number if it reads as one, else a date if it reads as one, and otherwise it is written as it is,
-/// unless the first section is a string section, which writes any value as its <c>String</c>.
+/// What a format is a format of, all its sections together, is what <see cref="FormatSections.Split"/> says. A number, a <c>Date</c>
+/// and a <c>Boolean</c> are numbers to a number format and dates to a date format, each Let-coerced as it would be to a <c>Double</c>
+/// or a <c>Date</c>; a <c>String</c> is a number if it reads as one, else a date if it reads as one, and otherwise it is written as it
+/// is, unless the format is a string format, which writes any value as its <c>String</c>. A date format writes every value by its
+/// first section.
 /// </para>
 /// <para>
-/// The section a number is written by is chosen by its sign before it is rounded: the second for a negative number and the third
-/// for zero, when the format has them and they are not empty; otherwise the first, with a minus sign before what it writes for a
-/// negative number. So <c>Format(-0.001, "0.00")</c> is "-0.00", and <c>Format(-0.001, "0.00;(0.00)")</c> is "(0.00)".
+/// <c>Null</c> and <c>Empty</c> are neither (MS-VBA): a number format writes them by its fourth section and a string format, as a
+/// zero-length string, by its second. Without that section, and by a named or a date format, the result is a zero-length string.
+/// </para>
+/// <para>
+/// The section a number is written by is chosen by its sign: the second for a negative number and the third for zero, when the
+/// format has them and they are not empty; otherwise the first, with a minus sign before what it writes for a negative number.
+/// A number that its own section rounds to zero is zero, with no sign (MS-VBA): <c>Format(-0.001, "0.00")</c> is "0.00", and
+/// <c>Format(-0.4, "0;(0);z")</c> is "z".
 /// </para>
 /// </remarks>
 internal static class FormatExpression
@@ -49,52 +55,46 @@ internal static class FormatExpression
     }
 
     /// <summary>
-    /// Writes <paramref name="value"/> by <paramref name="format"/>. A value no section writes (a <c>Null</c> without a section for
-    /// it) is not written, and <paramref name="isNull"/> says so.
+    /// Writes <paramref name="value"/> by <paramref name="format"/>. A value no section writes (a <c>Null</c> or an <c>Empty</c> without a
+    /// section for it) writes nothing.
     /// </summary>
     /// <param name="output">Where the value is written.</param>
     /// <param name="value">The value, unwrapped: Null, Empty, a Boolean, a number, a Date or a String.</param>
     /// <param name="format">The format, which is not a zero-length string.</param>
     /// <param name="settings">What the format is written in.</param>
-    /// <param name="isNull">Whether the result is Null.</param>
     /// <returns>The failure, or <see langword="null"/>.</returns>
-    public static FormatFailure? Write(ref TextBuilder output, VBTypedValue value, ReadOnlySpan<char> format, in FormatSettings settings, out bool isNull)
+    public static FormatFailure? Write(ref TextBuilder output, VBTypedValue value, ReadOnlySpan<char> format, in FormatSettings settings)
     {
-        isNull = false;
         format = format[..Math.Min(format.Length, LongestFormat)];
         var (named, tokens) = NamedFormat(format);
         if (named is not Named.None)
         {
-            if (value is VBNullValue)
-            {
-                isNull = true;
-                return null;
-            }
-
-            return WriteNamed(ref output, value, named, tokens, settings);
+            return value is VBNullValue or VBEmptyValue ? null : WriteNamed(ref output, value, named, tokens, settings);
         }
 
         Span<FormatSection> sections = stackalloc FormatSection[FormatSections.Most];
-        sections = sections[..FormatSections.Split(format, sections)];
-        var isText = sections[0].Kind is FormatSectionKind.Text;
-        if (value is VBNullValue)
+        sections = sections[..FormatSections.Split(format, sections, out var kind)];
+        var noValue = value is VBNullValue or VBEmptyValue;
+        if (kind is FormatSectionKind.Text)
         {
-            // a string format's second section is for Null and a zero-length string, a number format's fourth for Null.
-            var nullSection = isText && sections.Length >= 2 ? 1 : !isText && sections.Length == FormatSections.Most ? 3 : -1;
-            if (nullSection < 0)
+            // Null and Empty are a zero-length String here: the second section writes one, and nothing does without it.
+            var text = noValue ? string.Empty : TextOf(value, settings);
+            if (text.Length > 0 || sections.Length >= 2)
             {
-                isNull = true;
-                return null;
+                var section = text.Length > 0 ? sections[0] : sections[1];
+                TextFormatting.WriteSection(ref output, section.Of(format), text, settings.Culture.TextInfo);
             }
 
-            return WriteSection(ref output, sections[nullSection], format, VBEmptyValue.Empty, NumberValue.Zero, signed: false, settings);
+            return null;
         }
 
-        if (isText)
+        if (noValue)
         {
-            var text = TextOf(value, settings);
-            var section = text.Length == 0 && sections.Length >= 2 ? sections[1] : sections[0];
-            TextFormatting.WriteSection(ref output, section.Of(format), text, settings.Culture.TextInfo);
+            if (HasNumberSectionForNoValue(kind, sections.Length))
+            {
+                WriteNumberSection(ref output, sections[3], format, kind, value, NumberValue.Zero, signed: false, settings);
+            }
+
             return null;
         }
 
@@ -104,16 +104,31 @@ internal static class FormatExpression
             return null;
         }
 
+        // a date format writes every value by its first section, with no minus sign (MS-VBA).
+        if (kind is FormatSectionKind.Date)
+        {
+            return WriteDate(ref output, value, sections[0].Of(format), settings);
+        }
+
         var sign = number.Sign;
+
+        // a number that its own section rounds to zero is zero: it is rounded before the section that writes it is chosen (MS-VBA).
+        if (sign != 0 && sections.Length >= 2 && NumberFormatting.RoundsToZero(sections[sign < 0 && !sections[1].IsEmpty ? 1 : 0].Of(format), number))
+        {
+            sign = 0;
+            number = NumberValue.Zero;
+        }
+
         var chosen = sign < 0 && sections.Length >= 2 && !sections[1].IsEmpty ? 1
             : sign == 0 && sections.Length >= 3 && !sections[2].IsEmpty ? 2
             : 0;
-        return WriteSection(ref output, sections[chosen], format, value, number, signed: sign < 0 && chosen == 0, settings);
+        WriteNumberSection(ref output, sections[chosen], format, kind, value, number, signed: sign < 0 && chosen == 0, settings);
+        return null;
     }
 
     /// <summary>
-    /// Whether <paramref name="format"/> writes a <c>Null</c>: a user-defined string format with a second section, or number format
-    /// with a fourth. Any other format makes the result of a <c>Null</c> <c>Null</c>.
+    /// Whether <paramref name="format"/> writes anything for a <c>Null</c>: a user-defined string format with a second section, or number
+    /// format with a fourth. Any other format makes the result of a <c>Null</c> a zero-length string.
     /// </summary>
     public static bool WritesNull(ReadOnlySpan<char> format)
     {
@@ -124,9 +139,13 @@ internal static class FormatExpression
         }
 
         Span<FormatSection> sections = stackalloc FormatSection[FormatSections.Most];
-        var count = FormatSections.Split(format, sections);
-        return sections[0].Kind is FormatSectionKind.Text ? count >= 2 : count == FormatSections.Most;
+        var count = FormatSections.Split(format, sections, out var kind);
+        return kind is FormatSectionKind.Text ? count >= 2 : HasNumberSectionForNoValue(kind, count);
     }
+
+    // the fourth section of a number format writes Null and Empty; a date format has none (MS-VBA).
+    private static bool HasNumberSectionForNoValue(FormatSectionKind kind, int sections)
+        => kind is not FormatSectionKind.Date && sections == FormatSections.Most;
 
     /// <summary>
     /// Writes <paramref name="value"/> by a date format written as user-defined date symbols, as <c>FormatDateTime</c> and the named date
@@ -218,26 +237,16 @@ internal static class FormatExpression
             : (moment, null);
     }
 
-    private static FormatFailure? WriteSection(ref TextBuilder output, FormatSection section, ReadOnlySpan<char> format, VBTypedValue value, in NumberValue number, bool signed, in FormatSettings settings)
+    private static void WriteNumberSection(ref TextBuilder output, FormatSection section, ReadOnlySpan<char> format, FormatSectionKind kind, VBTypedValue value, in NumberValue number, bool signed, in FormatSettings settings)
     {
-        var text = section.Of(format);
-        switch (section.Kind)
+        if (!number.IsFinite)
         {
-            case FormatSectionKind.Date:
-                return WriteDate(ref output, value, text, settings);
-            case FormatSectionKind.Text:
-                TextFormatting.WriteSection(ref output, text, TextOf(value, settings), settings.Culture.TextInfo);
-                return null;
-            default:
-                if (!number.IsFinite)
-                {
-                    output.Append(TextOf(value, settings));
-                    return null;
-                }
-
-                NumberFormatting.WriteSection(ref output, text, number, signed, settings);
-                return null;
+            output.Append(TextOf(value, settings));
+            return;
         }
+
+        var endsFormat = kind is FormatSectionKind.Number && section.Start + section.Length == format.Length;
+        NumberFormatting.WriteSection(ref output, section.Of(format), number, signed, settings, endsFormat);
     }
 
     private static FormatFailure? WriteNamed(ref TextBuilder output, VBTypedValue value, Named named, string tokens, in FormatSettings settings)

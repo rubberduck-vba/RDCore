@@ -7,6 +7,10 @@ A procedure can run as IL instead of in the interpreter ([**RD-VBAL §3.5.4** Ex
   interpreter.
 - `Interpreter` runs every procedure in the interpreter.
 
+A program whose external calls are seen by an interceptor other than the execution policy runs in the interpreter, whatever the setting: compiled code works
+out many functions of the standard library without a call, which no interceptor would see
+([**RD-VBAL §5.4.2.1** Call Statement](rd-vbal.5.4.2.1.call-statement.md#external-calls-and-interceptors)).
+
 A program does the same thing in either engine: what it prints, the errors it raises, and where it raises them.
 
 ## When a procedure is compiled
@@ -21,8 +25,8 @@ a record.
 
 A `LongPtr` is a scalar too. It is the integer type it is an alias of (MS-VBAL §2.2): a `LongLong` in a 64-bit environment and a `Long` in a 32-bit
 one. The session's environment decides it, whatever the process RDCore runs in, so in a 32-bit environment a `LongPtr` past the range of a `Long`
-overflows (error 6). A variable declared as a `LongPtr` holds a `LongPtr`: `VarType`, `LenB`, `Hex$` and a `Declare` see one, in either engine. A
-`Variant` assigned a `LongPtr` holds the type it is an alias of, as the interpreter's let-coercion makes it. Code that `rdc build` compiled for one
+overflows (error 6). A variable declared as a `LongPtr` holds a value of the type it is an alias of, and so does a `Variant` assigned one: `VarType`,
+`LenB`, `Hex$` and a `Declare` see a `LongLong` or a `Long`, in either engine. Code that `rdc build` compiled for one
 environment never runs in a session of the other: there, each procedure is compiled again at its first call.
 
 ### Variants
@@ -84,7 +88,8 @@ keeps it. `Mid` on such a field and a field given by reference stay the interpre
 while the procedure runs, so compiled code keeps nothing of one across a call. A fixed-length `String`, which pads or truncates what it is assigned,
 stays in its frame, and so does a fixed-length `String` field. A `Let` of a literal, of another `String` variable,
 or of `String`s joined by `&` (or by `+`, of two `String`s) assigns the text it is (MS-VBAL §5.6.9.4, §5.6.5), and two such `String`s are
-compared under the module's `Option Compare` (MS-VBAL §5.6.9.5), as the interpreter compares them.
+compared under the module's `Option Compare` (MS-VBAL §5.6.9.5), as the interpreter compares them. So is the text of a `Variant` variable or element joined
+by `&` (`If V(I) & "" = "" Then`), compared with such a `String` or with another such text (see below for what the `Variant` can hold).
 A `String` constant is the text it holds (MS-VBAL §5.2.3.2). `vbNullString` reads as the zero-length string, and a copy of it is still `vbNullString`.
 Compiled code also reads, as such `String`s, `Err.Description` and `Err.Source` (MS-VBAL §6.1.3.2.2.1, §6.1.3.2.2.6), where the session keeps the
 error, a `String` public variable of an object (see Objects, below), and an element of an array of `String`s (see Arrays, below). A `String` that ends
@@ -136,16 +141,17 @@ A `Let` of such a `String`, or of `Null`, to a `Variant` variable of the procedu
 `Null` (MS-VBAL §5.5.1.2.12). `V = "x"`, `V = "a" & S` and `U = Null` assign what they assign in the interpreter. A `Variant` that holds an object, an
 array or a record is the interpreter's to assign, since the assignment lets go of what it holds, and compiled code goes on after the statement.
 
-A `Variant` variable of the procedure assigned to a `String` (`R = V`) is the text the interpreter's let-coercion writes of it: a copy of the `String` it
-holds (MS-VBAL §5.5.1.2.4), the zero-length string of `Empty` (MS-VBAL §5.5.1.2.11), or the digits of the whole number it holds. A `Variant` that holds
-any other value is the interpreter's to let-coerce: `Null` is error 94 (MS-VBAL §5.5.1.2.10), and any other number, a `Boolean` and a `Date` are written
-in the session's regional settings. In a statement that calls inside an expression (see Calls inside an expression, below), a `Variant` let-coerced to
+A `Variant` variable of the procedure, or an element of an array of `Variant`s, assigned to a `String` (`R = V`) or joined to one (`R = V(I) & ""`) is the text
+the interpreter's let-coercion writes of it: a copy of the `String` it holds (MS-VBAL §5.5.1.2.4), the zero-length string of `Empty` (MS-VBAL §5.5.1.2.11),
+the digits of the whole number it holds, or a `Single` or a `Double` written in the session's regional settings. A `Variant` that holds any other value is the
+interpreter's to let-coerce: `Null` assigned to a `String` is error 94 (MS-VBAL §5.5.1.2.10), and a `Currency`, a `Decimal`, a `Boolean` and a `Date` are
+written in the session's regional settings. In a statement that calls inside an expression (see Calls inside an expression, below), a `Variant` let-coerced to
 a `String` is the interpreter's.
 
 Compiled code calls a procedure of a standard module with a `String` parameter as the interpreter does (MS-VBAL §5.3.1.11). Given by value, the
 parameter gets the text of the `String`s given (`vbNullString` stays `vbNullString`). Given by reference, it is a second name for the `String`
 variable given. Either way the callee gets the frame the interpreter would make once something needs it (see What compiled code does itself,
-below). A whole number given by value is given its digits, and a `Variant` variable the text it is let-coerced to, as above. Any other number
+below). A whole number given by value is given its digits, and a `Variant` variable or element the text it is let-coerced to, as above. Any other number
 given to a `String` parameter, a `Variant` that holds anything else, a fixed-length `String`, and a field or an element of an array given by
 reference are the interpreter's to give, and it makes the call.
 
@@ -166,8 +172,9 @@ left of it are written.
 ### Fields of `Me`
 
 In a procedure of a class, compiled code reads and writes a field of `Me` of a scalar type where the object keeps it, so the member's code and a caller
-outside the class (`C.Total = 10`) see the same field. A field passed `ByRef` is passed as the field itself: what the callee assigns its parameter, it
-assigns the field. Each object has its own fields, and a member called on one reads and writes that object's.
+outside the class (`C.Total = 10`) see the same field. It reaches a scalar or `String` field in the same place whether the field is named alone (`Total`)
+or through `Me` (`Me.Total`). Passed `ByRef`, `Total` is the field itself: what the callee assigns its parameter, it assigns the field. `Me.Total` is a
+copy. Each object has its own fields, and a member called on one reads and writes that object's.
 
 Compiled code also reads and writes, where the interpreter keeps it, a variable of a scalar type that outlives the activation (MS-VBAL §2.3): a field of a
 standard module, the procedure's own module or another, which the session keeps; and a `Static` variable of the procedure, which the session keeps in a
@@ -235,7 +242,7 @@ interpreter makes the call instead:
 - when an argument's let-coercion fails: the interpreter raises its error where MS-VBA raises it;
 - within an expression (`S = 1 + O.Count`), where its result is a `Variant` operand.
 
-A statement that reads a variable and also passes it `ByRef` to the call is the interpreter's, as for any call (see Calls inside an expression, below).
+When a statement reads a variable and also passes it `ByRef` to such a call, the rules are those of any call (see Calls inside an expression, below).
 
 Compiled code calls a member of the default instance of a class (MS-VBAL §5.2.4.1.2, `Board.Grow 1`, `N = Board.Size`) the same way, on the object
 the default instance holds. A default instance that holds no object yet, or holds none since a `Set` of it to `Nothing`, is the interpreter's: it makes
@@ -279,8 +286,9 @@ nothing else holds the object, it is gone.
 ### Records
 
 Compiled code reads and writes the fields of a record where the record is kept: a record parameter or variable of the procedure, where its frame keeps
-it, and a record field of `Me` (`this`, of `Private this As TState`) or of a standard module, where the interpreter keeps it. It finds the record each
-time it reads or writes one of its fields, so after the interpreter assigns the whole record (`A = B`, or `LSet A = B`) it reads the record as assigned. A
+it, and a record field of `Me` (`this`, of `Private this As TState`) or of a standard module, where the interpreter keeps it. For a field of a scalar type
+of a record parameter or variable, it finds the record once and keeps it; for any other field, it finds the record at each access. After the interpreter
+assigns the whole record (`A = B`, or `LSet A = B`) compiled code reads the record as assigned, since the assignment writes into the same record. A
 field of a record that is itself a record (`P.Inner.X`) is read and written in place, and so is a field of a record that is an element of an array
 (`Points(I).X`, `this.Items(I).X`, `A(I).Items(J).X`): compiled code finds the element in its array each time, after it evaluates the value a `Let`
 assigns the field. A subscript that calls a procedure or may run a default member makes the statement the interpreter's.
@@ -306,8 +314,10 @@ the field itself when it is passed `ByRef`.
 ### Members of objects and `With` blocks
 
 A `Let` of a member of an object declared as a class is compiled (MS-VBAL §5.4.3.8). The object can be held by one of the procedure's object variables
-or fields (`P.X = 1`) or by an element of one of its arrays (`A(I).X = 1`), be `Me` (`Me.X = 1`), or be the object of the enclosing `With` block (`.X = 1`). Compiled code evaluates the value, then the
-interpreter assigns it, as it assigns the value of any `Let`. The interpreter evaluates the object after the value, then finds the member on the object:
+or fields (`P.X = 1`) or by an element of one of its arrays (`A(I).X = 1`), be `Me` (`Me.X = 1`), or be the object of the enclosing `With` block (`.X = 1`).
+Compiled code writes a public field of a scalar type itself, and a `String` field named through `Me` (see Fields of `Me`, above), when it evaluates the
+value and the value is not what a call returns. It calls a `Property Let` itself as described below. Otherwise it evaluates the value, then the interpreter
+assigns it, as it assigns the value of any `Let`. The interpreter evaluates the object after the value, then finds the member on the object:
 
 - a public field is assigned the value, let-coerced to the field's declared type;
 - a `Property Let` is called with the value, let-coerced to the type of its last parameter.
@@ -317,15 +327,22 @@ assigned. A member of `Nothing` raises error 91 after the value is evaluated. Co
 reads them back after it, as around a call, because a `Property Let` runs code of its own. An error the assignment raises goes to the procedure's error
 handler, and the statement is not run again. What the statement held while it ran is let go of when it is over, as in the interpreter.
 
-A `Let` or `Set` of a property of one of the procedure's object variables, or of the object of the enclosing `With` block (`.X = A`,
-`Set .Strategy = S`), is a call compiled code makes (MS-VBAL §5.4.3.8, §5.4.3.9): it calls the `Property Let` or `Property Set` of the class the object is
-declared as, or the one implementing it when the object's class implements that class as an interface, with the value as its last argument. The value is
-passed as a value, even to a parameter declared `ByRef`: what the property procedure writes to its parameter is not written to the variable the value was
+A `Let` of a member of any other object (what a call, a property or a default member returns, or an object declared `Object`: `Label.Font.Size = 9`,
+`Items(I).Visible = False`) is assigned the same way, when the value calls nothing and is a value compiled code evaluates. The interpreter runs the
+statement instead for a `String`, for a `Single`, `Double` or `Date` expression, and when a call among the arguments of the object could change the value.
+For an object declared `Object`, a value that isn't a constant is compiled only when the object is found without running code: it
+is a variable or a parameter, a field of a record or an element of an array, each part before it one of these too, and each subscript is a literal, a `Const`
+named alone or a variable of a number type. A variable given to such a member is read after the object is found (RD-VBAL §5.3.1.11), and code that runs to find
+it could change the variable.
+
+A `Let` or `Set` of a property of one of the procedure's object variables, of `Me` (`Me.X = A`, or `X = A` with the property named alone), or of the object
+of the enclosing `With` block (`.X = A`, `Set .Strategy = S`), is a call compiled code makes (MS-VBAL §5.4.3.8, §5.4.3.9): it calls the `Property Let` or
+`Property Set` of the class the object is declared as, or the one implementing it when the object's class implements that class as an interface, with the
+value as its last argument. The value is passed as a value, even to a parameter declared `ByRef`: what the property procedure writes to its parameter is not written to the variable the value was
 read from. While the property procedure runs, its caller is located at the statement. Compiled code makes this call only for a value it converts to the
 parameter's type itself: a value of the parameter's type, an integer or a `Boolean` (except a `LongLong` given to a `Single`), or a `Single` or `Double`
 given to a `Single`, a `Double`, a `Boolean` or an integer type, which it rounds (above), or a `Currency` given to a `Single`, a `Double` or a
-`Boolean`. Any other value (a `Currency` given to an integer type, a `Variant`, a `Date`), a member of `Me`, and a public field are assigned by the
-interpreter, as above.
+`Boolean`. Any other value (a `Currency` given to an integer type, a `Variant`, a `Date`) is assigned by the interpreter, as above.
 
 Compiled code also calls a member of the object of a `With` block (`.Add 1`, `N = .Total()`, `If .IsSunken Then`) as it calls a member of an object
 variable (see Objects, above), inside an expression too (see Calls inside an expression, below). It runs the `With` statement of an object variable or
@@ -360,7 +377,7 @@ The interpreter keeps the rest:
 - a `With` block of a record that compiled code does not run (see above);
 - a `Set` of a public field of an object (`Set .Other = Q`), and a `Set` of a variable to a member of the object of a `With` block (`Set F = .Self`),
   which it runs as a call compiled code makes (see What compiled code does itself, below);
-- a `String` assigned to a member.
+- a `String` assigned to a public field of an object, unless the field is named through `Me`.
 
 ### Arrays
 
@@ -380,6 +397,9 @@ and reads its elements as `Variant`s: an element of a scalar type as a `Variant`
   finds the element in the new array, and after the interpreter assigns the whole record it finds the element in the record as assigned. Each subscript is converted to a `Long`, and checked against its dimension at each access. The array has up to three dimensions.
 - A `Let` whose value reads the element it writes, at the same subscripts (`V(R, C) = V(R, C) * 2`), finds that element once. An element read at
   other subscripts (`A(R) = A(R - 1) + A(R)`) is found at its own.
+- A `Let` of an element, where neither the subscripts nor the value call, finds the element first and then evaluates the value. When an operation in a
+  subscript and the value both raise an error (`A(1 \ Z) = V(I) & ""` with `Z` at 0 and `I` out of range), compiled code raises the
+  subscript's, 11, and the interpreter the value's, 9.
 - An element of an array of a scalar type is read and written as a variable of that type, and an element of an array of `Variant`s as a `Variant`,
   which holds a copy of a `String` assigned to it.
   An element of an array of an enumeration is a `Long` (**MS-VBAL §5.2.3.4**). An element of an array of variable-length `String`s is read and written as
@@ -429,7 +449,8 @@ Compiled code calls a function inside an expression, such as `X = F(A) + 1`, `If
   (**MS-VBAL §5.5.1.2.12**): a `Long` when `F` and `Size` return one. The value is evaluated once. When the interpreter runs the `Let` after the
   call, because an operation raises an error or because the `Variant` holds an object, it is given what was evaluated, and the call is not made again;
 - a `Let` of a field of a record (`this.N = F(2) + 1`), of a public variable or a `Property Let` of an object variable of the procedure
-  (`P.X = F(2) + 1`), or of an element of an array (`A(I) = F(2) + 1`) (**MS-VBAL §5.4.3.8**). The value is evaluated first, then the target is
+  (`P.X = F(2) + 1`) or of the procedure's own class named alone (`Size = F(2) + 1`), or of an element of an array (`A(I) = F(2) + 1`)
+  (**MS-VBAL §5.4.3.8**). The value is evaluated first, then the target is
   found, as the interpreter finds it: a subscript is read as the call left it. When the target cannot be assigned after the call, because a subscript
   is out of range or the object variable holds `Nothing`, the interpreter raises the error, given what was evaluated, and the call is not made again;
 - a `Let` of an element whose subscripts call, whatever the value (`this.State(Position.X, Position.Y) = Hit`). A value that calls is evaluated
@@ -463,9 +484,10 @@ holds the object until it is over, and then lets go of it, as the interpreter do
 - for a `For`, once the counter is given the start, before the first test of the counter.
 
 A member of a call that returns `Nothing` is the interpreter's, which raises error 91, and so is a member of what a call returns as `Object` or
-`Variant`, which is late-bound. Where compiled code cannot make a call that returns an object, such as one given an object variable
-(`Take Echo(P)`), the statement is translated as if the call returned no object, and the interpreter makes the call, as it makes any call
-compiled code does not.
+`Variant`, which is late-bound. A call that returns an object may itself be given objects that calls return or `New` makes
+(`Set P = Pick(Make("a"), New Part)`): the statement lets go of them in the order MS-VBA does (**RD-VBAL §5.3.1.11**). Where compiled code cannot make
+a call that returns an object, such as one given a `String` that another call returns (`Take Make(NameOf(1))`), the statement is translated as if the
+call returned no object, and the interpreter makes the call, as it makes any call compiled code does not.
 
 Every operand of such a statement must be one compiled code keeps as it evaluated it: a literal, a constant, a scalar variable of the procedure, the
 function's result variable, a scalar field of a record (see Records, above), an element of an array of a scalar type, at subscripts that are such
@@ -489,9 +511,38 @@ A statement can read a variable that a call in it may change: one it also passes
 while it passes another `ByRef` parameter to a call, since the two may be the same variable of the caller; or a variable of a module, a `Static` (which
 has module extent, MS-VBAL §5.4.3.1, §2.3, so a call of its own procedure changes it), a field of a record, an element of an array or a public
 variable of an object, which any call may change. Compiled code runs such a statement when every operation in it is of type `Byte`, `Boolean`,
-`Integer`, `Long`, `LongLong` or `Currency`, and the variable is an operand, not an argument of a call. It reads the variable where it is written, as
-MS-VBA does ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)). The interpreter runs any other such statement
-on its own: one that computes a `Single`, a `Double` or a `Date`, and one that gives the variable to a call as an argument.
+`Integer`, `Long`, `LongLong` or `Currency`, and the variable is an operand outside the arguments of a call. It reads the variable where it is
+written, as MS-VBA does ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#when-an-operand-is-read)).
+
+A read of the variable in an argument that calls no procedure of the workspace does not leave the statement to the interpreter either, whatever the
+types are (`E = Add(Add(E, A), K(I))`, `X = Sum2(A, Bump(A))`), except in the last two cases below. Compiled code evaluates the argument after the
+calls among the arguments beside it, so it reads what they left in the variable
+([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#order-of-evaluation)).
+
+The interpreter runs any other such statement on its own: one that reads the variable as an operand and computes a `Single`, a `Double` or a `Date`, and
+one that reads the variable in an argument:
+
+- that also calls a procedure of the workspace beside the read (`X = Sum2(F() + A, Bump(A))`). An operation of calls that return numbers is compiled,
+  and so are the reads inside those calls' own arguments: `X = Sum2(Sum2(A, 1) + Sum2(A, 2), Bump(A))`;
+- of a call on what a call returns (`X = Made(A).Sum(A)`);
+- written after an argument that makes an object with `New`, whose `Class_Initialize` may change the variable.
+
+Compiled code makes the calls inside any argument but the last with the calls among the arguments, left to right, and evaluates the rest of that
+argument in its turn, right to left, as MS-VBA does: in `X = Sum2(A + F(), G())`, it calls `F`, then `G`, then reads `A` and adds. So the sum has the
+value a debugger gives `A` while the program waits in `F` or `G`, and an error the operation raises comes after both calls. A late-bound call
+evaluates its arguments left to right as written, except that a variable, an element or a field given as an argument is passed as itself: a call among
+the arguments after it changes what the member reads.
+
+The interpreter runs the statement on its own when an argument of an early-bound call holds a call, without being one itself, and is left of another
+argument that calls, and either of these is true:
+
+- that argument reads or makes a `String`, reads a member of an object of the standard library, or calls a procedure of the workspace that returns a
+  `String` or a `Variant`;
+- the call holds an object that a call returned or `New` made, in an argument or as its target.
+
+The interpreter has one fault here. In `B.Sum2(Big() + Big(), 1 \ z)` under `On Error`, where `B` is declared as its class, `Big` returns the
+`Integer` 20000 and `z` is `0`, compiled code raises error 11 (Division by zero), as RD-VBAL §5.3.1.11 gives, and the interpreter raises error 6
+(Overflow).
 
 In a `Let` of a `String` and in a `Debug.Print`, compiled code also runs a statement that reads such a variable after every call in it, in the order
 the text is evaluated: the left of a `&` before its right, an item before the next. In `Debug.Print "a" & G.Size & "(" & Shots & ")"`, `Shots` is read
@@ -583,7 +634,7 @@ a parameter passed by reference or a `ParamArray`, with more arguments or with a
 objects, are the interpreter's.
 
 The library can keep something from call to call, such as a report or its own state, so compiled code makes each call once: when it hands a statement
-to the interpreter after the call, it gives the interpreter what the call returned. The call goes through the session's interceptors to the library's
+to the interpreter after the call, it gives the interpreter what the call returned. The call goes through the execution policy to the library's
 provider, as the interpreter's does, and the library is told where the call is written: the call in an expression, the procedure's name in a call
 statement. An error of the call is located there in both engines, and a report the library makes names the module of the procedure that makes the call.
 
@@ -593,9 +644,9 @@ Compiled code calls a `Sub` or a `Function` declared with `Declare` (MS-VBAL §5
 
 A call statement, or a `Function` whose whole result is assigned to a scalar variable or to the function's own result, is compiled. The arguments are evaluated right to left, as the interpreter evaluates arguments that call nothing. An argument is one of:
 
-- a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter;
+- a number passed by value, let-coerced to the parameter's type, or of its own type for an `As Any` parameter, which takes a `Single`, a `Double` or a `Date` as an integer of the same bits;
 - a variable of the procedure passed by reference, which the function can write, or a value passed by reference in a copy of its own;
-- an element of an array of numbers passed by reference, where the function is given a copy of the array's elements and the array is given them back;
+- an element of an array of numbers passed by reference, where the function is given the element's address in the array;
 - a `String` variable of variable length passed by value, as an ANSI copy of its text that the variable is given back.
 
 `Err.LastDllError` holds the system error code the function leaves, as it does after the interpreter's call. The interpreter makes any other call of a `Declare`d procedure, errors included: a call inside an expression, an argument of another kind (a `Variant`, a record, an object, an argument left out), a library the policy does not trust, and a session whose trusted libraries run in the external host.
@@ -609,7 +660,7 @@ Compiled code does these itself:
 |Expressions|Literals, `String` literals among them, constants, the procedure's parameters and variables, its `Variant`s and `String`s, the scalar, `String` and object fields of `Me` and of standard modules, the scalar, `Variant` and object fields of its records (see Records, above), the procedure's scalar and object `Static`s, the elements of its arrays of scalars and of `Variant`s, of such array fields of `Me`, of standard modules and of its records, and of such `Static` arrays, `LBound` and `UBound` of its arrays, array fields and `Static` arrays (see Arrays, above), the function's own result variable, a `Variant` one included, the scalar and `String` public variables of an object variable, of an object field of its records, of an element of its arrays, of the default instance of a class or of the object of a `With` block (see Objects, above), `Err.Number`, `Err.Description` and `Err.Source`, `IsEmpty` of a `Variant` and `Count` and `Item` of a `Collection` (see Functions of the standard library, above), `Chr$` of a whole number, `TypeName` and `Replace` (see Strings, above), and parentheses.|
 |Operators|`+`, `-`, `*`, `/`, `\`, `Mod`, the comparisons, `And`, `Or`, `Xor`, `Eqv`, `Imp`, `Not`, and negation, on operands of scalar types and on `Variant`s that hold one; `&`, `+` and the comparisons of two `String`s, and `&` of a `String` and a whole number; `Is` of the procedure's object variables, object fields, the elements of its arrays of objects, what a call returns (see Calls inside an expression, above), and `Nothing`, and `TypeOf` of one of its object variables or fields, of an element of one of its arrays of objects, or of one of its `Variant` variables.|
 |Statements|`Let` of a variable, of a `Variant`, of a `String`, of an element of an array of scalars or of `Variant`s, of a scalar or `String` field of `Me` or of a standard module, of a scalar or `Variant` field of one of its records, of a scalar `Static`, of the function's result, a `Variant` or a `String` one included, or of a member of an object declared as a class, the object of a `With` block included (see Members of objects and `With` blocks, above); `Set` of an object variable, field or `Static` (not `WithEvents`), or of a function's object result, to an object variable or field, `Me`, `Nothing`, what a call returns or a `New`, and `Set` of an object field of one of its records, or of an element of one of its arrays of objects, to any of these or to another such field or element, and of an object variable or a function's object result to one; `ReDim`, with `Preserve` or without, and `Erase` of its array variables, of the array fields of `Me` and of standard modules and of its `Static` arrays, and the `Let` of an array variable to a `Variant`, which the interpreter runs for compiled code (see Arrays, above); `Debug.Print` of `String`s and numbers (see `Debug.Print`, above).|
-|Calls|A call statement with arguments, or without them for a procedure of a standard module or a member of `Me`, a function's result assigned whole, or a function's result assigned to a `Variant` or a `String` (see Variant function results, above), to a member of an object or to a field of a record, of a procedure of a standard module, of a member of `Me`, named with it or alone (see Objects, above), of a member of one of the procedure's own object variables or object fields declared as a class or interface, of an object field of one of its records, of an element of one of its arrays, of the default instance of a class, or of the object of a `With` block declared as a class, when every parameter is of a scalar type (`Sub` or `Function`, and a member's `Property Get`, whose value is read); a parameter may also be an object (see Objects, above), and a `String` of variable length. A `Variant` parameter passed by reference may be given one of the procedure's `Variant` variables, its parameters among them, which the callee's parameter is a second name for (MS-VBAL §5.3.1.11); a `Variant` parameter of the procedure that is bound to a variable of another type passes that variable on, with its type. A `ByRef` argument is a variable of the procedure of the parameter's type, or a value that is not a variable, which the callee is given a copy of; an element of an array of the parameter's scalar type is given a copy too, when the callee can only be seen through its own variables (see Parameters passed by reference, below). An `Optional` parameter the call leaves out is given what the interpreter gives it (MS-VBAL §5.3.1.11): its declared default, let-coerced to its type, or the default value of its type, `Nothing` for an object; the interpreter makes a call that leaves out a `Variant` parameter, a parameter whose default is the calling module's `Option Compare`, or one whose default raises an error. A function or `Property Get` so called can also be called inside an expression (see Calls inside an expression, above), and so can the functions listed under Functions of the standard library, above. A `Let` or `Set` of a property of such an object, or of the object of a `With` block, calls its `Property Let` or `Property Set` (see Members of objects and `With` blocks, above). A procedure of an extension's library is called in a call statement or inside an expression (see Procedures of an extension's library, above).|
+|Calls|A call statement with arguments, or without them for a procedure of a standard module or a member of `Me`, a function's result assigned whole, or a function's result assigned to a `Variant` or a `String` (see Variant function results, above), to a member of an object or to a field of a record, of a procedure of a standard module, of a member of `Me`, named with it or alone (see Objects, above), of a member of one of the procedure's own object variables or object fields declared as a class or interface, of an object field of one of its records, of an element of one of its arrays, of the default instance of a class, or of the object of a `With` block declared as a class, when every parameter is of a scalar type (`Sub` or `Function`, and a member's `Property Get`, whose value is read); a parameter may also be an object (see Objects, above), and a `String` of variable length. A `Variant` parameter passed by reference may be given one of the procedure's `Variant` variables, its parameters among them, which the callee's parameter is a second name for (MS-VBAL §5.3.1.11); a `Variant` parameter of the procedure that is bound to a variable of another type passes that variable on, with its type. A `ByRef` argument is a variable of the procedure of the parameter's type, or a value that is not a variable, which the callee is given a copy of; an element of an array of the parameter's scalar type is given a copy too, when the callee can only be seen through its own variables (see Parameters passed by reference, below). An `Optional` parameter the call leaves out is given what the interpreter gives it (MS-VBAL §5.3.1.11): its declared default, let-coerced to its type, or the default value of its type, `Nothing` for an object, `vbNullString` for a `String` and `Missing` for a `Variant`; the interpreter makes a call that leaves out a parameter whose default is the calling module's `Option Compare`, or one whose default raises an error. A function or `Property Get` so called can also be called inside an expression (see Calls inside an expression, above), and so can the functions listed under Functions of the standard library, above. A `Let` or `Set` of a property of such an object, or of the object of a `With` block, calls its `Property Let` or `Property Set` (see Members of objects and `With` blocks, above). A procedure of an extension's library is called in a call statement or inside an expression (see Procedures of an extension's library, above).|
 |Control flow|`If`, `ElseIf` and `Else`; `Do` and `Loop` with `While` or `Until`; `While` … `Wend`; `For` … `Next` with a counter that is a variable of the procedure, not a `Boolean`, and not passed `ByRef`; the `Next` of a `For` with a `Variant` counter, whose `For` statement the interpreter runs, since it decides the type the loop counts in; `For Each` … `Next`, which the interpreter runs for compiled code (see below); `Select Case` of a scalar selector or of a `String` of variable length; `Exit Do`, `Exit For`, `Exit Sub`, `Exit Function` and `Exit Property`; `GoSub` and `Return`; `Debug.Assert`, whose condition compiled code evaluates as it evaluates an `If`'s; when the condition is false, the interpreter runs the statement, which enters `Break` mode ([**RD-VBAL §5.4.2.23** Assert Statement](rd-vbal.5.4.2.23.assert-statement.md)).|
 |Errors|`On Error GoTo` a label, `On Error Resume Next`, `On Error GoTo 0` and `On Error GoTo -1`.|
 
@@ -619,9 +670,10 @@ fixed-length `String` or a fixed-length `String` field, an object other than as 
 anything other than one of the procedure's object variables, fields and elements of arrays, a default instance or the object of a `With` block (`Err.HelpContext` is one),
 and a member of what a call returns in any statement but one that calls inside an expression (see Calls inside an expression, above); a statement that
 calls a `Declare`d function inside an expression (`T = T + GetTickCount()`); an element of an array that compiled code does not handle (see Arrays,
-above); and a `For` whose counter or bounds compiled code does not do. Compiled code first writes its variables into the frame. The interpreter runs
-the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the interpreter runs
-this way behaves exactly as it does in the interpreter, errors included.
+above); and a `For` whose counter or bounds compiled code does not do. When only the start, the end or the step is the reason, the interpreter runs the
+`For` statement once each time the program enters the loop, and the `Next` is compiled. Compiled code first writes its variables into the frame. The
+interpreter runs the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the
+interpreter runs this way behaves exactly as it does in the interpreter, errors included.
 
 The interpreter runs a call statement that compiled code does not make (`Err.Clear`, `C.Add 1` with `C` a `Collection`, a call given a late-bound
 argument, a call of a `Declare`d procedure that compiled code does not make, see Procedures declared with `Declare`, above), a `RaiseEvent` that compiled code does not make (see below; MS-VBAL §5.4.2.20), and a `Set` it does not do (see
@@ -642,6 +694,18 @@ A variable that such a statement gives an address, with `VarPtr` or as an argume
 address from then on. Bytes a debugger writes at that address while the program waits are the variable's, and compiled code reads them when it goes on. If
 compiled code cannot read a variable back from the frame, or write it there, the interpreter runs the rest of the activation, with the variables as the frame
 has them.
+
+> [!NOTE]
+> **Not implemented.** No program runs in address mode: a program that takes an address keeps its libraries in the external host
+> ([**RD-VBAL §2.3.4** External Host](rd-vbal.2.3.4.external-host.md)).
+
+In address mode, where the addresses native code is given are those of the process's own memory, compiled code holds a scalar variable of the procedure in its
+cell for the whole activation when it is given, by its name alone, to a call that the interpreter makes: the call may take its address (`VarPtr`). A `String`
+variable given to any call is assigned the joined text at each append and each `Mid` statement. Native memory is brought up to date before each call of a
+`Declare`d procedure, and what native code wrote is read back after it, whichever engine makes the call. The interpreter runs these:
+
+- A function that gives its own result variable to such a call, as `VarPtr(F)` in the body of `F`.
+- An activation with a scalar `ByRef` parameter bound to a field or an element, as an interpreted caller passes one.
 
 A `Select Case` of a scalar selector evaluates the selector once, and compares it with the values of each `Case` in order, as the interpreter does
 ([**RD-VBAL §5.4.2.10**](rd-vbal.5.4.2.10.select-case-statement.md)): each value converted to the selector's type, except an integer compared with a `Single`
@@ -676,14 +740,19 @@ frame holds too.
   them back after it only when the program waited.
 - An error either raises goes to the procedure's error handler, as an error of a call does, and the statement is not run again.
 
+The interpreter runs a whole loop when it runs a statement of the loop on its own and compiled code would do nothing at each pass: no assignment,
+call, `Debug.Print`, `RaiseEvent`, `GoSub`, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`.
+These are none of them, since the interpreter runs them: a call statement, `RaiseEvent` or `Set` that compiled code does not do itself, a `ReDim`, an
+`Erase`, the `Let` of an array variable to a `Variant`, the assignment of a property whose value compiled code only works out, and the `Next` of a
+`For Each`, or of a `For` whose counter compiled code does not do. What is in a loop inside counts for the loop around it too, so of loops inside one
+another the outermost in which compiled code would do nothing is run whole. A loop beside it counts for itself only. Compiled code writes its variables
+into the frame before the loop and reads them back after it, once each time the program enters the loop, and does the rest of the procedure.
+
 These keep the whole procedure in the interpreter:
 
 - a procedure in which compiled code would do nothing itself, because the interpreter runs every statement that does something;
-- a procedure with a loop the interpreter would run whole: the interpreter runs a statement in the loop, and compiled code does nothing at each pass of
-  it, no assignment, call, condition or `Case`, no `Loop While` or `Loop Until`, no `Next` of a `For`, no `With` or `End With`. The `Next` of a
-  `For Each` is none of these, since the interpreter runs it. The loop is the innermost one around the statement: what an outer loop or a loop beside
-  it does is no gain for this one. Around each such statement compiled code would only write its variables into the frame and read them back, which costs
-  more than it saves.
+- a procedure with a loop the interpreter runs whole, when compiled code would do nothing in the rest of the procedure, or when that loop is made
+  with a `GoTo` that goes from inside a `For` loop, one that compiled code counts with a typed counter, to before its `For` statement.
 
 A procedure whose frame holds something compiled code does not hold, such as the object of a `With` block, is always called with its frame, through
 the interpreter's call, never through the compiled code of its caller. `rdc compilation` lists, for each procedure of a workspace, whether it is
@@ -706,6 +775,7 @@ A `ByRef` parameter is a second name for its caller's variable (MS-VBAL §5.3.1.
 variable it passes `ByRef`, in a cell for the whole activation, and the activation's frame holds the same cell. So what the callee writes, the caller reads.
 The same is true when either is handed to the interpreter, when a debugger reads or assigns the variable, and when the same variable is passed to two
 parameters. A parameter bound to something other than a variable's cell, such as a field or an element of an array, is the interpreter's from the start.
+`VarPtr` of a `ByRef` parameter of a scalar type, a `String` or a record that is given a variable is the address of that variable, in either engine.
 
 An element of an array passed `ByRef` is the exception when its type is the parameter's own scalar type (`Byte`, `Integer`, `Long`, `LongLong`, `Single`, `Double` or
 `Boolean`) and the callee is a procedure of a module that can only be seen through its own variables: its instructions are assignments, branches, loops and
@@ -755,7 +825,7 @@ is to stop runs in the interpreter, which breaks before its first statement.
 
 ## Error handling
 
-A procedure with an `On Error` statement is handed to the interpreter for one instruction at a time:
+A procedure with an `On Error` statement is handed to the interpreter for one instruction, or one loop it runs whole, at a time:
 
 - **An instruction that fails.** Compiled code writes its variables into the frame as above. The interpreter runs that instruction alone and gives its error to
   the activation's handler, as it gives any error, so `Err`, `Erl` and the error break of a debugger are the interpreter's. If the handler goes on with the
@@ -766,7 +836,8 @@ A procedure with an `On Error` statement is handed to the interpreter for one in
 - **The `On Error` statements** set the policy of the activation's frame, as the interpreter does.
 - **`Resume`, the `Error` statement, `On … GoTo` and `On … GoSub`** are always run by the interpreter alone, in any procedure. Compiled code goes on where
   the interpreter leaves the activation.
-- **`GoSub` and `Return`** use the frame's list of the places to return to. A `Return` with no `GoSub` is error 3, which the interpreter raises.
+- **`GoSub` and `Return`** use the frame's list of the places to return to. The interpreter runs a `GoSub` that jumps from outside into a `For` loop
+  that compiled code counts with a typed counter. A `Return` with no `GoSub` is error 3, which the interpreter raises.
 
 The rest of the activation runs in the interpreter instead when any of these holds:
 
@@ -774,7 +845,8 @@ The rest of the activation runs in the interpreter instead when any of these hol
 - a debugger wants the interpreter;
 - the code was edited (while the program waited in a callee, the activation goes on after the call in the edited code, with its handler, its `GoSub` returns
   and its loops where they now are);
-- the activation goes on inside a `For` loop whose state the frame does not have: a `Resume` to a label inside a loop whose `For` statement never ran.
+- the activation goes on inside a `For` loop whose state the frame does not have: a `GoTo`, a `GoSub` or a `Resume` to a label inside a
+  loop whose `For` statement never ran.
 
 `Exit` and the end of the body clear `Err` after an error a handler caught, as in the interpreter (MS-VBAL §6.1.3.2.1).
 
@@ -785,7 +857,7 @@ The rest of the activation runs in the interpreter instead when any of these hol
 |`ProcedureAnalysis`|Decides whether a procedure is compiled, and translates its instructions into the payload operations they are made of.|
 |`ProcedureEmitter`|Writes one static method per procedure, `Run(CompiledActivation)`, with an IL label for each instruction.|
 |`ProcedureCompiler`|Compiles each procedure on its first call, into one collectible assembly for each program image, and keeps the result for as long as the session's scopes are the same.|
-|`CompiledActivation`|What compiled code is given: its parameters, the cells of its `ByRef` variables, its calls, the poll, the hand-over to the interpreter with what compiled code evaluated of the instruction, and `Recover`, which has the interpreter run one instruction.|
+|`CompiledActivation`|What compiled code is given: its parameters, the cells of its `ByRef` variables, its calls, the poll, the hand-over to the interpreter with what compiled code evaluated of the instruction, and `Recover`, which has the interpreter run one instruction, or a loop it runs whole.|
 |`PayloadOperations`|The operations compiled code and the interpreter share.|
 |`VariantOperations`|What compiled code does with a `Variant`: reads and writes it in the frame, and runs its operations through the interpreter's own code.|
 |`ObjectOperations`|What compiled code does with an object variable: reads the reference it holds, and compares references with `Is`.|

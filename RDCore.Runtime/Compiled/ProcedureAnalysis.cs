@@ -293,6 +293,7 @@ internal sealed partial class ProcedureAnalysis
             return;
         }
 
+        FindGivenTexts(list);
         foreach (var instruction in list.Items)
         {
             var before = _reasons.Count;
@@ -340,13 +341,24 @@ internal sealed partial class ProcedureAnalysis
             _reasons.AddRange(_stepped);
             _stepped.Clear();
         }
+
+        HoldGivenVariables(list);
     }
 
-    // what compiled code does of a body that steps instructions. For each instruction it steps in a loop, the innermost loop around that instruction must
-    // have compiled code do something at each pass (a Let, a call, a Property Let or Set of an object included, a condition, a Case it compares and its
-    // Select Case, the loop's back edge with its condition or a Next counting, an End With, a Debug.Print), which saves more than a step around the rest costs; a jump back
-    // saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs for compiled code. What another loop does saves
-    // nothing of this one's passes. When it steps nothing in a loop, anything at all will do.
+    /// <summary>
+    /// The loops of a compiled body that the interpreter runs whole, each by the offsets of its first and its last instruction, in order: those with an
+    /// instruction it runs on its own and in which compiled code would do nothing at any pass. It runs such a loop whole once it is given an instruction
+    /// of it (<see cref="CompiledActivation.Recover"/>). Those that overlap are one, and none holds the <c>For</c> statement of one of <see cref="Loops"/>
+    /// and not its <c>Next</c>.
+    /// </summary>
+    public (int First, int Last)[] InterpretedLoops { get; private set; } = [];
+
+    // whether compiled code gains anything in a body that steps instructions. A loop that holds an instruction it steps, a loop around another included,
+    // stays compiled only when compiled code does something at each pass (a Let, a call, a Property Let or Set of an object included, a RaiseEvent, a GoSub,
+    // a condition, a Case it compares and its Select Case, the loop's back edge with its condition, a Next counting, an End With, a Debug.Print), which saves
+    // more than a step around the rest costs. A jump back saves nothing, nor does a For statement, run once, nor a For Each's Next, which the interpreter runs
+    // for compiled code. What another loop does saves nothing of this one's passes: a loop without a gain is left to the interpreter (InterpretedLoops), and
+    // the body is compiled when it has a gain outside. When it steps nothing in a loop, anything at all will do.
     private bool GainsAnything(InstructionList list)
     {
         var loops = new List<(int First, int Last)>();
@@ -364,43 +376,53 @@ internal sealed partial class ProcedureAnalysis
 
         // a Select gains only when compiled code compares one of its Cases: a selector evaluated compiled, then each Case stepped, saves nothing.
         var compared = Steps.OfType<CaseStep>().Select(step => list.Items[step.Offset].Matching).ToHashSet();
+        bool AnyIn((int First, int Last) range, Predicate<CompiledStep> matches)
+            => Steps.Exists(step => step.Offset >= range.First && step.Offset <= range.Last && matches(step));
+        // What Gains leaves out saves nothing at a pass. SteppedStep is the interpreter's. SupportCallStep, ArrayStatementStep (a ReDim, an Erase, an array let to
+        // a Variant) and MemberLetStep (a property assigned, of which compiled code only works out the value) have the interpreter run the statement or the
+        // assignment, the variables written and read back around it as around a stepped one. ForOpenStep and ForEachOpenStep run once for each time the loop is
+        // entered, and the interpreter runs ForEachNextStep. JumpStep, ExitStep and ReturnStep only go elsewhere, and OnErrorStep only sets the frame's handler.
+        // A GoSub counts for its subroutine, outside the loop, which compiled code runs at each pass.
+        // A For's Next is a gain whatever its body: with nothing else compiled there, a hand-over at each pass took no longer than the loop run whole.
         bool Gains(CompiledStep step) => step is LetStep or VariantLetStep or VariantTextLetStep or VariantNullLetStep or TextLetStep or TextAppendStep
             or TextResultLetStep or MidStep or FieldLetStep or VariantFieldLetStep or FieldTextLetStep or ElementLetStep or VariantElementLetStep
             or TextElementLetStep or VariantElementTextLetStep or VariantResultLetStep or MemberFieldLetStep or LibraryMemberLetStep or SetStep
             or CallStep or BranchStep or AssertStep or CaseStep or LoopBackStep or ForNextStep or VariantForNextStep or WithStep or EndWithStep
-            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep
+            or PrintStep or LibraryCallStep or NativeCallStep or RecordLetStep or EventRaiseStep or GoSubStep
             || (step is SelectStep or TextSelectStep && compared.Contains(step.Offset));
-        var steppedInALoop = false;
-        foreach (var stepped in Steps)
+        var stepping = loops.Where(loop => AnyIn(loop, step => step is SteppedStep)).ToList();
+        var left = stepping.Where(loop => !AnyIn(loop, Gains)).ToList();
+        if (left.Count == 0)
         {
-            if (stepped is not SteppedStep)
-            {
-                continue;
-            }
+            return stepping.Count > 0 || Steps.Exists(step => Gains(step) || step is ForOpenStep or ForEachOpenStep);
+        }
 
-            // the innermost loop around the instruction: the shortest range that holds it.
-            (int First, int Last)? innermost = null;
-            foreach (var loop in loops)
+        // loops made with GoTo can overlap: the interpreter goes from one to the other without leaving either, so they are one.
+        left.Sort();
+        var merged = new List<(int First, int Last)>();
+        foreach (var range in left)
+        {
+            if (merged.Count > 0 && merged[^1] is var before && range.First <= before.Last)
             {
-                if (stepped.Offset >= loop.First && stepped.Offset <= loop.Last && (innermost is not { } shortest || loop.Last - loop.First < shortest.Last - shortest.First))
-                {
-                    innermost = loop;
-                }
+                merged[^1] = (before.First, Math.Max(before.Last, range.Last));
             }
-
-            if (innermost is not { } around)
+            else
             {
-                continue;
-            }
-
-            steppedInALoop = true;
-            if (!Steps.Exists(step => Gains(step) && step.Offset >= around.First && step.Offset <= around.Last))
-            {
-                return false;
+                merged.Add(range);
             }
         }
 
-        return steppedInALoop || Steps.Exists(step => Gains(step) || step is ForOpenStep or ForEachOpenStep);
+        // the For statement of a counted loop in one, whose Next compiled code runs past it: a GoTo goes back from inside the For to before it. The interpreter
+        // would open the For again, and compiled code would step it with the end and the step it had, whichever engine ran the For first. The body stays the
+        // interpreter's. A loop left holds no gain, so any there is is outside them all, in a loop or not.
+        if (!Steps.Exists(Gains) || merged.Exists(range
+            => _loops.Exists(each => each.Opener >= range.First && each.Opener <= range.Last && each.Past - 1 > range.Last)))
+        {
+            return false;
+        }
+
+        InterpretedLoops = [.. merged];
+        return true;
     }
 
     private void Refuse(IneligibilityKind kind, string detail, SourceLocation? location = null) => _reasons.Add(new Ineligibility(kind, detail, location));
@@ -762,7 +784,9 @@ internal sealed partial class ProcedureAnalysis
 
         if (assignment.Target is MemberAccessExpressionNode)
         {
-            return IsMemberOfAnObject(Bind(assignment.Target)) ? MemberLetOf(offset, assignment) : AnalyzeFieldLet(offset, assignment);
+            return IsMemberOfAnObject(Bind(assignment.Target))
+                ? MemberLetOf(offset, assignment)
+                : FoundMemberLetOf(offset, assignment) ?? AnalyzeFieldLet(offset, assignment);
         }
 
         if (assignment.Target is IndexExpressionNode)
@@ -892,6 +916,12 @@ internal sealed partial class ProcedureAnalysis
                 }
 
                 return Text(assigned) is { } resultText ? new TextResultLetStep(offset, resultText) : null;
+
+            // a property of the class whose code runs, named alone: assigned what a call returns once the call returned, as the interpreter assigns it, or its
+            // Property Let called with the value.
+            case var named when OwnPropertyOf(named) is not null
+                && (AssignedCallOf(assigned, offset) ?? OwnAccessorCallOf(offset, assignment, isSet: false)) is { } ownLet:
+                return ownLet;
             default:
                 Refuse(IneligibilityKind.AssignmentTarget, ((SimpleNameExpressionNode)assignment.Target).IdentifierName, assignment.SourceLocation);
                 return null;
@@ -1272,7 +1302,7 @@ internal sealed partial class ProcedureAnalysis
                 continue;
             }
 
-            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind) is not { } value)
+            if (ScalarKinds.Of(parameters[i].ResolvedType) is not { } kind || ArgumentOf(arguments[i], kind, site is { IsLateBound: true }) is not { } value)
             {
                 return null;
             }
@@ -1290,19 +1320,34 @@ internal sealed partial class ProcedureAnalysis
         // the call is given itself, an object a call returned or New made, is let go of after what the calls and the members inside the arguments and the
         // target were given, in the order of the parameters, then the target's (ObjectReferences.SettleCall). Compiled code lets go of them in the order they
         // were made in; a call more than one of whose arguments and target hold objects puts them in MS-VBA's order once they are evaluated
-        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call that makes a call inside an
-        // argument that is not a call ahead of a call after it, or whose target's member calls make calls among their arguments, is the interpreter's.
+        // (CompiledCallee.SettlesTemporaries), and when only one holds them, the order they were made in is MS-VBA's. A call given an argument whose calls,
+        // made ahead of the rest of it, the interpreter would evaluate again (EvaluatesAgainAfterACall), and one whose target's member calls make calls among
+        // their arguments, are the interpreter's.
         // a call bound late evaluates its arguments as the interpreter does (ArgumentOrder.InWrittenOrder): one compiled code makes has no named or omitted
         // argument, so its arguments by parameter are its arguments as written.
         var order = site is { IsLateBound: true }
             ? ArgumentOrder.InWrittenOrder(arguments.Select(static argument => argument.Value).ToArray())
             : ArgumentOrder.Of(arguments);
-        var returnedObjects = values.Count(static value => value is ObjectArgumentNode { Call: not null } or ObjectArgumentNode { New: not null });
         var holdingObjects = values.Count(static value => Within(value).Any(static node => node is ObjectCallNode or NewNode));
         var targetReturned = site is { Owner: { } target } && ArgumentOrder.IsCall(target) ? 1 : 0;
-        if (CallsAheadOfACall(order) || returnedObjects > 0 && use is CallUse.Object || site is { Owner: { } owner } && TargetArgumentsCall(owner))
+        if (EvaluatesAgainAfterACall(order, values, holdsObjects: holdingObjects + targetReturned > 0)
+            || site is { Owner: { } owner } && TargetArgumentsCall(owner))
         {
             return null;
+        }
+
+        var ahead = order.AnyHoisted ? new IReadOnlyList<CallAhead>[values.Count] : [];
+        for (var i = 0; i < ahead.Length; i++)
+        {
+            if (order.Hoists(i))
+            {
+                if (arguments[i].Value is not { } hoisted || CallsAheadOf(hoisted, values[i]) is not { } made)
+                {
+                    return null;
+                }
+
+                ahead[i] = made;
+            }
         }
 
         // the variables passed by reference are held in cells from the start of the activation, which the call is made with.
@@ -1310,6 +1355,7 @@ internal sealed partial class ProcedureAnalysis
         Callees.Add(new CompiledCallee(procedure, kinds, resultKind, byReference)
         {
             Order = order,
+            CallsAhead = ahead,
             Site = site,
             DefaultOf = defaultOf,
             CallsOwnMember = site is null && defaultOf is null && receiver is not null,
@@ -1343,14 +1389,16 @@ internal sealed partial class ProcedureAnalysis
     internal static VBType? ReturnedType(VBTypeMemberSymbol procedure)
         => procedure is VBFunctionMemberSymbol or VBPropertyGetMemberSymbol ? ((VBReturningMemberSymbol)procedure).ResolvedType : null;
 
-    // whether an argument that is no call makes a call that is made ahead of the rest of it, before a call made after it: the last argument's is made in
-    // place, after it.
-    private static bool CallsAheadOfACall(ArgumentOrder order)
+    // whether an argument left of a call has calls made ahead of the rest of it (ArgumentOrder.Hoists) that give the interpreter, handed the statement after
+    // that call, what it would evaluate again, not being given it known (a text, a member of an object of the standard library), or that return objects and
+    // Variants, let go of in an order of their own.
+    private static bool EvaluatesAgainAfterACall(ArgumentOrder order, List<PayloadNode> values, bool holdsObjects)
     {
         var callAfter = order.LastCalls;
         for (var i = order.Count - 1; i >= 0; i--)
         {
-            if (order.Hoists(i) && callAfter)
+            if (callAfter && order.Hoists(i)
+                && (holdsObjects || Within(values[i]).Any(static part => part is TextNode or CallValueNode or LibraryMemberNode)))
             {
                 return true;
             }
@@ -1416,16 +1464,22 @@ internal sealed partial class ProcedureAnalysis
     // cell of a variable of the activation of that very kind, for one passed by reference that is given it. A variable of another kind, or of another
     // activation (a field, an element), is the interpreter's to pass. An optional parameter the call leaves out is given its default (OmittedArgumentOf).
 
-    private PayloadNode? ArgumentOf(BoundArgument argument, ScalarKind kind)
+    private PayloadNode? ArgumentOf(BoundArgument argument, ScalarKind kind, bool lateBound)
     {
+        // a call bound late is given an extended intermediate stored in the type of its expression, and converted from that (observed in Excel).
+        PayloadNode? Taken(BoundNode given)
+            => !lateBound || !IsExtended(given) ? PayloadAs(given, kind)
+                : PayloadAs(given, ExtendedKindOf(given)!.Value) is { } stored ? Converted(stored, kind)
+                : null;
+
         switch (argument)
         {
             case { Passing: ArgumentPassing.Omitted } when OmittedArgumentOf(argument.Parameter, kind) is { } omitted:
                 return BoundArgument.IsByRef(argument.Parameter) ? new TemporaryNode(omitted) : omitted;
             case { Passing: ArgumentPassing.Value, Value: { } given } when BoundArgument.IsByRef(argument.Parameter):
-                return PayloadAs(given, kind) is { } copied ? new TemporaryNode(copied) : null;
+                return Taken(given) is { } copied ? new TemporaryNode(copied) : null;
             case { Passing: ArgumentPassing.Value, Value: { } given }:
-                return PayloadAs(given, kind);
+                return Taken(given);
             case { Passing: ArgumentPassing.Reference, Value: BoundVariable variable } when SlotOf(variable) is { } slot && _slots[slot] == kind:
                 return new ReferenceNode(slot, kind);
             default:
@@ -1434,13 +1488,13 @@ internal sealed partial class ProcedureAnalysis
     }
 
     // MS-VBAL §5.3.1.11: what an optional parameter of kind the call leaves out is given, as the interpreter gives it (RuntimeExpressionEvaluator.OmittedArgument):
-    // the default the parameter declares, let-coerced to its type, or the default value of its type. One whose default is the calling module's Option
-    // Compare, and one whose default raises an error, are the interpreter's to give.
+    // the default the parameter declares, let-coerced to its type, or the default value of its type, a Long for an enumeration (MS-VBAL §5.2.3.4). One
+    // whose default is the calling module's Option Compare, and one whose default raises an error, are the interpreter's to give.
     private ConstantNode? OmittedArgumentOf(VBParameterSymbol parameter, ScalarKind kind)
     {
         if (parameter.TryGetProperty(SymbolProperties.DefaultsToOptionCompare, out var callers) && callers
             || _evaluator.OmittedArgument(_session, parameter) is not { IsSuccess: true, Result: { } omitted }
-            || !ScalarPayload.TryOf(parameter.ResolvedType, omitted.RuntimeValue, out var payload) || ScalarKinds.Of(payload.Type) != kind)
+            || !ScalarPayload.TryOf(ScalarKinds.TypeOf(kind), omitted.RuntimeValue, out var payload))
         {
             return null;
         }
@@ -1504,6 +1558,16 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
+        // the counter alone makes this a loop compiled code steps: when it does not do the start, the end or the step, the interpreter runs the For statement,
+        // and compiled code steps the loop with the state that gives the frame. A statement translated again (AnalyzeInstruction) is the same loop.
+        if (!_loopOfOpener.TryGetValue(offset, out var loop))
+        {
+            loop = _loops.Count;
+            _loops.Add(new CompiledForLoop(offset, past, counter.Variable, forStatement.ControlExpression, kind));
+            _loopOfOpener[offset] = loop;
+            _counterSlots.Add(slot);
+        }
+
         // MS-VBAL 5.4.2.3: "If no <step-clause> is present, the <step-increment> value is the integer data value 1", let-coerced to the counter's type.
         _ = PayloadOperations.Convert(ScalarKind.Integer, 1, 0, kind, out var one, out var oneFloating);
         var start = PayloadAs(Bind(forStatement.StartExpression), kind);
@@ -1514,10 +1578,6 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var loop = _loops.Count;
-        _loops.Add(new CompiledForLoop(offset, counter.Variable, forStatement.ControlExpression, kind));
-        _loopOfOpener[offset] = loop;
-        _counterSlots.Add(slot);
         return new ForOpenStep(offset, loop, slot, kind, start, end, step, past);
     }
 
@@ -1839,8 +1899,10 @@ internal sealed partial class ProcedureAnalysis
         return new ConvertNode(payload, destination);
     }
 
+    private PayloadNode? Payload(BoundNode node) => Called(node, PayloadOf(node));
+
     // TryEvaluatePayload, case for case.
-    private PayloadNode? Payload(BoundNode node)
+    private PayloadNode? PayloadOf(BoundNode node)
     {
         switch (node)
         {
@@ -1998,9 +2060,11 @@ internal sealed partial class ProcedureAnalysis
         }
     }
 
+    private VariantNode? Dynamic(BoundNode node) => Called(node, DynamicOf(node));
+
     // TryEvaluatePayload of what a Variant is: a Variant variable of the activation; an operation of a Variant operand, whose plan is
     // deferred - each operand evaluated on payloads, then planned for their types (PlanFor); and anything else evaluated on payloads, of its own kind.
-    private VariantNode? Dynamic(BoundNode node)
+    private VariantNode? DynamicOf(BoundNode node)
     {
         switch (node)
         {
@@ -2025,6 +2089,11 @@ internal sealed partial class ProcedureAnalysis
             // a Boolean is.
             case BoundBinary { Operation.Token: Tokens.CompareIsOp }:
                 return Payload(node) is { } compared ? new VariantOfNode(compared) : null;
+
+            // MS-VBAL §5.6.9.5: what an & of a Variant makes, compared with a String: two Strings, compared as Payload compares two (CompareText). & is not an
+            // operation on payloads, so its result is not an operand of a Variant operation.
+            case BoundBinary { Plan: { IsDeferred: true } } joined when ComparesJoinedText(joined):
+                return CompareText(joined) is { } textComparison ? new VariantOfNode(textComparison) : null;
 
             case BoundBinary { Plan: { IsDeferred: true } plan } binary:
                 // the binary operators TryOperateBinary does on payloads: the arithmetic ones but ^, the comparisons and the logical operators.

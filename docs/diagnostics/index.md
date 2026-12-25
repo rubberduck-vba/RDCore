@@ -40,7 +40,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC00046](vbc00046.md)|Do without Loop|A `Do` loop is not ended before its procedure is|
 |[VBC00047](vbc00047.md)|End If without block If|An `End If` statement ends no block `If`|
 |[VBC00048](vbc00048.md)|Block If without End If|A block `If` is not ended before its procedure is|
-|[VBC00049](vbc00049.md)|Else without If|An `Else` statement belongs to no block `If`|
+|[VBC00049](vbc00049.md)|Else without If|An `Else` or an `ElseIf` statement belongs to no block `If`|
 |[VBC00050](vbc00050.md)|Case without Select Case|A `Case` clause belongs to no `Select Case` statement|
 |[VBC00051](vbc00051.md)|Select Case without End Select|A `Select Case` statement is not ended before its procedure is|
 |[VBC00052](vbc00052.md)|End With without With|An `End With` statement ends no `With` block|
@@ -56,6 +56,10 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC00062](vbc00062.md)|Invalid in a Class or Module block|A line that only a module file has (`Attribute`, `VERSION`, `Option Private Module`) is written inside a block|
 |[VBC00063](vbc00063.md)|Wend without While|A `Wend` statement ends no `While` loop|
 |[VBC00064](vbc00064.md)|End Select without Select Case|An `End Select` statement ends no `Select Case` block|
+|[VBC00065](vbc00065.md)|Statement invalid outside Type block|A declaration in a procedure has no name before its `As`|
+|[VBC00066](vbc00066.md)|Statement invalid inside Type block|A line of a `Type` block is a name alone|
+|[VBC00067](vbc00067.md)|Invalid inside Enum|A line of an `Enum` block is a number alone|
+|[VBC00068](vbc00068.md)|Expected End Sub|A `Sub` is closed by `End Function`|
 
 ### Semantic compilation errors
 
@@ -66,7 +70,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09302](vbc09302.md)|Variable not defined|A name is used that no declaration defines, under Option Explicit|
 |[VBC09303](vbc09303.md)|Duplicate declaration in current scope|A name is declared more than once at one level of scope|
 |[VBC09304](vbc09304.md)|Invalid use of object|An object is used where a value of another kind is required|
-|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code, or given to ReDim or Erase|
+|[VBC09305](vbc09305.md)|Invalid ParamArray use|A ParamArray passed to a ByRef parameter of your own code or to a late-bound call, or given to ReDim or Erase|
 |[VBC09306](vbc09306.md)|Invalid ReDim|A ReDim re-dimensions a member of an object declared As Object|
 |[VBC09307](vbc09307.md)|Expected array|LBound or UBound is asked the bounds of a variable that can never hold an array|
 |[VBC09309](vbc09309.md)|Label not defined|A jump names a line label or line number the procedure does not define|
@@ -75,7 +79,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09312](vbc09312.md)|Exit Do not within Do...Loop|An Exit Do that is not inside a Do loop|
 |[VBC09313](vbc09313.md)|Exit For not within For...Next|An Exit For that is not inside a For or For Each loop|
 |[VBC09314](vbc09314.md)|Exit Function not allowed in Sub or Property|An Exit Function in a Sub, or a Property Let or Set|
-|[VBC09315](vbc09315.md)|Exit Property not allowed in Sub or Function|An Exit Property in a Sub or a Function|
+|[VBC09315](vbc09315.md)|Exit Property not allowed in Function or Sub|An Exit Property in a Sub or a Function|
 |[VBC09316](vbc09316.md)|Method or data member not found|A member is accessed on a type known not to have it|
 |[VBC09317](vbc09317.md)|Invalid use of Me|Me is written where there is no object it could be|
 |[VBC09318](vbc09318.md)|With expression outside With block|A leading-dot member has no enclosing With block|
@@ -120,7 +124,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09357](vbc09357.md)|Array already dimensioned|An array declared with fixed dimensions is given others|
 |[VBC09358](vbc09358.md)|For control variable already in use|A loop is controlled by the variable of a loop it is nested in|
 |[VBC09359](vbc09359.md)|Invalid Next control variable reference|A `Next` statement names a variable that is not the control variable of its loop|
-|[VBC09360](vbc09360.md)|Can't assign to array|An array declared with fixed dimensions is assigned an array|
+|[VBC09360](vbc09360.md)|Can't assign to array|An array declared with fixed dimensions is assigned an array, or given to an array `Property Let`|
 |[VBC09361](vbc09361.md)|ByRef argument type mismatch|A variable is passed to a `ByRef` parameter of another type|
 |[VBC09362](vbc09362.md)|Type mismatch: array or user-defined type expected|A parameter declared as an array is given what is no array of its element type|
 |[VBC09363](vbc09363.md)|Expected variable or procedure, not module|The name of a standard module is used by itself, as a value or a procedure|
@@ -132,7 +136,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09369](vbc09369.md)|Can't change data types of array elements|A `ReDim` gives an array elements of another type than it is declared with|
 |[VBC09370](vbc09370.md)|Expected procedure, not variable|A call statement names a variable or a constant of a module, not a procedure|
 |[VBC09371](vbc09371.md)|Array argument must be ByRef|An argument of an array parameter is written `ByVal`|
-|[VBC09372](vbc09372.md)|Member already exists in an object module from which this object module derives|The code of a form declares something with the name of one of its controls|
+|[VBC09372](vbc09372.md)|Member already exists in an object module from which this object module derives|The code of a form declares something with the name of one of its controls, or of one of the form's own members|
 |[VBC09373](vbc09373.md)|Automation type not supported in Visual Basic|A type is written with the name of a library's module, `Strings`|
 |[VBC09374](vbc09374.md)|Expected user-defined type, not project|A type is written with the name of a project or a library, `VBA`|
 |[VBC09375](vbc09375.md)|Invalid length for fixed-length string|A `String * n` is declared with a length under 1 or past 65526|
@@ -144,12 +148,15 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09381](vbc09381.md)|User-defined type may not be passed ByVal|A parameter of a record is declared `ByVal`|
 |[VBC09382](vbc09382.md)|Only user-defined types defined in public object modules can be coerced to or from a variant or passed to late-bound functions|A record is given to a `Variant`|
 |[VBC09383](vbc09383.md)|There is no host application to evaluate the expression|A name in brackets, such as `[A1]`, names nothing that is declared|
-|[VBC09384](vbc09384.md)|Only valid in object module|A procedure of a standard module is declared `Friend`|
+|[VBC09384](vbc09384.md)|Only valid in object module|A standard module has a `Friend` procedure, a `WithEvents` variable, an `Implements` directive or an `Event`|
 |[VBC09385](vbc09385.md)|Not a legal object name|A module is named with a keyword of the language, such as `Circle`|
 |[VBC09386](vbc09386.md)|Name conflicts with existing module, project, or object library|A module is named as a library or a project that the project references, such as `Excel`|
 |[VBC09387](vbc09387.md)|Duplicate Option statement|A module states an option directive more than once, such as `Option Explicit`|
 |[VBC09388](vbc09388.md)|Module part of another kind|A `Partial Class` block has the name of a standard module|
 |[VBC09389](vbc09389.md)|Module directive stated differently|Two parts of a module state its visibility differently|
+|[VBC09391](vbc09391.md)|ParamArray must be declared as an array of Variant|A parameter is declared `ParamArray values`, with neither `()` nor a type|
+|[VBC09392](vbc09392.md)|For Each control variable must be Variant or Object|A `For Each` loop over a `Collection` gives its items to a `String`|
+|[VBC09393](vbc09393.md)|Invalid use of Null|The condition of a `#If` is `Null`|
 
 ### Runtime errors
 
@@ -239,19 +246,20 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBR00455](vbr00455.md)|Code resource lock error|A code resource cannot be locked|
 |[VBR00457](vbr00457.md)|This key is already associated with an element of this collection|A key is already used by an element of the collection|
 |[VBR00458](vbr00458.md)|Variable uses an Automation type not supported in Visual Basic|A variable uses an Automation type that Visual Basic does not support|
-|[VBR00459](vbr00459.md)|Object or class does not support the set of events.|An object or class does not support the set of events|
+|[VBR00459](vbr00459.md)|Object or class does not support the set of events|An object or class does not support the set of events|
 |[VBR00460](vbr00460.md)|Invalid clipboard format|A clipboard format is not valid|
 |[VBR00461](vbr00461.md)|Method or data member not found|A method or data member is not found|
-|[VBR00462](vbr00462.md)|The remote machine does not exist or is unavailable|The remote server machine does not exist or is unavailable|
+|[VBR00462](vbr00462.md)|The remote server machine does not exist or is unavailable|The remote server machine does not exist or is unavailable|
 |[VBR00463](vbr00463.md)|Class not registered on local machine|A class is not registered on the local machine|
 |[VBR00481](vbr00481.md)|Invalid picture|A picture is not valid|
 |[VBR00482](vbr00482.md)|Printer error|A printer error occurred|
 |[VBR00735](vbr00735.md)|Can't save file to TEMP|A file cannot be saved to the temporary directory|
 |[VBR00744](vbr00744.md)|Search text not found|The text searched for is not found|
 |[VBR00746](vbr00746.md)|Replacements too long|The replacement text is too long|
-|[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
+|[VBR50001](vbr50001.md)|Nobody to answer|A program run unattended opens a dialog or leaves a form loaded, or the client that shows its dialogs declines one (untrappable; RD-VBA's own run-time errors are VBR50000-50999)|
 |[VBR50002](vbr50002.md)|Unusable dialog answer|The client that shows a program's dialogs answers one with what it can't be answered with, or can't be reached (untrappable)|
 |[VBR50003](vbr50003.md)|Blocked by the execution policy|A call or a statement of a category the execution policy halts (untrappable)|
+|[VBR50004](vbr50004.md)|Argument that a library in another process can't use|An address from `VarPtr` or `StrPtr` is passed by value to a library that runs in the external host, a value such as `Null` is passed by value to an `As Any` parameter, or a `Declare` has an argument or a result no library function can take or return|
 
 ### Rubberduck Core diagnostics
 
@@ -334,6 +342,9 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00421](rdc00421.md)|Annotation in an incompatible kind of module|An annotation in a kind of module it does not apply to|
 |[RDC00422](rdc00422.md)|Missing annotation argument|An annotation with no argument for a required parameter|
 |[RDC00423](rdc00423.md)|Superfluous annotation argument|An annotation with more arguments than its parameters take|
+|[RDC00424](rdc00424.md)|Annotation argument of the wrong kind|An argument that is not of the kind its parameter takes|
+|[RDC00425](rdc00425.md)|Text after an annotation|Text that is not an argument, after an annotation with no colon to start a comment|
+|[RDC00427](rdc00427.md)|Member that VB6's form or control does not have|A member RDForms adds to a VB6 form or control, used on a form that is not ported|
 |[RDC01001](rdc01001.md)|Use meaningful identifier names|A name too short, ending with a digit, or without a vowel|
 |[RDC01002](rdc01002.md)|Hungarian notation|A name that begins with a prefix that states its type|
 |[RDC01003](rdc01003.md)|Empty If block|An `If` or `ElseIf` branch with no statement|
@@ -361,6 +372,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC01025](rdc01025.md)|Procedure not used|A procedure or a property that no code calls|
 |[RDC01026](rdc01026.md)|Code left out by conditional compilation|A branch of a `#If` block that the constants leave out|
 |[RDC01027](rdc01027.md)|Trusted library called in the external host|A `Declare` of a trusted library that the program calls in the external host all the same|
+|[RDC01029](rdc01029.md)|LongPtr depends on the bitness|A returned `LongPtr` given to a `Long`, a `LongLong` or a `Variant`: a `LongLong` in 64-bit, a `Long` in 32-bit|
 |[RDC11005](rdc11005.md)|Bitwise operator|A logical operator given numbers, which works on their bits|
 |[RDC11006](rdc11006.md)|Ambiguous concatenation|Two String values joined with +|
 |[RDC11010](rdc11010.md)|Unresolved late-bound member access|A member of an `Object` that no class it can be of has: error 438 when it runs|
@@ -400,6 +412,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11045](rdc11045.md)|Let through a default member with no Property Let|`total = 5` compiles in RD-VBA, where MS-VBA refuses it|
 |[RDC11046](rdc11046.md)|Let through a Variant property or function|RD-VBA assigns the returned object's default member, as MS-VBA does, where MS-VBAL raises 451 or 450|
 |[RDC11047](rdc11047.md)|Object assigned with Let to an object property|An object given with `Let` to a property whose value parameter is a class or `Object`: MS-VBA passes the object, MS-VBAL makes it a type mismatch|
+|[RDC11048](rdc11048.md)|Late-bound call of a Friend member|RD-VBA runs it, as MS-VBAL has it, where MS-VBA raises error 438|
 |[RDC11049](rdc11049.md)|Single-line If with no statement|`If x Then:` with nothing after the colon: VB6 and MS-VBA run it as an `If` that does nothing, MS-VBAL gives the line no reading|
 |[RDC11050](rdc11050.md)|Let to an object with no default member|A value assigned to an object of a class with no default member: VBA compiles it, and raises error 438 (91 for `Nothing`) every time it runs|
 |[RDC11051](rdc11051.md)|Set to an incompatible class|`Set shape = item`, no object of `item`'s class an object of `shape`'s or of a class that implements it: VBA compiles it, and raises error 13 every time it runs with an object|
@@ -408,6 +421,10 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC11054](rdc11054.md)|Module named with a reserved identifier|A module named `Shared` or `Circle`: MS-VBAL says a module's name should not be a reserved identifier, and Office VBA's editor does not import it|
 |[RDC11055](rdc11055.md)|Place of a With block freed inside the block|`Erase f` or `a(0) = r` where a block is on an element of a dynamic array in it: MS-VBA raises no error and keeps reading the freed place|
 |[RDC11056](rdc11056.md)|Argument of a constant-only parameter not constant|Text a library runs as a command, such as SQL, built from a value: write it as a `Const`, and give the values as parameters|
+|[RDC11057](rdc11057.md)|Late-bound call of an accessor that is not accessible|A `Private` accessor run from outside its class, or a `Friend` one from another project, of a property with a `Public` one: MS-VBA runs it, MS-VBAL does not make it accessible|
+|[RDC11059](rdc11059.md)|Parentheses do not protect a Declare's String|`GetWindowsDirectoryA (s), 260`: what the function writes is given back to `s`, as without the parentheses|
+|[RDC11060](rdc11060.md)|ByVal String of a Declare is given back|`Declare Function F Lib "x" (ByVal s As String)`: the function may still write to a `String` variable given to `s`|
+|[RDC11061](rdc11061.md)|ByVal Variant given to an As Any parameter|`F ByVal v`, `v` a `Variant`: MS-VBA gives the library the `Variant`'s type number, RD-VBA its value|
 |[RDC20001](rdc20001.md)|Edit not applied to the waiting program|Made while it waits in the debugger, which can't go on with it|
 |[RDC30001](rdc30001.md)|No entry point|`rdc run` or `rdc build` of a workspace with no `Sub Main`, an entry point the `.rdproj` names that nothing declares, or a library|
 |[RDC30002](rdc30002.md)|More than one entry point|`rdc run` or `rdc build` of a workspace where more than one entry point answers (a `Sub Main` in more than one standard module, more than one script, or a name that is a script's module and a procedure), and the `.rdproj` does not say which|

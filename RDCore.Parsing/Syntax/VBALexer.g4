@@ -249,8 +249,9 @@ R_SQUARE_BRACKET : ']';
 L_BRACE : '{';
 R_BRACE : '}';
 STRINGLITERAL : '"' (~["\r\n\u2028\u2029] | '""')* '"';
-OCTLITERAL : '&O' [0-7]+ INTEGERTYPESUFFIX?;
-HEXLITERAL : '&H' [0-9A-F]+ INTEGERTYPESUFFIX?;
+// digits that run on into a name are not a literal: the '&' is the operator and the word the name (s &hfoo). The predicate is last, so it runs after &H and &O only.
+OCTLITERAL : '&' O [0-7]+ (INTEGERTYPESUFFIX | {!IsNameCharacterNext()}?);
+HEXLITERAL : '&' H [0-9A-Fa-f]+ (INTEGERTYPESUFFIX | {!IsNameCharacterNext()}?);
 FLOATLITERAL :
     FLOATINGPOINTLITERAL FLOATINGPOINTTYPESUFFIX?
     | DECIMALLITERAL FLOATINGPOINTTYPESUFFIX;
@@ -303,7 +304,7 @@ NEWLINE : '\r' '\n' | [\r\n\u2028\u2029];
 SINGLEQUOTE : '\'';
 UNDERSCORE : '_';
 WS : [ \t];
-GUIDLITERAL : '{' [0-9A-F]+ '-' [0-9A-F]+ '-' [0-9A-F]+ '-' [0-9A-F]+ '-' [0-9A-F]+ '}';
+GUIDLITERAL : '{' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '-' [0-9A-Fa-f]+ '}';
 IDENTIFIER :  ~[[\](){}\r\n\u2028\u2029\t.,'"|!@#$%^&*\-+:=; 0-9-/\\] ~[[\](){}\r\n\u2028\u2029\t.,'"|!@#$%^&*\-+:=; -]*;
 // only the last blank before the underscore belongs to the continuation, and the blanks before it are WS of their own, so a run of blanks is read once: a
 // token that could start at any blank would re-read the rest of the run from each one.

@@ -30,14 +30,116 @@
   <data name="NotChecked" xml:space="preserve">
     <value>{0} n'est pas porté : le module {1} a une erreur de syntaxe, et le code qui utilise le formulaire ne peut pas être vérifié.</value>
   </data>
-  <data name="CodeNotPorted" xml:space="preserve">
-    <value>{0} n'est pas porté : le portage ne peut pas réécrire ce code, qui a un autre sens avec RDForms, ou peut en avoir un : {1}</value>
+  <data name="MissingCompanion" xml:space="preserve">
+    <value>{0} est introuvable, donc le formulaire porté n'a aucun contrôle. Pour le porter de nouveau, restaurez {1} et {0}, listez {1} dans le .rdproj à la place de {2}, et supprimez {2} et {3}.</value>
+  </data>
+  <data name="EffectDoesNotCompile" xml:space="preserve">
+    <value>Ne compile pas : {0}</value>
+  </data>
+  <data name="EffectFails" xml:space="preserve">
+    <value>Échoue à l'exécution : {0}</value>
+  </data>
+  <data name="EffectAnotherResult" xml:space="preserve">
+    <value>S'exécute, mais donne un autre résultat : {0}</value>
+  </data>
+  <data name="EffectNeverRuns" xml:space="preserve">
+    <value>Ne s'exécute jamais : {0}</value>
+  </data>
+  <data name="AValue" xml:space="preserve">
+    <value>(valeur)</value>
+  </data>
+  <data name="LengthGiven" xml:space="preserve">
+    <value>{0} est en pixels dans RDForms, et cette valeur est en {1}. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {2}.</value>
+  </data>
+  <data name="LengthRead" xml:space="preserve">
+    <value>{0} est en pixels dans RDForms, et ce code attend des {1}. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {2}.</value>
+  </data>
+  <data name="LengthInAScale" xml:space="preserve">
+    <value>{0} est en pixels dans RDForms. Si l'objet est le formulaire porté, écrivez {1}. Si c'est l'un de ses contrôles, convertissez cette valeur depuis l'échelle du formulaire.</value>
+  </data>
+  <data name="ModalShow" xml:space="preserve">
+    <value>Show attend qu'un UserForm soit fermé ou masqué, et n'attend pas un formulaire RDForms. Si l'objet est le formulaire porté, écrivez Show {0}.</value>
+  </data>
+  <data name="Scale" xml:space="preserve">
+    <value>{0} est en pixels dans RDForms, quel que soit le ScaleMode. Convertissez cette valeur depuis l'échelle du formulaire.</value>
+  </data>
+  <data name="Values" xml:space="preserve">
+    <value>{0} a d'autres valeurs dans RDForms (ancienne = nouvelle) : {1}.</value>
+  </data>
+  <data name="Renamed" xml:space="preserve">
+    <value>{0} s'appelle {1} dans RDForms. Écrivez {1}.</value>
+  </data>
+  <data name="RenamedIf" xml:space="preserve">
+    <value>{0} s'appelle {1} dans RDForms. Si l'objet est le formulaire porté ou l'un de ses contrôles, écrivez {1}.</value>
+  </data>
+  <data name="RenamedValues" xml:space="preserve">
+    <value>{0} s'appelle {1} dans RDForms, avec d'autres valeurs (ancienne = nouvelle) : {2}.</value>
+  </data>
+  <data name="NotInRDForms" xml:space="preserve">
+    <value>RDForms n'a pas de {0}. Retirez la ligne, ou faites autrement.</value>
+  </data>
+  <data name="Accelerator" xml:space="preserve">
+    <value>RDForms n'a pas d'Accelerator. Mettez &amp; devant la lettre dans le Caption, comme "&amp;OK".</value>
+  </data>
+  <data name="OfAClass" xml:space="preserve">
+    <value>Si l'objet est le formulaire porté ou l'un de ses contrôles, de la classe {0} : {1}</value>
+  </data>
+  <data name="ClassOfAControl" xml:space="preserve">
+    <value>Un contrôle du formulaire porté n'est pas un {0}. Pour l'un d'eux, écrivez {1}.</value>
+  </data>
+  <data name="ClassOfTheForm" xml:space="preserve">
+    <value>Le formulaire porté n'est pas un {0}. Pour lui, écrivez {1}.</value>
+  </data>
+  <data name="ComputedName" xml:space="preserve">
+    <value>{0} reçoit un nom que le portage ne peut pas lire. RDForms traite ceux-ci autrement : {1}. Vérifiez si ce nom peut être l'un d'eux.</value>
+  </data>
+  <data name="HandlerRenamed" xml:space="preserve">
+    <value>Le portage a renommé le gestionnaire {0} en {1}. Écrivez {1}.</value>
+  </data>
+  <data name="HandlerParameters" xml:space="preserve">
+    <value>RDForms donne d'autres paramètres à ce gestionnaire. Écrivez {0}.</value>
+  </data>
+  <data name="HandlerCoordinates" xml:space="preserve">
+    <value>X et Y sont en twips dans RDForms, et ce gestionnaire attend des points. Utilisez X / 20 et Y / 20.</value>
+  </data>
+  <data name="HandlerOfTheForm" xml:space="preserve">
+    <value>Les gestionnaires d'un formulaire RDForms commencent par Form_. Écrivez {0}.</value>
+  </data>
+  <data name="HandlerNameTaken" xml:space="preserve">
+    <value>RDForms appelle {0} pour cet événement, et le module utilise déjà ce nom. Libérez le nom, puis écrivez {0} et appelez ce gestionnaire à partir de lui.</value>
+  </data>
+  <data name="HandlerNotMoved" xml:space="preserve">
+    <value>RDForms appelle {0} pour cet événement. Écrivez ce gestionnaire, et appelez celui-ci à partir de lui.</value>
+  </data>
+  <data name="HandlerNoEvent" xml:space="preserve">
+    <value>RDForms ne déclenche aucun événement pour {0}.</value>
+  </data>
+  <data name="HandlerNeverRan" xml:space="preserve">
+    <value>{0} ne s'exécutait jamais avant le portage, et RDForms déclenche son événement. Renommez le gestionnaire, ou retirez-le.</value>
+  </data>
+  <data name="HandlerOfANewEvent" xml:space="preserve">
+    <value>{0} n'était pas un gestionnaire avant le portage, et RDForms l'exécute comme gestionnaire de l'événement {1}. Pour l'éviter, donnez un autre nom à la procédure.</value>
+  </data>
+  <data name="NameOfTheForm" xml:space="preserve">
+    <value>Le formulaire porté a son propre {0}, qui cache celui du projet. Renommez le {0} du projet.</value>
+  </data>
+  <data name="NotDeclared" xml:space="preserve">
+    <value>{0} n'est pas déclaré, et le formulaire porté a son propre {0}. Pour garder la variable, écrivez Dim {0} dans la procédure.</value>
+  </data>
+  <data name="WindowClass" xml:space="preserve">
+    <value>La fenêtre d'un formulaire RDForms n'est pas de la classe {0}, donc FindWindow ne la trouve pas. Pour changer l'icône du formulaire, affectez son Icon.</value>
   </data>
   <data name="CodePorted" xml:space="preserve">
     <value>Le portage a réécrit du code pour RDForms, qui a ses propres classes et dont les longueurs sont en pixels : {0}</value>
   </data>
   <data name="CompanionKept" xml:space="preserve">
-    <value>{0} est conservé : une partie n'a pas pu être lue, et le portage ne supprime rien de ce qu'il n'a pas repris.</value>
+    <value>{0} est conservé : il contient des données de {1} que le portage n'a pas reprises.</value>
+  </data>
+  <data name="CompanionOfAnotherName" xml:space="preserve">
+    <value>{0} est conservé : son nom n'est pas celui de {1}, donc un autre module peut l'utiliser.</value>
+  </data>
+  <data name="CompanionShared" xml:space="preserve">
+    <value>{0} est conservé : {1} l'utilise aussi.</value>
   </data>
   <data name="HistoryWeak" xml:space="preserve">
     <value>{0} de {1} est conservé dans {2}, sous les {3} que vise le portage pour que git suive le renommage. Validez ensemble la suppression de {1} et l'ajout de {2} (git add -A) : git suit un renommage qui garde au moins la moitié du fichier.</value>

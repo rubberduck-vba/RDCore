@@ -145,6 +145,42 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is a Friend member: RD-VBA runs this late-bound call, as MS-VBAL §5.3.1.1 has it, and MS-VBA raises run-time error 438..
+        /// </summary>
+        public static string LateBoundFriendMemberAccess_Message {
+            get {
+                return ResourceManager.GetString("LateBoundFriendMemberAccess_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This runs the {2} {0} of &apos;{1}&apos;, which MS-VBAL §5.3.1.1 does not make accessible here. MS-VBA runs it too, because the property has a Public accessor..
+        /// </summary>
+        public static string LateBoundInaccessibleAccessor_Message {
+            get {
+                return ResourceManager.GetString("LateBoundInaccessibleAccessor_Message", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The parentheses do not protect &apos;{0}&apos; in this call: anything the function writes in a ByVal String argument of a Declare is given back to the variable, as in MS-VBA. To keep what the variable holds, pass a copy: {0} &amp; &quot;&quot;.
+        /// </summary>
+        public static string ParenthesesDoNotProtectADeclareString_Message {
+            get {
+                return ResourceManager.GetString("ParenthesesDoNotProtectADeclareString_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is ByVal, and the function may still write to a String variable given to it: anything it writes is given back to the variable, as in MS-VBA. A Variant, or a copy such as s &amp; &quot;&quot;, is never written to..
+        /// </summary>
+        public static string ByValStringOfADeclareIsGivenBack_Message {
+            get {
+                return ResourceManager.GetString("ByValStringOfADeclareIsGivenBack_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to LSet copies a record that holds a variable-length String: MS-VBAL §5.4.3.6 allows it, and MS-VBA refuses it (Compile error: Type mismatch)..
         /// </summary>
         public static string LSetOfARecordWithAString_Message {
@@ -182,6 +218,15 @@ namespace RDCore.Diagnostics.Model {
             }
         }
         
+        /// <summary>
+        ///   Looks up a localized string similar to MS-VBA gives the library the type number of the Variant &apos;{0}&apos; here (3 for a Long, 8 for a String), not its value. RD-VBA gives the value. CLng({0}), CLngPtr or CStr, whichever fits, gives the value in both..
+        /// </summary>
+        public static string ByValVariantGivenToAsAny_Message {
+            get {
+                return ResourceManager.GetString("ByValVariantGivenToAsAny_Message", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to &apos;{0}&apos; begins with a prefix that states its type. The type is declared: the name should say what the thing is, not what it is made of..
         /// </summary>
@@ -939,6 +984,15 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to In VB6, &apos;{1}&apos; has no &apos;{0}&apos; member, so this code will not work there. To use the members RDForms adds, port the form with &apos;rdc port&apos;..
+        /// </summary>
+        public static string UnportedFormUsesAddition_Message {
+            get {
+                return ResourceManager.GetString("UnportedFormUsesAddition_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to A line continuation splits the keyword &apos;{0}&apos; over several lines. Write its words on one line..
         /// </summary>
         public static string LineContinuationBetweenKeywords_Message {
@@ -1474,6 +1528,15 @@ namespace RDCore.Diagnostics.Model {
         public static string NativeCallReachableOnEveryPlatform_Fix {
             get {
                 return ResourceManager.GetString("NativeCallReachableOnEveryPlatform_Fix", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; gives a LongPtr, which is {1} here, and {2} in a {3}-bit environment..
+        /// </summary>
+        public static string LongPtrDependsOnBitness_Message {
+            get {
+                return ResourceManager.GetString("LongPtrDependsOnBitness_Message", resourceCulture);
             }
         }
 
@@ -2630,6 +2693,96 @@ namespace RDCore.Diagnostics.Model {
         public static string SuperfluousAnnotationArgument_NoParameter {
             get {
                 return ResourceManager.GetString("SuperfluousAnnotationArgument_NoParameter", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} has no effect: the text after it is neither an argument nor another annotation. A comment after an annotation starts with a colon..
+        /// </summary>
+        public static string TextAfterAnnotation_Message {
+            get {
+                return ResourceManager.GetString("TextAfterAnnotation_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to {0} have no effect: the text after them is neither an argument nor another annotation. A comment after an annotation starts with a colon..
+        /// </summary>
+        public static string TextAfterAnnotation_SeveralMessage {
+            get {
+                return ResourceManager.GetString("TextAfterAnnotation_SeveralMessage", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Start the comment with a colon.
+        /// </summary>
+        public static string TextAfterAnnotation_Fix {
+            get {
+                return ResourceManager.GetString("TextAfterAnnotation_Fix", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;@{0}&apos; takes {2} for its parameter {1}..
+        /// </summary>
+        public static string AnnotationArgumentOfTheWrongKind_Message {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentOfTheWrongKind_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a string or a name.
+        /// </summary>
+        public static string AnnotationArgumentKind_Text {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Text", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a number.
+        /// </summary>
+        public static string AnnotationArgumentKind_Number {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Number", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a name.
+        /// </summary>
+        public static string AnnotationArgumentKind_Identifier {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Identifier", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a literal value.
+        /// </summary>
+        public static string AnnotationArgumentKind_Literal {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Literal", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to the code or the number of a run-time error.
+        /// </summary>
+        public static string AnnotationArgumentKind_ErrorNumber {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_ErrorNumber", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to a constant expression.
+        /// </summary>
+        public static string AnnotationArgumentKind_Expression {
+            get {
+                return ResourceManager.GetString("AnnotationArgumentKind_Expression", resourceCulture);
             }
         }
     }

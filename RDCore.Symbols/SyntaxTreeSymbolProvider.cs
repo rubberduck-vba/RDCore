@@ -184,11 +184,35 @@ public sealed class SyntaxTreeSymbolProvider(
         var conditional = sites.Where(site => site.Value.TrueForAll(blocks.IsConditional))
             .ToDictionary(site => site.Key, site => site.Value.ToImmutableArray(), StringComparer.OrdinalIgnoreCase);
 
+        // and so a procedure, by each of its headers.
+        var conditionalProcedures = module.Children.SelectMany(child => child switch
+            {
+                MemberDeclarationNode member => member.WithEachHeader().Select(header => (header.Name, header.SourceLocation)),
+                _ => [],
+            })
+            .GroupBy(site => site.Name, site => site.SourceLocation, StringComparer.OrdinalIgnoreCase)
+            .Where(group => group.All(blocks.IsConditional))
+            .ToDictionary(group => group.Key, group => group.ToImmutableArray(), StringComparer.OrdinalIgnoreCase);
+
         moduleScopeNames.UnionWith(parseResult.Designer?.DeclaredControls().Select(control => control.Name) ?? []);
         foreach (var control in parseResult.Designer?.DeclaredControls() ?? [])
         {
             conditional.Remove(control.Name);
         }
+
+        // a form's controls are members of its class that its designer declares, not its code. A name the code declares too is a compile error of the code's
+        // declaration (DeclarationStaticSemanticsEvaluator.CheckDesigner); the code's declaration is the symbol of that name, so that each name has one. The
+        // designer declares the form's own members alongside them: a UserForm's are the VBA form object's and the Microsoft Forms UserForm's, a VB6 form's are
+        // the VB.Form's (SymbolBuilder.BuildFormMembers).
+        var taken = DeclaredNamesOf(module);
+        var controls = (parseResult.Designer?.DeclaredControls() ?? []).Where(control => taken.Add(control.Name)).ToList();
+        var formMembers = parseResult.Designer is { } designer ? builder.BuildFormMembers(designer, taken).ToList() : [];
+
+        // the procedures are read knowing the names of the form's own members, which the resolver of a composition's second pass does not find: it is made of
+        // what the first pass declared, where no library resolves. A member RD-VBA adds to the library's class (SymbolProperties.LibraryAddition) is not one
+        // of them: VB6 has no such name, and declares a variable by it (RD-VBAL §5.6.10).
+        var formMemberNames = formMembers.Where(member => !member.GetProperty(SymbolProperties.LibraryAddition)).Select(member => member.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // a script's code (ProgramEntryPoint.ScriptName) is the file's own: what it declares (by a Dim or a Const anywhere in it, a ReDim, or a name it
         // uses) is the module's, as a VBScript global is, and every procedure of the module sees it. It is read first, so the procedures know those names.
@@ -196,7 +220,7 @@ public sealed class SyntaxTreeSymbolProvider(
         var scriptSymbols = script is null
             ? []
             : FromMember(builder, script, moduleScopeNames, conditional, blocks.IsConditional, directives, withImplicitDeclarations, implicitScope,
-                ofTheModule: true)
+                formMemberNames, conditionalProcedures, ofTheModule: true)
                 .ToList();
         moduleScopeNames.UnionWith(scriptSymbols.Where(symbol => symbol is VBModuleFieldVariableMemberSymbol or VBConstantMemberSymbol)
             .Select(symbol => symbol.Name));
@@ -225,7 +249,8 @@ public sealed class SyntaxTreeSymbolProvider(
                     foreach (var declared in member.WithEachHeader())
                     {
                         var symbols = FromMember(
-                            builder, declared, moduleScopeNames, conditional, blocks.IsConditional, directives, withImplicitDeclarations, implicitScope);
+                            builder, declared, moduleScopeNames, conditional, blocks.IsConditional, directives, withImplicitDeclarations, implicitScope,
+                            formMemberNames, conditionalProcedures);
                         var isRepeat = !ReferenceEquals(declared, member) && string.Equals(declared.Name, member.Name, StringComparison.OrdinalIgnoreCase);
                         foreach (var symbol in isRepeat ? symbols.Take(1) : symbols)
                         {
@@ -244,25 +269,12 @@ public sealed class SyntaxTreeSymbolProvider(
             }
         }
 
-        // a form's controls are members of its class that its designer declares, not its code. A name the code declares too is a compile error of the code's
-        // declaration (DeclarationStaticSemanticsEvaluator.CheckDesigner); the code's declaration is the symbol of that name, so that each name has one. The
-        // designer declares the form's own members alongside them: a UserForm's are the VBA form object's and the Microsoft Forms UserForm's, a VB6 form's are
-        // the VB.Form's (SymbolBuilder.BuildFormMembers).
-        if (parseResult.Designer is not { } designer)
+        foreach (var control in controls)
         {
-            yield break;
+            yield return builder.BuildDesignerControl(control, parseResult.Designer!.Name).InDocument(module.SourceLocation.Uri);
         }
 
-        var taken = DeclaredNamesOf(module);
-        foreach (var control in designer.DeclaredControls())
-        {
-            if (taken.Add(control.Name))
-            {
-                yield return builder.BuildDesignerControl(control, designer.Name).InDocument(module.SourceLocation.Uri);
-            }
-        }
-
-        foreach (var member in builder.BuildFormMembers(designer, taken))
+        foreach (var member in formMembers)
         {
             yield return member.InDocument(module.SourceLocation.Uri);
         }
@@ -284,7 +296,8 @@ public sealed class SyntaxTreeSymbolProvider(
     private static IEnumerable<Symbol> FromMember(
         SymbolBuilder builder, MemberDeclarationNode member, IReadOnlySet<string> moduleScopeNames,
         IReadOnlyDictionary<string, ImmutableArray<SourceLocation>> conditional, Func<SourceLocation, bool> isConditional,
-        ModuleDirectives directives, bool withImplicitDeclarations, ImplicitDeclarationScope implicitScope, bool ofTheModule = false)
+        ModuleDirectives directives, bool withImplicitDeclarations, ImplicitDeclarationScope implicitScope, IReadOnlySet<string> formMemberNames,
+        IReadOnlyDictionary<string, ImmutableArray<SourceLocation>> conditionalProcedures, bool ofTheModule = false)
     {
         switch (member.MemberKind)
         {
@@ -319,7 +332,8 @@ public sealed class SyntaxTreeSymbolProvider(
                     .Any(parameter => string.Equals(parameter.Name, site.Key, StringComparison.OrdinalIgnoreCase)))
                     .ToDictionary(site => site.Key, site => site.Value, StringComparer.OrdinalIgnoreCase);
                 var locals = builder.BuildLocals(
-                    member, procedure.Uri, outerScopeNames, directives, withImplicitDeclarations, implicitScope, conditionalOuter, isConditional, ofTheModule);
+                    member, procedure.Uri, outerScopeNames, directives, withImplicitDeclarations, implicitScope, conditionalOuter, isConditional, ofTheModule,
+                    formMemberNames, conditionalProcedures);
                 foreach (var local in locals)
                 {
                     yield return local;

@@ -64,6 +64,18 @@ public enum VBCompileErrorId
     WendWithoutWhile = 63,
     // MS-VBAL §5.4.2.10 Select Case Statement.
     EndSelectWithoutSelectCase = 64,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // Dim As Long: MS-VBA's message for a member of a Type written where a statement is.
+    StatementInvalidOutsideTypeBlock = 65,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // MS-VBAL §5.2.3.3 User Defined Type Declarations: a name alone is no member.
+    StatementInvalidInsideTypeBlock = 66,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // MS-VBAL §5.2.3.4 Enum Declarations: a number alone is no member.
+    InvalidInsideEnum = 67,
+    // RD-VBAL §2.6.1 Syntax Errors.
+    // MS-VBAL §5.3.1 Procedure Declarations: a Sub ends with End Sub.
+    ExpectedEndSub = 68,
 
     #endregion
 
@@ -247,6 +259,13 @@ public enum VBCompileErrorId
     ModulePartOfAnotherKind = 9388,
     // RD-VBAL §5.1: a directive of a module is stated by one of its parts, or the same by each part that states it.
     ModuleDirectiveStatedDifferently = 9389,
+    // MS-VBAL §5.3.1.5 Parameter Lists: a ParamArray is an array of Variant.
+    ParamArrayMustBeAnArrayOfVariant = 9391,
+    // MS-VBAL §5.4.2.4 For Each Statement, which asks a Variant of a loop over an array only; MS-VBA
+    // refuses a String, a Long and a Double over a Collection too (observed in Excel).
+    ForEachControlVariableMustBeVariantOrObject = 9392,
+    // MS-VBAL §3.4.2 Conditional Compilation If Directives: the condition of a #If or a #ElseIf is Null.
+    InvalidUseOfNull = 9393,
 
 
     /***********************************************************************************************

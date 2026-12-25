@@ -247,11 +247,6 @@ public sealed class DefinitionsAndUses
         // the names of variables an expression reads, and the arguments it may pass by reference: the names a member access is written with are its owner's to resolve.
         private void Collect(Instruction instruction, SyntaxNode node, Dictionary<SimpleNameExpressionNode, SemanticId> names, SyntaxNode? parent)
         {
-            if (node is StatementNode && parent is not null)
-            {
-                return;
-            }
-
             if (node is SimpleNameExpressionNode name && !IsMemberName(name, parent) && VariableOf(name, asTarget: false, IsCalled(name, parent)) is { } variable)
             {
                 names[name] = variable;

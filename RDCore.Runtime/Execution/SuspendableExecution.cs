@@ -41,6 +41,9 @@ public sealed class SuspendableExecution(IRuntimeSession session) : IExecutionGa
 {
     private readonly Lock _gate = new();
     private readonly SemaphoreSlim _decided = new(0);
+
+    // the request that waits for an answer: a stop or the program's end takes it, with the lock held, and answers it. There is none while the program waits at a
+    // stop, once it is abandoned, and once it is over.
     private TaskCompletionSource<ExecutionStop>? _next;
     private Thread? _thread;
     private SuspensionDecision _decision;
@@ -214,7 +217,6 @@ public sealed class SuspendableExecution(IRuntimeSession session) : IExecutionGa
                 return;
             }
 
-            _next = NewStop();
             _suspended = false;
             _decision = SuspensionDecision.Abandon;
             _abandoned = true;
@@ -279,29 +281,33 @@ public sealed class SuspendableExecution(IRuntimeSession session) : IExecutionGa
         {
             // a program that was ended is unwinding, and nothing waits for it to stop again: whatever would hold it on the way out (the error it waited at, met
             // again by the activation that called the one that raised it) lets it go, or Abandon would wait for a thread that waits for it.
-            if (_abandoned)
+            // Nothing waits for a program that is over either.
+            if (_next is not { } asked)
             {
                 return SuspensionDecision.Abandon;
             }
 
-            waiting = _next!;
+            (waiting, _next) = (asked, null);
             _suspended = true;
             _waiter = thread;
             _stopped = session.Turn.Stopped();
         }
 
         // whoever started or resumed the program is told, and then the program waits: the lock is not held, since the answer is what lets that someone call us back.
-        waiting.SetResult(new ExecutionStop(Result: null, kind, location));
+        var stop = new ExecutionStop(Result: null, kind, location);
         if (thread == _thread || session.Turn.ServeOfTheCallingThread is not { } serve)
         {
+            waiting.SetResult(stop);
             _decided.Wait();
         }
         else
         {
             // the thread of an event is the one its objects are called on: while it waits, what is asked of it - a debugger reading a control - is done, and the turn
             // is given up, so that an event of the program that comes meanwhile can be handled on it once the stop is over (it waits for that, ISessionTurn.Stopped).
+            // It is given up before the stop is told: what that someone asks next finds the turn as it stays while the program waits.
             using (session.Turn.Yield())
             {
+                waiting.SetResult(stop);
                 while (!_decided.Wait(0))
                 {
                     serve(EventThreadServe);
@@ -419,28 +425,32 @@ public sealed class SuspendableExecution(IRuntimeSession session) : IExecutionGa
 
     private void Run(Func<RuntimeSemanticsEvaluationResult> program)
     {
+        RuntimeSemanticsEvaluationResult result = default;
+        Exception? failure = null;
         try
         {
-            var result = program();
-            TaskCompletionSource<ExecutionStop> last;
-            lock (_gate)
-            {
-                last = _next!;
-            }
-
-            session.Halt.Gate = null;
-            last.SetResult(new ExecutionStop(result));
+            result = program();
         }
         catch (Exception exception)
         {
-            TaskCompletionSource<ExecutionStop> last;
-            lock (_gate)
-            {
-                last = _next!;
-            }
+            failure = exception;
+        }
 
+        // none when the program was abandoned: nobody waits for its end.
+        TaskCompletionSource<ExecutionStop>? last;
+        lock (_gate)
+        {
+            (last, _next) = (_next, null);
             session.Halt.Gate = null;
-            last.SetException(exception);
+        }
+
+        if (failure is null)
+        {
+            last?.SetResult(new ExecutionStop(result));
+        }
+        else
+        {
+            last?.SetException(failure);
         }
     }
 

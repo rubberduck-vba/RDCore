@@ -158,6 +158,8 @@ internal sealed class SessionObjectHost : ISessionObjectHost
             {
                 failure = exception;
             }
+
+            Forms.SessionForms.Of(_session).HideAllIfEnded(_session);
         }
 
         if (call.IsSynchronous)

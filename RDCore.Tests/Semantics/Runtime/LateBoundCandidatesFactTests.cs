@@ -17,6 +17,8 @@ public sealed class LateBoundCandidatesFactTests
         "Public Tag As Long",
         "Public Property Get Value() As Long", "Attribute Value.VB_UserMemId = 0", "Value = m", "End Property",
         "Public Property Let Value(ByVal v As Long)", "Attribute Value.VB_UserMemId = 0", "m = v", "End Property",
+        "Public Property Get Level() As Long", "Level = m", "End Property",
+        "Private Property Let Level(ByVal v As Long)", "m = v", "End Property",
         "Friend Function Badge() As String", "Badge = \"b\"", "End Function",
         "Private Function Secret() As Long", "Secret = 1", "End Function"));
 
@@ -31,14 +33,17 @@ public sealed class LateBoundCandidatesFactTests
         "Public Function Item(ByVal key As Variant) As Long", "Attribute Item.VB_UserMemId = 0", "Item = 1", "End Function"));
 
     // the candidates of the procedure's one member access, each as the module and member it addresses, and its access modifier; null when not known.
-    private static async Task<(MemberAccessOperationSemanticFlags Flags, string? Candidates)> CandidatesOfAsync(string parameters, string body)
+    private static async Task<(MemberAccessOperationSemanticFlags Flags, string? Candidates)> CandidatesOfAsync(
+        string parameters, string body, string declarations = "")
     {
-        var program = $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\nPublic Sub Main({parameters})\r\n"
+        var program = $"Attribute VB_Name = \"Program\"\r\nOption Explicit\r\n{declarations}\r\nPublic Sub Main({parameters})\r\n"
             + $"{string.Join("\r\n", body.Split('|'))}\r\nEnd Sub\r\n";
         var model = await ModuleWorkspace.ModelAsync([Holder, Shape, Square, Bag], program);
         Assert.IsTrue(model.IsValid, string.Join("; ", model.CompileErrors.Select(error => error.Verbose)));
 
-        var access = model.Procedures.Single().Runtime!.Operations.OfType<MemberAccessFact>().Single();
+        // a variable written through its module's name is a member access too: the late-bound one is the one asked about.
+        var access = model.Procedures.Single().Runtime!.Operations.OfType<MemberAccessFact>()
+            .Single(fact => declarations.Length == 0 || fact.Flags.HasFlag(MemberAccessOperationSemanticFlags.LateBound));
         return (access.Flags, access.LateBoundCandidates is { } candidates
             ? string.Join(", ", candidates.Select(candidate => $"{candidate.Member.Fragment.TrimStart('#')} {candidate.Access}"))
             : null);
@@ -46,6 +51,8 @@ public sealed class LateBoundCandidatesFactTests
 
     [TestMethod]
     [DataRow("Set o = New Holder|x = o.Value", "Holder.Value Public, Holder.Value]Let Public", DisplayName = "a property: its Get and its Let")]
+    [DataRow("Set o = New Holder|x = o.Level", "Holder.Level Public, Holder.Level]Let Private", DisplayName = "a Public Get brings its Private Let")]
+    [DataRow("Dim c As New Collection|Set o = c|x = o.Count", "VBA.Collection.Count Public", DisplayName = "an object held as a class of the standard library")]
     [DataRow("Set o = New Holder|x = o.Tag", "Holder.Tag Public", DisplayName = "a public variable")]
     [DataRow("Set o = New Holder|x = o.Badge", "Holder.Badge Friend", DisplayName = "a Friend member, from code of its project")]
     [DataRow("Set o = New Holder|x = o.Secret", "", DisplayName = "a Private member: none, which raises 438")]
@@ -55,6 +62,8 @@ public sealed class LateBoundCandidatesFactTests
     [DataRow("Set o = New Bag|x = o(1)", "Bag.Item Public", DisplayName = "the default member an argument list goes to")]
     [DataRow("Set o = New Holder|Set o = New Square|x = o.Side", "Square.Side Public", DisplayName = "each class the module's Set statements give it")]
     [DataRow("Set o = New Collection|x = o.Count", "VBA.Collection.Count Public", DisplayName = "a class of a library, addressed under the library")]
+    [DataRow("Set o = New Holder|With o|With .Tag|End With|End With", "Holder.Tag Public",
+        DisplayName = "the member that opens a nested With, of the outer With's object")]
     public async Task ALateBoundAccessOfAnObjectOfAKnownClass_MayReachTheMembersOfItsName(string body, string expected)
     {
         var (flags, candidates) = await CandidatesOfAsync("", "Dim o As Object|Dim x As Variant|" + body);
@@ -73,10 +82,19 @@ public sealed class LateBoundCandidatesFactTests
     }
 
     [TestMethod]
+    public async Task ALateBoundAccessOfAVariableSetThroughItsModulesName_MayReachTheMembersOfItsName()
+    {
+        var (_, candidates) = await CandidatesOfAsync("", "Dim x As Variant|Set Program.held = New Holder|x = held.Tag", "Private held As Object");
+
+        Assert.AreEqual("Holder.Tag Public", candidates);
+    }
+
+    [TestMethod]
     [DataRow("ByVal o As Object", "Dim x As Variant|x = o.Value", DisplayName = "an object given as an argument")]
     [DataRow("", "Dim o As Object|Dim x As Variant|x = o.Value", DisplayName = "Nothing, which raises 91")]
     [DataRow("", "Dim o As Object|Dim s As IShape|Dim x As Variant|Set s = New Square|Set o = s|x = o.Area",
         DisplayName = "an object assigned from a variable, of any class that implements the one it is declared as")]
+    [DataRow("", "Dim o As Object|Dim x As Variant|Set o = New IShape|x = o.Area", DisplayName = "an object of a class another class implements")]
     public async Task ALateBoundAccessOfAnObjectThatIsNotKnown_HasNoKnownCandidates(string parameters, string body)
     {
         var (flags, candidates) = await CandidatesOfAsync(parameters, body);

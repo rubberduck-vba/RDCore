@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging.Abstractions;
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.Runtime.Support.Host;
@@ -14,6 +15,7 @@ using RDCore.SDK.Runtime.Libraries;
 using RDCore.Runtime.Semantics;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
+using System.IO.Abstractions;
 using System.IO.Abstractions.TestingHelpers;
 using System.Text.Json;
 using RDCore.Runtime.LanguageCore.Static;
@@ -112,12 +114,29 @@ internal static class ModuleWorkspace
         => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true);
 
     /// <summary>
+    /// <see cref="RunProgramFirstAsync(IReadOnlyList{ValueTuple{string, string}}, IReadOnlyList{ValueTuple{string, string}}, string)"/> with <paramref name="engine"/>.
+    /// </summary>
+    public static Task<string[]> RunProgramFirstAsync(IReadOnlyList<(string Name, string Source)> classes, IReadOnlyList<(string Name, string Source)> modules, string program,
+        VBExecutionEngine engine)
+        => RunCoreAsync(classes, program, errorsOnly: false, modules: modules, programFirst: true, engine: engine);
+
+    /// <summary>
     /// Loads the workspace of <paramref name="classes"/> and the <c>Program</c> standard module the way <see cref="RunAsync"/> does, and gives the
     /// errors that stopped a module from loading, instead of running it.
     /// </summary>
     /// <returns>The errors of every module, one each; empty when every module loaded.</returns>
     public static Task<string[]> LoadErrorsAsync(IReadOnlyList<(string Name, string Source)> classes, string program)
         => RunCoreAsync(classes, program, errorsOnly: true);
+
+    /// <summary>
+    /// Loads the workspace like <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>, in another environment.
+    /// </summary>
+    /// <param name="classes">The class modules of the workspace.</param>
+    /// <param name="program">The source of the <c>Program</c> standard module.</param>
+    /// <param name="environment">What else the environment says, given the profile a workspace is loaded with.</param>
+    public static Task<string[]> LoadErrorsAsync(
+        IReadOnlyList<(string Name, string Source)> classes, string program, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile> environment)
+        => RunCoreAsync(classes, program, errorsOnly: true, environment: environment);
 
     /// <summary>
     /// The errors that stopped the <c>Program</c> standard module from loading, as <see cref="LoadErrorsAsync(IReadOnlyList{ValueTuple{string, string}}, string)"/>
@@ -381,10 +400,12 @@ internal static class ModuleWorkspace
     /// <param name="inspect">Given the session provider and the run sessions, once every module is loaded.</param>
     /// <param name="libraries">The libraries the project references; only the standard library when omitted.</param>
     /// <param name="classes">The class modules of the workspace; none when omitted.</param>
+    /// <param name="environment">What else the environment says, given the profile the workspace has; that profile when omitted.</param>
     public static Task WithRunSessionsAsync(
         IReadOnlyList<(string Name, string Source)> modules, string program, Func<EnvironmentSessionProvider, RunSessions, Task> inspect,
-        WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null)
-        => RunCoreAsync(classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect);
+        WorkspaceLibraries? libraries = null, IReadOnlyList<(string Name, string Source)>? classes = null,
+        Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null)
+        => RunCoreAsync(classes ?? [], program, errorsOnly: true, modules: modules, libraries: libraries, withRuns: inspect, environment: environment);
 
     /// <summary>
     /// The project file of the workspace every run loads, which a client names the project by.
@@ -518,6 +539,8 @@ internal static class ModuleWorkspace
     /// <param name="unattended">Whether the program runs unattended, with nobody to answer a dialog; attended when omitted.</param>
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>); none when omitted.</param>
     /// <param name="blocks">Whether a module file may hold blocks, whose parts of one name are one module (RD-VBAL §5.1); it may not when omitted.</param>
+    /// <param name="sessionFileSystem">The file system the program's file statements act on; the real disk when omitted.</param>
+    /// <param name="afterLoading">Given the session before the program starts, once its code is loaded; nothing when omitted.</param>
     public static Task InspectAsync(
         IReadOnlyList<(string Name, string Source)> classes, string program,
         Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect, Func<EnvironmentSessionProvider, Task>? cancelWhen = null,
@@ -526,10 +549,13 @@ internal static class ModuleWorkspace
         VBExecutionEngine? engine = null, bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source)>? modules = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IHostInteractionChannel? interaction = null,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, bool unattended = false,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false)
-        => RunCoreAsync(classes, program, errorsOnly: false, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false, IFileSystem? sessionFileSystem = null,
+        ILogger<EnvironmentSessionProvider>? logger = null, Func<EnvironmentSessionProvider, Task>? afterLoading = null)
+        => RunCoreAsync(classes, program, errorsOnly: false, afterLoading, logger: logger, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug,
+            libraries: libraries,
             configuration: configuration, engine: engine, releaseDropsDebugStatements: releaseDropsDebugStatements, modules: modules, environment: environment,
-            interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks);
+            interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks,
+            sessionFileSystem: sessionFileSystem);
 
     /// <summary>
     /// A task that completes once the program runs, as the session's execution says when its state changes: for <c>cancelWhen</c>, a break of a program that runs.
@@ -604,7 +630,8 @@ internal static class ModuleWorkspace
         bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool unattended = false,
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
-        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null)
+        Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null,
+        IFileSystem? sessionFileSystem = null, ILogger<EnvironmentSessionProvider>? logger = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -655,9 +682,10 @@ internal static class ModuleWorkspace
         var outside = libraries?.Outside ?? (libraries?.Automation is { } automation ? MachineExternal.World with { Automation = automation } : null);
         // let go of once the test has the run's result: the files its program left open close with the session.
         using var sessionProvider = new EnvironmentSessionProvider(
-            hostProfile, moduleFiles, NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
-            // the real disk: the programs these tests run do their file I/O on real temporary files, which the modules' file system does not hold.
-            sessionFileSystem: new System.IO.Abstractions.FileSystem());
+            hostProfile, moduleFiles, logger ?? NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
+            // the real disk, unless the test brings a file system: a program that does file I/O otherwise does it on real temporary files, which the modules'
+            // file system does not hold.
+            sessionFileSystem: sessionFileSystem ?? new System.IO.Abstractions.FileSystem());
         sessionProvider.InProcessLibraries = libraries?.InProcessLibraries;
         var workspaceRoot = Wire.FileUri(Root);
         sessionProvider.Compose(project.ProjectInfo, workspaceRoot);
@@ -721,6 +749,11 @@ internal static class ModuleWorkspace
         // without a debugger, a program runs to its end inside the request.
         sessionProvider.Interaction = interaction;
         using var cancellation = new CancellationTokenSource();
+        if (afterLoading is not null)
+        {
+            await afterLoading(sessionProvider);
+        }
+
         var reached = cancelWhen?.Invoke(sessionProvider);
         var running = Task.Run(() => Execute(cancellation.Token));
         if (reached is not null)
@@ -856,6 +889,7 @@ internal static class ModuleWorkspace
                         WorkspaceRoot = workspaceRoot,
                         ModuleUri = module.Uri,
                         ModuleName = module.Module.Name,
+                        ModuleType = module.Module.Type,
                         Symbols = SymbolDescriptorProjector.Project(symbols, module.Uri),
                         Directives = ModuleKinds.DirectivesOf(module.Module.Type, module.Parse.SyntaxTree!.GetModuleDirectives()),
                         ImplementedInterfaceNames = module.Parse.SyntaxTree!.GetImplementedInterfaceNames(),
@@ -877,6 +911,7 @@ internal static class ModuleWorkspace
                     WorkspaceRoot = workspaceRoot,
                     ModuleUri = module.Uri,
                     ModuleName = module.Module.Name,
+                    ModuleType = module.Module.Type,
                     Directives = ModuleKinds.DirectivesOf(module.Module.Type, module.Parse.SyntaxTree.GetModuleDirectives()),
                     ImplementedInterfaceNames = module.Parse.SyntaxTree!.GetImplementedInterfaceNames(),
                     ImplementedInterfaceLocations = module.Parse.SyntaxTree!.GetImplementedInterfaceLocations(),

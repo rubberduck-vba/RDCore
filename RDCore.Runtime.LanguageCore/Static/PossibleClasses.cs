@@ -11,6 +11,7 @@ using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.StdLib;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
 using RDCore.SDK.Semantics;
@@ -19,6 +20,7 @@ namespace RDCore.Runtime.LanguageCore.Static;
 
 // MS-VBAL §5.6.12, §6.1.2.8.1.4
 // a fact for tooling, never a declaration: nothing true or not of a class it may hold is a compile error.
+// IsComplete: every class of the session's projects that the object may be of is listed. It is said only where it is proven; anything else may be any class.
 public sealed record class PossibleClasses(ImmutableArray<SemanticId> Classes, bool IsComplete)
 {
     public static PossibleClasses Unknown { get; } = new([], false);
@@ -75,43 +77,61 @@ public sealed class AssignedClasses : IPossibleClassesSource
             && !IsAssignedOtherwise(query, name, variable);
         foreach (var (assignment, scope) in ObjectClassInference.SetAssignmentsOf(query.Context, name, variable, query.ScopeTree, query.ModuleUri, query.Module))
         {
-            var (isKnown, assigned) = ClassOf(query.Context with { Scope = scope, EnclosingWithTargetType = null, Bindings = null }, assignment.Value);
-            isComplete &= isKnown;
-            if (assigned is { } known && !classes.Contains(known))
-            {
-                classes.Add(known);
-            }
+            var assigned = ClassesAssigned(
+                query.Context with { Scope = scope, EnclosingWithTargetType = null, Bindings = null }, query.ScopeTree, assignment.Value);
+            isComplete &= assigned.IsComplete;
+            classes.AddRange(assigned.Classes.Where(candidate => !classes.Contains(candidate)));
         }
 
         return new(classes.ToImmutable(), isComplete);
     }
 
-    // the class of the object an assignment assigns, and whether it is known: Nothing is known to be of none.
-    private static (bool IsKnown, SemanticId? Class) ClassOf(StaticEvaluationContext context, ExpressionNode value)
+    // the classes of the object an assignment assigns: Nothing is known to be of none.
+    private static PossibleClasses ClassesAssigned(StaticEvaluationContext context, ScopeTree tree, ExpressionNode value)
     {
         if (value is LiteralExpressionNode { StaticValue: VBNothingValue })
         {
-            return (true, null);
+            return new([], true);
         }
 
         var facts = new ExpressionFactCollector();
         var result = ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = facts }, value);
         if (!result.IsSuccess)
         {
-            return (false, null);
+            return PossibleClasses.Unknown;
         }
 
         if (result.Result is VBClassType typed)
         {
-            return (true, typed.Symbol.SemanticId);
+            if (IsOfExactlyItsClass(context, value))
+            {
+                return new([typed.Symbol.SemanticId], true);
+            }
+
+            // MS-VBAL §5.3.1.9: what is only declared to be of a class may be of one that implements it.
+            var declared = VBProjectSymbol.ResolveClass(context.Resolver, typed.Symbol) ?? typed.Symbol;
+            return new([typed.Symbol.SemanticId, .. Implementers.Of(tree, declared.SemanticId)], IsHeldByImplementersOnly(tree, declared));
         }
 
         // a class of a library the project does not reference is never one the project resolves: what it is, is not said here.
         return facts.TryGet(value.Identity, out var fact) && fact.Creates is { Source: not ObjectClassSource.UnreferencedLibrary } creates
             && VBProjectSymbol.ResolveQualifiedType(context.Resolver, creates.Library, creates.ClassName, context.Scope.Uri).Symbol is VBClassModuleSymbol created
-            ? (true, created.SemanticId)
-            : (false, null);
+            ? new([created.SemanticId], true)
+            : PossibleClasses.Unknown;
     }
+
+    // whether an object declared as the class is of that class or of one that implements it, and of no other: a class of the workspace's projects, and a class
+    // of the standard library but for IUnknown. An object of any other library's class is of what its server or its host says when the code runs: it may
+    // be a document module or a form with nothing in the code saying so.
+    private static bool IsHeldByImplementersOnly(ScopeTree tree, VBClassModuleSymbol declared)
+        => Implementers.ClosuresOf(tree.Global).ContainsKey(declared.Uri.AbsoluteUri)
+            || declared.GetProperty(SymbolProperties.Library) == StandardLibrary.LibraryName && !SetCoercionFacts.IsRootInterface(declared);
+
+    // New, Me and the default instance of a class are an object of that class itself.
+    private static bool IsOfExactlyItsClass(StaticEvaluationContext context, ExpressionNode value)
+        => value is NewExpressionNode or InstanceExpressionNode
+            || value is SimpleNameExpressionNode name
+                && context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is VBPredeclaredInstanceSymbol;
 
     // a variable that only the code of its own module can assign: a local that is not a parameter, a Private variable of the module.
     private static bool IsAssignedInModuleOnly(Symbol? variable) => variable switch
@@ -142,8 +162,7 @@ public sealed class AssignedClasses : IPossibleClassesSource
             foreach (var expression in written)
             {
                 var argument = expression is NamedArgumentNode named ? named.Value : expression;
-                if (argument is SimpleNameExpressionNode other && string.Equals(other.IdentifierName, name.IdentifierName, StringComparison.OrdinalIgnoreCase)
-                    && ObjectClassInference.Binds(query.Context, query.ScopeTree, query.ModuleUri, other, variable))
+                if (ObjectClassInference.Writes(query.Context, query.ScopeTree, query.ModuleUri, argument, name, variable))
                 {
                     return true;
                 }

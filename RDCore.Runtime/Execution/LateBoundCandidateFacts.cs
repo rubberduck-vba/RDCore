@@ -7,7 +7,6 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
-using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -18,8 +17,9 @@ using RDCore.SDK.Semantics.Flags;
 
 namespace RDCore.Runtime.Execution;
 
-// MS-VBAL §5.6.12, §5.6.3: what a late-bound member access may reach when it runs is a member of its name of the class of the object, as code of the
-// access's project sees the class (§5.3.1.1: a Friend member is its own project's). The sweep evaluates each instruction once and follows no path, so the
+// MS-VBAL §5.6.12, §5.6.3: what a late-bound member access may reach when it runs is a member of its name of the class of the object, as a late-bound
+// call from code of the access's project reaches it (ProjectVisibility.MembersReachedLate, RD-VBAL §5.3.1.1: the members that code sees, and every
+// accessor of a property it sees a Public accessor of). The sweep evaluates each instruction once and follows no path, so the
 // object it accesses the member on says nothing of the classes the code may give it: those are the classes of the objects the module's Set statements give
 // the variable (AssignedClasses), when nothing else can assign it. An object of a class that another class implements may be of that other class, and is
 // not known.
@@ -77,9 +77,8 @@ internal static class LateBoundCandidateFacts
                 return null;
             }
 
-            var named = classModule.DefaultInterfaceMembers
-                .Where(member => member is not VBEventMemberSymbol && string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)
-                    && ProjectVisibility.Instance.IsVisibleFrom(member, classModule, project))
+            var named = ProjectVisibility.MembersReachedLate(classModule, name, project)
+                .Where(member => member is not VBEventMemberSymbol)
                 .ToArray();
 
             // an object of an extensible class can have members its class does not declare.
@@ -99,18 +98,11 @@ internal static class LateBoundCandidateFacts
     private static ExpressionNode? ObjectOf(ModuleNode module, ExpressionNode access) => access switch
     {
         MemberAccessExpressionNode { Owner: { } owner } => owner,
-        MemberAccessExpressionNode or DictionaryAccessExpressionNode { Owner: null } => EnclosingWithTargetOf(module, access),
+        MemberAccessExpressionNode or DictionaryAccessExpressionNode { Owner: null } => module.WithExpressionAround(access.SourceLocation),
         DictionaryAccessExpressionNode { Owner: { } owner } => owner,
         IndexExpressionNode index => index.Callee,
         _ => access,
     };
-
-    private static ExpressionNode? EnclosingWithTargetOf(ModuleNode module, ExpressionNode access)
-        => module.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.SourceLocation.Range.Start
-                && access.SourceLocation.Range.End <= with.SourceLocation.Range.End)
-            .OrderByDescending(with => with.SourceLocation.Range.Start)
-            .FirstOrDefault()?.WithExpression;
 
     // the classes of the objects the module's Set statements give the variable, when they are every object it can hold: none when what can assign it is not
     // all seen. An object of a class that another class implements may be of that other class (§5.3.1.9), and is not known.
@@ -125,7 +117,8 @@ internal static class LateBoundCandidateFacts
         var classes = ImmutableArray.CreateBuilder<VBClassModuleSymbol>();
         foreach (var assigned in possible.Classes)
         {
-            if (!symbols.TryGetModule(assigned.Uri, out var found) || found is not VBClassModuleSymbol classModule || IsImplemented(tree, classModule))
+            if (!symbols.TryGetModule(assigned.Uri, out var found) || found is not VBClassModuleSymbol classModule
+                || Implementers.Of(tree, assigned).Any())
             {
                 return [];
             }
@@ -135,8 +128,4 @@ internal static class LateBoundCandidateFacts
 
         return classes.ToImmutable();
     }
-
-    private static bool IsImplemented(ScopeTree tree, VBClassModuleSymbol classModule)
-        => tree.Global.Declarations.OfType<VBClassModuleSymbol>().Any(other => other.ImplementedInterfaceNames
-            .Any(name => string.Equals(name.Split('.')[^1], classModule.Name, StringComparison.OrdinalIgnoreCase)));
 }

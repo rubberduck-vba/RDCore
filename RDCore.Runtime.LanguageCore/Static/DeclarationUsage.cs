@@ -68,6 +68,9 @@ public static class DeclarationUsage
 
             // a procedure that several Declare statements declare is declared on every platform one of them is compiled on.
             var statements = symbol is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol ? statementsCompiledOn?.Invoke(symbol) : null;
+            var readOrGiven = ReadOrGivenAs(symbol, candidates);
+            // the accessor that stands for a property may be its Let or its Set, which return nothing: the property's type is what it is read as.
+            var type = kind is DeclarationKind.Property ? readOrGiven : (symbol as ITypedSymbol)?.ResolvedType;
             facts.Add(new DeclarationFact(
                 symbol.SemanticId, symbol.Name, kind!.Value, AccessOf(symbol), IsImplicit(symbol), LocationOf(symbol), counted?.Count)
             {
@@ -80,10 +83,13 @@ public static class DeclarationUsage
                 AutoInstantiates = ClassFacts.AutoInstantiatedClassOf(symbol)?.SemanticId,
                 CompiledOn = statements?.Aggregate(CompiledPlatforms.None, (all, statement) => all | statement),
                 StatementsCompiledOn = statements ?? default,
-                TypeKind = DeclaredTypeKinds.Of((symbol as ITypedSymbol)?.ResolvedType).Kind,
-                IsArray = symbol is ITypedSymbol { ResolvedType: VBArrayType },
-                IsFixedSize = DeclaredTypeKinds.IsFixedSize((symbol as ITypedSymbol)?.ResolvedType),
-                DeclaredClasses = classModuleOf is not null && ReadOrGivenAs(symbol, candidates) is { } declaredType
+                TypeKind = DeclaredTypeKinds.Of(type).Kind,
+                IsArray = type is VBArrayType,
+                IsFixedSize = DeclaredTypeKinds.IsFixedSize(type),
+                // no name for what has no type a value has: a Sub, a type that did not resolve.
+                DeclaredType = DeclaredTypeKinds.Of(type).Kind is null ? null : DeclaredTypeKinds.NameOf(type),
+                IsLongPtr = DeclaredTypeKinds.IsLongPtr(type),
+                DeclaredClasses = classModuleOf is not null && readOrGiven is { } declaredType
                     ? DeclaredClassFact.Of(declaredType, classModuleOf)
                     : default,
             });
@@ -455,18 +461,21 @@ public static class DeclarationUsage
     private static Dictionary<string, References> Tally(IEnumerable<Code> code)
     {
         var references = new Dictionary<string, References>(StringComparer.Ordinal);
+        // a declaration's key is its whole address written again: made once, however many references it has.
+        var keys = new Dictionary<SemanticId, string>();
+        string KeyOf(SemanticId symbol) => keys.TryGetValue(symbol, out var key) ? key : keys[symbol] = Key(symbol);
         foreach (var (procedure, all, byRef) in code)
         {
             var expressions = all as IReadOnlyCollection<ExpressionFact> ?? [.. all];
             var bound = Bound(expressions)
-                .GroupBy(fact => (Key: Key(fact.Binding!.Value), fact.Location.Range.Start))
+                .GroupBy(fact => (Key: KeyOf(fact.Binding!.Value), fact.Location.Range.Start))
                 .SelectMany(group => group.Any(fact => fact.Flags.HasFlag(ValueExpressionSemanticFlags.ProcedureCall))
                     ? Call(procedure, [.. group], expressions)
                     : group.Select(fact => (Fact: fact, Kind: KindOf(fact, byRef), fact.Flags)))
                 .OrderBy(reference => reference.Fact.Location.Range.Start);
             foreach (var (fact, kind, flags) in bound)
             {
-                var key = Key(fact.Binding!.Value);
+                var key = KeyOf(fact.Binding!.Value);
                 if (!references.TryGetValue(key, out var found))
                 {
                     references[key] = found = new References();
@@ -531,7 +540,8 @@ public static class DeclarationUsage
     private static string Key(SemanticId symbol)
     {
         var address = Uri.UnescapeDataString(symbol.Uri.AbsoluteUri).ToUpperInvariant();
-        return address.EndsWith("]LET", StringComparison.Ordinal) || address.EndsWith("]SET", StringComparison.Ordinal) ? address[..^4] : address;
+        // the suffix of an accessor's address is what follows its last ']'.
+        return SymbolUri.AccessorOf(symbol.Uri) is PropertyAccessors.None ? address : address[..address.LastIndexOf(']')];
     }
 
     // a member that a form's designer declares on its class is declared by no text of the module. Its parameters are those of the form object's member, or of
@@ -541,7 +551,8 @@ public static class DeclarationUsage
             ? new Symbol[] { member }
             : new Symbol[] { member }
                 .Concat(MemberParameters.Of(member))
-                .Concat(MemberLocals.Of(member)));
+                .Concat(MemberLocals.Of(member))
+                .Concat(member is VBUserDefinedTypeMemberSymbol { Members.IsDefault: false } record ? record.Members : []));
 
     // a local, a parameter, and a variable or a constant of the module that is not Public or Friend: nothing outside the module's code can refer to them, and
     // what refers to one by name is an expression. A procedure, a property or an event can be called with no expression that names it.
@@ -662,6 +673,8 @@ public static class DeclarationUsage
         VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol => DeclarationKind.Property,
         VBFunctionMemberSymbol or VBProcedureMemberSymbol => DeclarationKind.Procedure,
         VBEventMemberSymbol => DeclarationKind.Event,
+        // what reads a field is not counted: its count is left unstated, which means unknown.
+        VBUserDefinedTypeFieldSymbol => DeclarationKind.TypeMember,
         _ => null,
     };
 

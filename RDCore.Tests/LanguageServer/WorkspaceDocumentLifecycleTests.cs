@@ -36,6 +36,36 @@ public sealed class WorkspaceDocumentLifecycleTests
 
     private static DocumentState StateOf(DocumentStateProvider state, Uri uri) => state.GetCurrentState(new TextDocumentIdentifier(uri));
 
+    // ---- a renamed file's companion ----
+
+    [TestMethod]
+    [DataRow("Form1.rdform", false, false, DisplayName = "ported: the .frx is not the .rdform's")]
+    [DataRow("Form1.rdform", true, false, DisplayName = "ported, and open at its new path")]
+    [DataRow("Renamed.frm", false, true, DisplayName = "renamed: the .frx goes with it")]
+    [DataRow("Renamed.frm", true, true, DisplayName = "renamed, and open at its new path")]
+    public async Task AMovedForm_KeepsItsCompanion_OnlyWhileItsExtensionIsTheSame(string newName, bool openThere, bool kept)
+    {
+        const string form = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Form1 \r\n   OleObjectBlob   =   \"Form1.frx\":0000\r\nEnd\r\n";
+        _files.AddFile(Path.Combine(Root, "Form1.frm"), new MockFileData(form));
+        _files.AddFile(Path.Combine(Root, "Form1.frx"), new MockFileData([1, 2, 3]));
+        var sut = Sut();
+        var id = new TextDocumentIdentifier(UriOf("Form1.frm"));
+        var moved = new TextDocumentIdentifier(UriOf(newName));
+        _state.Initialize([id]);
+        await sut.TryLoadAsync(id);
+        if (openThere)
+        {
+            // the client opens the new path before it says the file was renamed, and the old companion is not there to be read with it.
+            _files.RemoveFile(Path.Combine(Root, "Form1.frx"));
+            sut.Open(moved.Uri.ToUri(), newName.EndsWith(".frm", StringComparison.Ordinal) ? form : "Option Explicit\r\n", version: 1);
+        }
+
+        Assert.IsTrue(sut.Move(id, moved));
+
+        Assert.IsTrue(sut.TryGetDocument(moved.Uri.ToUri(), out var document));
+        CollectionAssert.AreEqual(kept ? new byte[] { 1, 2, 3 } : [], document.Companion.ToArray());
+    }
+
     // ---- didOpen ----
 
     [TestMethod]

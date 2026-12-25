@@ -283,6 +283,9 @@
   <data name="Port_AtLine" xml:space="preserve">
     <value>{0}, ligne {1} : {2}</value>
   </data>
+  <data name="Port_Done" xml:space="preserve">
+    <value>Formulaires portés : {0} sur {1}. Avertissements : {2}.</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>PRÊT.</value>
   </data>
@@ -520,9 +523,6 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>la requête ne portait aucune instruction</value>
   </data>
-  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
-    <value>une instruction tapée à un arrêt s'exécute dans une activation du programme en attente (rdcore/host/debug/execute)</value>
-  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Chronomètre l'interpréteur sur un workspace, ou sur le corpus intégré : parsing, chargement, analyse, puis chaque cas Bench*.</value>
   </data>
@@ -546,6 +546,12 @@
   </data>
   <data name="Compose_Written" xml:space="preserve">
     <value>La composition de {0} est écrite dans {1}.</value>
+  </data>
+  <data name="Output_LeavesTheMachine" xml:space="preserve">
+    <value>Rien n'est écrit : « {0} », dans « {1} », mène à une autre machine, ou à un périphérique. Retirez le lien, ou dites où écrire avec --output.</value>
+  </data>
+  <data name="Output_NameIsNoFileName" xml:space="preserve">
+    <value>Rien n'est écrit : la sortie porte le nom du projet, et « {0} » ne peut pas être le nom d'un fichier. Le nom d'un fichier n'est pas vide, n'a pas de caractère comme \ ou /, et n'est pas un nom que Windows réserve, comme CON ou NUL. Changez le nom du projet dans son fichier de projet, ou utilisez {1}.</value>
   </data>
   <data name="Build_NameTaken" xml:space="preserve">
     <value>Un programme ne peut pas s'appeler {0} : le runtime sur lequel il s'exécute a un assembly de ce nom. Nommez-le avec --name.</value>
@@ -603,6 +609,9 @@
   </data>
   <data name="Compilation_Reason_OperandPassedByReference" xml:space="preserve">
     <value>une variable lue dans une expression qui la passe aussi par référence à un appel : {0}</value>
+  </data>
+  <data name="Compilation_Reason_ResultGivenToCall" xml:space="preserve">
+    <value>un résultat de fonction donné à un appel qui peut en prendre l'adresse : {0}</value>
   </data>
   <data name="Compilation_Reason_Member" xml:space="preserve">
     <value>un membre d'un objet : {0}</value>
@@ -779,7 +788,7 @@
     <value>{0} = {1}. Ce réglage prend effet au prochain démarrage de la plateforme.</value>
   </data>
   <data name="Config_TrustSensitive" xml:space="preserve">
-    <value>{0} décide de ce qu'un programme peut faire à cette machine. Ne le changez que pour du code en lequel vous avez confiance.</value>
+    <value>{0} décide de ce qu'un programme peut faire à cette machine, ou d'où la plateforme lit des fichiers. Ne le changez que pour ce en quoi vous avez confiance.</value>
   </data>
   <data name="Config_Reset" xml:space="preserve">
     <value>{0} paramètre(s) réinitialisé(s) : les valeurs avec lesquelles la plateforme a été déployée s'appliquent de nouveau.</value>
@@ -996,6 +1005,17 @@
   </data>
   <data name="BenchMsVba_DeclareNeeds64Bit" xml:space="preserve">
     <value>Les cas Declare requièrent Excel 64 bits, et cet Excel est {0} : la section declare n&apos;a pas été exécutée, et le fichier conserve celle qu&apos;il a.</value>
+  </data>
+  <data name="BenchMsVba_DeclareNotTrusted" xml:space="preserve">
+    <value>Les cas Declare ne s&apos;exécutent que lorsque kernel32 est appelée dans le processus : la politique d&apos;exécution ne le permet pas; la section declare n&apos;a donc pas été exécutée, et le fichier conserve celle qu&apos;il a. Faites confiance à la bibliothèque avec Environment.ExecutionPolicy.LibraryImports.TrustedLibraries.</value>
+  </data>
+  <data name="BenchMsVba_Spread" xml:space="preserve">
+    <value>Cas dont les rondes s&apos;écartent de plus de {0} fois (l&apos;exécution la plus rapide de la ronde la plus lente, divisée par celle de la ronde la plus rapide) :</value>
+    <comment>{0}: the ratio above which a case is listed.</comment>
+  </data>
+  <data name="BenchMsVba_SpreadCase" xml:space="preserve">
+    <value>  {0} : MS-VBA {1:0.00}, RD-VBA {2:0.00}</value>
+    <comment>{0}: the case. {1}: MS-VBA's ratio. {2}: RD-VBA's ratio.</comment>
   </data>
   <data name="BenchMsVba_NeedsWindows" xml:space="preserve">
     <value>rdc bench-msvba exécute MS-VBA dans Excel, et l&apos;automatisation d&apos;Excel requiert Windows : rien n&apos;a été exécuté.</value>
@@ -1272,5 +1292,88 @@
   </data>
   <data name="NewWorkspace_Counts" xml:space="preserve">
     <value>{0} module(s), {1} autre(s) fichier(s)</value>
+  </data>
+  <data name="CLI_Marketplace_TenantId" xml:space="preserve">
+    <value>L'identifiant du locataire où rdc login ouvre la session : vide tant qu'il n'y a pas de place de marché. Seul le fichier de paramètres de la plateforme le définit.</value>
+  </data>
+  <data name="CLI_Marketplace_ClientId" xml:space="preserve">
+    <value>L'identifiant public de rdc dans ce locataire. Seul le fichier de paramètres de la plateforme le définit.</value>
+  </data>
+  <data name="CLI_Marketplace_Scope" xml:space="preserve">
+    <value>L'autorisation que demande rdc login : les téléchargements de la place de marché. Seul le fichier de paramètres de la plateforme la définit.</value>
+  </data>
+  <data name="Login_Summary" xml:space="preserve">
+    <value>Ouvre une session dans la place de marché des extensions (pas encore ouverte), avec votre navigateur.</value>
+  </data>
+  <data name="Login_Title" xml:space="preserve">
+    <value>Ouvrir une session</value>
+  </data>
+  <data name="Login_DeviceHelp" xml:space="preserve">
+    <value>Afficher un code à taper dans un navigateur, sur cette machine ou une autre, au lieu d'ouvrir le navigateur.</value>
+  </data>
+  <data name="Login_NotAvailable" xml:space="preserve">
+    <value>La place de marché des extensions n'est pas encore offerte : il n'y a pas de session à ouvrir.</value>
+  </data>
+  <data name="Login_NoStore" xml:space="preserve">
+    <value>Ce système n'a pas de trousseau ni d'autre stockage protégé que rdc puisse utiliser. rdc ne garde jamais une session dans un simple fichier : celle-ci se terminera avec la commande.</value>
+  </data>
+  <data name="Login_Opening" xml:space="preserve">
+    <value>Votre navigateur s'ouvre. Ouvrez-y une session, puis revenez ici. Ctrl+C annule.</value>
+  </data>
+  <data name="Login_CodeWarning" xml:space="preserve">
+    <value>Ne tapez qu'un code que vous avez demandé vous-même, avec cette commande. Si quelqu'un d'autre vous a envoyé un code, ne le tapez pas : sa session s'ouvrirait avec votre compte.</value>
+  </data>
+  <data name="Login_Code" xml:space="preserve">
+    <value>Ouvrez {0} dans un navigateur et tapez le code {1}. Il est valide jusqu'à {2}. Ctrl+C annule.</value>
+    <comment>{0}: the address of the page; {1}: the code; {2}: a time, such as 14:05.</comment>
+  </data>
+  <data name="Login_SignedIn" xml:space="preserve">
+    <value>Votre session est ouverte. rdc logout la ferme.</value>
+  </data>
+  <data name="Login_NotKept" xml:space="preserve">
+    <value>La session s'est ouverte, mais ce système n'a pas pu la garder : elle prend fin avec cette commande.</value>
+  </data>
+  <data name="Login_Cancelled" xml:space="preserve">
+    <value>Annulé. Rien n'a changé.</value>
+  </data>
+  <data name="Login_TimedOut" xml:space="preserve">
+    <value>Le navigateur n'a pas répondu à temps, ou a été fermé. Rien n'a changé : relancez rdc login.</value>
+  </data>
+  <data name="Login_NoBrowser" xml:space="preserve">
+    <value>rdc ne peut pas ouvrir de navigateur ici : il n'y a aucun affichage, aucun programme n'ouvre les pages Web, ou rdc est lancé avec sudo. Rien n'a changé.</value>
+  </data>
+  <data name="Login_Declined" xml:space="preserve">
+    <value>L'ouverture de session a été refusée ou annulée dans le navigateur. Rien n'a changé.</value>
+  </data>
+  <data name="Login_CodeExpired" xml:space="preserve">
+    <value>Le code a expiré avant d'être tapé. Rien n'a changé : relancez la commande pour en obtenir un autre.</value>
+  </data>
+  <data name="Login_NoNetwork" xml:space="preserve">
+    <value>Le service d'ouverture de session est injoignable. Rien n'a changé : vérifiez votre connexion, puis réessayez.</value>
+  </data>
+  <data name="Login_Failed" xml:space="preserve">
+    <value>L'ouverture de session a échoué ({0}). Rien n'a changé.</value>
+    <comment>{0}: the identifier of the error, such as invalid_client.</comment>
+  </data>
+  <data name="Login_PageDone" xml:space="preserve">
+    <value>Vous pouvez fermer cette page et revenir à rdc.</value>
+  </data>
+  <data name="Login_PageNotDone" xml:space="preserve">
+    <value>L'ouverture de session n'a pas fonctionné. Fermez cette page : rdc dit pourquoi.</value>
+  </data>
+  <data name="Logout_Summary" xml:space="preserve">
+    <value>Ferme la session de la place de marché des extensions (pas encore ouverte) sur cette machine.</value>
+  </data>
+  <data name="Logout_Title" xml:space="preserve">
+    <value>Fermer la session</value>
+  </data>
+  <data name="Logout_Done" xml:space="preserve">
+    <value>Votre session est fermée sur cette machine.</value>
+  </data>
+  <data name="Logout_NobodySignedIn" xml:space="preserve">
+    <value>Aucune session n'est ouverte sur cette machine.</value>
+  </data>
+  <data name="Logout_NotReached" xml:space="preserve">
+    <value>rdc n'a pas pu retirer la session : le stockage protégé de ce système n'a pas répondu. S'il est verrouillé, déverrouillez-le, puis réessayez. Un système qui n'en a pas ne garde aucune session.</value>
   </data>
 </root>

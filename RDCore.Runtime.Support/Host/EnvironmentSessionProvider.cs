@@ -393,15 +393,6 @@ public sealed class EnvironmentSessionProvider(
         // a reset between runs puts the session back where it starts.
         StartingDirectory = _session.Files.TryGetCurrentDirectory(null, out var starting) is null ? starting : null;
 
-        // a project that references a library can make a call to its objects as soon as it runs, and what makes the call is got ready now; one that references none
-        // makes no such call, and nothing is started for it. A console application's user interface is its console: what makes the call, which hosts its forms
-        // too, is started when the program first makes one.
-        if (!_environment.ExecutionPolicy.Automation.Refuses && !referenced.Libraries.IsEmpty
-            && !RDCore.Runtime.Support.Build.ProgramDialogs.IsConsole(project.Build))
-        {
-            Outside.Automation.Prepare();
-        }
-
         if (logger.IsEnabled(LogLevel.Information))
         {
             logger.LogInformation(
@@ -609,8 +600,8 @@ public sealed class EnvironmentSessionProvider(
     /// <param name="errorDetails">See <see cref="ReleaseAsync"/>.</param>
     /// <param name="first">See <see cref="ReleaseAsync"/>.</param>
     /// <remarks>
-    /// What the <c>Terminate</c> handlers printed, and the error one left unhandled, are logged. A session in which a program runs is refused the release,
-    /// runs no <c>Terminate</c>, and is disposed all the same.
+    /// Logged: how many lines the <c>Terminate</c> handlers printed, and the number, module and line of the error one left unhandled. A session in which a
+    /// program runs is refused the release, runs no <c>Terminate</c>, and is disposed all the same.
     /// </remarks>
     public async ValueTask DisposeAsync(IErrorDetailsRecorder errorDetails, Action<IRuntimeSession>? first = null)
     {
@@ -620,13 +611,13 @@ public sealed class EnvironmentSessionProvider(
             {
                 if (released.Output.Count > 0 && logger.IsEnabled(LogLevel.Information))
                 {
-                    logger.LogInformation("🧹 A session was let go of; its objects printed: {output}", string.Join(" | ", released.Output));
+                    logger.LogInformation("🧹 A session was let go of; its objects printed {count} line(s).", released.Output.Count);
                 }
 
                 if (released.Outcome is ExecutionOutcome.RuntimeError && logger.IsEnabled(LogLevel.Warning))
                 {
-                    logger.LogWarning("🧹 A Terminate left error {number} unhandled as a session was let go of: {message}",
-                        released.ErrorNumber, released.ErrorMessage);
+                    logger.LogWarning("🧹 A Terminate left error {number} unhandled in {module}, line {line}, as a session was let go of.",
+                        released.ErrorNumber, released.ErrorModule, released.ErrorLine + 1);
                 }
             }
         }

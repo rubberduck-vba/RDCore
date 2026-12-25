@@ -1,5 +1,6 @@
 ﻿using Microsoft.Win32;
 using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.External.Forms;
 using RDCore.External.Windows.Automation;
 using System.Runtime.InteropServices;
@@ -40,12 +41,13 @@ public sealed class WindowsFormHost : IFormHost
     {
         _apartment = apartment;
 
-        // a form the automation server lets go of - the program's last reference to it is gone - is destroyed, window and all.
+        // a form the automation server lets go of - the program's last reference to it is gone - is destroyed, window and all, on the apartment: an event's
+        // thread can let go of it too, and Windows destroys a window only on the thread that made it.
         apartment.Releasing += released =>
         {
-            if (_forms.Remove(released, out var hosted))
+            if (_forms.ContainsKey(released))
             {
-                hosted.Destroy();
+                Destroy(released);
             }
         };
     }
@@ -149,7 +151,13 @@ public sealed class WindowsFormHost : IFormHost
     }
 
     // a call the program waits for, on the apartment: what a form raises while it is made - a click while a modal Show waits - is the answer to it.
-    private T? OnApartment<T>(Func<T?> call) => _apartment.Invoke(() => _apartment.Counted(call));
+    // The thread of a server's event enters the apartment, which can be inside the call that waits for it; it does so too for what the forms' thread asks
+    // meanwhile.
+    private T? OnApartment<T>(Func<T?> call)
+    {
+        T? Inside() => _apartment.Enter(() => _apartment.Counted(call));
+        return EventThread.IsHere ? Inside() : _apartment.Invoke<T>(Inside, EventThread.Asker);
+    }
 
     private HostedForm HostedOf(object form)
         => _forms.TryGetValue(form, out var hosted) && !hosted.IsDestroyed ? hosted : throw new AutomationException(InvalidArgument, ExternalMessages.NotAForm);

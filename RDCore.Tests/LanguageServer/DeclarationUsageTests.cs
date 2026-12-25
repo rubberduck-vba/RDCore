@@ -345,6 +345,24 @@ public sealed class DeclarationUsageTests
         Assert.AreEqual(default, References(facts, "Unused"));
     }
 
+    // the key of a declaration is its address in upper case, about 4,000 bytes here: one for each of the 100 references, twice, would be 800,000.
+    [TestMethod]
+    public void ManyReferencesToOneDeclaration_MakeItsKeyOnce()
+    {
+        var name = new string('m', 2000);
+        var models = Project((name, ["Public Total As Long", "Public Sub Run()", .. Enumerable.Repeat("Debug.Print Total", 100), "End Sub"]));
+        VBModuleSymbol[] project = [new VBStandardModuleSymbol(Root, Root, name) { Directives = ModuleDirectives.None with { PrivateModule = true } }];
+        var declarations = ImmutableDictionary<string, ModuleDeclarationFacts>.Empty;
+        _ = DeclarationUsage.AcrossProject(models, declarations, project);
+
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var counted = DeclarationUsage.AcrossProject(models, declarations, project);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.AreEqual(new DeclarationReferences(100, 0, 0), References(counted.Single().Declarations, "Total"));
+        Assert.IsLessThan(400_000, allocated);
+    }
+
     [TestMethod]
     public void AModuleVariable_HasNoCount_WhenAProcedureHasAnError_AndWhatItNamesIsNotKnown()
     {

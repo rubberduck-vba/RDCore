@@ -15,6 +15,7 @@ using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Bindings;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
+using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
@@ -262,12 +263,7 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
         var assigned = assigning && request.Arguments.Length > 1 ? Value(request.Arguments[^1], VBVariantType.TypeInfo, resolver) : null;
 
         // a late-bound member's arguments are its ParamArray, and the named ones after it, which go where the library's member declares them.
-        name = name switch
-        {
-            LateBinding.DefaultMemberName => DefaultMemberOf(handle),
-            LateBinding.EnumerationMemberName => "_NewEnum",
-            _ => name,
-        };
+        name = NameOf(name, handle);
 
         var positional = parameters.Length > 1 ? Collected(request.Arguments[1], parameters[1], resolver) : [];
         var names = LateBinding.ArgumentNamesOf(request.Member, parameters);
@@ -292,6 +288,14 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
 
         return new MemberCall(name, kind, bound, assigned, LateBound: true) { Named = names.Count > 0 };
     }
+
+    // the member of an object that a name reaches: bound late, the default member and the enumerator are reached by their identifiers.
+    private static string NameOf(string name, object handle) => name switch
+    {
+        LateBinding.DefaultMemberName => DefaultMemberOf(handle),
+        LateBinding.EnumerationMemberName => "_NewEnum",
+        _ => name,
+    };
 
     // what a late-bound object's DISPID_VALUE is, by its class: none for a FileSystemObject or a TextStream.
     private static string DefaultMemberOf(object handle) => handle switch
@@ -419,7 +423,7 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
             case ("_NEWENUM", Read):
                 return Enumerated(dictionary.KeyList());
             case ("COMPAREMODE", Let):
-                return WholeNumber(call.Assigned) is not { } mode ? NotANumber(request, "CompareMode")
+                return WholeNumber(call.Assigned, session.Environment.Regional) is not { } mode ? NotANumber(request, "CompareMode")
                     : Refused(dictionary.SetCompareMode(mode), request) ?? Done();
         }
 
@@ -473,8 +477,8 @@ public sealed partial class ScriptingCallProvider(IRuntimeSession session) : IEx
             ? RuntimeSemanticsEvaluationResult.Success(enumerator)
             : RuntimeSemanticsEvaluationResult.InternalError();
 
-    private static int? WholeNumber(VBTypedValue? value)
-        => value is not null && ValueConversions.ToNumeric(value, VBLongType.TypeInfo) is { IsSuccess: true, Value: VBLongValue whole }
+    private static int? WholeNumber(VBTypedValue? value, RegionalSettings regional)
+        => value is not null && ValueConversions.ToNumeric(value, VBLongType.TypeInfo, regional) is { IsSuccess: true, Value: VBLongValue whole }
             ? whole.Value
             : null;
 

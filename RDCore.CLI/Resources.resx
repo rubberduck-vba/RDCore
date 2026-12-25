@@ -283,6 +283,9 @@
   <data name="Port_AtLine" xml:space="preserve">
     <value>{0}, line {1}: {2}</value>
   </data>
+  <data name="Port_Done" xml:space="preserve">
+    <value>Forms ported: {0} of {1}. Warnings: {2}.</value>
+  </data>
   <data name="Repl_Ready" xml:space="preserve">
     <value>READY.</value>
   </data>
@@ -527,9 +530,6 @@
   <data name="Host_RequestCarriedNoStatement" xml:space="preserve">
     <value>the request carried no statement</value>
   </data>
-  <data name="Host_StatementAtAStopRunsInAFrame" xml:space="preserve">
-    <value>a statement typed at a stop runs in an activation of the program that waits (rdcore/host/debug/execute)</value>
-  </data>
   <data name="Bench_Summary" xml:space="preserve">
     <value>Times the interpreter on a workspace, or on the built-in corpus: parse, load, sweep, then each Bench* case.</value>
   </data>
@@ -553,6 +553,12 @@
   </data>
   <data name="Compose_Written" xml:space="preserve">
     <value>The composition of {0} is written to {1}.</value>
+  </data>
+  <data name="Output_LeavesTheMachine" xml:space="preserve">
+    <value>Nothing is written: '{0}', in '{1}', leads to another machine, or to a device. Remove the link, or say where to write with --output.</value>
+  </data>
+  <data name="Output_NameIsNoFileName" xml:space="preserve">
+    <value>Nothing is written: the output is named after the project, and '{0}' cannot be the name of a file. A file's name is not blank, has no character such as \ or /, and is not a name that Windows reserves, such as CON or NUL. Change the project's name in its project file, or use {1}.</value>
   </data>
   <data name="Build_NameTaken" xml:space="preserve">
     <value>A program cannot be named {0}: the runtime it runs on has an assembly of that name. Name it with --name.</value>
@@ -610,6 +616,9 @@
   </data>
   <data name="Compilation_Reason_OperandPassedByReference" xml:space="preserve">
     <value>a variable read in an expression that also passes it by reference to a call: {0}</value>
+  </data>
+  <data name="Compilation_Reason_ResultGivenToCall" xml:space="preserve">
+    <value>a function result given to a call that may take its address: {0}</value>
   </data>
   <data name="Compilation_Reason_Member" xml:space="preserve">
     <value>a member of an object: {0}</value>
@@ -786,7 +795,7 @@
     <value>{0} = {1}. It takes effect the next time the platform starts.</value>
   </data>
   <data name="Config_TrustSensitive" xml:space="preserve">
-    <value>{0} decides what a program may do to this machine. Change it only for code you trust.</value>
+    <value>{0} decides what a program may do to this machine, or where the platform reads files from. Change it only for what you trust.</value>
   </data>
   <data name="Config_Reset" xml:space="preserve">
     <value>{0} setting(s) reset: the values the platform was deployed with apply again.</value>
@@ -1006,6 +1015,17 @@
   </data>
   <data name="BenchMsVba_DeclareNeeds64Bit" xml:space="preserve">
     <value>The Declare cases need 64-bit Excel, and this Excel is {0}: the declare section was not run, and the file keeps the one it has.</value>
+  </data>
+  <data name="BenchMsVba_DeclareNotTrusted" xml:space="preserve">
+    <value>The Declare cases are run only when kernel32 is called in process: the execution policy does not allow it, so the declare section was not run, and the file keeps the one it has. Trust the library with Environment.ExecutionPolicy.LibraryImports.TrustedLibraries.</value>
+  </data>
+  <data name="BenchMsVba_Spread" xml:space="preserve">
+    <value>Cases whose rounds are more than {0} times apart (the fastest run of the slowest round, divided by that of the fastest round):</value>
+    <comment>{0}: the ratio above which a case is listed.</comment>
+  </data>
+  <data name="BenchMsVba_SpreadCase" xml:space="preserve">
+    <value>  {0}: MS-VBA {1:0.00}, RD-VBA {2:0.00}</value>
+    <comment>{0}: the case. {1}: MS-VBA's ratio. {2}: RD-VBA's ratio.</comment>
   </data>
   <data name="BenchMsVba_NeedsWindows" xml:space="preserve">
     <value>rdc bench-msvba runs MS-VBA in Excel, and automating Excel needs Windows: nothing was run.</value>
@@ -1287,5 +1307,88 @@
   <data name="NewWorkspace_Counts" xml:space="preserve">
     <value>{0} module(s), {1} other file(s)</value>
     <comment>{0}: the number of modules; {1}: the number of other files.</comment>
+  </data>
+  <data name="CLI_Marketplace_TenantId" xml:space="preserve">
+    <value>The identifier of the tenant rdc login signs people in to: empty while there is no marketplace. Only the platform's settings file sets it.</value>
+  </data>
+  <data name="CLI_Marketplace_ClientId" xml:space="preserve">
+    <value>The public identifier of rdc in that tenant. Only the platform's settings file sets it.</value>
+  </data>
+  <data name="CLI_Marketplace_Scope" xml:space="preserve">
+    <value>The permission rdc login asks for: the downloads of the marketplace. Only the platform's settings file sets it.</value>
+  </data>
+  <data name="Login_Summary" xml:space="preserve">
+    <value>Signs in to the extension marketplace (not open yet), through your browser.</value>
+  </data>
+  <data name="Login_Title" xml:space="preserve">
+    <value>Sign in</value>
+  </data>
+  <data name="Login_DeviceHelp" xml:space="preserve">
+    <value>Show a code to type in a browser, on this machine or another, in place of opening the browser.</value>
+  </data>
+  <data name="Login_NotAvailable" xml:space="preserve">
+    <value>The extension marketplace is not available yet: there is nothing to sign in to.</value>
+  </data>
+  <data name="Login_NoStore" xml:space="preserve">
+    <value>This system has no keyring or other protected store that rdc can use. rdc never keeps a sign-in in a plain file, so this one ends with the command.</value>
+  </data>
+  <data name="Login_Opening" xml:space="preserve">
+    <value>Your browser is opening. Sign in there, then come back here. Ctrl+C cancels.</value>
+  </data>
+  <data name="Login_CodeWarning" xml:space="preserve">
+    <value>Type only a code you asked for yourself, with this command. If someone else sent you a code, do not type it: it would sign them in with your account.</value>
+  </data>
+  <data name="Login_Code" xml:space="preserve">
+    <value>Open {0} in a browser and type the code {1}. It works until {2}. Ctrl+C cancels.</value>
+    <comment>{0}: the address of the page; {1}: the code; {2}: a time, such as 14:05.</comment>
+  </data>
+  <data name="Login_SignedIn" xml:space="preserve">
+    <value>You are signed in. rdc logout signs you out.</value>
+  </data>
+  <data name="Login_NotKept" xml:space="preserve">
+    <value>The sign-in worked, but this system could not keep it: it ended with this command.</value>
+  </data>
+  <data name="Login_Cancelled" xml:space="preserve">
+    <value>Cancelled. Nothing changed.</value>
+  </data>
+  <data name="Login_TimedOut" xml:space="preserve">
+    <value>The browser did not answer in time, or was closed. Nothing changed: run rdc login again.</value>
+  </data>
+  <data name="Login_NoBrowser" xml:space="preserve">
+    <value>rdc cannot open a browser here: the session has no display, no program opens web pages, or rdc runs under sudo. Nothing changed.</value>
+  </data>
+  <data name="Login_Declined" xml:space="preserve">
+    <value>The sign-in was declined or cancelled in the browser. Nothing changed.</value>
+  </data>
+  <data name="Login_CodeExpired" xml:space="preserve">
+    <value>The code expired before anyone typed it. Nothing changed: run the command again for a new one.</value>
+  </data>
+  <data name="Login_NoNetwork" xml:space="preserve">
+    <value>The sign-in service cannot be reached. Nothing changed: check your connection, then try again.</value>
+  </data>
+  <data name="Login_Failed" xml:space="preserve">
+    <value>The sign-in failed ({0}). Nothing changed.</value>
+    <comment>{0}: the identifier of the error, such as invalid_client.</comment>
+  </data>
+  <data name="Login_PageDone" xml:space="preserve">
+    <value>You can close this page and go back to rdc.</value>
+  </data>
+  <data name="Login_PageNotDone" xml:space="preserve">
+    <value>The sign-in did not work. Close this page: rdc says why.</value>
+  </data>
+  <data name="Logout_Summary" xml:space="preserve">
+    <value>Signs out of the extension marketplace (not open yet) on this machine.</value>
+  </data>
+  <data name="Logout_Title" xml:space="preserve">
+    <value>Sign out</value>
+  </data>
+  <data name="Logout_Done" xml:space="preserve">
+    <value>You are signed out on this machine.</value>
+  </data>
+  <data name="Logout_NobodySignedIn" xml:space="preserve">
+    <value>Nobody is signed in on this machine.</value>
+  </data>
+  <data name="Logout_NotReached" xml:space="preserve">
+    <value>rdc could not remove the sign-in: this system's protected store did not answer. If it is locked, unlock it and try again. A system that has none keeps no sign-in.</value>
   </data>
 </root>

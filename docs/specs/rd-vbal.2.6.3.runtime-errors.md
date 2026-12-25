@@ -75,16 +75,26 @@ A rule sets `Mode`, `Audit` or both; a field it leaves out is that of the rule i
 } } } }
 ```
 
-A rule is at least as strict as the rule it is under. What is wrong with a rule is reported when the platform starts, as a warning in its log; a built program writes it to its error output.
+A rule is at least as strict as the rule it is under. Each of these refuses the whole file, and no code runs ([**RD-VBAL §2.3.3** Configuration](rd-vbal.2.3.3.configuration.md#a-platform-settings-file-that-cant-be-used)), unless nothing is written in it (`null`, `{}` or `[]`):
+
+- a field a rule does not have, such as `"kernel32": { "Mod": "Block" }`;
+- a `Mode` or an `Audit` that is not one of its values;
+- a rule that holds rules of its own;
+- a category, a rule or a list of the wrong shape, such as `"TrustedLibraries": "mylib"`;
+- a stricter `Mode` under a key that names no library, or under a category other than `LibraryImports` and `Automation`;
+- a stricter `Mode` with an `Audit` that records less than the rule it is under;
+- a key of `UntrustedFunctions` that names no library.
+
+Anything else that is wrong with a rule leaves the policy no less strict than the file. It is reported when the platform starts, as a warning in its log; a built program writes it to its error output.
 
 |Rule|What applies|
 |---|---|
 |Less strict than the rule it is under|The rule it is under.|
-|A key that names no library, a rule that sets neither field, or a rule under a category other than `LibraryImports` and `Automation`|Nothing: the rule is left out.|
-|A rule that holds rules of its own|The rule; the rules it holds are left out.|
+|Under a key that names no library, or a category other than `LibraryImports` and `Automation`, and no stricter than the category|Nothing: the rule is left out.|
+|With neither `Mode` nor `Audit`, such as `"kernel32": {}`|Nothing: the rule is left out.|
 |Two keys that name one library (`kernel32`, `kernel32.dll`)|One rule, the stricter of the two.|
 
-A key cannot hold a drive-letter path, because the settings read each `:` as a level: name a library by its file. A rule whose fields are misspelt sets nothing.
+A key cannot hold a drive-letter path, because the settings read each `:` as a level: name a library by its file. The file is refused otherwise.
 
 `CreateObject` and `GetObject` are matched by their ProgID only, wherever the program runs. To cover an object a program can create both ways, write the ProgID's key and the library's key, as the example does. The two are separate rules and the stricter decides: under `IWshRuntimeLibrary` set to `Block`, a rule `WScript.Shell` that only sets `Audit` does not let `New IWshRuntimeLibrary.WshShell` through. The platform cannot see this when it reads the settings, since it knows no library then.
 
@@ -183,10 +193,10 @@ A library the platform implements itself is in no `Automation` rule: its calls a
 |[`VBR00455`](../diagnostics/vbr00455.md)|Code resource lock error|
 |[`VBR00457`](../diagnostics/vbr00457.md)|This key is already associated with an element of this collection|
 |[`VBR00458`](../diagnostics/vbr00458.md)|Variable uses an Automation type not supported in Visual Basic|
-|[`VBR00459`](../diagnostics/vbr00459.md)|Object or class does not support the set of events.|
+|[`VBR00459`](../diagnostics/vbr00459.md)|Object or class does not support the set of events|
 |[`VBR00460`](../diagnostics/vbr00460.md)|Invalid clipboard format|
 |[`VBR00461`](../diagnostics/vbr00461.md)|Method or data member not found|
-|[`VBR00462`](../diagnostics/vbr00462.md)|The remote machine does not exist or is unavailable|
+|[`VBR00462`](../diagnostics/vbr00462.md)|The remote server machine does not exist or is unavailable|
 |[`VBR00463`](../diagnostics/vbr00463.md)|Class not registered on local machine|
 |[`VBR00481`](../diagnostics/vbr00481.md)|Invalid picture|
 |[`VBR00482`](../diagnostics/vbr00482.md)|Printer error|
@@ -205,9 +215,10 @@ read by a program's code, whose handler it doesn't reach.
 
 |Code|Description|
 |---|---|
-|[`VBR50001`](../diagnostics/vbr50001.md)|Nobody to answer: a program run unattended opens a dialog, or the client that shows its dialogs declines one. Untrappable.|
+|[`VBR50001`](../diagnostics/vbr50001.md)|Nobody to answer: a program run unattended opens a dialog or leaves a form loaded, or the client that shows its dialogs declines one. Untrappable.|
 |[`VBR50002`](../diagnostics/vbr50002.md)|Unusable dialog answer: the client that shows a program's dialogs answers one with what it can't be answered with (a button the `MsgBox` doesn't have), or can't be reached. Untrappable.|
 |[`VBR50003`](../diagnostics/vbr50003.md)|Blocked by the execution policy: a call or a statement of a category the execution policy halts. The program stops at it. Untrappable.|
+|[`VBR50004`](../diagnostics/vbr50004.md)|Argument that a library in another process can't use: a `Declare`d function in the [external host](rd-vbal.2.3.4.external-host.md) is passed, by value and as wide as a pointer, a number `VarPtr` or `StrPtr` returned in the session. Raised for a library in any process when an `As Any` parameter is given, by value, a value that isn't passed that way, or when a `Declare` has an argument or a result no library function can be given or return ([**RD-VBAL §5.2.3.5**](rd-vbal.5.2.3.module-declarations.md#5235-external-procedure-declaration)). The function isn't called.|
 
 ## Application Errors
 

@@ -134,7 +134,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             FreeStringBlocksIn(at, block.Size);
             FreeDescriptorsIn(at, block.Size);
             _arrayBlocks.Remove(at);
-            allocator.TryDeallocate(at, out _);
+            TryFree(at);
         }
 
         _blockOfArray.Clear();
@@ -150,7 +150,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             FreeStringBlocksIn(at, block.Size);
             FreeDescriptorsIn(at, block.Size);
             _arrayBlocks.Remove(at);
-            allocator.TryDeallocate(at, out _);
+            TryFree(at);
             Generation++;
         }
 
@@ -175,6 +175,60 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
 
         offset = (int)(address.Value - found.Address.Value);
         return true;
+    }
+
+    /// <summary>
+    /// The array or the record of a variable that <paramref name="address"/> falls in: what a reference parameter given an element or a field, by any number
+    /// of calls, is bound inside.
+    /// </summary>
+    /// <param name="address">The address.</param>
+    /// <param name="holder">The array (<see cref="SDK.Model.Values.Intrinsic.VBArrayValue"/>) or the record
+    /// (<see cref="SDK.Model.Values.Intrinsic.VBUserDefinedTypeValue"/>).</param>
+    /// <param name="index">The flat index of the element the address falls in; 0 in a record.</param>
+    /// <param name="within">How many bytes the address is from the start of that element, or of the record, as MS-VBA lays it out.</param>
+    /// <returns><see langword="false"/> when the address is of neither: a variable of another type, or a place lent an address of its own.</returns>
+    public bool TryFindPlace(MemoryAddress address, [NotNullWhen(true)] out object? holder, out int index, out int within)
+    {
+        (holder, index, within) = (null, 0, 0);
+        if (TryFindArrayBlock(address, out var block, out var offset))
+        {
+            if (block.TryGetArray(out var array) && offset / block.ElementWidth < array.Length)
+            {
+                (holder, index, within) = (array, offset / block.ElementWidth, offset % block.ElementWidth);
+            }
+        }
+        else if (allocator.TryFindBlock(address, out var found) && _handleByAddress.TryGetValue(found.Address, out var variable)
+            && RecordOf(variable) is { } record)
+        {
+            (holder, within) = (record, (int)(address.Value - found.Address.Value));
+        }
+
+        return holder is not null;
+    }
+
+    /// <summary>
+    /// The array of records whose elements are held in <paramref name="elements"/>: what a record a reference parameter names is in, when it is an element of
+    /// an array or a record inside one.
+    /// </summary>
+    /// <param name="elements">The block a record is a view of.</param>
+    /// <returns><see langword="null"/> when no address was given in such an array.</returns>
+    public SDK.Model.Values.Intrinsic.VBArrayValue? ArrayHeldIn(SDK.Model.Values.Intrinsic.ValueBlock elements)
+    {
+        // a block with a shape is one record.
+        if (elements.Shape is not null)
+        {
+            return null;
+        }
+
+        foreach (var block in _arrayBlocks.Values)
+        {
+            if (block.TryGetArray(out var array) && array.TryGetRecordAt(0, out var first) && ReferenceEquals(first.Block, elements))
+            {
+                return array;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -205,7 +259,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
         {
             size = SDK.Model.Types.VBUserDefinedTypeLayout.WidthOf(SDK.Model.Types.VBBooleanType.TypeInfo, pointerSize);
         }
-        else if (handle is ValueBindingHandle { Value: VBRuntimeValue<VBRuntimeObjectId> })
+        else if (handle is ValueBindingHandle { Value: VBRuntimeValue<VBRuntimeObjectId> } || IsArrayPointer(handle))
         {
             size = pointerSize;
         }
@@ -286,7 +340,7 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
         var offset = (int)(address.Value - found.Address.Value);
         if (_arrayBlocks.TryGetValue(found.Address, out var block))
         {
-            return block.TryGetArray(out var array)
+            return block.TryGetElements(offset / block.ElementWidth, out var array)
                 && RecordPlaces.TryFindElement(array, block.ElementWidth, offset, type, pointerSize, FieldOfRecord, out handle);
         }
 
@@ -305,13 +359,19 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
 
         _stringVariables.Remove(address);
         _objectVariables.Remove(address);
+        Unbind(address);
+        return (_handleByAddress.Remove(address) || _bytesByAddress.Remove(address) || _arrayBlocks.Remove(address)) && TryFree(address);
+    }
+
+    // frees the block that starts at an address, with its image: the memory is the next block's allocated there, which is written only if it is imaged itself.
+    private bool TryFree(MemoryAddress start)
+    {
         if (_native is not null)
         {
-            _images.Remove(address);
+            _images.Remove(start);
         }
 
-        Unbind(address);
-        return (_handleByAddress.Remove(address) || _bytesByAddress.Remove(address) || _arrayBlocks.Remove(address)) && allocator.TryDeallocate(address, out _);
+        return allocator.TryDeallocate(start, out _);
     }
 
     // what is bound at an address is made to hold another value: a variable's cell is written where it is - whatever else holds the cell, the slot of its
@@ -513,9 +573,9 @@ internal sealed partial class SessionStorage(ISessionMemoryAllocator allocator, 
             return false;
         }
 
-        // a String variable is the address of its characters, an object variable its interface's, a Variant its VARIANT; a record its fields, those of these
-        // types laid out as they are.
-        if (_stringVariables.Contains(block) || _objectVariables.ContainsKey(block) || handle.Value is VBRuntimeVariantValue)
+        // a String variable is the address of its characters, an object variable its interface's, a dynamic array its descriptor's, a Variant its VARIANT; a
+        // record its fields, those of these types laid out as they are.
+        if (_stringVariables.Contains(block) || _objectVariables.ContainsKey(block) || handle.Value is VBRuntimeVariantValue || IsArrayPointer(handle))
         {
             image = HostBytesAt(block) ?? [];
             return true;

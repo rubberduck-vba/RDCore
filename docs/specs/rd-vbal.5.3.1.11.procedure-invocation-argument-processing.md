@@ -58,8 +58,8 @@ parameter declared as a class.
 ### Array parameters
 
 An array parameter (`ByRef a() As Long`) is a second name for an array of its element type, which it must be given. MS-VBA refuses anything else at compile
-time, with "Type mismatch: array or user-defined type expected", and so does RD-VBA. Each row was recorded in Excel (64-bit, en-US, `oracle\s57` A05,
-`s58` G01-G12, `s59` G13-G20, `s61` G21-G34); a named argument (`Count(a:=v)`) is checked as a positional one is.
+time, with "Type mismatch: array or user-defined type expected", and so does RD-VBA. Each row was recorded in Excel (64-bit, en-US);
+a named argument (`Count(a:=v)`) is checked as a positional one is.
 
 |Argument, to `a() As Long` unless noted|MS-VBA|
 |---|---|
@@ -75,7 +75,21 @@ time, with "Type mismatch: array or user-defined type expected", and so does RD-
 |An array in parentheses (`Count((c))`, `c` a `Long()`, and the statement `Takes (c)`): a value, and no array variable|Compile error|
 
 The array parameters of the standard library are checked as a procedure's are: `IRR` given a `Variant`, or a `Double()` in parentheses, is the
-same compile error (`s61` G27, G28), and `IRR(d)` of a `Double()` runs (G29). A `ParamArray` and a `Declare`d procedure's parameter are not checked here.
+same compile error, and `IRR(d)` of a `Double()` runs (recorded in Excel). A `ParamArray` is not checked here.
+Of a `Declare`d procedure's parameters, only a `Long()` given an array of an `Enum`, a variable or a record's field, is checked: the same compile error.
+
+### A ParamArray given late
+
+A `ParamArray` written as an argument of a member of an `Object` or a `Variant` is a compile error, "Invalid ParamArray use" ([**VBC09305**](../diagnostics/vbc09305.md)),
+though the member's parameters are not known. Each row was recorded in Excel (64-bit, build 16.0.20625), where `p` is `ParamArray p() As Variant`:
+
+|Statement|MS-VBA|
+|---|---|
+|`o.Fill p`, `o` an `Object` or a `Variant`|Compile error|
+|`Call o.Fill(p)`, `x = o.Fn(p)`, `o.Fill a:=p`, `With o: .Fill p: End With`|Compile error|
+|`h.Thing.Fill p`, `o.Two "k", p`, `If o.Fn(p) + 1 > 1`, `o.Item(p) = 1`|Compile error|
+|`o.Fill (p)`: a value, of which the member is given a copy|Runs|
+|`o.One p(0)`: an element|Runs|
 
 ## Runtime Semantics
 
@@ -103,7 +117,8 @@ A procedure invocation runs these steps:
 ### Order of Evaluation
 
 **MS-VBAL §5.3.1.11** binds the parameters left to right and does not say when the expression of each argument is evaluated.
-RD-VBA evaluates the arguments of a call in the order MS-VBA does (observed in Excel). The arguments are counted by the parameters
+RD-VBA evaluates the arguments of a call in the order MS-VBA does (observed in Excel). A `RaiseEvent` has
+[an order of its own](#arguments-of-a-raiseevent). The arguments are counted by the parameters
 they are given to, named arguments included, and the last argument is the last one given.
 
 1. The arguments that are calls are made first, left to right, except the last argument. The calls inside an argument that is an
@@ -133,6 +148,9 @@ A member call bound late, on an object declared `Object` or on a `Variant`, eval
 in place of steps 1 and 3, whether any of them is a call or none is, and the first argument that raises an error stops the rest. An
 assignment to such a member is the call statement of its accessor, so its arguments are evaluated before its value. A variable, an
 element or a field given as an argument is passed as itself, so a call among the arguments after it changes what the member reads.
+So does a call the target makes. An expression of numeric variables is read before such a call, as by a member bound early.
+An arithmetic argument is stored in the type of its expression before it is let-coerced to the parameter's type
+([**RD-VBAL §5.6.9.3** Arithmetic Operators](rd-vbal.5.6.9.3.arithmetic-operators.md#extended-intermediates)).
 With `O` declared `Object`, `B` declared as the class, and `X` at `0`:
 
 |Code|Late bound (`O`)|Early bound (`B`)|
@@ -158,6 +176,36 @@ With `Bump` adding 10 to the variable it is given by reference, and `a` at `1`:
 
 In a call statement, `B.KidS(i).KidS(m).Take2 j, v`, where `i`, `m`, `j` and `v` are calls and `i` and `m` return `1` and `2`,
 evaluates `j`, `m`, `i` and `v` in that order, then the target's `KidS(1)` and `KidS(2)`, then calls `Take2`.
+
+#### Arguments of a RaiseEvent
+
+The arguments of a `RaiseEvent` are evaluated left to right, in place of steps 1 and 3 (observed in Excel). The first one that raises
+an error stops the rest.
+
+- An argument given to a `ByVal` parameter is evaluated and converted at its place, so a call in an argument after it doesn't change what the
+  handlers are given.
+- A variable, an element or a field given to a `ByRef` parameter is found at its place and passed as itself, so the handlers read what later
+  calls leave in it.
+- [An object variable of another type](#an-object-variable-of-another-type) and a fixed-length `String` given to a `ByRef` parameter are copied
+  at their place, and set back after the last handler returns. The variable then holds what the handlers leave in the parameter, whatever a call
+  in a later argument assigned to it.
+- Any other argument of a `ByRef` parameter is evaluated at its place, and the handlers share a copy of it. A
+  [public variable named as a member](#a-public-variable-of-an-object), such as `Me.M`, is one.
+
+With `F` adding 1 to the variable it is given by reference and returning it, and `i` at `0`:
+
+|Code|Parameters|Given|
+|---|---|---|
+|`RaiseEvent V(i, F(i))`|`ByVal Long`|`0`, `1`|
+|`RaiseEvent R(i, F(i))`|`ByRef Long`|`1`, `1`|
+|`Two i, F(i)`, a call|`ByVal Long`|`1`, `1`|
+
+**RD-VBA differs from MS-VBA** for a `String`, `Variant`, object or class variable given to a `ByVal` parameter, when a call in a later
+argument assigns the variable. MS-VBA can give the handler memory the call freed: a `String` reads as another text, and a `Variant` or an
+object can end the program. RD-VBA gives the text, value or object the variable held before the call.
+
+An object given to a handler is not destroyed before the last handler returns, even when a later argument or a handler lets go of every
+variable that holds it.
 
 ### Argument Mapping
 
@@ -271,12 +319,29 @@ Read, the element is a `Variant` holding the variable's value as its declared ty
 `Long`. The element's cell is a [VariantReferenceBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.VariantReferenceBindingHandle.html)
 over the variable's own cell. An assignment to the element is coerced to the type it gives
 (`VariantReferenceBindingHandle.DeclaredTypeOf`), and an object the variable holds is the variable's to let go of, not the
-array's. A variable that is an array, a record or a fixed-length `String` is still given as a copy: MS-VBA's behaviour
-with one is not recorded yet.
+array's. A variable that is an array or a record is still given as a copy: MS-VBA's behaviour with one is not recorded yet.
+
+> [!NOTE]
+> **Not implemented.** A fixed-length `String` given to a `ParamArray` is a copy: what the procedure assigns to the element does not reach the variable.
+> MS-VBA writes it back (observed in Excel).
 
 A member of a server called late-bound takes its arguments as a `ParamArray` ([**RD-VBAL §6.0**](rd-vbal.6.0.standard-library.md#late-bound-calls)).
 An element that is a variable is given to the server by reference (`VT_BYREF`), as the type the variable is declared, and
 what the server writes into it is the variable's, as MS-VBA passes it.
+
+A variable given to a by-reference parameter of a class a library declares is passed the same way. In both cases:
+
+|Given to the server|Passed|After the call|
+|---|---|---|
+|A `Variant` that is `Empty`|By reference|The variable holds what the server wrote: a value, an object, `Nothing`, `Null` or an array.|
+|The same, to an `Optional` parameter|By reference: the argument is given, not left out|The same.|
+|A variable that holds an array or `Nothing`|By value|The variable is unchanged.|
+|A literal, an expression, `(v)`, a property's result, a public variable of an object (`o.V`)|By value|There is no variable to write.|
+
+An argument that is left out, or a variable that holds a missing argument, is still left out for the server.
+
+> [!NOTE]
+> **Not implemented.** What a server writes into an array variable, or into a variable that holds `Nothing`, does not reach the variable.
 
 ### ByVal and ByRef Binding
 
@@ -287,13 +352,22 @@ what the server writes into it is the variable's, as MS-VBA passes it.
    writable variable whose declared type exactly matches the parameter's declared type, or the parameter's
    declared type is `Variant`.
 
-These two shapes (an exact declared-type match, or a `Variant` parameter) are the two that **MS-VBAL §5.3.1.11**
-allows a plain reference binding for without a class/`Object` copy-back. An `Enum` is the declared type `Long`
+An object variable of another type than a `ByRef` class or `Object` parameter is the exception to condition 2: see
+[An object variable of another type](#an-object-variable-of-another-type).
+
+An `Enum` is the declared type `Long`
 ([**RD-VBAL §5.2.3.4**](rd-vbal.5.2.3.module-declarations.md#5234-enum-declarations)), so a variable of an `Enum`
-exactly matches a parameter declared `Long` or as another `Enum`, and a `Long` variable a parameter of an `Enum`. An
+exactly matches a parameter declared `Long` or as another `Enum`, and a `Long` variable a parameter of an `Enum`. Early bound, an
 array of an `Enum` does not match an array parameter of `Long`, nor an array of `Long` one of an `Enum`: the element
-type is not mapped. An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile error; see
-[Array parameters](#array-parameters).
+type is not mapped. Late bound, each is bound to an array parameter of the other, as in MS-VBA.
+An array of an `Enum` matches an array parameter of any `Enum`, its own or another. An array of another element type given to an array parameter is a compile
+error; see [Array parameters](#array-parameters).
+
+A `LongPtr` is the type it is an alias of ([**RD-VBAL §2.4.1**](rd-vbal.2.4.1.intrinsic-types.md#longptr)): `LongLong` in a
+64-bit environment, `Long` in a 32-bit one. A variable declared as either name exactly matches a parameter declared as the
+other, and each name reads and writes the one variable as a value of the aliased type. A variable of any other intrinsic
+type is a compile error ([VBC09361](../diagnostics/vbc09361.md)): in a 64-bit environment, a `Long` variable given to a
+`LongPtr` parameter is one.
 
 An array's declared type is an array of its element type, whether it was declared with fixed bounds or none: a
 fixed-size array (`Dim V(1 To 3) As Long`) passed to a parameter `A() As Long` is bound by reference, as a resizable
@@ -305,9 +379,11 @@ its bounds kept.
 |---|---|---|
 |`ByVal`|Any|A fresh, Let-coerced [ValueBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.ValueBindingHandle.html), which never aliases the caller's storage.|
 |`ByRef`|An addressable, writable variable whose declared type exactly matches the parameter's: a name (`x`), that name through its module (`Module1.x`), or an element of an array a variable holds (`arr(1)`, `v(1)`)|A reference binding.|
+|`ByRef String`|A fixed-length `String` variable, field or element|A `String` of its own, which is written back when the call returns; see [A fixed-length String](#a-fixed-length-string).|
 |`ByRef`|A public variable of an object, named as its member (`obj.Count`, `Me.Count`, `.Count`), or an element of one (`obj.V(0)`)|A copy, as **MS-VBA** passes it; see [A public variable of an object](#a-public-variable-of-an-object).|
+|`ByRef`, of any type, of a procedure that is not a `Declare`|A variable declared `WithEvents`|A copy, as **MS-VBA** passes it; see [A `WithEvents` variable](#a-withevents-variable).|
 |`ByRef`, declared `Variant`|An addressable, writable variable, of either of those|A reference binding.|
-|`ByRef`, declared as a class or `Object`|A variable of a different declared type|A `ByVal`-style copy: the class/`Object` copy-back is not modeled.|
+|`ByRef`, declared as a class or `Object`|A variable of a different declared type, a class or `Object`, without `WithEvents`|A variable of the parameter's own, which the argument is Set to when the call returns; see [An object variable of another type](#an-object-variable-of-another-type).|
 |`ByRef`|Not recognized as aliasable: an expression, a literal, a variable of mismatched declared type, a read-only target|The same `ByVal`-style Let-coerced copy: **MS-VBAL §5.3.1.11**'s "otherwise" case. Never an error.|
 |`Optional`|None (unmapped)|The default value; see [Optional Parameters](#optional-parameters).|
 |`ParamArray`|The remaining positional arguments|A fresh, 0-based `Variant` array whose elements given variables are those variables; see [ParamArray](#paramarray).|
@@ -346,6 +422,74 @@ frame, a library member and a `Declare`d procedure alike.
 > **Not implemented.** A field named through a `With` block (`.X` in `With r`) is bound at an address of its own, which the call site gives back once the
 > call is over. The parameter reads and writes the field, but `VarPtr` of it is not the field's address.
 
+#### An object variable of another type
+
+A `ByRef` parameter declared as a class or `Object`, given an object variable of a different declared type (a class or `Object`), is a variable of its
+own for as long as the call runs (**MS-VBAL §5.3.1.11**):
+
+1. The parameter is Set-assigned what the variable holds. An object it can't hold is runtime error 13, and the procedure is not entered.
+2. The procedure runs. Setting the parameter does not change the variable.
+3. When the procedure returns, the variable is Set-assigned what the parameter holds, `Nothing` included. An object the variable can't hold is runtime
+   error 13, and the variable keeps its object. For a `RaiseEvent`, this happens after the last handler.
+
+The variable can be a local, a module variable, a parameter, a field of a record, an element of an array, or the result variable of the
+function that makes the call. A procedure that ends with an error does not set the variable back.
+
+An element of an array, or a field of one, is evaluated again when the procedure returns, and the variable the second evaluation selects is the one that is
+Set (observed in Excel). With `a` an array of `Box`, and `Nxt` a function that returns `1`, then `2`:
+
+|Call, to a `ByRef As Object` parameter|In the procedure|Set when it returns|
+|---|---|---|
+|`Renew a(Nxt())`|The parameter is Set to a new object|`a(2)`, to the new object; `a(1)` keeps its own. `Nxt` runs twice|
+|`Look a(Nxt())`|The parameter is only read|`a(2)`, to the object of `a(1)`. `Nxt` runs twice|
+|`Move a(K)`|`K` changes|The element the new `K` selects|
+|`Grow a(1)`|`ReDim a(1 To 5)`, with `Preserve` or without|Element 1 of the new array, whether the parameter was Set or not|
+|`Shrink a(3)`|`ReDim Preserve a(1 To 2)`|No element: error 9 (Subscript out of range)|
+
+An element of a resizable array that the procedure erases (`Erase a`) is error 9 too. That is RD-VBA's own rule: no result of MS-VBA is recorded for it.
+
+#### A `WithEvents` variable
+
+A variable declared `WithEvents` is passed to a `ByRef` parameter as a copy, as **MS-VBA** passes it (recorded in Excel for a parameter of the variable's
+own class and for `Object`): it keeps the object it holds and goes on handling that object's events, whatever the parameter is Set to, while the call
+runs and after it.
+
+#### A fixed-length String
+
+A fixed-length `String` given to a `String` parameter is given as a `String` made of its characters. When the call returns, the
+text is written back, padded with spaces or cut to the length. A call that raises an error writes nothing.
+
+MS-VBA evaluates an element, or a field of one, twice: the calls in it run twice, and the text is written to the element the
+second evaluation selects (observed in Excel). RD-VBA does the same. With `a` an array of `String * 4` that
+holds `aaaa`, `bbbb`, `cccc` and `dddd`, `rs` an array of records with the same texts in the field `F`, and `Nxt` a
+function that returns `0`, then `1`:
+
+|Call|The parameter|Given|`Nxt` runs|Written|
+|---|---|---|---|---|
+|`Fill a(Nxt())`, `Fill rs(Nxt()).F`|`ByRef`, assigned `"ZZZZ"`|`aaaa`|Twice|`ZZZZ` to element 1|
+|`Look a(Nxt())`|`ByRef`, not assigned|`aaaa`|Twice|`aaaa` to element 1|
+|`Fill2 a(Nxt())`|`ByVal`, assigned `"ZZZZ"`|`aaaa`|Twice|`aaaa` to element 1|
+|`CharUpperA a(Nxt())`|`ByVal`, of a `Declare`|`aaaa`|Twice|`AAAA` to element 1|
+|`Len(a(Nxt()))`|The library's|`aaaa`|Once|Nothing|
+
+An element of an array of variable-length `String`s is evaluated once. RD-VBA also evaluates an element of an array that a
+`Variant` holds once.
+
+The second evaluation comes when the call returns, for a `Declare`'s `ByRef String` too, and it sees what the procedure
+changed (observed in Excel): with `a(K)`, the text goes to the element `K` selects after the call, and a `K` that is
+then out of the bounds raises error 9 (Subscript out of range), with nothing written.
+
+An argument given to a procedure's `ByVal String` parameter is written back as well, with the text that was read. When the
+procedure assigns the variable itself, that text goes over what it assigned (observed in Excel). With `s` a module's
+`String * 4` that holds `old1`, and a procedure that runs `s = "new"`, `s` holds `old1` after `Tidy s`. Parentheses
+around the argument change nothing for a `ByVal` parameter (observed in Excel): `s` holds `old1` after `Tidy (s)` too. For a
+`ByRef` parameter they make a copy, which is not written back: `s` holds `new`.
+
+The arguments of a call are written back in the order they are written in, named ones too, though they are evaluated in another
+order (observed in Excel). Of two arguments that are the same variable, the last one's text stays: with a
+`Sub Clean(ByVal x As String, ByRef y As String)` that runs `y = "news"`, `s` holds `news` after `Clean s, s`. The object
+variables above are Set in the same order.
+
 #### A public variable of an object
 
 **MS-VBAL §5.6.12** classifies a member access to a public variable of a class as a variable, which a `ByRef` parameter would be bound to by reference.
@@ -365,8 +509,8 @@ With `Public Count As Long` in a class `Box`, `b` a `Box`, and `Sub Bump(ByRef n
 |`Count`|`Box`'s own code|Written: the variable itself.|
 |`Globals.Counter`, `Counter`, a standard module's `Public Counter As Long`|Any module|Written: the variable itself, however it is named.|
 
-What takes the argument makes no difference, and an element of a public `Variant` of an object is passed the same way as the variable is. Recorded in Excel
-(`oracle\s58` B01, F01-F05, `s59` M04), with `Public V As Variant` holding `Array(1, 2)` and `Public Event Changed(ByRef n As Long)` in `Box`:
+What takes the argument makes no difference, and an element of a public `Variant` of an object is passed the same way as the variable is. Recorded in Excel,
+with `Public V As Variant` holding `Array(1, 2)` and `Public Event Changed(ByRef n As Long)` in `Box`:
 
 |Argument|Given to|After the call|
 |---|---|---|
@@ -389,7 +533,7 @@ A field of a variable of a user-defined type is a variable, however it is named.
 one of the With block variable (**MS-VBAL §5.4.2.21**), which is the record variable itself when the `With` expression is one, and a nested `With` block of
 a field of it, or of an element of an array field of it, holds that record itself. With `r` a `TOuter`, `t` an array of them, and
 `Sub BumpLong(ByRef n As Long)`, all of these are written
-(recorded in Excel, `oracle\s58` W01, `oracle\s59` M01-M03):
+(recorded in Excel):
 
 |Argument|Where|
 |---|---|
@@ -416,14 +560,36 @@ Places in one variable given to the same call are in the same memory: two fields
 element and a field of another. A copy between them overlaps as `memmove` does: `RtlMoveMemory a(1), a(0), 16` moves the first four elements of a
 `Long()` one place up.
 
+A `ByRef` parameter that was given an element or a field is that element or field to a `Declare`d procedure too, through any number of calls, when it
+is given by reference to an `As Any` parameter or to one of its type. With `first` a `ByRef` parameter given `a(0)`, `RtlMoveMemory first, src, 100`
+writes `a(0)` and the elements after it. Such a parameter gives the function its value alone, and nothing around it, when it was given:
+
+- a field, other than the first, of a record that holds a fixed-length `String`;
+- a place in a record that holds an object or a resizable array;
+- a number or `String` field named through a `With` block (`.X`).
+
+An element of a fixed-size array field named through a `With` block (`.A(0)`) and handed on in this way is given among the elements of its array,
+without the fields of the record after it.
+
+An element of an array given by reference to a function of a trusted library that runs in the process that runs the program, to a parameter other
+than a `Variant`, is in the array itself while the function runs: the function reads and writes the array's own elements. This is so of an array of
+numbers, `Date`s or `Boolean`s, and of records made of these alone; a field of such a record is in the array too. A variable of such a record type,
+and a field of it, are given in the variable itself in the same way. The function gets the address of a copy, which the array is given back when the
+function returns, when the array is a fixed-size array field of a record, when its elements are any other records, and when the function runs in the
+external host.
+
+> [!NOTE]
+> **Not implemented.** MS-VBA keeps a 1 that a function leaves in a `Boolean`. In RD-VBA, the `Boolean` element or field holds `True` (`-1`) after the
+> call, for any value but 0.
+
+A `ByVal String` parameter of a `Declare`d procedure gives what the function wrote in its buffer back to a `String` variable, an element of a `String`
+array, a `String` field of a record, and a fixed-length `String`, which keeps its length. A `Variant` that holds a `String`, and an element of a `Variant`
+array, keep what they held, as in MS-VBA. So does an element of a `String` array that a `Variant` holds. Parentheses around the argument change none of
+this: `(s)` is given back as `s` is ([**RD-VBAL §5.2.3.5**](rd-vbal.5.2.3.module-declarations.md#5235-external-procedure-declaration)).
+
 The `ByVal` and `ByRef`-fallback copy is made by a direct Let-coercion call, since there is no addressable
 symbol to Let-assign through. A Let-assignment to the function result variable makes the same lower-level call,
 for the same reason; see [**RD-VBAL §5.4.3.8** Let Statement](rd-vbal.5.4.3.8.let-statement.md).
-
-> [!NOTE]
-> **Not implemented.** The **MS-VBAL §5.3.1.11** class/`Object` copy-back for `ByRef` arguments is not modeled.
-> A `ByRef` parameter declared as a class or `Object`, whose argument is a variable of a different declared
-> type, falls through to a `ByVal`-style copy.
 
 > UDT values **must** be passed by reference (`ByRef`). See
 > [**RD-VBAL §2.5.2.1.3** User-Defined Type (UDT) Values](rd-vbal.2.5.2.1.3.udt-values.md).

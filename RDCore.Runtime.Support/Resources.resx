@@ -192,6 +192,9 @@
   <data name="Host_Edit_ModuleAdded" xml:space="preserve">
     <value>a module added while the program waits, which the program has no code of, and which is part of the project once the program is over; remove it to go on</value>
   </data>
+  <data name="Host_Edit_ModuleKind" xml:space="preserve">
+    <value>a module that became a class module, or stopped being one, while the program waits; it changes once the program is over; undo the edit to go on</value>
+  </data>
   <data name="Host_Edit_ValueAnActiveProcedureRead" xml:space="preserve">
     <value>a constant a procedure the program is in already read, given another value, which is not applied to a program that waits yet</value>
   </data>
@@ -364,6 +367,14 @@
   <data name="Run_RuntimeError" xml:space="preserve">
     <value>{0} '{1}': {2} ({3})</value>
     <comment>The unhandled error that stopped a program, on standard error. {0}: the error's title (Run-time error); {1}: its VBA number; {2}: its description; {3}: its diagnostic code.</comment>
+  </data>
+  <data name="Run_CallNotStopped" xml:space="preserve">
+    <value>The program was stopped, but a call it made did not return within {0} seconds. The program ended without waiting for it.</value>
+    <comment>A program that was stopped, or that an End or an error ended, while it or a handler of one of its events was in a call that nothing ends, on standard error. {0}: how many seconds it was waited for.</comment>
+  </data>
+  <data name="Run_WindowsFailed" xml:space="preserve">
+    <value>The program was ended by {0} in the windows of its forms: {1}</value>
+    <comment>An exception that ended a program whose forms are in its own process, on standard error. {0}: the exception's type; {1}: its message.</comment>
   </data>
   <data name="UnnamedClient" xml:space="preserve">
     <value>The client</value>

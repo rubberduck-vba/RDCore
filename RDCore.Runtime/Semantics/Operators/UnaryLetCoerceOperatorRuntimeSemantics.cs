@@ -59,6 +59,27 @@ public sealed record class UnaryLetCoerceOperatorRuntimeSemantics(
         OperatorEvaluationFrame frame)
         => DetermineOperatorEffectiveTypeResult.Success(frame[InputIndex.UnaryOperand].TypeInfo);
 
+    // MS-VBAL 5.6.6: a Variant that holds Empty or an Error evaluates to what it holds, as one that holds Null does: neither is let-coerced to its own type,
+    // which their rules make a type mismatch.
+    protected override LetCoercionResult ValidateOperand(
+        IRuntimeSymbolResolver resolver, ExpressionNode expression, OperatorEvaluationFrame frame, InputIndex index)
+    {
+        var operand = frame[index];
+        if (operand.IsIndeterminate)
+        {
+            return base.ValidateOperand(resolver, expression, frame, index);
+        }
+
+        while (operand is VBVariantValue { TypedValue: { } held })
+        {
+            operand = held;
+        }
+
+        return operand is VBEmptyValue or VBErrorValue
+            ? LetCoercionResult.Success(operand)
+            : base.ValidateOperand(resolver, expression, frame, index);
+    }
+
     protected override RuntimeSemanticsEvaluationResult EvaluateExpressionResult(
         IRuntimeSymbolResolver resolver,
         ConversionOperationSemanticContext context,

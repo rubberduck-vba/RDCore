@@ -637,7 +637,7 @@ public sealed class CompiledExecutionTests
     }
 
     // every member an IL instruction of the method names: what it calls, and the fields it reads and writes.
-    private static IEnumerable<MemberInfo> MemberReferencesOf(MethodInfo method)
+    internal static IEnumerable<MemberInfo> MemberReferencesOf(MethodInfo method)
     {
         var il = method.GetMethodBody()!.GetILAsByteArray()!;
         for (var position = 0; position < il.Length;)

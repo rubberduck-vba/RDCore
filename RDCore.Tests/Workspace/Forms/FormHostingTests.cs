@@ -2,6 +2,7 @@
 using RDCore.External.Native;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Cli;
@@ -76,6 +77,8 @@ public sealed class FormHostingTests
         "Private Sub AmountBox_Change()", "    Debug.Print \"changed to \"; AmountBox.Text", "End Sub",
         "Private Sub UserForm_Click()", "    Debug.Print \"form clicked\"", "End Sub",
     ];
+
+    private static readonly string[] Resizes = ["Private Sub UserForm_Resize()", "    Debug.Print \"Resize\"", "End Sub"];
 
     private static string Program(params string[] body)
         => $"Attribute VB_Name = \"Program\"\r\nPublic Sub Main()\r\n{string.Join("\r\n", body)}\r\nEnd Sub\r\n";
@@ -669,7 +672,7 @@ public sealed class FormHostingTests
     [TestCategory(TestCategories.Slow)]
     public async Task AChangeNothingPumped_ThroughAnExternalHostTheFirstFormStarts_IsTheNextUpdate()
     {
-        // the host the session got ready as it was composed is not up when the program creates its first form, which starts it: the program runs, and the forms'
+        // the host the run got ready as it started is not up when the program creates its first form, which starts it: the program runs, and the forms'
         // messages wait all the same.
         RequireMicrosoftForms();
         using var canStart = new ManualResetEventSlim(false);
@@ -840,6 +843,128 @@ public sealed class FormHostingTests
             "Initialize", "0", "AmountEnter", "P:Enter", "Activate", "AmountChange", "P:Change", "AmountBeforeUpdate", "P:BeforeUpdate", "AmountAfterUpdate", "P:AfterUpdate",
             "AmountExit", "P:Exit", "-2147467259", "0", "QueryClose 1", "AmountExit", "Terminate",
         }, actual, string.Join(" | ", actual));
+    }
+
+    // observed in Excel: a change of Width or Height raises Resize inside the assignment, on a form that is hidden too.
+    [TestMethod]
+    public Task AWidthOrHeightSetFromCode_RunsUserFormResize_InsideTheAssignment() => AWidthOrHeightSetFromCode_RunsUserFormResizeAsync(false);
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public Task AWidthOrHeightSetFromCode_RunsUserFormResize_ThroughAnExternalHost() => AWidthOrHeightSetFromCode_RunsUserFormResizeAsync(true);
+
+    private async Task AWidthOrHeightSetFromCode_RunsUserFormResizeAsync(bool external)
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+        using var host = ExternalHosts.New();
+
+        var printed = await RunWithCodeAsync(external ? ExternalHosts.WorldOf(host) : world, Resizes,
+            "Debug.Print \"before\"", "ExampleView.Width = 300", "Debug.Print \"width\"", "ExampleView.Height = 220", "Debug.Print \"height\"");
+
+        CollectionAssert.AreEqual(new[] { "before", "Resize", "width", "Resize", "height" }, printed, string.Join(" | ", printed));
+    }
+
+    // the inside is the new one: the width, less the window's borders.
+    [TestMethod]
+    public async Task AResizeHandler_ReadsTheSizeThatWasSet()
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+        string[] code =
+        [
+            "Private Sub UserForm_Resize()", "    Debug.Print Me.Width & \" \" & (Me.InsideWidth > Me.Width - 20 And Me.InsideWidth < Me.Width)", "End Sub",
+        ];
+
+        var printed = await RunWithCodeAsync(world, code, "ExampleView.Width = 400.1");
+
+        CollectionAssert.AreEqual(new[] { "400.1 True" }, printed, string.Join(" | ", printed));
+    }
+
+    // observed in Excel: no Resize for the size the form has, for less than a pixel more, or for a new place.
+    [TestMethod]
+    public async Task TheSizeItHas_OrANewPlace_RunsNoResize()
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+
+        var printed = await RunWithCodeAsync(world, Resizes,
+            "ExampleView.Width = 300", "ExampleView.Width = ExampleView.Width", "ExampleView.Width = 300.1", "ExampleView.Left = 50", "ExampleView.Top = 50",
+            "Debug.Print \"after\"");
+
+        CollectionAssert.AreEqual(new[] { "Resize", "after" }, printed, string.Join(" | ", printed));
+    }
+
+    // observed in Excel: a size set in Resize raises another inside the first. What the handler sets is compared with the size it was raised for.
+    [TestMethod]
+    public async Task AResizeHandlerThatSetsAnotherSize_RunsOnceMore()
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+        string[] code =
+        [
+            "Private Runs As Long",
+            "Private Sub UserForm_Resize()", "    Runs = Runs + 1", "    Debug.Print \"Resize \" & Me.Width",
+            "    If Runs = 1 Then", "        Me.Width = Me.Width", "        Me.Width = 350", "        Debug.Print \"set\"", "    End If",
+            "End Sub",
+        ];
+
+        var printed = await RunWithCodeAsync(world, code, "ExampleView.Width = 300", "ExampleView.Width = 350", "Debug.Print \"after\"");
+
+        CollectionAssert.AreEqual(new[] { "Resize 300", "Resize 350", "set", "after" }, printed, string.Join(" | ", printed));
+    }
+
+    // observed in Excel: Load and Show raise no Resize.
+    [TestMethod]
+    public async Task LoadingAndShowingAForm_RunsNoResize()
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+
+        var printed = await RunWithCodeAsync(world, Resizes,
+            "Load ExampleView", "ExampleView.Width = ExampleView.Width", "ExampleView.Show vbModeless", "DoEvents", "Debug.Print \"shown\"",
+            "ExampleView.Width = 300", "Unload ExampleView");
+
+        CollectionAssert.AreEqual(new[] { "shown", "Resize" }, printed, string.Join(" | ", printed));
+    }
+
+    // observed in Excel: a size set in Initialize raises Resize there.
+    [TestMethod]
+    public async Task AWidthSetInInitialize_RunsUserFormResizeThere()
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+        string[] code = ["Private Sub UserForm_Initialize()", "    Me.Width = 300", "    Debug.Print \"set\"", "End Sub", .. Resizes];
+
+        var printed = await RunWithCodeAsync(world, code, "ExampleView.Show vbModeless", "Debug.Print \"shown\"", "Unload ExampleView");
+
+        CollectionAssert.AreEqual(new[] { "Resize", "set", "shown" }, printed, string.Join(" | ", printed));
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task UserFormResize_RunsInEitherEngine(VBExecutionEngine engine)
+    {
+        RequireMicrosoftForms();
+        var (world, apartment) = InProcess();
+        using var _ = apartment;
+        string[] printed = [];
+
+        await ModuleWorkspace.InspectAsync([], Program("ExampleView.Width = 300", "Debug.Print \"after\""), (_, result, _) =>
+        {
+            printed = [.. result.Output.Select(line => line.Trim())];
+            return Task.CompletedTask;
+        }, libraries: new ModuleWorkspace.WorkspaceLibraries(["MSForms"], Shipped, Outside: world), engine: engine, forms: [ExampleView(Resizes)]);
+
+        CollectionAssert.AreEqual(new[] { "Resize", "after" }, printed, string.Join(" | ", printed));
     }
 
     [TestMethod]

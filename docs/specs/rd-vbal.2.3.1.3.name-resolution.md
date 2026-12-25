@@ -169,6 +169,12 @@ no procedural module of the project has an accessible member of that name (`Stri
 predeclared instance of that name does not count: it ranks after the library's module, so the name is still the
 module.
 
+**RD-VBA addition.** RDForms adds members to the classes of the `VB` library, such as `ScrollTop` on a `VB.Form`. In the code
+of a form, a UserControl or a PropertyPage that is not ported to RDForms, such a name on its own is looked up last: a declaration of that name
+in the project or in one of its references is what it means, as in VB6, which has no such member. With a `Public ScrollTop As Long` in a
+module of the project, `ScrollTop = 8` in the form's code assigns the variable, and `Me.ScrollTop = 8` scrolls the form. The members that
+VB6's own library declares rank with the form's module, before the rest of the project.
+
 In the type binding context, `ResolveType` looks a name up in this order (**MS-VBAL §5.6.10**):
 
 |Order|A name that refers to|
@@ -302,6 +308,20 @@ be issued for a duplicate declaration and for an ambiguous name
 ([**RD-VBAL §5.6.10** Simple Name Expressions](rd-vbal.5.6.10.simple-name-expressions.md)) consumes `ResolveValue`'s
 error outcomes, and reports an ambiguous or duplicate name as a coded compile-time error: the simple name expression
 yields an `Error` carrying `AmbiguousName` or `DuplicateDeclaration`.
+
+## Class members are not global names
+
+**RD-VBA differs from MS-VBA:** no class puts its members in the global namespace. This holds for a global class module of a project
+([**RD-VBAL §3.1.1.4** VB_GlobalNameSpace](rd-vbal.3.1.1.attributes.md#3114-vb_globalnamespace)) and for the application object of a referenced
+library. A program calls such a member through an object of the class. With a reference to `DAO`, MS-VBA accepts `Workspaces(0)`; in RD-VBA a program
+creates the object and calls the member on it (`Dim engine As New DAO.DBEngine`, then `engine.Workspaces(0)`). The object's own name is not a global
+name either, so `DBEngine.Workspaces(0)` is refused too: the program creates or gets the object first.
+
+The member's name alone, like the object's, is a name nothing declares, reported as any other is: under `Option Explicit`, `n = Workspaces.Count` is
+[VBC09302](../diagnostics/vbc09302.md) _Variable not defined_.
+
+The Visual Basic 6.0 library is the exception: the members of its `Global` object (`App`, `Screen`, `Forms`) are names of every project that has the
+`VB` library.
 
 ## Reference precedence
 

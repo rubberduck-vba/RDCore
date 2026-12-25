@@ -216,6 +216,44 @@ public sealed class AnalysisObserverFactsTests : LetCoercionRuntimeSemanticsTest
     }
 
     [TestMethod]
+    [DataRow(true, DisplayName = "the String first")]
+    [DataRow(false, DisplayName = "the Variant first")]
+    public void AStringPlusAVariantOfUnknownSubtype_ConvertsBothToDouble(bool stringFirst)
+    {
+        // the Variant may hold 5, and "7" + 5 is 12.
+        var text = new VBStringValue("7");
+        var unknown = Unknown(VBVariantType.TypeInfo);
+
+        var observer = stringFirst ? Observe(Tokens.AdditionOp, text, unknown) : Observe(Tokens.AdditionOp, unknown, text);
+
+        Assert.HasCount(2, observer.Conversions, observer.Describe());
+        var left = observer.Conversions.Single(conversion => conversion.Operand == InputIndex.BinaryLeftOperand);
+        var right = observer.Conversions.Single(conversion => conversion.Operand == InputIndex.BinaryRightOperand);
+        var (ofText, ofVariant) = stringFirst ? (left, right) : (right, left);
+        Assert.AreEqual(VBStringType.TypeInfo, ofText.Source);
+        Assert.AreEqual(VBDoubleType.TypeInfo, ofText.Destination);
+        Assert.AreEqual(VBVariantType.TypeInfo, ofVariant.Source);
+        Assert.AreEqual(VBDoubleType.TypeInfo, ofVariant.Destination);
+    }
+
+    [TestMethod]
+    [DataRow(true, true, DisplayName = "the String first, a known Empty")]
+    [DataRow(false, true, DisplayName = "a known Empty first")]
+    [DataRow(true, false, DisplayName = "the String first, a Variant of subtype Empty whose value is not known")]
+    [DataRow(false, false, DisplayName = "a Variant of subtype Empty whose value is not known first")]
+    public void AStringPlusAKnownSubtypeOfEmpty_IsAConcatenation(bool stringFirst, bool isValueKnown)
+    {
+        var text = new VBStringValue("7");
+        var held = new VBVariantValue(VBEmptyValue.Empty);
+        var empty = isValueKnown ? held : held.AsIndeterminate();
+
+        var observer = stringFirst ? Observe(Tokens.AdditionOp, text, empty) : Observe(Tokens.AdditionOp, empty, text);
+
+        Assert.AreEqual(VBStringType.TypeInfo, observer.Operations.Single().EffectiveType, observer.Describe());
+        Assert.IsTrue(observer.Conversions.All(conversion => conversion.Destination is VBStringType), observer.Describe());
+    }
+
+    [TestMethod]
     public void TheSiteAnOperationIsEvaluatedFor_IsTheSiteOfTheConversionsOfItsOperands()
     {
         var observer = Observe(Tokens.CompareEqualOp, new VBLongValue(1), new VBDoubleValue(2.5), ConversionSite.CaseTest);

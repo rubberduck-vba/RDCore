@@ -91,6 +91,17 @@ public sealed class EncapsulateFieldTests
         StringAssert.Contains(text, "Public Property Let count(ByVal newValue As Long)\r\n    value = newValue\r\n");
     }
 
+    // MS-VBAL §5.6.4: what an As clause names is a type, whatever field has its name.
+    [TestMethod]
+    public void ABackingField_CanHaveTheNameOfATypeThatAnAsClauseNames()
+    {
+        var workspace = Compose(Header + "Public count As Long\r\nPrivate place As TPoint\r\n", UserHeader + Point);
+
+        var text = Encapsulated(workspace, "count", new EncapsulationOptions(BackingField: "TPoint"));
+
+        StringAssert.Contains(text, "Private TPoint As Long\r\n");
+    }
+
     [TestMethod]
     [DataRow("count", "NameTaken", DisplayName = "the field's own name")]
     [DataRow("Reset", "NameTaken", DisplayName = "a name of the module")]

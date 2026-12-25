@@ -55,7 +55,10 @@ public static class DeclarationStaticSemanticsEvaluator
     }
 
     // MS-VBA compiles a WithEvents variable of a control's name and class, which only seems to shadow the control: RD-VBA refuses it with the same error.
-    public static ImmutableArray<VBCompileErrorInfo> CheckDesigner(ModuleNode module, FormDescriptor? designer)
+    // RD-VBAL §5.2.4: a form's code can't declare a control's name, nor the name of one of the form's own members. A branch that is not compiled is not part
+    // of the module (MS-VBAL §3.4).
+    public static ImmutableArray<VBCompileErrorInfo> CheckDesigner(
+        ModuleNode module, FormDescriptor? designer, ISymbolResolver resolver, Symbol symbol, StaticSemanticsOptions options = default)
     {
         if (designer is null)
         {
@@ -63,8 +66,9 @@ public static class DeclarationStaticSemanticsEvaluator
         }
 
         var controls = designer.DeclaredControls().Select(control => control.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var members = OwnMemberNames(designer, resolver, symbol);
         var errors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
-        foreach (var child in module.Children)
+        foreach (var child in module.Children.Where(child => !options.IsDeadAt(child.SourceLocation)))
         {
             var name = child switch
             {
@@ -81,10 +85,36 @@ public static class DeclarationStaticSemanticsEvaluator
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
                     string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInDesigner_Verbose, name)));
             }
+            else if (members.Contains(name) && child is not MemberDeclarationNode { MemberKind: MemberKind.Event })
+            {
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
+                    string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInForm_Verbose, name)));
+            }
         }
 
         return errors.ToImmutable();
     }
+
+    // the names of the form's own members a declaration is refused for. A UserControl's members are its base class's, and not its own; what RD-VBA adds or
+    // a library hides is not refused.
+    private static HashSet<string> OwnMemberNames(FormDescriptor designer, ISymbolResolver resolver, Symbol module)
+    {
+        if (designer is not { BaseClass: null, Kind: FormDesignerKind.VisualBasic6 or FormDesignerKind.MSForms })
+        {
+            return [];
+        }
+
+        return FormClasses.MembersOf(designer, resolver, module.Uri, module.WorkspaceRoot)
+            .Where(member => !IsDesignersProperty(member) && !member.GetProperty(SymbolProperties.LibraryAddition)
+                && (member.GetProperty(SymbolProperties.MemberFlags) & SymbolProperties.HiddenMemberFlag) == 0)
+            .Select(member => member.Name)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    // the designer gives every UserForm the form object's properties (Tag, Left, Name...), and MS-VBA compiles a declaration of their names. The form object's
+    // methods are the form's own members, as those of the class the designer hosts are.
+    private static bool IsDesignersProperty(VBTypeMemberSymbol member)
+        => member.GetProperty(SymbolProperties.Library) == FormObject.LibraryName && member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol;
 
     // MS-VBAL §5.2
     // reads the syntax tree, not the symbols: a name declared twice as the same kind is one symbol by then. MS-VBAL §3.4: the branches of a conditional
@@ -190,6 +220,21 @@ public static class DeclarationStaticSemanticsEvaluator
             }
         }
 
+        // MS-VBAL §5.3.1.5: a ParamArray is written `x() [As Variant]`. A procedure's written with neither () nor a type is refused, over its name (MS-VBA:
+        // "ParamArray must be declared as an array of Variant", observed in Excel). A branch that is not compiled is not part of the module (§3.4).
+        foreach (var parameter in module.Descendants().OfType<MemberDeclarationNode>()
+            .Where(member => member.MemberKind is MemberKind.Procedure or MemberKind.Function or MemberKind.PropertyGet or MemberKind.PropertyLet
+                or MemberKind.PropertySet)
+            .SelectMany(member => member.Children.OfType<ParameterDeclarationNode>())
+            .Where(parameter => parameter is { IsParamArray: true, IsArray: false, TypeHint: null, ParameterKind: ParameterKind.ImplicitByRef }
+                && !parameter.Children.OfType<AsTypeExpressionNode>().Any()
+                && !options.IsDeadAt(parameter.SourceLocation)))
+        {
+            var location = new SourceLocation(parameter.SourceLocation.Uri, parameter.NameRange ?? parameter.SourceLocation.Range);
+            errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ParamArrayMustBeAnArrayOfVariant, location,
+                string.Format(Exceptions.VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose, parameter.Name)));
+        }
+
         // MS-VBAL §5.6.13.1: the last positional argument of a list is required (required-positional-argument), so a list does not end with an omitted one: `F(1, )`
         // and `S 1,` are syntax errors, for an Optional parameter too, as MS-VBA has them (observed in Excel). `F()` is a list of
         // no argument, which the parser reads as one omitted argument alone.
@@ -202,6 +247,37 @@ public static class DeclarationStaticSemanticsEvaluator
         {
             errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.SyntaxError, arguments[^1].SourceLocation,
                 Exceptions.VBCompileError_TrailingOmittedArgument_Verbose));
+        }
+
+        return errors.ToImmutable();
+    }
+
+    // MS-VBAL §5.2.3.1.2, §5.2.4.2, §5.2.4.3: WithEvents, Implements and Event are written in a class module. In any other module each is refused (MS-VBA:
+    // "Only valid in object module", observed in Excel). A branch that is not compiled is not part of the module (§3.4).
+    public static ImmutableArray<VBCompileErrorInfo> CheckObjectModuleOnly(ModuleNode syntax, Symbol module, StaticSemanticsOptions options = default)
+    {
+        if (module is VBClassModuleSymbol)
+        {
+            return [];
+        }
+
+        var errors = ImmutableArray.CreateBuilder<VBCompileErrorInfo>();
+        foreach (var child in syntax.Children.Where(child => !options.IsDeadAt(child.SourceLocation)))
+        {
+            var verbose = child switch
+            {
+                VariableDeclarationNode { IsWithEvents: true } variable =>
+                    string.Format(Exceptions.VBCompileError_OnlyValidInObjectModule_WithEvents_Verbose, variable.Name),
+                ImplementsDirectiveNode => Exceptions.VBCompileError_OnlyValidInObjectModule_Implements_Verbose,
+                MemberDeclarationNode { MemberKind: MemberKind.Event } member =>
+                    string.Format(Exceptions.VBCompileError_OnlyValidInObjectModule_Event_Verbose, member.Name),
+                _ => null,
+            };
+
+            if (verbose is not null)
+            {
+                errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.OnlyValidInObjectModule, child.SourceLocation, verbose));
+            }
         }
 
         return errors.ToImmutable();

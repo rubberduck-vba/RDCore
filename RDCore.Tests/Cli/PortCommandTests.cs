@@ -11,6 +11,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Workspace;
 
 namespace RDCore.Tests.Cli;
 
@@ -47,9 +48,10 @@ public sealed class PortCommandTests
         { "Version": "1.3", "ProjectInfo": { "Name": "Boats", "Modules": [ {{modules}} ], "References": [ "VB" ], "OtherFiles": [ {{otherFiles}} ] } }
         """;
 
-    private static MockFileSystem Files(params (string Path, string Text)[] files)
+    private static MockFileSystem Files(params (string Path, string Text)[] files) => AddTo(new MockFileSystem(), files);
+
+    private static T AddTo<T>(T fileSystem, params (string Path, string Text)[] files) where T : MockFileSystem
     {
-        var fileSystem = new MockFileSystem();
         foreach (var (path, text) in files)
         {
             fileSystem.AddFile(Path.Combine(Root, path), new MockFileData(text));
@@ -60,21 +62,35 @@ public sealed class PortCommandTests
 
     private static async Task<(int ExitCode, string[] Errors)> PortAsync(MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null)
     {
-        var errors = new List<string>();
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, path, projectWriter);
+        return (exitCode, Of(written, MessageKind.Error));
+    }
+
+    private static string[] Of(IEnumerable<(MessageKind Kind, string Text)> written, MessageKind kind)
+        => [.. written.Where(message => message.Kind == kind).Select(message => message.Text)];
+
+    private static async Task<(int ExitCode, (MessageKind Kind, string Text)[] Written)> WrittenByPortAsync(
+        MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null, RuntimeEnvironmentProfile? environment = null)
+    {
+        var written = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
         writer.When(each => each.WriteMessage(Arg.Any<ConsoleMessageBuilder>())).Do(call =>
         {
             var message = call.Arg<ConsoleMessageBuilder>();
-            if (message.Kind == MessageKind.Error)
-            {
-                errors.Add(string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body)));
-            }
+            written.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
         });
-        var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
-            ShippedLibrariesTests.Platform);
+        var runner = new BenchRunner(environment ?? RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(),
+            NullLoggerFactory.Instance, ShippedLibrariesTests.Platform);
         var sut = new PortCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), projectWriter ?? new ProjectFileWriter(fileSystem), runner);
-        return (await sut.ExecuteAsync([Path.Combine(Root, path)], CancellationToken.None), [.. errors]);
+        return (await sut.ExecuteAsync([Path.Combine(Root, path)], CancellationToken.None), [.. written]);
     }
+
+    // how the command says where a warning is: the file, and the line of it that has the text.
+    private static string At(MockFileSystem fileSystem, string file, string text)
+        => string.Format(CLI.Resources.Port_AtLine, Path.GetFileName(file),
+            Array.FindIndex(fileSystem.File.ReadAllLines(Path.Combine(Root, file)), line => line.Contains(text, StringComparison.Ordinal)) + 1, string.Empty);
+
+    private static string Done(int ported, int forms, int warnings) => string.Format(CLI.Resources.Port_Done, ported, forms, warnings);
 
     private static string[] FilesOf(MockFileSystem fileSystem)
         => [.. fileSystem.AllFiles.Select(file => Path.GetRelativePath(Root, file).Replace('\\', '/')).Order(StringComparer.Ordinal)];
@@ -102,21 +118,157 @@ public sealed class PortCommandTests
     }
 
     [TestMethod]
+    public async Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_StaysOnDisk_AndTheCommandSaysSo()
+    {
+        var frm = Form("Board").Replace("\"Board\"\r\n   Begin", "\"Board.frx\":0000\r\n   Begin", StringComparison.Ordinal)
+            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin MSChart20Lib.MSChart Chart1 \r\n      OleObjectBlob   =   \"Board.frx\":0006\r\n   End\r\nEnd\r\n",
+                StringComparison.Ordinal);
+        byte[] frx = [5, .. "Board"u8, 1, 2, 3, 4];
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\"", "\"Board.frx\"")), ("Board.frm", frm));
+        fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Board.frm");
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", written));
+        CollectionAssert.AreEqual(new[] { ".rdproj", "Board.frx", "Board.rdform", "Board.xaml" }, FilesOf(fileSystem));
+        CollectionAssert.AreEqual(frx, fileSystem.File.ReadAllBytes(Path.Combine(Root, "Board.frx")));
+        var project = (await TestProjectFileLoader.Of(fileSystem).LoadAsync(Root)).ProjectInfo;
+        CollectionAssert.AreEqual(new[] { "Board.frx" }, project.OtherFiles.Select(file => file.RelativeUri).ToArray(), "the project still lists it");
+        Assert.IsTrue(written.Any(message => message.Text.Contains("Board.frx", StringComparison.Ordinal) && message.Text.Contains("Chart1", StringComparison.Ordinal)),
+            string.Join(" || ", written));
+    }
+
+    // the .frx holds the items of a list: how many there are, a word that is not read, then each item after its 2-byte length.
+    [TestMethod]
+    public async Task TheTextsOfAFrx_AreReadInTheEnvironmentsCodePage()
+    {
+        var frm = Form("Board").Replace("   End\r\nEnd\r\n",
+            "   End\r\n   Begin VB.ListBox lstBoats \r\n      List            =   \"Board.frx\":0000\r\n   End\r\nEnd\r\n", StringComparison.Ordinal);
+        var item = CodePageEncoding.Of(1251).GetBytes("Привет");
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\"")), ("Board.frm", frm));
+        byte[] frx = [1, 0, 0, 0, (byte)item.Length, 0, .. item];
+        fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Board.frm", environment: RuntimeEnvironmentProfile.Default with { AnsiCodePage = 1251 });
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", written));
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "Board.xaml")), "Привет");
+    }
+
+    [TestMethod]
     public async Task AFoldersForms_ArePorted_ExceptTheOneThatIsRefused_AndThoseOutsideIt()
     {
         var fileSystem = Files((".rdproj", Project("\"Forms/Board.frm\", \"Forms/Moved.frm\", \"Forms/Options.frm\", \"Outside.frm\"")),
-            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved", "cmdOK.Left = 5").Replace("   Caption         =   \"Moved\"", "   ScaleMode       =   3")), ("Forms/Options.frm", Form("Options")),
+            ("Forms/Board.frm", Form("Board")), ("Forms/Moved.frm", Form("Moved")), ("Forms/Moved.xaml", "theirs"), ("Forms/Options.frm", Form("Options")),
             ("Outside.frm", Form("Outside")));
 
-        var (exitCode, errors) = await PortAsync(fileSystem, "Forms");
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Forms");
 
         Assert.AreEqual(1, exitCode);
+        var errors = Of(written, MessageKind.Error);
         Assert.HasCount(1, errors, string.Join(" || ", errors));
-        StringAssert.Contains(errors[0], "Moved.frm 11 (Left)");
+        StringAssert.Contains(errors[0], "Moved.xaml");
+        Assert.AreEqual(Done(ported: 2, forms: 3, warnings: 0), written[^1].Text);
         CollectionAssert.AreEqual(new[] { "Forms/Board.rdform", "Forms/Moved.frm", "Forms/Options.rdform", "Outside.frm" }, await ModulesAsync(fileSystem));
         CollectionAssert.AreEqual(
-            new[] { ".rdproj", "Forms/Board.rdform", "Forms/Board.xaml", "Forms/Moved.frm", "Forms/Options.rdform", "Forms/Options.xaml", "Outside.frm" },
+            new[] { ".rdproj", "Forms/Board.rdform", "Forms/Board.xaml", "Forms/Moved.frm", "Forms/Moved.xaml", "Forms/Options.rdform", "Forms/Options.xaml",
+                "Outside.frm" },
             FilesOf(fileSystem));
+    }
+
+    private const string Placing = "Public Sub Place(ByVal ctl As Object)\r\n    ctl.Left = 5\r\nEnd Sub\r\n";
+
+    // the port of each form reads the code of the others, and of the modules: a line that both leave has one warning, on its line once both are ported.
+    [TestMethod]
+    public async Task TheWarningsOfARun_AreWrittenOnce_WithTheLinesOfThePortedFiles_AndCounted()
+    {
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\", \"Options.frm\", \"Main.bas\"")), ("Board.frm", Form("Board")),
+            ("Options.frm", Form("Options") + Placing), ("Main.bas", "Attribute VB_Name = \"Main\"\r\n" + Placing));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var warnings = Of(written, MessageKind.Warning);
+        Assert.HasCount(2, warnings, string.Join(" || ", warnings));
+        Assert.ContainsSingle(warning => warning.StartsWith(At(fileSystem, "Options.rdform", "ctl.Left = 5"), StringComparison.Ordinal), warnings);
+        Assert.ContainsSingle(warning => warning.StartsWith(At(fileSystem, "Main.bas", "ctl.Left = 5"), StringComparison.Ordinal), warnings);
+        Assert.AreEqual((MessageKind.Information, Done(ported: 2, forms: 2, warnings: 2)), written[^1]);
+    }
+
+    // a UserForm's controls are in its .frx: without it the form is ported with none, and one warning says so, which does as it says.
+    [TestMethod]
+    public async Task AUserFormWithoutItsFrx_IsPorted_WithOneWarning_AndIsPortedAgainAsTheWarningSays()
+    {
+        var project = Project("\"ExampleView.frm\"").Replace("\"VB\"", "\"MSForms\"");
+        var frm = UnattendedRunTests.ExampleView().Source;
+        var fileSystem = Files((".rdproj", project), ("ExampleView.frm", frm));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        StringAssert.Contains(Assert.ContainsSingle(Of(written, MessageKind.Warning)), "ExampleView.frx");
+        Assert.AreEqual((MessageKind.Information, Done(ported: 1, forms: 1, warnings: 1)), written[^1]);
+
+        fileSystem.File.Delete(Path.Combine(Root, "ExampleView.rdform"));
+        fileSystem.File.Delete(Path.Combine(Root, "ExampleView.xaml"));
+        fileSystem.File.WriteAllText(Path.Combine(Root, ".rdproj"), project);
+        fileSystem.File.WriteAllText(Path.Combine(Root, "ExampleView.frm"), frm);
+        fileSystem.File.WriteAllBytes(Path.Combine(Root, "ExampleView.frx"), UnattendedRunTests.Fixture("ExampleView.frx"));
+
+        Assert.AreEqual(0, (await PortAsync(fileSystem, string.Empty)).ExitCode);
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "ExampleView.xaml")), "Name=\"TextBox1\"");
+    }
+
+    // Board's port does not know what a variable of Options' module is, and Options' own port does: it writes the class and the length again, and neither
+    // line has a warning left. What Options does to Board stays, with its warning.
+    [TestMethod]
+    public async Task AWarningAboutTheCodeOfAForm_IsNotWritten_WhenItsOwnPortWritesTheLineAgain()
+    {
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\", \"Options.frm\"")),
+            ("Board.frm", Form("Board").Replace("VB.CommandButton cmdOK ", "VB.CheckBox cmdOK ")),
+            ("Options.frm", Form("Options") + "Private Function Found() As Object\r\n    Set Found = cmdOK\r\nEnd Function\r\n"
+                + "Private Sub Place()\r\n    Dim button As VB.CommandButton\r\n    Set button = Found\r\n    button.Left = 30\r\n"
+                + "    Board.cmdOK.Value = 1\r\nEnd Sub\r\n"));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var options = fileSystem.File.ReadAllText(Path.Combine(Root, "Options.rdform"));
+        StringAssert.Contains(options, "    Dim button As RDForms.CommandButton\r\n");
+        StringAssert.Contains(options, "    button.Left = 2\r\n");
+        var warning = Assert.ContainsSingle(Of(written, MessageKind.Warning));
+        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", "Board.cmdOK.Value = 1"));
+    }
+
+    // only Board's port knows Board's Check1: what it says of the code of Options stands whichever form is ported first. A control of Options' own, named by
+    // Me, is for the port of Options alone.
+    [TestMethod]
+    [DataRow("f.Check1 = 1", "cmdOK", true)]
+    [DataRow("f.Check1 = 1", "cmdOK", false)]
+    [DataRow("f!Check1 = 1", "cmdOK", true)]
+    [DataRow("f!Check1 = 1", "cmdOK", false)]
+    [DataRow("f.Controls(\"Check1\") = 1", "cmdOK", true)]
+    [DataRow("f.Controls(\"Check1\") = 1", "cmdOK", false)]
+    [DataRow("With f | !Check1 = 1 | End With", "cmdOK", true)]
+    [DataRow("With f | !Check1 = 1 | End With", "cmdOK", false)]
+    [DataRow("Me!Check1 = 1", "Check1", true)]
+    [DataRow("Me!Check1 = 1", "Check1", false)]
+    public async Task AWarningAboutAControlOfAnotherForm_IsWrittenOnce_InEitherOrder(string statements, string checkBoxOfOptions, bool boardFirst)
+    {
+        var lines = statements.Split(" | ");
+        static string WithACheckBox(string form, string name) => form.Replace("VB.CommandButton cmdOK ", $"VB.CheckBox {name} ");
+        var fileSystem = Files((".rdproj", Project(boardFirst ? "\"Board.frm\", \"Options.frm\"" : "\"Options.frm\", \"Board.frm\"")),
+            ("Board.frm", WithACheckBox(Form("Board"), "Check1")),
+            ("Options.frm", WithACheckBox(Form("Options"), checkBoxOfOptions)
+                + $"Public Sub Tick(ByVal f As Object)\r\n{string.Join("\r\n", lines)}\r\nEnd Sub\r\n"));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, string.Empty);
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", Of(written, MessageKind.Error)));
+        var warning = Assert.ContainsSingle(Of(written, MessageKind.Warning));
+        StringAssert.StartsWith(warning, At(fileSystem, "Options.rdform", lines.Single(line => line.EndsWith(" = 1", StringComparison.Ordinal))));
+        Assert.AreEqual((MessageKind.Information, Done(ported: 2, forms: 2, warnings: 1)), written[^1]);
+        StringAssert.Contains(Of(written, MessageKind.Success)[0], boardFirst ? "Board.frm" : "Options.frm", "the form that is ported first");
     }
 
     [TestMethod]
@@ -204,6 +356,27 @@ public sealed class PortCommandTests
         Assert.AreEqual(1, exitCode);
         Assert.HasCount(1, errors);
         CollectionAssert.AreEqual(before, FilesOf(fileSystem));
+    }
+
+    // the form or the project the user names, and the two files the port of a form writes.
+    [TestMethod]
+    [DataRow("Board.frm", "Board.frm")]
+    [DataRow("Boats.vbp", "Boats.vbp")]
+    [DataRow("Board.rdform", "Board.frm", DisplayName = "the form it writes")]
+    [DataRow("Board.xaml", "Board.frm", DisplayName = "the document it writes")]
+    public async Task AFileThatIsALinkToAnotherMachine_IsNotFollowed_AndNothingIsPorted(string link, string given)
+    {
+        var fileSystem = AddTo(new GuardedFileSystem((Path.Combine(Root, link), @"\\host.example\share\Linked")),
+            ("Boats.vbp", "Name=\"Boats\"\r\nForm=Board.frm\r\n"), ("Board.frm", Form("Board")));
+        var before = FilesOf(fileSystem);
+        fileSystem.StartNoting();
+
+        var (exitCode, errors) = await PortAsync(fileSystem, given);
+
+        Assert.AreEqual(1, exitCode);
+        StringAssert.Contains(errors.Single(), link);
+        CollectionAssert.AreEqual(before, FilesOf(fileSystem));
+        fileSystem.AssertNothingLeft();
     }
 
     // two modules of one name are none (MS-VBAL §4.2): what uses the form cannot be told.

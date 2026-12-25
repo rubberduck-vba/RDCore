@@ -62,6 +62,9 @@ public sealed class AutomationException : Exception
 /// neutral values: <see langword="null"/> is an <c>Empty</c> and <see cref="DBNull"/> a <c>Null</c>, <see cref="System.Reflection.Missing"/> an omitted
 /// argument, and a server's object is a handle nothing here looks inside. A <c>Currency</c> is a <see cref="System.Runtime.InteropServices.CurrencyWrapper"/>
 /// and an <c>Error</c> an <see cref="System.Runtime.InteropServices.ErrorWrapper"/>, so that a server told apart the types the language tells apart.
+/// An array a server gives has the element type the server gave it: one of <c>Currency</c> is an array of
+/// <see cref="System.Runtime.InteropServices.CurrencyWrapper"/>, one of objects an array of <see cref="System.Runtime.InteropServices.UnknownWrapper"/>, each
+/// holding an object or, for <c>Nothing</c>, none, and one of <c>Variant</c>s an array of <see cref="object"/>.
 /// <para>
 /// The server is also the owner of the objects it made (<see cref="SDK.Runtime.Abstract.Execution.IExternalObjectOwner.Release"/> lets one go): a session outlives
 /// the pipelines that run its programs, so what holds its objects has to be there for all of them, and there is one server to a machine.
@@ -112,6 +115,21 @@ public interface IAutomationServer : SDK.Runtime.Abstract.Execution.IExternalObj
         => request is { Source: SDK.Runtime.Abstract.Execution.ExternalObjectSource.Create, ProgId: { Length: > 0 } progId, ServerName: null or "" }
             ? CreateObject(progId)
             : throw new AutomationException(unchecked((int)0x80040154), $"{request.Describe()}: nothing here can get it.");
+
+    /// <summary>
+    /// Gets every name registered on this machine for the class that a name is, so that two names of one class can be told to be: <c>WScript.Shell</c> and
+    /// <c>WScript.Shell.1</c>. Where the machine makes another class in that one's place, its names are included. No object is made, and no server is
+    /// started.
+    /// </summary>
+    /// <param name="name">
+    /// The programmatic identifier of a class, read as <see cref="CreateObject"/> reads it, or its class identifier in braces.
+    /// </param>
+    /// <returns>
+    /// The programmatic identifiers, none for a class that has none; <see langword="null"/> when no class has <paramref name="name"/>, or when the server
+    /// cannot tell.
+    /// </returns>
+    /// <exception cref="AutomationException">The machine's classes cannot be reached, or the machine does not say which class it makes.</exception>
+    IReadOnlyList<string>? RegisteredNamesOf(string name) => null;
 
     /// <summary>
     /// Calls a member of an object by its name.

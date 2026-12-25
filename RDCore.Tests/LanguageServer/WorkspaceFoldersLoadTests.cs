@@ -37,7 +37,7 @@ public sealed class WorkspaceFoldersLoadTests
 
     private static MockFileData ProjectOf(string root, string name, params string[] modules) => ProjectImportedFrom(root, name, null, modules);
 
-    private static MockFileData ProjectImportedFrom(string root, string name, string? source, params string[] modules)
+    internal static MockFileData ProjectImportedFrom(string root, string name, string? source, params string[] modules)
         => new(JsonSerializer.Serialize(new ProjectFile(root, new RDCoreProject
         {
             Name = name,
@@ -55,7 +55,7 @@ public sealed class WorkspaceFoldersLoadTests
         [Path.Combine(Lib, "Lib.bas")] = new("Attribute VB_Name = \"Lib\"\r\n"),
     });
 
-    private sealed class Loaded(MockFileSystem files)
+    internal sealed class Loaded(MockFileSystem files)
     {
         public readonly ProjectFileService ProjectFiles = new(NullLogger<ProjectFileService>.Instance, files.Path, files.File, TestProjectFileLoader.Of(files), () => SupportedLanguages.RDVBA);
         public readonly DocumentStateProvider States = new(NullLogger<DocumentStateProvider>.Instance);
@@ -68,7 +68,7 @@ public sealed class WorkspaceFoldersLoadTests
             var state = Substitute.For<IServerStateProvider>();
             state.State.Returns(ServerState.Initializing);
             Documents = new WorkspaceDocumentService(States, NullLogger<WorkspaceDocumentService>.Instance, files.Path, files.File);
-            Projects = new WorkspaceProjects(ProjectFiles);
+            Projects = new WorkspaceProjects(ProjectFiles, files);
             Workspace = new WorkspaceService(
                 state, NullLogger<WorkspaceService>.Instance, files.Path, files.File, ProjectFiles, Documents, States,
                 () => SupportedLanguages.RDVBA, Projects, TestProjectFileLoader.Of(files));
@@ -161,7 +161,7 @@ public sealed class WorkspaceFoldersLoadTests
         var loaded = await new Loaded(Files()).LoadAsync(App, App);
 
         CollectionAssert.AreEqual(new[] { "Main" }, loaded.Names(App));
-        Assert.AreEqual((App, Path.Combine("..", "Shared", "Util.bas")), loaded.Projects.Refused.Single());
+        Assert.AreEqual(new RefusedFile(App, Path.Combine("..", "Shared", "Util.bas")), loaded.Projects.Refused.Single());
     }
 
     // a .vbp lists any path, as vb6.exe opens it: the project it made lists a file no folder of the workspace holds, and loads it.
@@ -234,6 +234,22 @@ public sealed class WorkspaceFoldersLoadTests
         await loaded.FileOperations(files, writer).RenamedAsync([(new Uri(from), new Uri(to))], CancellationToken.None);
 
         return (loaded, writer);
+    }
+
+    [TestMethod]
+    [DataRow(false, DisplayName = "the file")]
+    [DataRow(true, DisplayName = "the folder that holds it")]
+    public async Task ADeletedSharedFile_IsNoLongerListed_ByAnyProject(bool folder)
+    {
+        var files = Files();
+        var loaded = await new Loaded(files).LoadAsync(App, App, Shared, Lib);
+        files.File.Delete(Util);
+
+        await loaded.FileOperations(files, Substitute.For<IProjectFileWriter>()).DeletedAsync([new Uri(folder ? Shared : Util)], CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { "Main.bas" }, ListedBy(loaded.ProjectFiles.Project), "the primary project");
+        CollectionAssert.AreEqual(new[] { "Lib.bas" }, ListedBy(loaded.Projects.Projects.Single(project => project.Root == Lib).Project), "and the other");
+        Assert.IsFalse(loaded.Documents.TryGetDocument(new Uri(Util), out _));
     }
 
     private static string[] ListedBy(ProjectFile project) => [.. project.ProjectInfo.Modules.Select(module => module.RelativeUri.Replace('\\', '/')).Order()];

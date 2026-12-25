@@ -263,9 +263,9 @@ public sealed class CompiledMarshalledArrayTests
         StringAssert.Contains(observed, "Double:1.5 Integer:5 String:7 ; Boolean:True Double:2 String:7 ; Double:3 Double:-4.25 Double:4.5 ; Empty: Boolean:False Double:6 |");
     }
 
-    // an array of numbers the server returns is still an array of Variants, each holding its number.
+    // an array of numbers the server returns is one of its element type (observed in Excel, 2026-12-23: oracle com-server-returns-typed-array, T1-out).
     [TestMethod]
-    public async Task AnArrayOfDoublesTheServerReturns_IsAnArrayOfVariants_EachADouble()
+    public async Task AnArrayOfDoublesTheServerReturns_IsAnArrayOfDoubles()
     {
         var (observed, _) = await AssertAlikeAsync(Program([
             "Public Sub Main()",
@@ -287,7 +287,7 @@ public sealed class CompiledMarshalledArrayTests
             .. PrintTwoDimensions]),
             ("Doubled", 0));
 
-        StringAssert.Contains(observed, "Variant() ; Double:2 Double:4 ; Double:6 Double:8 ; Double:10 Double:12 |");
+        StringAssert.Contains(observed, "Double() ; Double:2 Double:4 ; Double:6 Double:8 ; Double:10 Double:12 |");
     }
 
     // a row of values (numbered from 0), a column of them numbered from 1, and an array of three dimensions: each element where its subscripts say. The

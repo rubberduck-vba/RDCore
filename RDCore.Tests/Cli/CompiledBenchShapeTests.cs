@@ -119,7 +119,7 @@ public sealed class CompiledBenchShapeTests
 
     // MS-VBAL §5.6.9.3.2, §5.4.2.3: the sum of two Variants, the loop's counter a Variant too.
     [TestMethod]
-    [Ignore("A For loop whose counter is a Variant is stepped by the interpreter (ForCounter).")]
+    [Ignore("The interpreter runs the For statement of a loop whose counter is a Variant, once each time the loop is entered (ForCounter).")]
     public async Task ASumOfVariants_InALoopOfAVariantCounter_IsRunByCompiledCode()
         => await AssertRunByCompiledCodeAsync("Summed");
 

@@ -50,7 +50,7 @@ typed, or a member called that, is an ordinary name; arguments that are named or
 (`StdLibAsAnyAttribute`). It takes a variable of any type and gives its address in
 the session's memory, which is where a `PEEK` or a `POKE` reads and writes it ([**RD-VBAL §2.3.1.2** Session Services](rd-vbal.2.3.1.2.session-services.md#memory-model),
 which has what is at every address in one place).
-The address space begins above the first 64 KiB, so that no address is `0` or a small number.
+The address space begins at `0x0A353A40`, so that no address is `0` or a small number.
 
 As in **MS-VBA** (recorded in Excel):
 
@@ -99,10 +99,10 @@ The address of the elements is the block they are laid out in ([VarPtr](#varptr)
 it is passed an element to. A dynamic array's descriptor is the same for as long as it holds an array - a `ReDim` moves the elements, not the descriptor - and
 is freed when it holds none, after an `Erase`; a `Variant`'s is the array's, and another array assigned to it has another.
 
-A `POKE` into a lower bound moves the elements to other subscripts, where they are; into a count, makes the array shorter. A count that makes it longer than
-it is would be memory it is not, and is refused, as is a `POKE` into anything else of the descriptor. A `POKE` into the pointer a dynamic array is makes it
-the array of the descriptor it points at, which the two then hold - an element written through either is the other's - and `0` makes it an array of no
-dimensions; the descriptor it pointed at is not freed.
+A `POKE` into a lower bound moves the elements to other subscripts, where they are; into a count, makes the array shorter, or longer again, up to the number of
+elements it was made with. A higher count would be memory it is not, and is refused, as is a `POKE` into anything else of the descriptor. A `POKE` into the
+pointer a dynamic array is makes it the array of the descriptor it points at, which the two then hold - an element written through either is the other's - and
+`0` makes it an array of no dimensions; the descriptor it pointed at is not freed.
 
 ### Variant
 

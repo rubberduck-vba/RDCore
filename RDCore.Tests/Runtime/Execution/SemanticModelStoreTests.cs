@@ -50,6 +50,31 @@ public sealed class SemanticModelStoreTests
         static RuntimeFacts? RuntimeOfModel(SemanticModelStore store) => RuntimeOf(store);
     }
 
+    // what is counted over the models reads none of the facts that come of evaluating the code: it stands until a model is stored or removed.
+    [TestMethod]
+    public async Task TheNumberOfItsStores_GoesUpWithAModelStoredOrRemoved_AndNotWithTheFactsAddedToOne()
+    {
+        var store = new SemanticModelStore();
+        using var release = new ManualResetEventSlim();
+        var none = store.Current.Stores;
+        store.Store(Model(Procedure), _ =>
+        {
+            release.Wait();
+            return Facts();
+        });
+        var stored = store.Current;
+        Assert.AreNotEqual(none, stored.Stores);
+
+        release.Set();
+        await store.WhenEvaluatedAsync(Module).WaitAsync(HangGuard);
+
+        Assert.IsNotNull(RuntimeOf(store), "the facts are there");
+        Assert.AreNotSame(stored, store.Current);
+        Assert.AreEqual(stored.Stores, store.Current.Stores);
+        Assert.IsTrue(store.Remove(Module));
+        Assert.AreNotEqual(stored.Stores, store.Current.Stores);
+    }
+
     [TestMethod]
     public async Task AModuleStoredWithNothingToEvaluate_HasNothingToWaitFor()
     {

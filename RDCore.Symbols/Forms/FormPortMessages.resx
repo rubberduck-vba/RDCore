@@ -30,14 +30,116 @@
   <data name="NotChecked" xml:space="preserve">
     <value>{0} is not ported: the module {1} has a syntax error, so the code that uses the form cannot be checked.</value>
   </data>
-  <data name="CodeNotPorted" xml:space="preserve">
-    <value>{0} is not ported: the port cannot rewrite this code, which has another meaning with RDForms, or may have: {1}</value>
+  <data name="MissingCompanion" xml:space="preserve">
+    <value>{0} is missing, so the ported form has no controls. To port it again, restore {1} and {0}, list {1} in the .rdproj in place of {2}, and delete {2} and {3}.</value>
+  </data>
+  <data name="EffectDoesNotCompile" xml:space="preserve">
+    <value>Does not compile: {0}</value>
+  </data>
+  <data name="EffectFails" xml:space="preserve">
+    <value>Fails when it runs: {0}</value>
+  </data>
+  <data name="EffectAnotherResult" xml:space="preserve">
+    <value>Runs, but gives another result: {0}</value>
+  </data>
+  <data name="EffectNeverRuns" xml:space="preserve">
+    <value>Never runs: {0}</value>
+  </data>
+  <data name="AValue" xml:space="preserve">
+    <value>(value)</value>
+  </data>
+  <data name="LengthGiven" xml:space="preserve">
+    <value>{0} is in pixels in RDForms, and this value is in {1}. If the object is the ported form or one of its controls, write {2}.</value>
+  </data>
+  <data name="LengthRead" xml:space="preserve">
+    <value>{0} is in pixels in RDForms, and this code expects {1}. If the object is the ported form or one of its controls, write {2}.</value>
+  </data>
+  <data name="LengthInAScale" xml:space="preserve">
+    <value>{0} is in pixels in RDForms. If the object is the ported form, write {1}. If it is one of its controls, convert this value from the scale of the form.</value>
+  </data>
+  <data name="ModalShow" xml:space="preserve">
+    <value>Show waits for a UserForm to close or hide, and does not wait for an RDForms form. If the object is the ported form, write Show {0}.</value>
+  </data>
+  <data name="Scale" xml:space="preserve">
+    <value>{0} is in pixels in RDForms, whatever the ScaleMode. Convert this value from the scale of the form.</value>
+  </data>
+  <data name="Values" xml:space="preserve">
+    <value>{0} has other values in RDForms (old = new): {1}.</value>
+  </data>
+  <data name="Renamed" xml:space="preserve">
+    <value>{0} is {1} in RDForms. Write {1}.</value>
+  </data>
+  <data name="RenamedIf" xml:space="preserve">
+    <value>{0} is {1} in RDForms. If the object is the ported form or one of its controls, write {1}.</value>
+  </data>
+  <data name="RenamedValues" xml:space="preserve">
+    <value>{0} is {1} in RDForms, with other values (old = new): {2}.</value>
+  </data>
+  <data name="NotInRDForms" xml:space="preserve">
+    <value>RDForms has no {0}. Remove the line, or do it another way.</value>
+  </data>
+  <data name="Accelerator" xml:space="preserve">
+    <value>RDForms has no Accelerator. Put &amp; before the letter in the Caption, such as "&amp;OK".</value>
+  </data>
+  <data name="OfAClass" xml:space="preserve">
+    <value>If the object is the ported form or one of its controls, of the class {0}: {1}</value>
+  </data>
+  <data name="ClassOfAControl" xml:space="preserve">
+    <value>A control of the ported form is not a {0}. For one, write {1}.</value>
+  </data>
+  <data name="ClassOfTheForm" xml:space="preserve">
+    <value>The ported form is not a {0}. For it, write {1}.</value>
+  </data>
+  <data name="ComputedName" xml:space="preserve">
+    <value>{0} is given a name the port cannot read. RDForms does these differently: {1}. Check whether the name can be one of them.</value>
+  </data>
+  <data name="HandlerRenamed" xml:space="preserve">
+    <value>The port renamed the handler {0} to {1}. Write {1}.</value>
+  </data>
+  <data name="HandlerParameters" xml:space="preserve">
+    <value>RDForms gives this handler other parameters. Write {0}.</value>
+  </data>
+  <data name="HandlerCoordinates" xml:space="preserve">
+    <value>X and Y are in twips in RDForms, and this handler expects points. Use X / 20 and Y / 20.</value>
+  </data>
+  <data name="HandlerOfTheForm" xml:space="preserve">
+    <value>The handlers of an RDForms form start with Form_. Write {0}.</value>
+  </data>
+  <data name="HandlerNameTaken" xml:space="preserve">
+    <value>RDForms calls {0} for this event, and the module already uses that name. Free the name, then write {0}, and call this handler from it.</value>
+  </data>
+  <data name="HandlerNotMoved" xml:space="preserve">
+    <value>RDForms calls {0} for this event. Write that handler, and call this one from it.</value>
+  </data>
+  <data name="HandlerNoEvent" xml:space="preserve">
+    <value>RDForms raises no event for {0}.</value>
+  </data>
+  <data name="HandlerNeverRan" xml:space="preserve">
+    <value>{0} never ran before the port, and RDForms raises its event. Rename the handler, or remove it.</value>
+  </data>
+  <data name="HandlerOfANewEvent" xml:space="preserve">
+    <value>{0} was not a handler before the port, and RDForms runs it as the handler of the event {1}. To avoid that, give the procedure another name.</value>
+  </data>
+  <data name="NameOfTheForm" xml:space="preserve">
+    <value>The ported form has its own {0}, which hides the project's. Rename the project's {0}.</value>
+  </data>
+  <data name="NotDeclared" xml:space="preserve">
+    <value>{0} is not declared, and the ported form has its own {0}. To keep the variable, write Dim {0} in the procedure.</value>
+  </data>
+  <data name="WindowClass" xml:space="preserve">
+    <value>The window of an RDForms form is not of the class {0}, so FindWindow does not find it. To change the form's icon, set its Icon.</value>
   </data>
   <data name="CodePorted" xml:space="preserve">
     <value>The port rewrote code for RDForms, whose classes are its own and whose lengths are in pixels: {0}</value>
   </data>
   <data name="CompanionKept" xml:space="preserve">
-    <value>{0} is kept: part of it could not be read, and the port deletes nothing it did not carry over.</value>
+    <value>{0} is kept: it holds data of {1} that the port did not carry over.</value>
+  </data>
+  <data name="CompanionOfAnotherName" xml:space="preserve">
+    <value>{0} is kept: its name is not that of {1}, so another module may use it.</value>
+  </data>
+  <data name="CompanionShared" xml:space="preserve">
+    <value>{0} is kept: {1} uses it too.</value>
   </data>
   <data name="HistoryWeak" xml:space="preserve">
     <value>{0} of {1} is kept in {2}, under the {3} the port aims at for git to follow the rename. Commit the deletion of {1} and the addition of {2} together (git add -A): git follows a rename that keeps at least half of the file.</value>

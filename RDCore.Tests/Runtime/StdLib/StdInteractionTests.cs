@@ -108,6 +108,50 @@ public sealed class StdInteractionTests
         CollectionAssert.AreEqual(new[] { "0" }, result.Output.Select(line => line.Trim()).ToArray());
     }
 
+    // ---- the program's turn, while a dialog is open or the desktop's messages are processed ----
+
+    [TestMethod]
+    [DataRow("MsgBox \"x\"", false, DisplayName = "MsgBox")]
+    [DataRow("MsgBox \"x\"", true, DisplayName = "MsgBox, cancelled")]
+    [DataRow("Debug.Print InputBox(\"x\")", false, DisplayName = "InputBox")]
+    [DataRow("Debug.Print InputBox(\"x\")", true, DisplayName = "InputBox, cancelled")]
+    [DataRow("DoEvents", false, DisplayName = "DoEvents")]
+    [DataRow("SendKeys \"x\", True", false, DisplayName = "SendKeys")]
+    public void WhatWaitsForThePerson_LetsTheProgramsEventsRun(string statement, bool cancelled)
+    {
+        IRuntimeSession? session = null;
+        var open = new List<bool>();
+        void Called()
+        {
+            open.Add(session!.Turn.IsOpenForEvents);
+            if (cancelled)
+            {
+                throw new OperationCanceledException();
+            }
+        }
+
+        var interaction = Substitute.For<IUserInteraction>();
+        interaction.When(dialogs => dialogs.ShowMessage(Arg.Any<MessageBoxRequest>(), Arg.Any<CancellationToken>())).Do(_ => Called());
+        interaction.When(dialogs => dialogs.Prompt(Arg.Any<InputBoxRequest>(), Arg.Any<CancellationToken>())).Do(_ => Called());
+        var desktop = Substitute.For<IDesktop>();
+        desktop.When(messages => messages.DoEvents()).Do(_ => Called());
+        desktop.When(messages => messages.SendKeys("x", true)).Do(_ => Called());
+
+        // the program is in its turn, as one that a host runs is.
+        var (_, outcome) = RuntimeSourceHarness.Run(
+            null, [], new RuntimeOutputBuffer(), standardLibrary: true,
+            arrange: running =>
+            {
+                session = running;
+                running.Turn.Enter();
+            },
+            ModuleDirectives.None, observer: null, analyze: false, ExternalWorld.None with { Interaction = interaction, Desktop = desktop }, statement);
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.ExitProcedure, outcome.Kind, outcome.ErrorInfo?.Verbose);
+        CollectionAssert.AreEqual(new[] { true }, open, "whether an event was handled during the call");
+        Assert.IsFalse(session!.Turn.IsOpenForEvents, "the program has its turn back");
+    }
+
     // ---- IIf, Choose, Switch ----
 
     [TestMethod]
@@ -349,7 +393,7 @@ public sealed class StdInteractionTests
     {
         var interaction = Substitute.For<IUserInteraction>();
         using var stop = new CancellationTokenSource();
-        var module = new StdInteraction(SubstituteSession.Create(), With(interaction), stop.Token);
+        var module = new StdInteraction(SubstituteSession.Create(), With(interaction), () => stop.Token);
 
         module.MsgBox(new VBVariantValue(new VBStringValue("x")));
         module.InputBox(new VBVariantValue(new VBStringValue("x")));

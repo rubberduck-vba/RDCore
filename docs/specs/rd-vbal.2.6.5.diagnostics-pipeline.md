@@ -25,6 +25,8 @@ Diagnostics use the **LSP 3.17 pull model** (`textDocument/diagnostic`). When th
 4. It aggregates the LSP `Diagnostic`s the providers return, collapsing exact duplicates (the same range, code, source and message).
 5. It answers the pull.
 
+The language server reuses RDCore.Diagnostics' last `rdcore/diagnostics/document` answer for a module while what the request would carry, and the references of the module's project, are unchanged. A change of the live settings, a restart of the extension and closing the document have it asked again. Once the client sets a setting of RDCore.Diagnostics, or the user's settings file does before the client has said its settings, it is asked every time until the language server is restarted. Every other provider, another publisher's extension included, is asked every time, since it may answer from more than the request carries.
+
 The language server owns the document and parser state and pushes them down to the diagnostics providers. A diagnostics provider therefore needs no parser or file-system access of its own.
 
 Each diagnostics provider projects its own findings to LSP `Diagnostic`s through [ICoreDiagnosticsFactory](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Diagnostics.ICoreDiagnosticsFactory.html).
@@ -70,4 +72,7 @@ Diagnostic results are staleness-gated:
 
 ## Start-up
 
-On start-up the language server pulls diagnostics for every loaded document once. This exercises the fan-out without an editor attached.
+Loading the workspace asks no provider for the diagnostics of its modules. What happens once it is loaded depends on the client:
+
+- A client that pulls diagnostics is asked to pull them again, if it supports `workspace/diagnostic/refresh`.
+- A client that is pushed diagnostics is sent those of the documents it has open. If a provider declares `DiagnoseProjectModules`, each project is also analyzed once at each phase, and the diagnostics of every module with a finding from that analysis are published, whether the module is open or not.

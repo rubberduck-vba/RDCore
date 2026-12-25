@@ -108,7 +108,7 @@ public static class VariantSubtypeAnalysis
                 continue;
             }
 
-            readSubtypes[name.Identity] = read.OnlySubtype is not null ? subtypes[0]! : VBVariantType.TypeInfo;
+            readSubtypes[name.Identity] = read.OnlySubtype is not null ? OneOf(subtypes) : VBVariantType.TypeInfo;
         }
 
         var assigned = accesses.Definitions
@@ -121,6 +121,9 @@ public static class VariantSubtypeAnalysis
             [.. reads.DistinctBy(read => read.Location.Range).OrderBy(read => read.Location.Range.Start)], readSubtypes.ToImmutable(), assigned);
     }
 
-    private static VariantSubtypes Subtypes(IReadOnlyList<VBType?> subtypes)
-        => VariantSubtypes.Of(subtypes.OfType<VBType>().Select(subtype => subtype.Name), isComplete: subtypes.All(subtype => subtype is not null));
+    // MS-VBAL §2.2: of the one type under its two names, the one that says LongPtr, whichever is written first.
+    private static VBType OneOf(IReadOnlyList<VBType?> subtypes)
+        => subtypes.FirstOrDefault(type => DeclaredTypeKinds.IsLongPtr(type) == true && type!.Equals(subtypes[0])) ?? subtypes[0]!;
+
+    private static VariantSubtypes Subtypes(IReadOnlyList<VBType?> subtypes) => VariantSubtypes.OfTypes(subtypes);
 }
