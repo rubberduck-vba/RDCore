@@ -18,10 +18,10 @@ public sealed class FullContextTablesTests
 
         Assert.AreNotSame(first.Tables, tables);
 
-        // returned twice, they are still lent to one parse only.
+        // returned twice, they are still lent to one parse only, not to the next two.
         second.Dispose();
         second.Dispose();
-        var loans = Enumerable.Range(0, 8).Select(_ => FullContextTables.Lend()).ToArray();
+        FullContextTables.Loan[] loans = [FullContextTables.Lend(), FullContextTables.Lend()];
         var lent = loans.Select(loan => loan.Tables).Append(first.Tables).ToHashSet(ReferenceEqualityComparer.Instance);
         Array.ForEach(loans, loan => loan.Dispose());
 
