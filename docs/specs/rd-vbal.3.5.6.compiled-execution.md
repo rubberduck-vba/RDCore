@@ -670,9 +670,10 @@ fixed-length `String` or a fixed-length `String` field, an object other than as 
 anything other than one of the procedure's object variables, fields and elements of arrays, a default instance or the object of a `With` block (`Err.HelpContext` is one),
 and a member of what a call returns in any statement but one that calls inside an expression (see Calls inside an expression, above); a statement that
 calls a `Declare`d function inside an expression (`T = T + GetTickCount()`); an element of an array that compiled code does not handle (see Arrays,
-above); and a `For` whose counter or bounds compiled code does not do. Compiled code first writes its variables into the frame. The interpreter runs
-the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the interpreter runs
-this way behaves exactly as it does in the interpreter, errors included.
+above); and a `For` whose counter or bounds compiled code does not do. When only the start, the end or the step is the reason, the interpreter runs the
+`For` statement once each time the program enters the loop, and the `Next` is compiled. Compiled code first writes its variables into the frame. The
+interpreter runs the statement, and compiled code reads the variables back and goes on wherever the statement left the procedure. A statement the
+interpreter runs this way behaves exactly as it does in the interpreter, errors included.
 
 The interpreter runs a call statement that compiled code does not make (`Err.Clear`, `C.Add 1` with `C` a `Collection`, a call given a late-bound
 argument, a call of a `Declare`d procedure that compiled code does not make, see Procedures declared with `Declare`, above), a `RaiseEvent` that compiled code does not make (see below; MS-VBAL §5.4.2.20), and a `Set` it does not do (see
@@ -751,7 +752,7 @@ These keep the whole procedure in the interpreter:
 
 - a procedure in which compiled code would do nothing itself, because the interpreter runs every statement that does something;
 - a procedure with a loop the interpreter runs whole, when compiled code would do nothing in the rest of the procedure, or when that loop is made
-  with a `GoTo` that goes from inside a `For` loop, whose `For` statement compiled code runs, to before that statement.
+  with a `GoTo` that goes from inside a `For` loop, one that compiled code counts with a typed counter, to before its `For` statement.
 
 A procedure whose frame holds something compiled code does not hold, such as the object of a `With` block, is always called with its frame, through
 the interpreter's call, never through the compiled code of its caller. `rdc compilation` lists, for each procedure of a workspace, whether it is
@@ -836,7 +837,7 @@ A procedure with an `On Error` statement is handed to the interpreter for one in
 - **`Resume`, the `Error` statement, `On … GoTo` and `On … GoSub`** are always run by the interpreter alone, in any procedure. Compiled code goes on where
   the interpreter leaves the activation.
 - **`GoSub` and `Return`** use the frame's list of the places to return to. The interpreter runs a `GoSub` that jumps from outside into a `For` loop
-  whose `For` statement compiled code runs itself. A `Return` with no `GoSub` is error 3, which the interpreter raises.
+  that compiled code counts with a typed counter. A `Return` with no `GoSub` is error 3, which the interpreter raises.
 
 The rest of the activation runs in the interpreter instead when any of these holds:
 

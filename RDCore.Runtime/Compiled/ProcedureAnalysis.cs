@@ -348,8 +348,8 @@ internal sealed partial class ProcedureAnalysis
     /// <summary>
     /// The loops of a compiled body that the interpreter runs whole, each by the offsets of its first and its last instruction, in order: those with an
     /// instruction it runs on its own and in which compiled code would do nothing at any pass. It runs such a loop whole once it is given an instruction
-    /// of it (<see cref="CompiledActivation.Recover"/>). Those that overlap are one, and none holds a <c>For</c> statement compiled code runs and not its
-    /// <c>Next</c>.
+    /// of it (<see cref="CompiledActivation.Recover"/>). Those that overlap are one, and none holds the <c>For</c> statement of one of <see cref="Loops"/>
+    /// and not its <c>Next</c>.
     /// </summary>
     public (int First, int Last)[] InterpretedLoops { get; private set; } = [];
 
@@ -412,11 +412,11 @@ internal sealed partial class ProcedureAnalysis
             }
         }
 
-        // a For statement in one, whose Next compiled code steps past it: a GoTo goes back from inside the For to before it. The interpreter would open the For
-        // again, and compiled code would step it with the end and the step it had. The body stays the interpreter's.
-        // A loop left holds no gain, so any there is is outside them all, in a loop or not.
-        if (!Steps.Exists(Gains)
-            || merged.Exists(range => AnyIn(range, step => step is ForOpenStep open && open.Past - 1 > range.Last)))
+        // the For statement of a counted loop in one, whose Next compiled code runs past it: a GoTo goes back from inside the For to before it. The interpreter
+        // would open the For again, and compiled code would step it with the end and the step it had, whichever engine ran the For first. The body stays the
+        // interpreter's. A loop left holds no gain, so any there is is outside them all, in a loop or not.
+        if (!Steps.Exists(Gains) || merged.Exists(range
+            => _loops.Exists(each => each.Opener >= range.First && each.Opener <= range.Last && each.Past - 1 > range.Last)))
         {
             return false;
         }
@@ -1558,6 +1558,16 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
+        // the counter alone makes this a loop compiled code steps: when it does not do the start, the end or the step, the interpreter runs the For statement,
+        // and compiled code steps the loop with the state that gives the frame. A statement translated again (AnalyzeInstruction) is the same loop.
+        if (!_loopOfOpener.TryGetValue(offset, out var loop))
+        {
+            loop = _loops.Count;
+            _loops.Add(new CompiledForLoop(offset, past, counter.Variable, forStatement.ControlExpression, kind));
+            _loopOfOpener[offset] = loop;
+            _counterSlots.Add(slot);
+        }
+
         // MS-VBAL 5.4.2.3: "If no <step-clause> is present, the <step-increment> value is the integer data value 1", let-coerced to the counter's type.
         _ = PayloadOperations.Convert(ScalarKind.Integer, 1, 0, kind, out var one, out var oneFloating);
         var start = PayloadAs(Bind(forStatement.StartExpression), kind);
@@ -1568,10 +1578,6 @@ internal sealed partial class ProcedureAnalysis
             return null;
         }
 
-        var loop = _loops.Count;
-        _loops.Add(new CompiledForLoop(offset, counter.Variable, forStatement.ControlExpression, kind));
-        _loopOfOpener[offset] = loop;
-        _counterSlots.Add(slot);
         return new ForOpenStep(offset, loop, slot, kind, start, end, step, past);
     }
 

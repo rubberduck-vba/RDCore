@@ -2761,10 +2761,11 @@ internal sealed record class CompiledBody(Func<CompiledActivation, RuntimeExecut
 /// A <c>For</c> loop of a compiled body.
 /// </summary>
 /// <param name="Opener">The offset of its opener, which its state is stashed by.</param>
+/// <param name="Past">The offset right past the loop.</param>
 /// <param name="Counter">The variable it counts with.</param>
 /// <param name="Control">The counter's expression.</param>
 /// <param name="Kind">The kind it counts in, the counter's.</param>
-internal sealed record class CompiledForLoop(int Opener, Symbol Counter, ExpressionNode Control, ScalarKind Kind);
+internal sealed record class CompiledForLoop(int Opener, int Past, Symbol Counter, ExpressionNode Control, ScalarKind Kind);
 
 /// <summary>
 /// A <c>Select Case</c> of a scalar selector or of a <c>String</c> one, of a compiled body (MS-VBAL §5.4.2.10).

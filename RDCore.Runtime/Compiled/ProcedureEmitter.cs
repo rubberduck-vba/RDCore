@@ -1628,11 +1628,11 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ret);
     }
 
-    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not.
+    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not: whichever engine runs the loop's For statement.
     private bool JumpsIntoAFor(GoSubStep goSub)
-        => _analysis.Steps.OfType<ForOpenStep>().Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
+        => _analysis.Loops.Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
 
-    private static bool IsInside(ForOpenStep loop, int offset) => offset > loop.Offset && offset < loop.Past;
+    private static bool IsInside(CompiledForLoop loop, int offset) => offset > loop.Opener && offset < loop.Past;
 
     // the activation is handed to the interpreter between two instructions, before this one, when the program is to stop or a debugger is attached.
     private void EmitPoll(int offset)
