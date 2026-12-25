@@ -1138,7 +1138,7 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
     // A server calls the sink of its events on a thread of its own, not on the apartment, which is busy - it is inside the call that raised the event, waiting for the handlers.
     // What the handlers call is therefore called from where they run: COM carries it to the apartment, which handles it while it waits for the server, and the
     // server's objects can be used from a thread that handles an event as they can from the apartment's. Queueing it for the apartment instead would wait on a thread
-    // that waits for this one. What the forms' thread calls while it answers that thread is called from there too, for the same reason.
+    // that waits for this one. What the forms' thread calls to answer a thread the apartment waits for is called from that thread too, for the same reason.
     private T? OnApartment<T>(Func<T?> call)
         => EventThread.IsHere ? _apartment.Counted(call) : _apartment.Invoke(() => _apartment.Counted(call), EventThread.Asker);
 

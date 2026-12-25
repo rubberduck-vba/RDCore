@@ -205,8 +205,8 @@ internal static class RDFormsUI
         // the call is made for the event of the external host its thread handles, if any: what a handler of the form calls there is too.
         var raised = RemoteAutomationServer.HandlingEvent;
 
-        // what such a handler asks of the automation apartment comes back to this thread, when the apartment waits for it. Any other call made inside this one, in
-        // the loop of a message box, does too: the apartment waits no less.
+        // what such a handler asks of the automation apartment is made by this thread, when the apartment waits for this thread's event. So is what any
+        // other call made inside this one asks, in the loop of a message box: the apartment waits no less.
         var asker = EventThread.IsWaitedFor ? new EventThread() : null;
         Func<T> asked = () =>
         {

@@ -14,8 +14,8 @@ namespace RDCore.External.Windows.Automation;
 /// A COM object written for a desktop expects to be called on the thread that created it, and an ActiveX control expects that thread to pump the messages of the
 /// window it is in. So there is one such thread, whatever thread the pipeline runs a program on: a call is queued for it, and waited for. A call that is made on it
 /// (by a handler of an event it raised, or by a call it is running) is run at once. While the thread of the RDForms windows waits for a call, it makes what the
-/// handlers of an event raised inside that call ask of the forms: such a handler can read a form. What the forms' thread asks of a server meanwhile, for a handler
-/// of a form's own, is made by the thread of that event, since the apartment is inside the call that raised it.
+/// handlers of an event raised inside that call ask of the forms: such a handler can read a form. What the forms' thread asks of a server while it does so, as
+/// from the handler of a control that the event's handler sets, is made by the thread of that event, when the apartment is inside the call that raised it.
 /// </para>
 /// <para>
 /// Between calls the thread waits for the next one or for a message, whichever comes first (<c>MsgWaitForMultipleObjectsEx</c>), so a form that is shown modeless
@@ -100,8 +100,8 @@ public sealed class ComApartment : IDisposable
     /// <returns>What it returned. What it threw is thrown here.</returns>
     public T? Invoke<T>(Func<T?> call) => Invoke(call, null);
 
-    // the same, of a call that the thread of an event makes instead of the apartment, which waits for that event, when there is one. A server's objects can be used
-    // from there; the window of a form can't, so its host names no thread.
+    // the same, for a call that an event's thread makes, when one is given, instead of the apartment, which waits for that event. A server's objects can be
+    // used from there; the window of a form can't, so its host names no thread.
     internal T? Invoke<T>(Func<T?> call, EventThread? instead)
     {
         _ = _thread.Value;
