@@ -475,19 +475,40 @@ public sealed class StdLibSymbolReaderTests
     }
 
     [TestMethod]
-    public void CLngPtrsReturnType_FollowsThePointerWidthOfTheEnvironment()
+    [DataRow(typeof(IStdConversionModule), "CLngPtr")]
+    [DataRow(typeof(IStdHiddenModule), "VarPtr")]
+    [DataRow(typeof(IStdHiddenModule), "StrPtr")]
+    [DataRow(typeof(IStdHiddenModule), "ObjPtr")]
+    public void AMemberThatReturnsALongPtr_SaysSo_AtThePointerWidthOfTheEnvironment(Type module, string name)
     {
-        // MS-VBAL 3.3.2: LongPtr is a different type in each pointer width, so its width is the one thing
-        // about a declaration that its signature cannot state - it belongs to the environment, not to the
-        // library.
-        static VBType ReturnTypeOfCLngPtr(bool is64Bit)
-            => ((VBFunctionMemberSymbol)new StdLibSymbolReader(Root, null, is64Bit)
-                .Read([typeof(IStdConversionModule)])
-                .OfType<VBFunctionMemberSymbol>()
-                .Single(member => member.Name == "CLngPtr")).ResolvedType;
+        // MS-VBAL 2.2: LongPtr is an alias of LongLong or of Long, by the pointer width of the environment, which is the one thing about a declaration
+        // that its signature cannot state.
+        VBType ReturnType(bool is64Bit) => new StdLibSymbolReader(Root, null, is64Bit).Read([module])
+            .OfType<VBFunctionMemberSymbol>().Single(member => member.Name == name).ResolvedType;
 
-        Assert.AreEqual(VBLongPtrType_x64.TypeInfo, ReturnTypeOfCLngPtr(is64Bit: true));
-        Assert.AreEqual(VBLongPtrType_x86.TypeInfo, ReturnTypeOfCLngPtr(is64Bit: false));
+        var (wide, narrow) = (ReturnType(is64Bit: true), ReturnType(is64Bit: false));
+
+        Assert.IsTrue(wide.IsLongPtr, "64-bit");
+        Assert.IsInstanceOfType<VBLongLongType>(wide);
+        Assert.IsTrue(narrow.IsLongPtr, "32-bit");
+        Assert.IsInstanceOfType<VBLongType>(narrow);
+    }
+
+    // the VBA type library declares each As LongPtr, which stays the name of what it returns (MS-VBAL §2.2).
+    [TestMethod]
+    [DataRow("VarPtr")]
+    [DataRow("StrPtr")]
+    [DataRow("ObjPtr")]
+    public void APointerFunctionsReturnType_IsTheLongPtrOfTheEnvironment(string name)
+    {
+        foreach (var is64Bit in new[] { true, false })
+        {
+            var function = new StdLibSymbolReader(Root, null, is64Bit).Read([typeof(IStdHiddenModule)])
+                .OfType<VBFunctionMemberSymbol>().Single(member => member.Name == name);
+
+            Assert.IsTrue(function.ResolvedType.IsLongPtr);
+            Assert.AreSame(IntrinsicVBTypes.LongPtrOf(is64Bit), function.ResolvedType);
+        }
     }
 
     [TestMethod]

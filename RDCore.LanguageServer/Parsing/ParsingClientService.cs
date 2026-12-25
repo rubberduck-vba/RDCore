@@ -532,15 +532,22 @@ internal sealed class ParsingClientService(
             var parsed = 0;
             var failed = 0;
             var all = documents.GetAllDocuments().ToList();
-            foreach (var document in all)
+
+            // two parses are in flight at once: the parser handles one request at a time, so one is being parsed and one is ready behind it, and the parser
+            // never waits for this server in between. More would gain nothing, and a document the client opens meanwhile waits behind two at most.
+            Task<ModuleParseResult>? ahead = null;
+            for (var index = 0; index < all.Count; index++)
             {
                 token.ThrowIfCancellationRequested();
+                var document = all[index];
                 var uri = document.Id.Uri.ToUri();
                 progress?.Report(new WorkProgressStep(
                     string.Format(ProgressMessages.ItemOf, document.Name, parsed + failed + 1, all.Count), 100 * (parsed + failed) / Math.Max(1, all.Count)));
+                var parse = ahead ?? ParseDocumentAsync(uri, token);
+                ahead = index + 1 < all.Count ? ParseDocumentAsync(all[index + 1].Id.Uri.ToUri(), token) : null;
                 try
                 {
-                    await ParseDocumentAsync(uri, token);
+                    await parse;
                     parsed++;
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)

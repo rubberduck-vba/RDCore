@@ -39,7 +39,7 @@ internal sealed class SessionForms
     private readonly Dictionary<VBRuntimeObjectId, IBindingHandle> _held = [];
     private readonly Dictionary<VBRuntimeObjectId, (VBRuntimeObjectId[] Controls, Action Leave, Action Stop)> _listening = [];
     private readonly Dictionary<object, (VBRuntimeObjectId Form, HashSet<string> Names)> _designed = new(ReferenceEqualityComparer.Instance);
-    private readonly HashSet<string> _visualBasic6 = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SDK.Workspace.Forms.FormDescriptor> _designers = new(StringComparer.Ordinal);
     private readonly Dictionary<VBRuntimeObjectId, IBindingHandle> _loadedHolds = [];
     private readonly HashSet<VBRuntimeObjectId> _unloading = [];
     private readonly List<VBRuntimeObjectId> _modal = [];
@@ -84,8 +84,8 @@ internal sealed class SessionForms
     }
 
     /// <summary>
-    /// Records which of a program's forms keep Visual Basic 6.0's form model, a VB6 form's or an RDForms form's: their lifecycle is VB6's, and their handlers
-    /// are <c>Form_</c>'s.
+    /// Records what the designers of a program's forms declare: which forms keep Visual Basic 6.0's form model (their lifecycle is VB6's, and their
+    /// handlers are <c>Form_</c>'s), and which classes of the libraries each form is an object of (<see cref="LibraryClassesOf"/>).
     /// </summary>
     /// <param name="forms">What the designers of the program's forms declare, by the address of the form's module (<see cref="ProgramImage.Forms"/>).</param>
     public void Declare(IReadOnlyDictionary<string, SDK.Workspace.Forms.FormDescriptor> forms)
@@ -94,10 +94,7 @@ internal sealed class SessionForms
         {
             foreach (var (module, designer) in forms)
             {
-                if (designer.HasVisualBasic6FormModel)
-                {
-                    _ = _visualBasic6.Add(module);
-                }
+                _designers[module] = designer;
             }
         }
     }
@@ -110,8 +107,27 @@ internal sealed class SessionForms
     {
         lock (_gate)
         {
-            return _visualBasic6.Contains(form.Uri.AbsoluteUri);
+            return _designers.TryGetValue(form.Uri.AbsoluteUri, out var designer) && designer.HasVisualBasic6FormModel;
         }
+    }
+
+    /// <summary>
+    /// The classes of the libraries that an object of a form's class is also of, those its designer composes the class with
+    /// (<see cref="LanguageCore.Static.FormClasses.Of"/>), such as <c>VB.Form</c>, <c>MSForms.UserForm</c> or <c>RDForms.Form</c>. None for a class with no
+    /// declared designer or with a designer of another kind, and none for a UserControl, a PropertyPage or a UserDocument: its designer's class is its
+    /// base class (<see cref="SDK.Workspace.Forms.FormDescriptor.BaseClass"/>), which its objects are not of here.
+    /// </summary>
+    /// <param name="form">The form's class.</param>
+    /// <param name="resolver">Resolves the classes of the libraries the project references.</param>
+    public IEnumerable<VBClassModuleSymbol> LibraryClassesOf(VBClassModuleSymbol form, ISymbolResolver resolver)
+    {
+        SDK.Workspace.Forms.FormDescriptor? designer;
+        lock (_gate)
+        {
+            designer = _designers.GetValueOrDefault(form.Uri.AbsoluteUri);
+        }
+
+        return designer is { BaseClass: null } ? LanguageCore.Static.FormClasses.Of(designer, resolver, form.Uri, form.WorkspaceRoot) : [];
     }
 
     /// <summary>

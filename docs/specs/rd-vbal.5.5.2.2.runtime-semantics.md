@@ -29,6 +29,10 @@ because a `Variant` may wrap another `Variant`.
 > instead of the object
 > ([**RD-VBAL §5.5.1.2.12** Let-coercion to Variant](rd-vbal.5.5.1.2.runtime-semantics.md#551212-let-coercion-to-variant)).
 
+An object is of the destination's class when [`TypeOf ... Is`](rd-vbal.5.6.7.typeof-is-expressions.md) answers `True` for that class, and a library's
+`IUnknown` takes any object. An object of a form's class is also of its library's form class: a VB6 form is a `VB.Form`, a UserForm is an
+`MSForms.UserForm`, and an RDForms form is an `RDForms.Form`. Set-coercing any other object is run-time error 13 (Type mismatch).
+
 
 ## 5.5.2.2.2 Set-coercion to and from non-object types
 

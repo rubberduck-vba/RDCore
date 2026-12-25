@@ -13,7 +13,10 @@ namespace RDCore.Runtime.Semantics.Operators;
 /// <para>
 /// "If one or both operands have a declared type of Variant": for an effective type of Integer, Long, Single or Double, "the operator's value type is the
 /// narrowest type of either Integer, Long or Double such that the operator value is within the valid range of the type. If the result does not fit within
-/// Double, runtime error 6 (Overflow) is raised." With no Variant operand, and for any other effective type, the overflow is error 6.
+/// Double, runtime error 6 (Overflow) is raised." With no Variant operand the overflow is error 6.
+/// </para>
+/// <para>
+/// A Date effective type is widened too, always to a Double (MS-VBAL 5.6.9.3.1 to 5.6.9.3.3; observed in Excel), which <see cref="WidensDate"/> is for.
 /// </para>
 /// <para>
 /// The specification lists no rule for a Byte effective type, and MS-VBA widens it as it does an Integer: a Variant Byte result that overflows is an Integer
@@ -33,12 +36,21 @@ internal static class VariantArithmeticOverflow
 
     /// <summary>
     /// Whether a LongLong operation that overflows is evaluated again, as a Double, because an operand is a Variant: a Double, with no error. This is
-    /// MS-VBA 64-bit behaviour, observed in Excel (MS-VBAL §5.6.9.3 has no LongLong; RD-VBAL §5.6.9.3).
+    /// MS-VBA 64-bit behaviour, observed in Excel (MS-VBAL §5.6.9.3 raises error 6; RD-VBAL §5.6.9.3).
     /// </summary>
     /// <param name="frame">The frame of the operation.</param>
     /// <param name="effectiveType">The effective type of the operation.</param>
     public static bool WidensLongLong(OperatorEvaluationFrame frame, VBType effectiveType)
         => frame.HasVariantOperand && effectiveType is VBLongLongType;
+
+    /// <summary>
+    /// Whether a Date operation whose value is outside the range of a Date yields that value as a Double, because an operand is a Variant: the day after the
+    /// last one is the Double 2958466, where a Long would hold it too (observed in Excel). A value that is not finite is error 6.
+    /// </summary>
+    /// <param name="frame">The frame of the operation.</param>
+    /// <param name="serial">The value of the operation, as a Date's serial.</param>
+    public static bool WidensDate(OperatorEvaluationFrame frame, double serial)
+        => frame.HasVariantOperand && double.IsFinite(serial);
 
     /// <summary>
     /// Whether the product of a Variant LongLong operand keeps its wrapped 64-bit value: MS-VBA checks the overflow of a LongLong product in a Double, where

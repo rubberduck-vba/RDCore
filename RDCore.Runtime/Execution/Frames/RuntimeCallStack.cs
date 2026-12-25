@@ -317,7 +317,10 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     /// left; the storage of one that has a frame is freed, as when it returns.
     /// </summary>
     /// <param name="depth">How many activations the stack is left with (<see cref="Depth"/>).</param>
-    internal void AbandonTo(int depth)
+    /// <param name="leaving">
+    /// Lets go of the object each activation that has a frame runs on, as one without does (<see cref="ILightActivation.LetGo"/>), before it is off the stack.
+    /// </param>
+    internal void AbandonTo(int depth, Action<CallStackFrame>? leaving = null)
     {
         while (_lightCount > 0 && Depth > depth)
         {
@@ -325,8 +328,13 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
             _lights[_lightCount].Activation = null!;
         }
 
-        while (Depth > depth && TryPop(out _))
+        while (Depth > depth && TryPeek(out var top))
         {
+            leaving?.Invoke(top);
+            if (!TryPop(out _))
+            {
+                break;
+            }
         }
 
         UnlockAbove(depth);

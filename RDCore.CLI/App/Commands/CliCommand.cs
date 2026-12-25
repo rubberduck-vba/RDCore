@@ -15,6 +15,8 @@ internal abstract class CliCommand<TOptions> : ICliCommand where TOptions : clas
 
     public abstract string Summary { get; }
 
+    public virtual bool RunsPrograms => false;
+
     public Task<int> ExecuteAsync(IReadOnlyList<string> args, CancellationToken token)
         => Parse(args) is { } options ? ExecuteAsync(options, token) : Task.FromResult(2);
 

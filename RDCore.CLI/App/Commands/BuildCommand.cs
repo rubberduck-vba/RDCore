@@ -57,6 +57,7 @@ internal sealed class BuildCommand(IConsoleMessageWriter writer, IFileSystem fil
     public override string Name => CommandNames.BuildCommand.Name;
     public override IReadOnlyList<string> Aliases => [CommandNames.BuildCommand.Alias];
     public override string Summary => Resources.Build_Summary;
+    public override bool RunsPrograms => true;
 
     protected override async Task<int> ExecuteAsync(BuildCommandOptions options, CancellationToken token)
     {

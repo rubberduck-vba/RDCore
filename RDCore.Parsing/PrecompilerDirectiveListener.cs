@@ -16,7 +16,6 @@ using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
 using System.Collections.Immutable;
 using System.Diagnostics;
-using System.Globalization;
 using RDCore.Runtime.LanguageCore.Errors;
 
 namespace RDCore.Parsing;
@@ -47,6 +46,9 @@ internal class PrecompilerDirectiveListener(Uri sourceUri, ErrorListener errors,
     private readonly ErrorListener _errors = errors;
     private readonly Stack<PrecompilerNodeBuilder> _builderStack = new([new(sourceUri, new($"{module ?? sourceUri}/conditional", []))]);
 
+    // tells the year of a date literal that has none.
+    public required TimeProvider Clock { get; init; }
+
     private PrecompilerNodeBuilder CurrentBuilder => _builderStack.Peek();
 
     private SyntaxNodeId GetCurrentNodeId() => CurrentBuilder.AllocateChildId();
@@ -75,6 +77,12 @@ internal class PrecompilerDirectiveListener(Uri sourceUri, ErrorListener errors,
         CurrentBuilder.AddChild(node);
     }
     private void OnExpression(SyntaxNode node) => CurrentBuilder.AddChild(node);
+
+    // a walk recurses once for each level of the tree, which a chain of operators deepens without nesting the parse: the check DeclarationsParseTreeListener
+    // makes on the main pass's walk.
+    public override void EnterEveryRule([NotNull] ParserRuleContext context)
+        => System.Runtime.CompilerServices.RuntimeHelpers.EnsureSufficientExecutionStack();
+
     public override void EnterCcBlock([NotNull] VBAConditionalCompilationParser.CcBlockContext context)
         => OnEnterParent();
     public override void ExitCcBlock([NotNull] VBAConditionalCompilationParser.CcBlockContext context)
@@ -269,10 +277,9 @@ internal class PrecompilerDirectiveListener(Uri sourceUri, ErrorListener errors,
         }
         else if (context.DATELITERAL() is ITerminalNode dateNode)
         {
-            // MS-VBAL §3.3.3: date literals are locale-independent, and one with no date is a time of 1899/12/30 (NoCurrentDateDefault, then ToOADate).
-            if (DateTime.TryParse(dateNode.Symbol.Text.Trim('#'), CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var rawValue))
+            if (DateLiteral.Read(dateNode.Symbol.Text, Clock) is { } date)
             {
-                OnExpression(new LiteralExpressionNode(GetCurrentNodeId(), location, new VBDateValue(rawValue.ToOADate())));
+                OnExpression(new LiteralExpressionNode(GetCurrentNodeId(), location, date));
             }
             else
             {

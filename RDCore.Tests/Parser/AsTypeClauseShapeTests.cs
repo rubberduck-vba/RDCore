@@ -31,6 +31,12 @@ public sealed class AsTypeClauseShapeTests
     [DataRow("Private o As New Thing", "o", "Thing", null, DisplayName = "a variable of the module As New a class")]
     [DataRow("Private r As Excel.Range", "r", "Range", "Excel", DisplayName = "a variable of the module As a qualified type")]
     [DataRow("Private t As Project1.Module2.T", "t", "T", "Project1.Module2", DisplayName = "a variable of the module As a project's module's type")]
+    [DataRow("Private n As [Long]", "n", "Long", null, DisplayName = "an intrinsic type in brackets is the type")]
+    [DataRow("Private n As [longptr]", "n", "longptr", null, DisplayName = "LongPtr in brackets, in any case")]
+    [DataRow("Private o As [Object]", "o", "Object", null, DisplayName = "Object in brackets")]
+    [DataRow("Private d As [Decimal]", "d", "[Decimal]", null, DisplayName = "Decimal in brackets is kept as written")]
+    [DataRow("Private s As [String] * 3", "s", "String", null, DisplayName = "a fixed-length String in brackets")]
+    [DataRow("Public Sub Run(a() As [Byte])\r\nEnd Sub", "a", "Byte", null, DisplayName = "an array parameter of an intrinsic type in brackets")]
     public void TheTypeOfAnAsClause_IsTheClauseAlone(string source, string name, string typeName, string? qualifier)
     {
         var expressions = ExpressionsOf(source, node => node is ParameterDeclarationNode { Name: var parameter } && parameter == name
@@ -71,6 +77,24 @@ public sealed class AsTypeClauseShapeTests
         var run = payload.Modules.Single().Procedures.Single(procedure => procedure.Procedure.Fragment.EndsWith(".Run", StringComparison.Ordinal));
         Assert.IsTrue(run.IsFullyAnalyzed);
     }
+
+    // MS-VBAL §3.3.5.3: BUILTIN-TYPE is a reserved type identifier, in brackets or not.
+    [TestMethod]
+    public async Task AnIntrinsicTypeInBrackets_IsThatType()
+        => CollectionAssert.AreEqual(new[] { "Long 70000", "String s" }, await ModuleWorkspace.RunAsync(Things, string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Option Explicit",
+            "Private Function Twice(ByVal n As [Long]) As [Long]",
+            "    Twice = n * 2",
+            "End Function",
+            "Public Sub Main()",
+            "    Dim x As [Long], s As [String]",
+            "    x = Twice(35000)",
+            "    s = \"s\"",
+            "    Debug.Print TypeName(x) & \" \" & x",
+            "    Debug.Print TypeName(s) & \" \" & s",
+            "End Sub",
+            "")));
 
     [TestMethod]
     public async Task AnOptionalParameterAsAClass_IsNothingWhenOmitted()

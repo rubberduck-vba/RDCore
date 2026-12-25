@@ -118,6 +118,58 @@ public sealed class DataFlowTests
         Assert.IsTrue(analyzed.Accesses.UsesAt(analyzed.Line(1)).Any(use => use.Variable == x));
     }
 
+    // MS-VBAL §5.4.2.10: the values of the clauses are evaluated at the Case, each kind of clause's.
+    [TestMethod]
+    [DataRow("Case x", DisplayName = "a value")]
+    [DataRow("Case 1, x", DisplayName = "the second of two values")]
+    [DataRow("Case n * (x + 1)", DisplayName = "an operand in a value")]
+    [DataRow("Case Is > x", DisplayName = "a comparison")]
+    [DataRow("Case x To 10", DisplayName = "the start of a range")]
+    [DataRow("Case 1 To x", DisplayName = "the end of a range")]
+    public void AVariableInACaseClause_IsReadAtTheCase(string clause)
+    {
+        var analyzed = Analyze($"Dim x As Long\nx = 5\nSelect Case n\n{clause}\nDebug.Print 1\nEnd Select");
+        var x = analyzed.Variable("x");
+
+        Assert.IsTrue(analyzed.Accesses.UsesAt(analyzed.Line(3)).Any(use => use.Variable == x));
+        Assert.IsFalse(analyzed.Accesses.UsesAt(analyzed.Line(2)).Any(use => use.Variable == x), "the Select Case evaluates its own expression only");
+        Assert.Contains(x, analyzed.Live.LiveAfter(analyzed.Lines(1, 1)), "the value assigned is read");
+    }
+
+    [TestMethod]
+    public void AVariableInAClauseOfANestedSelectCase_IsReadAtTheInnerCaseOnly()
+    {
+        var analyzed = Analyze("Dim x As Long\nx = 5\nSelect Case n\nCase 1\nSelect Case n + 1\nCase x\nDebug.Print 1\nEnd Select\nEnd Select");
+
+        CollectionAssert.AreEqual(new[] { analyzed.Line(5) },
+            analyzed.Accesses.Uses.Where(use => use.Variable == analyzed.Variable("x")).Select(use => use.Offset).ToArray());
+    }
+
+    [TestMethod]
+    public void TheStatementsOfACaseBody_AreNotReadOrWrittenAtTheCase()
+    {
+        var analyzed = Analyze("Dim x As Long\nSelect Case n\nCase 1\nx = 2\nDebug.Print x\nEnd Select");
+        var x = analyzed.Variable("x");
+
+        CollectionAssert.AreEqual(new[] { analyzed.Line(4) }, analyzed.Accesses.Uses.Where(use => use.Variable == x).Select(use => use.Offset).ToArray());
+        CollectionAssert.AreEqual(new[] { -1, analyzed.Line(3) },
+            analyzed.Accesses.Definitions.Where(definition => definition.Variable == x).Select(definition => definition.Offset).ToArray());
+    }
+
+    [TestMethod]
+    public void AnArgumentPassedByReferenceInACaseClause_IsADefinition_ThatReplacesNothing()
+    {
+        var analyzed = Analyze("Dim x As Long\nx = 5\nSelect Case n\nCase Twice(x)\nDebug.Print 1\nEnd Select\nDebug.Print x",
+            end: "End Sub\n\nPrivate Function Twice(ByRef v As Long) As Long\nv = v * 2\nTwice = v\nEnd Function");
+        var x = analyzed.Variable("x");
+
+        var passed = analyzed.Accesses.DefinitionsAt(analyzed.Line(3)).Single(definition => definition.Variable == x);
+        Assert.AreEqual(VariableDefinitionKind.ByRefArgument, passed.Kind);
+        Assert.IsFalse(passed.IsComplete, "the function may not write it");
+        CollectionAssert.AreEquivalent(new[] { analyzed.Line(1), analyzed.Line(3) },
+            analyzed.Reaching.ReachingBefore(analyzed.Line(6), x).Select(definition => definition.Offset).ToArray());
+    }
+
     [TestMethod]
     [DataRow("Dim a(1 To 3) As Long\na(2) = 5", "a", DisplayName = "an element of an array")]
     [DataRow("Dim p As Point\np.X = 5", "p", DisplayName = "a member of a Type")]

@@ -16,6 +16,7 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Semantics;
+using static RDCore.Runtime.Execution.External.Application.GlobalObjects;
 using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.Application;
@@ -83,39 +84,13 @@ public sealed class AppCallProvider(IRuntimeSession session) : IExternalCallProv
     public RuntimeSemanticsEvaluationResult Dispatch(ExternalCallRequest request, IRuntimeSymbolResolver resolver)
     {
         var key = request.Member.GetProperty(SymbolProperties.ExternalTarget)!;
-        return key == GlobalKey ? Object(resolver) : Member(request, resolver, key);
+        return key == GlobalKey
+            ? Instance(session, resolver, this, SessionApplication.Of(session), Library, ClassName)
+            : Member(request, resolver, key);
     }
 
     /// <inheritdoc/>
-    public void Release(object handle)
-    {
-        // what App says is the session's, which outlives the object.
-        if (handle is SessionApplication application)
-        {
-            application.Object = null;
-        }
-    }
-
-    // the session's App object: the one that is held, or a new one when nothing holds it.
-    private RuntimeSemanticsEvaluationResult Object(IRuntimeSymbolResolver resolver)
-    {
-        var application = SessionApplication.Of(session);
-        if (application.Object is { } held && session.ExternalObjects.TryGet(held, out _, out var handle) && ReferenceEquals(handle, application))
-        {
-            return Success(new VBObjectValue(held));
-        }
-
-        if (ServerObjects.Current(resolver, Library, ClassName) is not { } classModule)
-        {
-            return RuntimeSemanticsEvaluationResult.InternalError();
-        }
-
-        var identity = session.Objects.CreateObject();
-        session.Symbols.CreateInstance(identity, classModule);
-        session.ExternalObjects.Bind(identity, this, application);
-        application.Object = identity;
-        return Success(new VBObjectValue(identity));
-    }
+    public void Release(object handle) => GlobalObjects.Release(handle);
 
     private RuntimeSemanticsEvaluationResult Member(ExternalCallRequest request, IRuntimeSymbolResolver resolver, string key)
     {
@@ -210,42 +185,13 @@ public sealed class AppCallProvider(IRuntimeSession session) : IExternalCallProv
         return Success(new VBStringValue(VersionOf(Text(Read(name, parameters[^1].ResolvedType, resolver))) ?? string.Empty));
     }
 
-    // a Property Let: the value it is given, as its parameter declares it.
-    private static RuntimeSemanticsEvaluationResult Assigned(ExternalCallRequest request, IRuntimeSymbolResolver resolver, Action<VBTypedValue?> assign)
-    {
-        var parameters = MemberParameters.Of(request.Member);
-        if (request.Arguments is not [_, .., var value] || parameters.Length == 0)
-        {
-            return RuntimeSemanticsEvaluationResult.InternalError();
-        }
-
-        assign(Read(value, parameters[^1].ResolvedType, resolver));
-        return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
-    }
-
     private bool IsApp(ExternalCallRequest request)
         => request.Arguments is [VBRuntimeValue<VBRuntimeObjectId> { StoredValue: var receiver }, ..]
             && session.ExternalObjects.TryGet(receiver, out var owner, out var handle) && owner is AppCallProvider && handle is SessionApplication;
-
-    // an argument as the type its parameter declares; one passed by reference is the variable it names.
-    private static VBTypedValue? Read(IRuntimeValue argument, VBType declared, IRuntimeSymbolResolver resolver)
-    {
-        while (argument is VBRuntimeReference reference && resolver.TryRead(reference, declared, out var cell))
-        {
-            argument = cell.Value;
-        }
-
-        return declared.CreateValue(new ValueBindingHandle(argument));
-    }
 
     private static string Text(VBTypedValue? value) => value is VBStringValue { Value: var text } ? text ?? string.Empty : string.Empty;
 
     private static int Whole(VBTypedValue? value) => value is VBLongValue { Value: var whole } ? whole : 0;
 
     private static VBBooleanValue Boolean(bool value) => value ? VBBooleanValue.True : VBBooleanValue.False;
-
-    private static RuntimeSemanticsEvaluationResult Success(VBTypedValue value) => RuntimeSemanticsEvaluationResult.Success(value);
-
-    private static RuntimeSemanticsEvaluationResult Error(VBRuntimeErrorId error, ExternalCallRequest request, string detail)
-        => RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(error, request.CallSite, $"{request.Describe()}: {detail}"));
 }

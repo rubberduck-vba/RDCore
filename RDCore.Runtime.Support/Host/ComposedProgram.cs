@@ -26,8 +26,10 @@ internal sealed record class ProgramCompositionImage(
     IReadOnlyList<DefineSymbolsParams> Definitions, IReadOnlyList<RDCoreDocument> Documents)
 {
     // the version of the format this platform writes, and the only one it reads. Version 2 names the extension libraries the project references.
-    // Version 3 marks the implicit Me of a class member in the symbols it defines.
-    public const int CurrentFormatVersion = 3;
+    // Version 3 marks the implicit Me of a class member in the symbols it defines. Version 4 records the text left over after an annotation, without which
+    // a host reads the annotation as one that has effect, and the parse of each document is of the file's live lines (MS-VBAL §3.4): what a dead branch
+    // writes is only in the parse of the text as written (ModuleParseResult.First).
+    public const int CurrentFormatVersion = 4;
 
     // the extension of a composition file, as rdc compose names it.
     public const string Extension = ".rdcomposition";
@@ -72,7 +74,8 @@ internal sealed record class ProgramCompositionImage(
         return image.FormatVersion == CurrentFormatVersion
             ? image
             : throw new InvalidDataException(
-                $"{source} is a program composition of format {image.FormatVersion}; this platform reads format {CurrentFormatVersion}.");
+                $"{source} is a program composition of format {image.FormatVersion}; this platform reads format {CurrentFormatVersion}. "
+                    + "Compose the program again with this platform's rdc.");
     }
 }
 

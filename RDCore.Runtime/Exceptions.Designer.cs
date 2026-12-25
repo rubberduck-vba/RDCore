@@ -196,7 +196,7 @@ namespace RDCore.Runtime {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most an array holds in RD-VBA..
+        ///   Looks up a localized string similar to The array &apos;{0}&apos; is declared with more than {1:N0} elements, the most it can hold in RD-VBA..
         /// </summary>
         internal static string VBCompileError_OutOfMemory_ArrayElements_Verbose {
             get {
@@ -405,6 +405,33 @@ namespace RDCore.Runtime {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The object&apos;s {0} property has no accessor for this assignment: it has a Property Set and is being let, or a Property Let and is being set..
+        /// </summary>
+        internal static string VBMemberAssignment_OtherAccessorOnly_Verbose {
+            get {
+                return ResourceManager.GetString("VBMemberAssignment_OtherAccessorOnly_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The object&apos;s {0} property has a Property Let and no Property Set, and what is being set into it is not an object..
+        /// </summary>
+        internal static string VBMemberAssignment_SetOfNoObject_Verbose {
+            get {
+                return ResourceManager.GetString("VBMemberAssignment_SetOfNoObject_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The object the {0} variable holds cannot be assigned this value through a default member..
+        /// </summary>
+        internal static string VBMemberAssignment_HeldObjectRefuses_Verbose {
+            get {
+                return ResourceManager.GetString("VBMemberAssignment_HeldObjectRefuses_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to The object&apos;s {0} property has a Property Get and no Property Let, and what it returns is no object whose default member could be assigned instead..
         /// </summary>
         internal static string VBMemberAssignment_ReadOnlyProperty_Verbose {
@@ -509,6 +536,15 @@ namespace RDCore.Runtime {
         internal static string VBProcedureCall_OutOfMemory_Temporary_Verbose {
             get {
                 return ResourceManager.GetString("VBProcedureCall_OutOfMemory_Temporary_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to There is not enough memory for the elements of the array..
+        /// </summary>
+        internal static string VBRuntimeError_OutOfMemory_ArrayElements_Verbose {
+            get {
+                return ResourceManager.GetString("VBRuntimeError_OutOfMemory_ArrayElements_Verbose", resourceCulture);
             }
         }
 
@@ -956,6 +992,51 @@ namespace RDCore.Runtime {
 
         
         /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: the argument for {2} is an address that VarPtr or StrPtr returned, and {1} runs in another process, where that address means nothing..
+        /// </summary>
+        internal static string VBDeclare_AddressInExternalHost_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_AddressInExternalHost_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: the argument for {1} is a value of type {2}, which can&apos;t be passed to a library function..
+        /// </summary>
+        internal static string VBDeclare_ArgumentNotPassed_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_ArgumentNotPassed_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: a library function can&apos;t return a value of type {1}..
+        /// </summary>
+        internal static string VBDeclare_ResultNotReturned_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_ResultNotReturned_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} in {1} could not be called as it is declared, with these arguments..
+        /// </summary>
+        internal static string VBDeclare_NotCalled_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_NotCalled_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to {0} was not called: the argument for {1} is a value of type {2}, which can&apos;t be passed by value to an As Any parameter..
+        /// </summary>
+        internal static string VBDeclare_ValueNotPassed_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_ValueNotPassed_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to {0} stopped the process that called it: the function is probably declared wrongly - its parameters, their types, or how they are passed..
         /// </summary>
         internal static string VBDeclare_HostStopped_Verbose {
@@ -997,6 +1078,15 @@ namespace RDCore.Runtime {
         internal static string VBDeclare_AddressOfNotPassed_Verbose {
             get {
                 return ResourceManager.GetString("VBDeclare_AddressOfNotPassed_Verbose", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to '{0}' was called, and left in the Variant given to parameter '{1}' a value RD-VBA has no Variant of: an object, an array, or a type the language does not have. The variable keeps the value it had..
+        /// </summary>
+        internal static string VBDeclare_VariantNotHeld_Verbose {
+            get {
+                return ResourceManager.GetString("VBDeclare_VariantNotHeld_Verbose", resourceCulture);
             }
         }
 

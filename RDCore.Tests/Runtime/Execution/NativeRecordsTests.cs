@@ -1,6 +1,11 @@
 using RDCore.External.Protocol;
 using RDCore.Runtime.Execution.External.Native;
+using RDCore.SDK.Model;
+using RDCore.SDK.Model.Source;
+using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
+using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Model.Values.Runtime;
@@ -73,6 +78,42 @@ public sealed class NativeRecordsTests
         Assert.AreEqual(6, offset, "(1, 2) is the fourth element, 6 bytes into the data");
         // (0, 1), (1, 1), (0, 2), (1, 2), (0, 3), (1, 3): the low byte the first subscript, the high byte the second
         CollectionAssert.AreEqual(new byte[] { 0, 1, 1, 1, 0, 2, 1, 2, 0, 3, 1, 3 }, record.Values.Bytes);
+    }
+
+    private static VBUserDefinedType RecordType(string name, params (string Name, VBType Type)[] fields)
+    {
+        var uri = TestUri.TestModuleUserDefinedTypeUri(name);
+        var symbol = new VBUserDefinedTypeMemberSymbol(uri, uri, name, ScopeKind.Module, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
+        return new VBUserDefinedType(symbol, [.. fields.Select(field =>
+        {
+            var fieldUri = TestUri.TestUserDefinedTypeMemberUri(field.Name);
+            return new VBUserDefinedTypeFieldSymbol(fieldUri, fieldUri, field.Name, field.Type, SourceRange.Empty, SourceRange.Empty, AccessModifier.Public);
+        })]);
+    }
+
+    // MS-VBAL §2.1: a field is as many bytes into the copy a function is given as into the record in memory, where a ByRef parameter given the field is
+    // bound: an address in the record is a place in the copy. A fixed-length String, 2 bytes a character in memory and 1 in the copy, is the exception.
+    [TestMethod]
+    [DataRow(4)]
+    [DataRow(8)]
+    public void AFieldOfARecordWithNoFixedLengthString_IsAsFarIntoTheCopyAsInMemory(int pointerWidth)
+    {
+        var inner = RecordType("TInner", ("Tag", VBByteType.TypeInfo), ("Weight", VBDoubleType.TypeInfo), ("Last", VBByteType.TypeInfo));
+        var record = new VBUserDefinedTypeValue(RecordType("TOuter",
+            ("B", VBByteType.TypeInfo), ("F", VBBooleanType.TypeInfo), ("D", VBDoubleType.TypeInfo), ("C", VBByteType.TypeInfo), ("Nested", inner),
+            ("S", VBStringType.TypeInfo), ("E", VBByteType.TypeInfo), ("P", IntrinsicVBTypes.LongPtrOf(pointerWidth == 8)), ("G", VBByteType.TypeInfo),
+            ("V", VBVariantType.TypeInfo), ("H", VBByteType.TypeInfo), ("Numbers", new VBFixedSizeArrayType(VBIntegerType.TypeInfo)),
+            ("I", VBByteType.TypeInfo), ("Records", new VBFixedSizeArrayType(inner)), ("Last", VBByteType.TypeInfo)));
+        Assert.IsTrue(record.TrySetField("Numbers", new VBFixedSizeArrayValue([(0, 2)], VBIntegerType.TypeInfo)));
+        Assert.IsTrue(record.TrySetField("Records", new VBFixedSizeArrayValue([(0, 1)], inner)));
+        var layout = VBUserDefinedTypeLayout.Of(record, pointerWidth);
+
+        for (var field = 0; field < layout.Fields.Count; field++)
+        {
+            Assert.IsTrue(NativeRecords.TryDescribeField(record, field, pointerWidth, out var copy, out var offset, out _, out _));
+            Assert.AreEqual(layout.Fields[field].Offset, offset, layout.Fields[field].Symbol.Name);
+            Assert.AreEqual(layout.Size, copy.Size);
+        }
     }
 
     // a Boolean the function left as any number but 0 reads back True, as a number let to a Boolean does: held as -1, whichever of its bytes was set.

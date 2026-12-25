@@ -23,18 +23,35 @@ internal sealed class SessionTrustedLibraries
 
     private readonly HashSet<string> _noticed = new(StringComparer.Ordinal);
     private string? _givenBy;
+    private HashSet<long>? _addresses;
     private (TrustedDeclareHostReason Reason, string? Detail)? _why;
     private bool _decided;
+    private (object Scopes, object Bodies)? _asked;
+    private bool _declaresForTheExternalHost;
 
     public static SessionTrustedLibraries Of(IRuntimeSession session) => Sessions.GetValue(session, _ => new SessionTrustedLibraries());
 
-    // VarPtr, StrPtr, ObjPtr or AddressOf returned an address, or an LSet copied the address of an object's interface: by names which.
-    public static void AddressGiven(IRuntimeSession session, string by)
+    // VarPtr, StrPtr, ObjPtr or AddressOf returned an address, or an LSet copied the address of an object's interface: by names which. VarPtr and StrPtr
+    // also give the number they returned (not 0), which is kept for the life of the session (WasGiven).
+    public static void AddressGiven(IRuntimeSession session, string by, long address = 0)
     {
         var libraries = Of(session);
         lock (libraries._noticed)
         {
             libraries._givenBy ??= by;
+            if (address != 0)
+            {
+                (libraries._addresses ??= []).Add(address);
+            }
+        }
+    }
+
+    // whether VarPtr or StrPtr of the session returned this number: an address that means nothing to a library in another process.
+    public bool WasGiven(long address)
+    {
+        lock (_noticed)
+        {
+            return _addresses?.Contains(address) == true;
         }
     }
 
@@ -52,6 +69,49 @@ internal sealed class SessionTrustedLibraries
 
             return _why;
         }
+    }
+
+    // whether the program, as its code reads now, declares a function that a call of it reaches in the external host, asked as a run starts: one the policy
+    // does not refuse, whose call DeclaredProcedureProvider makes there. Kept until a declaration or a body of the session changes, for a host that runs
+    // the same program many times. An address the program is given while it runs can still send a trusted library there, which is not foreseen here: the
+    // call then starts the host itself.
+    public bool DeclaresForTheExternalHost(IRuntimeSession session, ProgramImage image, bool librariesInProcess)
+    {
+        var (scopes, bodies) = (session.Symbols.Scopes, image.Procedures);
+        lock (_noticed)
+        {
+            if (_asked is not { } asked || !ReferenceEquals(asked.Scopes, scopes) || !ReferenceEquals(asked.Bodies, bodies))
+            {
+                _declaresForTheExternalHost = FindDeclareForTheExternalHost(session, image, bodies, librariesInProcess);
+                _asked = (scopes, bodies);
+            }
+
+            return _declaresForTheExternalHost;
+        }
+    }
+
+    private bool FindDeclareForTheExternalHost(
+        IRuntimeSession session, ProgramImage image, IReadOnlyDictionary<SemanticId, InstructionList> bodies, bool librariesInProcess)
+    {
+        var policy = session.Environment.ExecutionPolicy;
+        var trusted = false;
+        foreach (var (declared, _) in DeclaresOf(session, bodies.Keys))
+        {
+            var target = ExecutionTarget.Of(declared);
+            if (!image.Declares(declared) || policy.RuleFor(ExecutionCategory.LibraryImports, target).Refuses)
+            {
+                continue;
+            }
+
+            if (!librariesInProcess || target is not { } named || !policy.Trusts(named))
+            {
+                return true;
+            }
+
+            trusted = true;
+        }
+
+        return trusted && (_decided ? _why : WhyExternal(session, bodies, _givenBy)) is not null;
     }
 
     // why a session's trusted libraries run in the external host, in this order: the profile is of the other bitness (a program written for it declares its
@@ -81,11 +141,30 @@ internal sealed class SessionTrustedLibraries
 
     // what of the session's Declares the settings do not trust, each once: a library, or a Declare of a trusted one whose trust they withdraw or that the
     // policy refuses, as "Name (library)"; a refused call raises error 70 where it is made. A Declare whose Lib names no file is loaded by its Lib as
-    // written, which nothing here can trust: it is named by it. A module's Declares are read from its scope, which a member of it the project sees, or a
-    // procedure of it, leads to: a module with neither cannot be called.
+    // written, which nothing here can trust: it is named by it.
     public static IReadOnlyList<string> ChainOf(IRuntimeSession session, IEnumerable<SemanticId> procedures)
     {
         var policy = session.Environment.ExecutionPolicy;
+        var untrusted = new List<string>();
+        foreach (var (declared, lib) in DeclaresOf(session, procedures))
+        {
+            var name = ExecutionTarget.Of(declared) is not { } target ? lib
+                : MayRunInProcess(policy, target) ? null
+                : policy.Trusts(target with { Member = null }) ? $"{declared.Name} ({target.Library})"
+                : target.Library;
+            if (name is not null && !untrusted.Contains(name))
+            {
+                untrusted.Add(name);
+            }
+        }
+
+        return untrusted;
+    }
+
+    // the Declares of the session's modules, each with its Lib. A module's are read from its scope, which a member of it the project sees, or a procedure
+    // of it, leads to: a module with neither cannot be called.
+    private static IEnumerable<(VBTypeMemberSymbol Declared, string Lib)> DeclaresOf(IRuntimeSession session, IEnumerable<SemanticId> procedures)
+    {
         var scopes = session.Symbols.Scopes;
         var modules = new HashSet<LexicalScope>(ReferenceEqualityComparer.Instance);
         foreach (var uri in scopes.Projects.SelectMany(project => project.Declarations).Select(member => member.ParentUri)
@@ -98,7 +177,6 @@ internal sealed class SessionTrustedLibraries
             }
         }
 
-        var untrusted = new List<string>();
         foreach (var declared in modules.SelectMany(module => module.Declarations.OfType<VBTypeMemberSymbol>()))
         {
             var lib = declared switch
@@ -107,18 +185,11 @@ internal sealed class SessionTrustedLibraries
                 VBExternalSubMemberSymbol sub => sub.Lib,
                 _ => null,
             };
-            var name = lib is null ? null
-                : ExecutionTarget.Of(declared) is not { } target ? lib
-                : MayRunInProcess(policy, target) ? null
-                : policy.Trusts(target with { Member = null }) ? $"{declared.Name} ({target.Library})"
-                : target.Library;
-            if (name is not null && !untrusted.Contains(name))
+            if (lib is not null)
             {
-                untrusted.Add(name);
+                yield return (declared, lib);
             }
         }
-
-        return untrusted;
     }
 
     // a module's model with each Declare of it whose library the policy trusts, and whose calls a program run in its own process would make in the external

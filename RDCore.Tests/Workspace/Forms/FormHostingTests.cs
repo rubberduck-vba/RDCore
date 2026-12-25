@@ -669,7 +669,7 @@ public sealed class FormHostingTests
     [TestCategory(TestCategories.Slow)]
     public async Task AChangeNothingPumped_ThroughAnExternalHostTheFirstFormStarts_IsTheNextUpdate()
     {
-        // the host the session got ready as it was composed is not up when the program creates its first form, which starts it: the program runs, and the forms'
+        // the host the run got ready as it started is not up when the program creates its first form, which starts it: the program runs, and the forms'
         // messages wait all the same.
         RequireMicrosoftForms();
         using var canStart = new ManualResetEventSlim(false);

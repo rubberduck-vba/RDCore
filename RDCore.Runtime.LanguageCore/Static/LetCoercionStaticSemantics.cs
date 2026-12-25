@@ -93,7 +93,8 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         VBClassType type when type.DefaultMember is null || IsDefaultMemberInvalid(type, destination, followed) => true,
         VBFixedSizeArrayType or VBResizableArrayType and not VBResizableByteArrayType
             when destination is not VBVariantType && (destination is not VBArrayType
-                || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray && !IsSameItemType(dstArray.ItemType, srcArray.ItemType)) => true,
+                || destination is VBResizableArrayType dstArray && source is VBArrayType srcArray
+                    && !IsSameItemType(VBEnumType.AsDeclaredType(dstArray.ItemType), VBEnumType.AsDeclaredType(srcArray.ItemType))) => true,
         VBUserDefinedType srcUdt when destination is not VBVariantType
             && (destination is not VBUserDefinedType || destination is VBUserDefinedType dstUdt && !srcUdt.Equals(dstUdt)) => true,
         VBUserDefinedType and not VBExternalUserDefinedType when destination is VBVariantType => true,
@@ -103,8 +104,7 @@ public record class LetCoercionStaticSemantics : StaticSemantics
         // MS-VBAL §5.5.1.1 (below its table) refuses to let-coerce a LongLong implicitly to anything but a LongLong or a Variant. MS-VBA refuses only what
         // is narrower than it - Byte, Integer, Long (an Enum is one, §5.2.3.4), Currency - and lets Double, Single, String, Boolean and Date have it
         // (observed in Excel); RD-VBA does what MS-VBA does. A 64-bit LongPtr is a LongLong (§2.2), and a 32-bit one a Long.
-        VBLongLongType or VBLongPtrType_x64
-            when destination is VBByteType or VBIntegerType or VBLongType or VBEnumType or VBCurrencyType or VBLongPtrType_x86 => true,
+        VBLongLongType when destination is VBByteType or VBIntegerType or VBLongType or VBEnumType or VBCurrencyType => true,
 
         // MS-VBAL 5.5.1.1's "source declared type OR LITERAL": the Nothing literal is told by its expression, not by a type, so DetermineDeclaredType asks
         // ObjectValueStaticSemantics, which reports it as MS-VBA does (Invalid use of object) before these rules are consulted.

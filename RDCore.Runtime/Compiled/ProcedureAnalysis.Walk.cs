@@ -85,6 +85,7 @@ internal sealed partial class ProcedureAnalysis
         VariantElementNode element => element.Subscripts,
         VariantElementValueNode value => [value.Element],
         TextElementNode element => element.Subscripts,
+        VariantElementTextNode text => [text.Element],
         ObjectCallOperand operand => [operand.Call],
         NewOperand operand => [operand.Made],
         ElementIsNode compared => [compared.Left, compared.Right],
@@ -129,6 +130,9 @@ internal sealed partial class ProcedureAnalysis
     // whether evaluating a node makes a call that is made once: one of the workspace, or one of the standard library the interpreter is given known
     // (a LibraryCallNode with a syntax), which a second evaluation would make again.
     internal static bool MakesACall(object node) => Within(node).Any(part => IsACallOfTheWorkspace(part) || part is LibraryCallNode { Syntax: >= 0 });
+
+    // whether evaluating a node reads the text of a Variant, which compiled code declines when the Variant holds what it writes no text of.
+    internal static bool ReadsTheTextOfAVariant(object node) => Within(node).Any(static part => part is VariantSlotTextNode or VariantElementTextNode);
 
     // whether a value is a variable or a constant, its type converted or not: what is read as it is assigned.
     internal static bool IsAVariable(object node) => node switch
