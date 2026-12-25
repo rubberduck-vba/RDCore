@@ -48,17 +48,41 @@ public sealed class RunSessionsTests
         "Private Sub Hidden()",
         "    Debug.Print \"hidden\"",
         "End Sub",
+        "Public Sub TakesObject(ByVal a As Object)",
+        "    Debug.Print a Is Nothing",
+        "End Sub",
+        "Public Sub TakesObjectByRef(ByRef a As Object)",
+        "    Debug.Print a Is Nothing",
+        "End Sub",
+        "Public Sub TakesCollection(ByVal a As Collection)",
+        "    Debug.Print a Is Nothing",
+        "End Sub",
+        "Public Sub TakesThing(ByVal a As Thing)",
+        "    Debug.Print a Is Nothing",
+        "End Sub",
+        "Public Sub TakesVariant(ByVal a As Variant)",
+        "    Debug.Print a Is Nothing",
+        "End Sub",
+        "Public Sub TellsVariant(ByVal a As Variant)",
+        "    Debug.Print VarType(a)",
+        "    Debug.Print IsObject(a)",
+        "End Sub",
+        "Public Sub TakesLong(ByVal n As Long)",
+        "    Debug.Print \"entered\"",
+        "End Sub",
     ];
 
     private static readonly (string Name, string Source)[] Modules = [("Tests", StandardModule("Tests", TestsLines))];
 
     private static readonly string Program = StandardModule("Program", "Public Sub Main()", "End Sub");
 
+    private static readonly (string Name, string Source)[] Classes = [("Thing", ClassModule("Thing", "Option Explicit"))];
+
     private static HostRunSessionExecuteParams Run(string session, string procedure, params RunValue[] arguments)
         => new() { SessionId = session, ModuleName = "Tests", EntryPoint = procedure, Arguments = arguments };
 
     private static Task WithRunSessionsAsync(Func<EnvironmentSessionProvider, RunSessions, Task> inspect, ProbeLibrary? probe = null)
-        => ModuleWorkspace.WithRunSessionsAsync(Modules, Program, inspect, (probe ?? new ProbeLibrary()).Libraries);
+        => ModuleWorkspace.WithRunSessionsAsync(Modules, Program, inspect, (probe ?? new ProbeLibrary()).Libraries, Classes);
 
     private static Task WithRunSessionsAsync(Func<RunSessions, Task> inspect, ProbeLibrary? probe = null)
         => WithRunSessionsAsync((_, runs) => inspect(runs), probe);
@@ -81,6 +105,45 @@ public sealed class RunSessionsTests
 
             CollectionAssert.AreEqual(new[] { "42" }, ran.Output.Select(line => line.Trim()).ToArray());
             Assert.IsFalse(ran.SessionReset);
+        });
+
+    // MS-VBAL §5.3.1.11: an argument is given to a parameter as a call in code gives it, and an object is Set-coerced: Nothing is one, of any class.
+    [TestMethod]
+    [DataRow("TakesObject", "Object", null, "True", DisplayName = "Nothing to ByVal As Object")]
+    [DataRow("TakesObjectByRef", "Object", null, "True", DisplayName = "Nothing to ByRef As Object")]
+    [DataRow("TakesCollection", "Object", null, "True", DisplayName = "Nothing to As Collection")]
+    [DataRow("TakesThing", "Object", null, "True", DisplayName = "Nothing to a class of the project")]
+    [DataRow("TakesVariant", "Object", null, "True", DisplayName = "Nothing to As Variant")]
+    [DataRow("TellsVariant", "Object", null, "9|True", DisplayName = "Nothing to a Variant is an object")]
+    [DataRow("TellsVariant", "Empty", null, "0|False", DisplayName = "Empty to a Variant")]
+    [DataRow("TellsVariant", "Null", null, "1|False", DisplayName = "Null to a Variant")]
+    public async Task ARunSession_GivesAnArgumentToItsParameter_AsACallDoes(string procedure, string typeName, string? text, string printed)
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await CompletedAsync(runs, Run(session, procedure, new RunValue(typeName, text)));
+
+            Assert.AreEqual(printed, string.Join("|", ran.Output.Select(line => line.Trim())));
+        });
+
+    // MS-VBAL §5.3.1.11: what a call in code raises for the value, before the procedure is entered.
+    [TestMethod]
+    [DataRow("TakesLong", "Object", null, VBRuntimeErrorId.ObjectVariableOrWithBlockVariableNotSet, DisplayName = "Nothing to As Long")]
+    [DataRow("TakesObject", "Long", "5", VBRuntimeErrorId.ObjectRequired, DisplayName = "a number to As Object")]
+    [DataRow("TakesObject", "Error", "5", VBRuntimeErrorId.ObjectRequired, DisplayName = "an Error value to As Object")]
+    [DataRow("TakesLong", "Error", "5", VBRuntimeErrorId.TypeMismatch, DisplayName = "an Error value to As Long")]
+    public async Task ARunGivenAnArgumentItsParameterCannotTake_IsAnError_BeforeTheProcedure(
+        string procedure, string typeName, string? text, VBRuntimeErrorId error)
+        => await WithRunSessionsAsync(async runs =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+
+            var ran = await runs.ExecuteAsync(Run(session, procedure, new RunValue(typeName, text)), CancellationToken.None).WaitAsync(Patience);
+
+            Assert.AreEqual(ExecutionOutcome.RuntimeError, ran.Outcome, ran.ErrorMessage);
+            Assert.AreEqual((int)error, ran.ErrorNumber);
+            Assert.IsEmpty(ran.Output);
         });
 
     [TestMethod]
