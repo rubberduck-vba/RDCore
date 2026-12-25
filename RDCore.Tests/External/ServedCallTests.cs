@@ -23,7 +23,7 @@ public sealed class ServedCallTests
 
     private static void OnAServedThread(Action run) => Assert.IsTrue(new SessionTurnTests.AskedThread().Run(run).Join(Bound), "the thread never came back");
 
-    // a thread as a server raises its events on: of COM's multithreaded apartment.
+    // a thread like the one a server raises its events on: it is in COM's multithreaded apartment.
     [SupportedOSPlatform("windows")]
     internal static Task OnAServersThread(Action run)
     {

@@ -47,7 +47,7 @@ public sealed class ComApartment : IDisposable
     private volatile int _callsAroundTheLoop;
     private IntPtr[]? _comWindows;
 
-    // makes a call of another thread's on the apartment, and returns COM's status; null until the apartment has started.
+    // makes a call of another thread's on the apartment, and returns COM's status; null until the apartment has started, or if COM gives it no context.
     private volatile Func<Native.InContext, int>? _enter;
 
     /// <summary>
@@ -169,7 +169,7 @@ public sealed class ComApartment : IDisposable
     // it carries a call to a server's object, and nothing else that is asked of the apartment is made with it. What the call threw is thrown here.
     internal T? Enter<T>(Func<T?> call)
     {
-        // an apartment that has not started is in no call, and reads its queue.
+        // the apartment itself makes the call at once. One that has not started is in no call, and reads its queue; without a context the call is queued too.
         if (IsCurrent || _enter is not { } enter)
         {
             return Invoke(call);
@@ -196,7 +196,7 @@ public sealed class ComApartment : IDisposable
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
         }
 
-        // COM did not make the call: it fails, rather than wait or go on with no answer.
+        // COM reports a failure, as when it can't make the call: this one fails, rather than wait or go on with no answer.
         return status < 0 ? throw new AutomationException(status, Marshal.GetExceptionForHR(status, -1)?.Message) : result;
     }
 
