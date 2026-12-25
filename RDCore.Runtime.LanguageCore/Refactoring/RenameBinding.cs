@@ -210,11 +210,7 @@ public static class RenameBinding
 
     // the object a member is accessed on: the expression before the '.', or the object of the With block the access is in.
     private static ExpressionNode? ReceiverOf(RenameModule module, MemberAccessExpressionNode access)
-        => access.Owner ?? module.Syntax.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.SourceLocation.Range.Start
-                && access.SourceLocation.Range.End <= with.SourceLocation.Range.End)
-            .OrderByDescending(with => with.SourceLocation.Range.Start)
-            .FirstOrDefault()?.WithExpression;
+        => access.Owner ?? module.Syntax.WithExpressionAround(access.SourceLocation);
 
     // how near a symbol is where a name is written: the index of the first scope, from there outward, that declares it; none when no scope there does.
     internal static int ChainIndex(LexicalScope scope, Symbol symbol)
