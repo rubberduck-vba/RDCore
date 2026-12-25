@@ -1,5 +1,9 @@
-﻿using RDCore.External.Automation;
+﻿using RDCore.CLI.Host.Handlers;
+using RDCore.External.Automation;
 using RDCore.Runtime.Execution;
+using RDCore.SDK.Platform.Components;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
@@ -189,6 +193,30 @@ public sealed class ServerEventObjectTests
                 return Task.CompletedTask;
             },
             libraries: Libraries(server));
+
+        Assert.AreEqual(5, server.Handed);
+        Assert.IsEmpty(server.HeldParts);
+    }
+
+    // the debugger's Stop, at a Stop statement of the handler, which holds the event's object then.
+    [TestMethod]
+    [Timeout(60_000)]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheObjectsAnEventPasses_AreLetGoOf_WhenTheProgramIsTerminatedInItsHandler(VBExecutionEngine engine)
+    {
+        var server = new FakeServer();
+
+        await InspectAsync(
+            Classes(["Private Sub Source_Joining(ByVal Item As Rig.Part)", "Stop", "End Sub"]),
+            Program("    Debug.Print valve.Join"),
+            async (sessionProvider, stopped, _) =>
+            {
+                Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+                Assert.HasCount(1, server.HeldParts);
+                Assert.IsTrue((await new HostDebugTerminateHandler(sessionProvider).Handle(new HostDebugTerminateParams(), CancellationToken.None)).Acted);
+            },
+            debug: true, libraries: Libraries(server), engine: engine);
 
         Assert.AreEqual(5, server.Handed);
         Assert.IsEmpty(server.HeldParts);
