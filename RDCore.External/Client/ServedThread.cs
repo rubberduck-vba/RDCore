@@ -2,6 +2,7 @@ namespace RDCore.External.Client;
 
 // a thread that other threads ask for calls only it can make, and that makes them while it waits: the RDForms UI thread, once its windows are in the
 // program's own process. It never waits for the external host, nor for the session's turn, in any other way: what it waits for may need a call of it first.
+// In the external host, it waits for the automation apartment in a ServedCall, for the same reason.
 internal abstract class ServedThread
 {
     [ThreadStatic]

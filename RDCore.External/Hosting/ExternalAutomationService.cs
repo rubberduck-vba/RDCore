@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.External.Protocol;
 using RDCore.SDK.Platform.Channels;
 using RDCore.SDK.Runtime.Abstract.StdLib;
@@ -558,6 +559,21 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
 
         // makes the calls the handlers make until they are done; an asynchronous event also does the work the server asks of its thread meanwhile.
         public void Serve(Task reply, Action<TimeSpan>? serve)
+        {
+            // a form's thread that waits for the call the event is raised inside makes what they ask of it.
+            var outer = ServedCall.OfEvent;
+            ServedCall.OfEvent = ServedCall.Made;
+            try
+            {
+                MakeCalls(reply, serve);
+            }
+            finally
+            {
+                ServedCall.OfEvent = outer;
+            }
+        }
+
+        private void MakeCalls(Task reply, Action<TimeSpan>? serve)
         {
             // the answer wakes the thread as a call would.
             _ = reply.ContinueWith(_ => Wake(), TaskScheduler.Default);
