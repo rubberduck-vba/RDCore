@@ -381,7 +381,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
         else if (declared is IVBMemberOwnerType { Members: var members })
         {
-            var defaultMember = (declared as VBClassType)?.DefaultMember;
+            // the default member is the one that is read or, where the class has none, the Property Let a Let of the object calls.
+            var defaultMember = declared is VBClassType { Symbol: var declaredAs }
+                ? ObjectDefaultMember.Of(declaredAs, RDCore.External.Automation.AutomationInvocation.Let)
+                : null;
             member = memberName is not null
                 ? PropertyBinding.Bind(
                     members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)), PropertyUse.Read)
@@ -1087,8 +1090,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         if (TryResolveDefaultMember(session, context, indexExpression.Callee, indexed) is not { } defaultMember)
         {
+            // a default property that has only a Property Let is there, and cannot be read: 450, and 438 for a class that has none (MS-VBA, observed in Excel).
+            var isOnlyAssigned = session.Symbols.TryGetInstance(indexed.Value, out var assigned)
+                && !Execution.External.Automation.LateBinding.IsLateBound(assigned.ClassModule)
+                && ObjectDefaultMember.Of(assigned.ClassModule, RDCore.External.Automation.AutomationInvocation.Let) is not null;
             return ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation, "The object has no default member to index.")));
+                isOnlyAssigned
+                    ? VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment
+                    : VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+                expression.SourceLocation, "The object has no default member that can be read with arguments.")));
         }
 
         // MS-VBAL §5.4.2.1: a call statement calls no property, the default member of an object included: bound late it is error 450, and the Property Get

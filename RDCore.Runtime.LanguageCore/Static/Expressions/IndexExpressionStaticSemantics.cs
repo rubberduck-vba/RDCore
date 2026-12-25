@@ -76,8 +76,15 @@ public sealed record class IndexExpressionStaticSemantics : IStaticSemantics
             var classType = CurrentTypes.Of(context.Resolver, declaredClass);
             if (classType.DefaultMember is not { } defaultMember)
             {
-                return StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation,
-                    classType.Name));
+                // MS-VBAL §5.4.3.8: a default property with a Property Let and no Property Get is assigned given arguments, and what is assigned is of the
+                // type its value is declared. Read, it is an invalid use of the property (MS-VBA, observed in Excel).
+                return MemberFacts.DefaultLetOf(context, classType) is not { Parameters: [.., var value] } defaultLet
+                    ? StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.MethodOrDataMemberNotFound, expression.SourceLocation,
+                        classType.Name))
+                    : ReferenceEquals(context.LetTarget, index)
+                        ? StaticSemanticsEvaluationResult.Success(value.ResolvedType)
+                        : StaticSemanticsEvaluationResult.Error(VBCompileErrorInfo.For(VBCompileErrorId.InvalidUseOfProperty, expression.SourceLocation,
+                            defaultLet.Name));
             }
 
             // a default member that takes no parameters is called with none: the analysis restarts on what it returns, given the same argument list.
