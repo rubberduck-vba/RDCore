@@ -7,7 +7,6 @@ using RDCore.SDK.Model;
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.AST.Declarations;
 using RDCore.SDK.Model.AST.Expressions;
-using RDCore.SDK.Model.AST.Statements;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -99,18 +98,11 @@ internal static class LateBoundCandidateFacts
     private static ExpressionNode? ObjectOf(ModuleNode module, ExpressionNode access) => access switch
     {
         MemberAccessExpressionNode { Owner: { } owner } => owner,
-        MemberAccessExpressionNode or DictionaryAccessExpressionNode { Owner: null } => EnclosingWithTargetOf(module, access),
+        MemberAccessExpressionNode or DictionaryAccessExpressionNode { Owner: null } => module.WithExpressionAround(access.SourceLocation),
         DictionaryAccessExpressionNode { Owner: { } owner } => owner,
         IndexExpressionNode index => index.Callee,
         _ => access,
     };
-
-    private static ExpressionNode? EnclosingWithTargetOf(ModuleNode module, ExpressionNode access)
-        => module.Descendants().OfType<WithStatementNode>()
-            .Where(with => with.SourceLocation.Range.Start <= access.SourceLocation.Range.Start
-                && access.SourceLocation.Range.End <= with.SourceLocation.Range.End)
-            .OrderByDescending(with => with.SourceLocation.Range.Start)
-            .FirstOrDefault()?.WithExpression;
 
     // the classes of the objects the module's Set statements give the variable, when they are every object it can hold: none when what can assign it is not
     // all seen. An object of a class that another class implements may be of that other class (§5.3.1.9), and is not known.
