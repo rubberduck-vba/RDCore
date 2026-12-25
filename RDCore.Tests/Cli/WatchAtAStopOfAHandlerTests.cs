@@ -3,9 +3,11 @@ using Avalonia.Threading;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using RDCore.CLI.Host.Handlers;
+using RDCore.External.Automation;
 using RDCore.External.Client;
 using RDCore.External.Forms;
 using RDCore.External.Forms.RDForms;
+using RDCore.External.Windows.Automation;
 using RDCore.Forms.Avalonia.Controls;
 using RDCore.Parsing;
 using RDCore.Runtime.Semantics;
@@ -19,7 +21,9 @@ using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.External;
+using System.Runtime.Versioning;
 using Button = Avalonia.Controls.Button;
+using FormReadInAServersEventTests = RDCore.Tests.Workspace.Forms.FormReadInAServersEventTests;
 using Window = Avalonia.Controls.Window;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
@@ -218,6 +222,41 @@ public sealed class WatchAtAStopOfAHandlerTests
             // the first handler's next call waits for the thread, which is done with the second click by then.
             await ThenAsync(provider, stops, "second|as designed");
         }, isModal: false);
+
+    // the stop is in the handler of a control that a server's event's handler sets: the server waits for both, and what is typed there calls it all the same, as the
+    // handler's own next line does.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [OSCondition(OperatingSystems.Windows)]
+    [SupportedOSPlatform("windows")]
+    [DataRow(false, DisplayName = "a typed call, then Continue")]
+    [DataRow(true, DisplayName = "a typed call, then Stop")]
+    public async Task AStatementTypedInTheHandlerOfAControl_ThatAServersEventSets_CallsTheServer(bool stops)
+    {
+        using var apartment = new ComApartment();
+        var cells = new FormReadInAServersEventTests.Cells(apartment, raisesOnAThreadOfItsOwn: true, UnavailableAutomationServer.Instance);
+        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        using var host = ExternalHosts.InThisProcess(servers, forms, RDFormsHosting.DialogsOf(forms));
+        var form = FormReadInAServersEventTests.VisualBasicForm("Text1.Text = \"stopped\": Debug.Print \"changed\"");
+        var program = StandardModule("Program", "Public Sub Main()", "Load Form1", "Form1.Command1.Value = True", "Unload Form1", "End Sub");
+        try
+        {
+            await InspectAsync([], program, (provider, stopped, _) => AtTheStopAsync(provider, stopped, host, async (_, _) =>
+            {
+                var typed = await TypeAsync(provider, host, "Other.Fill");
+
+                Assert.IsTrue(typed.Success, typed.Error);
+                await ThenAsync(provider, stops, "text stopped|filled inside|changed|filled");
+            }), debug: true, libraries: new WorkspaceLibraries(["VB", "VBRUN", "Book"], FormReadInAServersEventTests.Libraries, Outside: ExternalHosts.WorldOf(host)),
+                language: SupportedLanguages.VB6, forms: [("Form1", form, FormDesigner.Read(form)!)]);
+        }
+        finally
+        {
+            // a test that fails leaves neither the apartment waiting nor the windows held.
+            cells.Let.Set();
+            forms.Hold(false);
+        }
+    }
 
     // an object of a library that is not a form's: the event is raised inside the server's own member, on the one thread its objects are called on, as a
     // worksheet's Change is while the program sets a cell.
