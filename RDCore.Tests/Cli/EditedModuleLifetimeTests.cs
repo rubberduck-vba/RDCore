@@ -18,7 +18,7 @@ public sealed class EditedModuleLifetimeTests
     // only a hang guard: what is waited for is due.
     private static readonly TimeSpan Patience = TimeSpan.FromMinutes(5);
 
-    // how long a version is still there before it is said to be held: far longer than leaving that stack takes.
+    // how long a version may stay before it counts as held: far longer than an evaluation takes to let go of its code.
     private static readonly TimeSpan HeldForGood = TimeSpan.FromMinutes(1);
 
     private static readonly string Counter = ModuleWorkspace.ClassModule("Counter", "Friend Sub Add()", "End Sub");
