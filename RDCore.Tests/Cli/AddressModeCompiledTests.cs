@@ -358,14 +358,18 @@ public sealed class AddressModeCompiledTests
 
             Assert.AreEqual(6000L, ran.Compiled("Calls")!.Body!.NativeCallsMade);
 
-            // what a call costs is in every measurement; what the platform allocates once, whenever it does, is not in the least of them.
-            var (few, many) = (long.MaxValue, long.MaxValue);
-            for (var measured = 0; measured < 5; measured++)
+            // what every call allocates is in the least of the measurements, and what is allocated once now and then, whatever the calls, is not. What the calls
+            // fill, and is made larger now and then, is in the total: these are 30,000 calls, and all of it is less than a byte for each.
+            const int Rounds = 5;
+            var (few, many, total) = (long.MaxValue, long.MaxValue, 0L);
+            for (var round = 0; round < Rounds; round++)
             {
-                (few, many) = (Math.Min(few, Allocated("Few")), Math.Min(many, Allocated("Many")));
+                var (fewer, more) = (Allocated("Few"), Allocated("Many"));
+                (few, many, total) = (Math.Min(few, fewer), Math.Min(many, more), total + fewer + more);
             }
 
             Assert.AreEqual(few, many);
+            Assert.IsLessThan(Rounds * (2000 + 4000), total - Rounds * (few + many));
 
             long Allocated(string name)
             {
