@@ -15,12 +15,52 @@ namespace RDCore.Parsing;
 /// <remarks>
 /// The grammar refuses a module whose blocks do not match, at whatever token it can no longer parse - often the end of the procedure - and with what it
 /// expected instead, which says little of what is wrong. This reads the statements that open and close blocks, one procedure at a time, and says which
-/// one has nothing to close or is not closed. What it does not know MS-VBA's message for (an unclosed <c>While</c>, <c>ElseIf</c>) it leaves to the
-/// grammar's error.
+/// one has nothing to close or is not closed. What it does not know MS-VBA's message for (an unclosed <c>While</c>) it leaves to the grammar's error.
 /// </remarks>
 internal static class BlockStructureScanner
 {
     private enum Block { For, Do, While, If, Select, With }
+
+    /// <summary>
+    /// What a block error does to the grammar's errors of its statement.
+    /// </summary>
+    public enum GrammarError
+    {
+        /// <summary>
+        /// The block error replaces them.
+        /// </summary>
+        Replaced,
+
+        /// <summary>
+        /// A block not closed: where the grammar cannot read the header of a block open there, or a line after it in the procedure, its error at the first such
+        /// line stays and the block error is not reported.
+        /// </summary>
+        GivesWayToALineThatCannotBeRead,
+
+        /// <summary>
+        /// The block error is reported where MS-VBA marks the grammar's error.
+        /// </summary>
+        GivesItsPlace,
+    }
+
+    /// <summary>
+    /// A block error, with the extent of its statement: its first token, the end of its last one, and the token that ends it (a line end or a colon).
+    /// </summary>
+    public readonly record struct BlockError(
+        VBSyntaxErrorInfo Error, GrammarError Grammar, SourcePosition Start, SourcePosition End, SourcePosition Terminator)
+    {
+        /// <summary>
+        /// Of a block not closed: where the outermost block open with it starts.
+        /// </summary>
+        public SourcePosition OutermostStart { get; init; }
+
+        /// <summary>
+        /// Of a block not closed: where the statement that ends its procedure starts.
+        /// </summary>
+        public SourcePosition ProcedureEnd { get; init; }
+    }
+
+    private readonly record struct Statement(List<IToken> Tokens, bool Modified, IToken? Terminator);
 
     /// <summary>
     /// The block-structure errors of a module: one, at most, for each procedure - the first statement that does not fit, as MS-VBA stops at it.
@@ -28,17 +68,18 @@ internal static class BlockStructureScanner
     /// <param name="uri">The module.</param>
     /// <param name="source">Its source, as it is parsed.</param>
     /// <param name="anchorOffset">Where the source starts in the document.</param>
-    public static ImmutableArray<VBSyntaxErrorInfo> Scan(Uri uri, string source, SourcePosition anchorOffset)
+    public static ImmutableArray<BlockError> Scan(Uri uri, string source, SourcePosition anchorOffset)
     {
         var lexer = new VBALexer(new AntlrInputStream(source));
         lexer.RemoveErrorListeners();
-        var errors = ImmutableArray.CreateBuilder<VBSyntaxErrorInfo>();
-        var open = new Stack<(Block Block, IToken Token)>();
+        var errors = ImmutableArray.CreateBuilder<BlockError>();
+        var open = new Stack<(Block Block, Statement At)>();
         var broken = false;
         var module = new ModuleLevel();
 
-        foreach (var (statement, modified) in Statements(lexer.GetAllTokens()))
+        foreach (var read in Statements(lexer.GetAllTokens()))
         {
+            var statement = read.Tokens;
             var first = statement[0];
             switch (first.Type)
             {
@@ -48,12 +89,20 @@ internal static class BlockStructureScanner
                 case VBALexer.IDENTIFIER when !module.InProcedure && string.Equals(first.Text, "Property", StringComparison.OrdinalIgnoreCase):
                     open.Clear();
                     broken = false;
-                    module.Enter();
+                    module.Enter(first.Type);
                     continue;
                 case VBALexer.END_SUB or VBALexer.END_FUNCTION or VBALexer.END_PROPERTY:
                     if (!broken && open.Count > 0 && Unclosed(open.Peek().Block) is { } unclosed)
                     {
-                        errors.Add(Error(uri, open.Peek().Token, unclosed, anchorOffset));
+                        errors.Add(Error(uri, open.Peek().At, unclosed, GrammarError.GivesWayToALineThatCannotBeRead, anchorOffset) with
+                        {
+                            OutermostStart = StartOf(open.Last().At.Tokens[0], anchorOffset),
+                            ProcedureEnd = StartOf(first, anchorOffset),
+                        });
+                    }
+                    else if (!broken && open.Count == 0 && first.Type == VBALexer.END_FUNCTION && module is { InProcedure: true, Opener: VBALexer.SUB })
+                    {
+                        errors.Add(Error(uri, read, VBCompileErrorId.ExpectedEndSub, GrammarError.GivesItsPlace, anchorOffset));
                     }
 
                     open.Clear();
@@ -64,9 +113,9 @@ internal static class BlockStructureScanner
 
             if (!module.InProcedure)
             {
-                if (module.Refuses(statement, modified) is { } refused)
+                if (module.Refuses(statement, read.Modified) is { } refused)
                 {
-                    errors.Add(Error(uri, first, refused, anchorOffset));
+                    errors.Add(Error(uri, read, refused, GrammarError.Replaced, anchorOffset));
                 }
 
                 continue;
@@ -74,19 +123,21 @@ internal static class BlockStructureScanner
 
             // a statement written with a modifier is a declaration (Static x As Long), which opens and closes no block: Static For As Long is no For, and is
             // the grammar's error.
-            if (broken || modified)
+            if (broken || read.Modified)
             {
                 continue;
             }
 
             var mismatch = first.Type switch
             {
-                VBALexer.FOR => Open(open, Block.For, first),
-                VBALexer.DO => Open(open, Block.Do, first),
-                VBALexer.WHILE => Open(open, Block.While, first),
-                VBALexer.SELECT => Open(open, Block.Select, first),
-                VBALexer.WITH => Open(open, Block.With, first),
-                VBALexer.IF when statement[^1].Type == VBALexer.THEN => Open(open, Block.If, first),
+                VBALexer.FOR => Open(open, Block.For, read),
+                VBALexer.DO => Open(open, Block.Do, read),
+                VBALexer.WHILE => Open(open, Block.While, read),
+                VBALexer.SELECT => Open(open, Block.Select, read),
+                VBALexer.WITH => Open(open, Block.With, read),
+                VBALexer.IF when statement[^1].Type == VBALexer.THEN => Open(open, Block.If, read),
+                // Next 1 with no For open is the grammar's error, a line MS-VBA cannot read.
+                VBALexer.NEXT when open.Count == 0 && statement is [_, { Type: VBALexer.INTEGERLITERAL }] => new Fits(null),
                 VBALexer.NEXT => CloseLoops(open, statement),
                 VBALexer.LOOP => Close(open, Block.Do, VBCompileErrorId.LoopWithoutDo),
                 VBALexer.WEND => Close(open, Block.While, VBCompileErrorId.WendWithoutWhile),
@@ -94,6 +145,9 @@ internal static class BlockStructureScanner
                 VBALexer.END_SELECT => Close(open, Block.Select, VBCompileErrorId.EndSelectWithoutSelectCase),
                 VBALexer.END_WITH => Close(open, Block.With, VBCompileErrorId.EndWithWithoutWith),
                 VBALexer.ELSE => Within(open, Block.If, VBCompileErrorId.ElseWithoutIf),
+                // ElseIf <condition> Then with no If anywhere around it; a malformed ElseIf is the grammar's.
+                VBALexer.ELSEIF when statement.Count > 2 && statement[^1].Type == VBALexer.THEN && open.All(block => block.Block != Block.If)
+                    => new Fits(VBCompileErrorId.ElseWithoutIf, GrammarError.GivesItsPlace),
                 VBALexer.ELSEIF => Within(open, Block.If, null),
                 VBALexer.CASE => Within(open, Block.Select, VBCompileErrorId.CaseWithoutSelectCase),
                 _ => Fits.Yes,
@@ -104,7 +158,7 @@ internal static class BlockStructureScanner
                 broken = true;
                 if (mismatch.Id is { } id)
                 {
-                    errors.Add(Error(uri, first, id, anchorOffset));
+                    errors.Add(Error(uri, read, id, mismatch.Grammar, anchorOffset));
                 }
             }
         }
@@ -125,9 +179,13 @@ internal static class BlockStructureScanner
 
         public bool InProcedure { get; private set; }
 
-        public void Enter()
+        // the keyword the header of the procedure the module is in begins with.
+        public int Opener { get; private set; }
+
+        public void Enter(int opener)
         {
             InProcedure = true;
+            Opener = opener;
             _refused = false;
         }
 
@@ -165,7 +223,8 @@ internal static class BlockStructureScanner
 
             _inTypeOrEnum = first is VBALexer.TYPE or VBALexer.ENUM;
             var refused = _afterProcedure ? VBCompileErrorId.OnlyCommentsAfterEndProcedure
-                : modified || IsDeclaration(first) ? (VBCompileErrorId?)null
+                // Option alone is the grammar's error, which says what it expected.
+                : modified || IsDeclaration(first) || first == VBALexer.OPTION && statement.Count == 1 ? (VBCompileErrorId?)null
                 : VBCompileErrorId.InvalidOutsideProcedure;
             if (refused is null)
             {
@@ -186,18 +245,18 @@ internal static class BlockStructureScanner
     }
 
     // whether a statement fits the blocks open around it; when it does not, MS-VBA's error for it, if it is one this knows.
-    private sealed record class Fits(VBCompileErrorId? Id)
+    private sealed record class Fits(VBCompileErrorId? Id, GrammarError Grammar = GrammarError.Replaced)
     {
         public static readonly Fits Yes = new((VBCompileErrorId?)null);
     }
 
-    private static Fits Open(Stack<(Block, IToken)> open, Block block, IToken token)
+    private static Fits Open(Stack<(Block, Statement)> open, Block block, Statement statement)
     {
-        open.Push((block, token));
+        open.Push((block, statement));
         return Fits.Yes;
     }
 
-    private static Fits Close(Stack<(Block Block, IToken)> open, Block block, VBCompileErrorId? error)
+    private static Fits Close(Stack<(Block Block, Statement)> open, Block block, VBCompileErrorId? error)
     {
         if (open.Count > 0 && open.Peek().Block == block)
         {
@@ -208,11 +267,11 @@ internal static class BlockStructureScanner
         return new Fits(error);
     }
 
-    private static Fits Within(Stack<(Block Block, IToken)> open, Block block, VBCompileErrorId? error)
+    private static Fits Within(Stack<(Block Block, Statement)> open, Block block, VBCompileErrorId? error)
         => open.Count > 0 && open.Peek().Block == block ? Fits.Yes : new Fits(error);
 
     // `Next` closes one For loop, and `Next j, i` one for each variable it names.
-    private static Fits CloseLoops(Stack<(Block Block, IToken)> open, List<IToken> statement)
+    private static Fits CloseLoops(Stack<(Block Block, Statement)> open, List<IToken> statement)
     {
         var loops = 1 + statement.Count(token => token.Type == VBALexer.COMMA);
         for (var loop = 0; loop < loops; loop++)
@@ -237,16 +296,26 @@ internal static class BlockStructureScanner
         _ => null,
     };
 
-    private static VBSyntaxErrorInfo Error(Uri uri, IToken token, VBCompileErrorId id, SourcePosition anchorOffset)
+    private static SourcePosition StartOf(IToken token, SourcePosition anchorOffset)
+        => new SourcePosition(token.Line - 1, token.Column).AnchoredAt(anchorOffset);
+
+    private static BlockError Error(Uri uri, Statement statement, VBCompileErrorId id, GrammarError grammar, SourcePosition anchorOffset)
     {
-        var position = new SourcePosition(token.Line - 1, token.Column).AnchoredAt(anchorOffset);
-        return VBSyntaxErrorInfo.For(id, new SourceLocation(uri, new SourceRange(position, position)), token.Text);
+        var first = statement.Tokens[0];
+        var last = statement.Tokens[^1];
+        var start = StartOf(first, anchorOffset);
+        var end = PositionOf(last.Line, last.Column + last.Text.Length);
+        var terminator = statement.Terminator is { } ending ? PositionOf(ending.Line, ending.Column) : end;
+        var error = VBSyntaxErrorInfo.For(id, new SourceLocation(uri, new SourceRange(start, start)), first.Text);
+        return new BlockError(error, grammar, start, end, terminator);
+
+        SourcePosition PositionOf(int line, int column) => new SourcePosition(line - 1, column).AnchoredAt(anchorOffset);
     }
 
     // the statements of the source, each as its significant tokens: a statement ends at the end of its line or at a colon. A comment is not one, a line
     // number or a label before a statement is not part of it, and a single-line If - with the statements after its Then - is one statement. The modifiers
     // a declaration is written with (Public, Private...) are not what it declares, and are said apart: a statement that has them is a declaration.
-    private static IEnumerable<(List<IToken> Tokens, bool Modified)> Statements(IList<IToken> tokens)
+    private static IEnumerable<Statement> Statements(IList<IToken> tokens)
     {
         var statement = new List<IToken>();
         var modified = false;
@@ -261,7 +330,7 @@ internal static class BlockStructureScanner
                     inSingleLineIf = false;
                     if (statement.Count > 0)
                     {
-                        yield return (statement, modified);
+                        yield return new(statement, modified, token);
                     }
 
                     statement = [];
@@ -286,7 +355,7 @@ internal static class BlockStructureScanner
             {
                 if (statement.Count > 0)
                 {
-                    yield return (statement, modified);
+                    yield return new(statement, modified, token);
                 }
 
                 statement = [];
@@ -330,7 +399,7 @@ internal static class BlockStructureScanner
 
         if (statement.Count > 0)
         {
-            yield return (statement, modified);
+            yield return new(statement, modified, null);
         }
     }
 }
