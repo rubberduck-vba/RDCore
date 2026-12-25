@@ -357,7 +357,15 @@ public sealed class AddressModeCompiledTests
             }
 
             Assert.AreEqual(6000L, ran.Compiled("Calls")!.Body!.NativeCallsMade);
-            Assert.AreEqual(Allocated("Few"), Allocated("Many"));
+
+            // what a call costs is in every measurement; what the platform allocates once, whenever it does, is not in the least of them.
+            var (few, many) = (long.MaxValue, long.MaxValue);
+            for (var measured = 0; measured < 5; measured++)
+            {
+                (few, many) = (Math.Min(few, Allocated("Few")), Math.Min(many, Allocated("Many")));
+            }
+
+            Assert.AreEqual(few, many);
 
             long Allocated(string name)
             {
