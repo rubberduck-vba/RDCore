@@ -186,6 +186,33 @@ public sealed class ExternalHostStartingTests
         Assert.IsTrue(external.Disposed.Task.IsCompleted, "the process that did not come up was not let go of");
     }
 
+    // the program is told of neither the failure nor the host: it is over.
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ARunStoppedWhileItWaitsForTheStart_IsCut(bool fails)
+    {
+        using var external = new StartingExternalHost { FirstFails = fails };
+        using var stop = new CancellationTokenSource();
+        var stopped = new RunCalls(external.Host);
+        using var ends = stopped.EndsWith(stop.Token);
+        var thread = new AskedThread();
+        var call = thread.RunAsync(() =>
+        {
+            using var making = RunCalls.OnThisThread(stopped);
+            return external.Host.TryConnect(out _);
+        });
+        await thread.Waits.Task.WaitAsync(Hang);
+
+        await stop.CancelAsync();
+        external.LetItStart();
+
+        Assert.IsFalse(await call.WaitAsync(Hang), "a stopped run was given a host");
+        Assert.IsTrue(stopped.IsCut);
+        Assert.AreEqual(1, external.Made, "a host was started for a stopped run");
+        Assert.AreEqual(!fails, external.Host.Running is not null, "a host that came up stays for the next run");
+    }
+
     [TestMethod]
     public async Task AThreadOthersAskForCalls_MakesThem_WhileTheStartItAskedForIsMade()
     {
