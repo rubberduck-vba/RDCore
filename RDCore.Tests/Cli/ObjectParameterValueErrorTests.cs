@@ -75,7 +75,8 @@ public sealed class ObjectParameterValueErrorTests
     [DataRow("RefObj p(0)", DisplayName = "Object")]
     public async Task AParamArrayElement_GivenByRefToAnObjectParameter_IsAByRefArgumentTypeMismatch(string call)
         => StringAssert.Contains(
-            string.Join(" / ", await LoadErrorsAsync(Classes, Program("Pass New Widget", "Private Sub Pass(ParamArray p() As Variant)", "    " + call, "End Sub"))),
+            string.Join(" / ", await LoadErrorsAsync(
+                Classes, Program("Pass New Widget", "Private Sub Pass(ParamArray p() As Variant)", "    " + call, "End Sub"))),
             "ByRef argument type mismatch");
 
     [TestMethod]
