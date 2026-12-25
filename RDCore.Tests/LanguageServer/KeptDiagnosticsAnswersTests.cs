@@ -411,6 +411,50 @@ public sealed class KeptDiagnosticsAnswersTests
         Assert.AreEqual(asked, Asked(core));
     }
 
+    [TestMethod]
+    public async Task ASettingOfTheExtensionsSaidAndTakenAway_WithNoRequestBetween_HasItAskedEveryTime()
+    {
+        var core = Core();
+        await PullAsync();
+        Says("Diagnostics:ForStep");
+        _sut.Forget();
+        Says();
+        _sut.Forget();
+        _refresh.Changed();
+        await PullAsync();
+        _refresh.Changed();
+
+        await PullAsync();
+
+        Assert.AreEqual(3, Asked(core));
+    }
+
+    // the first look reads the settings as they were, and ends after a change of them was looked at.
+    [TestMethod]
+    public async Task ALookThatEndsLate_UndoesNothing()
+    {
+        var core = Core();
+        var reads = 0;
+        _live.Current.Returns(_ =>
+        {
+            if (reads++ > 0)
+            {
+                return new Dictionary<string, string> { ["Diagnostics:ForStep"] = "value" };
+            }
+
+            _sut.Forget();
+            var meanwhile = PullAsync();
+            Assert.IsTrue(meanwhile.IsCompletedSuccessfully, "nothing here waits");
+            return new Dictionary<string, string>();
+        });
+        await PullAsync();
+        _refresh.Changed();
+
+        await PullAsync();
+
+        Assert.AreEqual(3, Asked(core));
+    }
+
     // taken away, it may still be what the extension has.
     [TestMethod]
     public async Task ASettingOfTheExtensionsThatWasSaidAndIsNoMore_StillHasItAskedEveryTime()

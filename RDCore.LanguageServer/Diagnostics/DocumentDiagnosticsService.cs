@@ -161,7 +161,7 @@ internal sealed class DocumentDiagnosticsService(
 
     // whether the client, or the user's settings file, says a setting of the core extension: once it does, nothing is kept. The extension takes a change of its
     // settings some time after it is told of it, and nothing says when: an answer given in between would be of the old ones. With none said, it has the ones it
-    // started with, whatever it is told of. Looked at before the first answer, and again after a change of the settings.
+    // started with, whatever it is told of. Looked at before the first answer, and at each change of the settings, which the language server has by then.
     private volatile bool _configured;
     private volatile bool _looked;
 
@@ -169,7 +169,7 @@ internal sealed class DocumentDiagnosticsService(
     {
         if (documentUri is null)
         {
-            _looked = false;
+            Look();
         }
 
         _kept.Forget(documentUri);
@@ -177,13 +177,23 @@ internal sealed class DocumentDiagnosticsService(
 
     private bool MayKeep()
     {
-        if (!_configured && !_looked)
+        if (!_looked)
         {
-            _looked = true;
-            _configured = live?.Current.Keys.Any(key => key.StartsWith(CoreExtensionSettings, StringComparison.OrdinalIgnoreCase)) == true;
+            Look();
         }
 
         return !_configured;
+    }
+
+    // only ever to true, so that a look that ends late undoes nothing; and looked only once what was found is there, for whoever reads it.
+    private void Look()
+    {
+        if (live?.Current.Keys.Any(key => key.StartsWith(CoreExtensionSettings, StringComparison.OrdinalIgnoreCase)) == true)
+        {
+            _configured = true;
+        }
+
+        _looked = true;
     }
 
     // the section of the core extension's settings (DiagnosticsOptions.Section, which this server does not reference).
@@ -295,8 +305,8 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         var found = await AnalyzeAsync(provider, documentUri, module.Json.Value, token);
-        // one that was restarted while it was asked leaves no telling which run answered.
-        if (found is not null && incarnation is not null && ReferenceEquals(incarnation, provider.PlatformInfo))
+        // one kept of a run that has ended since is never found again (Find).
+        if (found is not null && incarnation is not null)
         {
             _kept.Keep(question, epoch, module.Input.Value, incarnation, found);
         }
