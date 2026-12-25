@@ -5,7 +5,7 @@ namespace RDCore.Parsing.Syntax;
 
 /// <summary>
 /// The grammar's prediction tables, for the slow parses: what one predicts with the full context is kept in them for the next one. ANTLR otherwise works it
-/// out again for every indent, hundreds of megabytes a module.
+/// out again each time, as at every blank of an indent: hundreds of megabytes for a large module.
 /// </summary>
 /// <remarks>
 /// Tables are lent to one parse at a time, because ANTLR 4.6.6 doesn't keep these predictions safely when two threads share them: it stores a state first, and
@@ -14,7 +14,7 @@ namespace RDCore.Parsing.Syntax;
 /// </remarks>
 internal static class FullContextTables
 {
-    // the last ones returned are lent first: they remember the most.
+    // the last ones returned are lent first, so that parses that don't overlap keep adding to the same ones.
     private static readonly ConcurrentStack<ATN> Free = [];
 
     /// <summary>

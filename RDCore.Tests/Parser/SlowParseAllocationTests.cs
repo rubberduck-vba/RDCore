@@ -4,7 +4,7 @@ using RDCore.SDK.Platform;
 namespace RDCore.Tests.Parser;
 
 /// <summary>
-/// A module the fast prediction can't read is read slowly without allocating in proportion to every indented line, over and over.
+/// A slow parse uses what an earlier one predicted, so that reading again a module the fast prediction can't read allocates little.
 /// </summary>
 // another test that parses slowly between the two reads would take the tables that the first one filled.
 [TestClass]
