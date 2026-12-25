@@ -359,7 +359,7 @@ public sealed class FormReadInAServersEventTests
     {
         bool? madeInTheCall = null;
         Thread? other = null;
-        var ended = await ClickedAsync("Debug.Print Text1.Text", (cells, window, _) =>
+        var ended = await ClickedAsync("Debug.Print Text1.Text", (cells, window, clock) =>
         {
             var asking = new Thread(() => RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () => madeInTheCall = cells.IsCalled)) { IsBackground = true };
             other = asking;
