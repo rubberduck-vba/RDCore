@@ -28,11 +28,13 @@ public sealed class ExternalHost : IDisposable
     private readonly Func<IExternalHostProcess> _processes;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
+
+    // guards what is known of the host, and is never held while a process starts, answers or stops: whoever asks whether the host runs waits for none of it.
     private readonly object _gate = new();
     private Incarnation? _current;
+    private Start? _starting;
     private int _incarnations;
     private bool _disposed;
-    private int _preparing;
     private Task _ending = Task.CompletedTask;
 
     /// <summary>
@@ -44,6 +46,9 @@ public sealed class ExternalHost : IDisposable
     // how long the process of a call that was ended is given to stop: up to ten seconds once it is asked to, after which its connection ends it, and some
     // to spare.
     private static readonly TimeSpan EndTimeout = TimeSpan.FromSeconds(20);
+
+    // how long a process that is starting is given to stop, and then its start to end, once the host is disposed.
+    private static readonly TimeSpan GiveUpTimeout = TimeSpan.FromSeconds(5);
 
     /// <summary>
     /// Creates the external host of an environment host; nothing is started until a call needs it.
@@ -80,7 +85,8 @@ public sealed class ExternalHost : IDisposable
     internal Action<SessionReleaseParams>? SessionRelease { get; set; }
 
     /// <summary>
-    /// The incarnation that is running, if one is: what is said to an external host that is not needed yet does not start one.
+    /// The incarnation that is running, if one is: what is said to an external host that is not needed yet does not start one, and does not wait for one that
+    /// is starting.
     /// </summary>
     internal Incarnation? Running
     {
@@ -94,69 +100,142 @@ public sealed class ExternalHost : IDisposable
     }
 
     /// <summary>
-    /// The incarnation that is running, started if none is.
+    /// The incarnation that is running, started if none is. A call made while one starts waits for that start, and makes its own if it fails.
     /// </summary>
     /// <exception cref="ExternalHostUnavailableException">The external host could not be started.</exception>
     internal Incarnation Connect()
     {
+        while (true)
+        {
+            Start start;
+            bool isOwn;
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    throw new ExternalHostUnavailableException(new ObjectDisposedException(nameof(ExternalHost)));
+                }
+
+                if (_current is { IsLost: false } running)
+                {
+                    return running;
+                }
+
+                isOwn = _starting is null;
+                start = _starting ?? BeginStart();
+            }
+
+            if (start.WaitForIt() is not { } failure)
+            {
+                return start.Incarnation!;
+            }
+
+            if (isOwn)
+            {
+                throw new ExternalHostUnavailableException(failure);
+            }
+        }
+    }
+
+    // called with the gate held, when no incarnation runs and none is starting. The start is on a thread of its own, whoever asks for it: what it awaits never
+    // comes back to a thread that waits for it. It is known only once its thread is, and that thread takes the gate before it ends it.
+    private Start BeginStart()
+    {
+        var start = new Start();
+        _ = Task.Factory.StartNew(() => Run(start), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+        return _starting = start;
+    }
+
+    // whatever happens, the start ends and is said to be over: every call that needs the host waits for it.
+    private void Run(Start start)
+    {
+        Exception? failure = null;
+        try
+        {
+            BringUp(start);
+        }
+        catch (Exception exception)
+        {
+            failure = exception;
+            GiveUp(start, exception);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                // a start that succeeded is over already, and another may have begun since.
+                if (ReferenceEquals(_starting, start))
+                {
+                    _starting = null;
+                }
+            }
+
+            start.Done.SetResult(failure);
+        }
+    }
+
+    private void BringUp(Start start)
+    {
+        var process = _processes();
+        Incarnation incarnation;
         lock (_gate)
         {
-            if (_disposed)
-            {
-                throw new ExternalHostUnavailableException(new ObjectDisposedException(nameof(ExternalHost)));
-            }
+            start.Incarnation = incarnation = new Incarnation(++_incarnations, process);
+            ObjectDisposedException.ThrowIf(_disposed, this);
+        }
 
-            if (_current is { IsLost: false } running)
+        incarnation.Attach(
+            process.Start(incarnation.MarkLost),
+            raised => AutomationEvent is { } handle ? handle(incarnation, raised) : new AutomationEventResult { Arguments = raised.Arguments },
+            call => SessionInvoke is { } answer
+                ? answer(incarnation, call)
+                : new SessionInvokeResult { Failure = new ExternalFailure { HResult = unchecked((int)0x80004005), Message = "Nothing answers for the session's objects." } },
+            released =>
             {
-                return running;
-            }
+                SessionRelease?.Invoke(released);
+                return new ExternalDoneResult();
+            });
 
-            // a process that cannot be made is a host that could not be started, as one that fails to come up is.
-            IExternalHostProcess process;
-            try
-            {
-                process = _processes();
-            }
-            catch (Exception exception) when (exception is not ExternalHostUnavailableException)
-            {
-                _logger.LogWarning(exception, "🔌 The external host could not be started.");
-                throw new ExternalHostUnavailableException(exception);
-            }
+        var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(
+            ExternalProtocol.AutomationStatus, new AutomationStatusParams(), served: null);
+        incarnation.IsAutomationAvailable = status.IsAvailable;
+        incarnation.IsFormHostAvailable = status.IsFormHostAvailable;
+        incarnation.HostsVisualBasic6Forms = status.HostsVisualBasic6Forms;
+        incarnation.HasDialogs = status.HasDialogs;
 
-            var incarnation = new Incarnation(++_incarnations, process);
-            try
-            {
-                incarnation.Attach(
-                    process.Start(incarnation.MarkLost),
-                    raised => AutomationEvent is { } handle ? handle(incarnation, raised) : new AutomationEventResult { Arguments = raised.Arguments },
-                    call => SessionInvoke is { } answer
-                        ? answer(incarnation, call)
-                        : new SessionInvokeResult { Failure = new ExternalFailure { HResult = unchecked((int)0x80004005), Message = "Nothing answers for the session's objects." } },
-                    released =>
-                    {
-                        SessionRelease?.Invoke(released);
-                        return new ExternalDoneResult();
-                    });
-
-                // the answer depends on no call of this process, and nothing else is run meanwhile: a call that needed the external host would start another.
-                var status = incarnation.Send<AutomationStatusParams, AutomationStatusResult>(
-                    ExternalProtocol.AutomationStatus, new AutomationStatusParams(), served: null);
-                incarnation.IsAutomationAvailable = status.IsAvailable;
-                incarnation.IsFormHostAvailable = status.IsFormHostAvailable;
-                incarnation.HostsVisualBasic6Forms = status.HostsVisualBasic6Forms;
-                incarnation.HasDialogs = status.HasDialogs;
-            }
-            catch (Exception exception) when (exception is not ExternalHostUnavailableException)
-            {
-                _logger.LogWarning(exception, "🔌 The external host could not be started.");
-                incarnation.MarkLost();
-                process.Dispose();
-                throw new ExternalHostUnavailableException(exception);
-            }
-
-            _logger.LogInformation("🔌 External host #{Incarnation} is up.", incarnation.Number);
+        lock (_gate)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            _starting = null;
             _current = incarnation;
-            return incarnation;
+        }
+
+        _logger.LogInformation("🔌 External host #{Incarnation} is up.", incarnation.Number);
+    }
+
+    // a start that failed, or that the host was disposed during, leaves no process: disposing of one ends it if it still runs.
+    private void GiveUp(Start start, Exception failure)
+    {
+        bool isDisposed;
+        lock (_gate)
+        {
+            isDisposed = _disposed;
+        }
+
+        _logger.Log(isDisposed ? LogLevel.Debug : LogLevel.Warning, failure, "🔌 The external host could not be started.");
+        if (start.Incarnation is not { } incarnation)
+        {
+            return;
+        }
+
+        incarnation.MarkLost();
+        try
+        {
+            incarnation.Process.Dispose();
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "🔌 External host #{Incarnation} could not be stopped.", incarnation.Number);
         }
     }
 
@@ -181,28 +260,18 @@ public sealed class ExternalHost : IDisposable
     /// Starts the external host in the background, ahead of the first call that needs it, unless it is running or already being started.
     /// </summary>
     /// <remarks>
-    /// Every session of the environment host gets the external host ready when it is composed, and a start waits for a process to come up. One start is made, on a
-    /// thread of its own, and a session that asks while it is being made returns at once. The start does not wait on the thread pool: one waiting start per session
-    /// would hold, until the process is up, the pool threads that the programs of those sessions run on.
+    /// A start waits for a process to come up. One start is made, on a thread of its own, and a session that asks while it is being made returns at once. The
+    /// start does not wait on the thread pool, whose threads the programs of the sessions run on.
     /// </remarks>
     internal void Prepare()
     {
-        if (Volatile.Read(ref _current) is { IsLost: false } || Interlocked.CompareExchange(ref _preparing, 1, 0) != 0)
+        lock (_gate)
         {
-            return;
+            if (!_disposed && _current is not { IsLost: false } && _starting is null)
+            {
+                _ = BeginStart();
+            }
         }
-
-        _ = Task.Factory.StartNew(() =>
-        {
-            try
-            {
-                _ = TryConnect(out _);
-            }
-            finally
-            {
-                Volatile.Write(ref _preparing, 0);
-            }
-        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     /// <summary>
@@ -211,9 +280,8 @@ public sealed class ExternalHost : IDisposable
     /// <param name="run">The run.</param>
     internal void EndCallsOf(RunCalls run)
     {
-        // read without the lock, which a start holds until the process is up: a process that is being started makes no call of a program's yet, and none of
-        // the stopped run's is sent to it once it is up.
-        if (Volatile.Read(ref _current) is { IsLost: false } incarnation && incarnation.InProgress.Has(run))
+        // a process that is starting makes no call of a program's yet, and none of the stopped run's is sent to it once it is up.
+        if (Running is { } incarnation && incarnation.InProgress.Has(run))
         {
             run.AfterTheGrace(_clock, () => EndCallsOf(run, incarnation));
         }
@@ -267,11 +335,12 @@ public sealed class ExternalHost : IDisposable
     }
 
     /// <summary>
-    /// Stops the incarnation that is running, if one is, and waits for the ones a stopped run ended.
+    /// Stops the incarnation that is running, if one is, gives up the one that is starting, and waits for the ones a stopped run ended.
     /// </summary>
     public void Dispose()
     {
         Incarnation? stopping;
+        Start? starting;
         Task ending;
         lock (_gate)
         {
@@ -283,7 +352,14 @@ public sealed class ExternalHost : IDisposable
             _disposed = true;
             stopping = _current;
             _current = null;
+            // a start that has made no process yet makes none now, and is not waited for.
+            starting = _starting is { Incarnation: not null } ? _starting : null;
             ending = _ending;
+        }
+
+        if (starting is not null)
+        {
+            Abandon(starting);
         }
 
         if (stopping is not null)
@@ -298,6 +374,43 @@ public sealed class ExternalHost : IDisposable
 #pragma warning disable VSTHRD002
         _ = ending.Wait(EndTimeout);
 #pragma warning restore VSTHRD002
+    }
+
+    // the start's own thread disposes of the process, which can be while this one stops it. The process may not have been there to stop yet: once the start is
+    // over, it is gone.
+    private void Abandon(Start starting)
+    {
+        try
+        {
+            starting.Incarnation!.Process.Stop(GiveUpTimeout);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogDebug(exception, "🔌 The external host was let go of while it was stopped.");
+        }
+
+#pragma warning disable VSTHRD002
+        _ = starting.Done.Task.Wait(GiveUpTimeout);
+#pragma warning restore VSTHRD002
+    }
+
+    // one start of a process of the external host: every call that needs the host while it is made waits for the same one.
+    private sealed class Start
+    {
+        // completes when the start is over, with why it failed or with null. It never fails itself: a start nobody waits for leaves no unobserved exception.
+        public TaskCompletionSource<Exception?> Done { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        // what is being started, once its process is made; set under the gate. It is the one that runs once the start is over, unless it failed.
+        public Incarnation? Incarnation { get; set; }
+
+        // waits until the start is over, and gives why it failed. A thread others ask for calls makes them meanwhile.
+        public Exception? WaitForIt()
+        {
+            ServedThread.Current?.WaitFor(((IAsyncResult)Done.Task).AsyncWaitHandle);
+#pragma warning disable VSTHRD002
+            return Done.Task.GetAwaiter().GetResult();
+#pragma warning restore VSTHRD002
+        }
     }
 }
 
@@ -394,8 +507,8 @@ internal sealed class Incarnation(int number, IExternalHostProcess process)
     /// </exception>
     /// <exception cref="CallChannelException">The process failed to answer.</exception>
     /// <remarks>
-    /// The one place a thread waits for the external host. A thread others ask for calls (<see cref="ServedThread"/>) makes them meanwhile: the answer can
-    /// depend on one, when the process raises an event first whose handler reads a control.
+    /// A thread waits for the external host here, and for its start (<see cref="ExternalHost.Connect"/>). A thread others ask for calls
+    /// (<see cref="ServedThread"/>) makes them meanwhile: the answer can depend on one, when the process raises an event first whose handler reads a control.
     /// </remarks>
     public TResult Send<TParams, TResult>(string method, TParams request) => Send<TParams, TResult>(method, request, ServedThread.Current);
 

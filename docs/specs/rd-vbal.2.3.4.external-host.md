@@ -47,6 +47,7 @@ connection that started the process carries nothing else.
 | A workspace is opened, and no program runs | No external host is started. |
 | A call needs the external host and none is running | The call starts one and waits for it to come up. Each process is a numbered _incarnation_, and a handle names the incarnation that holds its object. |
 | The environment host stops | It asks the external host to stop, and waits for it up to 5 seconds. |
+| The program ends, or the environment host stops, while the external host starts | The start is given up and its process is ended. Nothing waits for it to come up. |
 | A run is ended while it waits for a call | The call has half a second to return. The run then stops waiting, and the external host that makes the call is stopped ([below](#when-a-run-is-ended-during-a-call)). |
 
 The environment host starts the external host through a
