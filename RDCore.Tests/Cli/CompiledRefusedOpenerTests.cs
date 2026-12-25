@@ -7,7 +7,7 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// A <c>For</c> statement whose start, end or step is late-bound (MS-VBAL §5.4.2.3): its header costs at most one hand-over to the interpreter each time
-/// the program enters the loop, and its <c>Next</c> none, whatever the type of the counter. A program runs the same either way.
+/// the program enters the loop, and its <c>Next</c> none, whatever the numeric type of the counter. A program runs the same either way.
 /// </summary>
 [TestClass]
 public sealed class CompiledRefusedOpenerTests
