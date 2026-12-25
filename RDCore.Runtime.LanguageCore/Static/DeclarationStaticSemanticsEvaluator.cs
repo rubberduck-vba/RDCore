@@ -55,8 +55,8 @@ public static class DeclarationStaticSemanticsEvaluator
     }
 
     // MS-VBA compiles a WithEvents variable of a control's name and class, which only seems to shadow the control: RD-VBA refuses it with the same error.
-    // RD-VBAL §5.2.4: a form's code can't declare a control's name, nor, for some kinds of declaration, the name of one of the form's own members. A branch that
-    // is not compiled is not part of the module (MS-VBAL §3.4).
+    // RD-VBAL §5.2.4: a form's code can't declare a control's name, nor the name of one of the form's own members. A branch that is not compiled is not part
+    // of the module (MS-VBAL §3.4).
     public static ImmutableArray<VBCompileErrorInfo> CheckDesigner(
         ModuleNode module, FormDescriptor? designer, ISymbolResolver resolver, Symbol symbol, StaticSemanticsOptions options = default)
     {
@@ -85,7 +85,7 @@ public static class DeclarationStaticSemanticsEvaluator
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
                     string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInDesigner_Verbose, name)));
             }
-            else if (members.Contains(name) && IsRefusedAsAFormsMember(child, designer.Kind))
+            else if (members.Contains(name) && child is not MemberDeclarationNode { MemberKind: MemberKind.Event })
             {
                 errors.Add(VBCompileErrorInfo.For(VBCompileErrorId.MemberAlreadyExistsInDesigner, child.SourceLocation,
                     string.Format(Exceptions.VBCompileError_MemberAlreadyExistsInForm_Verbose, name)));
@@ -94,16 +94,6 @@ public static class DeclarationStaticSemanticsEvaluator
 
         return errors.ToImmutable();
     }
-
-    // VB6 refuses a constant and a Private variable of a member's name. Excel compiles a UserForm's `Private Const Tag`; a UserForm's Private variable is not
-    // refused either.
-    private static bool IsRefusedAsAFormsMember(SyntaxNode declaration, FormDesignerKind kind) => declaration switch
-    {
-        VariableDeclarationNode variable => kind == FormDesignerKind.VisualBasic6 || variable.AccessModifier == AccessModifier.Public,
-        ConstantDeclarationNode => kind == FormDesignerKind.VisualBasic6,
-        MemberDeclarationNode { MemberKind: MemberKind.Procedure } => true,
-        _ => false,
-    };
 
     // the names of the form's own members a declaration is refused for. A UserControl's members are its base class's, and not its own; what RD-VBA adds or
     // a library hides is not refused.
@@ -114,16 +104,17 @@ public static class DeclarationStaticSemanticsEvaluator
             return [];
         }
 
-        var names = FormClasses.MembersOf(designer, resolver, module.Uri, module.WorkspaceRoot)
-            .Where(member => !member.GetProperty(SymbolProperties.LibraryAddition)
+        return FormClasses.MembersOf(designer, resolver, module.Uri, module.WorkspaceRoot)
+            .Where(member => !IsDesignersProperty(member) && !member.GetProperty(SymbolProperties.LibraryAddition)
                 && (member.GetProperty(SymbolProperties.MemberFlags) & SymbolProperties.HiddenMemberFlag) == 0)
             .Select(member => member.Name)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        // whether VB6 and Excel refuse these two is not known: RD-VBA leaves them free.
-        names.ExceptWith(["Name", "Count"]);
-        return names;
     }
+
+    // the designer gives every UserForm the form object's properties (Tag, Left, Name...), and MS-VBA compiles a declaration of their names. The form object's
+    // methods are the form's own members, as those of the class the designer hosts are.
+    private static bool IsDesignersProperty(VBTypeMemberSymbol member)
+        => member.GetProperty(SymbolProperties.Library) == FormObject.LibraryName && member is VBPropertyGetMemberSymbol or VBPropertyLetMemberSymbol;
 
     // MS-VBAL §5.2
     // reads the syntax tree, not the symbols: a name declared twice as the same kind is one symbol by then. MS-VBAL §3.4: the branches of a conditional
