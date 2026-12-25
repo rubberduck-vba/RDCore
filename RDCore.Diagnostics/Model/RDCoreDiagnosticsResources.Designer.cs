@@ -984,6 +984,15 @@ namespace RDCore.Diagnostics.Model {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to In VB6, &apos;{1}&apos; has no &apos;{0}&apos; member, so this code will not work there. To use the members RDForms adds, port the form with &apos;rdc port&apos;..
+        /// </summary>
+        public static string UnportedFormUsesAddition_Message {
+            get {
+                return ResourceManager.GetString("UnportedFormUsesAddition_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to A line continuation splits the keyword &apos;{0}&apos; over several lines. Write its words on one line..
         /// </summary>
         public static string LineContinuationBetweenKeywords_Message {

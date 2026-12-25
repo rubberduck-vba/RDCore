@@ -376,6 +376,9 @@
   <data name="PublicControlFieldAccess_Message" xml:space="preserve">
     <value>&apos;{0}&apos; is a control of form &apos;{1}&apos;, used from outside the form.</value>
   </data>
+  <data name="UnportedFormUsesAddition_Message" xml:space="preserve">
+    <value>In VB6, &apos;{1}&apos; has no &apos;{0}&apos; member, so this code will not work there. To use the members RDForms adds, port the form with &apos;rdc port&apos;.</value>
+  </data>
   <data name="ObsoleteCommentSyntax_Message" xml:space="preserve">
     <value>The Rem keyword is obsolete: a comment starts with an apostrophe (').</value>
   </data>

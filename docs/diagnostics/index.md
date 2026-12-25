@@ -344,6 +344,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00423](rdc00423.md)|Superfluous annotation argument|An annotation with more arguments than its parameters take|
 |[RDC00424](rdc00424.md)|Annotation argument of the wrong kind|An argument that is not of the kind its parameter takes|
 |[RDC00425](rdc00425.md)|Text after an annotation|Text that is not an argument, after an annotation with no colon to start a comment|
+|[RDC00427](rdc00427.md)|Member that VB6's form or control does not have|A member RDForms adds to a VB6 form or control, used on a form that is not ported|
 |[RDC01001](rdc01001.md)|Use meaningful identifier names|A name too short, ending with a digit, or without a vowel|
 |[RDC01002](rdc01002.md)|Hungarian notation|A name that begins with a prefix that states its type|
 |[RDC01003](rdc01003.md)|Empty If block|An `If` or `ElseIf` branch with no statement|
