@@ -59,6 +59,12 @@ A call to code the platform did not write may never return: a query in a deadloc
 from outside its process, so ending the run ends the external host that makes the call.
 
 - A run is ended by the debugger's Stop. A pause and a breakpoint end no call. `Ctrl+C` in `rdc run` ends neither the run nor a call.
+- The call may be one that a handler of an event makes, also while the program waits at a stop, or for its forms once its own code is over. It has the same
+  half second, and nothing more of the handler runs. The run is over once its handlers are.
+- A program that a handler ends while another handler is in a call ends that call the same way: with an `End` statement, or with an error nothing handles in a
+  program that waits for its forms. It ends as that handler ended it, with that error if there was one.
+- A run whose request is cancelled while a handler of an event is in progress clears the program's variables, as an `End` statement does. The debugger's Stop
+  clears them in any case.
 - A call that returns within half a second leaves the external host running. The run ends as it does outside any call.
 - Otherwise the run ends with no run-time error, whatever `On Error` statement is in effect, and nothing more of the program runs, a handler of an event the call
   raised included. The external host is asked to stop, and is terminated if it is still running about ten seconds later. The next call starts a new
@@ -75,9 +81,13 @@ from outside its process, so ending the run ends the external host that makes th
 A call into an extension's library runs in the process that runs the program, without the external host. Ending the run cancels the token the call was given,
 and a run that then ends with the library's error ends as interrupted, with no run-time error.
 
-These calls are not ended, and the run ends once they return:
+These calls are not ended, and the run ends once they return. Under a debugger, a run that is not over after 5 seconds is said to be still stopping, and ends
+when the call returns. A program that a handler ended is still running under a debugger until then, and can be stopped. With `rdc run` or a built program, the
+process ends 5 seconds after a handler ended the program, or an exception in the windows of its forms did, if the call has not returned. It says why on standard
+error, and its exit code is 1.
 
-- A call that shows a form or acts on its window (the `forms` methods of the channel). A member call on a form object is a call to an object, and is ended.
+- A call that acts on a form's window (the `forms` methods of the channel). The `Show` of a modal form ends all the same: the end of the run hides the form.
+  A member call on a form object is a call to an object, and is ended.
 - A call to a function of a [trusted library](#trusted-libraries) that runs in process.
 - A call made by a watch, or by a statement typed at a stop.
 - A call made by a run that a host makes of a program's procedures (a test run, a request to a composed program), when that run is cancelled.

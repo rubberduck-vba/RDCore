@@ -67,6 +67,15 @@ public sealed class RuntimeExecutionPipeline
     /// </summary>
     internal RunCalls? Calls { get; private init; }
 
+    // the pipeline is composed per run, so this is one program's. Never disposed of: it holds nothing to let go of.
+    private readonly CancellationTokenSource _ended = new();
+
+    /// <summary>
+    /// Cancelled when the program came to its end itself, with no stop asked of it, while handlers of its events were in progress: what they are in is ended
+    /// with it (<see cref="RunProgram"/>).
+    /// </summary>
+    internal CancellationToken Ended => _ended.Token;
+
     /// <summary>
     /// Enters a procedure to evaluate every instruction of it (<see cref="RuntimeProcedureInvoker.Sweep"/>); <see langword="null"/> unless the
     /// pipeline was composed to sweep (<see cref="CreateForSweep"/>).
@@ -96,10 +105,11 @@ public sealed class RuntimeExecutionPipeline
     public TimeSpan? EntryCallTime { get; private set; }
 
     /// <summary>
-    /// Runs a program: invokes its entry point, and then, when it returned with a form of Visual Basic 6.0's form model loaded (a VB6 form or an RDForms
-    /// form), waits until its last such form is unloaded, handling the forms' events meanwhile (observed in VB6: the program runs past its <c>Sub Main</c>
-    /// while a form is loaded). A program run unattended (<see cref="IRuntimeSession.RunsUnattended"/>) has nobody to unload its forms: one that returns
-    /// with a VB6 form loaded fails with <c>VBR50001</c>, as a form's <c>Show</c> does.
+    /// Runs a program: invokes its entry point, and then, for a program with forms of Visual Basic 6.0's form model (VB6 forms or RDForms forms), waits while
+    /// such a form is loaded or a handler of the program is still running, handling the forms' events meanwhile (observed in VB6: the program runs past its
+    /// <c>Sub Main</c> while a form is loaded, and a handler that unloads the last one runs to its end). A program run unattended
+    /// (<see cref="IRuntimeSession.RunsUnattended"/>) has nobody to unload its forms: one that returns with such a form loaded, or whose handlers leave one
+    /// loaded, fails with <c>VBR50001</c>, as a form's <c>Show</c> does.
     /// </summary>
     /// <param name="entryPoint">The procedure the program starts with.</param>
     /// <param name="resolver">What the program's names resolve with.</param>
@@ -107,22 +117,90 @@ public sealed class RuntimeExecutionPipeline
     /// <param name="end">Ends a program that waits for its forms, as an <c>End</c> does.</param>
     /// <param name="endsCalls">
     /// Whether <paramref name="end"/> also ends the call to the external host the program is in, and with it, when that call is the one being made, the
-    /// external host and every object it holds (<see cref="RunCalls"/>). The program is then halted, whatever handler it has.
+    /// external host and every object it holds (<see cref="RunCalls"/>). The program is then halted, whatever handler it has. It also says whether an error
+    /// that nothing handles is the end of the program, and not one its caller goes on after.
     /// </param>
     /// <returns>
     /// What the entry point answered, <c>VBR50001</c> for a program run unattended that left a VB6 form loaded, or the error a handler of its forms failed
-    /// with while it waited. When a handler of its forms ends or stops the program, or <paramref name="end"/> ends it, the session's halt says so.
+    /// with while it waited and a form was loaded. When a handler of its forms ends or stops the program, or <paramref name="end"/> ends it, the
+    /// session's halt says so.
     /// </returns>
+    /// <remarks>
+    /// Returns once every handler of the program's events is done, whatever ended the program. When <paramref name="end"/> interrupted one, wherever it was,
+    /// the program is ended as an <c>End</c> ends it (<see cref="RuntimeHaltKind.End"/>): the handler left the session part of the way through what it did.
+    /// A program that ends itself while a handler is in progress, with an <c>End</c> or an error, ends what the handler is in as <paramref name="end"/> does:
+    /// its code, its dialogs, and its call to the external host. That changes nothing of how the program ended. One whose code is done waits for its handlers.
+    /// </remarks>
     public RuntimeSemanticsEvaluationResult RunProgram(
         VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end = default, bool endsCalls = false)
     {
         SessionTurn.AssertCodeMayRunHere(_session);
         using var making = RunCalls.OnThisThread(Calls);
         using var ending = endsCalls ? Calls?.EndsWith(end) : null;
+        using var running = (_session.Turn as SessionTurn)?.RunsUntil(end, Calls);
+        using var stopping = Executor.StopsWith(Ended);
 
         // a program whose addresses native code uses (address mode) has the blocks it makes pinned while it runs, and only then.
         var addressMode = _session.Storage is Memory.SessionStorage { GivesProcessAddresses: true };
         using var pinning = addressMode ? SDK.Model.Values.Intrinsic.ValueBlock.PinNewBlocks() : default;
+        var (succeeded, aHandlerFailed) = (false, false);
+        try
+        {
+            var result = RunFrom(entryPoint, resolver, arguments, end, out aHandlerFailed);
+            succeeded = result.IsSuccess;
+            return result;
+        }
+        finally
+        {
+            // an error of a handler asked for an end, so that no other handler's code runs after it (SessionForms.TryFail).
+            WaitForHandlers(failed: aHandlerFailed || (endsCalls && !succeeded && _session.Halt.Pending is null), endsCalls, end);
+        }
+    }
+
+    // the one place that decides whether a stop ended the program, on the program's own thread: its handlers are done, and nothing of it changes that any more.
+    // failed: the program ended with an error, or with what the interpreter can't run.
+    private void WaitForHandlers(bool failed, bool endsCalls, CancellationToken end)
+    {
+        if (_session.Turn is not SessionTurn turn)
+        {
+            return;
+        }
+
+        if (turn.StoppedAHandler)
+        {
+            // a handler can be waiting in the Show of a modal form, which returns once the form is hidden.
+            (_session.Halt as SessionHalt)?.EndTheProgram();
+            SessionForms.Of(_session).HideAll(_session);
+        }
+
+        // a stop that was asked for ends what the handlers are in already.
+        var endsItself = !end.IsCancellationRequested
+            && (failed ? endsCalls : _session.Halt.Pending is RuntimeHaltKind.End || (endsCalls && _session.Halt.Pending is not null));
+        using var ending = endsItself && turn.HasHandlers ? EndWhatTheHandlersAreIn() : null;
+        turn.WaitForHandlers();
+        if (turn.StoppedAHandler)
+        {
+            (_session.Halt as SessionHalt)?.EndTheProgram();
+        }
+        else if (failed)
+        {
+            // the end that the error asked for, or the break of a handler that was ended with the program: the program ended with its error.
+            _session.Halt.Clear();
+        }
+    }
+
+    // the callbacks run on another thread: hiding a form can need the turn, which this one has. A call has the same grace to return as at a stop.
+    private IDisposable? EndWhatTheHandlersAreIn()
+    {
+        _ = _ended.CancelAsync();
+        return Calls?.EndsWith(Ended);
+    }
+
+    // aHandlerFailed: what is returned is the error of a handler, or of the form it left loaded, which ended the program as it waited for its forms.
+    private RuntimeSemanticsEvaluationResult RunFrom(
+        VBTypeMemberSymbol entryPoint, IRuntimeSymbolResolver resolver, IRuntimeValue[] arguments, CancellationToken end, out bool aHandlerFailed)
+    {
+        aHandlerFailed = false;
         if (_session.Symbols is SessionSymbols symbols && !symbols.TryReserveLargeArrays(_session))
         {
             return RuntimeSemanticsEvaluationResult.Error(ArrayMemory.OutOfMemory());
@@ -149,6 +227,7 @@ public sealed class RuntimeExecutionPipeline
 
             if (forms.WaitWhileLoaded(_session, end) is { } failed)
             {
+                aHandlerFailed = true;
                 return failed;
             }
         }
@@ -355,7 +434,7 @@ public sealed class RuntimeExecutionPipeline
         var fonts = new FontCallProvider(session);
         var app = new AppCallProvider(session) { Forms = world.Forms };
         var screen = new ScreenCallProvider(session) { Forms = world.Forms };
-        var script = new ScriptHostCallProvider(session, cancellation);
+        var script = new ScriptHostCallProvider(session);
         var scripting = new External.Scripting.ScriptingCallProvider(session);
         var json = new Hosting.Json.JsonCallProvider(session);
         // the libraries the platform's extensions provide, whose providers are the session's own; an analysis calls none of them.
@@ -390,7 +469,7 @@ public sealed class RuntimeExecutionPipeline
                     // a call of one never reaches an automation server.
                     .. extensions,
                     servers,
-                    StdLibDispatcher.For(session, outside, cancellation),
+                    StdLibDispatcher.For(session, outside, () => executor.CallCancellation),
                     // the shlwapi function that connects an object of the program's own to a server's events is the session's to run, not the native library's.
                     new ConnectionPointCallProvider(session, world.Automation),
                     new DeclaredProcedureProvider(session, world, bodies),

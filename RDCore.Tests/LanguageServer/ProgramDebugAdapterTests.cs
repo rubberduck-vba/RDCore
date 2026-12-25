@@ -1321,6 +1321,26 @@ public sealed class ProgramDebugAdapterTests
         _ = await session.NextAsync<TerminatedEvent>();
     }
 
+    // a program that waited is run by no request, which would answer as it ends: the adapter asks for its end until it comes.
+    [TestMethod]
+    public async Task ATerminate_OfAProgramThatWaits_AndIsStillStopping_TellsTheEndOnceItComes()
+    {
+        await using var session = new Session();
+        await StartedAndWaitingAsync(session);
+        var over = new TaskCompletionSource<DebugAck>(TaskCreationOptions.RunContinuationsAsynchronously);
+        session.Debugging.TerminateAsync(Arg.Any<bool>(), Arg.Any<CancellationToken>()).Returns(
+            Task.FromResult(new DebugAck { Acted = true, Stopping = true }), over.Task);
+
+        _ = await session.SendAsync(new TerminateArguments());
+
+        Assert.AreEqual(DebuggerMessages.StillStopping + "\n", (await session.NextAsync<OutputEvent>()).Output);
+        await FlushedAsync(session);
+        Assert.AreEqual(0, session.Said("terminated"));
+
+        over.SetResult(new DebugAck { Acted = true });
+        _ = await session.NextAsync<TerminatedEvent>();
+    }
+
     [TestMethod]
     public async Task ADisconnect_EndsTheProgramTheClientStarted_AndTheAdapterIsDone()
     {

@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.External.Protocol;
 using RDCore.SDK.Platform.Channels;
 using RDCore.SDK.Runtime.Abstract.StdLib;
@@ -13,8 +14,8 @@ namespace RDCore.External.Hosting;
 /// <remarks>
 /// <para>
 /// Every request is a call the program is waiting for, and is made as it arrives, on the thread it arrives on: the platform's server takes it to the thread it has to be
-/// made from. A call made by a handler of an event is the exception (<see cref="AutomationRequest.HandlingEvent"/>): the thread the server raised the event on is waiting
-/// for the handlers, and is the one that makes it.
+/// made from. A call made by a handler of an event, or by code evaluated where the handler of a synchronous one is stopped, is the exception
+/// (<see cref="AutomationRequest.HandlingEvent"/>): the thread the server raised the event on is waiting for the handlers, and is the one that makes it.
 /// </para>
 /// <para>
 /// An event goes to the environment host, which says when it is handled, and the thread that raised it waits for the answer - doing meanwhile the calls the handlers make,
@@ -558,6 +559,21 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
 
         // makes the calls the handlers make until they are done; an asynchronous event also does the work the server asks of its thread meanwhile.
         public void Serve(Task reply, Action<TimeSpan>? serve)
+        {
+            // a form's thread that waits for the call the event is raised inside makes what they ask of it.
+            var outer = ServedCall.OfEvent;
+            ServedCall.OfEvent = ServedCall.Made;
+            try
+            {
+                MakeCalls(reply, serve);
+            }
+            finally
+            {
+                ServedCall.OfEvent = outer;
+            }
+        }
+
+        private void MakeCalls(Task reply, Action<TimeSpan>? serve)
         {
             // the answer wakes the thread as a call would.
             _ = reply.ContinueWith(_ => Wake(), TaskScheduler.Default);

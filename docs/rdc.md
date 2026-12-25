@@ -77,13 +77,20 @@ another session that holds one gets error 462 at its next use. A call another se
 `Declare`d procedure. An application the program started with `CreateObject` that runs in its own process, such
 as Excel, is left running, and may stay open with no window.
 
+A call that an event handler makes is ended the same way, also while the program waits at a stop, or for its forms once its own code is over. So is one in
+progress when another handler ends the program, with an `End` statement or with an error nothing handles while the program waits for its forms. The program is
+over once its handlers are.
+
 A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
 Some calls are not ended, and the program stops once they return:
 
-- A call that shows a form or acts on its window. A modal form returns when it is hidden.
+- A call that acts on a form's window. A modal form is hidden, which ends its `Show`.
 - A call to a `Declare`d procedure of a [trusted library](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries) that runs in process.
 - A call made by a watch, or by a statement typed at a stop.
 - A call made by a test run that is cancelled.
+
+If the program is not over 5 seconds after Stop, VS Code says that it is still stopping, and the debug session ends when the program does. With no debugger,
+when a handler has ended the program and a call has not returned 5 seconds later, `rdc run` and a built program say so and exit with code 1.
 
 `Ctrl+C` in the shell is a break and ends no call either.
 

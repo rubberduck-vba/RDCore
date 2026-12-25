@@ -85,7 +85,7 @@ internal sealed class RuntimeSession(
 
     public IExternalDispatcher? External { get; set; }
 
-    public ISessionTurn Turn { get; } = new SessionTurn();
+    public ISessionTurn Turn { get; } = new SessionTurn(halt);
 
     public ICallableBindingFactory? Callables { get; set; }
 
@@ -236,6 +236,9 @@ internal sealed class RuntimeSession(
 
 internal sealed class SessionHalt : ISessionHalt
 {
+    // what asks the program to stop: handlers of its events and what stops it from outside do, on threads of their own.
+    private readonly Lock _asking = new();
+
     public RuntimeHaltKind? Pending { get; private set; }
 
     public SourceLocation? Location { get; private set; }
@@ -243,27 +246,48 @@ internal sealed class SessionHalt : ISessionHalt
     public void Request(RuntimeHaltKind kind, SourceLocation? location = null)
     {
         // the first request stands: what unwinds a program that is stopping is not another reason to stop it.
-        if (Pending is not null)
+        lock (_asking)
         {
-            return;
-        }
+            if (Pending is not null)
+            {
+                return;
+            }
 
-        Pending = kind;
-        Location = location;
-        Changed();
+            Pending = kind;
+            Location = location;
+            Changed();
+        }
+    }
+
+    /// <summary>
+    /// The program ends as an <c>End</c> ends it, also when a break was asked for. An end that was asked for already stands, with its exit code.
+    /// </summary>
+    internal void EndTheProgram()
+    {
+        lock (_asking)
+        {
+            if (Pending is not RuntimeHaltKind.End)
+            {
+                (Pending, Location) = (RuntimeHaltKind.End, null);
+                Changed();
+            }
+        }
     }
 
     public int ExitCode { get; private set; }
 
     public void RequestEnd(int exitCode, SourceLocation? location = null)
     {
-        if (Pending is not null)
+        lock (_asking)
         {
-            return;
-        }
+            if (Pending is not null)
+            {
+                return;
+            }
 
-        Request(RuntimeHaltKind.End, location);
-        ExitCode = exitCode;
+            Request(RuntimeHaltKind.End, location);
+            ExitCode = exitCode;
+        }
     }
 
     private StepKind? _step;
@@ -274,9 +298,13 @@ internal sealed class SessionHalt : ISessionHalt
 
     public void Clear()
     {
-        Pending = null;
-        Location = null;
-        ExitCode = 0;
+        lock (_asking)
+        {
+            Pending = null;
+            Location = null;
+            ExitCode = 0;
+        }
+
         (_step, _stepping) = (null, false);
         _lastWaitedAt = null;
         Changed();

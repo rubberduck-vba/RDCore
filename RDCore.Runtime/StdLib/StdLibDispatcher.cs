@@ -60,8 +60,8 @@ public sealed class StdLibDispatcher : IExternalCallProvider
     /// What the members that reach outside the platform reach - the dialogs, the desktop, the settings (<see cref="StdInteraction"/>). None of it unless said
     /// otherwise (<see cref="ExternalWorld.None"/>), which is what an analysis is composed with.
     /// </param>
-    /// <param name="cancellation">The run's cancellation, which stops a member that waits - a dialog - from waiting.</param>
-    public static StdLibDispatcher For(IRuntimeSession session, ExternalWorld? outside = null, CancellationToken cancellation = default)
+    /// <param name="cancellation">Gives a member that waits (a dialog) the run's cancellation as it starts to wait, which stops it from waiting.</param>
+    public static StdLibDispatcher For(IRuntimeSession session, ExternalWorld? outside = null, Func<CancellationToken>? cancellation = null)
     {
         // the classes whose objects hold something are the session's, which every dispatcher composed on it reaches.
         var objects = SessionLibraryObjects.Of(session);

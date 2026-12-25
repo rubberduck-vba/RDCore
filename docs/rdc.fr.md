@@ -82,14 +82,22 @@ utilisation. Un appel en cours d'une autre session échoue aussitôt, avec l'err
 application que le programme a démarrée avec `CreateObject` et qui a son propre processus, comme Excel, reste en cours d'exécution, et peut rester ouverte
 sans fenêtre.
 
+Un appel que fait un gestionnaire d'événement est interrompu de la même façon, même quand le programme attend à un arrêt, ou attend ses formulaires une fois
+son propre code terminé. Il en va de même d'un appel en cours quand un autre gestionnaire met fin au programme, avec une instruction `End` ou par une erreur que
+rien ne gère pendant que le programme attend ses formulaires. Le programme est terminé quand ses gestionnaires le sont.
+
 Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
 l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
 
-- Un appel qui affiche un formulaire ou qui agit sur sa fenêtre. Un formulaire modal rend la main quand il est masqué.
+- Un appel qui agit sur la fenêtre d'un formulaire. Un formulaire modal est masqué, ce qui met fin à son `Show`.
 - Un appel à une procédure `Declare` d'une [bibliothèque approuvée](specs/rd-vbal.2.3.4.external-host.html#trusted-libraries) qui s'exécute dans le
   processus.
 - Un appel fait par un espion, ou par une instruction tapée lors d'un arrêt.
 - Un appel fait par une exécution de tests qu'on annule.
+
+Si le programme n'est pas terminé 5 secondes après Arrêter, VS Code indique qu'il est encore en train de s'arrêter, et la session de débogage se termine quand
+le programme prend fin. Sans débogueur, quand un gestionnaire a mis fin au programme et qu'un appel n'a pas pris fin 5 secondes plus tard, `rdc run` et un
+programme construit l'indiquent et se terminent avec le code 1.
 
 `Ctrl+C` dans le _shell_ est une interruption et ne met fin à aucun appel non plus.
 
