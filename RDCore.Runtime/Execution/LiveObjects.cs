@@ -8,9 +8,9 @@ namespace RDCore.Runtime.Execution;
 /// of the object in, and its symbols (<see cref="SessionSymbols"/>) keep the object's instance in. An entry is in the table for as long as either uses it.
 /// </summary>
 /// <remarks>
-/// The entries used last are kept in front of the dictionary, two for each value of the low bits of an identity. Identities are given in sequence, so
-/// sixteen objects made one after the other never take each other's place, and two objects a program goes back and forth between are both there, whatever
-/// their identities.
+/// In front of the dictionary, for each value of the low bits of an identity, are the two entries put there last: added, or found in the dictionary.
+/// Identities are given in sequence, so sixteen consecutive ones have places of their own, and two objects a program goes back and forth between are both
+/// there, whatever their identities.
 /// </remarks>
 internal sealed class LiveObjects
 {
@@ -22,7 +22,7 @@ internal sealed class LiveObjects
     // the entry a place was given last, and, Places further, the one it had before.
     private readonly ObjectHolders?[] _near = new ObjectHolders?[2 * Places];
 
-    // the entry removed last, which holds nothing: the next object's (Add). An indexed list is not kept.
+    // the last entry removed with no holder and no index: the next object's (Add).
     private ObjectHolders? _spare;
 
     /// <summary>

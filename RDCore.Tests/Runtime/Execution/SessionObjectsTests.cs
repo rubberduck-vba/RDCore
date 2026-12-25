@@ -160,7 +160,7 @@ public sealed class SessionObjectsTests
         Assert.AreEqual(left, sut.RefCount(id));
     }
 
-    // a few cells let go from each one in turn, forwards and backwards, which is every order there is for up to three: the others still hold the object.
+    // the cells let go starting from each one in turn, forwards and backwards, which is every order there is for up to three: the others still hold the object.
     [TestMethod]
     [DataRow(1)]
     [DataRow(2)]

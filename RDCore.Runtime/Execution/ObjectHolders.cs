@@ -43,7 +43,7 @@ internal sealed class ObjectHolders
     public bool IsCounted { get; set; }
 
     /// <summary>
-    /// Whether a <c>WithEvents</c> variable of the object ever held a source of events: an object that has none subscribes to nothing.
+    /// Whether a <c>WithEvents</c> variable of the object ever held a source of events.
     /// </summary>
     public bool Subscribes { get; set; }
 
