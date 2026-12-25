@@ -195,7 +195,7 @@ public static class RenameBinding
     private static PossibleClasses? PossibleClassesOf(RenameContext context, NameOccurrence occurrence)
     {
         if (occurrence.Node is not MemberAccessExpressionNode access
-            || context.Modules.FirstOrDefault(candidate => candidate.Module.AbsoluteUri == occurrence.Module.AbsoluteUri) is not { } module
+            || context.Modules.FirstOrDefault(candidate => candidate.Is(occurrence.Module, occurrence.Document)) is not { } module
             || ReceiverOf(module, access) is not { } receiver)
         {
             return null;
@@ -203,9 +203,22 @@ public static class RenameBinding
 
         var query = new PossibleClassesQuery(new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment), receiver,
             context.ScopeTree, module.Module, module.Syntax);
-        return PossibleClasses.Combine(((IReadOnlyList<IPossibleClassesSource>)[AssignedClasses.Instance, .. context.ClassSources ?? []])
-            .Select(source => source.ClassesOf(query))
-            .OfType<PossibleClasses>());
+        return PossibleClasses.Combine(
+            new[] { AssignedInEveryPart(context, query) }
+                .Concat((context.ClassSources ?? []).Select(source => source.ClassesOf(query)))
+                .OfType<PossibleClasses>());
+    }
+
+    // AssignedClasses reads the Set statements of the one tree it is given, and a module of parts (RD-VBAL §5.1) has one for each part: the classes are those of
+    // every part, and are every class the object may be of only when each part's are.
+    private static PossibleClasses? AssignedInEveryPart(RenameContext context, PossibleClassesQuery query)
+    {
+        var answers = context.Modules.Where(part => part.Is(query.ModuleUri, null))
+            .Select(part => AssignedClasses.Instance.ClassesOf(query with { Module = part.Syntax }))
+            .ToList();
+        return answers.All(answer => answer is not null)
+            ? PossibleClasses.Combine(answers.OfType<PossibleClasses>()) with { IsComplete = answers.All(answer => answer!.IsComplete) }
+            : null;
     }
 
     // the object a member is accessed on: the expression before the '.', or the object of the With block the access is in.
