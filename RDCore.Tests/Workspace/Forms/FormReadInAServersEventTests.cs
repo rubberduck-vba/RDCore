@@ -1,0 +1,387 @@
+using Avalonia.Interactivity;
+using Avalonia.LogicalTree;
+using Avalonia.Threading;
+using RDCore.External;
+using RDCore.External.Automation;
+using RDCore.External.Forms;
+using RDCore.External.Forms.RDForms;
+using RDCore.External.Windows.Automation;
+using RDCore.External.Windows.Forms;
+using RDCore.Forms.Avalonia.Controls;
+using RDCore.SDK.Platform.Protocol;
+using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Libraries;
+using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
+using RDCore.Tests.Cli;
+using RDCore.Tests.External;
+using RDCore.Tests.Runtime.Libraries;
+using System.Globalization;
+using System.Runtime.Versioning;
+using Button = Avalonia.Controls.Button;
+using Window = Avalonia.Controls.Window;
+
+namespace RDCore.Tests.Workspace.Forms;
+
+/// <summary>
+/// A handler of a form calls a server, which raises an event inside the call, as Excel raises <c>Change</c> while a cell is written: the event's handler reads the
+/// form, and both handlers go on. Nothing else runs in the middle of the form's handler.
+/// </summary>
+/// <remarks>
+/// The server is the test's own, called on the external host's own apartment (<see cref="ComApartment"/>), as a COM server's object is.
+/// </remarks>
+[TestClass]
+[DoNotParallelize]
+[TestCategory("External host")]
+[TestCategory(TestCategories.Slow)]
+[OSCondition(OperatingSystems.Windows)]
+[SupportedOSPlatform("windows")]
+public sealed class FormReadInAServersEventTests
+{
+    // a cap on a hang, not a budget.
+    private static readonly TimeSpan Bound = TimeSpan.FromSeconds(30);
+
+    private static readonly ILibrarySource Libraries = new CompositeLibrarySource(new InMemoryLibrarySource(new LibraryDescription
+    {
+        Name = "Book",
+        Classes =
+        [
+            new ClassDescription
+            {
+                Name = "Cell",
+                ProgId = "Book.Cell",
+                IsCreatable = true,
+                Members = [new MemberDescription { Name = "Fill", Kind = MemberKind.Method }],
+                Events = [new EventDescription { Name = "Changed" }],
+            },
+        ],
+    }), VisualBasicFormLifecycleTests.Shipped);
+
+    // Fill raises Changed, and returns once it is handled. The event is raised on the apartment, as an object in the process does, or on a thread of its own while the
+    // apartment waits: a test that hangs can then let the apartment go. The other objects are another server's, when there is one.
+    private sealed class Cells(ComApartment apartment, bool raisesOnAThreadOfItsOwn, IAutomationServer others) : IAutomationServer
+    {
+        private readonly Dictionary<object, IAutomationEventSink?> _cells = new(ReferenceEqualityComparer.Instance);
+
+        /// <summary>
+        /// Lets a call return whose event is never handled.
+        /// </summary>
+        public ManualResetEvent Let { get; } = new(false);
+
+        /// <summary>
+        /// What happens inside the next call before it raises its event: the thread that made the call waits for it.
+        /// </summary>
+        public Action? Meanwhile { get; set; }
+
+        /// <summary>
+        /// Whether the thread that calls the server is in its call. Used on that thread.
+        /// </summary>
+        public bool IsCalled { get; private set; }
+
+        public bool IsAvailable => true;
+
+        public object CreateObject(string progId)
+        {
+            if (progId != "Book.Cell")
+            {
+                return others.CreateObject(progId);
+            }
+
+            return apartment.Invoke(() =>
+            {
+                var cell = new object();
+                _cells.Add(cell, null);
+                return cell;
+            })!;
+        }
+
+        public object? Invoke(object target, string member, AutomationInvocation invocation, object?[] arguments, bool[] byReference, CultureInfo culture)
+        {
+            if (!_cells.ContainsKey(target))
+            {
+                return others.Invoke(target, member, invocation, arguments, byReference, culture);
+            }
+
+            var outer = IsCalled;
+            IsCalled = true;
+            try
+            {
+                return apartment.Invoke(() => apartment.Counted(() => Fill(target)));
+            }
+            finally
+            {
+                IsCalled = outer;
+            }
+        }
+
+        private object? Fill(object target)
+        {
+            Meanwhile?.Invoke();
+            void Raise() => _cells[target]?.OnEvent(new AutomationEvent("Changed", [], apartment.IsInCall, apartment.Serve));
+            if (!raisesOnAThreadOfItsOwn)
+            {
+                Raise();
+                return null;
+            }
+
+            var raised = Task.Factory.StartNew(Raise, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            _ = WaitHandle.WaitAny([((IAsyncResult)raised).AsyncWaitHandle, Let]);
+            return null;
+        }
+
+        public string? ClassNameOf(object target) => _cells.ContainsKey(target) ? "Book.Cell" : others.ClassNameOf(target);
+
+        public bool IsFormHostObject(object target) => !_cells.ContainsKey(target) && others.IsFormHostObject(target);
+
+        public bool? IsInstanceOf(object target, string library, string className)
+            => _cells.ContainsKey(target) ? null : others.IsInstanceOf(target, library, className);
+
+        public bool MoveNext(object enumerator, out object? current) => others.MoveNext(enumerator, out current);
+
+        public void Reset(object enumerator) => others.Reset(enumerator);
+
+        public void Advise(object source, IAutomationEventSink sink)
+        {
+            if (_cells.ContainsKey(source))
+            {
+                _cells[source] = sink;
+                return;
+            }
+
+            others.Advise(source, sink);
+        }
+
+        public void Unadvise(object source)
+        {
+            if (_cells.ContainsKey(source))
+            {
+                _cells[source] = null;
+                return;
+            }
+
+            others.Unadvise(source);
+        }
+
+        public void Release(object handle)
+        {
+            if (!_cells.ContainsKey(handle))
+            {
+                others.Release(handle);
+            }
+        }
+    }
+
+    // how the program ended, and what it printed. One that hangs fails the test at its bound, and is let go: the thread of the forms is the whole test process's.
+    private static async Task<(ExecutionOutcome Outcome, string Printed)> RunAsync(
+        IAutomationServer servers, IFormHost forms, Cells cells, string[] references, (string Name, string Source, FormDescriptor Designer) form,
+        SupportedLanguage? language, params string[] body)
+    {
+        using var host = ExternalHosts.InThisProcess(servers, forms);
+        var program = ModuleWorkspace.StandardModule("Program", ["Public Sub Main()", .. body, "End Sub"]);
+        ExecuteResult? ran = null;
+        var running = ModuleWorkspace.InspectAsync([], program, (_, result, _) =>
+        {
+            ran = result;
+            return Task.CompletedTask;
+        }, libraries: new ModuleWorkspace.WorkspaceLibraries([.. references, "Book"], Libraries, Outside: ExternalHosts.WorldOf(host)), language: language, forms: [form]);
+        try
+        {
+            if (await Task.WhenAny(running, Task.Delay(Bound)) != running)
+            {
+                cells.Let.Set();
+                host.Dispose();
+                _ = await Task.WhenAny(running, Task.Delay(Bound));
+                Assert.Fail("the form's thread waits for the server's call, and never read the form for the event's handler");
+            }
+
+            await running;
+            return (ran!.Outcome, string.Join(" | ", ran.Output.Select(line => line.Trim())));
+        }
+        finally
+        {
+            // a program that is gone holds the windows' messages no more.
+            forms.Hold(false);
+        }
+    }
+
+    // Changed is what the row says. Text1's own handler calls the server again when the text is "again".
+    private static string VisualBasicForm(string changed) => string.Join("\r\n",
+        "VERSION 5.00",
+        "Begin VB.Form Form1 ",
+        "   Caption         =   \"Form1\"",
+        "   ClientHeight    =   3195",
+        "   Begin VB.Timer Timer1 ",
+        "      Interval        =   60000",
+        "      Left            =   0",
+        "      Top             =   0",
+        "   End",
+        "   Begin VB.TextBox Text1 ",
+        "      TabIndex        =   0",
+        "      Text            =   \"as designed\"",
+        "   End",
+        "   Begin VB.CommandButton Command1 ",
+        "      TabIndex        =   1",
+        "   End",
+        "   Begin VB.CommandButton Command2 ",
+        "      TabIndex        =   2",
+        "   End",
+        "End",
+        "Attribute VB_Name = \"Form1\"",
+        "Attribute VB_GlobalNameSpace = False",
+        "Attribute VB_Creatable = False",
+        "Attribute VB_PredeclaredId = True",
+        "Attribute VB_Exposed = False",
+        "Option Explicit",
+        "Private WithEvents Source As Book.Cell",
+        "Private Other As Book.Cell",
+        "Private Sub Command1_Click()",
+        "    Set Other = New Book.Cell",
+        "    Set Source = New Book.Cell",
+        "    Source.Fill",
+        "    Debug.Print \"filled\"",
+        "End Sub",
+        "Private Sub Command2_Click()",
+        "    Debug.Print \"second\"",
+        "    Unload Me",
+        "End Sub",
+        "Private Sub Timer1_Timer()",
+        "    Debug.Print \"tick\"",
+        "    Unload Me",
+        "End Sub",
+        "Private Sub Text1_Change()",
+        "    Debug.Print \"text \" & Text1.Text",
+        "    If Text1.Text = \"again\" Then",
+        "        Other.Fill",
+        "        Debug.Print \"filled inside\"",
+        "    End If",
+        "End Sub",
+        "Private Sub Source_Changed()",
+        "    " + changed.Replace(": ", "\r\n    "),
+        "End Sub",
+        string.Empty);
+
+    private static void Click(Window window, string button)
+        => window.GetLogicalDescendants().OfType<Button>().Single(shown => RDFormsControl.GetInstance(shown) is { } control && control.Name == button)
+            .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    // runs a program that shows the form modal, whose user clicks Command1 once it is shown. Meanwhile is what happens while the form's thread waits for the server,
+    // before the event is raised; the clock is the one the form's Timer counts on, which moves only when it is moved.
+    private static async Task<(ExecutionOutcome Outcome, string Printed)> ClickedAsync(string changed, Action<Cells, Window, ManualClock>? meanwhile = null)
+    {
+        using var apartment = new ComApartment();
+        var cells = new Cells(apartment, raisesOnAThreadOfItsOwn: true, UnavailableAutomationServer.Instance);
+        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var source = VisualBasicForm(changed);
+        var clock = new ManualClock();
+        RDFormsUI.Start(RDFormsPlatform.Headless, string.Empty);
+        var user = new RDCore.Forms.Avalonia.Rendering.RDFormsProgram();
+        var clicking = RDFormsUI.Run(user, () => Window.WindowOpenedEvent.AddClassHandler<Window>((window, _) =>
+        {
+            RDFormsControl.SetTimeProvider(window, clock);
+            cells.Meanwhile = () => meanwhile?.Invoke(cells, window, clock);
+            Dispatcher.UIThread.Post(() => Click(window, "Command1"), DispatcherPriority.Background);
+        }));
+        try
+        {
+            var ended = await RunAsync(servers, forms, cells, ["VB", "VBRUN"], ("Form1", source, FormDesigner.Read(source)!), SupportedLanguages.VB6,
+                "Form1.Show vbModal", "Debug.Print \"back\"");
+
+            // nothing waits for either thread once the program is over.
+            await Task.Run(() => RDFormsUI.Run(user, () => true)).WaitAsync(Bound);
+            await Task.Run(() => apartment.Invoke(() => true)).WaitAsync(Bound);
+            return ended;
+        }
+        finally
+        {
+            RDFormsUI.Run(user, clicking.Dispose);
+        }
+    }
+
+    // the click is raised inside the program's own call, as one on a modal form is.
+    [TestMethod]
+    [DataRow("Debug.Print Text1.Text", "as designed | filled", DisplayName = "the event's handler reads a control")]
+    [DataRow("Text1.Text = \"new\": Debug.Print \"changed\"", "text new | changed | filled", DisplayName = "the event's handler sets a control, whose own handler runs")]
+    [DataRow("Debug.Print \"changed\"", "changed | filled", DisplayName = "the event's handler leaves the form alone")]
+    public async Task AVisualBasicFormsClick_ThatCallsAServer_GoesOnOnceTheEventOfTheCallIsHandled(string changed, string printed)
+        => Assert.AreEqual((ExecutionOutcome.Completed, printed), await ValueSetAsync(changed));
+
+    // Text1's handler calls the server while the server waits for Changed's: each handler goes on once the one it caused is over, in the order the code says.
+    [TestMethod]
+    [Ignore("the server's thread makes no call while it waits for the form's thread, so the program hangs: card change-handler-sets-a-control-that-writes-back")]
+    public async Task AControlTheEventsHandlerSets_WhoseOwnHandlerCallsTheServer_IsHandledInside()
+        => Assert.AreEqual((ExecutionOutcome.Completed, "text again | filled inside | changed | filled"),
+            await ValueSetAsync("Text1.Text = \"again\": Debug.Print \"changed\""));
+
+    // the program itself clicks Command1, on a form it does not show.
+    private static async Task<(ExecutionOutcome Outcome, string Printed)> ValueSetAsync(string changed)
+    {
+        using var apartment = new ComApartment();
+        var cells = new Cells(apartment, raisesOnAThreadOfItsOwn: true, UnavailableAutomationServer.Instance);
+        var (servers, forms) = RDFormsHosting.Compose(cells, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var source = VisualBasicForm(changed);
+        return await RunAsync(servers, forms, cells, ["VB", "VBRUN"], ("Form1", source, FormDesigner.Read(source)!), SupportedLanguages.VB6,
+            "Load Form1", "Form1.Command1.Value = True", "Unload Form1");
+    }
+
+    // the click is queued as the calls for the form's thread are, before the read of the event's handler: making whatever is queued would raise it first.
+    [TestMethod]
+    public async Task ASecondClick_WhileTheFormWaitsForTheServer_IsRaisedOnceTheFirstIsOver()
+        => Assert.AreEqual((ExecutionOutcome.Completed, "as designed | filled | second | back"), await ClickedAsync("Debug.Print Text1.Text",
+            (_, window, _) => RDFormsUI.Dispatcher.Post(() => Click(window, "Command2"), DispatcherPriority.Send)));
+
+    [TestMethod]
+    public async Task ATimersTick_WhileTheFormWaitsForTheServer_IsRaisedOnceTheClickIsOver()
+        => Assert.AreEqual((ExecutionOutcome.Completed, "as designed | filled | tick | back"), await ClickedAsync("Debug.Print Text1.Text",
+            (_, _, clock) => clock.Advance(TimeSpan.FromMinutes(1))));
+
+    // the forms of every program are on one thread: another's call waits for the click to be over, as it did.
+    [TestMethod]
+    public async Task AnotherProgramsCall_WhileTheFormWaitsForTheServer_IsMadeOnceTheClickIsOver()
+    {
+        bool? madeInTheCall = null;
+        Thread? other = null;
+        var ended = await ClickedAsync("Debug.Print Text1.Text", (cells, window, _) =>
+        {
+            var asking = new Thread(() => RDFormsUI.Run(new RDCore.Forms.Avalonia.Rendering.RDFormsProgram(), () => madeInTheCall = cells.IsCalled)) { IsBackground = true };
+            other = asking;
+            asking.Start();
+
+            // its call is asked for once it waits.
+            _ = SpinWait.SpinUntil(() => !asking.IsAlive || (asking.ThreadState & ThreadState.WaitSleepJoin) != 0, Bound);
+            RDFormsUI.Dispatcher.Post(() => Click(window, "Command2"), DispatcherPriority.Send);
+        });
+
+        Assert.AreEqual((ExecutionOutcome.Completed, "as designed | filled | second | back"), ended);
+        Assert.IsTrue(other!.Join(Bound), "the other program's call was never made");
+        Assert.IsFalse(madeInTheCall, "the other program's call was made in the middle of the click");
+    }
+
+    // the event's handler closes the form whose click still runs: the click goes on to its end, and Show returns.
+    [TestMethod]
+    public async Task AnUnloadInTheEventsHandler_LetsTheClickGoOn()
+        => Assert.AreEqual((ExecutionOutcome.Completed, "unloaded | filled | back"), await ClickedAsync("Unload Me: Debug.Print \"unloaded\""));
+
+    // an End hides the modal form from the event's handler, which its thread has to do while it waits; neither handler nor Main goes on.
+    [TestMethod]
+    public async Task AnEndInTheEventsHandler_EndsTheProgram()
+        => Assert.AreEqual((ExecutionOutcome.Halted, "changed"), await ClickedAsync("Debug.Print \"changed\": End"));
+
+    // a UserForm lives on the apartment itself, where a server in the process raises its events too.
+    [TestMethod]
+    [TestCategory("MSForms")]
+    public async Task AUserFormsChange_ThatCallsAServer_GoesOnOnceTheEventsHandlerReadTheForm()
+    {
+        FormHostingTests.RequireMicrosoftForms();
+        using var apartment = new ComApartment();
+        var cells = new Cells(apartment, raisesOnAThreadOfItsOwn: false, new ComAutomationServer(apartment));
+        var form = FormHostingTests.ExampleView(
+            "Private WithEvents Source As Book.Cell",
+            "Private Sub AmountBox_Change()", "    Set Source = New Book.Cell", "    Source.Fill", "    Debug.Print \"filled\"", "End Sub",
+            "Private Sub Source_Changed()", "    Debug.Print AmountBox.Text", "End Sub");
+
+        var ended = await RunAsync(cells, new WindowsFormHost(apartment), cells, ["MSForms"], form, language: null,
+            "ExampleView.AmountBox.Text = \"42\"", "Unload ExampleView");
+
+        Assert.AreEqual((ExecutionOutcome.Completed, "42 | filled"), ended);
+    }
+}
