@@ -201,8 +201,16 @@ public sealed class FormLanguageTests
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
     [DataRow("Public Caption As String")]
+    [DataRow("Private Caption As String")]
+    [DataRow("Private Const Caption = \"x\"")]
+    [DataRow("Public Property Get Caption() As String\r\nEnd Property")]
     [DataRow("Public Sub Repaint()\r\nEnd Sub")]
+    [DataRow("Public Function Repaint() As Boolean\r\nEnd Function")]
+    [DataRow("Public Sub Hide()\r\nEnd Sub")]
     [DataRow("Private Sub Hide()\r\nEnd Sub")]
+    [DataRow("Private Sub Show()\r\nEnd Sub")]
+    [DataRow("Private Sub Move()\r\nEnd Sub")]
+    [DataRow("Private Sub PrintForm()\r\nEnd Sub")]
     public async Task ADeclarationOfTheNameOfAFormsOwnMember_IsMemberAlreadyExists_AtItsDeclaration(string declaration)
     {
         var error = Assert.ContainsSingle(await DeclarationErrorsAsync(Form(declaration)));
@@ -212,16 +220,28 @@ public sealed class FormLanguageTests
 
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    public async Task ADeclarationOfAFormThatExcelIsNotKnownToRefuse_IsNoError()
+    [DataRow("Private Tag As String")]
+    [DataRow("Public Tag As String")]
+    [DataRow("Private Const Tag = 1")]
+    [DataRow("Private Enum Side\r\n    Left\r\n    Top\r\nEnd Enum")]
+    public async Task ADeclarationOfTagOrAnEnumsConstants_IsNoError(string declaration)
+        => Assert.IsEmpty(await DeclarationErrorsAsync(Form(declaration)));
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ADeclarationOfAFormThatExcelCompiles_IsNoError()
     {
         var errors = await DeclarationErrorsAsync(
             Form(
-                // a constant of a member's name compiles in a UserForm. The others have not been asked yet, but for the hidden member
-                "Private Const Tag = 1",
-                "Private Caption As String",
+                // the properties the designer gives every UserForm
                 "Public Name As String",
+                "Private Left As Single",
+                "Private Width As Single",
+                "Private Visible As Boolean",
+                "Private StartUpPosition As Long",
+                "Private HelpContextID As Long",
+                // a member that Microsoft Forms hides
                 "Public DesignMode As Boolean",
-                "Public Function Repaint() As Boolean", "End Function",
                 // an event's name is no member's: the form object's, then Microsoft Forms'
                 "Public Sub Initialize()", "End Sub",
                 "Private Sub Click()", "End Sub",
@@ -241,9 +261,9 @@ public sealed class FormLanguageTests
     public async Task ADeclarationOfAControlsNameThatIsAlsoAFormsMember_IsOneError()
     {
         var designer = new FormDescriptor(
-            "Form1", FormDesignerKind.MSForms, Designer.Class, new Dictionary<string, string>(), [Control("Tag", "TextBox")]);
+            "Form1", FormDesignerKind.MSForms, Designer.Class, new Dictionary<string, string>(), [Control("Caption", "TextBox")]);
 
-        var error = Assert.ContainsSingle(await DeclarationErrorsAsync(Form("Public Tag As Long"), designer: designer));
+        var error = Assert.ContainsSingle(await DeclarationErrorsAsync(Form("Public Caption As Long"), designer: designer));
 
         Assert.AreEqual((VBCompileErrorId.MemberAlreadyExistsInDesigner, 11), error);
     }

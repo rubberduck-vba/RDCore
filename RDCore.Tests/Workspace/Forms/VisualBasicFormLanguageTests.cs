@@ -280,6 +280,11 @@ public sealed class VisualBasicFormLanguageTests
     [DataRow("VB.Form", "Private Sub Hide()\r\nEnd Sub")]
     [DataRow("VB.Form", "Public Sub Hide()\r\nEnd Sub")]
     [DataRow("VB.Form", "Private Const Tag = 1")]
+    [DataRow("VB.Form", "Public Name As String")]
+    [DataRow("VB.Form", "Private Count As Long")]
+    [DataRow("VB.Form", "Public Property Get Caption() As String\r\nEnd Property")]
+    [DataRow("VB.Form", "Public Function Refresh() As Boolean\r\nEnd Function")]
+    [DataRow("VB.Form", "Private Declare Function SetFocus Lib \"user32\" (ByVal hWnd As Long) As Long")]
     [DataRow("VB.MDIForm", "Public Caption As String")]
     public async Task ADeclarationOfTheNameOfAFormsOwnMember_IsMemberAlreadyExists_AtItsDeclaration(string designerClass, string declaration)
     {
@@ -290,15 +295,16 @@ public sealed class VisualBasicFormLanguageTests
 
     [TestMethod]
     [TestCategory(TestCategories.Slow)]
-    public async Task ADeclarationOfAFormThatVB6IsNotKnownToRefuse_IsNoError()
+    public async Task ADeclarationOfAFormThatVB6Compiles_IsNoError()
     {
         var errors = await ErrorsAsync(
             Form(
-                // a member RD-VBA adds to VB.Form, and two that VB6 has not been asked about yet, as it has not of a Function
+                // an enumeration's constants are no members of the form
+                "Private Enum Side", "    Left", "    Top", "End Enum",
+                // a member RD-VBA adds to VB.Form
                 "Public ScrollTop As Long",
-                "Public Name As String",
-                "Private Count As Long",
-                "Public Function Refresh() As Boolean", "End Function",
+                // an Event is left as it was
+                "Public Event Refresh()",
                 // an event's name is no member's
                 "Private Sub Load()", "End Sub",
                 "Private Sub Resize()", "End Sub",
