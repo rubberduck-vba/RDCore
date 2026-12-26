@@ -93,6 +93,14 @@ True, a change through either is seen through the other, and a control given ano
 `Name`, its default member, and a `Set` to `Nothing` raises 380. `FontBold`, `FontItalic`, `FontName`, `FontSize`, `FontStrikethru` and
 `FontUnderline` are the `Font`'s `Bold`, `Italic`, `Name`, `Size`, `Strikethrough` and `Underline`.
 
+A picture set in the form's designer is a `StdPicture`, the same object on every read: `Set Image1.Picture = Image2.Picture` gives it to another control,
+`SavePicture` writes it, and it stays usable after its control is given another picture or its form is unloaded. A picture property that holds none, such
+as a `Picture` or a `MouseIcon`, reads an empty picture, whose `Type` and `Handle` are 0, and never `Nothing`, as in VB6. `PaintPicture` raises 481 for an
+empty picture.
+
+> [!NOTE]
+> **Not implemented.** VB6's default icon: the `Icon` of a form whose designer sets none reads an empty picture.
+
 An object assigned to a control's text, number or Boolean property gives the value of its default member, late bound as early bound: with `o` a control held
 `As Object`, `o.Tag = Text2` stores the text of `Text2`. Late bound, `Nothing` and an object with no default member raise 13, and the property keeps its
 value.

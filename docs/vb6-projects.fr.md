@@ -95,6 +95,14 @@ La `Font` d'un contrôle est un `StdFont`, le même objet à chaque lecture. Une
 `Text1.Font = "Arial"` en affecte le `Name`, son membre par défaut, et un `Set` à `Nothing` lève 380. `FontBold`, `FontItalic`, `FontName`,
 `FontSize`, `FontStrikethru` et `FontUnderline` sont le `Bold`, l'`Italic`, le `Name`, le `Size`, le `Strikethrough` et l'`Underline` de la `Font`.
 
+Une image définie dans le concepteur de la feuille est une `StdPicture`, le même objet à chaque lecture : `Set Image1.Picture = Image2.Picture` la donne
+à un autre contrôle, `SavePicture` l'écrit, et elle reste utilisable après que son contrôle a reçu une autre image ou que sa feuille est déchargée. Une
+propriété d'image qui n'en a pas, comme une `Picture` ou un `MouseIcon`, lit une image vide, dont le `Type` et le `Handle` valent 0, et jamais `Nothing`,
+comme en VB6. `PaintPicture` lève 481 pour une image vide.
+
+> [!NOTE]
+> **Non implémenté.** L'icône par défaut de VB6 : l'`Icon` d'une feuille dont le concepteur n'en définit aucune lit une image vide.
+
 Un objet affecté à une propriété texte, numérique ou booléenne d'un contrôle donne la valeur de son membre par défaut, en liaison tardive comme en
 liaison anticipée : quand `o` est un contrôle déclaré `As Object`, `o.Tag = Text2` conserve le texte de `Text2`. En liaison tardive, `Nothing` et un
 objet sans membre par défaut lèvent 13, et la propriété garde sa valeur.
