@@ -15,6 +15,8 @@ using RDCore.SDK.Semantics.Flags;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.Runtime.LanguageCore.Services;
 using RDCore.SDK.Runtime.Shared;
+using RDCore.SDK.Platform;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
@@ -167,8 +169,34 @@ public static class RenameBinding
             OccurrenceKind.Member when occurrence.Owner is { } owner
                 && NameOccurrences.SymbolOf(context, owner) is { } space and (VBProjectSymbol or VBStandardModuleSymbol)
                 => context.Resolver.ResolveMember(space, name, occurrence.Scope.Uri).Candidates,
+            OccurrenceKind.Member => HiddenMembersOf(context, occurrence, name),
             _ => [],
         };
+    }
+
+    // MS-VBAL §5.6.12: a Private member is none of what an object of its class shows (error 9316): a use of it is bound to nothing, and is a use of it still.
+    // With an object that cannot be evaluated, the member so refused may be that of any class.
+    private static IEnumerable<Symbol> HiddenMembersOf(RenameContext context, NameOccurrence occurrence, string name)
+    {
+        if (occurrence.Node is not MemberAccessExpressionNode access
+            || context.Modules.FirstOrDefault(candidate => candidate.Is(occurrence.Module, occurrence.Document)) is not { } module
+            || ReceiverOf(module, access) is not { } receiver)
+        {
+            return [];
+        }
+
+        var evaluation = new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment);
+        var type = LargeStackThread.IsCurrent
+            ? ExpressionStaticSemanticsEvaluator.Evaluate(evaluation, receiver).Result
+            : LargeStackThread.Run(() => ExpressionStaticSemanticsEvaluator.Evaluate(evaluation, receiver).Result);
+        IEnumerable<VBClassModuleSymbol> classes = type switch
+        {
+            VBClassType { Symbol: { } owner } => [owner],
+            null when occurrence.Fact?.Error?.ErrorId == (int)VBCompileErrorId.MethodOrDataMemberNotFound
+                => context.Modules.Select(each => NameOccurrences.SymbolOf(context, new SemanticId(each.Module))).OfType<VBClassModuleSymbol>(),
+            _ => [],
+        };
+        return classes.SelectMany(each => context.ScopeTree.TryGetScope(NameOccurrences.ModuleOf(each.Uri), out var members) ? members.DeclaredAs(name) : []);
     }
 
     // whether the type a name names where it is written is the symbol.

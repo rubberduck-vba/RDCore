@@ -1058,6 +1058,60 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(line, refusal.Position.Line);
     }
 
+    private static string Gadget(params string[] lines) => Lines(["VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Gadget\"", .. lines]);
+
+    // MS-VBAL §5.6.12: a Private member is none of what an object of its class shows: a use of it through an object is bound to nothing, and the rename could
+    // miss it.
+    [TestMethod]
+    [DataRow("    Me.Reset", "Private Sub Reset", "Reset", DisplayName = "Me.")]
+    [DataRow("        .Reset", "Private Sub Reset", "Reset", DisplayName = "With Me")]
+    [DataRow("    Debug.Print Me.n", "Private n As Long", "n", DisplayName = "a variable")]
+    [DataRow("    Debug.Print Me.K", "Private Const K", "K", DisplayName = "a constant")]
+    public void APrivateMember_IsNotRenamed_WhereItsClassWritesItThroughAnObject(string use, string declaration, string name)
+    {
+        var context = Compose(("Gadget", Gadget(
+            "Private n As Long",
+            "Private Const K As Long = 1",
+            "Private Sub Reset()",
+            "End Sub",
+            "Public Sub Go()",
+            "    With Me",
+            use,
+            "    End With",
+            "End Sub")));
+
+        var plan = Rename(context, "Gadget", declaration, name, "Other1");
+        var prepared = SymbolRename.Prepare(context, ModuleUri("Gadget"), At(context, "Gadget", use, name));
+
+        AssertUnresolved(plan.Refusal, "Gadget", 11);
+        Assert.AreEqual(RenameRefusalKind.Unresolved, prepared.Refusal?.Kind, "asked at the use");
+    }
+
+    [TestMethod]
+    public void APrivateMember_IsNotRenamed_WhereAnotherModuleWritesItThroughAnObject()
+    {
+        var context = Compose(
+            ("Gadget", Gadget("Private Sub Reset()", "End Sub")),
+            ("Main", Module("Main", "Public Sub One()", "    Dim other As Gadget", "    other.Reset", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Gadget", "Private Sub", "Reset", "Clear").Refusal, "Main", 3);
+    }
+
+    [TestMethod]
+    public void APrivateMember_IsRenamed_BesideUsesThatAreNotOfIt()
+    {
+        static string Declaring(string reset) => Gadget($"Private Sub {reset}()", "End Sub", "Public Sub Go()", $"    {reset}", "End Sub");
+        var other = Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Reset()", "End Sub");
+        var main = Module("Main", "Public Sub One(ByVal o As Object)", "    Dim x As Other", "    x.Reset", "    o.Reset", "End Sub");
+        var context = Compose(("Gadget", Declaring("Reset")), ("Other", other), ("Main", main));
+
+        var plan = Rename(context, "Gadget", "Private Sub", "Reset", "Clear");
+
+        Assert.AreEqual(Declaring("Clear"), Renamed(context, plan, "Gadget"));
+        Assert.AreEqual(other, Renamed(context, plan, "Other"));
+        Assert.AreEqual(main, Renamed(context, plan, "Main"));
+    }
+
     [TestMethod]
     [DataRow("IShape", "Public Sub Draw", "Draw", DisplayName = "at its declaration")]
     [DataRow("Square", "Private Sub IShape_Draw", "Draw", DisplayName = "at the part of an implementation's name that is the member's")]

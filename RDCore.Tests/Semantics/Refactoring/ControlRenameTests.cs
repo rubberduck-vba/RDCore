@@ -190,6 +190,17 @@ public sealed class ControlRenameTests
     }
 
     [TestMethod]
+    public void APrivateProcedureOfAUserForm_IsNotRenamed_WhereTheFormWritesItThroughMe()
+    {
+        var context = Compose("Dialog", Dialog("Private Sub Reset()", "End Sub", "Private Sub Ok_Click()", "    Me.Reset", "End Sub"), DialogDesigner);
+        var preparation = Prepare(context, "Dialog", "Private Sub Reset", "Reset");
+
+        var refusal = SymbolRename.Plan(context, preparation.Target!, "Clear").Refusal;
+
+        Assert.AreEqual(RenameRefusalKind.Unresolved, refusal?.Kind, refusal?.ToString());
+    }
+
+    [TestMethod]
     public void AVisualBasic6Control_IsNotAUserFormControl_ThePlanNamesNoFrx()
     {
         var context = Compose("Picker", Code);
