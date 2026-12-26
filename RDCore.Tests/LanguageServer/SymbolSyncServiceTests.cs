@@ -1,7 +1,9 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer;
+using RDCore.LanguageServer.Completion;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
 using RDCore.LanguageServer.Symbols;
@@ -20,6 +22,7 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.SDK.Platform.Components;
+using RDCore.Tests.Runtime.Libraries;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -443,7 +446,10 @@ public sealed class SymbolSyncServiceTests
         public readonly SymbolSyncService Sut;
         public readonly WorkspaceCompositionCache Compositions = new();
         public readonly RenameService Rename;
+        public readonly CompletionService Completion;
         public readonly Uri Mod1 = Address("Mod1");
+        // the fragments parsed last, the last first, as many as the parsing client keeps (ParsingClientService): a text among them is given its parse again.
+        private readonly List<(string Source, ModuleParseResult Parse)> _fragments = [];
         private readonly Dictionary<string, ModuleParseResult> _parses = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<WorkspaceDocument> _documents = [];
 
@@ -482,12 +488,43 @@ public sealed class SymbolSyncServiceTests
                 .Returns(call => { var found = _parses.TryGetValue(NameOf((Uri)call[0]), out var parse); call[2] = parse; return found; });
             parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>()).Returns(call => Task.FromResult(_parses[NameOf((Uri)call[0])]));
 
-            // the sync and the rename share the cache, as the server's services do.
+            parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
+                .Returns(call => Task.FromResult(Fragment((Uri)call[0], (string)call[1])));
+
+            // the sync, the rename and the completion share the cache, as the server's services do.
             var composer = Composer(documents, parsing);
             Sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
                 NoOtherProjects(), composer, compositions: Compositions);
             Rename = new RenameService(documents, parsing, composer, new NoLibraries(), Options(), NullLogger<RenameService>.Instance, NoOtherProjects(),
                 Compositions);
+            Completion = new CompletionService(documents, parsing, composer, new NoLibraries(), new InMemoryLibrarySource(), new ClientVerbRegistry(), Options(),
+                NullLogger<CompletionService>.Instance, OneProject.Registry(), Compositions);
+        }
+
+        private ModuleParseResult Fragment(Uri address, string source)
+        {
+            var index = _fragments.FindIndex(fragment => fragment.Source == source);
+            var parse = index < 0 ? new ModuleParser().Parse(address, source) : _fragments[index].Parse;
+            if (index >= 0)
+            {
+                _fragments.RemoveAt(index);
+            }
+
+            _fragments.Insert(0, (source, parse));
+            if (_fragments.Count > 4)
+            {
+                _fragments.RemoveAt(4);
+            }
+
+            return parse;
+        }
+
+        // Mod1 as it reads after a number of edits, each of which added a procedure: its text, and a parse of it that is not one it had.
+        public void Edit(int edits)
+        {
+            var text = "Public Sub Mod1Go()\r\n    Mod\r\nEnd Sub\r\n" + string.Concat(Enumerable.Range(1, edits).Select(n => $"Public Sub Added{n}()\r\nEnd Sub\r\n"));
+            _documents[0] = new WorkspaceDocument("src/Mod1.bas", Root, text);
+            _parses["Mod1"] = new ModuleParser().Parse(Mod1, text);
         }
 
         private static Uri Address(string name) => new(Path.Combine(Root, "src", $"{name}.bas"));
@@ -577,6 +614,57 @@ public sealed class SymbolSyncServiceTests
         Assert.AreEqual(2, workspace.Compositions.Composed, "the changed document has another parse, and its sync composes the workspace again");
         Assert.IsNotNull(await workspace.Rename.ComposeAsync(CancellationToken.None));
         Assert.AreEqual(2, workspace.Compositions.Composed, "the rename is given the composition the document's sync made");
+    }
+
+    // five edits and then five undos, each synced: an undo is another parse, as any edit is.
+    private static readonly int[] EditsThenUndos = [1, 2, 3, 4, 5, 4, 3, 2, 1, 0];
+
+    [TestMethod]
+    public async Task AfterEachSync_OfEditsAndUndos_OneCompositionIsHeld_AndItAnswersTheRename()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+
+        foreach (var edits in EditsThenUndos)
+        {
+            workspace.Edit(edits);
+            await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+            Assert.AreEqual(1, workspace.Compositions.Held, $"at {edits} edit(s)");
+        }
+
+        Assert.AreEqual(11, workspace.Compositions.Composed, "the workspace was composed at each sync");
+        Assert.IsNotNull(await workspace.Rename.ComposeAsync(CancellationToken.None));
+        Assert.AreEqual(11, workspace.Compositions.Composed, "the rename is given the composition the last sync made");
+    }
+
+    [TestMethod]
+    public async Task ACompletionAfterEachSync_OfEditsAndUndos_ComposesNoMoreOften_ThanWhenSyncsHeldTheirCompositions()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        var composed = 0;
+
+        async Task CompleteAsync()
+        {
+            var before = workspace.Compositions.Composed;
+            var list = await workspace.Completion.CompleteDocumentAsync(workspace.Mod1, new Position(1, 7), CancellationToken.None);
+            composed += workspace.Compositions.Composed - before;
+            Assert.IsTrue(list.Items.Any(item => item.Label == "Mod2Go"), "the list is of the composed workspace");
+        }
+
+        await CompleteAsync();
+        foreach (var edits in EditsThenUndos)
+        {
+            workspace.Edit(edits);
+            await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+            await CompleteAsync();
+        }
+
+        // of 11 lists: 10 were composed while each sync's composition stayed in the cache beside the lists'.
+        Assert.IsTrue(composed <= 10, $"composed for {composed} lists");
+        Console.WriteLine($"composed for {composed} lists of 11");
     }
 
     [TestMethod]

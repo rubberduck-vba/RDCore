@@ -23,6 +23,10 @@ namespace RDCore.Symbols;
 /// A composition holds the symbols of the whole workspace: only the few made last are kept. What a composition's scope tree has resolved is true of that
 /// tree, and stays with it (<see cref="ScopeTree"/>).
 /// </para>
+/// <para>
+/// Of the compositions of a project as its modules are, only the last is kept: nothing asks again for one made before a module changed. It is one of the few,
+/// and the compositions of a module with a line being typed keep their places.
+/// </para>
 /// </remarks>
 /// <param name="capacity">How many compositions are kept: those used last.</param>
 public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositionCache.DefaultCapacity)
@@ -34,10 +38,22 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
     public const int DefaultCapacity = 4;
 
     private readonly object _sync = new();
-    private readonly LinkedList<(Key Key, WorkspaceComposition Composition)> _recent = new();
+    private readonly LinkedList<Kept> _recent = new();
 
     /// <summary>How many times a composition was made, rather than reused: what tells a cache that works from one that does not.</summary>
     public int Composed { get; private set; }
+
+    // how many compositions are kept now.
+    internal int Held
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _recent.Count;
+            }
+        }
+    }
 
     /// <summary>
     /// The composition of the workspace (<see cref="WorkspaceSymbolResolver.ComposeWithScopes"/>): the one made last of the very same modules, or a new one.
@@ -56,8 +72,20 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
         bool is64Bit, string? projectName = null, ImplicitDeclarationScope implicitScope = ImplicitDeclarationScope.Procedure,
         IReadOnlyList<Symbol>? libraries = null, IReadOnlyDictionary<string, DocClassType>? documentHosts = null,
         IReadOnlyDictionary<string, ModuleDirectives>? directives = null)
+        => GetOrCompose(workspaceRoot,
+            new Key(workspaceRoot.AbsoluteUri, projectName, implicitScope, fallback, libraries, modules, documentHosts, directives, is64Bit), asItIs: false);
+
+    // the composition of the project as its modules are, not as a request would have them: it takes the place of the one asked for so before, of the same
+    // root and project name. The parameters are those of GetOrCompose.
+    internal WorkspaceComposition GetOrComposeAsItIs(
+        Uri workspaceRoot, IReadOnlyList<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> modules, ISymbolResolver fallback,
+        bool is64Bit, string? projectName, ImplicitDeclarationScope implicitScope, IReadOnlyList<Symbol>? libraries,
+        IReadOnlyDictionary<string, DocClassType>? documentHosts, IReadOnlyDictionary<string, ModuleDirectives>? directives)
+        => GetOrCompose(workspaceRoot,
+            new Key(workspaceRoot.AbsoluteUri, projectName, implicitScope, fallback, libraries, modules, documentHosts, directives, is64Bit), asItIs: true);
+
+    private WorkspaceComposition GetOrCompose(Uri workspaceRoot, Key key, bool asItIs)
     {
-        var key = new Key(workspaceRoot.AbsoluteUri, projectName, implicitScope, fallback, libraries, modules, documentHosts, directives, is64Bit);
         lock (_sync)
         {
             for (var node = _recent.First; node is not null; node = node.Next)
@@ -65,19 +93,19 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
                 if (node.Value.Key.IsMadeOfTheSame(key))
                 {
                     _recent.Remove(node);
-                    _recent.AddFirst(node);
+                    KeepFirst(node, asItIs);
                     return node.Value.Composition;
                 }
             }
         }
 
         // a workspace is composed outside the lock: two requests that miss compose it each, and the one stored last is kept.
-        var composition = WorkspaceSymbolResolver.ComposeWithScopes(
-            workspaceRoot, modules, fallback, is64Bit, projectName, implicitScope, libraries, documentHosts, directives);
+        var composition = WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, key.Modules, key.Fallback, key.Is64Bit, key.ProjectName,
+            key.ImplicitScope, key.Libraries, key.DocumentHosts, key.Directives);
         lock (_sync)
         {
             Composed++;
-            _recent.AddFirst((key, composition));
+            KeepFirst(new LinkedListNode<Kept>(new Kept(key, composition)), asItIs);
             while (_recent.Count > Math.Max(1, capacity))
             {
                 _recent.RemoveLast();
@@ -87,12 +115,47 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
         return composition;
     }
 
+    // puts a node that is not in the list at its head, under the lock. As the project as it is, the one that was so goes first: its place is free before the
+    // list is cut to its capacity.
+    private void KeepFirst(LinkedListNode<Kept> node, bool asItIs)
+    {
+        if (asItIs)
+        {
+            for (var other = _recent.First; other is not null;)
+            {
+                var next = other.Next;
+                if (other.Value.IsAsItIs && other.Value.Key.IsOfTheSameProject(node.Value.Key))
+                {
+                    _recent.Remove(other);
+                }
+
+                other = next;
+            }
+
+            node.Value.IsAsItIs = true;
+        }
+
+        _recent.AddFirst(node);
+    }
+
+    // a composition that is kept, and whether it was asked for as its project as it is.
+    private sealed class Kept(Key key, WorkspaceComposition composition)
+    {
+        public Key Key { get; } = key;
+
+        public WorkspaceComposition Composition { get; } = composition;
+
+        public bool IsAsItIs { get; set; }
+    }
+
     // what a composition is made of; the parses, the libraries and the resolver are compared as the objects they are.
     private sealed record class Key(
         string Root, string? ProjectName, ImplicitDeclarationScope ImplicitScope, ISymbolResolver Fallback, IReadOnlyList<Symbol>? Libraries,
         IReadOnlyList<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> Modules, IReadOnlyDictionary<string, DocClassType>? DocumentHosts,
         IReadOnlyDictionary<string, ModuleDirectives>? Directives, bool Is64Bit)
     {
+        public bool IsOfTheSameProject(Key other) => Root == other.Root && ProjectName == other.ProjectName;
+
         public bool IsMadeOfTheSame(Key other)
         {
             if (Root != other.Root || Is64Bit != other.Is64Bit || ProjectName != other.ProjectName || ImplicitScope != other.ImplicitScope
