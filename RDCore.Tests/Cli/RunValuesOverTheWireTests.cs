@@ -121,7 +121,7 @@ public sealed class RunValuesOverTheWireTests
 
         public Task WaitForExitAsync() => _running;
 
-        // the app disposes its source as it exits, so a shutdown of one that has exited finds it gone.
+        // the connection disposes the host before the test does, so the second time the source is gone.
         public void Shutdown()
         {
             if (!HasExited)
