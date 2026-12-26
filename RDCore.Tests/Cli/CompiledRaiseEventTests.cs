@@ -1,4 +1,5 @@
 using RDCore.Runtime.Compiled;
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 using static RDCore.Tests.Cli.CompiledErrorHandlingTests;
 using static RDCore.Tests.Cli.ModuleWorkspace;
@@ -358,5 +359,59 @@ public sealed class CompiledRaiseEventTests
             "    Set H.K = New Kinds",
             "    H.K.Fire",
             "End Sub"), classes, "moved2 ; k2 ; named k2 ; held2 ; counted4");
+    }
+
+    // a raise, its handler included, makes no object: a thousand of them allocate less than one object each. The bytes are those of the thread that runs the
+    // program, which calls the probe on it. The first call of FireMany makes what is made once.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task ARaisedEvent_AllocatesNothing()
+    {
+        const int Turns = 1000;
+        CompiledExecutionTests.RequirePayloads();
+        var marks = new List<long>(4);
+        var probe = new ProbeLibrary { CalledBack = () => marks.Add(GC.GetAllocatedBytesForCurrentThread()) };
+        (string Name, string Source)[] classes =
+        [
+            ("Many", ClassModule("Many",
+                "Option Explicit",
+                "Public Event Tick(ByVal N As Long)",
+                "Public Sub FireMany()",
+                "    Dim I As Long",
+                "    Probe.CallBack",
+                $"    For I = 1 To {Turns}",
+                "        RaiseEvent Tick(I)",
+                "    Next",
+                "    Probe.CallBack",
+                "End Sub")),
+            ("Adds", ClassModule("Adds",
+                "Option Explicit",
+                "Public WithEvents M As Many",
+                "Public Total As Long",
+                "Private Sub M_Tick(ByVal N As Long)",
+                "    Total = Total + N",
+                "End Sub")),
+        ];
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync(classes, CompiledDirectCallTests.Program(
+            "Public Sub Main()",
+            "    Dim A As New Adds",
+            "    Set A.M = New Many",
+            "    A.M.FireMany",
+            "    A.M.FireMany",
+            "    Debug.Print A.Total",
+            "End Sub"), (provider, result, _) =>
+        {
+            Assert.AreEqual("1001000", string.Join(" | ", result.Output.Select(line => line.Trim())));
+            var raiser = CompiledExecutionTests.ByName(provider)["FireMany"];
+            Assert.IsNotNull(raiser.Body, string.Join("; ", raiser.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+            return Task.CompletedTask;
+        }, libraries: probe.Libraries, engine: VBExecutionEngine.Compiled);
+
+        Assert.HasCount(4, marks, "two marks in each of two calls");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsLessThan(12L * Turns, marks[3] - marks[2], $"{Turns} raises allocated {marks[3] - marks[2]:N0} bytes");
+        }
     }
 }
