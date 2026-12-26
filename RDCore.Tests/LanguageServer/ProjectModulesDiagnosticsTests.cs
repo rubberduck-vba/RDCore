@@ -82,6 +82,9 @@ public sealed class ProjectModulesDiagnosticsTests
     }
 
     private static IRDCoreClientApp Provider(string title, Func<DiagnoseProjectModulesPayload, DiagnoseProjectModulesResult> answer)
+        => ProviderOf(title, payload => Task.FromResult(answer(payload)));
+
+    private static IRDCoreClientApp ProviderOf(string title, Func<DiagnoseProjectModulesPayload, Task<DiagnoseProjectModulesResult>> answer)
     {
         var provider = Substitute.For<IRDCoreClientApp>();
         provider.ExtensionInfo.Returns(new ExtensionInfo
@@ -475,6 +478,64 @@ public sealed class ProjectModulesDiagnosticsTests
         Assert.HasCount(1, _sent);
         CollectionAssert.AreEqual(new[] { 4 }, LinesOf(statically.Diagnostics));
         Assert.IsEmpty(LinesOf(running.Diagnostics));
+    }
+
+    // a title is not what tells two extensions apart: a copy of an extension's folder has the same.
+    [TestMethod]
+    public async Task TwoExtensionsOfOneTitle_BothHaveWhatTheyFindReported()
+    {
+        var twin = Provider("Web", payload => new DiagnoseProjectModulesResult { Modules = new(FindsIn((Orders, 1))(payload)), SemanticsFor = 0 });
+        _answer = FindsIn((Orders, 4));
+        _orchestration.Extensions.Returns([_provider, twin]);
+
+        var result = await Sut().GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEquivalent(new[] { 1, 4 }, LinesOf(result.Diagnostics));
+    }
+
+    // the extension is rebuilt while a request is waited for: the trees are sent again before a request that says nothing of the semantics is answered.
+    [TestMethod]
+    public async Task ALateAnswerThatSaysNothing_LeavesAnAnswerToTheTreesSentSince_AsOfItsOwnStamp()
+    {
+        var pending = new TaskCompletionSource<DiagnoseProjectModulesResult>();
+        var held = false;
+        AnalysisPhase? says = null;
+        var rebuilt = ProviderOf("Web", payload =>
+        {
+            if (payload.HasSemantics is null && !held)
+            {
+                held = true;
+                return pending.Task;
+            }
+
+            // its check of the trees finds the line numbered as the version it was sent.
+            var version = payload.Modules.Single(module => module.DocumentUri == Orders.Id.Uri.ToUri()).SourceVersion;
+            return Task.FromResult(new DiagnoseProjectModulesResult
+            {
+                Modules = new(payload.HasSemantics == false ? FindsIn((Orders, version))(payload) : []),
+                SemanticsFor = says,
+            });
+        });
+        _orchestration.Extensions.Returns([rebuilt]);
+        var sut = Sut();
+        var uri = Orders.Id.Uri.ToUri();
+
+        // two requests for the static phase, of the older build: one is waited for, the other waits its turn behind it.
+        var first = sut.GetPhaseAsync(uri, AnalysisPhase.Static, CancellationToken.None);
+        var second = sut.GetPhaseAsync(uri, AnalysisPhase.Static, CancellationToken.None);
+        says = 0;
+        await sut.GetPhaseAsync(uri, AnalysisPhase.Runtime, CancellationToken.None);
+        Orders = Orders with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        await sut.GetPhaseAsync(uri, AnalysisPhase.Runtime, CancellationToken.None);
+        Orders = Orders with { Version = 3 };
+        WorkspaceHas(Orders, Helpers);
+        pending.SetResult(new DiagnoseProjectModulesResult());
+        await first;
+        await second;
+        var result = await sut.GetPhaseAsync(uri, AnalysisPhase.Static, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { 3 }, LinesOf(result.Diagnostics));
     }
 
     // a check that was disabled asks for nothing, and what it found goes.
