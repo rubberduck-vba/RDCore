@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RDCore.Runtime.Composer;
 using RDCore.Runtime.Hosting;
 using RDCore.Runtime.Support.Host;
@@ -7,6 +8,7 @@ using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Runtime.Hosting;
 using RDCore.Tests.Cli;
+using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using static RDCore.Tests.Composer.ComposedProject;
 
@@ -171,6 +173,33 @@ public sealed class ComposedProgramFileTests
         Assert.IsNull(schemas.SignatureOf("Missing", "Total"));
     }
 
+    // a host makes a machine where the project's folder is not: at the default level it says one line for it, and no path of where it was composed.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    public async Task AMachineOfAProgramWhoseFolderIsGone_LogsOneLine_WithNoPathOfTheProject()
+    {
+        var (_, file) = await WriteCompositionAsync();
+        var gone = _root;
+        Directory.Delete(gone, recursive: true);
+        // the cleanup deletes a folder of its own.
+        _root = NewFolder();
+        var loggers = new RecordingLoggers();
+        await using var program = await ComposedProgramFile.LoadAsync(file, new ComposedProgramOptions { Loggers = loggers });
+
+        await using var machine = await program.CreateMachineAsync(default);
+
+        var folder = Path.GetFileName(gone);
+        var said = loggers.Entries.Where(entry => entry.Level >= LogLevel.Information).ToList();
+        var listed = string.Join(Environment.NewLine, said);
+        Assert.HasCount(1, said, listed);
+        Assert.AreEqual(LogLevel.Information, said[0].Level, listed);
+        Assert.IsFalse(said[0].Message.Contains(folder), listed);
+
+        var detail = loggers.Entries.Where(entry => entry.Level == LogLevel.Debug).Select(entry => entry.Message).ToList();
+        Assert.IsTrue(detail.Any(message => message.Contains("Program: defined ")), string.Join(Environment.NewLine, detail));
+        Assert.IsTrue(detail.Any(message => message.Contains("VBR00076") && message.Contains(folder)), string.Join(Environment.NewLine, detail));
+    }
+
     [TestMethod]
     public async Task TheJsonSchemasOfADisposedProgram_AreRefused()
     {
@@ -180,5 +209,31 @@ public sealed class ComposedProgramFileTests
         await program.DisposeAsync();
 
         await Assert.ThrowsExactlyAsync<ObjectDisposedException>(async () => await program.JsonSchemasAsync("#/$defs/", default));
+    }
+
+    // every line any category logs, at every level.
+    private sealed class RecordingLoggers : ILoggerFactory
+    {
+        public ConcurrentQueue<(LogLevel Level, string Message)> Entries { get; } = new();
+
+        public ILogger CreateLogger(string categoryName) => new Recorder(Entries);
+
+        public void AddProvider(ILoggerProvider provider)
+        {
+        }
+
+        public void Dispose()
+        {
+        }
+
+        private sealed class Recorder(ConcurrentQueue<(LogLevel Level, string Message)> entries) : ILogger
+        {
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+            public bool IsEnabled(LogLevel logLevel) => true;
+
+            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+                => entries.Enqueue((logLevel, formatter(state, exception)));
+        }
     }
 }
