@@ -320,7 +320,7 @@ internal sealed class SymbolSyncService(
             }
 
             // composed through the cache the requests compose through: a request that follows the sync asks for the composition made here.
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token).Resolver;
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
 
             // a module the workspace no longer has - a block taken out of its file, a module renamed, while the file changed outside the editor - is taken out
             // of the host before the others are bound again.
@@ -526,7 +526,7 @@ internal sealed class SymbolSyncService(
         // the implicit project lists no module: each of the document's is the session's own (DefineSymbolsParams.SessionModule), which the host makes of the
         // kind it is sent as, and then loads and evaluates the code of.
         Defined(modules, root);
-        var resolver = referencedProjects.Compose(root, string.Empty, modules, compositions, token).Resolver;
+        var resolver = referencedProjects.Compose(root, string.Empty, modules, compositions, token, asItIs: true).Resolver;
         foreach (var definition in SessionDefinitions.Of(root, modules, resolver, ImplicitScope, replace: composed))
         {
             await (definition.Phase is SessionDefinitionPhase.Code
@@ -583,7 +583,7 @@ internal sealed class SymbolSyncService(
 
     // what the names of another project's modules are bound against: its own modules, what it references, and its own name.
     private ISymbolResolver ResolverOf(Uri root, WorkspaceProject other, List<ParsedModule> modules, CancellationToken token)
-        => referencedProjects.Compose(root, other.Root, modules, compositions, token).Resolver;
+        => referencedProjects.Compose(root, other.Root, modules, compositions, token, asItIs: true).Resolver;
 
     // the projects the primary project references, and those they reference in turn, each with its modules and what their names are bound against, as its
     // own analysis binds them: they are defined in its session as names of those projects (DefineSymbolsParams.Library), beside its own modules.
@@ -700,7 +700,7 @@ internal sealed class SymbolSyncService(
 
             // each of the document's modules is defined again with the newest definition winning, in the workspace as it is now (what the other modules
             // declare is what its names are bound against), a block the edit added among them; then the code of each is loaded, checked against the same.
-            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token).Resolver;
+            var workspaceResolver = referencedProjects.Compose(workspaceRoot, documents.WorkspaceRoot, modules, compositions, token, asItIs: true).Resolver;
             SessionDefinition Changed(ParsedModule module, SessionDefinitionPhase phase)
                 => new(phase, workspaceRoot, module, workspaceResolver, ImplicitScope, Replace: true);
             foreach (var module in changed)
