@@ -74,26 +74,28 @@ public sealed class EncapsulateFieldServiceTests
             new WorkspaceDocument("Fields.bas", Root, Fields, version: 3), new WorkspaceDocument("Main.bas", Root, Main, version: 1),
             new WorkspaceDocument("Widget.cls", Root, Widget, version: 1));
 
-    // the service, on a workspace of these documents.
+    // the service, on a workspace of these documents, which allows blocks in a module file.
     private EncapsulateFieldService ServiceOf(params WorkspaceDocument[] documents)
     {
+        var options = Options.Create(
+            new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba", FileLevelStatements = true } });
+        var parser = new ModuleParser(workspaceOptions: Options.Create(options.Value.Workspace));
         _documents.WorkspaceRoot.Returns(Root);
         _documents.GetAllDocuments().Returns(documents);
         foreach (var document in documents)
         {
             var uri = document.Id.Uri.ToUri();
             _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = document; return true; });
-            _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, document.Text)));
+            _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(parser.Parse(uri, document.Text)));
         }
 
         _parsing.ParseFragmentAsync(Arg.Any<Uri>(), Arg.Any<string>(), Arg.Any<CancellationToken>())
-            .Returns(call => Task.FromResult(new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<string>())));
+            .Returns(call => Task.FromResult(parser.Parse(call.Arg<Uri>(), call.Arg<string>())));
 
         var libraries = Substitute.For<IReferencedLibraryService>();
         libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
             => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
                 .ProvideSymbols()]);
-        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         var rename = new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options), libraries, options,
             NullLogger<RenameService>.Instance, OneProject.Registry());
         return new EncapsulateFieldService(rename, _parsing, options);
