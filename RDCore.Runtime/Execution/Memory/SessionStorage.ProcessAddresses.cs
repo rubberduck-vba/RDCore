@@ -59,7 +59,7 @@ internal sealed partial class SessionStorage
             return false;
         }
 
-        _images.TryAdd(found.Address, []);
+        KeepImageOf(found.Address);
         pointer = address.Value;
         return true;
     }
@@ -69,7 +69,7 @@ internal sealed partial class SessionStorage
     {
         pointer = 0;
         var (index, inElement) = (within / elements.ElementWidth, within % elements.ElementWidth);
-        if (!elements.TryGetArray(out var array) || index >= array.Length)
+        if (!elements.TryGetElements(index, out var array))
         {
             return false;
         }

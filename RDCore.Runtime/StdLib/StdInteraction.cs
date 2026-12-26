@@ -43,10 +43,13 @@ namespace RDCore.Runtime.StdLib;
 /// </remarks>
 /// <param name="session">The session whose objects <see cref="CallByName"/> calls, and whose turn <see cref="DoEvents"/> gives up.</param>
 /// <param name="outside">What the dialogs, the desktop and the settings are.</param>
-/// <param name="cancellation">The run's cancellation: a dialog that is open when the run is stopped stops being waited for.</param>
+/// <param name="cancellation">
+/// Gives the run's cancellation as a dialog opens: one that is open when the run is stopped stops being waited for. It gives none once the program was
+/// resumed from the stop, or is over (<see cref="ProcedureExecutor.CallCancellation"/>): a token that was cancelled would close every later dialog.
+/// </param>
 /// <param name="environment">The environment variables of <see cref="Environ"/>; the process's own unless said otherwise.</param>
 public sealed class StdInteraction(
-    IRuntimeSession session, ExternalWorld? outside = null, CancellationToken cancellation = default, ProcessEnvironment? environment = null) : IStdInteractionModule
+    IRuntimeSession session, ExternalWorld? outside = null, Func<CancellationToken>? cancellation = null, ProcessEnvironment? environment = null) : IStdInteractionModule
 {
     private readonly ExternalWorld _outside = outside ?? ExternalWorld.None;
     private readonly ProcessEnvironment _environment = environment ?? ProcessEnvironment.Current;
@@ -407,13 +410,53 @@ public sealed class StdInteraction(
             bound[index] = coerced.Result!.RuntimeValue;
         }
 
-        var called = callables.ForMember(target, objectValue.RuntimeValue).Call(session.Symbols.Resolver, bound);
+        var binding = callables.ForMember(target, objectValue.RuntimeValue);
+        var called = binding is ExternalBindingHandle ? CallOutside(binding, bound, parameters) : binding.Call(session.Symbols.Resolver, bound);
         if (!called.IsSuccess)
         {
             return CallFailed(called);
         }
 
         return Succeed(called.Result is null or VBVoidValue ? new VBVariantValue(VBEmptyValue.Empty) : InVariant(called.Result));
+    }
+
+    // a member no procedure of the workspace is: what runs it reads a variable at its address, as the call written in source gives it, and knows no cell. A
+    // variable that has no address is given one for as long as the call runs, and one that has an address keeps it.
+    private RuntimeSemanticsEvaluationResult CallOutside(ICallableBinding binding, IRuntimeValue[] bound, VBParameterSymbol[] parameters)
+    {
+        var lent = new List<MemoryAddress>();
+        try
+        {
+            for (var index = 0; index < bound.Length; index++)
+            {
+                if (bound[index] is not CellReference { Cell: var cell } given)
+                {
+                    continue;
+                }
+
+                var declared = given.ReferencedType ?? parameters[index].ResolvedType;
+                if (cell is not IAddressedCell { Address: { } address })
+                {
+                    if (!session.Storage.TryAllocate(declared.DefaultValue.Size, cell, out address))
+                    {
+                        return Fail<VBVariantValue>(VBRuntimeErrorId.OutOfMemory, $"There is no memory left to pass '{parameters[index].Name}' by reference.");
+                    }
+
+                    lent.Add(address);
+                }
+
+                bound[index] = new VBRuntimeReference(address, declared);
+            }
+
+            return binding.Call(session.Symbols.Resolver, bound);
+        }
+        finally
+        {
+            foreach (var address in lent)
+            {
+                session.Storage.TryDeallocate(address);
+            }
+        }
     }
 
     // what the call CallByName made raised, or the internal error of a call that has no answer: an End or a Stop in the member called, which the session
@@ -739,7 +782,7 @@ public sealed class StdInteraction(
             VBMsgBoxResult chosen;
             using (session.Turn.Yield())
             {
-                chosen = _outside.Interaction.ShowMessage(request, cancellation);
+                chosen = _outside.Interaction.ShowMessage(request, cancellation?.Invoke() ?? CancellationToken.None);
             }
 
             return Succeed(new VBLongValue((int)chosen));
@@ -791,7 +834,7 @@ public sealed class StdInteraction(
             string? answer;
             using (session.Turn.Yield())
             {
-                answer = _outside.Interaction.Prompt(request, cancellation);
+                answer = _outside.Interaction.Prompt(request, cancellation?.Invoke() ?? CancellationToken.None);
             }
 
             // a dialog that was cancelled answers vbNullString, and one that was confirmed with nothing in it a zero-length string: StrPtr tells them apart.

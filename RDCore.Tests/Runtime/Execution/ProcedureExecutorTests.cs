@@ -67,7 +67,7 @@ public sealed class ProcedureExecutorTests
     private static VBParameterSymbol Local(string name, VBType type)
         => new(Root, ProcedureUri, name, R, R, ParameterKind.ImplicitByRef, type);
 
-    private static ProcedureExecutor Executor()
+    private static ProcedureExecutor Executor(CancellationToken cancellation = default)
     {
         var formatter = Substitute.For<IErrorDetailsRecorder>();
         var handle = new ProviderHandle();
@@ -96,7 +96,7 @@ public sealed class ProcedureExecutorTests
         var forEach = new ForEachEvaluator(expressionEvaluator, operators, new SetCoercionRuntimeSemantics(formatter));
         var jumpTable = new JumpTableEvaluator(expressionEvaluator, letCoercion);
         var errorHandling = new ErrorHandlingEvaluator(expressionEvaluator, letCoercion);
-        return new ProcedureExecutor(statements, conditions, withTargets, cases, forLoop, forEach, jumpTable, errorHandling);
+        return new ProcedureExecutor(statements, conditions, withTargets, cases, forLoop, forEach, jumpTable, errorHandling, cancellation);
     }
 
     // VBNumericLetCoercionTypeRuntimeSemantics needs itself back to coerce a numeric operand recursively;
@@ -139,6 +139,62 @@ public sealed class ProcedureExecutorTests
         Assert.AreEqual(1, session.Symbols.Resolver.GetValue(x).Value.BoxedValue);
         Assert.AreEqual(2, session.Symbols.Resolver.GetValue(y).Value.BoxedValue);
         Assert.AreEqual(3, session.Symbols.Resolver.GetValue(z).Value.BoxedValue);
+    }
+
+    // a program that ended itself has nothing to resume: a handler of it that is under a debugger stops for good, and does not wait there.
+    [TestMethod]
+    public void AProgramThatEndedItself_IsStoppedBeforeItsNextInstruction_AndDoesNotWaitThere()
+    {
+        var list = Lower("x = 1");
+        var x = Local("x", VBLongType.TypeInfo);
+        var session = ComposeSession(x);
+        var frame = PushFrame(session, (x, new VBLongValue(0)));
+        var debugger = Substitute.For<IExecutionGate>();
+        debugger.Suspend(default, default).ReturnsForAnyArgs(SuspensionDecision.Resume);
+        session.Halt.Gate = debugger;
+        var executor = Executor();
+
+        RuntimeExecutionOutcome outcome;
+        using (executor.StopsWith(new CancellationToken(canceled: true)))
+        {
+            outcome = executor.Run(session, frame, list, new RuntimeEvaluationContext(ProcedureUri));
+        }
+
+        Assert.AreEqual(RuntimeExecutionOutcomeKind.Break, outcome.Kind);
+        Assert.AreEqual(0, session.Symbols.Resolver.GetValue(x).Value.BoxedValue);
+        debugger.DidNotReceiveWithAnyArgs().Suspend(default, default);
+    }
+
+    // the program's thread can see that it is stopped, and be over, before what its calls were given is cancelled: a library that keeps it is told all the same.
+    [TestMethod]
+    [DataRow(false, DisplayName = "the run is cancelled")]
+    [DataRow(true, DisplayName = "the program came to its end")]
+    public void AProgramThatIsOverAsItIsStopped_HasTheTokenOfItsCallsCancelled(bool ends)
+    {
+        using var source = new CancellationTokenSource();
+        var executor = Executor(ends ? default : source.Token);
+        var running = executor.StopsWith(ends ? source.Token : default);
+        var given = executor.CallCancellation;
+
+        // what registered last is told first: here, the program is over before its own registration is.
+        using var over = source.Token.Register(running.Dispose);
+        source.Cancel();
+
+        Assert.IsTrue(given.IsCancellationRequested);
+    }
+
+    [TestMethod]
+    public void AProgramThatIsOver_DoesNotCancelTheTokenOfItsCalls()
+    {
+        using var source = new CancellationTokenSource();
+        var executor = Executor(source.Token);
+        var running = executor.StopsWith(default);
+        var given = executor.CallCancellation;
+
+        running.Dispose();
+        source.Cancel();
+
+        Assert.IsFalse(given.IsCancellationRequested);
     }
 
     [TestMethod]

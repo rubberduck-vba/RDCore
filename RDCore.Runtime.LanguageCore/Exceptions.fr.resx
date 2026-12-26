@@ -471,6 +471,18 @@
   <data name="VBCompileError_EndSelectWithoutSelectCase" xml:space="preserve">
     <value>End Select sans Select Case</value>
   </data>
+  <data name="VBCompileError_StatementInvalidOutsideTypeBlock" xml:space="preserve">
+    <value>Instruction incorrecte à l&apos;extérieur d&apos;un bloc de type</value>
+  </data>
+  <data name="VBCompileError_StatementInvalidInsideTypeBlock" xml:space="preserve">
+    <value>Instruction incorrecte à l&apos;intérieur d&apos;un bloc de type</value>
+  </data>
+  <data name="VBCompileError_InvalidInsideEnum" xml:space="preserve">
+    <value>Enum interne invalide</value>
+  </data>
+  <data name="VBCompileError_ExpectedEndSub" xml:space="preserve">
+    <value>End Sub attendu</value>
+  </data>
   <data name="VBCompileError_ExpectedEndWith" xml:space="preserve">
     <value>End With attendu</value>
   </data>
@@ -640,7 +652,7 @@
     <value>'{0}' est un événement, que seul un module de classe peut déclarer : déclarez-le dans un module de classe.</value>
   </data>
   <data name="VBCompileError_ParamArrayMustBeAnArrayOfVariant" xml:space="preserve">
-    <value>ParamArray doit être déclaré comme un tableau de Variant</value>
+    <value>ParamArray doit être déclaré comme un tableau de type Variant</value>
   </data>
   <data name="VBCompileError_ParamArrayMustBeAnArrayOfVariant_Verbose" xml:space="preserve">
     <value>'{0}' est un ParamArray, qui est un tableau : déclarez-le ParamArray {0}() As Variant.</value>
@@ -740,6 +752,9 @@
   </data>
   <data name="VBCompileError_MemberAlreadyExistsInDesigner_Verbose" xml:space="preserve">
     <value>&apos;{0}&apos; est le nom d&apos;un contrôle du formulaire, qui est déjà un membre de la classe du formulaire.</value>
+  </data>
+  <data name="VBCompileError_MemberAlreadyExistsInForm_Verbose" xml:space="preserve">
+    <value>&apos;{0}&apos; est déjà un membre du formulaire : le code du formulaire ne peut pas en déclarer un autre.</value>
   </data>
   <data name="VBCompileError_BlockEndsInAnotherBranch_Verbose" xml:space="preserve">
     <value>Le début et la fin de ce bloc ne sont pas dans la même branche #If.</value>

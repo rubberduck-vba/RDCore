@@ -39,6 +39,14 @@ public sealed class SettingsSchemaTests
         Assert.AreEqual(reach != SettingReach.Deployment, setting.IsSettable);
     }
 
+    // a workspace may come from anywhere: its file names no folder that the platform then reads.
+    [TestMethod]
+    [DataRow("CLI.ThemesDiscoveryPath", false)]
+    [DataRow("Workspace.WorkspaceUri", false)]
+    [DataRow("CLI.Theme", true)]
+    public void AWorkspace_SetsNoFolderThePlatformReads(string key, bool canSet)
+        => Assert.AreEqual(canSet, WorkspaceSettingsStore.CanSet(Setting(key)));
+
     [TestMethod]
     public void AChoice_IsOneOfTheNamesOfItsEnum_AndANumber_IsInItsRange()
     {

@@ -21,7 +21,8 @@ The static execution context retains the state of immediate commands until an `E
 execution context to its initial state
 ([**RD-VBAL §4.0** Program Structure and Organization](rd-vbal.4.0.program-structure.md)).
 
-`End` ends the program where it is, without unwinding the call stack: no `Class_Terminate` runs, for any object. The session is then reset:
+`End` ends the program where it is, without unwinding the call stack: no `Class_Terminate` runs, for any object. An `End` in a `Class_Terminate` does the
+same, whether a statement or the end of a procedure let go of the object: nothing that follows runs (recorded in Excel). The session is then reset:
 
 - module variables and `Static` locals return to their initial values;
 - every object is released;

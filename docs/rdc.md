@@ -77,13 +77,20 @@ another session that holds one gets error 462 at its next use. A call another se
 `Declare`d procedure. An application the program started with `CreateObject` that runs in its own process, such
 as Excel, is left running, and may stay open with no window.
 
+A call that an event handler makes is ended the same way, also while the program waits at a stop, or for its forms once its own code is over. So is one in
+progress when another handler ends the program, with an `End` statement or with an error nothing handles while the program waits for its forms. The program is
+over once its handlers are.
+
 A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
 Some calls are not ended, and the program stops once they return:
 
-- A call that shows a form or acts on its window. A modal form returns when it is hidden.
+- A call that acts on a form's window. A modal form is hidden, which ends its `Show`.
 - A call to a `Declare`d procedure of a [trusted library](specs/rd-vbal.2.3.4.external-host.md#trusted-libraries) that runs in process.
 - A call made by a watch, or by a statement typed at a stop.
 - A call made by a test run that is cancelled.
+
+If the program is not over 5 seconds after Stop, VS Code says that it is still stopping, and the debug session ends when the program does. With no debugger,
+when a handler has ended the program and a call has not returned 5 seconds later, `rdc run` and a built program say so and exit with code 1.
 
 `Ctrl+C` in the shell is a break and ends no call either.
 
@@ -124,6 +131,8 @@ The other projects of the workspace are not loaded. A `.rdworkspace` that loads 
 |`rdc uninstall <title>`||Removes an installed extension from the platform `rdc` runs from. The extension the platform bundles is not removed.|
 |`rdc extensions`||Lists the extensions of the platform `rdc` runs from, each with its version and the RDCore.SDK it was built on, and whether the platform loads it.|
 |`rdc publish-ext <project> --title <Title>`||Publishes an extension's host project for one system and packs it into the package `rdc install` takes (below). It needs a .NET SDK on the machine.|
+|`rdc login`||For the extension marketplace to come: signs you in through your browser (below).|
+|`rdc logout`||For the extension marketplace to come: signs you out on this machine.|
 |`rdc splash`|`s`|Writes the platform's splash as plain text, whether its output is a console or not. It takes no workspace.|
 
 On a console, a command starts with the platform's splash. Output redirected to a file or a pipe has none, so it holds only what the command writes.
@@ -201,6 +210,11 @@ output, and its exit code is 2.
 The rules that file gives for libraries, entry points and classes apply as the platform's own do; the program writes what is wrong with one to its error
 output when it starts ([**RD-VBAL §2.6.3** Runtime Errors](specs/rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
+`rdc build` and `rdc compose` name what they write after the project, and refuse a project whose name cannot be a file's: one with a character such as
+`\` or `/`, or a name that Windows reserves, such as `NUL`. Change the name in the project file, name the program with `--name` (`rdc build`), or name
+the file with `--output` (`rdc compose`). Without `--output`, both also refuse to write when the project's output folder, or something in it, leads to
+another machine.
+
 The executable is made of the .NET application host for the program's runtime. `rdc` comes with the hosts for `win-x64`, `win-arm64`, `linux-x64`,
 `osx-x64` and `osx-arm64`, the runtimes the platform is published for, so it builds a program for any of them wherever it runs. For another runtime, it
 uses the host in an installed .NET SDK. Where neither has it, the program is built without an executable; run with `dotnet <name>.dll`, it makes no call
@@ -240,10 +254,11 @@ of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
 |---|---|
 |`Board.frm`|Renamed `Board.rdform`. It keeps the `Attribute` lines and the code, rewritten where RDForms needs it (below), and not the form's description above them.|
 |`Board.xaml`|New, beside it: the form and its controls, with the pictures the `.frx` held.|
-|`Board.frx`|Deleted, or kept when part of it could not be read.|
+|`Board.frx`|Deleted when `Board.xaml` holds all the data that the form and its controls have in it, and no other form of the project uses it. Otherwise it stays, and a warning says whose data it still holds, or which form uses it. A `.frx` whose name is not the form's stays too.|
 |`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
 
 A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
+What such a control has in the `.frx`, such as the text of a RichTextBox or a chart's data, is not in the `.xaml`: keep the `.frx` for as long as you need it.
 
 An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
 code for both, in its module and in the others that use it, and lists the lines it changed:
@@ -363,6 +378,38 @@ changes it: stop the platform, then try again.
 |---|---|
 |`0`|The extension is installed, or removed.|
 |`1`|It is not: the folder `rdc` runs from is not a whole platform, or the package or the extension is refused. The message says why.|
+|`2`|The options are not valid.|
+
+### Signing in to the marketplace
+
+> [!NOTE]
+> **Not available yet.** This command arrives with the extension marketplace. Until then, `rdc login` says so and exits. Nothing else in `rdc` needs an account.
+
+`rdc login` opens your browser on Microsoft's sign-in page and waits for you to come back, for five minutes at most. Ctrl+C cancels. Signing in with another
+account replaces the first. No other command starts a sign-in.
+
+`rdc login --device` is for a machine with no browser. It shows an address and a code, which you type in a browser on any machine.
+
+> [!WARNING]
+> Type only a code you asked for yourself. A code someone else sends you signs them in with your account.
+
+The sign-in is kept in the system's protected store, and never in a plain file:
+
+|System|Store|
+|---|---|
+|Windows|A file in `%LOCALAPPDATA%\RDCore\Marketplace` that only your Windows account can decrypt.|
+|macOS|Your Keychain.|
+|Linux|Your keyring, through `libsecret`.|
+
+On a system with no protected store that works, such as a Linux system with no keyring, `rdc login` warns you and still takes you through the sign-in. It keeps
+nothing, and exits with 1.
+
+`rdc logout` removes it from this machine, with or without a network. Your browser can stay signed in to Microsoft.
+
+|Exit code|Meaning|
+|---|---|
+|`0`|You are signed in, or for `rdc logout`, nobody is on this machine.|
+|`1`|There is no marketplace yet, or the sign-in failed, was cancelled, or could not be kept or removed. The message says which.|
 |`2`|The options are not valid.|
 
 ### Publishing an extension

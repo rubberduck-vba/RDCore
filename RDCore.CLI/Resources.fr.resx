@@ -547,6 +547,12 @@
   <data name="Compose_Written" xml:space="preserve">
     <value>La composition de {0} est écrite dans {1}.</value>
   </data>
+  <data name="Output_LeavesTheMachine" xml:space="preserve">
+    <value>Rien n'est écrit : « {0} », dans « {1} », mène à une autre machine, ou à un périphérique. Retirez le lien, ou dites où écrire avec --output.</value>
+  </data>
+  <data name="Output_NameIsNoFileName" xml:space="preserve">
+    <value>Rien n'est écrit : la sortie porte le nom du projet, et « {0} » ne peut pas être le nom d'un fichier. Le nom d'un fichier n'est pas vide, n'a pas de caractère comme \ ou /, et n'est pas un nom que Windows réserve, comme CON ou NUL. Changez le nom du projet dans son fichier de projet, ou utilisez {1}.</value>
+  </data>
   <data name="Build_NameTaken" xml:space="preserve">
     <value>Un programme ne peut pas s'appeler {0} : le runtime sur lequel il s'exécute a un assembly de ce nom. Nommez-le avec --name.</value>
   </data>
@@ -782,7 +788,7 @@
     <value>{0} = {1}. Ce réglage prend effet au prochain démarrage de la plateforme.</value>
   </data>
   <data name="Config_TrustSensitive" xml:space="preserve">
-    <value>{0} décide de ce qu'un programme peut faire à cette machine. Ne le changez que pour du code en lequel vous avez confiance.</value>
+    <value>{0} décide de ce qu'un programme peut faire à cette machine, ou d'où la plateforme lit des fichiers. Ne le changez que pour ce en quoi vous avez confiance.</value>
   </data>
   <data name="Config_Reset" xml:space="preserve">
     <value>{0} paramètre(s) réinitialisé(s) : les valeurs avec lesquelles la plateforme a été déployée s'appliquent de nouveau.</value>
@@ -1286,5 +1292,88 @@
   </data>
   <data name="NewWorkspace_Counts" xml:space="preserve">
     <value>{0} module(s), {1} autre(s) fichier(s)</value>
+  </data>
+  <data name="CLI_Marketplace_TenantId" xml:space="preserve">
+    <value>L'identifiant du locataire où rdc login ouvre la session : vide tant qu'il n'y a pas de place de marché. Seul le fichier de paramètres de la plateforme le définit.</value>
+  </data>
+  <data name="CLI_Marketplace_ClientId" xml:space="preserve">
+    <value>L'identifiant public de rdc dans ce locataire. Seul le fichier de paramètres de la plateforme le définit.</value>
+  </data>
+  <data name="CLI_Marketplace_Scope" xml:space="preserve">
+    <value>L'autorisation que demande rdc login : les téléchargements de la place de marché. Seul le fichier de paramètres de la plateforme la définit.</value>
+  </data>
+  <data name="Login_Summary" xml:space="preserve">
+    <value>Ouvre une session dans la place de marché des extensions (pas encore ouverte), avec votre navigateur.</value>
+  </data>
+  <data name="Login_Title" xml:space="preserve">
+    <value>Ouvrir une session</value>
+  </data>
+  <data name="Login_DeviceHelp" xml:space="preserve">
+    <value>Afficher un code à taper dans un navigateur, sur cette machine ou une autre, au lieu d'ouvrir le navigateur.</value>
+  </data>
+  <data name="Login_NotAvailable" xml:space="preserve">
+    <value>La place de marché des extensions n'est pas encore offerte : il n'y a pas de session à ouvrir.</value>
+  </data>
+  <data name="Login_NoStore" xml:space="preserve">
+    <value>Ce système n'a pas de trousseau ni d'autre stockage protégé que rdc puisse utiliser. rdc ne garde jamais une session dans un simple fichier : celle-ci se terminera avec la commande.</value>
+  </data>
+  <data name="Login_Opening" xml:space="preserve">
+    <value>Votre navigateur s'ouvre. Ouvrez-y une session, puis revenez ici. Ctrl+C annule.</value>
+  </data>
+  <data name="Login_CodeWarning" xml:space="preserve">
+    <value>Ne tapez qu'un code que vous avez demandé vous-même, avec cette commande. Si quelqu'un d'autre vous a envoyé un code, ne le tapez pas : sa session s'ouvrirait avec votre compte.</value>
+  </data>
+  <data name="Login_Code" xml:space="preserve">
+    <value>Ouvrez {0} dans un navigateur et tapez le code {1}. Il est valide jusqu'à {2}. Ctrl+C annule.</value>
+    <comment>{0}: the address of the page; {1}: the code; {2}: a time, such as 14:05.</comment>
+  </data>
+  <data name="Login_SignedIn" xml:space="preserve">
+    <value>Votre session est ouverte. rdc logout la ferme.</value>
+  </data>
+  <data name="Login_NotKept" xml:space="preserve">
+    <value>La session s'est ouverte, mais ce système n'a pas pu la garder : elle prend fin avec cette commande.</value>
+  </data>
+  <data name="Login_Cancelled" xml:space="preserve">
+    <value>Annulé. Rien n'a changé.</value>
+  </data>
+  <data name="Login_TimedOut" xml:space="preserve">
+    <value>Le navigateur n'a pas répondu à temps, ou a été fermé. Rien n'a changé : relancez rdc login.</value>
+  </data>
+  <data name="Login_NoBrowser" xml:space="preserve">
+    <value>rdc ne peut pas ouvrir de navigateur ici : il n'y a aucun affichage, aucun programme n'ouvre les pages Web, ou rdc est lancé avec sudo. Rien n'a changé.</value>
+  </data>
+  <data name="Login_Declined" xml:space="preserve">
+    <value>L'ouverture de session a été refusée ou annulée dans le navigateur. Rien n'a changé.</value>
+  </data>
+  <data name="Login_CodeExpired" xml:space="preserve">
+    <value>Le code a expiré avant d'être tapé. Rien n'a changé : relancez la commande pour en obtenir un autre.</value>
+  </data>
+  <data name="Login_NoNetwork" xml:space="preserve">
+    <value>Le service d'ouverture de session est injoignable. Rien n'a changé : vérifiez votre connexion, puis réessayez.</value>
+  </data>
+  <data name="Login_Failed" xml:space="preserve">
+    <value>L'ouverture de session a échoué ({0}). Rien n'a changé.</value>
+    <comment>{0}: the identifier of the error, such as invalid_client.</comment>
+  </data>
+  <data name="Login_PageDone" xml:space="preserve">
+    <value>Vous pouvez fermer cette page et revenir à rdc.</value>
+  </data>
+  <data name="Login_PageNotDone" xml:space="preserve">
+    <value>L'ouverture de session n'a pas fonctionné. Fermez cette page : rdc dit pourquoi.</value>
+  </data>
+  <data name="Logout_Summary" xml:space="preserve">
+    <value>Ferme la session de la place de marché des extensions (pas encore ouverte) sur cette machine.</value>
+  </data>
+  <data name="Logout_Title" xml:space="preserve">
+    <value>Fermer la session</value>
+  </data>
+  <data name="Logout_Done" xml:space="preserve">
+    <value>Votre session est fermée sur cette machine.</value>
+  </data>
+  <data name="Logout_NobodySignedIn" xml:space="preserve">
+    <value>Aucune session n'est ouverte sur cette machine.</value>
+  </data>
+  <data name="Logout_NotReached" xml:space="preserve">
+    <value>rdc n'a pas pu retirer la session : le stockage protégé de ce système n'a pas répondu. S'il est verrouillé, déverrouillez-le, puis réessayez. Un système qui n'en a pas ne garde aucune session.</value>
   </data>
 </root>

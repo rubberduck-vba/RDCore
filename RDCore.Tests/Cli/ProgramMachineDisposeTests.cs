@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using RDCore.Runtime.Semantics;
 using RDCore.Runtime.Support.Build;
 using RDCore.Runtime.Support.Host;
@@ -308,4 +309,77 @@ public sealed class ProgramRunnerTerminateTests
             var lines = output.ToString().Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries).Select(line => line.Trim());
             CollectionAssert.AreEqual(new[] { "main" }, lines.ToArray());
         }, engine: engine);
+}
+
+/// <summary>
+/// What a session logs as it closes (<see cref="EnvironmentSessionProvider.DisposeAsync(IErrorDetailsRecorder, Action{IRuntimeSession})"/>): the number and
+/// the place of an error a <c>Class_Terminate</c> leaves unhandled, and how many lines the objects printed; not their text or the error's description.
+/// </summary>
+[TestClass]
+public sealed class SessionCloseLogTests
+{
+    private const string Text = "text-of-the-program";
+
+    private static readonly string Program = ModuleWorkspace.StandardModule("Program",
+        "Private Kept As Held",
+        "Public Sub Main()",
+        "Set Kept = New Held",
+        "End Sub");
+
+    // the lines the session logs while it is disposed, holding an object of the class whose source is given.
+    private static async Task<List<(LogLevel Level, string Message)>> LoggedAsync(VBExecutionEngine engine, string source)
+    {
+        var logger = new RecordingLogger();
+        await ModuleWorkspace.InspectAsync([("Held", source)], Program, async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            logger.Entries.Clear();
+
+            await provider.DisposeAsync(NSubstitute.Substitute.For<IErrorDetailsRecorder>());
+        }, engine: engine, logger: logger);
+        return logger.Entries;
+    }
+
+    private static string Terminate(params string[] body)
+        => ModuleWorkspace.ClassModule("Held", ["Private Sub Class_Terminate()", .. body, "End Sub"]);
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheLineLoggedAsASessionCloses_ForAnUnhandledError_SaysTheNumberAndThePlace(VBExecutionEngine engine)
+    {
+        var source = Terminate($"Err.Raise 1001, , \"{Text}\"");
+        var line = Array.FindIndex(source.Split("\r\n"), each => each.StartsWith("Err.Raise", StringComparison.Ordinal)) + 1;
+
+        var logged = await LoggedAsync(engine, source);
+
+        var warning = logged.Single(entry => entry.Level == LogLevel.Warning).Message;
+        StringAssert.Contains(warning, "error 1001 ");
+        StringAssert.Contains(warning, $"in Held, line {line},");
+        Assert.IsFalse(logged.Any(entry => entry.Message.Contains(Text)), warning);
+    }
+
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task TheLineLoggedAsASessionCloses_ForPrintedOutput_SaysHowManyLines(VBExecutionEngine engine)
+    {
+        var logged = await LoggedAsync(engine, Terminate($"Debug.Print \"{Text}\"", $"Debug.Print \"{Text}\""));
+
+        var information = logged.Single(entry => entry.Level == LogLevel.Information).Message;
+        StringAssert.Contains(information, "printed 2 line(s)");
+        Assert.IsFalse(logged.Any(entry => entry.Message.Contains(Text)), information);
+    }
+
+    private sealed class RecordingLogger : ILogger<EnvironmentSessionProvider>
+    {
+        public List<(LogLevel Level, string Message)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Entries.Add((logLevel, formatter(state, exception)));
+    }
 }

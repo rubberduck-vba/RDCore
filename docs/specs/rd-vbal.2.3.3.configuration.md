@@ -55,7 +55,7 @@ When a change of a setting takes effect is part of the setting ([`SettingAttribu
 |`Live`|When it changes, in the components that are running.|`Server.Verbose`, `Server.TraceLevel`, `Formatting.*`, `Diagnostics.*`, `Analysis.DisabledDiagnostics`|
 |`NextStart`|When the component that reads it starts, or the next session does.|`Environment.*`, `Workspace.*`, `CLI.*`, `Platform.Extensions.Allowed`|
 |`Deployment`|Never through the platform: only the deployed configuration sets it.|`ServerApp.Component`, `Platform.Transport.*`, `Server.ClientProcessId`|
-|`Platform`|When the component that reads it starts. Only `platform-settings.json` sets it.|`Environment.ExecutionPolicy.*`, `Audit.*`|
+|`Platform`|When the component that reads it starts. Only `platform-settings.json` sets it.|`Environment.ExecutionPolicy.*`, `Audit.*`, `CLI.Marketplace.*`|
 
 A `Deployment` setting is read before there is a client to ask: which component a process is, and how it connects. A user does not set one, because a bad value
 would keep the platform from starting, and with it the client that could put it back.
@@ -64,9 +64,9 @@ The rules of the execution policy for libraries, entry points and classes (`Envi
 `CONFIG` and `rdc config` do not list them, and only `platform-settings.json` sets them
 ([**RD-VBAL §2.6.3** Runtime Errors](rd-vbal.2.6.3.runtime-errors.md#rules-for-libraries-entry-points-and-classes)).
 
-A setting that decides what a program may do to the machine it runs on is _trust-sensitive_
+A setting that decides what a program may do to the machine it runs on, or where the platform reads files from, is _trust-sensitive_
 ([`TrustSensitiveSettingAttribute`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.Configuration.TrustSensitiveSettingAttribute.html)): `Environment.AllowDllImports`,
-`Environment.AllowAutomation`, `Environment.LegacyRegistrySettings`, and `Platform.Extensions.*`. Setting one says so, with a caution callout.
+`Environment.AllowAutomation`, `Environment.LegacyRegistrySettings`, `Platform.Extensions.*` and `CLI.ThemesDiscoveryPath`. Setting one says so, with a caution callout.
 
 ### Run-time Error Details
 
@@ -157,7 +157,7 @@ does not read that section.
 
 - A component reads the file when it starts, from the folder its command line names (`--workspace`).
 - A workspace cannot set a `Deployment` setting, or a [trust-sensitive](#settings) one. A workspace can come from anywhere, and grants itself no
-  rights.
+  rights. It cannot set `Workspace.WorkspaceUri` or `Workspace.DefaultLocation` either: which workspace is opened is the user's choice.
 - Only values the settings can be are read. A setting the component does not know of is not read.
 - A list is the user's items, followed by the workspace's items that are not among them.
 - While the platform runs, a live setting the workspace sets keeps the workspace's value, whatever the client says of the user's.

@@ -222,4 +222,7 @@
   <data name="VBCompileError_ExpectedZeroOrOne_Verbose" xml:space="preserve">
     <value>Expected: 0 or 1</value>
   </data>
+  <data name="VBCompileError_ExpectedBaseOrCompareOrExplicitOrPrivate_Verbose" xml:space="preserve">
+    <value>Expected: Base or Compare or Explicit or Private</value>
+  </data>
 </root>

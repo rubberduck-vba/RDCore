@@ -1,4 +1,5 @@
-﻿using Microsoft.Extensions.Logging.Abstractions;
+﻿using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using RDCore.Runtime.Support.Host.Handlers;
 using RDCore.Runtime.Support.Host;
@@ -539,6 +540,7 @@ internal static class ModuleWorkspace
     /// <param name="documents">The document modules of the workspace (<see cref="LoadDocumentsAsync"/>); none when omitted.</param>
     /// <param name="blocks">Whether a module file may hold blocks, whose parts of one name are one module (RD-VBAL §5.1); it may not when omitted.</param>
     /// <param name="sessionFileSystem">The file system the program's file statements act on; the real disk when omitted.</param>
+    /// <param name="afterLoading">Given the session before the program starts, once its code is loaded; nothing when omitted.</param>
     public static Task InspectAsync(
         IReadOnlyList<(string Name, string Source)> classes, string program,
         Func<EnvironmentSessionProvider, ExecuteResult, Func<Task<ExecuteResult>>, Task> inspect, Func<EnvironmentSessionProvider, Task>? cancelWhen = null,
@@ -547,8 +549,10 @@ internal static class ModuleWorkspace
         VBExecutionEngine? engine = null, bool releaseDropsDebugStatements = false, IReadOnlyList<(string Name, string Source)>? modules = null,
         Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null, IHostInteractionChannel? interaction = null,
         IReadOnlyList<(string Name, string Source, FormDescriptor Designer)>? forms = null, bool unattended = false,
-        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false, IFileSystem? sessionFileSystem = null)
-        => RunCoreAsync(classes, program, errorsOnly: false, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug, libraries: libraries,
+        IReadOnlyList<(string Name, string Source, DocClassType? Super)>? documents = null, bool blocks = false, IFileSystem? sessionFileSystem = null,
+        ILogger<EnvironmentSessionProvider>? logger = null, Func<EnvironmentSessionProvider, Task>? afterLoading = null)
+        => RunCoreAsync(classes, program, errorsOnly: false, afterLoading, logger: logger, language: language, inspect: inspect, cancelWhen: cancelWhen, debug: debug,
+            libraries: libraries,
             configuration: configuration, engine: engine, releaseDropsDebugStatements: releaseDropsDebugStatements, modules: modules, environment: environment,
             interaction: interaction, forms: forms, unattended: unattended, documents: documents, blocks: blocks,
             sessionFileSystem: sessionFileSystem);
@@ -627,7 +631,7 @@ internal static class ModuleWorkspace
         bool syntaxErrors = false, Func<RuntimeEnvironmentProfile, RuntimeEnvironmentProfile>? environment = null,
         IHostInteractionChannel? interaction = null, IReadOnlyDictionary<string, string>? constants = null, ProjectBuild? build = null,
         Func<EnvironmentSessionProvider, RunSessions, Task>? withRuns = null, bool blocks = false, IReadOnlyList<(string Name, string Source)>? scripts = null,
-        IFileSystem? sessionFileSystem = null)
+        IFileSystem? sessionFileSystem = null, ILogger<EnvironmentSessionProvider>? logger = null)
     {
         // the engine a test asks for is the one that runs its program, whichever the suite runs every other with: the program's runs, and what the test does
         // with the session while it waits, are in this flow.
@@ -678,7 +682,7 @@ internal static class ModuleWorkspace
         var outside = libraries?.Outside ?? (libraries?.Automation is { } automation ? MachineExternal.World with { Automation = automation } : null);
         // let go of once the test has the run's result: the files its program left open close with the session.
         using var sessionProvider = new EnvironmentSessionProvider(
-            hostProfile, moduleFiles, NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
+            hostProfile, moduleFiles, logger ?? NullLogger<EnvironmentSessionProvider>.Instance, libraries?.Source, outside,
             // the real disk, unless the test brings a file system: a program that does file I/O otherwise does it on real temporary files, which the modules'
             // file system does not hold.
             sessionFileSystem: sessionFileSystem ?? new System.IO.Abstractions.FileSystem());
@@ -745,6 +749,11 @@ internal static class ModuleWorkspace
         // without a debugger, a program runs to its end inside the request.
         sessionProvider.Interaction = interaction;
         using var cancellation = new CancellationTokenSource();
+        if (afterLoading is not null)
+        {
+            await afterLoading(sessionProvider);
+        }
+
         var reached = cancelWhen?.Invoke(sessionProvider);
         var running = Task.Run(() => Execute(cancellation.Token));
         if (reached is not null)

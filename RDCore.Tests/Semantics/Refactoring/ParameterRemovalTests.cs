@@ -242,6 +242,21 @@ public sealed class ParameterRemovalTests
         Assert.AreEqual(ParameterRemovalRefusalKind.LateBound, RefusalOf(context, "Widget", "Public Sub Go", "b As"));
     }
 
+    // RD-VBAL §5.1: the call may be written in any part of a module.
+    [TestMethod]
+    public void AParameterOfAProcedureCalledLateBound_InTheSecondPartOfAModule_IsNotRemoved()
+    {
+        var context = SymbolRenameTests.ComposeParts(
+            [("Widget", Class("Widget", "Public Sub Go(ByVal a As Long, ByVal b As Long)", "    Debug.Print a", "End Sub"))],
+            [
+                ("Main", Module("Main", "Public Sub One()", "End Sub")),
+                ("Extra", Module("Extra", "Partial Module Main", "Public Sub Two()", "    Dim o As Object", "    Set o = New Widget", "    o.Go 1, 2", "End Sub",
+                    "End Module")),
+            ]);
+
+        Assert.AreEqual(ParameterRemovalRefusalKind.LateBound, RefusalOf(context, "Widget", "Public Sub Go", "b As"));
+    }
+
     [TestMethod]
     public void AParamArray_IsNotRemoved()
     {

@@ -11,6 +11,7 @@ using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Workspace;
 
 namespace RDCore.Tests.Cli;
 
@@ -47,9 +48,10 @@ public sealed class PortCommandTests
         { "Version": "1.3", "ProjectInfo": { "Name": "Boats", "Modules": [ {{modules}} ], "References": [ "VB" ], "OtherFiles": [ {{otherFiles}} ] } }
         """;
 
-    private static MockFileSystem Files(params (string Path, string Text)[] files)
+    private static MockFileSystem Files(params (string Path, string Text)[] files) => AddTo(new MockFileSystem(), files);
+
+    private static T AddTo<T>(T fileSystem, params (string Path, string Text)[] files) where T : MockFileSystem
     {
-        var fileSystem = new MockFileSystem();
         foreach (var (path, text) in files)
         {
             fileSystem.AddFile(Path.Combine(Root, path), new MockFileData(text));
@@ -68,7 +70,7 @@ public sealed class PortCommandTests
         => [.. written.Where(message => message.Kind == kind).Select(message => message.Text)];
 
     private static async Task<(int ExitCode, (MessageKind Kind, string Text)[] Written)> WrittenByPortAsync(
-        MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null)
+        MockFileSystem fileSystem, string path, IProjectFileWriter? projectWriter = null, RuntimeEnvironmentProfile? environment = null)
     {
         var written = new List<(MessageKind, string)>();
         var writer = Substitute.For<IConsoleMessageWriter>();
@@ -77,8 +79,8 @@ public sealed class PortCommandTests
             var message = call.Arg<ConsoleMessageBuilder>();
             written.Add((message.Kind, string.Concat(message.Parts.OfType<ConsoleMessageBodyPart>().Select(part => part.Body))));
         });
-        var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
-            ShippedLibrariesTests.Platform);
+        var runner = new BenchRunner(environment ?? RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(),
+            NullLoggerFactory.Instance, ShippedLibrariesTests.Platform);
         var sut = new PortCommand(writer, fileSystem, TestProjectFileLoader.Of(fileSystem), projectWriter ?? new ProjectFileWriter(fileSystem), runner);
         return (await sut.ExecuteAsync([Path.Combine(Root, path)], CancellationToken.None), [.. written]);
     }
@@ -113,6 +115,44 @@ public sealed class PortCommandTests
         CollectionAssert.AreEqual(new[] { "README.md" }, project.OtherFiles.Select(file => file.RelativeUri).ToArray());
         var loaded = await ProgramWorkspace.LoadAsync(fileSystem, TestProjectFileLoader.Of(fileSystem), Root);
         CollectionAssert.AreEqual(new[] { "Intrinsics", "Main" }, loaded.Modules.Select(module => module.Name).ToArray());
+    }
+
+    [TestMethod]
+    public async Task AFrxThatHoldsDataOfAControlRDFormsDoesNotHave_StaysOnDisk_AndTheCommandSaysSo()
+    {
+        var frm = Form("Board").Replace("\"Board\"\r\n   Begin", "\"Board.frx\":0000\r\n   Begin", StringComparison.Ordinal)
+            .Replace("   End\r\nEnd\r\n", "   End\r\n   Begin MSChart20Lib.MSChart Chart1 \r\n      OleObjectBlob   =   \"Board.frx\":0006\r\n   End\r\nEnd\r\n",
+                StringComparison.Ordinal);
+        byte[] frx = [5, .. "Board"u8, 1, 2, 3, 4];
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\"", "\"Board.frx\"")), ("Board.frm", frm));
+        fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Board.frm");
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", written));
+        CollectionAssert.AreEqual(new[] { ".rdproj", "Board.frx", "Board.rdform", "Board.xaml" }, FilesOf(fileSystem));
+        CollectionAssert.AreEqual(frx, fileSystem.File.ReadAllBytes(Path.Combine(Root, "Board.frx")));
+        var project = (await TestProjectFileLoader.Of(fileSystem).LoadAsync(Root)).ProjectInfo;
+        CollectionAssert.AreEqual(new[] { "Board.frx" }, project.OtherFiles.Select(file => file.RelativeUri).ToArray(), "the project still lists it");
+        Assert.IsTrue(written.Any(message => message.Text.Contains("Board.frx", StringComparison.Ordinal) && message.Text.Contains("Chart1", StringComparison.Ordinal)),
+            string.Join(" || ", written));
+    }
+
+    // the .frx holds the items of a list: how many there are, a word that is not read, then each item after its 2-byte length.
+    [TestMethod]
+    public async Task TheTextsOfAFrx_AreReadInTheEnvironmentsCodePage()
+    {
+        var frm = Form("Board").Replace("   End\r\nEnd\r\n",
+            "   End\r\n   Begin VB.ListBox lstBoats \r\n      List            =   \"Board.frx\":0000\r\n   End\r\nEnd\r\n", StringComparison.Ordinal);
+        var item = CodePageEncoding.Of(1251).GetBytes("Привет");
+        var fileSystem = Files((".rdproj", Project("\"Board.frm\"")), ("Board.frm", frm));
+        byte[] frx = [1, 0, 0, 0, (byte)item.Length, 0, .. item];
+        fileSystem.AddFile(Path.Combine(Root, "Board.frx"), new MockFileData(frx));
+
+        var (exitCode, written) = await WrittenByPortAsync(fileSystem, "Board.frm", environment: RuntimeEnvironmentProfile.Default with { AnsiCodePage = 1251 });
+
+        Assert.AreEqual(0, exitCode, string.Join("; ", written));
+        StringAssert.Contains(fileSystem.File.ReadAllText(Path.Combine(Root, "Board.xaml")), "Привет");
     }
 
     [TestMethod]
@@ -316,6 +356,27 @@ public sealed class PortCommandTests
         Assert.AreEqual(1, exitCode);
         Assert.HasCount(1, errors);
         CollectionAssert.AreEqual(before, FilesOf(fileSystem));
+    }
+
+    // the form or the project the user names, and the two files the port of a form writes.
+    [TestMethod]
+    [DataRow("Board.frm", "Board.frm")]
+    [DataRow("Boats.vbp", "Boats.vbp")]
+    [DataRow("Board.rdform", "Board.frm", DisplayName = "the form it writes")]
+    [DataRow("Board.xaml", "Board.frm", DisplayName = "the document it writes")]
+    public async Task AFileThatIsALinkToAnotherMachine_IsNotFollowed_AndNothingIsPorted(string link, string given)
+    {
+        var fileSystem = AddTo(new GuardedFileSystem((Path.Combine(Root, link), @"\\host.example\share\Linked")),
+            ("Boats.vbp", "Name=\"Boats\"\r\nForm=Board.frm\r\n"), ("Board.frm", Form("Board")));
+        var before = FilesOf(fileSystem);
+        fileSystem.StartNoting();
+
+        var (exitCode, errors) = await PortAsync(fileSystem, given);
+
+        Assert.AreEqual(1, exitCode);
+        StringAssert.Contains(errors.Single(), link);
+        CollectionAssert.AreEqual(before, FilesOf(fileSystem));
+        fileSystem.AssertNothingLeft();
     }
 
     // two modules of one name are none (MS-VBAL §4.2): what uses the form cannot be told.

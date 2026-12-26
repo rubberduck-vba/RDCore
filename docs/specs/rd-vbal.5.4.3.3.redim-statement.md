@@ -153,7 +153,8 @@ array (`arr = other`): error 10 too.
 An element declared as a class or as `Object` locks its array when the parameter is of the element's declared type. A `ByRef` class or `Object` parameter of
 another type is a variable of its own ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#an-object-variable-of-another-type)),
 and the array is not locked: with `Items() As Box`, `ReDim Preserve Items(0 To 5)` in a procedure given `Items(1)` is error 10 when the parameter is `As Box`,
-and resizes the array when it is `As Object` (recorded in Excel).
+and resizes the array when it is `As Object` (recorded in Excel). `Items(1)` is then found again in the new array when the procedure returns, and is error 9
+(Subscript out of range) when the new array has no such element.
 
 A fixed-size array can't be re-dimensioned either. A `ReDim` of one is a compile error where it is declared, but a
 resizable array parameter can be bound to one ([**RD-VBAL §5.3.1.11**](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md)):

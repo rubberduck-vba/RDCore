@@ -106,6 +106,24 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Nothing is written: '{0}', in '{1}', leads to another machine, or to a device. Remove the link, or say where to write with --output..
+        /// </summary>
+        public static string Output_LeavesTheMachine {
+            get {
+                return ResourceManager.GetString("Output_LeavesTheMachine", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing is written: the output is named after the project, and '{0}' cannot be the name of a file. A file's name is not blank, has no character such as \ or /, and is not a name that Windows reserves, such as CON or NUL. Change the project's name in its project file, or use {1}..
+        /// </summary>
+        public static string Output_NameIsNoFileName {
+            get {
+                return ResourceManager.GetString("Output_NameIsNoFileName", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to A program cannot be named {0}: the runtime it runs on has an assembly of that name. Name it with --name..
         /// </summary>
         public static string Build_NameTaken {
@@ -1694,7 +1712,7 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0} decides what a program may do to this machine. Change it only for code you trust..
+        ///   Looks up a localized string similar to {0} decides what a program may do to this machine, or where the platform reads files from. Change it only for what you trust..
         /// </summary>
         public static string Config_TrustSensitive {
             get {
@@ -3147,6 +3165,249 @@ namespace RDCore.CLI {
         public static string NewWorkspace_Counts {
             get {
                 return ResourceManager.GetString("NewWorkspace_Counts", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The identifier of the tenant rdc login signs people in to: empty while there is no marketplace. Only the platform's settings file sets it.
+        /// </summary>
+        public static string CLI_Marketplace_TenantId {
+            get {
+                return ResourceManager.GetString("CLI_Marketplace_TenantId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The public identifier of rdc in that tenant. Only the platform's settings file sets it.
+        /// </summary>
+        public static string CLI_Marketplace_ClientId {
+            get {
+                return ResourceManager.GetString("CLI_Marketplace_ClientId", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The permission rdc login asks for: the downloads of the marketplace. Only the platform's settings file sets it.
+        /// </summary>
+        public static string CLI_Marketplace_Scope {
+            get {
+                return ResourceManager.GetString("CLI_Marketplace_Scope", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Signs in to the extension marketplace (not open yet), through your browser.
+        /// </summary>
+        public static string Login_Summary {
+            get {
+                return ResourceManager.GetString("Login_Summary", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Sign in
+        /// </summary>
+        public static string Login_Title {
+            get {
+                return ResourceManager.GetString("Login_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Show a code to type in a browser, on this machine or another, in place of opening the browser.
+        /// </summary>
+        public static string Login_DeviceHelp {
+            get {
+                return ResourceManager.GetString("Login_DeviceHelp", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The extension marketplace is not available yet: there is nothing to sign in to.
+        /// </summary>
+        public static string Login_NotAvailable {
+            get {
+                return ResourceManager.GetString("Login_NotAvailable", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to This system has no keyring or other protected store that rdc can use. rdc never keeps a sign-in in a plain file, so this one ends with the command.
+        /// </summary>
+        public static string Login_NoStore {
+            get {
+                return ResourceManager.GetString("Login_NoStore", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Your browser is opening. Sign in there, then come back here. Ctrl+C cancels.
+        /// </summary>
+        public static string Login_Opening {
+            get {
+                return ResourceManager.GetString("Login_Opening", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Type only a code you asked for yourself, with this command. If someone else sent you a code, do not type it: it would sign them in with your account.
+        /// </summary>
+        public static string Login_CodeWarning {
+            get {
+                return ResourceManager.GetString("Login_CodeWarning", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Open {0} in a browser and type the code {1}. It works until {2}. Ctrl+C cancels.
+        /// </summary>
+        public static string Login_Code {
+            get {
+                return ResourceManager.GetString("Login_Code", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You are signed in. rdc logout signs you out.
+        /// </summary>
+        public static string Login_SignedIn {
+            get {
+                return ResourceManager.GetString("Login_SignedIn", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The sign-in worked, but this system could not keep it: it ended with this command.
+        /// </summary>
+        public static string Login_NotKept {
+            get {
+                return ResourceManager.GetString("Login_NotKept", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Cancelled. Nothing changed.
+        /// </summary>
+        public static string Login_Cancelled {
+            get {
+                return ResourceManager.GetString("Login_Cancelled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The browser did not answer in time, or was closed. Nothing changed: run rdc login again.
+        /// </summary>
+        public static string Login_TimedOut {
+            get {
+                return ResourceManager.GetString("Login_TimedOut", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to rdc cannot open a browser here: the session has no display, no program opens web pages, or rdc runs under sudo. Nothing changed.
+        /// </summary>
+        public static string Login_NoBrowser {
+            get {
+                return ResourceManager.GetString("Login_NoBrowser", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The sign-in was declined or cancelled in the browser. Nothing changed.
+        /// </summary>
+        public static string Login_Declined {
+            get {
+                return ResourceManager.GetString("Login_Declined", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The code expired before anyone typed it. Nothing changed: run the command again for a new one.
+        /// </summary>
+        public static string Login_CodeExpired {
+            get {
+                return ResourceManager.GetString("Login_CodeExpired", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The sign-in service cannot be reached. Nothing changed: check your connection, then try again.
+        /// </summary>
+        public static string Login_NoNetwork {
+            get {
+                return ResourceManager.GetString("Login_NoNetwork", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The sign-in failed ({0}). Nothing changed.
+        /// </summary>
+        public static string Login_Failed {
+            get {
+                return ResourceManager.GetString("Login_Failed", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You can close this page and go back to rdc.
+        /// </summary>
+        public static string Login_PageDone {
+            get {
+                return ResourceManager.GetString("Login_PageDone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to The sign-in did not work. Close this page: rdc says why.
+        /// </summary>
+        public static string Login_PageNotDone {
+            get {
+                return ResourceManager.GetString("Login_PageNotDone", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Signs out of the extension marketplace (not open yet) on this machine.
+        /// </summary>
+        public static string Logout_Summary {
+            get {
+                return ResourceManager.GetString("Logout_Summary", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Sign out
+        /// </summary>
+        public static string Logout_Title {
+            get {
+                return ResourceManager.GetString("Logout_Title", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to You are signed out on this machine.
+        /// </summary>
+        public static string Logout_Done {
+            get {
+                return ResourceManager.GetString("Logout_Done", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Nobody is signed in on this machine.
+        /// </summary>
+        public static string Logout_NobodySignedIn {
+            get {
+                return ResourceManager.GetString("Logout_NobodySignedIn", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to rdc could not remove the sign-in: this system's protected store did not answer. If it is locked, unlock it and try again. A system that has none keeps no sign-in.
+        /// </summary>
+        public static string Logout_NotReached {
+            get {
+                return ResourceManager.GetString("Logout_NotReached", resourceCulture);
             }
         }
     }

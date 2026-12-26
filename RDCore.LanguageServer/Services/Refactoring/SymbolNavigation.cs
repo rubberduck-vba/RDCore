@@ -102,7 +102,6 @@ public static class SymbolNavigation
         var (origin, symbol) = named;
         var together = RenameBinding.DefinedTogether(context, symbol).ToList();
         var symbols = together.Select(defined => defined.SemanticId).ToHashSet();
-        var isType = symbol is VBModuleSymbol or VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol;
         var found = NameOccurrences.Find(context, symbol.Name, context.Modules);
         var occurrences = found.Occurrences;
 
@@ -143,16 +142,13 @@ public static class SymbolNavigation
                 continue;
             }
 
-            // a name that means no value where it is written is the type it names: a class that is created with New.
-            var refers = occurrence.Binding is { } binding
-                ? symbols.Contains(binding)
-                : isType && occurrence.Scope is { } scope && RenameBinding.IsTheType(context, symbol, scope.Uri);
+            var refers = occurrence.Meaning is { } meaning && symbols.Contains(meaning);
             if (refers && byAccess)
             {
                 refers = occurrence.Kind switch
                 {
                     OccurrenceKind.Declaration => called is null || occurrence.Binding == accessor,
-                    OccurrenceKind.Attribute => true,
+                    OccurrenceKind.Attribute or OccurrenceKind.Type => true,
                     // the result a Function or a Property Get assigns or reads is the procedure's own name, listed as its calls are; a property's is a read,
                     // so a use of its Property Get.
                     _ => AccessOf(occurrence.Module, occurrence.Document, occurrence.Range.Start) is var access
@@ -164,21 +160,6 @@ public static class SymbolNavigation
             if (refers)
             {
                 sites.Add(new SymbolSite(occurrence.Module, occurrence.Range, occurrence.Range) { Document = occurrence.Document });
-            }
-        }
-
-        if (isType)
-        {
-            foreach (var source in context.Modules.Where(candidate => candidate.Source.Contains(symbol.Name, StringComparison.OrdinalIgnoreCase)))
-            {
-                foreach (var (name, range) in NameOccurrences.TypeNamesIn(source))
-                {
-                    if (string.Equals(name, symbol.Name, StringComparison.OrdinalIgnoreCase)
-                        && RenameBinding.IsTheType(context, symbol, NameOccurrences.ScopeOf(context, source, range.Start).Uri))
-                    {
-                        sites.Add(new SymbolSite(source.Module, range, range) { Document = source.Document });
-                    }
-                }
             }
         }
 
@@ -331,11 +312,11 @@ public static class SymbolNavigation
         return [.. (compiled.Count > 0 ? compiled : sites).Select(site => site.Site)];
     }
 
-    // every site of a symbol, compiled or not, in the order written; a module's is its document.
+    // every site of a symbol, compiled or not, in the order written; a module's is its document, and a default instance is written nowhere.
     private static IReadOnlyList<(SymbolSite Site, DefinitionState State)> Sites(Symbol symbol)
     {
         var declaring = NameOccurrences.ModuleOf(symbol.Uri);
-        if (symbol is not WorkspaceSymbol declared)
+        if (symbol is not WorkspaceSymbol declared || symbol is VBPredeclaredInstanceSymbol)
         {
             return symbol is VBModuleSymbol ? [(new SymbolSite(declaring, default, default), DefinitionState.Live)] : [];
         }

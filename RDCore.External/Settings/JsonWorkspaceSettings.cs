@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Configuration;
+using RDCore.SDK.Workspace;
 using System.IO.Abstractions;
 using System.Text;
 using System.Text.Json;
@@ -46,6 +47,7 @@ public sealed class JsonWorkspaceSettings(IFileSystem fileSystem, string workspa
     /// </summary>
     /// <param name="file">The file, relative to the workspace; <see langword="null"/> or empty for the default one.</param>
     /// <exception cref="ArgumentException">The file is not a <c>.json</c> file under the root of the workspace.</exception>
+    /// <exception cref="ProjectFileRefusedException">The file leads to another machine: it is neither read nor written.</exception>
     public string PathOf(string? file)
     {
         var name = string.IsNullOrWhiteSpace(file) ? defaultFile : file;
@@ -54,7 +56,9 @@ public sealed class JsonWorkspaceSettings(IFileSystem fileSystem, string workspa
             throw new ArgumentException($"'{name}' is not a .json configuration file.", nameof(file));
         }
 
+        // asked before the name is resolved, which looks up what has a ~ in it.
         var root = fileSystem.Path.GetFullPath(workspaceRoot);
+        ProjectFilePaths.ThrowIfRefused(fileSystem, root, name);
         var full = fileSystem.Path.GetFullPath(fileSystem.Path.Combine(root, name));
         var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
         var prefix = root.EndsWith(fileSystem.Path.DirectorySeparatorChar) ? root : root + fileSystem.Path.DirectorySeparatorChar;

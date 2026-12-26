@@ -65,6 +65,8 @@ public sealed class ObjectByRefArgumentTests
         "Public Sub MakeAndFail(ByRef o As Object)", "    Set o = New Collection", "    Err.Raise 1234", "End Sub",
         "Public Sub MakeAndLook(ByRef o As Object)", "    Set o = New Collection", "    Debug.Print TypeName(Kept); TypeName(o)", "End Sub",
         "Public Sub Drop(ByRef o As Object)", "    Set o = Nothing", "End Sub",
+        "Private Sub DropFirst(ByRef o As Object, ByRef p As Object)", "    Set o = Nothing", "    Set p = New Collection", "End Sub",
+        "Private Sub SetOne(ByRef o As Object, ByRef p As Object, ByVal first As Boolean)", "    If first Then Set o = Nothing Else Set p = Nothing", "End Sub",
         "Public Sub Show(ByRef o As Object)", "    Debug.Print TypeName(o)", "End Sub",
         "Private Property Let Slot(ByRef o As Object, ByVal v As Long)", "    Set o = New Collection", "End Property",
         "Private Function Own() As Collection", "    Make Own", "End Function",
@@ -117,17 +119,17 @@ public sealed class ObjectByRefArgumentTests
     [DataRow("Dim c As New Collection ;; Dim k As Collection ;; Set k = c ;; Drop k ;; Debug.Print TypeName(k)", "Nothing", DisplayName = "Nothing")]
     public Task AVariable_HoldsWhatTheProcedureSet_WhenItReturns(string main, string expected) => AssertPrintsAsync(expected, main);
 
-    // MS-VBA, observed in Excel (B4, and QB107 for the array resized during the call).
+    // MS-VBA, observed in Excel, for the array resized during the call and for the calls too.
     [TestMethod]
     [DataRow("Dim a(1 To 2) As Collection ;; Make a(2) ;; Debug.Print TypeName(a(1)); TypeName(a(2))", "NothingCollection", DisplayName = "an element of an array")]
-    [DataRow("Dim a() As Collection ;; ReDim a(1 To 2) ;; Make a(Nxt()) ;; Debug.Print TypeName(a(1)); Calls", "Collection 1",
-        DisplayName = "an element whose subscript is a call, made once")]
+    [DataRow("Dim a() As Collection ;; ReDim a(1 To 2) ;; Make a(Nxt()) ;; Debug.Print TypeName(a(1)); Calls", "Collection 2",
+        DisplayName = "an element whose subscript is a call, made twice")]
     [DataRow("ReDim Items(1 To 2) ;; Grow Items(1) ;; Debug.Print UBound(Items); TypeName(Items(1))", "3 Collection",
         DisplayName = "an element of an array the procedure resizes")]
     [DataRow("Dim r As Rec ;; Make r.C ;; Debug.Print TypeName(r.C)", "Collection", DisplayName = "a field of a record")]
     [DataRow("Dim r As Rec ;; With r ;; Make .C ;; End With ;; Debug.Print TypeName(r.C)", "Collection", DisplayName = "a field in a With block of the record")]
-    [DataRow("Dim r(1 To 2) As Rec ;; Make r(Nxt()).C ;; Debug.Print TypeName(r(1).C); Calls", "Collection 1",
-        DisplayName = "a field of an element whose subscript is a call, made once")]
+    [DataRow("Dim r(1 To 2) As Rec ;; Make r(Nxt()).C ;; Debug.Print TypeName(r(1).C); Calls", "Collection 2",
+        DisplayName = "a field of an element whose subscript is a call, made twice")]
     [DataRow("Dim c As Collection ;; PassOn c ;; Debug.Print TypeName(c)", "Collection", DisplayName = "a ByRef parameter passed on")]
     [DataRow("Dim c As Collection ;; PassOnValue c ;; Debug.Print TypeName(c)", "Collection | Nothing", DisplayName = "a ByVal parameter passed on")]
     [DataRow("Dim a(1 To 1) As Thing ;; Set a(1) = Named(\"a\") ;; Renew a(1), \"b\" ;; Debug.Print \"after \" & a(1).Name ;; Set a(1) = Nothing ;; Debug.Print \"last\"",
@@ -142,6 +144,18 @@ public sealed class ObjectByRefArgumentTests
     public Task TheArrayOfAnElement_IsResizedByTheProcedure_AndItsElementHoldsWhatTheParameterDoes(string name, string expected)
         => AssertPrintsAsync(expected, $"ReDim Things(1 To 2) ;; Set Things(1) = Named(\"a\") ;; Widen Things(1), \"{name}\""
             + " ;; Debug.Print UBound(Things) & \" \" & Things(1).Name ;; Erase Things ;; Debug.Print \"after\"");
+
+    // MS-VBA, observed in Excel: the arguments are written back in the order they are written in, and a variable given twice holds what the last one did.
+    [TestMethod]
+    public Task AVariableGivenTwice_HoldsWhatTheLastOneDid()
+        => AssertPrintsAsync("Collection", "Dim o As Collection ;; DropFirst o, o ;; Debug.Print TypeName(o)");
+
+    // MS-VBA, observed in Excel: an argument whose parameter was not Set is written back too, with the object that was given.
+    [TestMethod]
+    [DataRow("True", "Collection", DisplayName = "only the first parameter")]
+    [DataRow("False", "Nothing", DisplayName = "only the second parameter")]
+    public Task AVariableGivenTwice_AndSetThroughOneParameter_HoldsWhatTheLastOneHolds(string first, string expected)
+        => AssertPrintsAsync(expected, $"Dim o As Collection ;; Set o = New Collection ;; SetOne o, o, {first} ;; Debug.Print TypeName(o)");
 
     // MS-VBA, observed in Excel (B6).
     [TestMethod]

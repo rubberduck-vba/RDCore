@@ -980,6 +980,11 @@ public partial class ModuleParser(
         {
             ErrorHandler = errorStrategy,
         };
+        using var tables = mode == PredictionMode.Ll ? FullContextTables.Lend() : null;
+        if (tables is not null)
+        {
+            parser.Interpreter = new ParserATNSimulator(parser, tables.Tables) { enable_global_context_dfa = true };
+        }
         parser.Interpreter.PredictionMode = mode;
         parser.RemoveErrorListeners();
         if (errorListener is not null)
@@ -1168,6 +1173,12 @@ public partial class ModuleParser(
     // expected elsewhere.
     private static void ReportReservedName(IToken word, ParserRuleContext context, string why, ITokenStream tokens, ErrorListener findings)
     {
+        // the grammar's error there says what the line is: the word on it is not a name.
+        if (VBEWording.IsWordedByItsLine(tokens, context, word, findings.AfterAProcedure))
+        {
+            return;
+        }
+
         findings.ForgetGrammarErrorAt(new SourcePosition(word.Line - 1, word.Column));
         var (from, to, wording) = VBEWording.OfAName(tokens, context, word, word, findings.AfterAProcedure);
         findings.ReplaceGrammarErrorAt(from, to, VBCompileErrorId.SyntaxError, string.Format(why, wording, word.Text));
@@ -1743,7 +1754,9 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
     private readonly Uri _uri = uri;
     private readonly List<VBSyntaxErrorInfo> _errors = [];
     public ImmutableArray<VBSyntaxErrorInfo> Errors => [.. _errors.Select(error => _inTheVBEsWords.TryGetValue(error, out var told)
-        ? error with { Location = new SourceLocation(_uri, told.Range), Verbose = told.Message }
+        ? told.Id is { } id
+            ? VBSyntaxErrorInfo.For(id, new SourceLocation(_uri, told.Range), told.Message) with { StatementStart = error.StatementStart }
+            : error with { Location = new SourceLocation(_uri, told.Range), Verbose = told.Message }
         : error)];
 
     // a listener of the same module and anchor, with no error yet.
@@ -1793,14 +1806,15 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         _errors.Add(error);
         if (recognizer is Parser parser && offendingSymbol is not null)
         {
-            var (from, to, message) = VBEWording.Of(parser, offendingSymbol, e, AfterAProcedure);
-            _inTheVBEsWords[error] = (new SourceRange(from.AnchoredAt(anchorOffset), to.AnchoredAt(anchorOffset)), message);
+            var (from, to, message, id) = VBEWording.Of(parser, offendingSymbol, e, AfterAProcedure);
+            _inTheVBEsWords[error] = (new SourceRange(from.AnchoredAt(anchorOffset), to.AnchoredAt(anchorOffset)), message, id);
         }
     }
 
     // what MS-VBA says of each error the grammar reported, and where (VBEWording): the errors are told as MS-VBA tells them, and kept where the parse found
     // them, which is what the listener compares their positions by.
-    private readonly Dictionary<VBSyntaxErrorInfo, (SourceRange Range, string Message)> _inTheVBEsWords = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<VBSyntaxErrorInfo, (SourceRange Range, string Message, VBCompileErrorId? Id)> _inTheVBEsWords
+        = new(ReferenceEqualityComparer.Instance);
 
     // the words legalLabelIdentifier's predicate names no label with; before EndsABlock, which is made of them.
     private static readonly IntervalSet NoLabelName = new(VBALexer.DOEVENTS, VBALexer.END, VBALexer.CLOSE, VBALexer.ELSE, VBALexer.LOOP, VBALexer.NEXT,
@@ -1913,8 +1927,9 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
         {
             switch (context)
             {
-                case VBAParser.SelectCaseStmtContext:
-                    return true;
+                // a header with no Case (Select x) is a line the parse cannot read, not a Select that is not closed.
+                case VBAParser.SelectCaseStmtContext select:
+                    return select.CASE() is not null;
                 case VBAParser.BlockStmtContext or VBAParser.ModuleDeclarationsElementContext:
                     return false;
             }
@@ -1962,20 +1977,54 @@ internal class ErrorListener(Uri uri, SourcePosition anchorOffset) : IAntlrError
 
     /// <summary>
     /// Replaces what the grammar says of a module whose blocks do not match with what MS-VBA says of them (<see cref="BlockStructureScanner"/>): the
-    /// grammar's errors from the first block error on are its consequences, and the ones before it are kept.
+    /// grammar's errors from the first block error on are its consequences, and the ones before it are kept. The error of a block not closed is not reported
+    /// where a line of it cannot be read, and the grammar's error there stays (<see cref="BlockStructureScanner.GrammarError"/>).
     /// </summary>
-    public void ReplaceGrammarErrorsWith(ImmutableArray<VBSyntaxErrorInfo> blockErrors)
+    public void ReplaceGrammarErrorsWith(ImmutableArray<BlockStructureScanner.BlockError> blockErrors)
     {
         if (blockErrors.IsEmpty)
         {
             return;
         }
 
-        var first = blockErrors.Min(error => error.Location.Range.Start);
-        _errors.RemoveAll(error => error.ErrorId == (int)VBCompileErrorId.SyntaxError && error.Location.Range.Start.CompareTo(first) >= 0);
+        var first = blockErrors.Min(block => block.Error.Location.Range.Start);
+        var kept = new HashSet<VBSyntaxErrorInfo>(ReferenceEqualityComparer.Instance);
+        var replacements = new List<VBSyntaxErrorInfo>();
+        foreach (var block in blockErrors)
+        {
+            switch (block.Grammar)
+            {
+                case BlockStructureScanner.GrammarError.GivesWayToALineThatCannotBeRead
+                    when _errors.Where(error => IsALineThatCannotBeRead(error, block)).MinBy(error => error.Location.Range.Start) is { } line:
+                    kept.Add(line);
+                    break;
+                case BlockStructureScanner.GrammarError.GivesItsPlace:
+                    var range = _errors.Find(error => IsGrammarErrorIn(error, block)) is { } own && _inTheVBEsWords.TryGetValue(own, out var told)
+                        ? told.Range
+                        : new SourceRange(block.Start, block.End);
+                    replacements.Add(block.Error with { Location = new SourceLocation(_uri, range) });
+                    break;
+                default:
+                    replacements.Add(block.Error);
+                    break;
+            }
+        }
+
+        _errors.RemoveAll(error => error.ErrorId == (int)VBCompileErrorId.SyntaxError && error.Location.Range.Start.CompareTo(first) >= 0
+            && !kept.Contains(error));
         _reported.RemoveAll(error => error.Location.Range.Start.CompareTo(first) >= 0);
         _reportedAt.RemoveWhere(location => location.Range.Start.CompareTo(first) >= 0);
-        _errors.AddRange(blockErrors);
+        _errors.AddRange(replacements);
+
+        static bool IsGrammarErrorIn(VBSyntaxErrorInfo error, BlockStructureScanner.BlockError block)
+            => error.ErrorId == (int)VBCompileErrorId.SyntaxError && error.Location.Range.Start.CompareTo(block.Start) >= 0
+                && error.Location.Range.Start.CompareTo(block.Terminator) <= 0;
+
+        // where the parse found the error is compared, not where it is told: a told range is the whole line. An error with a StatementStart is that of a block
+        // that is not closed, but in the block's own header (Select Case a b).
+        static bool IsALineThatCannotBeRead(VBSyntaxErrorInfo error, BlockStructureScanner.BlockError block)
+            => error.ErrorId == (int)VBCompileErrorId.SyntaxError && error.Location.Range.Start.CompareTo(block.OutermostStart) > 0
+                && error.Location.Range.Start.CompareTo(block.ProcedureEnd) < 0 && (error.StatementStart is null || IsGrammarErrorIn(error, block));
     }
 
     // reports what is wrong at a token, in place of what the grammar said there: its error at the token, if it has one, is the consequence.

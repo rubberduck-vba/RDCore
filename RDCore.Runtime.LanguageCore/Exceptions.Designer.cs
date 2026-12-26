@@ -745,6 +745,42 @@ namespace RDCore.Runtime.LanguageCore {
         }
 
         /// <summary>
+        ///   Looks up a localized string similar to Statement invalid outside Type block.
+        /// </summary>
+        internal static string VBCompileError_StatementInvalidOutsideTypeBlock {
+            get {
+                return ResourceManager.GetString("VBCompileError_StatementInvalidOutsideTypeBlock", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Statement invalid inside Type block.
+        /// </summary>
+        internal static string VBCompileError_StatementInvalidInsideTypeBlock {
+            get {
+                return ResourceManager.GetString("VBCompileError_StatementInvalidInsideTypeBlock", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Invalid inside Enum.
+        /// </summary>
+        internal static string VBCompileError_InvalidInsideEnum {
+            get {
+                return ResourceManager.GetString("VBCompileError_InvalidInsideEnum", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Expected End Sub.
+        /// </summary>
+        internal static string VBCompileError_ExpectedEndSub {
+            get {
+                return ResourceManager.GetString("VBCompileError_ExpectedEndSub", resourceCulture);
+            }
+        }
+
+        /// <summary>
         ///   Looks up a localized string similar to Blocked by the execution policy.
         /// </summary>
         internal static string VBCompileError_BlockedByExecutionPolicy {
@@ -1926,6 +1962,15 @@ namespace RDCore.Runtime.LanguageCore {
         internal static string VBCompileError_MemberAlreadyExistsInDesigner_Verbose {
             get {
                 return ResourceManager.GetString("VBCompileError_MemberAlreadyExistsInDesigner_Verbose", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to &apos;{0}&apos; is already a member of the form, so the form&apos;s code can&apos;t declare another one..
+        /// </summary>
+        internal static string VBCompileError_MemberAlreadyExistsInForm_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_MemberAlreadyExistsInForm_Verbose", resourceCulture);
             }
         }
     }

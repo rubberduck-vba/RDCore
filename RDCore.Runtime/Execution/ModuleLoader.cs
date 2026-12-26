@@ -158,6 +158,14 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
                 continue;
             }
 
+            // MS-VBAL §3.4: the main parse reads the header of the closing statement's kind (SplitHeaderScanner), so an End Function written under a live Sub
+            // header is the written declaration a Function's. MS-VBA says "Expected End Sub" of it.
+            if (declaration.MemberKind is MemberKind.Procedure && member.MemberKind is MemberKind.Function && member.EndRange is { } end)
+            {
+                headerErrors.Add(VBCompileErrorInfo.For(VBCompileErrorId.ExpectedEndSub, member.SourceLocation with { Range = end },
+                    VBCompileErrorInfo.GetErrorString(VBCompileErrorId.ExpectedEndSub)));
+            }
+
             var body = new StatementBlock([.. declaration.Children]);
             // the declaration as it is written, whatever header is live: its End statement is on its last line.
             var lowering = InstructionListLowering.Lower(body, options, declaration.MemberKind, member.SourceLocation);
@@ -241,7 +249,8 @@ public sealed class ModuleLoader(IRuntimeSession session, ProgramImage image, IE
             .AddRange(sizeErrors)
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckSyntax(syntaxTree, blocks, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.CheckObjectModuleOnly(syntaxTree, module, new StaticSemanticsOptions(deadRanges)))
-            .AddRange(DeclarationStaticSemanticsEvaluator.CheckDesigner(syntaxTree, parseResult.Designer))
+            .AddRange(DeclarationStaticSemanticsEvaluator.CheckDesigner(
+                syntaxTree, parseResult.Designer, session.Symbols.Resolver, module, new StaticSemanticsOptions(deadRanges)))
             .AddRange(ReservedNameStaticSemantics.CheckSyntax(syntaxTree, new StaticSemanticsOptions(deadRanges)))
             .AddRange(DeclarationStaticSemanticsEvaluator.Evaluate(module, members, session.Symbols.Resolver, DeclarationRules.DeclaredTypes));
         var declared = DeclarationUsage.DeclaredBy(members).ToList();

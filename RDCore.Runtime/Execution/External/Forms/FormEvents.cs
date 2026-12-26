@@ -62,8 +62,9 @@ internal static class FormEvents
 
         using (session.Turn.Yield())
         {
-            // the form's own events: those of the Microsoft Forms UserForm it is, and those of the VBA form object its window raises (Activate, Deactivate), run by its
-            // UserForm_ handlers. Its user closing its window is the session's to do, as Unload does - its QueryClose can cancel it.
+            // the form's own events: those of the Microsoft Forms UserForm it is, and those of the VBA form object its window raises
+            // (Activate, Deactivate, Resize), run by its UserForm_ handlers. Its user closing its window is the session's to do, as Unload
+            // does (its QueryClose can cancel it).
             // a Visual Basic 6.0 form's are those of the VB library's Form, run by its Form_ handlers; its user closing it says why, as its QueryUnload's UnloadMode.
             var visualBasic6 = forms.IsVisualBasic6(live.ClassModule);
             var userForm = VBProjectSymbol.ResolveQualifiedType(
@@ -78,7 +79,7 @@ internal static class FormEvents
                 session,
                 server,
                 name => (userForm?.FindEvent(name) ?? formObject.FindEvent(name)) is { } raised
-                    ? new ServerEventRoute(raised, HandlerOf(session, identity, $"{prefix}_{name}"))
+                    ? new ServerEventRoute(raised, HandlerOf(session, identity, $"{prefix}_{name}", raised.Parameters.Length))
                     : null,
                 (name, arguments) =>
                 {
@@ -124,7 +125,8 @@ internal static class FormEvents
                 {
                     Advise(server, handle, new ServerEventRouter(session, server, name =>
                         (element.Symbol.FindEvent(name) ?? extender?.FindEvent(name)) is { } raised
-                            ? new ServerEventRoute(raised with { Parameters = MemberRoles.WithIndex(raised) }, [.. HandlerOf(session, identity, $"{controlName}_{name}")])
+                            // the handler has the Index too.
+                            ? new ServerEventRoute(raised with { Parameters = MemberRoles.WithIndex(raised) }, [.. HandlerOf(session, identity, $"{controlName}_{name}", raised.Parameters.Length + 1)])
                             : null));
                     continue;
                 }
@@ -138,9 +140,9 @@ internal static class FormEvents
 
                     // the control's own events, or its extender's, which Microsoft Forms raises with them and only the form's handlers handle.
                     return source.ClassModule.FindEvent(name) is { } raised
-                        ? new ServerEventRoute(raised, [.. HandlerOf(session, identity, $"{controlName}_{name}"), .. ServerEventRouter.SubscribersOf(session, controlIdentity, raised)])
+                        ? new ServerEventRoute(raised, [.. HandlerOf(session, identity, $"{controlName}_{name}", raised.Parameters.Length), .. ServerEventRouter.SubscribersOf(session, controlIdentity, raised)])
                         : extender?.FindEvent(name) is { } extended
-                            ? new ServerEventRoute(extended, [.. HandlerOf(session, identity, $"{controlName}_{name}")])
+                            ? new ServerEventRoute(extended, [.. HandlerOf(session, identity, $"{controlName}_{name}", extended.Parameters.Length)])
                             : null;
                 }, source: controlIdentity));
             }
@@ -172,11 +174,10 @@ internal static class FormEvents
         });
     }
 
-    // the handler of the form's code an event runs, if the code has one: the instance is what it runs on.
-    private static IEnumerable<(VBRuntimeObjectId Subscriber, VBTypeMemberSymbol Handler)> HandlerOf(IRuntimeSession session, VBRuntimeObjectId form, string name)
+    // the handler of the form's code an event runs, if it has one with as many parameters: the instance is what it runs on.
+    private static IEnumerable<(VBRuntimeObjectId Subscriber, VBTypeMemberSymbol Handler)> HandlerOf(IRuntimeSession session, VBRuntimeObjectId form, string name, int given)
     {
-        if (session.Symbols.TryGetInstance(form, out var live)
-            && live.ClassModule.Members.OfType<VBProcedureMemberSymbol>().FirstOrDefault(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)) is { } handler)
+        if (session.Symbols.TryGetInstance(form, out var live) && FormHandlers.CalledBy(live.ClassModule, name, given) is { } handler)
         {
             yield return (form, handler);
         }

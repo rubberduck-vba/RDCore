@@ -112,6 +112,7 @@ public enum RDCoreDiagnosticId
     SuperfluousAnnotationArgument = 423, // [RD2:SuperfluousAnnotationArgumentInspection] more arguments than the annotation's parameters take
     AnnotationArgumentOfTheWrongKind = 424, // '@Folder 5: an argument that is not of the kind the annotation's parameter takes
     TextAfterAnnotation = 425, // '@Ignore RDC01001 legacy code: text that is no argument, and that no colon makes a comment; the annotation has no effect
+    UnportedFormUsesAddition = 427, // a member RDForms adds to VB6's Form or to one of its controls: the code does not work in VB6
 
     // symbol traversals [0000]
     UseMeaningfulIdentifierNames = 1001,

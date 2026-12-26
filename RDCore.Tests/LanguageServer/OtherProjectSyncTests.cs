@@ -79,7 +79,7 @@ public sealed class OtherProjectSyncTests
     // a reference to a project loads nothing: it keeps its place in the order.
     private static ReferencedLibraries Load(RDCoreProject project) => LibrarySymbolProvider.Load(Substitute.For<ILibrarySource>(), project.References ?? []);
 
-    private SymbolSyncService Sut()
+    private SymbolSyncService Sut(WorkspaceCompositionCache? compositions = null)
     {
         var orchestration = Substitute.For<IPlatformOrchestrationService>();
         orchestration.RuntimeEnvironment.Returns(_host);
@@ -106,7 +106,7 @@ public sealed class OtherProjectSyncTests
 
         var options = Microsoft.Extensions.Options.Options.Create(new SdkAppOptions());
         return new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), options, NullLogger<SymbolSyncService>.Instance,
-            _projects, OneProject.Composer(documents, parsing, libraries, options, _projects));
+            _projects, OneProject.Composer(documents, parsing, libraries, options, _projects), compositions: compositions);
     }
 
     private bool Cached(NSubstitute.Core.CallInfo call, int parseAt)
@@ -140,6 +140,19 @@ public sealed class OtherProjectSyncTests
         CollectionAssert.AreEqual(new[] { SymbolUri.Root(Tools).AbsoluteUri }, _analyzed.Select(root => root.AbsoluteUri).ToArray());
         CollectionAssert.AreEqual(Addresses(Tools, "Common", "Helpers"), CodeLoadedUnder(Tools));
         CollectionAssert.AreEqual(Addresses(App, "Common", "Program"), CodeLoadedUnder(App));
+    }
+
+    [TestMethod]
+    public async Task EachProjectIsComposedThroughTheCache_AndNotAgainWhileItIsUnchanged()
+    {
+        var compositions = new WorkspaceCompositionCache();
+        var sut = Sut(compositions);
+
+        await sut.SyncWorkspaceAsync(CancellationToken.None);
+        Assert.AreEqual(2, compositions.Composed, "the primary project and the other one, each apart");
+
+        await sut.SyncWorkspaceAsync(CancellationToken.None, replace: true);
+        Assert.AreEqual(2, compositions.Composed, "nothing changed: both are the compositions of the first sync");
     }
 
     [TestMethod]

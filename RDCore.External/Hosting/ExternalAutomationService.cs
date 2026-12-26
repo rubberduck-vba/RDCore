@@ -1,4 +1,5 @@
 ﻿using RDCore.External.Automation;
+using RDCore.External.Client;
 using RDCore.External.Protocol;
 using RDCore.SDK.Platform.Channels;
 using RDCore.SDK.Runtime.Abstract.StdLib;
@@ -13,8 +14,8 @@ namespace RDCore.External.Hosting;
 /// <remarks>
 /// <para>
 /// Every request is a call the program is waiting for, and is made as it arrives, on the thread it arrives on: the platform's server takes it to the thread it has to be
-/// made from. A call made by a handler of an event is the exception (<see cref="AutomationRequest.HandlingEvent"/>): the thread the server raised the event on is waiting
-/// for the handlers, and is the one that makes it.
+/// made from. A call made by a handler of an event, or by code evaluated where the handler of a synchronous one is stopped, is the exception
+/// (<see cref="AutomationRequest.HandlingEvent"/>): the thread the server raised the event on is waiting for the handlers, and is the one that makes it.
 /// </para>
 /// <para>
 /// An event goes to the environment host, which says when it is handled, and the thread that raised it waits for the answer - doing meanwhile the calls the handlers make,
@@ -55,6 +56,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         channel.Handle<AutomationStatusParams, AutomationStatusResult>(ExternalProtocol.AutomationStatus, Status);
         channel.Handle<AutomationCreateParams, AutomationObjectResult>(ExternalProtocol.AutomationCreate, Create);
         channel.Handle<AutomationObtainParams, AutomationObjectResult>(ExternalProtocol.AutomationObtain, Obtain);
+        channel.Handle<AutomationRegisteredNamesParams, AutomationRegisteredNamesResult>(ExternalProtocol.AutomationRegisteredNames, RegisteredNames);
         channel.Handle<AutomationInvokeParams, AutomationInvokeResult>(ExternalProtocol.AutomationInvoke, Invoke);
         channel.Handle<AutomationClassNameParams, AutomationClassNameResult>(ExternalProtocol.AutomationClassName, ClassName);
         channel.Handle<AutomationIsInstanceOfParams, AutomationIsInstanceOfResult>(ExternalProtocol.AutomationIsInstanceOf, IsInstanceOf);
@@ -356,6 +358,13 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             Handle = _handles.HandleOf(platform.GetObject(new SDK.Runtime.Abstract.Execution.ExternalObjectRequest(request.Source, request.ProgId, request.PathName, request.ServerName))),
         }, Failed<AutomationObjectResult>);
 
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.AutomationRegisteredNames"/>.
+    /// </summary>
+    public AutomationRegisteredNamesResult RegisteredNames(AutomationRegisteredNamesParams request)
+        => Answer(request.HandlingEvent, () => new AutomationRegisteredNamesResult { Names = platform.RegisteredNamesOf(request.Name)?.ToArray() },
+            Failed<AutomationRegisteredNamesResult>);
+
     /// <summary>Answers <see cref="ExternalProtocol.AutomationInvoke"/>.</summary>
     public AutomationInvokeResult Invoke(AutomationInvokeParams request) => Answer(request.HandlingEvent, () =>
     {
@@ -485,6 +494,15 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             return;
         }
 
+        // the objects the event passes, by handle, until its answer is read: the session lets go of the ones no handler kept before it answers.
+        var passed = new Dictionary<long, object>();
+        long HandleOf(object value)
+        {
+            var handle = _handles.HandleOf(value);
+            passed[handle] = value;
+            return handle;
+        }
+
         var number = Interlocked.Increment(ref _lastEvent);
         var waiting = new EventWait();
         _events[number] = waiting;
@@ -495,7 +513,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
                 Event = number,
                 Source = source,
                 Name = raised.Name,
-                Arguments = [.. raised.Arguments.Select(argument => ExternalValues.ToWire(argument, _handles.HandleOf))],
+                Arguments = [.. raised.Arguments.Select(argument => ExternalValues.ToWire(argument, HandleOf))],
                 IsSynchronous = raised.IsSynchronous,
                 DispatchId = raised.DispatchId,
             });
@@ -510,7 +528,8 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             var answered = result.Arguments;
             for (var index = 0; index < answered.Length && index < raised.Arguments.Length; index++)
             {
-                raised.Arguments[index] = ExternalValues.FromWire(answered[index], _handles.ObjectOf, SessionObjectOf);
+                raised.Arguments[index] = ExternalValues.FromWire(
+                    answered[index], handle => passed.TryGetValue(handle, out var own) ? own : _handles.ObjectOf(handle), SessionObjectOf);
             }
         }
         catch (AutomationException)
@@ -583,6 +602,21 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
 
         // makes the calls the handlers make until they are done; an asynchronous event also does the work the server asks of its thread meanwhile.
         public void Serve(Task reply, Action<TimeSpan>? serve)
+        {
+            // a form's thread that waits for the call the event is raised inside makes what they ask of it.
+            var outer = ServedCall.OfEvent;
+            ServedCall.OfEvent = ServedCall.Made;
+            try
+            {
+                MakeCalls(reply, serve);
+            }
+            finally
+            {
+                ServedCall.OfEvent = outer;
+            }
+        }
+
+        private void MakeCalls(Task reply, Action<TimeSpan>? serve)
         {
             // the answer wakes the thread as a call would.
             _ = reply.ContinueWith(_ => Wake(), TaskScheduler.Default);

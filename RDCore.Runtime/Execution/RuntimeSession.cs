@@ -85,7 +85,7 @@ internal sealed class RuntimeSession(
 
     public IExternalDispatcher? External { get; set; }
 
-    public ISessionTurn Turn { get; } = new SessionTurn();
+    public ISessionTurn Turn { get; } = new SessionTurn(halt);
 
     public ICallableBindingFactory? Callables { get; set; }
 
@@ -129,6 +129,12 @@ internal sealed class RuntimeSession(
             return false;
         }
 
+        // a program that ended or was stopped lets go of nothing: no other Terminate runs (RD-VBAL §5.4.2.22), and what is left is the wipe's to let go of.
+        if (Halt.Pending is not null && !_resetting)
+        {
+            return false;
+        }
+
         _ = Symbols.TryGetInstance(instance, out var live);
 
         // a member compiled code runs on the object holds it through Me, which is counted from here on: the member's end lets go of it.
@@ -157,6 +163,12 @@ internal sealed class RuntimeSession(
             {
                 _terminating.Remove(instance);
             }
+
+            // the handler ended the program, or stopped it: what the object holds is not let go of either.
+            if (Halt.Pending is not null)
+            {
+                return false;
+            }
         }
 
         if (Objects.RefCount(instance) != 0)
@@ -164,10 +176,10 @@ internal sealed class RuntimeSession(
             return false;
         }
 
-        // the object is going away: what it held is let go of, which can be what destroys that in turn, and nothing
-        // of it handles an event any more.
-        ReleaseFieldsOf(instance, live);
+        // the object is going away: nothing of it handles an event any more, and then what it held is let go of, which can be what destroys that in turn - an
+        // event the Class_Terminate of an object it held raises is not heard by it (MS-VBA, observed in Excel).
         Objects.DetachSubscriber(instance);
+        ReleaseFieldsOf(instance, live);
 
         // an object that something outside the workspace holds is let go of by it when the program lets go: that is the Release of a COM object.
         ExternalObjects.Release(instance);
@@ -224,6 +236,9 @@ internal sealed class RuntimeSession(
 
 internal sealed class SessionHalt : ISessionHalt
 {
+    // what asks the program to stop: handlers of its events and what stops it from outside do, on threads of their own.
+    private readonly Lock _asking = new();
+
     public RuntimeHaltKind? Pending { get; private set; }
 
     public SourceLocation? Location { get; private set; }
@@ -231,26 +246,48 @@ internal sealed class SessionHalt : ISessionHalt
     public void Request(RuntimeHaltKind kind, SourceLocation? location = null)
     {
         // the first request stands: what unwinds a program that is stopping is not another reason to stop it.
-        if (Pending is not null)
+        lock (_asking)
         {
-            return;
-        }
+            if (Pending is not null)
+            {
+                return;
+            }
 
-        Pending = kind;
-        Location = location;
+            Pending = kind;
+            Location = location;
+            Changed();
+        }
+    }
+
+    /// <summary>
+    /// The program ends as an <c>End</c> ends it, also when a break was asked for. An end that was asked for already stands, with its exit code.
+    /// </summary>
+    internal void EndTheProgram()
+    {
+        lock (_asking)
+        {
+            if (Pending is not RuntimeHaltKind.End)
+            {
+                (Pending, Location) = (RuntimeHaltKind.End, null);
+                Changed();
+            }
+        }
     }
 
     public int ExitCode { get; private set; }
 
     public void RequestEnd(int exitCode, SourceLocation? location = null)
     {
-        if (Pending is not null)
+        lock (_asking)
         {
-            return;
-        }
+            if (Pending is not null)
+            {
+                return;
+            }
 
-        Request(RuntimeHaltKind.End, location);
-        ExitCode = exitCode;
+            Request(RuntimeHaltKind.End, location);
+            ExitCode = exitCode;
+        }
     }
 
     private StepKind? _step;
@@ -261,9 +298,13 @@ internal sealed class SessionHalt : ISessionHalt
 
     public void Clear()
     {
-        Pending = null;
-        Location = null;
-        ExitCode = 0;
+        lock (_asking)
+        {
+            Pending = null;
+            Location = null;
+            ExitCode = 0;
+        }
+
         (_step, _stepping) = (null, false);
         _lastWaitedAt = null;
         Changed();
@@ -281,15 +322,16 @@ internal sealed class SessionHalt : ISessionHalt
 
     private IExecutionGate? _gate;
 
-    // how many times what the interpreter is wanted for changed: a gate given or taken, a step asked for or taken. Read by the program's thread while the
-    // debugger's thread changes it.
+    // how many times what the interpreter is wanted for changed: a gate given or taken, a step asked for or taken, the program asked to
+    // stop. Read by the program's thread while the debugger's thread changes it.
     private int _changes;
 
     private void Changed() => Interlocked.Increment(ref _changes);
 
     /// <summary>
     /// A number that is the same for as long as the interpreter is wanted for the same things (<see cref="WantsInterpreter"/>): no gate given or taken, no
-    /// step asked for or taken, no breakpoint set or cleared. Compiled code that found it need not hand a call to the interpreter compares this number at
+    /// step asked for or taken, no breakpoint set or cleared, and the program not asked to stop. Compiled code that found it need not hand a call to the
+    /// interpreter compares this number at
     /// each call instead of asking again.
     /// </summary>
     internal int Epoch => Volatile.Read(ref _changes) + _breakpoints.Version;
@@ -407,7 +449,11 @@ internal sealed class SessionHalt : ISessionHalt
 /// </summary>
 internal sealed class SessionObjects : ISessionObjects
 {
-    private readonly Dictionary<VBRuntimeObjectId, ObjectHolders> _roots = [];
+    /// <summary>
+    /// The table of the session's objects, which its symbols keep the instances of the objects in.
+    /// </summary>
+    internal LiveObjects Live { get; } = new();
+
     private readonly HashSet<VBRuntimeObjectId> _terminating = [];
     private readonly Dictionary<VBRuntimeObjectId, EventSubscription[]> _subscribers = [];
     private readonly List<Action<VBRuntimeObjectId>> _destroying = [];
@@ -463,7 +509,7 @@ internal sealed class SessionObjects : ISessionObjects
     /// <summary>
     /// How many objects the session has.
     /// </summary>
-    internal int ObjectCount => _roots.Count;
+    internal int ObjectCount => Live.CountedObjects;
 
     private readonly List<Action<VBRuntimeObjectId>> _destroyingLibraryObject = [];
 
@@ -499,38 +545,15 @@ internal sealed class SessionObjects : ISessionObjects
         }
     }
 
-    // the holders of the object removed last, which hold no cell: the next object's (CreateObject). An indexed list is not kept.
-    private ObjectHolders? _spareHolders;
-
     public VBRuntimeObjectId CreateObject()
     {
         var id = new VBRuntimeObjectId();
-        var roots = _spareHolders ?? new ObjectHolders();
-        _spareHolders = null;
-        roots.Object = id;
-        _roots[id] = _lastRoots = roots;
+        Live.Add(id).IsCounted = true;
         return id;
     }
 
-    // the holders found last: what takes a reference to an object, or lets go of one, asks for the same object's several times in a row.
-    private ObjectHolders? _lastRoots;
-
     private bool TryGetRoots(VBRuntimeObjectId instance, [NotNullWhen(true)] out ObjectHolders? roots)
-    {
-        roots = _lastRoots;
-        if (roots is not null && roots.Object.Equals(instance))
-        {
-            return true;
-        }
-
-        if (!_roots.TryGetValue(instance, out roots))
-        {
-            return false;
-        }
-
-        _lastRoots = roots;
-        return true;
-    }
+        => Live.TryGet(instance, out roots) && roots.IsCounted;
 
     public void AddRef(VBRuntimeObjectId instance, IBindingHandle handle)
     {
@@ -555,7 +578,7 @@ internal sealed class SessionObjects : ISessionObjects
 
     public int RefCount(VBRuntimeObjectId instance) => TryGetRoots(instance, out var roots) ? roots.Count : 0;
 
-    public bool TryBeginTerminate(VBRuntimeObjectId instance) => _roots.ContainsKey(instance) && _terminating.Add(instance);
+    public bool TryBeginTerminate(VBRuntimeObjectId instance) => TryGetRoots(instance, out _) && _terminating.Add(instance);
 
     public void AttachEventHandlers(VBRuntimeObjectId source, VBRuntimeObjectId subscriber, Symbol variable)
     {
@@ -564,6 +587,10 @@ internal sealed class SessionObjects : ISessionObjects
         // copy on write: a raise holds the array it started with.
         var subscriptions = _subscribers.TryGetValue(source, out var held) ? held : [];
         _subscribers[source] = [.. subscriptions, new EventSubscription(subscriber, variable)];
+        if (Live.TryGet(subscriber, out var entry))
+        {
+            entry.Subscribes = true;
+        }
     }
 
     public void DetachEventHandlers(VBRuntimeObjectId source, VBRuntimeObjectId subscriber, Symbol variable)
@@ -574,10 +601,10 @@ internal sealed class SessionObjects : ISessionObjects
         }
     }
 
-    // an object that handles no event is most objects: the predicate is made only for one that may.
+    // an object that handles no event is most objects: the sources are searched only for one that was attached to any.
     public void DetachSubscriber(VBRuntimeObjectId subscriber)
     {
-        if (_subscribers.Count > 0)
+        if (_subscribers.Count > 0 && Live.TryGet(subscriber, out var entry) && entry.Subscribes)
         {
             DetachEverywhere(subscriber);
         }
@@ -623,23 +650,18 @@ internal sealed class SessionObjects : ISessionObjects
     {
         if (TryGetRoots(instance, out var roots) && roots.Count == 0)
         {
-            _lastRoots = null;
             _terminating.Remove(instance);
             _subscribers.Remove(instance);
-            if (!roots.IsIndexed)
-            {
-                _spareHolders = roots;
-            }
-
-            return _roots.Remove(instance);
+            roots.IsCounted = false;
+            Live.RemoveIfUnused(roots);
+            return true;
         }
         return false;
     }
 
     public void Clear()
     {
-        _roots.Clear();
-        _lastRoots = null;
+        Live.StopCounting();
         _terminating.Clear();
         _subscribers.Clear();
         _temporaries.Clear();
@@ -656,18 +678,18 @@ internal sealed class SessionObjects : ISessionObjects
 /// The session's call stack — an ordinary (non-<c>Static</c>) local's storage is instead allocated per
 /// activation, on the current <see cref="ICallStackFrame"/>, when a procedure call pushes one.
 /// </param>
-internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack callStack, SymbolTable table) : ISessionSymbols
+/// <param name="table">The declared symbols.</param>
+/// <param name="objects">
+/// The session's live objects, each with its own instance: apart from the symbols, of which there is one for each declared field, shared by every
+/// instance of the class.
+/// </param>
+internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack callStack, SymbolTable table, LiveObjects objects) : ISessionSymbols
 {
     /// <inheritdoc/>
     public IVariableDefaults? Defaults { get; set; }
 
     private VBTypedValue DefaultValueOf(Symbol variable)
         => Defaults?.DefaultValueOf(variable) ?? ((ITypedSymbol)variable).ResolvedType.DefaultValue;
-
-    // live objects, keyed by the identity ISessionObjects.CreateObject minted for them - a separate
-    // registry from the four buckets above, since those hold declared *symbols* (one per declared
-    // field, shared by every instance of the class), while this holds each instance's own storage.
-    private readonly Dictionary<VBRuntimeObjectId, ObjectInstance> _instances = [];
 
     // a stable component for the session's lifetime — unlike the compile-time name lookup below, the
     // symbol->address map it owns must survive a scope-tree rebuild, not be discarded with it.
@@ -716,7 +738,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         }
 
         session.ForgetElementBlocks();
-        foreach (var instance in _instances.Values)
+        foreach (var instance in objects.Instances)
         {
             instance.ForgetAddresses();
         }
@@ -1110,7 +1132,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
             // no program is in progress: a Static of a module's procedure has storage of the session's, and one of a class's member called on an object the
             // object's (MS-VBA: each object has its own).
-            if (SessionBindings.TryGetAddress(original, out _) || _instances.Values.Any(instance => instance.HoldsStatic(original)))
+            if (SessionBindings.TryGetAddress(original, out _) || objects.Instances.Any(instance => instance.HoldsStatic(original)))
             {
                 Retired(original);
             }
@@ -1127,7 +1149,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         }
 
         var freed = SessionBindings.TryDeallocate(original);
-        foreach (var instance in _instances.Values)
+        foreach (var instance in objects.Instances)
         {
             freed |= instance.ForgetStatic(original, LettingGo);
         }
@@ -1328,13 +1350,13 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             else if (current.ScopeKind is ScopeKind.Instance)
             {
                 reset |= !sized.Dimensions.SequenceEqual(dimensions)
-                    && _instances.Values.Any(instance => instance.ClassModule.Uri.AbsoluteUri == current.ParentUri.AbsoluteUri);
+                    && objects.Instances.Any(instance => instance.ClassModule.Uri.AbsoluteUri == current.ParentUri.AbsoluteUri);
             }
             else if (current is VBLocalVariableSymbol local)
             {
                 // what the storage holds is compared, for a Static and a variable: it may have been allocated since the declaration was noted.
                 if (TryGetSessionCell(local, out var held) && IsSizedOtherwise(local, held, dimensions)
-                    || _instances.Values.Any(instance => instance.HoldsStatic(local) && instance.TryResolve(local, out var own)
+                    || objects.Instances.Any(instance => instance.HoldsStatic(local) && instance.TryResolve(local, out var own)
                         && IsSizedOtherwise(local, own, dimensions)))
                 {
                     Retired(local);
@@ -1384,13 +1406,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     public void ResetStorage()
     {
         // an object goes with the program that made it: nothing of that program is left to run a Terminate.
-        foreach (var instance in _instances.Values)
-        {
-            instance.ReleaseAll();
-        }
-
-        _instances.Clear();
-        _lastInstance = null;
+        objects.DestroyInstances();
 
         // a variable of a module, or a global, starts again from what it was defined as. Taken before any of them is touched: freeing and allocating
         // storage is what the lookup of the next one would otherwise be made over.
@@ -1422,8 +1438,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     /// <param name="session">The session these are the symbols of.</param>
     /// <remarks>
     /// A <c>Terminate</c> that reads a variable already let go of finds its initial value, or what code set it to since; one not let go of yet still holds
-    /// its object. It stops at the first <c>Terminate</c> that
-    /// leaves an error unhandled (<see cref="ISessionErrorState.Untrappable"/>), as a program stops there: what is still held is the wipe's to let go of.
+    /// its object. It stops at the first <c>Terminate</c> that leaves an error unhandled (<see cref="ISessionErrorState.Untrappable"/>), or that ends or stops
+    /// the program (<see cref="ISessionHalt.Pending"/>), as a program stops there: what is still held is the wipe's to let go of.
     /// </remarks>
     internal void LetGoOfModuleVariables(IRuntimeSession session)
     {
@@ -1435,7 +1451,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
             .ToList();
         foreach (var variable in variables)
         {
-            if (session.Errors.Untrappable is not null)
+            if (session.Errors.Untrappable is not null || session.Halt.Pending is not null)
             {
                 return;
             }
@@ -1497,8 +1513,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         return true;
     }
 
-    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(Uri moduleUri)
-        => [.. table.All().OfType<VBTypeMemberSymbol>().Where(member => member.ParentUri.AbsoluteUri == moduleUri.AbsoluteUri)];
+    public IReadOnlyList<VBTypeMemberSymbol> MembersOf(Uri moduleUri) => table.MembersOf(moduleUri);
 
     // A symbol's Uri is its parent's with the fragment extended by its own name: a symbol is under a module when it is of the same document and its
     // fragment continues the module's with a dot. VBA names are not case sensitive, and so neither is the comparison.
@@ -1542,7 +1557,8 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     public IObjectInstance CreateInstance(VBRuntimeObjectId objectId, VBClassModuleSymbol classModule)
     {
         var instance = new ObjectInstance(objectId, LayoutOf(classModule));
-        _instances[objectId] = _lastInstance = instance;
+        var entry = objects.TryGet(objectId, out var known) ? known : objects.Add(objectId);
+        entry.Instance = instance;
         return instance;
     }
 
@@ -1561,7 +1577,7 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
         _instancesExtendedAt = defined;
         var given = 0;
-        foreach (var instance in _instances.Values)
+        foreach (var instance in objects.Instances)
         {
             var held = instance.Fields.Concat(instance.StaticLocals).Select(field => field.SemanticId).ToHashSet();
             foreach (var field in LayoutOf(instance.ClassModule).Fields.Where(field => !held.Contains(field.SemanticId)))
@@ -1610,34 +1626,9 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     public bool TryGetInstance(VBRuntimeObjectId objectId, [NotNullWhen(true)][MaybeNullWhen(false)] out IObjectInstance? instance)
     {
-        if (_lastInstance is { } last && last.ObjectId.Equals(objectId))
-        {
-            instance = last;
-            return true;
-        }
-
-        if (!_instances.TryGetValue(objectId, out var found))
-        {
-            instance = null;
-            return false;
-        }
-
-        instance = _lastInstance = found;
-        return true;
+        instance = objects.TryGet(objectId, out var entry) ? entry.Instance : null;
+        return instance is not null;
     }
 
-    // the instance found last: what reads, assigns or lets go of an object asks for it several times in a row.
-    private ObjectInstance? _lastInstance;
-
-    public bool DestroyInstance(VBRuntimeObjectId objectId)
-    {
-        if (!_instances.Remove(objectId, out var instance))
-        {
-            return false;
-        }
-
-        _lastInstance = null;
-        instance.ReleaseAll();
-        return true;
-    }
+    public bool DestroyInstance(VBRuntimeObjectId objectId) => objects.TryDestroyInstance(objectId);
 }

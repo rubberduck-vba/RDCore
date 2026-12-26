@@ -125,6 +125,9 @@ internal sealed class RDFormsForm : IComponentEventSink
     // shown modal: the other windows of the form host wait, and so does the call, on a frame of the UI thread's own that hiding the form ends.
     public void ShowModal(IEnumerable<RDFormsForm> others, RDFormsForm? owner)
     {
+        // this window takes input while it is modal, even if an outer modal form or an open dialog had disabled it, and then goes back to that state.
+        var enabled = Window.IsEnabled;
+        Window.IsEnabled = true;
         var waiting = others.Where(other => other.Window.IsEnabled).ToList();
         foreach (var other in waiting)
         {
@@ -145,6 +148,7 @@ internal sealed class RDFormsForm : IComponentEventSink
         finally
         {
             _modal = null;
+            Window.IsEnabled = enabled;
             foreach (var other in waiting)
             {
                 other.Window.IsEnabled = true;

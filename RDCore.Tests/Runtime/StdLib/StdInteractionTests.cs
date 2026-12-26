@@ -393,7 +393,7 @@ public sealed class StdInteractionTests
     {
         var interaction = Substitute.For<IUserInteraction>();
         using var stop = new CancellationTokenSource();
-        var module = new StdInteraction(SubstituteSession.Create(), With(interaction), stop.Token);
+        var module = new StdInteraction(SubstituteSession.Create(), With(interaction), () => stop.Token);
 
         module.MsgBox(new VBVariantValue(new VBStringValue("x")));
         module.InputBox(new VBVariantValue(new VBStringValue("x")));

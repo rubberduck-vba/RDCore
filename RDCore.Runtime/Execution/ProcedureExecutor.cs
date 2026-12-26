@@ -99,20 +99,72 @@ namespace RDCore.Runtime.Execution;
 /// </remarks>
 public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider statements, ConditionEvaluator conditions, WithTargetEvaluator withTargets, CaseMatchEvaluator cases, ForLoopEvaluator forLoop, ForEachEvaluator forEach, JumpTableEvaluator jumpTable, ErrorHandlingEvaluator errorHandling, CancellationToken cancellation = default, AnalysisObservation? observation = null)
 {
-    // set once a program that waited for the cancellation was resumed: a cancelled token stays cancelled, and it was one break.
-    private bool _cancellationAcknowledged;
+    // set once a program that waited for the cancellation was resumed, or is over: a cancelled token stays cancelled, and it was one break. Set on the thread
+    // that ends the program, and read by the handlers of what it left in the session.
+    private volatile bool _cancellationAcknowledged;
+
+    // what stops the program that runs, while one does: the cancellation, or the end the program came to itself (StopsWith). It is never disposed of: a thread
+    // of the program can read it as the program ends.
+    private volatile CancellationTokenSource? _running;
 
     /// <summary>
     /// Whether the program is to stop between two instructions: what stops it is cancelled, and that is not a break the program was already
     /// resumed from. What compiled code polls, and hands the program to this executor for.
     /// </summary>
-    internal bool IsCancellationPending => cancellation.IsCancellationRequested && !_cancellationAcknowledged;
+    internal bool IsCancellationPending
+        => (cancellation.IsCancellationRequested || _running is { IsCancellationRequested: true }) && !_cancellationAcknowledged;
 
     /// <summary>
     /// What a call the program makes outside it is given to wait on (<see cref="ExternalCallRequest.Cancellation"/>): what stops the program, and none
     /// once the program was resumed from the break it made, which the call is not to end again.
     /// </summary>
-    internal CancellationToken CallCancellation => _cancellationAcknowledged ? CancellationToken.None : cancellation;
+    internal CancellationToken CallCancellation => _cancellationAcknowledged ? CancellationToken.None : _running?.Token ?? cancellation;
+
+    /// <summary>
+    /// Until what is returned is disposed of, <paramref name="ended"/> stops what runs with this executor as its own cancellation does: its code between two
+    /// instructions, and the calls and dialogs it waits for.
+    /// </summary>
+    /// <param name="ended">Cancelled when the program came to its end and handlers of its events are still in progress.</param>
+    /// <returns>What says the program is over.</returns>
+    internal IDisposable StopsWith(CancellationToken ended) => new Running(this, cancellation, ended);
+
+    private sealed class Running : IDisposable
+    {
+        private readonly ProcedureExecutor _executor;
+        private readonly CancellationTokenSource? _outer;
+        private readonly CancellationTokenSource _running = new();
+        private readonly CancellationTokenRegistration _stopped;
+        private readonly CancellationTokenRegistration _ended;
+
+        public Running(ProcedureExecutor executor, CancellationToken cancellation, CancellationToken ended)
+        {
+            (_executor, _outer, executor._running) = (executor, executor._running, _running);
+            _stopped = cancellation.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), _running);
+            _ended = ended.UnsafeRegister(static each => ((CancellationTokenSource)each!).Cancel(), _running);
+        }
+
+        // not disposed of, which waits for what a cancellation in progress does: hiding a form can wait for what this thread does next.
+        public void Dispose()
+        {
+            _ = _stopped.Unregister();
+            _ = _ended.Unregister();
+
+            // the program can be over between a cancellation and what it was to do here, dropped now or about to be done: a library can keep what its call was
+            // given. What that does is not waited for either.
+            if (_stopped.Token.IsCancellationRequested || _ended.Token.IsCancellationRequested)
+            {
+                _ = _running.CancelAsync();
+            }
+
+            _executor._running = _outer;
+        }
+    }
+
+    /// <summary>
+    /// The program is over: what stopped it stops nothing that runs with this executor later, such as a handler of an object the program left in the session. A
+    /// program that nothing stopped leaves its handlers what can still stop them.
+    /// </summary>
+    internal void LeaveTheCancellation() => _cancellationAcknowledged |= cancellation.IsCancellationRequested;
 
     /// <summary>The observation of the analysis the instructions are evaluated for, if they are: an analysis runs no compiled code.</summary>
     internal AnalysisObservation? Observation => observation;
@@ -197,18 +249,26 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     /// <summary>
     /// Runs the one instruction of <paramref name="list"/> at <paramref name="frame"/>'s <c>Pc</c>, as <see cref="Run(IRuntimeSession, ICallStackFrame,
     /// InstructionList, RuntimeEvaluationContext)"/> runs each - its error given the activation's handler - or, given the <paramref name="failed"/> outcome
-    /// of that instruction, which a caller other than this executor ran, the outcome alone. What compiled code hands over of an activation that has an error
-    /// handler.
+    /// of that instruction, which a caller other than this executor ran, the outcome alone. Given a <paramref name="loop"/>, it runs the instructions after it
+    /// too, until the activation is outside the loop. What compiled code hands over of an activation it goes on with.
     /// </summary>
+    /// <param name="session">The session the activation runs in.</param>
+    /// <param name="frame">The activation.</param>
+    /// <param name="list">Its instructions.</param>
+    /// <param name="context">The context it is evaluated in.</param>
+    /// <param name="failed">The outcome of the instruction, when a caller other than this executor ran it.</param>
+    /// <param name="held">The temporary count when compiled code began the statement; <see langword="null"/> when it began none.</param>
+    /// <param name="loop">The offsets in <paramref name="list"/> of the first and the last instruction of the loop to run; <see langword="null"/> for the
+    /// one instruction.</param>
     /// <returns>
     /// <see cref="RuntimeExecutionOutcome.Next"/> when the activation goes on, at the frame's <c>Pc</c>; otherwise what it returns, or what stopped it.
     /// </returns>
     internal RuntimeExecutionOutcome Step(IRuntimeSession session, CallStackFrame frame, InstructionList list, RuntimeEvaluationContext context,
-        RuntimeExecutionOutcome? failed, int? held = null)
+        RuntimeExecutionOutcome? failed, int? held = null, (int First, int Last)? loop = null)
     {
         if (failed is not { } outcome)
         {
-            return Run(session, frame, list, context, once: true, held);
+            return Run(session, frame, list, context, once: true, held, loop);
         }
 
         // a For statement whose start, end or step called a procedure that raised the error leaves its loop as one whose own header raised it does.
@@ -220,9 +280,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         if (InterceptError(session, frame, list, frame.Pc, outcome) is { } unhandled)
         {
-            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError && session.Halt.Pending is { } halt
-                ? halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break
-                : unhandled;
+            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError ? StoppedOutcome(session) ?? unhandled : unhandled;
             LetGoOfStatement(session, held, propagated);
             return propagated;
         }
@@ -242,7 +300,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
     }
 
     private RuntimeExecutionOutcome Run(IRuntimeSession session, ICallStackFrame frame, InstructionList list, RuntimeEvaluationContext context, bool once,
-        int? held = null)
+        int? held = null, (int First, int Last)? loop = null)
     {
         // the temporaries of this activation's statements are those made from here on (ObjectReferences.HoldTemporarily): each statement lets go of
         // its own before the next runs, and the last one before the activation returns. A program that was stopped does not unwind (an End runs no
@@ -252,7 +310,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         RuntimeExecutionOutcome outcome;
         try
         {
-            outcome = RunInstructions(session, frame, list, context, temporaries, once);
+            outcome = RunInstructions(session, frame, list, context, temporaries, once, loop);
         }
         finally
         {
@@ -273,9 +331,7 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         // A program that was stopped inside a call has no answer to give the statement that made the call, and a call without one fails the way a call
         // fails that the interpreter cannot answer. It was not that: the session says what stopped it, and the procedure that made the call is stopped by it too.
-        return outcome.Kind is RuntimeExecutionOutcomeKind.InternalError && session.Halt.Pending is { } halt
-            ? halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break
-            : outcome;
+        return outcome.Kind is RuntimeExecutionOutcomeKind.InternalError ? StoppedOutcome(session) ?? outcome : outcome;
     }
 
     /// <summary>
@@ -384,9 +440,10 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         };
 
     private RuntimeExecutionOutcome RunInstructions(IRuntimeSession session, ICallStackFrame frame, InstructionList list, RuntimeEvaluationContext context, int temporaries,
-        bool once)
+        bool once, (int First, int Last)? loop)
     {
         var activation = (CallStackFrame)frame;
+        var begun = list;
 
         // an activation that runs its procedure's body goes on in the edited body it is moved into while the program waits (CallStackFrame.TryRebase): after
         // it waited, and after a call it was in the middle of returns. Code run in it that is not its body - a statement typed at the break - is not moved.
@@ -395,6 +452,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         // an activation compiled code handed over in the middle of an instruction goes on inside it: what was evaluated of it is known (CallStackFrame.Known),
         // and what was asked of the program before it - a break, a step, a breakpoint - is for the instruction after it, as it is after a call statement.
         var inside = activation.Known is not null;
+
+        // asked before every instruction: the session's own halt is read as a field, not through its two interfaces.
+        var sessionHalt = session.Halt as SessionHalt;
 
         while (activation.Pc < list.Items.Length || (follows && !ReferenceEquals(activation.Body, list)))
         {
@@ -424,12 +484,13 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             // session in a state no VBA program could have produced. This is what stops a program
             // whose own control flow never would - an empty Do…Loop, a GoTo cycle. It is a break
             // like a Stop is, which is why it is requested of the session the same way.
-            if (!resumed && location is not null && cancellation.IsCancellationRequested && !_cancellationAcknowledged)
+            if (!resumed && location is not null && IsCancellationPending)
             {
 
                 // A program that can be resumed waits here, before the instruction it was about to run, and runs it when it is resumed. The cancellation is then
-                // answered: it was one break, and a token that is cancelled stays cancelled, so it is not asked about again.
-                if (session.Halt.TrySuspend(RuntimeHaltKind.Break, location))
+                // answered: it was one break, and a token that is cancelled stays cancelled, so it is not asked about again. A handler of a program that came
+                // to its end itself waits nowhere: there is nothing to resume.
+                if (cancellation.IsCancellationRequested && session.Halt.TrySuspend(RuntimeHaltKind.Break, location))
                 {
                     _cancellationAcknowledged = true;
                     _ = activation.TakeMove();
@@ -504,6 +565,12 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
             if (session.Errors.Untrappable is { } untrappable)
             {
                 return RuntimeExecutionOutcome.Error(untrappable);
+            }
+
+            // so does an End, or a Stop, in a Class_Terminate: a release has no result to carry it in.
+            if ((sessionHalt is null ? session.Halt.Pending : sessionHalt.Pending) is { } halted)
+            {
+                return StoppedBy(halted);
             }
 
             var instruction = list.Items[activation.Pc];
@@ -749,8 +816,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
                     return RuntimeExecutionOutcome.InternalError;
             }
 
-            // one instruction run (Step): the activation goes on at its Pc, wherever the instruction or its error's handler left it.
-            if (once)
+            // one instruction run (Step), or the last before the activation left the loop: it goes on at its Pc, wherever the instruction or its error's
+            // handler left it. The offsets of the loop are those of the body it was given, which an edit made while the program waited replaces.
+            if (once && !(loop is { } around && ReferenceEquals(list, begun) && activation.Pc >= around.First && activation.Pc <= around.Last))
             {
                 return RuntimeExecutionOutcome.Next;
             }
@@ -1948,15 +2016,22 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
         frame.Pc = pc;
         if (InterceptError(session, frame, list, pc, outcome) is { } unhandled)
         {
-            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError && session.Halt.Pending is { } halt
-                ? halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break
-                : unhandled;
+            var propagated = unhandled.Kind is RuntimeExecutionOutcomeKind.InternalError ? StoppedOutcome(session) ?? unhandled : unhandled;
             LetGoOfStatement(session, held, propagated);
             return propagated;
         }
 
         return Run(session, frame, list, context, once: false, held);
     }
+
+    /// <summary>
+    /// How an activation ends when the program was ended or stopped (<see cref="ISessionHalt.Pending"/>); <see langword="null"/> when it was not.
+    /// </summary>
+    internal static RuntimeExecutionOutcome? StoppedOutcome(IRuntimeSession session)
+        => session.Halt.Pending is { } halt ? StoppedBy(halt) : null;
+
+    private static RuntimeExecutionOutcome StoppedBy(RuntimeHaltKind halt)
+        => halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break;
 
     // Central error-handling interception point (MS-VBAL §5.4.4): every instruction dispatch above that
     // could produce an Error outcome routes through here before the executor loop decides whether to
@@ -1974,9 +2049,9 @@ public sealed class ProcedureExecutor(IStatementRuntimeSemanticsProvider stateme
 
         // a program stopped inside a call stays stopped, whatever error the statement that made the call failed with: that error comes from the call having
         // no value (a conversion of the value it did not give), and the program raised nothing. No handler runs, and Err is left as it is.
-        if (session.Halt.Pending is { } halt)
+        if (StoppedOutcome(session) is { } stopped)
         {
-            return halt is RuntimeHaltKind.End ? RuntimeExecutionOutcome.Halt : RuntimeExecutionOutcome.Break;
+            return stopped;
         }
 
         outcome = Raise(session, list, faultOffset, outcome);

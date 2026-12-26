@@ -204,24 +204,40 @@ internal static class RDFormsUI
 
         // the call is made for the event of the external host its thread handles, if any: what a handler of the form calls there is too.
         var raised = RemoteAutomationServer.HandlingEvent;
-        var operation = dispatcher.InvokeAsync(() =>
+
+        // what such a handler asks of the automation apartment is made by this thread, when the apartment waits for this thread's event. So is what any
+        // other call made inside this one asks, in the loop of a message box: the apartment waits no less.
+        var asker = EventThread.IsWaitedFor ? new EventThread() : null;
+        Func<T> asked = () =>
         {
             var outer = RemoteAutomationServer.HandlingEvent;
+            var outerAsker = EventThread.Asker;
             RemoteAutomationServer.HandlingEvent = raised;
+            EventThread.Asker = asker ?? outerAsker;
             try
             {
-                return Make(program, call);
+                return Run(program, call);
             }
             finally
             {
                 RemoteAutomationServer.HandlingEvent = outer;
+                EventThread.Asker = outerAsker;
             }
-        }, DispatcherPriority.Send);
-        _ = Arrived.Set();
+        };
 
         // the call completes on the UI thread, which is never the thread that waits for it.
 #pragma warning disable VSTHRD002
-        return operation.GetTask().GetAwaiter().GetResult();
+        // the UI thread waits for the server's call that raised the event this thread waits for: it makes this one there, and dispatches nothing.
+        if (ServedCall.OfEvent is { } waited && waited.TryAsk(asked, out var made))
+        {
+            asker?.WaitFor(made);
+            return made.GetAwaiter().GetResult();
+        }
+
+        var answer = dispatcher.InvokeAsync(asked, DispatcherPriority.Send).GetTask();
+        _ = Arrived.Set();
+        asker?.WaitFor(answer);
+        return answer.GetAwaiter().GetResult();
 #pragma warning restore VSTHRD002
     }
 

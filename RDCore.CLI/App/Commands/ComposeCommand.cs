@@ -77,8 +77,15 @@ internal sealed class ComposeCommand(
         }
 
         var root = image.Root.IsFile ? image.Root.LocalPath : fileSystem.Directory.GetCurrentDirectory();
-        var file = fileSystem.Path.GetFullPath(options.Output
-            ?? fileSystem.Path.Combine(root, "bin", options.Configuration.ToString(), name + ProgramCompositionImage.Extension));
+        var own = fileSystem.Path.Combine("bin", options.Configuration.ToString());
+        if (options.Output is null
+            && (ProgramOutput.RefusalOfName(name, "--output") ?? ProgramOutput.RefusalOfFolder(fileSystem, root, own)) is { } refused)
+        {
+            writer.Error(refused);
+            return 1;
+        }
+
+        var file = fileSystem.Path.GetFullPath(options.Output ?? fileSystem.Path.Combine(root, own, name + ProgramCompositionImage.Extension));
         var folder = fileSystem.Path.GetDirectoryName(file)!;
         _ = fileSystem.Directory.CreateDirectory(folder);
         await fileSystem.File.WriteAllTextAsync(file, image.ToJson(), token);

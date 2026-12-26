@@ -96,8 +96,7 @@ internal sealed class ServerEventRouter(
         // waits at a stop itself.
         if (raised.IsSynchronous)
         {
-            session.Turn.RunEvent(() => Handle(raised.Name, raised.Arguments, raised.DispatchId), raised.Serve);
-            Ended();
+            session.Turn.RunEvent(() => HandleToTheEnd(raised), raised.Serve);
             return;
         }
 
@@ -108,22 +107,15 @@ internal sealed class ServerEventRouter(
                 raised.Serve(TimeSpan.FromMilliseconds(10));
             }
 
-            session.Turn.RunEvent(() => Handle(raised.Name, raised.Arguments, raised.DispatchId), raised.Serve);
+            session.Turn.RunEvent(() => HandleToTheEnd(raised), raised.Serve);
         }
-
-        Ended();
     }
 
-    // a handler that ended the program - an End, or a debugger that stopped it there - ends the wait of the call the program is in, a modal form's Show: the forms
-    // are hidden, and nothing of the program runs as they go (MS-VBAL 5.4.2.20's End is a wipe, SessionWipe).
-    private void Ended()
+    // hiding the forms of a program that the handler ended is part of the event, which the program's end waits for: the session is not wiped meanwhile.
+    private void HandleToTheEnd(AutomationEvent raised)
     {
-        if (session.Halt.Pending is RuntimeHaltKind.End)
-        {
-            Forms.SessionForms.Of(session).HideAll(session);
-        }
-
-        Forms.SessionForms.Of(session).Wake();
+        Handle(raised.Name, raised.Arguments, raised.DispatchId);
+        Forms.SessionForms.Of(session).HideAllIfEnded(session);
     }
 
     private void Handle(string name, object?[] arguments, int? dispatchId)
@@ -343,10 +335,10 @@ internal sealed class ServerEventRouter(
     }
 
     // a handler the program was stopped in (an End, a debugger that ended it, a call that ended with the run) did not fail: there is nothing to tell. A
-    // program that waits for its forms ends with the error; any other is only told.
+    // program that waits while a form is loaded ends with the error; otherwise it is only told.
     private void Failed(RuntimeSemanticsEvaluationResult failed)
     {
-        if (session.Halt.Pending is null && !Forms.SessionForms.Of(session).TryFail(failed))
+        if (session.Halt.Pending is null && !Forms.SessionForms.Of(session).TryFail(session, failed))
         {
             Report(failed);
         }

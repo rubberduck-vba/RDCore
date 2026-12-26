@@ -18,6 +18,8 @@ internal static class CommandNames
     public const string UninstallCommand = "uninstall";
     public const string ExtensionsCommand = "extensions";
     public const string PublishExtensionCommand = "publish-ext";
+    public const string LoginCommand = "login";
+    public const string LogoutCommand = "logout";
     public const string McpCommand = "mcp";
     public static (string Name, string Alias) SplashCommand = ("splash", "s");
 }

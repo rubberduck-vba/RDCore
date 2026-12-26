@@ -69,6 +69,54 @@ foreach ($document in $RootDocuments)
     }
 }
 
+# where rdc login signs in, from RDCORE_MARKETPLACE_TENANT_ID, _CLIENT_ID and _SCOPE: $null when none of the three is set, which is a build with no
+# marketplace to sign in to. Only the publishing reads them: rdc takes these settings from platform-settings.json alone. A value is never printed.
+function Get-MarketplaceSettings
+{
+    $variables = [ordered]@{
+        TenantId = "RDCORE_MARKETPLACE_TENANT_ID"
+        ClientId = "RDCORE_MARKETPLACE_CLIENT_ID"
+        Scope = "RDCORE_MARKETPLACE_SCOPE"
+    }
+    $values = [ordered]@{}
+    foreach ($setting in $variables.Keys)
+    {
+        # trimmed: a line break or a space pasted with a value is an ordinary slip, and is not part of the value.
+        $values[$setting] = ([string][Environment]::GetEnvironmentVariable($variables[$setting])).Trim()
+    }
+
+    $missing = @($variables.Keys | Where-Object { [string]::IsNullOrEmpty($values[$_]) } | ForEach-Object { $variables[$_] })
+    if ($missing.Count -eq $variables.Count)
+    {
+        return $null
+    }
+    if ($missing.Count -gt 0)
+    {
+        throw "The marketplace variables are set all together or not at all. Missing: $($missing -join ', ')."
+    }
+
+    foreach ($setting in $variables.Keys)
+    {
+        if ($values[$setting] -match '[\s\p{Cc}]')
+        {
+            throw "$($variables[$setting]) holds white space or a control character."
+        }
+    }
+
+    $guid = [guid]::Empty
+    foreach ($setting in "TenantId", "ClientId")
+    {
+        if (-not [guid]::TryParseExact($values[$setting], "D", [ref]$guid))
+        {
+            throw "$($variables[$setting]) is not a GUID (xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)."
+        }
+    }
+    return $values
+}
+
+# checked now, so that a wrong value fails before the platform root is wiped and a long publish.
+$Marketplace = Get-MarketplaceSettings
+
 # the trimmed first line a git command prints for this repo, or $null when git is missing or fails.
 # stderr is merged and dropped, and only the exit code decides: under Windows PowerShell 5.1 a redirected
 # stderr line throws while $ErrorActionPreference is Stop, even when git succeeds (a warning, say).
@@ -413,6 +461,18 @@ $PlatformSettings = @'
   }
 }
 '@
+if ($Marketplace)
+{
+    # through the serializer, which escapes whatever a value holds. Without a marketplace the text above is written as it is.
+    $settings = $PlatformSettings | ConvertFrom-Json
+    $settings.Configuration | Add-Member -NotePropertyName CLI -NotePropertyValue ([ordered]@{ Marketplace = $Marketplace })
+    $PlatformSettings = $settings | ConvertTo-Json -Depth 8
+    Write-Host "🔑 This build has the marketplace to sign in to."
+}
+else
+{
+    Write-Host "ℹ️ No RDCORE_MARKETPLACE_* variables: this build has no marketplace to sign in to."
+}
 $PlatformSettingsPath = Join-Path $PlatformRoot "platform-settings.json"
 [IO.File]::WriteAllText($PlatformSettingsPath, $PlatformSettings.Replace("`r`n", "`n") + "`n", (New-Object Text.UTF8Encoding $false))
 

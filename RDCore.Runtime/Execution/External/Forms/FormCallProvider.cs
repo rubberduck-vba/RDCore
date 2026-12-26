@@ -24,6 +24,7 @@ using RDCore.SDK.Runtime.StdLib;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Errors;
+using System.Runtime.CompilerServices;
 using static RDCore.SDK.Runtime.Libraries.MemberKind;
 
 namespace RDCore.Runtime.Execution.External.Forms;
@@ -59,8 +60,7 @@ namespace RDCore.Runtime.Execution.External.Forms;
 /// server calls, as it does every other member of the form.
 /// </para>
 /// <para>
-/// 🚧 Not yet: the <c>UserForms</c> collection; the window's own events (<c>Activate</c>, <c>Deactivate</c>, the close button's <c>QueryClose</c>); the form
-/// object's other members (<c>Move</c>, <c>Tag</c>…), which say so.
+/// 🚧 Not yet: the form object's other members (<c>Move</c>, <c>Tag</c>…), which say so.
 /// </para>
 /// </remarks>
 /// <param name="session">The session whose forms these are.</param>
@@ -623,10 +623,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
         try
         {
-            using (session.Turn.Yield())
-            {
-                outside.Forms.Show(hosted, modal, owner);
-            }
+            ShowHosted(hosted, modal, owner, request.Cancellation);
         }
         finally
         {
@@ -660,12 +657,71 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
             ? Convert.ToInt32(argument.RuntimeValue.BoxedValue, System.Globalization.CultureInfo.InvariantCulture) != 0
             : designer is null || (designer.ShowModal ?? !designer.HasVisualBasic6FormModel);
 
+        ShowHosted(hosted, modal, owner: null, request.Cancellation);
+        return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+    }
+
+    // shows a form, with the turn given up. A modal one is waited for until it is hidden, which the end of the run does (stopped); one the run ended before is
+    // not shown. A form that is not on the screen yet as the run ends is missed: it is waited for until the user closes it.
+    private void ShowHosted(object hosted, bool modal, object? owner, CancellationToken stopped)
+    {
         using (session.Turn.Yield())
         {
-            outside.Forms.Show(hosted, modal);
+            if (modal && stopped.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var isOver = new StrongBox<bool>();
+            var hiding = modal ? stopped.UnsafeRegister(_ => HideStopped(hosted, isOver), null) : default;
+            try
+            {
+                outside.Forms.Show(hosted, modal, owner);
+            }
+            finally
+            {
+                // not disposed of, which waits for the callback: it is told that there is nothing left to hide.
+                _ = hiding.Unregister();
+                lock (isOver)
+                {
+                    isOver.Value = true;
+                }
+            }
+        }
+    }
+
+    // hides the form a stopped run shows, unless its Show is over, on a thread of its own: the thread the windows are on can be waiting for a call of a
+    // handler, and what ends that call is told of the same cancellation after this. The program is not over before the form is hidden, or its host is ended:
+    // the next run can show the same form, which a late Hide must not hide.
+    private void HideStopped(object hosted, StrongBox<bool> isOver)
+    {
+        IDisposable? keeping;
+        lock (isOver)
+        {
+            if (isOver.Value)
+            {
+                return;
+            }
+
+            keeping = (session.Turn as SessionTurn)?.KeepsTheProgram();
         }
 
-        return RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+        void Hide()
+        {
+            using (keeping)
+            {
+                try
+                {
+                    outside.Forms.Hide(hosted);
+                }
+                catch (Exception)
+                {
+                    // the form is gone by now, or its host: nothing is left to hide, and nobody to tell.
+                }
+            }
+        }
+
+        _ = Task.Factory.StartNew(Hide, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
     }
 
     // a call of the form host is a call of a server, made with the turn given up as any other is: the thread the host makes it on can be handling

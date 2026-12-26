@@ -133,6 +133,9 @@ internal sealed class ProgramDebugAdapter(
     private bool _waiting;
     private IDisposable? _takesStops;
 
+    // whether a request that answers when the program next waits or is over is being made: with none, nothing else says that the program is over.
+    private bool _asked;
+
     // an edit was loaded while the program waited, which it goes on with, and its next stop is told as invalidating what the client showed; and whether the client
     // takes that. One request at a time has the program go on.
     private bool _editedWhileWaiting;
@@ -608,11 +611,21 @@ internal sealed class ProgramDebugAdapter(
     // runs a request that answers when the program next waits or is over, on its own: the client has been answered already.
     private void Run(Func<CancellationToken, Task<ExecuteResult>> request, bool starting = false)
     {
+        lock (_sync)
+        {
+            _asked = true;
+        }
+
         _ = Task.Run(async () =>
         {
             try
             {
                 var result = await request(_lifetime.Token);
+                lock (_sync)
+                {
+                    _asked = false;
+                }
+
                 await ReportAsync(result, starting);
             }
             catch (OperationCanceledException) when (_lifetime.IsCancellationRequested)
@@ -1123,10 +1136,30 @@ internal sealed class ProgramDebugAdapter(
 
     public async Task<TerminateResponse> Handle(TerminateArguments request, CancellationToken cancellationToken)
     {
-        // a program in a call outside it ends when the call returns: the request that runs it answers then, and the end is told as the end of any run is.
+        // a program in a call outside it ends when the call returns: the request that runs it answers then, and the end is told as the end of any run is. One
+        // that waited has no such request: its end is waited for until it comes, and told.
         if ((await debugging.TerminateAsync(wipe: true, cancellationToken)).Stopping)
         {
             Say(DebuggerMessages.StillStopping, OutputEventCategory.Console);
+            bool asked;
+            lock (_sync)
+            {
+                asked = _asked;
+            }
+
+            if (!asked)
+            {
+                Run(async token =>
+                {
+                    while ((await debugging.TerminateAsync(wipe: true, token)).Stopping)
+                    {
+                    }
+
+                    await TerminateAsync(exitCode: 0);
+                    return new ExecuteResult { Outcome = ExecutionOutcome.Halted };
+                });
+            }
+
             return new TerminateResponse();
         }
 

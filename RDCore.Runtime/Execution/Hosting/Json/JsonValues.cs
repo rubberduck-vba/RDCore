@@ -100,9 +100,13 @@ internal sealed partial class JsonValues(
 
     // the value of the declared type that json is; the error it is instead, when it is none, or the error a member it gives a value to raised, as the
     // member raised it.
-    public IVBRaisableError? FromJson(JsonNode? json, VBType declared, out VBTypedValue? value)
+    public IVBRaisableError? FromJson(JsonNode? json, VBType declared, out VBTypedValue? value) => FromJson(json, declared, out value, out _);
+
+    // raisedByProgram: whether the error is one that code of the program the conversion ran left (a Class_Initialize, a Property Let or Set), and not one the
+    // conversion refuses json with.
+    public IVBRaisableError? FromJson(JsonNode? json, VBType declared, out VBTypedValue? value, out bool raisedByProgram)
     {
-        value = null;
+        (value, raisedByProgram) = (null, false);
         try
         {
             value = In(json, declared);
@@ -114,6 +118,7 @@ internal sealed partial class JsonValues(
         }
         catch (Raised raised)
         {
+            raisedByProgram = true;
             return raised.Error;
         }
     }

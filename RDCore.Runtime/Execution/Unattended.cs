@@ -27,9 +27,9 @@ internal static class Unattended
     }
 
     /// <summary>
-    /// The error a program run unattended fails the run with when it returns from its entry point with a form of Visual Basic 6.0's form model still
-    /// loaded: nobody is there to unload it, and the run would last for it. The same error as a dialog's (<see cref="NobodyToAnswer"/>), recorded as one no
-    /// handler of the program catches (<see cref="ISessionErrorState.RaiseUntrappable"/>).
+    /// The error a program run unattended fails the run with when a form of Visual Basic 6.0's form model is still loaded as it returns from its entry point,
+    /// or once its handlers are done: nobody is there to unload it, and the run would last for it. The same error as a dialog's
+    /// (<see cref="NobodyToAnswer"/>), recorded as one no handler of the program catches (<see cref="ISessionErrorState.RaiseUntrappable"/>).
     /// </summary>
     /// <param name="session">The session the program runs in.</param>
     /// <param name="form">The name of the form left loaded.</param>

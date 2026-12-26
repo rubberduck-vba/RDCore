@@ -358,7 +358,7 @@ namespace RDCore.LanguageServer.Debugging {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to The program is still stopping: it waits for an outside call to return, and ends when it does..
+        ///   Looks up a localized string similar to The program is still stopping: it, or a handler of one of its events, waits for an outside call to return. The program ends when it does..
         /// </summary>
         internal static string StillStopping {
             get {

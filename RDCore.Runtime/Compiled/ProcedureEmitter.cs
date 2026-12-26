@@ -615,7 +615,7 @@ internal sealed partial class ProcedureEmitter
             }
 
             case CaseStep caseStep:
-                EmitCase(caseStep);
+                EmitCase(caseStep, _instructions[caseStep.Else]);
                 break;
 
             // what the Variant holds decides what its Let is: one the evaluation on payloads declines - of a String, over an object - the interpreter runs
@@ -864,8 +864,8 @@ internal sealed partial class ProcedureEmitter
     }
 
     // CaseMatchEvaluator.TryMatchUnboxed: the first clause that matches falls through into the Case's block - the two comparisons of a To range both made -
-    // and none goes to the next Case. A comparison that fails fails the whole Case, which the interpreter matches from its first clause.
-    private void EmitCase(CaseStep caseStep)
+    // and none goes to unmatched, the next Case. A comparison that fails fails the whole Case, which the interpreter matches from its first clause.
+    private void EmitCase(CaseStep caseStep, Label unmatched)
     {
         var failure = FailureAt(caseStep.Offset);
         var matched = _il.DefineLabel();
@@ -885,7 +885,7 @@ internal sealed partial class ProcedureEmitter
             _il.Emit(OpCodes.Brtrue, matched);
         }
 
-        _il.Emit(OpCodes.Br, _instructions[caseStep.Else]);
+        _il.Emit(OpCodes.Br, unmatched);
         _il.MarkLabel(matched);
     }
 
@@ -901,9 +901,9 @@ internal sealed partial class ProcedureEmitter
         EmitCompare((CompareNode)compared, failure);
     }
 
-    // the instruction at offset run by the interpreter alone (CompiledActivation.Recover). When it falls through to the next instruction, nothing changed
-    // the state of a loop of compiled code - only its statement does, and a Next, which jumps - and only the variables and the function result are read
-    // back; anywhere else, the activation goes on as it does after any recovery (EmitRecover). The exception is the opener of a For or a Select Case: the
+    // the instruction at offset run by the interpreter alone, or the loop left to it that holds it (CompiledActivation.Recover). When it falls through to
+    // the next instruction, nothing changed the state of a loop of compiled code (only its statement does, and a Next, which jumps), and only the variables
+    // and the function result are read back; anywhere else, the activation goes on as it does after any recovery (EmitRecover). The exception is the opener of a For or a Select Case: the
     // interpreter holds the loop's end and step, or the selector, and compiled code reads them back only by the full re-entry, so an opener goes there and
     // its Next, or its Cases, stay compiled.
     private void EmitStepped(int offset)
@@ -1372,7 +1372,10 @@ internal sealed partial class ProcedureEmitter
         _il.MarkLabel(returned);
         if (holds)
         {
-            EmitEndStatement(call.Offset + 1);
+            // the interpreter is asked for once what the call returned is stored (EmitAfterCall, EmitAfterNestedCall).
+            _il.Emit(OpCodes.Ldarg_0);
+            _il.Emit(OpCodes.Ldc_I4, call.Offset + 1);
+            _il.Emit(OpCodes.Call, Activation.GetMethod(nameof(CompiledActivation.EndStatement))!);
         }
 
         return (integral, floating);
@@ -1625,11 +1628,11 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ret);
     }
 
-    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not.
+    // whether the subroutine's label is inside a For loop compiled code counts and the GoSub is not: whichever engine runs the loop's For statement.
     private bool JumpsIntoAFor(GoSubStep goSub)
-        => _analysis.Steps.OfType<ForOpenStep>().Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
+        => _analysis.Loops.Any(loop => IsInside(loop, goSub.Target) && !IsInside(loop, goSub.Offset));
 
-    private static bool IsInside(ForOpenStep loop, int offset) => offset > loop.Offset && offset < loop.Past;
+    private static bool IsInside(CompiledForLoop loop, int offset) => offset > loop.Opener && offset < loop.Past;
 
     // the activation is handed to the interpreter between two instructions, before this one, when the program is to stop or a debugger is attached.
     private void EmitPoll(int offset)
@@ -1662,13 +1665,17 @@ internal sealed partial class ProcedureEmitter
         _il.Emit(OpCodes.Ldc_I4_0);
         _il.Emit(OpCodes.Stloc, loop.Spilled);
 
-        // the opener is over once the counter is given the start: what its calls returned is let go of before its first test (EmitObjectStatement).
-        if (_inObjectStatement)
+        if (!_inObjectStatement)
         {
-            EmitEndStatement(open.Offset + 1);
+            EmitPastTheEnd(loop, start, open.Kind, _instructions[open.Past]);
+            return;
         }
 
-        EmitPastTheEnd(loop, start, open.Kind, _instructions[open.Past]);
+        // what its calls returned is let go of once the first test says where the program goes on (EmitObjectStatement): the test reads nothing a
+        // Class_Terminate can change.
+        var past = _il.DefineLabel();
+        EmitPastTheEnd(loop, start, open.Kind, past);
+        EmitEndStatement(open.Offset + 1, past, open.Past);
     }
 
     // TryStepForUnboxed: the counter given its value plus the step - computed in the extended format for a floating-point counter - and the body run again
