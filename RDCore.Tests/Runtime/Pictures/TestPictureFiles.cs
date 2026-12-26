@@ -100,6 +100,17 @@ internal static class TestPictureFiles
         return bytes;
     }
 
+    // the record a .frx keeps a picture property's file in: the length of the rest, the picture signature, the file's length and the file.
+    public static byte[] FrxRecord(byte[] file)
+    {
+        var bytes = new byte[12 + file.Length];
+        BinaryPrimitives.WriteInt32LittleEndian(bytes, file.Length + 8);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(4), 0x0000746C);
+        BinaryPrimitives.WriteInt32LittleEndian(bytes.AsSpan(8), file.Length);
+        file.CopyTo(bytes, 12);
+        return bytes;
+    }
+
     private static byte[] IconImage(int side)
     {
         var mask = (side + 31) / 32 * 4;

@@ -40,6 +40,11 @@ public sealed class ExternalAutomationServiceTests
     {
         public List<object> Released { get; } = [];
 
+        // the one object that is a picture, and what it pictures.
+        public (object Target, SessionPicture Content)? Pictured { get; set; }
+
+        public SessionPicture? PictureOf(object target) => Pictured is { } pictured && ReferenceEquals(pictured.Target, target) ? pictured.Content : null;
+
         public List<SessionObjectReference> Changed { get; } = [];
 
         public void SessionObjectChanged(SessionObjectReference changed) => Changed.Add(changed);
@@ -111,6 +116,25 @@ public sealed class ExternalAutomationServiceTests
         });
 
     private static ExternalValue Wire(object? value) => ExternalValues.ToWire(value, _ => 0);
+
+    [TestMethod]
+    public void APictureOfTheServers_CrossesWithItsBytes_AndAnyOtherObjectAsNone()
+    {
+        var platform = new FakePlatform();
+        var service = new ExternalAutomationService(platform);
+        var pictured = Create(service);
+        platform.Pictured = (platform.LastCreated!, new SessionPicture([1, 2, 3], 16, 32, IsNew: false));
+        var other = Create(service);
+
+        var picture = service.Picture(new AutomationPictureParams { Target = pictured });
+        var none = service.Picture(new AutomationPictureParams { Target = other });
+
+        Assert.IsNull(picture.Failure);
+        CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, picture.Picture!.Bytes);
+        Assert.AreEqual((16, 32), (picture.Picture.Width, picture.Picture.Height));
+        Assert.IsNull(none.Failure);
+        Assert.IsNull(none.Picture);
+    }
 
     [TestMethod]
     public void AnObjectTheServerHandsOverTwice_IsOneHandle()

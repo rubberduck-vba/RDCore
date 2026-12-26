@@ -252,6 +252,29 @@ public sealed class RDFormsFormHostTests
         }
     }
 
+    // the routing server answers what a picture of the form's holds only if it asks RDForms' server: the interface's own answer is none.
+    [TestMethod]
+    public void AnExternalHostsServer_SaysWhatAPictureOfAFormsFilePictures()
+    {
+        var file = RDCore.Tests.Runtime.Pictures.TestPictureFiles.Gif(7, 5);
+        var (automation, forms) = RDFormsHosting.Compose(UnavailableAutomationServer.Instance, UnavailableFormHost.Instance, new FormsOptions { Headless = true });
+        var form = forms.Create(PortedForm(
+            "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Form1\">\n" +
+            $"  <Image Name=\"Image1\" Picture=\"{Convert.ToBase64String(file)}\" />\n" +
+            "</Form>\n"));
+        try
+        {
+            var image = automation.Invoke(form, "Image1", AutomationInvocation.Get, [], [], CultureInfo.InvariantCulture)!;
+            var picture = automation.Invoke(image, "Picture", AutomationInvocation.Get, [], [], CultureInfo.InvariantCulture)!;
+
+            CollectionAssert.AreEqual(file, automation.PictureOf(picture)?.Bytes);
+        }
+        finally
+        {
+            forms.Destroy(form);
+        }
+    }
+
     [TestMethod]
     public void AVisualBasicControlsPositionAndSize_AreInTwips_AsItsDesignerWritesThem()
     {
