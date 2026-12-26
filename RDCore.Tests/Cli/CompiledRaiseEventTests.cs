@@ -364,6 +364,7 @@ public sealed class CompiledRaiseEventTests
     // a raise, its handler included, makes no object: a thousand of them allocate less than one object each. The bytes are those of the thread that runs the
     // program, which calls the probe on it. The first call of FireMany makes what is made once.
     [TestMethod]
+    [TestCategory(TestCategories.Slow)]
     public async Task ARaisedEvent_AllocatesNothing()
     {
         const int Turns = 1000;
