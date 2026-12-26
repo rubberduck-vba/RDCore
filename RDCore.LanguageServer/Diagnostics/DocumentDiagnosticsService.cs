@@ -780,9 +780,9 @@ internal sealed class DocumentDiagnosticsService(
         public IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>> Found { get; set; } = new Dictionary<Uri, IReadOnlyList<Diagnostic>>();
     }
 
-    // Stamp: of the workspace as it was when asked; null for an extension that does not say which analyzers read semantics (one built on an SDK before
-    // RDCore.SDK 0.6.2-alpha), which is not sent the trees again. Sent: the HasSemantics of the payload it answered. Failures: the requests that failed since
-    // the last that did not. SemanticsFor: the phases it wants to be sent with semantics.
+    // Stamp: of the workspace as it was when asked; null, in the run of the trees, for an extension that does not say which analyzers read semantics (such as
+    // one built on an SDK before RDCore.SDK 0.6.2-alpha), which is not sent the trees again. Sent: the HasSemantics of the payload it answered. Failures: the
+    // requests that failed since the last that did not. SemanticsFor: the phases it wants to be sent with semantics.
     private sealed record ProviderAnswer(string? Stamp, bool? Sent, int Failures, AnalysisPhase? SemanticsFor,
         IReadOnlyList<(Uri Document, int SourceVersion, IReadOnlyList<Diagnostic> Diagnostics)> Modules);
 
@@ -922,7 +922,7 @@ internal sealed class DocumentDiagnosticsService(
             parsed.Add((module, await parsing.ParseDocumentAsync(module.Id.Uri.ToUri(), token)));
         }
 
-        // a refused module's semantics are left out, so nothing is looked for without them; once for each project the modules are of.
+        // a refused module's semantics are left out: with no semantics to send, the refused are not looked for; otherwise once for each project of the modules.
         var none = new Dictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>();
         var refused = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>>(WorkspacePaths.Comparer);
         var payloads = new List<DiagnoseDocumentPayload>();
