@@ -53,8 +53,8 @@ public static class ReferenceQuery
         var lateBound = new List<NameOccurrence>();
         foreach (var occurrence in found.Occurrences)
         {
-            // a member of an Object or a Variant is bound when the code runs: what it refers to is not known.
-            if (RenameBinding.IsLateBound(occurrence))
+            // a member of an Object or a Variant is bound when the code runs, and so is an argument named in a call of it: what it refers to is not known.
+            if (RenameBinding.IsBoundByTheRun(occurrence))
             {
                 lateBound.Add(occurrence);
                 continue;
@@ -91,7 +91,7 @@ public static class ReferenceQuery
     {
         var form = occurrence.Kind switch
         {
-            OccurrenceKind.Declaration => ReferenceForm.Declaration,
+            OccurrenceKind.Declaration or OccurrenceKind.ModuleName => ReferenceForm.Declaration,
             OccurrenceKind.Type when occurrence.Node is AsTypeExpressionNode => ReferenceForm.TypeName,
             OccurrenceKind.Type when occurrence.Node is MemberAccessExpressionNode => ReferenceForm.Member,
             OccurrenceKind.Name or OccurrenceKind.RaisedEvent or OccurrenceKind.Type => ReferenceForm.Name,

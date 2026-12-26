@@ -151,13 +151,35 @@ public static class RenameBinding
     internal static bool IsLateBound(NameOccurrence occurrence)
         => occurrence is { Binding: null, Kind: OccurrenceKind.Member, Fact: { } fact } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.LateBound);
 
+    // MS-VBAL §5.6.13.1: an argument named in a late-bound call names a parameter of the member the run finds: the call's member, as Find has it where its own
+    // name is searched; null for any other name.
+    private static NameOccurrence? LateBoundCallOf(NameOccurrence argument)
+        => argument is { Binding: null, Kind: OccurrenceKind.NamedArgument, Callee: { Expression: MemberAccessExpressionNode access, Fact: var fact } }
+            && argument with { Kind = OccurrenceKind.Member, Node = access, Fact = fact, Callee = null } is var member && IsLateBound(member)
+            ? member
+            : null;
+
+    // whether what a name refers to is found when the code runs: a member accessed late-bound, or an argument named in a call of one.
+    internal static bool IsBoundByTheRun(NameOccurrence occurrence) => IsLateBound(occurrence) || LateBoundCallOf(occurrence) is not null;
+
     // whether a late-bound access may call one of the symbols: a member of a class that code outside of it can call, on an object that may be of that class.
     internal static bool MayBeCalledLateBound(RenameContext context, IReadOnlyList<Symbol> symbols, NameOccurrence occurrence)
         => LateBoundMatchOf(context, symbols, occurrence) != LateBoundMatch.None;
 
-    // whether a late-bound access may call one of the symbols, and whether what is known of the object says it may hold the symbol's class.
+    // whether a late-bound access may call one of the symbols, and whether what is known of the object says it may hold the symbol's class. An argument named in
+    // a late-bound call may name a parameter of a procedure the call may call.
     internal static LateBoundMatch LateBoundMatchOf(RenameContext context, IReadOnlyList<Symbol> symbols, NameOccurrence occurrence)
     {
+        if (LateBoundCallOf(occurrence) is { Node: MemberAccessExpressionNode called } call)
+        {
+            return LateBoundMatchOf(context,
+                [.. symbols.OfType<VBParameterSymbol>()
+                    .Select(parameter => NameOccurrences.SymbolOf(context, new SemanticId(parameter.ParentUri)))
+                    .OfType<Symbol>()
+                    .Where(procedure => string.Equals(procedure.Name, called.Member.IdentifierName, StringComparison.OrdinalIgnoreCase))],
+                call);
+        }
+
         if (!IsLateBound(occurrence))
         {
             return LateBoundMatch.None;

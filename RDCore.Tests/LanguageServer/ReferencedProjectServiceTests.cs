@@ -141,13 +141,15 @@ public sealed class ReferencedProjectServiceTests
         Assert.IsEmpty(Sut().ProjectsReferencedBy(ConsoleRoot));
     }
 
+    private const string Board = "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Board\"\r\n"
+        + "Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = True\r\n"
+        + "Public Sub Reset()\r\nEnd Sub\r\n";
+
     // an exposed class whose VB_PredeclaredId is True: its default instance is a name of the referencing project, beside the class.
     [TestMethod]
     public void TheDefaultInstanceOfAnExposedPredeclaredClass_IsANameOfTheReferencingProject()
     {
-        Add(Lib, "Board.cls", "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Board\"\r\n"
-            + "Attribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = True\r\n"
-            + "Public Sub Reset()\r\nEnd Sub\r\n");
+        Add(Lib, "Board.cls", Board);
 
         var symbols = Sut().LibrariesOf(SymbolUri.Root(ConsoleRoot), ConsoleRoot);
 
@@ -259,17 +261,40 @@ public sealed class ReferencedProjectServiceTests
     public async Task AProcedureOfAReferencedProject_IsHovered_InTheWorkspaceNavigationComposes()
     {
         Add(ConsoleRoot, "Fleet.bas", "Attribute VB_Name = \"Fleet\"\r\nPublic Sub Deploy()\r\n    Grid.PlaceShip\r\nEnd Sub\r\n");
+        var (workspace, fleet) = await ComposeFleetAsync();
+
+        var hover = workspace.Hover(fleet, new Position(2, 11));
+
+        Assert.IsNotNull(hover, "PlaceShip is a Public Sub of NavalLib's Grid, which NavalConsole references");
+        StringAssert.Contains(hover.Value.Hover.Declaration, "PlaceShip");
+    }
+
+    // MS-VBAL §5.2.4.1.2: the name of a class with a default instance means the class where a type is named, and the instance where a value is.
+    [TestMethod]
+    [DataRow(2, DisplayName = "asked where a type is named")]
+    [DataRow(3, DisplayName = "asked at the default instance")]
+    public async Task TheReferencesOfAPredeclaredClassOfAReferencedProject_AreItsUsesAsATypeAndAsAValue(int line)
+    {
+        Add(Lib, "Board.cls", Board);
+        Add(ConsoleRoot, "Fleet.bas", "Attribute VB_Name = \"Fleet\"\r\nPublic Sub Deploy()\r\n    Dim b As Board\r\n    Board.Reset\r\nEnd Sub\r\n");
+        var (workspace, fleet) = await ComposeFleetAsync();
+
+        var (locations, _) = workspace.References(fleet, new Position(line, line == 2 ? 14 : 6), includeDeclaration: true);
+
+        CollectionAssert.AreEqual(
+            new[] { "Fleet.bas (2,13)", "Fleet.bas (3,4)" },
+            locations.Select(each => $"{Path.GetFileName(each.Uri.GetFileSystemPath())} ({each.Range.Start.Line},{each.Range.Start.Character})").ToArray());
+    }
+
+    // the workspace the rename service composes, and the document of its Fleet.bas.
+    private async Task<(RenameWorkspace Workspace, Uri Fleet)> ComposeFleetAsync()
+    {
         var (documents, parsing) = Services();
         var options = Microsoft.Extensions.Options.Options.Create(new SdkAppOptions
         {
             Workspace = new SdkWorkspaceOptions { WorkspaceUri = ConsoleRoot, Language = "vba" },
         });
         var rename = new RenameService(documents, parsing, Sut(documents, parsing), _libraries, options, NullLogger<RenameService>.Instance, _projects);
-        var fleet = _modules.Single(module => module.Document.Name == "Fleet").Document.Id.Uri.ToUri();
-
-        var hover = (await rename.ComposeAsync(CancellationToken.None))!.Hover(fleet, new Position(2, 11));
-
-        Assert.IsNotNull(hover, "PlaceShip is a Public Sub of NavalLib's Grid, which NavalConsole references");
-        StringAssert.Contains(hover.Value.Hover.Declaration, "PlaceShip");
+        return ((await rename.ComposeAsync(CancellationToken.None))!, _modules.Single(module => module.Document.Name == "Fleet").Document.Id.Uri.ToUri());
     }
 }

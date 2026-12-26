@@ -580,8 +580,20 @@ public sealed class SymbolNavigationTests
     {
         var context = Workspace();
 
-        CollectionAssert.AreEqual(new[] { "Program:Dim c As Class1", "Program:Set c = New Class1" },
+        CollectionAssert.AreEqual(new[] { "Class1:Attribute VB_Name = \"Class1\"", "Program:Dim c As Class1", "Program:Set c = New Class1" },
             Referenced(context, SymbolNavigation.ReferencesAt(context, ModuleUri("Program"), At(context, "Program", "Dim c As Class1", "Class1"))));
+    }
+
+    [TestMethod]
+    public void AClass_IsReferredTo_FromItsVBName_AsFromAUse()
+    {
+        var context = Workspace();
+        var (module, name) = (ModuleUri("Class1"), At(context, "Class1", "VB_Name", "Class1"));
+
+        CollectionAssert.AreEqual(new[] { "Class1:Attribute VB_Name = \"Class1\"", "Program:Dim c As Class1", "Program:Set c = New Class1" },
+            Referenced(context, SymbolNavigation.ReferencesAt(context, module, name)));
+        CollectionAssert.AreEqual(new[] { "Program:Dim c As Class1", "Program:Set c = New Class1" },
+            Referenced(context, SymbolNavigation.ReferencesAt(context, module, name, includeDeclaration: false)));
     }
 
     [TestMethod]

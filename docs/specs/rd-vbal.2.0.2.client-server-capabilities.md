@@ -460,7 +460,7 @@ A project of the workspace is renamed where its name qualifies a module or a mem
 
 A string is renamed where a member of a library calls a member of a module by its name in it: the procedure name of `CallByName` (**MS-VBAL §6.1.2.8.1.1**), a macro `Application.Run` runs, a procedure `Application.OnTime` or `OnKey` calls later, or the `OnAction` of a control. The string can be qualified (`"Module1.Foo"`, `"'Book1.xlsm'!Foo"`); one that names another module of the workspace is not renamed. What a string says is only known when the code runs, so the user confirms these edits. A string left as it is names nothing the call can find, and the call fails only when the code runs.
 
-A member accessed late-bound (on an `Object` or a `Variant`) with the symbol's name is renamed too, when the symbol is a member of a class that code outside the class can call (not `Private`). Which member the access calls is only known when the code runs (**MS-VBAL §5.6.12**), so the user confirms these edits as well. What is known of the classes the object may hold decides which accesses are proposed (`PossibleClasses`):
+A member accessed late-bound (on an `Object` or a `Variant`) with the symbol's name is renamed too, when the symbol is a member of a class that code outside the class can call (not `Private`). Which member the access calls is only known when the code runs (**MS-VBAL §5.6.12**), so the user confirms these edits as well. A parameter of such a member is renamed the same way where a late-bound call of the member names it (`late.Move left:=2`, **MS-VBAL §5.6.13.1**). What is known of the classes the object may hold decides which accesses are proposed (`PossibleClasses`):
 
 - An object may hold any class, unless something knows them all. An access on it is proposed.
 - The code knows them all for a local or a `Private` variable of the module, when every `Set` of it names its class (`New Class1`, a variable or a function `As Class1`, `Me`, `CreateObject` of a class the project resolves, `Nothing`), and the variable is never the variable of a `For Each` loop or a whole argument of a call, written by its name alone or through its module's (`Module1.held`). An access on it is proposed only when one of those classes is the symbol's.
@@ -495,7 +495,7 @@ A rename that is refused is answered with an error (`RequestFailed`) whose messa
 |The symbol is a control of a form that neither Visual Basic 6.0 nor Microsoft Forms designed|Its designer names it, and would not be renamed with it.|
 |The symbol is a procedure bound to an event it handles or to an interface member it implements, and the workspace declares neither part of its name (`Class_Initialize`, `UserForm_Click`, a handler of its document's host, an implementation of a library's class)|Renamed whole, it would be bound to neither. A procedure that is only named like one (`Form_Foo` in a class that is not a form) is renamed like any other.|
 |The symbol is a procedure of a document module whose host is not known, or whose host's class the project does not resolve|What the host calls it for is not known, and the rename could make that call fail.|
-|The symbol is an external procedure (`Declare`), or the workspace does not declare it|It is named by its library.|
+|The symbol is an external procedure (`Declare`), or the workspace does not declare it: a member of a library, including one a form has from its form library (`Me.Show`, and `Show`'s `Modal` parameter)|It is named by its library.|
 
 > [!NOTE]
 > **Not implemented.** Renaming a control whose name a property of its form holds, in that property.
@@ -557,7 +557,8 @@ symbol named at the position (`SymbolNavigation.ReferencesAt`): the names a rena
 symbol would rename (table above), and, for a class, a module, a `Type` or an `Enum`, the names of the type in `As` clauses and after `New`, `TypeOf ... Is` and
 `Implements`. For a class with a default instance, the names that mean the class and those that mean the instance are listed together. The names its
 declarations declare are references when the client asks for them (`context.includeDeclaration`), and so are the attributes of a member
-(`Attribute Foo.VB_Description`). A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
+(`Attribute Foo.VB_Description`) and a module's own name: in its `VB_Name`, in the header of a block, on the first `Begin` line
+of a form's designer. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the
 `Property Get`.
 
