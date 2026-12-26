@@ -92,7 +92,8 @@ internal sealed class RenameService(
     WorkspaceCompositionCache? compositions = null,
     StagedFiles? stagedFiles = null,
     ModuleLiveBranches? liveBranches = null,
-    ILibrarySource? librarySource = null)
+    ILibrarySource? librarySource = null,
+    OpenFormDocuments? openForms = null)
 {
     // the workspace as it was composed last, for as long as no document changed: a prepared rename, the rename and the code actions of a line are of one.
     private readonly WorkspaceCompositionCache _compositions = compositions ?? new();
@@ -176,7 +177,8 @@ internal sealed class RenameService(
         var described = hasWorkspace ? SymbolUri.Root(documents.WorkspaceRoot) : lone[0].ProjectRoot;
         return new RenameWorkspace(parts)
         {
-            IsOpen = documents.IsOpen, ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
+            IsOpen = documents.IsOpen, OpenForm = path => openForms?.Of(path),
+            ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
             Libraries = librarySource,
             Described = library => referencedLibraries.DescribedSymbolsOf(described, library),
         };
@@ -378,6 +380,9 @@ internal sealed class RenameWorkspace
 
     // whether the client has the document open, and so knows its version: an edit of a document it has not opened names no version.
     internal Func<TextDocumentIdentifier, bool> IsOpen { get; init; } = static _ => true;
+
+    // the text and version of an RDForms form's document that the client has open, by the path of its file (OpenFormDocuments).
+    internal Func<string, (string Text, int Version)?> OpenForm { get; init; } = static _ => null;
 
     // what the workspace's libraries describe: the class CreateObject creates by its ProgID, and the symbols of a library's description by its name. A hover
     // says the classes an object may be of from them (NameCandidates).
@@ -637,16 +642,23 @@ internal sealed class RenameWorkspace
             : (null, new(RenameRefusalKind.UserFormControl, name));
     }
 
-    // an RDForms form's document names the form it holds, which follows the module's name. Its root comes first of the places that name it.
-    private static WorkspaceEditDocumentChange? DocumentNameEditOf(DocumentModule module, string oldName, string newName)
+    // an RDForms form's document names the form it holds, which follows the module's name. Its root comes first of the places that name it. The edit is of the
+    // text the client has open, at its version; else of the saved file, and names none.
+    private WorkspaceEditDocumentChange? DocumentNameEditOf(DocumentModule module, string oldName, string newName)
     {
         var path = module.Document.Id.Uri.GetFileSystemPath();
-        if (!ProjectModuleKinds.IsRDFormsModule(path) || module.Document.Companion.IsEmpty)
+        if (!ProjectModuleKinds.IsRDFormsModule(path))
         {
             return null;
         }
 
-        var text = ProjectModuleKinds.ReadText(module.Document.Companion.ToArray());
+        var open = OpenForm(FormDesigner.RDFormsDocumentOf(path));
+        if (open is null && module.Document.Companion.IsEmpty)
+        {
+            return null;
+        }
+
+        var text = open?.Text ?? ProjectModuleKinds.ReadText(module.Document.Companion.ToArray());
         if (!string.Equals(FormXaml.Read(text).Form?.Root.Name, oldName, StringComparison.OrdinalIgnoreCase))
         {
             return null;
@@ -658,6 +670,7 @@ internal sealed class RenameWorkspace
             TextDocument = new OptionalVersionedTextDocumentIdentifier
             {
                 Uri = Sibling(module.Document.Id.Uri, Path.GetFileName(FormDesigner.RDFormsDocumentOf(path))),
+                Version = open?.Version,
             },
             Edits = new TextEditContainer(new TextEdit
             {

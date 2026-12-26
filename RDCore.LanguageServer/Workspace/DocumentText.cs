@@ -1,3 +1,4 @@
+using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using TextDocumentRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
 namespace RDCore.LanguageServer.Workspace;
@@ -25,6 +26,23 @@ internal static class DocumentText
         var start = OffsetOf(text, range.Start.Line, range.Start.Character);
         var end = Math.Max(start, OffsetOf(text, range.End.Line, range.End.Character));
         return string.Concat(text.AsSpan(0, start), newText, text.AsSpan(end));
+    }
+
+    /// <summary>
+    /// Applies the changes of a <c>textDocument/didChange</c>, in the order the client sends them.
+    /// </summary>
+    /// <param name="text">The text of the document.</param>
+    /// <param name="changes">The changes: each replaces its range, or the whole text when it has none.</param>
+    /// <returns>The text with the changes applied.</returns>
+    public static string Apply(string text, IEnumerable<TextDocumentContentChangeEvent> changes)
+    {
+        foreach (var change in changes)
+        {
+            // a change with no range is the whole text.
+            text = change.Range is { } range ? Apply(text, range, change.Text) : change.Text;
+        }
+
+        return text;
     }
 
     /// <summary>

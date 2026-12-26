@@ -233,6 +233,8 @@ A document is addressed by the URI the client gives it (**LSP 3.17** §URI), of 
 
 A URI is the document's however the client spells it: `file:///c%3A/Work/Module1.bas` is the document `file:///C:/Work/Module1.bas` is, and a root of a project given as a URI is the root its path is ([`SymbolUri.Root`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Symbols.SymbolUri.html)). A relative path is no URI, and addresses no root.
 
+The server also asks for the open, change and close notifications (`textDocument/didOpen`, `didChange`, `didClose`) of `.xaml` files. An open `.xaml` is not a module: the server keeps its text, parses nothing as it is edited, and reads it only for the `.rdform` beside it.
+
 ### Requests while the client edits
 
 An RDCore server answers every request it receives, and runs a notification that changes a document (`textDocument/didOpen`, `didChange`, `didClose`) in order, after the requests already running ([`ServerRequestScheduling.WithEveryRequestAnswered`](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Server.ServerRequestScheduling.html)).
@@ -450,7 +452,7 @@ The module's file is renamed with it when the file has the module's name (`Helpe
 
 A designer's binary file (`.frx` of a `.frm`, `.ctx` of a `.ctl`, `.dsx`, `.pgx`, `.dox`) is renamed with it when the designer's text names it as the file of the same name (`OleObjectBlob = "Dialog.frx":0000`). Once both files are renamed, the renamed text names the new binary file. Neither file is renamed over a file that exists: the client refuses the edit, so the text never names a file it was not renamed to. A client that does not rename files is sent neither rename, and the text keeps the old name.
 
-The document of an RDForms form (`.xaml` of a `.rdform`) is renamed with it too. Where its root names the form as the module was named, that name is edited first, and a client that does not rename files is sent that edit.
+The document of an RDForms form (`.xaml` of a `.rdform`) is renamed with it too. Where its root names the form as the module was named, that name is edited first, and a client that does not rename files is sent that edit. The name is found in the text the client has open, and the edit names the version of that text. Where the client does not have the `.xaml` open, the name is found in the saved file.
 
 A workspace edit cannot write a binary file, so the server writes the renamed `.frx` of a UserForm beside it (`StagedFiles`), and the edit replaces the file before it edits any text. It renames the `.frx` aside, renames the new file into its place, edits the text, and deletes the old `.frx` last. No step renames a file over another, so a client that undoes a failed edit (`workspace.workspaceEdit.failureHandling` `undo` or `transactional`) puts the `.frx` back. When the `.frx` changes after the new file was written (`workspace/didChangeWatchedFiles`, or `workspace/willRenameFiles` as the client is about to put the new file in place), the server deletes the new file, the edit's rename of it fails, and the client undoes the edit. A new file that no edit put in place is deleted when the server next reads the form.
 

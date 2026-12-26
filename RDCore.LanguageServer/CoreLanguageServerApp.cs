@@ -234,6 +234,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
             provider.GetRequiredService<CodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
+            ExternalServices.GetRequiredService<OpenFormDocuments>(),
             ExternalServices.GetRequiredService<System.IO.Abstractions.IFileSystem>(), new Assistant.ClientEdits(() => provider.GetService<ILanguageServerFacade>())));
         services.AddSingleton(provider =>
         {
