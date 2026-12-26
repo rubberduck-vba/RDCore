@@ -1,5 +1,7 @@
 using RDCore.Runtime.Compiled;
+using RDCore.Runtime.Execution.Frames;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Runtime.Shared;
 using static RDCore.Tests.Cli.CompiledDirectCallTests;
 
 namespace RDCore.Tests.Cli;
@@ -77,6 +79,9 @@ public sealed class CompiledElementByRefTests
     [DataRow("Single", "A(I) = I", "X = X + 0.5", "| 1.5  2.5  3.5 |", DisplayName = "Single")]
     [DataRow("Double", "A(I) = I / 4", "X = X + 0.5", "| 0.75  1  1.25 |", DisplayName = "Double")]
     [DataRow("Boolean", "A(I) = (I = 2)", "X = Not X", "| TrueFalseTrue |", DisplayName = "Boolean")]
+    [DataRow("Currency", "A(I) = I / 4", "X = X + 0.5", "| 0.75  1  1.25 |", DisplayName = "Currency")]
+    [DataRow("LongPtr", "A(I) = I", "X = X * 10", "| 10  20  30 |", DisplayName = "LongPtr")]
+    [DataRow("Date", "A(I) = I", "X = X + 1", "1900", DisplayName = "Date")]
     public async Task AnElementOfEachScalarType_IsWhatTheCalleeAssignedItsParameter(string type, string setUp, string assignment, string expected)
     {
         var run = await AssertAlikeAsync(Counting(
@@ -370,5 +375,303 @@ public sealed class CompiledElementByRefTests
             BumpLong));
 
         StringAssert.Contains(run.Observed, "| 3  0 |");
+    }
+
+    // one call site given every element of a loop, with other elements and bounds read between: each pass is given the element as it is, not as the pass
+    // before left the cell.
+    [TestMethod]
+    public async Task EachPassOfACallSite_IsGivenTheElementAsItIs()
+    {
+        var run = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim A(1 To 4) As Long, I As Long, S As Long",
+            "    For I = 1 To 4",
+            "        A(I) = I * 100",
+            "    Next",
+            "    For I = 1 To 4",
+            "        Bump A(1)",
+            "        Bump A(2)",
+            "        Bump A(I)",
+            "        S = S * 3 + A(I) + UBound(A)",
+            "    Next",
+            "    Debug.Print S; A(1); A(2); A(3); A(4)",
+            "End Sub",
+            BumpLong));
+
+        StringAssert.Contains(run.Observed, "  105  205  301  401 |");
+        AssertGivenACell(12, run);
+    }
+
+    // a procedure called between two passes gives the module's array another one: what is read and passed after is the new array's.
+    [TestMethod]
+    public async Task AReDimBetweenTwoPasses_GivesTheNewArraysElements()
+        => await AssertAlikeAsync(Program(
+            "Private M() As Long",
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim I As Long, S As Long",
+            "    ReDim M(1 To 3)",
+            "    For I = 1 To 3",
+            "        M(I) = I",
+            "    Next",
+            "    For I = 1 To 3",
+            "        S = S * 3 + M(I)",
+            "        Bump M(I)",
+            "        Grow I",
+            "        S = S * 3 + M(I) + UBound(M)",
+            "        Bump M(I)",
+            "        S = S * 3 + M(I)",
+            "    Next",
+            "    Debug.Print S; M(1); M(2); M(3); UBound(M)",
+            "End Sub",
+            "Private Sub Grow(ByVal N As Long)",
+            "    ReDim M(1 To 3 + N)",
+            "    M(N) = N * 7",
+            "End Sub",
+            BumpLong));
+
+    // the callee gives another array of the module a new one, which its caller reads after it.
+    [TestMethod]
+    public async Task ACalleeThatReDimsAnotherArray_GivesTheNewArraysElements()
+        => await AssertAlikeAsync(Program(
+            "Private M() As Long",
+            "Private Turn As Long",
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim A(1 To 3) As Long, I As Long, S As Long",
+            "    ReDim M(1 To 1)",
+            "    For I = 1 To 3",
+            "        S = S * 3 + M(1)",
+            "        Remake A(I)",
+            "        S = S * 3 + M(1)",
+            "    Next",
+            "    Debug.Print S; A(1); A(2); A(3)",
+            "End Sub",
+            "Private Sub Remake(ByRef X As Long)",
+            "    Turn = Turn + 1",
+            "    ReDim M(1 To 1)",
+            "    M(1) = Turn",
+            "    X = X + 1",
+            "End Sub"));
+
+    // another argument of the call calls a procedure, which gives the module's array another one before the element is found: it is found in that array.
+    // Guards what the arrays kept across a call rest on: such a statement is the interpreter's.
+    [TestMethod]
+    public async Task AnArgumentThatCallsAndReDims_GivesTheElementOfTheNewArray()
+        => await AssertAlikeAsync(Program(
+            "Private M() As Long",
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim I As Long, S As Long",
+            "    ReDim M(1 To 2)",
+            "    For I = 1 To 3",
+            "        S = S * 3 + M(1)",
+            "        Add Remade(I), M(1)",
+            "        S = S * 3 + M(1)",
+            "    Next",
+            "    Debug.Print S; M(1); M(2)",
+            "End Sub",
+            "Private Function Remade(ByVal N As Long) As Long",
+            "    ReDim M(1 To 2)",
+            "    M(1) = N * 10",
+            "    Remade = 1",
+            "End Function",
+            "Private Sub Add(ByVal By As Long, ByRef X As Long)",
+            "    X = X + By",
+            "End Sub"));
+
+    // an argument made by New, whose Class_Initialize gives the module's array another one before the element is found.
+    // Guards what the arrays kept across a call rest on: such a statement is the interpreter's.
+    [TestMethod]
+    public async Task AnArgumentMadeByNew_WhoseClassReDims_GivesTheElementOfTheNewArray()
+    {
+        var classes = new (string Name, string Source)[]
+        {
+            ("Resizer", ModuleWorkspace.ClassModule("Resizer",
+                "Option Explicit",
+                "Private Sub Class_Initialize()",
+                "    Turn = Turn + 1",
+                "    ReDim M(1 To 2)",
+                "    M(1) = Turn * 10",
+                "End Sub")),
+        };
+        await AssertAlikeAsync(Program(
+            "Public M() As Long",
+            "Public Turn As Long",
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim I As Long, S As Long",
+            "    ReDim M(1 To 2)",
+            "    For I = 1 To 3",
+            "        S = S * 3 + M(1)",
+            "        Add New Resizer, M(1)",
+            "        S = S * 3 + M(1)",
+            "    Next",
+            "    Debug.Print S; M(1); M(2)",
+            "End Sub",
+            "Private Sub Add(ByVal O As Resizer, ByRef X As Long)",
+            "    X = X + 1",
+            "End Sub"), classes);
+    }
+
+    // what the call returns is assigned to a Variant that held an array: the Variant holds what was returned, and no array.
+    [TestMethod]
+    public async Task AResultAssignedToAVariantThatHeldAnArray_LeavesNoArrayBehind()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim A(1 To 3) As Long, V As Variant, I As Long, S As Long",
+            "    On Error Resume Next",
+            "    For I = 1 To 2",
+            "        V = Array(5, 6)",
+            "        S = S * 3 + V(0)",
+            "        V = Emptied(A(I))",
+            "        S = S * 3 + V(0)",
+            "        Debug.Print Err.Number",
+            "        Err.Clear",
+            "    Next",
+            "    Debug.Print S; A(1); A(2)",
+            "End Sub",
+            "Private Function Emptied(ByRef X As Long) As Variant",
+            "    X = X + 1",
+            "End Function"));
+
+    // a callee that raises an error on one pass, which the caller resumes after: each element is as its pass left it.
+    [TestMethod]
+    public async Task ACalleeThatRaisesOnOnePass_LeavesEachElementAsItsPassDid()
+        => await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim A(1 To 4) As Long, I As Long, S As Long",
+            "    On Error Resume Next",
+            "    For I = 1 To 4",
+            "        A(I) = I * 10",
+            "    Next",
+            "    For I = 1 To 4",
+            "        Boom A(I), I - 3",
+            "        S = S * 3 + A(I)",
+            "        Debug.Print Err.Number",
+            "        Err.Clear",
+            "    Next",
+            "    Debug.Print S; A(1); A(2); A(3); A(4)",
+            "End Sub",
+            "Private Sub Boom(ByRef X As Long, ByVal D As Long)",
+            "    X = X + 1",
+            "    X = X \\ D",
+            "End Sub"));
+
+    // two elements of each pass, at subscripts that move: a cell for each argument of the call site.
+    [TestMethod]
+    public async Task SwappingElementsInALoop_UsesACellForEachArgument()
+    {
+        var run = await AssertAlikeAsync(Program(
+            "Public Sub Main()",
+            "    Go",
+            "End Sub",
+            "Private Sub Go()",
+            "    Dim A(1 To 5) As Long, I As Long, J As Long",
+            "    For I = 1 To 5",
+            "        A(I) = I",
+            "    Next",
+            "    For I = 1 To 4",
+            "        For J = I + 1 To 5",
+            "            Swap A(I), A(J)",
+            "        Next",
+            "    Next",
+            "    Debug.Print A(1); A(2); A(3); A(4); A(5)",
+            "End Sub",
+            "Private Sub Swap(ByRef X As Long, ByRef Y As Long)",
+            "    Dim T As Long",
+            "    T = X: X = Y: Y = T",
+            "End Sub"));
+
+        StringAssert.Contains(run.Observed, "| 5  4  3  2  1 |");
+        AssertGivenACell(10, run);
+    }
+
+    // a caller that calls itself between two passes of an element: each activation has its own cell.
+    [TestMethod]
+    public async Task ARecursiveCaller_HasItsOwnCellInEachActivation()
+        => await AssertAlikeAsync(Program(
+            "Private M(1 To 4) As Long",
+            "Public Sub Main()",
+            "    Go 4",
+            "    Debug.Print M(1); M(2); M(3); M(4)",
+            "End Sub",
+            "Private Sub Go(ByVal N As Long)",
+            "    If N = 0 Then Exit Sub",
+            "    Add N * 10, M(N)",
+            "    Go N - 1",
+            "    Add 1, M(N)",
+            "End Sub",
+            "Private Sub Add(ByVal By As Long, ByRef X As Long)",
+            "    X = X + By",
+            "End Sub"));
+
+    // an element given by reference in a loop allocates nothing for each call: the call site's cell is made once. The bytes are those of the thread that runs
+    // the program, which calls the probe on it, and the first call of Passes makes what is made once.
+    [TestMethod]
+    public async Task AnElementPassedInALoop_AllocatesNothingForEachCall()
+    {
+        const int Turns = 10_000;
+        CompiledExecutionTests.RequirePayloads();
+        var marks = new List<long>(4);
+        var probe = new ProbeLibrary { CalledBack = () => marks.Add(GC.GetAllocatedBytesForCurrentThread()) };
+        using var running = CompiledExecution.Running(VBExecutionEngine.Compiled);
+        await ModuleWorkspace.InspectAsync([], Program(
+            "Public Sub Main()",
+            "    Passes",
+            "    Passes",
+            "End Sub",
+            "Private Sub Passes()",
+            "    Dim A(1 To 4) As Long, I As Long",
+            "    Probe.CallBack",
+            $"    For I = 1 To {Turns}",
+            "        Bump A(I Mod 4 + 1)",
+            "    Next",
+            "    Probe.CallBack",
+            "End Sub",
+            BumpLong), (_, _, _) => Task.CompletedTask, libraries: probe.Libraries, engine: VBExecutionEngine.Compiled);
+
+        Assert.HasCount(4, marks, "two marks in each of two calls");
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            var bytes = marks[3] - marks[2];
+            Assert.IsLessThan(4_000L, bytes, $"{Turns} calls given an element allocated {bytes:N0} bytes");
+        }
+    }
+
+    // a cell that was given an address keeps what it holds, and the next pass gets another; one with none is written again.
+    [TestMethod]
+    public void TheKeptCell_IsWrittenAgain_UnlessItWasGivenAnAddress()
+    {
+        var first = CompiledActivation.ElementCellFor(null, ScalarKind.Long, 1, 0);
+        var again = CompiledActivation.ElementCellFor(first, ScalarKind.Long, 2, 0);
+        Assert.AreSame(first, again);
+        var cell = (ScalarCell)first;
+        Assert.IsTrue(cell.TryRead(out var payload));
+        Assert.AreEqual(2L, payload.Integral);
+
+        cell.Address = new MemoryAddress(8);
+        var next = CompiledActivation.ElementCellFor(cell, ScalarKind.Long, 3, 0);
+
+        Assert.AreNotSame(first, next);
+        Assert.IsTrue(cell.TryRead(out payload));
+        Assert.AreEqual(2L, payload.Integral, "the cell that has an address is left as it is");
     }
 }

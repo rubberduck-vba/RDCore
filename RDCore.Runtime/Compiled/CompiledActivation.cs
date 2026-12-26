@@ -573,16 +573,26 @@ public sealed partial class CompiledActivation : ILightActivation
     }
 
     /// <summary>
-    /// A cell of its own holding the element of an array a call gives by reference to a callee that cannot tell it from a copy (MS-VBAL §5.3.1.11,
+    /// The cell holding the element of an array a call gives by reference to a callee that cannot tell it from a copy (MS-VBAL §5.3.1.11,
     /// <see cref="CompiledBody.CopyIsEnough"/>): the callee's parameter is a second name for the cell, as for a variable of the caller's, and the caller writes
-    /// what the cell holds to the element when the callee is done (<see cref="ArrayOperations.WriteBack"/>).
+    /// what the cell holds to the element when the callee is done (<see cref="ArrayOperations.WriteBack"/>). A call site makes one cell and writes each element
+    /// into it, which a callee that calls nothing cannot tell from a new one. A cell that was given an address keeps what it holds, and another is made.
     /// </summary>
+    /// <param name="kept">The cell the call site used before; <see langword="null"/> at its first call.</param>
     /// <param name="kind">The element's scalar kind.</param>
     /// <param name="integral">The payload's <see cref="ScalarPayload.Integral"/>.</param>
     /// <param name="floating">The payload's <see cref="ScalarPayload.Floating"/>.</param>
     /// <returns>The cell.</returns>
-    public static object NewElementCell(ScalarKind kind, long integral, double floating)
-        => ScalarCell.Of(new ScalarPayload(ScalarKinds.TypeOf(kind), integral, floating));
+    public static object ElementCellFor(object? kept, ScalarKind kind, long integral, double floating)
+    {
+        if (kept is ScalarCell { Address: null } cell)
+        {
+            cell.Write(new ScalarPayload(cell.Type, integral, floating));
+            return cell;
+        }
+
+        return ScalarCell.Of(new ScalarPayload(ScalarKinds.TypeOf(kind), integral, floating));
+    }
 
     /// <summary>
     /// Whether a call may give a callee a copy of an element of an array it gives by reference: not while a debugger is attached or the analysis observes
