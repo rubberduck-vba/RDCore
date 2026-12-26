@@ -60,6 +60,7 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         channel.Handle<AutomationInvokeParams, AutomationInvokeResult>(ExternalProtocol.AutomationInvoke, Invoke);
         channel.Handle<AutomationClassNameParams, AutomationClassNameResult>(ExternalProtocol.AutomationClassName, ClassName);
         channel.Handle<AutomationIsInstanceOfParams, AutomationIsInstanceOfResult>(ExternalProtocol.AutomationIsInstanceOf, IsInstanceOf);
+        channel.Handle<AutomationPictureParams, AutomationPictureResult>(ExternalProtocol.AutomationPicture, Picture);
         channel.Handle<AutomationMoveNextParams, AutomationMoveNextResult>(ExternalProtocol.AutomationMoveNext, MoveNext);
         channel.Handle<AutomationResetParams, ExternalDoneResult>(ExternalProtocol.AutomationReset, Reset);
         channel.Handle<AutomationAdviseParams, ExternalDoneResult>(ExternalProtocol.AutomationAdvise, Advise);
@@ -433,6 +434,11 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
         {
             IsInstance = platform.IsInstanceOf(_handles.ObjectOf(request.Target), request.Library, request.ClassName),
         }, Failed<AutomationIsInstanceOfResult>);
+
+    /// <summary>Answers <see cref="ExternalProtocol.AutomationPicture"/>.</summary>
+    public AutomationPictureResult Picture(AutomationPictureParams request)
+        => Answer(request.HandlingEvent, () => new AutomationPictureResult { Picture = platform.PictureOf(_handles.ObjectOf(request.Target)) },
+            Failed<AutomationPictureResult>);
 
     /// <summary>Answers <see cref="ExternalProtocol.AutomationMoveNext"/>.</summary>
     public AutomationMoveNextResult MoveNext(AutomationMoveNextParams request) => Answer(request.HandlingEvent, () =>

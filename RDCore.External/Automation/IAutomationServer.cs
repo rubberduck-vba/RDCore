@@ -215,6 +215,17 @@ public interface IAutomationServer : SDK.Runtime.Abstract.Execution.IExternalObj
     bool? IsInstanceOf(object target, string library, string className) => null;
 
     /// <summary>
+    /// Gets what an object pictures, when it is a picture that this server holds: a picture of a form's file, which a form host makes for the program.
+    /// </summary>
+    /// <remarks>
+    /// What <c>SavePicture</c>, and another server that is given the picture, make a picture of their own from.
+    /// </remarks>
+    /// <param name="target">The handle of the object.</param>
+    /// <returns>The picture's file and the image of it; <see langword="null"/> for any other object, and for a server that cannot tell.</returns>
+    /// <exception cref="AutomationException">The server cannot be reached.</exception>
+    SessionPicture? PictureOf(object target) => null;
+
+    /// <summary>
     /// Moves the enumerator an object's enumeration member returned (<c>_NewEnum</c>) to its next member.
     /// </summary>
     /// <remarks>
