@@ -547,7 +547,7 @@ public sealed class ControlKeyRenameTests
         return StatementsOf(context, ModulePlanOf(context), "Program", statements);
     }
 
-    // MS-VBAL §6.1.2.8.1.1
+    // a form added by its name.
     [TestMethod]
     [DataRow("Set x = UserForms.Add(\"Board\")", DisplayName = "UserForms")]
     [DataRow("Set x = VBA.UserForms.Add(\"Board\")", DisplayName = "VBA.UserForms")]

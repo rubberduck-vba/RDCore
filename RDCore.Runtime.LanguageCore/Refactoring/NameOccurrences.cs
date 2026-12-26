@@ -387,7 +387,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     private static ExpressionNode Ungrouped(ExpressionNode argument)
         => argument is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryLetCoerceOp, Operand: var grouped } ? grouped : argument;
 
-    // the form that is added by its name (MS-VBAL §6.1.2.8.1.1): the callee is the program's forms' Add, and the name a form module of the project's.
+    // the form that is added by its name: the callee is the program's forms' Add, and the name a form module of the project's.
     private static SemanticId? FormAddedBy(RenameContext context, RenameModule module, ExpressionNode callee, string name, LexicalScope scope)
     {
         if (callee is not MemberAccessExpressionNode access || !LoadedForms.IsAdd(access)
