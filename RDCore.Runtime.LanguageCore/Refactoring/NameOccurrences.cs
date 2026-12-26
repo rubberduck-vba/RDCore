@@ -13,6 +13,7 @@ using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Platform;
 using RDCore.SDK.Runtime.Abstract.Execution;
+using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
 using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
@@ -47,6 +48,9 @@ internal enum OccurrenceKind
 
     Attribute,
 
+    // MS-VBAL §4.2: a module's own name, where its text writes it: its VB_Name, a block's header, the first line of a form's designer.
+    ModuleName,
+
     // MS-VBAL §6.1.2.8.1.1
     String,
 }
@@ -78,6 +82,9 @@ internal readonly record struct NameOccurrence(
 
     // what the name refers to: the value or the member it is bound to, or else the type it names. A name of an intrinsic type refers to no declaration.
     public SemanticId? Meaning => Binding ?? (Kind is OccurrenceKind.Type ? null : Type?.SemanticId);
+
+    // MS-VBAL §5.6.13.1: what the call a named argument is written in calls, and what the static pass knows of it; null for any other name.
+    public (ExpressionNode Expression, ExpressionFact Fact)? Callee { get; init; }
 
     // MS-VBAL §3.3.5.3: whether the name is written in brackets, which the range covers and which are not part of the name.
     public bool IsBracketed { get; init; }
@@ -219,7 +226,9 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
         var occurrences = new List<NameOccurrence>();
         var unknown = new List<NameOccurrence>();
-        foreach (var module in modules.Where(module => module.Source.Contains(name, StringComparison.OrdinalIgnoreCase)))
+        // a module that writes no VB_Name of its own, or an empty one, is named by its file: its text may not have its name.
+        foreach (var module in modules.Where(module => module.Source.Contains(name, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(SymbolUri.ModuleNameOf(module.Module), name, StringComparison.OrdinalIgnoreCase)))
         {
             var facts = FactsOf(context, module);
             var lines = LinesOf(module.Source);
@@ -253,11 +262,13 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
                 var fact = facts.GetValueOrDefault(node.Identity);
                 var owner = written.Kind is OccurrenceKind.Member && node is MemberAccessExpressionNode { Owner: { } before } ? FactOf(context, before, facts, scope)?.Binding : null;
+                var callee = written.Kind is OccurrenceKind.NamedArgument ? CalleeOf(written.Parent) : null;
                 var occurrence = new NameOccurrence(
                     module.Module, written.Range, binding, written.Kind, scope, Node: node, Fact: fact, Owner: owner, Document: module.Document)
                 {
                     IsBracketed = IsBracketed(lines, written.Range.Start),
                     Type = type,
+                    Callee = callee is not null && FactOf(context, callee, facts, scope) is { } called ? (callee, called) : null,
                 };
                 (known ? occurrences : unknown).Add(occurrence);
             }
@@ -311,8 +322,16 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     public static Uri ModuleOf(Uri symbol)
         => new UriBuilder(symbol) { Fragment = SymbolUri.ModuleNameOf(symbol) }.Uri;
 
+    // whether the code or a designer of the workspace declares the symbol. A form's class has the members of its library's form (Show, Caption) at the form's
+    // address too: they are the library's, and so are their parameters. A control is the form's own.
     public static bool IsDeclaredBy(RenameContext context, Symbol symbol)
     {
+        var member = symbol is VBParameterSymbol ? SymbolOf(context, new SemanticId(symbol.ParentUri)) : symbol;
+        if (member is not null && FormObject.IsDeclaredBy(member) && !member.GetProperty(SymbolProperties.DesignerControl))
+        {
+            return false;
+        }
+
         var module = ModuleOf(symbol.Uri).AbsoluteUri;
         return context.Modules.Any(candidate => candidate.Module.AbsoluteUri == module);
     }
@@ -365,6 +384,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     {
         private readonly ModuleNode _syntax = module.Syntax;
         private readonly FormDescriptor? _designer = module.Designer;
+        private readonly SourceRange? _headerName = module.HeaderName;
         private readonly ISymbolResolver _resolver = context.Resolver;
         private readonly StaticEnvironment? _environment = context.Environment;
         private readonly SDK.Workspace.SupportedLanguage? _language = context.Language;
@@ -374,8 +394,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
         // the environment is compared by value, as each request makes its own; the others by reference.
         public bool IsOf(RenameContext asked, RenameModule part)
-            => ReferenceEquals(_syntax, part.Syntax) && ReferenceEquals(_designer, part.Designer) && ReferenceEquals(_resolver, asked.Resolver)
-                && _environment == asked.Environment && ReferenceEquals(_language, asked.Language);
+            => ReferenceEquals(_syntax, part.Syntax) && ReferenceEquals(_designer, part.Designer) && _headerName == part.HeaderName
+                && ReferenceEquals(_resolver, asked.Resolver) && _environment == asked.Environment && ReferenceEquals(_language, asked.Language);
 
         // a request that asks while another's pass runs waits for it. A pass that throws leaves no facts: the one that waited makes its own.
         public IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> Of(RenameContext asked, RenameModule part)
@@ -435,6 +455,11 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     private static (SemanticId? Binding, Symbol? Type, bool Known) BindingOf(
         RenameContext context, RenameModule module, WrittenName written, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
     {
+        if (written.Kind is OccurrenceKind.ModuleName)
+        {
+            return (new SemanticId(module.Module), null, true);
+        }
+
         if (written.Kind is OccurrenceKind.Type)
         {
             var type = TypeNamed(context, written.Qualifier, written.Name, scope);
@@ -487,14 +512,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 return member is null ? (null, false) : (member.Binding, true);
 
             case NamedArgumentNode argument:
-                var callee = parent switch
-                {
-                    IndexExpressionNode index => index.Callee,
-                    CallStatementNode call => call.Callee,
-                    _ => null,
-                };
-
-                if (callee is null || FactOf(context, callee, facts, scope) is not { } called)
+                if (CalleeOf(parent) is not { } callee || FactOf(context, callee, facts, scope) is not { } called)
                 {
                     return (null, false);
                 }
@@ -519,6 +537,14 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 return (DeclaredSymbol(context, module, node, parent, scope)?.SemanticId, true);
         }
     }
+
+    // what is called where a named argument is written, by the node that has the argument.
+    private static ExpressionNode? CalleeOf(SyntaxNode? call) => call switch
+    {
+        IndexExpressionNode index => index.Callee,
+        CallStatementNode statement => statement.Callee,
+        _ => null,
+    };
 
     private static ExpressionFact? FactOf(RenameContext context, ExpressionNode expression, IReadOnlyDictionary<SyntaxNodeId, ExpressionFact> facts, LexicalScope scope)
     {
@@ -595,8 +621,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
     private readonly record struct WrittenName(
         string Name, SourceRange Range, OccurrenceKind Kind, SyntaxNode Node, SyntaxNode? Parent, string? Qualifier, bool IsQualifier);
 
-    // the names a module writes, each with what it is written for, in the order of its tree. A label is not a symbol: the operand of a jump is not one of them
-    // (LabelRename has it).
+    // the names a module writes, each with what it is written for, in the order of its tree, and its own name last, which no node of the tree has. A label is
+    // not a symbol: the operand of a jump is not one of them (LabelRename has it).
     private static IEnumerable<WrittenName> WrittenNames(RenameModule module)
     {
         var lines = LinesOf(module.Source);
@@ -615,6 +641,49 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 yield return new WrittenName(name, IsBracketed(lines, range.Start) ? NameRange(range.Start, $"[{name}]") : range, isType ? OccurrenceKind.Type : kind,
                     node, parent, node is AsTypeExpressionNode clause ? WithoutBrackets(clause.QualifierName) : isType ? QualifierOf(node) : null, isQualifier);
             }
+        }
+
+        foreach (var range in OwnNamesOf(module))
+        {
+            yield return new WrittenName(SymbolUri.ModuleNameOf(module.Module), range, OccurrenceKind.ModuleName, module.Syntax, null, null, false);
+        }
+    }
+
+    // where a module writes its own name (MS-VBAL §4.2): a block, in its header; a document's own module, between the quotes of its VB_Name
+    // and, for a form, on the first Begin line of its designer (Begin VB.Form Form1) when that names it. A module its file names writes none.
+    private static IEnumerable<SourceRange> OwnNamesOf(RenameModule module)
+    {
+        if (module.IsBlock)
+        {
+            return module.HeaderName is { } header ? [header] : [];
+        }
+
+        var names = new List<SourceRange>();
+        if (ModuleHeader.NameRangeOf(module.Source) is { } attribute)
+        {
+            names.Add(attribute);
+        }
+
+        if (FormNameRangeOf(module.Source) is { } designed
+            && string.Equals(TextAt(LinesOf(module.Source), designed.Start, designed.End.Character - designed.Start.Character),
+                SymbolUri.ModuleNameOf(module.Module), StringComparison.OrdinalIgnoreCase))
+        {
+            names.Add(designed);
+        }
+
+        return names;
+    }
+
+    // a designer block that is not terminated names no form a rename can change.
+    private static SourceRange? FormNameRangeOf(string source)
+    {
+        try
+        {
+            return FormDesigner.FormNameRangeOf(source);
+        }
+        catch (FormDesignerFormatException)
+        {
+            return null;
         }
     }
 

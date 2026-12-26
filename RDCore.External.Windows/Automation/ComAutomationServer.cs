@@ -492,18 +492,28 @@ public sealed class ComAutomationServer : IAutomationServer, IDisposable
             return null;
         }
 
+        // the enumerator and the connection points passed over hold the object too: a workbook held by one keeps Excel from ending after its Quit.
         container.EnumConnectionPoints(out var points);
-        var found = new IConnectionPoint[1];
-        while (points.Next(1, found, IntPtr.Zero) == 0)
+        try
         {
-            found[0].GetConnectionInterface(out var interfaceId);
-            if (DeclaringOf(library, interfaceId) is { } declaring)
+            var found = new IConnectionPoint[1];
+            while (points.Next(1, found, IntPtr.Zero) == 0)
             {
-                return (found[0], EventsOfInterface(declaring), interfaceId);
-            }
-        }
+                found[0].GetConnectionInterface(out var interfaceId);
+                if (DeclaringOf(library, interfaceId) is { } declaring)
+                {
+                    return (found[0], EventsOfInterface(declaring), interfaceId);
+                }
 
-        return null;
+                _ = Marshal.ReleaseComObject(found[0]);
+            }
+
+            return null;
+        }
+        finally
+        {
+            _ = Marshal.ReleaseComObject(points);
+        }
     }
 
     // the interface of a connection point, if the object's own library describes it. A Microsoft Forms control's first connection point is IDispatch itself, and its

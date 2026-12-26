@@ -1,8 +1,10 @@
 ﻿using NSubstitute;
 using RDCore.CLI.Host.Handlers;
+using RDCore.External;
 using RDCore.External.Automation;
 using RDCore.External.Interaction;
 using RDCore.Parsing;
+using RDCore.Runtime.Compiled;
 using RDCore.Runtime.Execution;
 using RDCore.Runtime.Execution.Frames;
 using RDCore.Runtime.Semantics;
@@ -12,11 +14,13 @@ using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Abstract.StdLib;
+using RDCore.SDK.Runtime.Hosting;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.Tests.Runtime.Execution;
 using RDCore.Tests.Runtime.Libraries;
 using System.Globalization;
 using System.Reflection;
+using System.Text.Json.Nodes;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -54,6 +58,11 @@ public sealed class ServerEventTests
                         Parameters = [new ParameterDescription { Name = "Item", Type = "Object", IsByVal = true }],
                     },
                     new MemberDescription { Name = "Hold", Kind = MemberKind.Method },
+                    new MemberDescription
+                    {
+                        Name = "CallBack", Kind = MemberKind.Method, Type = "String",
+                        Parameters = [new ParameterDescription { Name = "Item", Type = "Object", IsByVal = true }],
+                    },
                     new MemberDescription { Name = "Ask", Kind = MemberKind.Method, Type = "String" },
                     new MemberDescription { Name = "AskWithAList", Kind = MemberKind.Method, Type = "String" },
                 ],
@@ -95,6 +104,21 @@ public sealed class ServerEventTests
             var arguments = new object?[] { item };
             Raise?.Invoke("Offered", arguments);
             return ReferenceEquals(item, arguments[0]) ? "its own" : "another";
+        }
+
+        // calls the Fail of the object the program gave: whether the server is given the error it leaves.
+        public string CallBack(object item)
+        {
+            var given = (SessionObjectReference)item;
+            try
+            {
+                _ = given.Host.Invoke(new SessionObjectCall(given.SessionObject, "Fail", 0, AutomationInvocation.Method, [], IsSynchronous: true, _ => { }));
+                return "no error";
+            }
+            catch (AutomationException)
+            {
+                return "the server's error";
+            }
         }
 
         // raises an event whose arguments are a number and no text at all, a null string: what the server finds in them.
@@ -535,6 +559,391 @@ public sealed class ServerEventTests
     {
         await server.Gated.Task;
         server.RaiseAsynchronously(server.Created.Single(), "Spilled", [7, false]);
+    }
+
+    // a loop of DoEvents, in a procedure of its own so that nothing else keeps it from being compiled. The server raises its event once, during the DoEvents of
+    // the second turn: the first turn shows that the loop was running, and a loop that nothing ends is over after its last turn.
+    private static async Task<ExecuteResult> LoopWithAnEventDuringDoEventsAsync(VBExecutionEngine engine, string doEvents, int turns, params string[] handles)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        var server = new FakeServer();
+        var desktop = Substitute.For<IDesktop>();
+        var turn = 0;
+        desktop.When(d => d.DoEvents()).Do(_ =>
+        {
+            if (++turn == 2)
+            {
+                server.RaiseAsynchronously(server.Created.Single(), "Spilled", [7, false]);
+            }
+        });
+
+        var program = StandardModule("Program",
+            "Public Sub Main()",
+            "    Dim valve As New Rig.Valve",
+            "    Dim watcher As New Watcher",
+            "    watcher.Watch valve",
+            "    Pumps",
+            "    Debug.Print \"after the loop\"",
+            "End Sub",
+            "Private Sub Pumps()",
+            "    Dim i As Long, x As Integer",
+            $"    For i = 1 To {turns}",
+            $"        {doEvents}",
+            "        Debug.Print i",
+            "    Next",
+            "End Sub",
+            "Public Sub Finish()",
+            "    End",
+            "End Sub");
+
+        ExecuteResult? ran = null;
+        await InspectAsync(WatcherThat(handles), program, (provider, result, _) =>
+        {
+            ran = result;
+            if (engine is VBExecutionEngine.Compiled)
+            {
+                AssertTheLoopRanCompiled(provider);
+            }
+
+            return Task.CompletedTask;
+        }, libraries: Libraries(server) with { Outside = ExternalWorld.None with { Automation = server, Desktop = desktop } }, engine: engine);
+        return ran!;
+    }
+
+    // compiled code counts what it has the interpreter do for it, and the calls of the library it makes itself: the loop's DoEvents is one or the other, and an
+    // interpreted loop counts neither.
+    private static void AssertTheLoopRanCompiled(EnvironmentSessionProvider provider)
+    {
+        Assert.IsTrue(CompiledExecutionTests.ByName(provider).TryGetValue("Pumps", out var loop), "the loop was not given to the compiler");
+        Assert.IsNotNull(loop.Body, string.Join("; ", loop.Reasons.Select(reason => $"{reason.Kind} {reason.Detail}")));
+
+        // under the random walk-back the interpreter may be handed any of it.
+        if (!CompiledExecution.HandsOverAtRandom)
+        {
+            Assert.IsGreaterThan(0L, loop.Body.SupportCallsMade + loop.Body.Recoveries + loop.Body.LibraryCallsMade, "compiled code did not run the loop");
+        }
+    }
+
+    private static void AssertEnded(ExecuteResult result)
+    {
+        CollectionAssert.AreEqual(new[] { "1", "ending" }, result.Output.Select(line => line.Trim()).ToArray());
+        Assert.AreEqual(ExecutionOutcome.Halted, result.Outcome, result.ErrorMessage);
+    }
+
+    // End runs nothing more of the program, the loop whose DoEvents let the handler run included.
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "x = DoEvents()")]
+    [DataRow(VBExecutionEngine.Compiled, "DoEvents")]
+    [DataRow(VBExecutionEngine.Compiled, "x = DoEvents()")]
+    public async Task AHandlerThatEndsTheProgram_DuringDoEvents_EndsTheLoop(VBExecutionEngine engine, string doEvents)
+        => AssertEnded(await LoopWithAnEventDuringDoEventsAsync(engine, doEvents, turns: 3, "    Debug.Print \"ending\"", "    End"));
+
+    // compiled code looks at what stops it at one back edge in 256: a loop of more turns than that says whether an End is something it finds there.
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    public async Task AHandlerThatEndsTheProgram_DuringDoEvents_EndsALongCompiledLoop()
+        => AssertEnded(await LoopWithAnEventDuringDoEventsAsync(
+            VBExecutionEngine.Compiled, "DoEvents", turns: 600, "    Debug.Print \"ending\"", "    End"));
+
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "x = DoEvents()")]
+    [DataRow(VBExecutionEngine.Compiled, "DoEvents")]
+    [DataRow(VBExecutionEngine.Compiled, "x = DoEvents()")]
+    public async Task AProcedureCalledByAHandler_ThatEndsTheProgram_DuringDoEvents_EndsTheLoop(VBExecutionEngine engine, string doEvents)
+        => AssertEnded(await LoopWithAnEventDuringDoEventsAsync(
+            engine, doEvents, turns: 3, "    Debug.Print \"ending\"", "    Finish", "    Debug.Print \"after Finish\""));
+
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "x = DoEvents()")]
+    [DataRow(VBExecutionEngine.Compiled, "DoEvents")]
+    [DataRow(VBExecutionEngine.Compiled, "x = DoEvents()")]
+    public async Task AHandlerThatReturns_DuringDoEvents_LetsTheLoopGoOn(VBExecutionEngine engine, string doEvents)
+    {
+        var result = await LoopWithAnEventDuringDoEventsAsync(engine, doEvents, turns: 3, "    Debug.Print \"handled\"");
+
+        CollectionAssert.AreEqual(new[] { "1", "handled", "2", "3", "after the loop" }, result.Output.Select(line => line.Trim()).ToArray());
+        Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+    }
+
+    // the line of WatcherThat's file, from 0, that the first of its handler's lines is on: five lines of header, the variable and Watch are before it.
+    private const int HandlersFirstLine = 10;
+
+    private static void AssertEndedWithTheHandlersError(ExecuteResult result, params string[] printed)
+    {
+        Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (result.Outcome, result.ErrorNumber), result.ErrorMessage);
+        Assert.AreEqual(("Source_Spilled", HandlersFirstLine), (result.StackTrace[0].Procedure, result.StackTrace[0].Line), "the error is where the handler raised it");
+        CollectionAssert.AreEqual(printed, result.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // MS-VBA (observed in Excel): the error that leaves a handler ends the program. No On Error of what raised the event, or of what called that, handles it,
+    // and the statement whose call raised the event isn't finished.
+    [TestMethod]
+    [Timeout(120_000)]
+    [DataRow(VBExecutionEngine.Interpreter, "", "")]
+    [DataRow(VBExecutionEngine.Interpreter, "", "On Error Resume Next")]
+    [DataRow(VBExecutionEngine.Interpreter, "", "On Error GoTo Caught")]
+    [DataRow(VBExecutionEngine.Interpreter, "On Error Resume Next", "")]
+    [DataRow(VBExecutionEngine.Compiled, "", "")]
+    [DataRow(VBExecutionEngine.Compiled, "", "On Error Resume Next")]
+    [DataRow(VBExecutionEngine.Compiled, "", "On Error GoTo Caught")]
+    [DataRow(VBExecutionEngine.Compiled, "On Error Resume Next", "")]
+    public async Task AnErrorInAHandler_EndsTheProgram_WhateverOnErrorItsCallersHave(VBExecutionEngine engine, string inMain, string inTaps)
+    {
+        if (engine is VBExecutionEngine.Compiled)
+        {
+            CompiledExecutionTests.RequirePayloads();
+        }
+
+        await InspectAsync(WatcherThat("    Err.Raise 1000"), StandardModule("Program",
+            "Public Sub Main()",
+            "    Dim valve As New Rig.Valve",
+            "    Dim watcher As New Watcher",
+            "    watcher.Watch valve",
+            "    " + inMain,
+            "    Taps valve",
+            "    Debug.Print \"after Taps\"",
+            "End Sub",
+            "Private Sub Taps(ByVal valve As Rig.Valve)",
+            "    " + inTaps,
+            "    Debug.Print valve.Tap(5)",
+            "    Debug.Print \"after\"",
+            "    Exit Sub",
+            "Caught:",
+            "    Debug.Print \"caught\"",
+            "End Sub"), (_, result, _) =>
+        {
+            AssertEndedWithTheHandlersError(result);
+            return Task.CompletedTask;
+        }, libraries: Libraries(new FakeServer()), engine: engine);
+    }
+
+    [TestMethod]
+    [Timeout(120_000)]
+    [TestCategory("MS-VBAL 6.1.2.8.1.5 DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "DoEvents")]
+    [DataRow(VBExecutionEngine.Interpreter, "x = DoEvents()")]
+    [DataRow(VBExecutionEngine.Compiled, "DoEvents")]
+    [DataRow(VBExecutionEngine.Compiled, "x = DoEvents()")]
+    public async Task AnErrorInAHandler_DuringDoEvents_EndsTheLoop(VBExecutionEngine engine, string doEvents)
+        => AssertEndedWithTheHandlersError(await LoopWithAnEventDuringDoEventsAsync(engine, doEvents, turns: 3, "    Err.Raise 1000"), "1");
+
+    // with no debugger to wait for, a Stop ends the program where it is: the statement whose call raised the event isn't finished either.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AStopInAHandler_WithNoDebugger_EndsTheCallThatRaisedTheEvent(VBExecutionEngine engine)
+        => await InspectAsync(WatcherThat("    Debug.Print \"stopping\"", "    Stop"), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.Tap(5)"), (_, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Interrupted, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "stopping" }, result.Output.Select(line => line.Trim()).ToArray());
+            return Task.CompletedTask;
+        }, libraries: Libraries(new FakeServer()), engine: engine);
+
+    // the handler's own On Error is the one that counts: the program goes on.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnErrorAHandlerHandles_EndsNothing(VBExecutionEngine engine)
+        => await InspectAsync(WatcherThat("    On Error Resume Next", "    Err.Raise 1000", "    Debug.Print \"handled \" & Err.Number"), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.Tap(5)",
+            "Debug.Print \"after\""), (_, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "handled 1000", "5 cancelled=False", "after" }, result.Output.Select(line => line.Trim()).ToArray());
+            return Task.CompletedTask;
+        }, libraries: Libraries(new FakeServer()), engine: engine);
+
+    // as an unhandled error of the program's own code: nothing is unwound, and the objects of the handler are let go of with none of their code run.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnErrorInAHandler_RunsNoTerminate(VBExecutionEngine engine)
+    {
+        (string, string)[] classes =
+        [
+            ("Noisy", ClassModule("Noisy", "Private Sub Class_Terminate()", "    Debug.Print \"bye\"", "End Sub")),
+            .. WatcherThat("    Dim held As Noisy", "    Set held = New Noisy", "    Err.Raise 1000"),
+        ];
+
+        await InspectAsync(classes, Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.Tap(5)"), (_, result, _) =>
+        {
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (result.Outcome, result.ErrorNumber), result.ErrorMessage);
+            Assert.IsEmpty(result.Output, string.Join(" | ", result.Output));
+            return Task.CompletedTask;
+        }, libraries: Libraries(new FakeServer()), engine: engine);
+    }
+
+    // the error of a member that a server calls is given to the server, also when a handler made the call the server is in: the handler goes on.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnErrorInAMemberTheServerCalls_WhileAHandlerRuns_IsTheServers(VBExecutionEngine engine)
+        => await InspectAsync(WatcherThat("    Debug.Print Source.CallBack(Me)", "End Sub", "Public Sub Fail()", "    Err.Raise 1000"), Program(
+            "Dim valve As New Rig.Valve",
+            "Dim watcher As New Watcher",
+            "watcher.Watch valve",
+            "Debug.Print valve.Tap(5)"), (_, result, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "the server's error", "5 cancelled=False" }, result.Output.Select(line => line.Trim()).ToArray());
+            return Task.CompletedTask;
+        }, libraries: Libraries(new FakeServer()), engine: engine);
+
+    // there is no program to end: the error ends its own event only, and neither the next event nor the next program knows of it.
+    [TestMethod]
+    [DataRow(VBExecutionEngine.Interpreter)]
+    [DataRow(VBExecutionEngine.Compiled)]
+    public async Task AnErrorInAHandler_WithNoProgramRunning_IsPrinted(VBExecutionEngine engine)
+    {
+        var server = new FakeServer();
+        await InspectAsync(WatcherThat("    Debug.Print \"event \" & Amount", "    Err.Raise 1000"), ProgramThatKeepsItsWatcher("Debug.Print \"ran\""),
+            async (provider, result, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
+            foreach (var amount in new[] { 8, 9 })
+            {
+                await Task.Run(() => server.RaiseAsynchronously(server.Created.Single(), "Spilled", [amount, false])).WaitAsync(AnswerGuard);
+            }
+
+            var said = provider.EventLines.Select(line => line.Split(':')[0].Trim()).ToArray();
+            CollectionAssert.AreEqual(new[] { "event 8", "Run-time error '1000'", "event 9", "Run-time error '1000'" }, said);
+
+            var again = await runAgain().WaitAsync(AnswerGuard);
+            Assert.AreEqual(ExecutionOutcome.Completed, again.Outcome, again.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "ran" }, again.Output.Select(line => line.Trim()).ToArray());
+        }, libraries: Libraries(server), engine: engine);
+    }
+
+    // a runner is the caller of each procedure it runs: the error ends the procedure, whatever its On Error, and the session is kept for the next.
+    [TestMethod]
+    public async Task AnErrorInAHandler_EndsOnlyTheRunOfARunSession()
+        => await WithRunSessionsAsync([("Tests", StandardModule("Tests",
+            "Private count As Long",
+            "Public Sub Fails()",
+            "    Dim valve As New Rig.Valve",
+            "    Dim watcher As New Watcher",
+            "    watcher.Watch valve",
+            "    On Error Resume Next",
+            "    count = count + 10",
+            "    Debug.Print valve.Tap(5)",
+            "    count = count + 1",
+            "End Sub",
+            "Public Sub Show()",
+            "    Debug.Print count",
+            "End Sub"))], StandardModule("Program", "Public Sub Main()", "End Sub"), async (_, runs) =>
+        {
+            var session = await runs.OpenAsync(ProjectUri, CancellationToken.None);
+            HostRunSessionExecuteParams Run(string procedure) => new() { SessionId = session, ModuleName = "Tests", EntryPoint = procedure, Arguments = [] };
+
+            var failed = await runs.ExecuteAsync(Run("Fails"), CancellationToken.None).WaitAsync(AnswerGuard);
+            var shown = await runs.ExecuteAsync(Run("Show"), CancellationToken.None).WaitAsync(AnswerGuard);
+
+            AssertEndedWithTheHandlersError(failed);
+            Assert.IsFalse(failed.SessionReset);
+            Assert.AreEqual(ExecutionOutcome.Completed, shown.Outcome, shown.ErrorMessage);
+            CollectionAssert.AreEqual(new[] { "10" }, shown.Output.Select(line => line.Trim()).ToArray());
+        }, libraries: Libraries(new FakeServer()), classes: WatcherThat("    Err.Raise 1000"));
+
+    // an invocation of a host is a run of the program, whichever of its calls the event comes in: one of its procedures, one of a library's, or the making of
+    // the procedure's object. The error hook is asked about the errors a caller could handle, and this is none.
+    [TestMethod]
+    [DataRow("Program", "Taps", false, false, DisplayName = "in the procedure")]
+    [DataRow("Guarded", "Taps", false, true, DisplayName = "in the procedure of an object with an error hook")]
+    [DataRow("Tapper", "Idle", false, false, DisplayName = "as the procedure's object is made")]
+    [DataRow("Program", "Idle", true, false, DisplayName = "in a call of a library before the procedure")]
+    public async Task AnErrorInAHandler_EndsTheInvocationOfAHost(string module, string procedure, bool inALibrary, bool hooked)
+    {
+        var server = new FakeServer();
+        var probe = new ProbeLibrary();
+        probe.CalledBack = () => server.Created.Single().Raise!("Spilled", [5, false]);
+        (string, string)[] classes =
+        [
+            .. WatcherThat("    Err.Raise 1000"),
+            ("Tapper", ClassModule("Tapper",
+                "Private Sub Class_Initialize()",
+                "    On Error Resume Next",
+                "    Trail = Tapped.Tap(5)",
+                "End Sub",
+                "Public Sub Idle()",
+                "End Sub")),
+            ("IErrorHook", ClassModule("IErrorHook", "Public Function OnError(ByVal Number As Long) As Object", "End Function")),
+            ("Guarded", ClassModule("Guarded",
+                "Implements IErrorHook",
+                "Private Function IErrorHook_OnError(ByVal Number As Long) As Object",
+                "    Set IErrorHook_OnError = Me",
+                "End Function",
+                "Public Sub Taps()",
+                "    On Error Resume Next",
+                "    Trail = Tapped.Tap(5)",
+                "End Sub")),
+        ];
+        var program = StandardModule("Program",
+            "Public Tapped As Rig.Valve",
+            "Public Trail As String",
+            "Private watching As Watcher",
+            "Public Sub Main()",
+            "    Set Tapped = New Rig.Valve",
+            "    Set watching = New Watcher",
+            "    watching.Watch Tapped",
+            "End Sub",
+            "Public Sub Taps()",
+            "    On Error Resume Next",
+            "    Trail = Tapped.Tap(5)",
+            "End Sub",
+            "Public Sub Idle()",
+            "End Sub",
+            "Public Function TrailOf() As String",
+            "    TrailOf = \"[\" & Trail & \"]\"",
+            "End Function");
+        var libraries = new WorkspaceLibraries(["Rig", ProbeLibrary.Name], new InMemoryLibrarySource(Rig, ProbeLibrary.Description),
+            Outside: MachineExternal.World with { Automation = server, ExtensionLibraries = probe.Loaded });
+
+        await InspectAsync(classes, program, async (provider, first, _) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Completed, first.Outcome, first.ErrorMessage);
+            await using var machine = new ProgramMachine(provider, Substitute.For<IErrorDetailsRecorder>(), ownsSession: false);
+            var invocation = new ProgramInvocation(module, procedure, new Dictionary<string, JsonNode?>())
+            {
+                Calls = inALibrary
+                    ? [new ProgramCall("point", $"{ProbeLibrary.Name}.Probe", "MakePoint", [new ProgramValueArgument("Label", JsonValue.Create("a"))])]
+                    : [],
+                OnError = hooked ? new ProgramHookCall("IErrorHook", "OnError", [new ProgramErrorArgument("Number", ProgramErrorPart.Number)]) : null,
+            };
+
+            var ended = await machine.InvokeAsync(invocation, CancellationToken.None).WaitAsync(AnswerGuard);
+            var next = await machine.InvokeAsync(new ProgramInvocation("Program", "TrailOf", new Dictionary<string, JsonNode?>()), CancellationToken.None)
+                .WaitAsync(AnswerGuard);
+
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (ended.Outcome, ended.ErrorNumber), ended.ErrorMessage);
+            Assert.IsTrue(ended.EndedProgram);
+            Assert.AreEqual(ExecutionOutcome.Completed, next.Outcome, next.ErrorMessage);
+            Assert.AreEqual("\"[]\"", next.Value?.ToJsonString());
+        }, libraries: libraries);
     }
 
     // the call the program waits in returns while a debugger is at the handler's stop: the program is as the stop left it until the handler is done.

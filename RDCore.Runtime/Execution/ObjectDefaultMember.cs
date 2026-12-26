@@ -37,7 +37,8 @@ internal static class ObjectDefaultMember
     /// A late-bound class declares no members: what the object answers to, and with what arguments, is the object's to say. Its default member is read
     /// or called (<see cref="RDCore.External.Automation.AutomationInvocation.Get"/>), or assigned
     /// (<see cref="RDCore.External.Automation.AutomationInvocation.Let"/>, <see cref="RDCore.External.Automation.AutomationInvocation.Set"/>); a class
-    /// of the workspace or of a library has the one it declares, however it is reached.
+    /// of the workspace or of a library has the one it declares, however it is reached. A default property that has a <c>Property Let</c> and no
+    /// <c>Property Get</c> is the class's default member for a <c>Let</c> only.
     /// </remarks>
     /// <param name="classModule">The class of the object.</param>
     /// <param name="invocation">How the member is reached.</param>
@@ -45,7 +46,13 @@ internal static class ObjectDefaultMember
     public static VBTypeMemberSymbol? Of(VBClassModuleSymbol classModule, RDCore.External.Automation.AutomationInvocation invocation)
         => External.Automation.LateBinding.IsLateBound(classModule)
             ? External.Automation.LateBinding.MemberOf(classModule, External.Automation.LateBinding.DefaultMemberName, invocation)
-            : VBClassType.FromClassModule(classModule).DefaultMember;
+            : invocation == RDCore.External.Automation.AutomationInvocation.Let
+                ? ReadOrAssigned(VBClassType.FromClassModule(classModule))
+                : VBClassType.FromClassModule(classModule).DefaultMember;
+
+    // the default member that is read or, where a class has none, the Property Let of its default property.
+    private static VBTypeMemberSymbol? ReadOrAssigned(VBClassType classType)
+        => classType.DefaultMember ?? PropertyBinding.Assigned(classType.DefaultAccessors, PropertyUse.LetTarget);
 
     /// <summary>
     /// Finds the default member of <paramref name="classModule"/> that can be called with no arguments.
@@ -108,7 +115,7 @@ internal static class ObjectDefaultMember
             return null;
         }
 
-        var takesNoValue = Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Get) is null
+        var takesNoValue = Of(instance.ClassModule, RDCore.External.Automation.AutomationInvocation.Let) is null
             || TryFind(instance.ClassModule, out var member)
                 && PropertyBinding.Bind(instance.ClassModule.DefaultInterfaceMembers
                         .Where(candidate => string.Equals(candidate.Name, member.Name, StringComparison.OrdinalIgnoreCase)), PropertyUse.LetTarget)
@@ -353,7 +360,8 @@ internal static class ObjectDefaultMember
 
     /// <summary>
     /// The error of an object that has no simple data value (<strong>MS-VBAL §5.6.2.2</strong>, <strong>§5.6.2.3</strong>): 450 when its default member takes
-    /// an argument, and 438 when it has none, unless what reads it raises another for one that a default member returned.
+    /// an argument, or is a property with only a <c>Property Let</c>, and 438 when it has none, unless what reads it raises another for one that a default
+    /// member returned.
     /// </summary>
     /// <remarks>
     /// Such an object is error 13 for a function of the library, and its own error where it is Let-coerced to a declared type: <c>n = o</c>, where the default
@@ -370,9 +378,11 @@ internal static class ObjectDefaultMember
                 "A default member returned an object that has no value of its own (MS-VBAL 5.6.2.3).");
         }
 
-        return session.Symbols.TryGetInstance(reference.Value, out var instance) && VBClassType.FromClassModule(instance.ClassModule).DefaultMember is not null
-            ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, default,
-                "The object's default member takes an argument, which reading its value does not give it.")
+        return session.Symbols.TryGetInstance(reference.Value, out var instance)
+            && VBClassType.FromClassModule(instance.ClassModule) is { } classType && ReadOrAssigned(classType) is not null
+            ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment, default, classType.DefaultMember is not null
+                ? "The object's default member takes an argument, which reading its value does not give it."
+                : "The object's default property has no Property Get to read its value with.")
             : VBRuntimeErrorInfo.For(VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, default,
                 "The object has no default member to read its value from.");
     }

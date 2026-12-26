@@ -222,9 +222,9 @@ internal sealed class DefineSymbolsHandler(
         // the module's procedures get their code now that everything they are keyed by is defined.
         var loadErrors = LoadCode(target, request);
 
-        if (logger.IsEnabled(LogLevel.Information))
+        if (logger.IsEnabled(LogLevel.Debug))
         {
-            logger.LogInformation(
+            logger.LogDebug(
                 "📥 {module}: defined {defined} symbol(s), replaced {replaced}, merged {merged}, skipped {skipped}, {unresolved} unresolved type name(s).",
                 request.ModuleName, defined, replaced, merged, skipped.Count, unresolvedTypeNames.Count);
         }

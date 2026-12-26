@@ -83,8 +83,8 @@ application que le programme a démarrée avec `CreateObject` et qui a son propr
 sans fenêtre.
 
 Un appel que fait un gestionnaire d'événement est interrompu de la même façon, même quand le programme attend à un arrêt, ou attend ses formulaires une fois
-son propre code terminé. Il en va de même d'un appel en cours quand un autre gestionnaire met fin au programme, avec une instruction `End` ou par une erreur que
-rien ne gère pendant que le programme attend ses formulaires. Le programme est terminé quand ses gestionnaires le sont.
+son propre code terminé. Il en va de même d'un appel en cours quand un autre gestionnaire met fin au programme, avec une instruction `End` ou par une erreur
+qu'il ne gère pas lui-même. Le programme est terminé quand ses gestionnaires le sont.
 
 Un appel qui ne fait qu'attendre la fin d'un appel d'une autre session est abandonné, et le processus reste en cours d'exécution : il fait quand même
 l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le programme s'arrête quand ils sont terminés :
@@ -271,8 +271,11 @@ projet est celui du dossier le plus proche, en remontant à partir de là, qui a
 |`Board.frx`|Supprimé si `Board.xaml` contient toutes les données que le formulaire et ses contrôles y ont, et qu'aucun autre formulaire du projet ne l'utilise. Sinon il reste, et un avertissement dit de quel contrôle il contient encore des données, ou quel formulaire l'utilise. Un `.frx` qui ne porte pas le nom du formulaire reste aussi.|
 |`.rdproj`|Liste `Board.rdform` là où il listait `Board.frm`, dans chaque projet de l'espace de travail qui liste le formulaire. Un projet sans `.rdproj` en reçoit un.|
 
-Un contrôle ou une propriété que RDForms n'a pas est conservé dans le `.xaml` sous forme de texte. `rdc port` écrit un message pour chacun, avec sa ligne dans un formulaire VB6.
-Ce qu'un tel contrôle a dans le `.frx`, comme le texte d'un RichTextBox ou les données d'un graphique, n'est pas dans le `.xaml` : gardez le `.frx` tant que vous en avez besoin.
+Un formulaire VB6 ou un UserForm qui contient un contrôle que RDForms ne peut pas afficher, comme un contrôle ActiveX, un contrôle `OLE` de VB6 ou un
+UserControl de votre projet, n'est pas porté. Le message nomme chacun de ces contrôles avec sa classe, mais pas les contrôles qu'ils contiennent, comme
+ceux des onglets d'un `SSTab`. Pour un contrôle ActiveX d'un UserForm, cette classe est son identifiant de classe. Une propriété que RDForms n'a pas
+n'empêche pas le portage : elle est conservée dans le `.xaml` sous forme de texte. Les données qu'une telle
+propriété a dans le `.frx` ne sont pas dans le `.xaml` : le `.frx` reste donc.
 
 Les classes d'un formulaire RDForms sont celles de RDForms, et son code lit les positions et les tailles en pixels, celui d'un formulaire VB6 en twips. Le portage
 réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées :

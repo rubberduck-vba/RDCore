@@ -384,24 +384,25 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
     private RuntimeExecutionOutcome ExecuteAssignment(
         IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, bool isSet)
     {
-        if (!_assignments.IsAnAccessorCall(session, context, assignment.Target, out var owner, out var arguments))
+        if (_assignments.AccessorCallOf(session, context, assignment.Target, isSet) is not { } accessor)
         {
-            return isSet ? ExecuteSetAssignment(session, context, assignment) : ExecuteLetAssignment(session, context, assignment);
+            return isSet ? ExecuteSetAssignment(session, context, assignment)
+                : ExecuteLetAssignment(session, context, assignment, accessor: null);
         }
 
-        return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, assignment.Target, owner, arguments, assignment.Value,
-            isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget,
-            (Provider: this, session, context, assignment, isSet),
+        return _expressionEvaluator.WithAccessorArgumentsFirst(session, context, accessor, assignment.Value,
+            (Provider: this, session, context, assignment, isSet, accessor),
             static (state, failed) => failed is { } error
                 ? error.IsInternalError ? RuntimeExecutionOutcome.InternalError : RuntimeExecutionOutcome.Error(error.ErrorInfo!)
                 : state.isSet ? state.Provider.ExecuteSetAssignment(state.session, state.context, state.assignment)
-                : state.Provider.ExecuteLetAssignment(state.session, state.context, state.assignment));
+                : state.Provider.ExecuteLetAssignment(state.session, state.context, state.assignment, state.accessor));
     }
 
     // MS-VBAL §5.4.3.8. Evaluating the source expression is this statement's own business; assigning the
     // result into the target is LetAssignmentEvaluator's, which the file statements that Let-assign what
     // they read share with it.
-    private RuntimeExecutionOutcome ExecuteLetAssignment(IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment)
+    private RuntimeExecutionOutcome ExecuteLetAssignment(
+        IRuntimeSession session, RuntimeEvaluationContext context, AssignmentStatementNode assignment, AccessorCall? accessor)
     {
         // a scalar variable, or the result of a function of a scalar type, assigned an expression of them is assigned on payloads,
         // which make no value of the expression.
@@ -411,7 +412,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
         }
 
         // a Single, Double or Date expression, computed in the extended format, is converted to the declared type of the target from it (MS-VBAL §5.6.9.3).
-        var valueResult = _expressionEvaluator.EvaluateAssigned(session, assignment.Target, assignment.Value, context);
+        var valueResult = _expressionEvaluator.EvaluateAssigned(session, assignment.Target, assignment.Value, context, accessor);
         if (!valueResult.IsSuccess)
         {
             if (valueResult is { IsError: true, Result: VBSingleValue or VBDoubleValue } overflowed)

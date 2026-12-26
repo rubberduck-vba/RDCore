@@ -78,8 +78,8 @@ another session that holds one gets error 462 at its next use. A call another se
 as Excel, is left running, and may stay open with no window.
 
 A call that an event handler makes is ended the same way, also while the program waits at a stop, or for its forms once its own code is over. So is one in
-progress when another handler ends the program, with an `End` statement or with an error nothing handles while the program waits for its forms. The program is
-over once its handlers are.
+progress when another handler ends the program, with an `End` statement or with an error it doesn't handle itself. The program is over once its
+handlers are.
 
 A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
 Some calls are not ended, and the program stops once they return:
@@ -257,8 +257,10 @@ of the nearest folder, from there up, that has a `.rdproj` or a `.vbp`.
 |`Board.frx`|Deleted when `Board.xaml` holds all the data that the form and its controls have in it, and no other form of the project uses it. Otherwise it stays, and a warning says whose data it still holds, or which form uses it. A `.frx` whose name is not the form's stays too.|
 |`.rdproj`|Lists `Board.rdform` where it listed `Board.frm`, in each project of the workspace that lists the form. A project with no `.rdproj` is given one.|
 
-A control or a property RDForms does not have is kept in the `.xaml` as text. `rdc port` writes a message for each one, with its line in a VB6 form.
-What such a control has in the `.frx`, such as the text of a RichTextBox or a chart's data, is not in the `.xaml`: keep the `.frx` for as long as you need it.
+A VB6 form or a UserForm that holds a control RDForms cannot show, such as an ActiveX control, a VB6 `OLE` control or a UserControl of your project, is not
+ported, and the message names each such control with its class, but not the controls inside it, such as those on the tabs of an `SSTab`. For an ActiveX
+control of a UserForm, that class is its class id. A property RDForms does not have does not stop the port: it is kept in the `.xaml` as text.
+What such a property has in the `.frx` is not in the `.xaml`, so the `.frx` stays.
 
 An RDForms form's classes are RDForms' own, and its code reads positions and sizes in pixels, where a VB6 form's reads twips. The port rewrites a VB6 form's
 code for both, in its module and in the others that use it, and lists the lines it changed:

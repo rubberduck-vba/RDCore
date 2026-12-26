@@ -50,6 +50,12 @@ public sealed class GenerateFromUseServiceTests
         ("Crate", ModuleWorkspace.ClassModule("Crate", "Option Explicit", "Public Label As String")),
     ];
 
+    private static readonly (string Name, string Source)[] GearAndCog =
+    [
+        ("Gear", ModuleWorkspace.ClassModule("Gear", "Option Explicit", "Public Property Get Cog() As Cog", "End Property")),
+        ("Cog", ModuleWorkspace.ClassModule("Cog", "Option Explicit", "Public Sub Turn()", "End Sub")),
+    ];
+
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();
 
     private sealed record class Fixture(
@@ -364,6 +370,18 @@ public sealed class GenerateFromUseServiceTests
         Assert.IsNull(answer.Refusal, answer.Refusal);
         Assert.AreEqual("Crate", Path.GetFileNameWithoutExtension(answer.Edit!.Documents.Single().Uri!.LocalPath));
         StringAssert.Contains(answer.Edit.Documents.Single().Edits.Single().NewText, "Public Sub Unpack()");
+    }
+
+    // the value Set is itself a member of a declared class: the member is written in the class that member is declared As.
+    [TestMethod]
+    public async Task AMemberOfAnObjectSetToAMemberDeclaredAsAClass_IsWrittenInThatClass()
+    {
+        var program = Program("    Dim g As New Gear", "    Dim thing As Object", "    Set thing = g.Cog", "    thing.Unpack 3");
+        var answer = await GenerateAsync(Workspace(program, classes: GearAndCog).Service, At(program, "thing.Unpack 3", "Unpack"));
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        Assert.AreEqual("Cog", Path.GetFileNameWithoutExtension(answer.Edit!.Documents.Single().Uri!.LocalPath));
+        StringAssert.Contains(answer.Edit.Documents.Single().Edits.Single().NewText, "Public Sub Unpack(ByVal firstValue As Long)");
     }
 
     // a standard module of the project that the code names: the member is Public there, after the module's last procedure, or else its declarations.

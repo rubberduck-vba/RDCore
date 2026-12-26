@@ -437,6 +437,31 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
     }, Failed<ExternalDoneResult>);
 
     /// <summary>
+    /// Lets go of every object held for the environment host, once it is gone: a server that ends when nobody holds an object of it, as Excel does after
+    /// <c>Quit</c>, would otherwise go on after this process.
+    /// </summary>
+    /// <param name="timeout">How long to wait for the servers: one that does not answer is left with its objects.</param>
+    public void ReleaseAll(TimeSpan timeout)
+    {
+        var releasing = new Thread(() =>
+        {
+            foreach (var held in _handles.RemoveAll())
+            {
+                try
+                {
+                    platform.Release(held);
+                }
+                catch (Exception)
+                {
+                    // a server that is gone has nothing left to let go of, and the others' objects are still to let go of.
+                }
+            }
+        }) { IsBackground = true, Name = "RDCore automation release" };
+        releasing.Start();
+        _ = releasing.Join(timeout);
+    }
+
+    /// <summary>
     /// Answers <see cref="ExternalProtocol.SessionChanged"/>.
     /// </summary>
     /// <param name="request">The object of the session, with what it holds now.</param>

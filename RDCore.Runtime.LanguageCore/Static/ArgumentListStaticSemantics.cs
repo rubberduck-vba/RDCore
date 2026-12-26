@@ -10,6 +10,7 @@ using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
 using System.Collections.Immutable;
@@ -182,12 +183,29 @@ internal static class ArgumentListStaticSemantics
 
     // MS-VBAL §5.3.1.11: a variable given to a ByRef parameter is aliased to it, and is of its declared type. MS-VBA refuses one of another type
     // (Excel-verified): "ByRef argument type mismatch". An array parameter is ArrayError's; a Variant parameter takes any; a parenthesized argument is a
-    // value, which is copied (§5.6.6); and a parameter of a class or Object is not checked here.
+    // value, which is copied (§5.6.6). A parameter of a class takes no Variant variable; of a parameter of Object, and of a Long variable given to either,
+    // the same is refused of a procedure of the workspace, and so is an element of a Variant array, a ParamArray's included, given to either (observed in
+    // Excel). A library's object parameter is not held to these.
     private static VBCompileErrorInfo? ByRefError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
         if (parameter.ParameterKind is not (ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef) || parameter is ParamArrayParameterSymbol
-            || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
-            || argument is not SimpleNameExpressionNode name
+            || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
+        {
+            return null;
+        }
+
+        if (argument is IndexExpressionNode { Callee: SimpleNameExpressionNode array } element)
+        {
+            return parameter.ResolvedType is VBClassType or VBObjectType && IsOfTheWorkspace(procedure)
+                && !IndexExpressionNode.IsEmptyArgumentList(element.Arguments)
+                && context.Resolver.ResolveValue(array, ScopeKind.Local, context.Scope.Uri).Symbol
+                    is ITypedSymbol { ResolvedType: VBArrayType { ItemType: VBVariantType } } held
+                && !ExpressionStaticSemanticsEvaluator.IsProcedure(held)
+                ? VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, array.SourceLocation, array.IdentifierName)
+                : null;
+        }
+
+        if (argument is not SimpleNameExpressionNode name
             || context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol is not ITypedSymbol { ResolvedType: var argumentType } variable
             || ExpressionStaticSemanticsEvaluator.IsProcedure(variable) || variable is VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol)
         {
@@ -201,6 +219,8 @@ internal static class ArgumentListStaticSemantics
                 => VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.SourceLocation, name.IdentifierName),
             // a Variant is no variable of a class, whatever it holds; an Object variable is, and a class variable is an Object (Excel-verified).
             (VBClassType, VBVariantType)
+                => VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.SourceLocation, name.IdentifierName),
+            (VBObjectType, VBVariantType) or (VBClassType or VBObjectType, VBLongType) when IsOfTheWorkspace(procedure)
                 => VBCompileErrorInfo.For(VBCompileErrorId.ByRefArgumentTypeMismatch, argument.SourceLocation, name.IdentifierName),
             _ => null,
         };
@@ -287,7 +307,8 @@ internal static class ArgumentListStaticSemantics
     // invalid for its declared type (§5.5.1.1; MS-VBA: "Type mismatch" for a LongLong given to a ByVal Long, Excel-verified). An object is given its
     // default member's value, which ObjectValueStaticSemantics checks; a variable given ByRef is ByRefError's. An address (AddressOf) is a LongPtr, given
     // to any parameter - of a Declare too, which is what it is for - and refused by one of a type it cannot be (MS-VBA: a Long, an Integer, an Object; an
-    // `As Any` parameter has no declared type, and takes it).
+    // `As Any` parameter has no declared type, and takes it). A parameter of a class or Object is Set what it is given, which is no Let-coercion:
+    // ObjectParameterError.
     private static VBCompileErrorInfo? ValueError(StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
     {
         if (argument is AddressOfExpressionNode)
@@ -298,11 +319,16 @@ internal static class ArgumentListStaticSemantics
             }
         }
         else if (parameter is ParamArrayParameterSymbol || procedure is VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol
-            || parameter.ResolvedType is VBUnknownType or VBVariantType or VBClassType or VBObjectType
+            || parameter.ResolvedType is VBUnknownType or VBVariantType
             || argument is MissingArgumentNode or ByValArgumentExpressionNode
             || parameter.ParameterKind is ParameterKind.ImplicitByRef or ParameterKind.ExplicitByRef && argument is SimpleNameExpressionNode)
         {
             return null;
+        }
+
+        if (argument is not AddressOfExpressionNode && parameter.ResolvedType is VBClassType or VBObjectType)
+        {
+            return ObjectParameterError(context, procedure, parameter, argument);
         }
 
         if (ExpressionStaticSemanticsEvaluator.Evaluate(context with { Facts = null, Bindings = null }, argument) is not { IsSuccess: true, Result: { } given }
@@ -314,6 +340,31 @@ internal static class ArgumentListStaticSemantics
         var coerced = LetCoercionStaticSemantics.Instance.DetermineDeclaredType(context, argument, given, parameter.ResolvedType);
         return coerced.IsError ? coerced.ErrorInfo as VBCompileErrorInfo : null;
     }
+
+    // MS-VBAL §5.3.1.11: MS-VBA refuses a number or a String given to a parameter of a class or Object at compile time, "Type mismatch" (observed in Excel):
+    // a literal of an Integer, a Long or a String, and a Long variable given ByVal (a Long variable given ByRef is ByRefError's). Empty, Null, Nothing, a
+    // Variant, whatever it holds, and an object compile, and are what the call makes of them when it runs. Other numbers, constants and expressions are not
+    // recorded, and are accepted.
+    private static VBCompileErrorInfo? ObjectParameterError(
+        StaticEvaluationContext context, VBTypeMemberSymbol procedure, VBParameterSymbol parameter, ExpressionNode argument)
+    {
+        var refused = IsOfTheWorkspace(procedure) && argument switch
+        {
+            LiteralExpressionNode literal => literal.StaticValue is VBIntegerValue or VBLongValue or VBStringValue,
+            SimpleNameExpressionNode name => context.Resolver.ResolveValue(name, ScopeKind.Local, context.Scope.Uri).Symbol
+                    is ITypedSymbol { ResolvedType: VBLongType } variable
+                && !ExpressionStaticSemanticsEvaluator.IsProcedure(variable)
+                && variable is not (VBConstantMemberSymbol or VBLocalConstantSymbol or VBEnumConstMemberSymbol),
+            _ => false,
+        };
+
+        return refused ? VBCompileErrorInfo.For(VBCompileErrorId.TypeMismatch, argument.SourceLocation, parameter.Name) : null;
+    }
+
+    // a procedure the workspace declares: no Declare, and no member of a library.
+    private static bool IsOfTheWorkspace(VBTypeMemberSymbol procedure)
+        => procedure is not (VBExternalFunctionMemberSymbol or VBExternalSubMemberSymbol)
+            && procedure.GetProperty(SymbolProperties.ExternalTarget) is null && !SymbolProperties.IsOfALibraryProject(procedure);
 
     // a number, a String, a Boolean or a Date: what a ByRef parameter's type is compared by. A Variant parameter takes any variable.
     private static bool IsIntrinsic(VBType type) => type is VBNumericType or VBStringType or VBBooleanType or VBDateType;

@@ -60,6 +60,12 @@ public sealed class DeclareAsClassServiceTests
     private static readonly (string Name, string Source)[] Classes =
         [("Box", ModuleWorkspace.ClassModule("Box", "Option Explicit", "Public Label As String"))];
 
+    private static readonly (string Name, string Source)[] GearAndCog =
+    [
+        ("Gear", ModuleWorkspace.ClassModule("Gear", "Option Explicit", "Public Property Get Cog() As Cog", "End Property")),
+        ("Cog", ModuleWorkspace.ClassModule("Cog", "Option Explicit", "Public Sub Turn()", "End Sub")),
+    ];
+
     private static ModuleWorkspace.WorkspaceLibraries Libraries() => new(["Lab"], new InMemoryLibrarySource(Lab), new ShelfServer());
 
     // the server of Lab.Shelf: a plain object, called by the name of the member.
@@ -108,7 +114,7 @@ public sealed class DeclareAsClassServiceTests
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();
 
     private static (DeclareAsClassService Service, RenameService Rename, IWorkspaceDocumentService Documents, IParsingClientService Parsing) Workspace(
-        string program, string file = "Program.bas")
+        string program, string file = "Program.bas", (string Name, string Source)[]? classes = null)
     {
         var documents = Substitute.For<IWorkspaceDocumentService>();
         var parsing = Substitute.For<IParsingClientService>();
@@ -116,7 +122,7 @@ public sealed class DeclareAsClassServiceTests
         WorkspaceDocument[] modules =
         [
             new(file, Root, program, version: 3),
-            .. Classes.Select(each => new WorkspaceDocument(each.Name + ".cls", Root, each.Source, version: 1)),
+            .. Classes.Concat(classes ?? []).Select(each => new WorkspaceDocument(each.Name + ".cls", Root, each.Source, version: 1)),
         ];
         documents.GetAllDocuments().Returns(modules);
         // the client has them open, so their edits name the version it has.
@@ -230,6 +236,19 @@ public sealed class DeclareAsClassServiceTests
             Program("    Dim s As Object", "    Set s = CreateObject(\"Lab.Shelf\")", "    Debug.Print s.Label"), Classes, Libraries());
 
         Assert.AreEqual(RefactoringKinds.DeclareAsClass, found.Single(each => each.Id == RDCoreDiagnosticId.EarlyBindingOpportunity).Fixes?.Refactoring?.Kind);
+    }
+
+    // the value Set is itself a member of a declared class: the local is declared as the class that member is declared As.
+    [TestMethod]
+    public async Task ALocalSetToAMemberDeclaredAsAClass_IsDeclaredAsThatClass()
+    {
+        var program = Program("    Dim g As New Gear", "    Dim c As Object", "    Set c = g.Cog", "    c.Turn");
+
+        var answer = await Workspace(program, classes: GearAndCog).Service
+            .DeclareAsync(Document("Program.bas"), At(program, "Dim c As Object", "c"), CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        StringAssert.Contains(DeclarationEdits.ApplyTo(program, answer.Edits!), "    Dim c As Cog");
     }
 
     // ---- refusals ----

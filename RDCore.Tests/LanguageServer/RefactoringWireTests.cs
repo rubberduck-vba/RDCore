@@ -10,6 +10,7 @@ using OmniSharp.Extensions.LanguageServer.Server;
 using RDCore.LanguageServer.Diagnostics;
 using RDCore.LanguageServer.Parsing;
 using RDCore.LanguageServer.Refactoring;
+using RDCore.LanguageServer.Server.Handlers.Document;
 using RDCore.LanguageServer.Services.Refactoring;
 using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace;
@@ -142,6 +143,86 @@ public sealed class RefactoringWireTests
             () => languageClient.SendRequest(new RenameParams { TextDocument = document, Position = new Position(1, 5), NewName = "Next" }, timeout.Token));
         StringAssert.Contains(refused.Message, "Next", "the message of the refusal is the client's to show");
         Assert.AreEqual(-32803, refused.ErrorCode, "RequestFailed: an answer, which a client does not log as a fault");
+    }
+
+    // the client opens a form's .xaml and changes it, then renames the form: the edit is of the text the client sent, which the handlers keep and the rename reads.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task AFormRenamedOverTheWire_IsEditedInTheTextTheClientSent()
+    {
+        const string saved = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Board\" Caption=\"Board\">\n</Form>\n";
+        const string opened = "<!-- mine -->\n" + saved;
+        var documents = Substitute.For<IWorkspaceDocumentService>();
+        var parsing = Substitute.For<IParsingClientService>();
+        documents.WorkspaceRoot.Returns(Root);
+        var form = new WorkspaceDocument("Board.rdform", Root, "Attribute VB_Name = \"Board\"\r\nPublic Sub Go()\r\nEnd Sub\r\n", version: 1)
+        {
+            Companion = System.Text.Encoding.UTF8.GetBytes(saved),
+        };
+        var uri = form.Id.Uri.ToUri();
+        var xaml = DocumentUri.From(Path.Combine(Root, "Board.xaml"));
+        documents.GetAllDocuments().Returns([form]);
+        documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = form; return true; });
+        parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(form))));
+
+        var libraries = Substitute.For<IReferencedLibraryService>();
+        libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(call
+            => [.. new LibrarySymbolProvider(call.Arg<Uri>(), ReferencedLibraries.Load(new InMemoryLibrarySource(), [], [StandardLibrary.LibraryName]), true)
+                .ProvideSymbols()]);
+        var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
+        var openForms = new OpenFormDocuments(NullLogger<OpenFormDocuments>.Instance);
+        var rename = new RenameService(documents, parsing, OneProject.Composer(documents, parsing, libraries, options), libraries, options,
+            NullLogger<RenameService>.Instance, OneProject.Registry(), openForms: openForms);
+        var lifecycle = Substitute.For<IDocumentLifecycleService>();
+        var selector = new TextDocumentSelector(new TextDocumentFilter { Pattern = "**/*.rdform" });
+        var incoming = new IncomingDocumentChanges();
+
+        using var timeout = new CancellationTokenSource(SafetyCap);
+        var toServer = new Pipe();
+        var toClient = new Pipe();
+        var serving = OmniSharpLanguageServer.From(server => server
+            .WithInput(toServer.Reader)
+            .WithOutput(toClient.Writer)
+            .AddHandler(new DidOpenTextDocumentHandler(lifecycle, selector, incoming, openForms))
+            .AddHandler(new DidChangeTextDocumentHandler(lifecycle, selector, incoming, openForms))
+            .WithServices(services => services.AddSingleton<RenameService>(rename))
+            .WithHandler<RenameHandler>(), timeout.Token);
+        var connecting = LanguageClient.From(client => client.WithInput(toClient.Reader).WithOutput(toServer.Writer)
+            .WithClientCapabilities(new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.ClientCapabilities
+            {
+                Workspace = new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.WorkspaceClientCapabilities
+                {
+                    WorkspaceEdit = new OmniSharp.Extensions.LanguageServer.Protocol.Client.Capabilities.WorkspaceEditCapability { DocumentChanges = true },
+                },
+            }), timeout.Token);
+
+        await Task.WhenAll(serving, connecting);
+        using var server = await serving;
+        using var languageClient = await connecting;
+
+        languageClient.SendNotification(new DidOpenTextDocumentParams
+        {
+            TextDocument = new TextDocumentItem { Uri = xaml, LanguageId = "xml", Version = 1, Text = saved },
+        });
+        languageClient.SendNotification(new DidChangeTextDocumentParams
+        {
+            TextDocument = new OptionalVersionedTextDocumentIdentifier { Uri = xaml, Version = 2 },
+            ContentChanges = new Container<TextDocumentContentChangeEvent>(
+                new TextDocumentContentChangeEvent { Range = new Range(0, 0, 0, 0), Text = "<!-- mine -->\n" }),
+        });
+        var renamed = await languageClient.SendRequest(new RenameParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(uri)), Position = new Position(0, 22), NewName = "Panel",
+        }, timeout.Token);
+
+        // by path: an address that crossed the wire may be written otherwise (c%3A for C:).
+        var edits = renamed!.DocumentChanges!.Where(change => change.IsTextDocumentEdit).Select(change => change.TextDocumentEdit!).ToArray();
+        var edit = edits.SingleOrDefault(change => WorkspacePaths.Comparer.Equals(change.TextDocument.Uri.GetFileSystemPath(), xaml.GetFileSystemPath()));
+        Assert.IsNotNull(edit, $"no edit of {xaml}, only of: {string.Join(", ", edits.Select(change => change.TextDocument.Uri))}");
+        Assert.AreEqual(2, edit.TextDocument.Version);
+        var named = edit.Edits.Single();
+        Assert.AreEqual(opened.Replace("Name=\"Board\"", "Name=\"Panel\""), DocumentText.Apply(opened, named.Range, named.NewText));
+        Assert.IsEmpty(lifecycle.ReceivedCalls());
     }
 
     // a procedure a library calls by its name in a string is renamed there too if the user confirms it: a client that takes change annotations is sent the edit

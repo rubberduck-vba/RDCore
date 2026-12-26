@@ -409,8 +409,10 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
             _inTurn = true;
         }
 
-        // a program starts as one that was never stopped, whatever the one before it did: what a Stop left of its activations is let go of.
+        // a program starts as one that was never stopped, whatever the one before it did: what a Stop left of its activations is let go of, and the error that
+        // ended it, or that a Class_Terminate left as it was let go of.
         session.Halt.Clear();
+        session.Errors.ClearUntrappable();
         SessionWipe.Abandon(session);
 
         // an edit of an array's bounds applies now; one made while it runs or waits takes no value from it (HeldDefinitions).
@@ -1421,7 +1423,9 @@ public sealed class ProgramExecution(IEnvironmentSessionProvider provider, ILogg
                 return ReportEnd(RuntimeSemanticsEvaluationResult.InternalError(), session, output, token);
             }
 
-            // letting go of the temporaries runs a Terminate, which can end the program as code does: the halt is reported as the run's end.
+            // letting go of the temporaries runs a Terminate, which can end the program as code does: the halt is reported as the run's end. An error that one
+            // left as the invocation let go of what it made ended nothing, and doesn't keep these from running.
+            session.Errors.ClearUntrappable();
             ObjectReferences.ReleaseTemporaries(session, temporaries);
             return refusal is not null && session.Halt.Pending is null
                 ? Refusal(refusal, output)

@@ -9,11 +9,13 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Types.Complex;
 using RDCore.SDK.Model.Values.Abstract;
+using RDCore.SDK.Model.Values.Intrinsic;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Semantics;
 using RDCore.SDK.Runtime.Shared;
@@ -81,11 +83,11 @@ public sealed partial class RuntimeExpressionEvaluator
     // are given as they are bound with the call, or as they are written. Null when the arguments call nothing and the target nothing either, or reads
     // nothing the target could change: the target is evaluated first. Otherwise what End lets go of. A call bound late is evaluated in the order
     // ArgumentOrder's remarks give (ArgumentOrder.InWrittenOrder); one in an expression whose arguments call nothing is ordered where it is bound
-    // (OrderOf). access and use: the member of an object the call or the assignment names, and what for, which say what takes an argument past the type of
-    // its expression (Takes).
+    // (OrderOf). read: the member of an object a call reads. accessor: the call of an accessor an assignment is, whose arguments these are. They say what
+    // takes an argument: what an index in parentheses is given to (EvaluateArgument), and a value past the type of its expression (Takes).
     private ArgumentCalls? EvaluateArgumentsFirst(IRuntimeSession session, RuntimeEvaluationContext context, BoundNode? target,
         ImmutableArray<BoundArgument> given, ImmutableArray<ExpressionNode> written, bool statement, bool lateBound,
-        MemberAccessExpressionNode? access, PropertyUse use, out RuntimeSemanticsEvaluationResult? error)
+        MemberAccessExpressionNode? read, out RuntimeSemanticsEvaluationResult? error, AccessorCall? accessor = null)
     {
         error = null;
         if (session.CallStack.Current is not CallStackFrame || given.IsDefault && written.IsDefaultOrEmpty || IsAnEvaluatedIndexList(written))
@@ -100,9 +102,13 @@ public sealed partial class RuntimeExpressionEvaluator
         if (lateBound)
         {
             // a call bound late has no bound arguments (ArgumentOrder.InWrittenOrder); a call statement with more than one argument to evaluate orders
-            // them here, calls among them or not.
+            // them here, calls among them or not. A variable in parentheses may hold an object, which a call bound late is given as it is, whatever its
+            // parameter, which is not known before the object the member is called on (EvaluateArgument). Literals alone have no order.
             order = ArgumentOrder.InWrittenOrder(values);
-            anyCall |= statement && values.Count(static value => value is { } && !ArgumentOrder.IsReference(value)) > 1;
+            anyCall |= statement && values.Count(static value => value is { } && !ArgumentOrder.IsReference(value)) > 1
+                    && values.Any(static value => value is { } and not BoundLiteral && !ArgumentOrder.IsReference(value))
+                || values.Any(static value => value is not null && IsInParentheses(value) && EnclosedBy(value) is var enclosed
+                    && ArgumentOrder.IsReference(enclosed) && !IsScalarVariable(enclosed));
         }
 
         if (!anyCall && !(targetCalls && AnyRead()))
@@ -128,13 +134,15 @@ public sealed partial class RuntimeExpressionEvaluator
             var evaluation = step.CallsOnly ? Evaluation.CallsOnly : order.IsCall(step.Index) ? Evaluation.Whole : Evaluation.Rest;
             if (given.IsDefault)
             {
-                var taker = new Taker(!lateBound, null, access, use, written, step.Index);
-                error = values[step.Index] is { } value ? Evaluated(value, evaluation, byValue: false, taker) : null;
+                error = values[step.Index] is { } value
+                    ? Evaluated(value, evaluation, byValue: false, new Taker(lateBound,
+                        !lateBound && accessor is not null && IsInParentheses(value) ? IndexParameterOf(accessor, written[step.Index]) : null,
+                        accessor, read, written, step.Index))
+                    : null;
             }
             else if (given[step.Index] is { Value: { } bound } argument)
             {
-                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value,
-                    new Taker(!lateBound, argument.Parameter.ResolvedType, null, use, default, step.Index));
+                error = Evaluated(bound, evaluation, argument.Passing is ArgumentPassing.Value, new Taker(lateBound, argument.Parameter));
             }
             else
             {
@@ -142,7 +150,7 @@ public sealed partial class RuntimeExpressionEvaluator
                 foreach (var element in given[step.Index].Elements)
                 {
                     var alone = ArgumentOrder.IsCall(element) ? Evaluation.Whole : Evaluation.Rest;
-                    if ((error = Evaluated(element, alone, byValue: true, taker: default)) is not null)
+                    if ((error = Evaluated(element, alone, byValue: true, new Taker(lateBound, given[step.Index].Parameter))) is not null)
                     {
                         break;
                     }
@@ -223,22 +231,25 @@ public sealed partial class RuntimeExpressionEvaluator
         }
     }
 
-    // what takes an argument: whether its call is bound early, and the type of the parameter - of a call bound with its arguments, Declared; otherwise that of
-    // the member of an object the expression names (Member), which Takes looks up. None for what a call bound with no parameter for it evaluates.
-    private readonly record struct Taker(bool Early, VBType? Declared, MemberAccessExpressionNode? Member, PropertyUse Use,
-        ImmutableArray<ExpressionNode> Written, int Index);
+    // what takes an argument: whether its call is bound late, and the parameter it is given to - of a call bound with its arguments, or of an accessor given
+    // it in parentheses. Of arguments that are only written, Written and Index say which one it is, of the accessor an assignment calls or of the member
+    // of an object Read names, whose parameter Takes looks up. None for a call among the arguments, which nothing takes yet.
+    private readonly record struct Taker(bool IsLate, VBParameterSymbol? Parameter, AccessorCall? Accessor = null, MemberAccessExpressionNode? Read = null,
+        ImmutableArray<ExpressionNode> Written = default, int Index = 0);
 
     // MS-VBA raises the error of a value past the type of its expression as the argument is evaluated, before the object is (observed in Excel), unless what
     // takes it holds it: the call is bound early, and the type of the parameter, or of what an assignment's value is let to, is known, converts directly from
     // the 80 bits and holds the value.
     private bool Takes(IRuntimeSession session, RuntimeEvaluationContext context, in Taker taker, WideValue value)
     {
-        if (!taker.Early)
+        if (taker.IsLate)
         {
             return false;
         }
 
-        var type = taker.Declared ?? (taker.Member is { } access ? ParameterTypeOf(session, context, access, taker.Use, taker.Written, taker.Index) : null);
+        var type = taker.Accessor is { } accessor ? TypeTaking(accessor, taker.Written, taker.Index)
+            : taker.Read is { } access ? ParameterTypeOf(session, context, access, taker.Written, taker.Index)
+            : taker.Parameter?.ResolvedType;
         if (type is null || !ExtendedIntermediates.ConvertsDirectly(type))
         {
             return false;
@@ -248,34 +259,32 @@ public sealed partial class RuntimeExpressionEvaluator
         return error is null;
     }
 
-    // the declared type of what takes the argument written at index, of the member the object's declared class has for the use; null when there is none. What
-    // an assignment writes ends with its value, which the last parameter of the Property Let takes, or the public variable assigned.
-    private VBType? ParameterTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access, PropertyUse use,
+    // the declared type of what takes the argument written at index, of the member of the object an assignment names (AccessorCall.Member); null when it
+    // names none, or none that is given it. What an assignment writes ends with its value.
+    private VBType? TypeTaking(AccessorCall accessor, ImmutableArray<ExpressionNode> written, int index)
+        => accessor.Member is null ? null
+            : index == written.Length - 1 ? ValueTypeOf(accessor)
+            : IndexParameterOf(accessor, written[index])?.ResolvedType;
+
+    // the declared type an assignment's value is let to: that of the value parameter of the Property Let, or of the public variable assigned.
+    private static VBType? ValueTypeOf(AccessorCall accessor) => accessor.Member switch
+    {
+        VBPropertyLetMemberSymbol { Parameters: [.., var value] } => value.ResolvedType,
+        { Kind: SymbolKindExt.Field or SymbolKindExt.Variable } and ITypedSymbol { ResolvedType: var declared } => declared,
+        _ => null,
+    };
+
+    // the declared type of the parameter that takes the argument written at index, of the member of the object's declared class a call reads; null when
+    // there is none.
+    private VBType? ParameterTypeOf(IRuntimeSession session, RuntimeEvaluationContext context, MemberAccessExpressionNode access,
         ImmutableArray<ExpressionNode> written, int index)
     {
-        var named = MemberOfTheObject(session, context, access, use);
-        if (use is not PropertyUse.Read && index == written.Length - 1)
-        {
-            return named is VBPropertyLetMemberSymbol { Parameters: [.., var value] } ? value.ResolvedType
-                : named is ITypedSymbol { ResolvedType: var declared } && named.Kind is SymbolKindExt.Field or SymbolKindExt.Variable ? declared
-                : null;
-        }
-
-        if (named is not VBTypeMemberSymbol member)
+        if (MemberOfTheObject(session, context, access, PropertyUse.Read) is not { } member)
         {
             return null;
         }
 
         var parameters = MemberParameters.WithoutMe(MemberParameters.Of(member));
-        if (use is not PropertyUse.Read)
-        {
-            written = written[..^1];
-            if (member is VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol && !parameters.IsEmpty)
-            {
-                parameters = parameters[..^1];
-            }
-        }
-
         if (ArgumentMapping.Map(parameters, written).Mapped is not { } mapped)
         {
             return null;
@@ -323,6 +332,92 @@ public sealed partial class RuntimeExpressionEvaluator
                 }
 
                 break;
+        }
+    }
+
+    private static bool IsInParentheses(BoundNode node)
+        => node is BoundUnary { Operation.Token: OperatorSymbolNames.UnaryLetCoerceOp or OperatorSymbolNames.UnaryArithmeticPrecedenceOp };
+
+    private static bool IsWrittenInParentheses(ExpressionNode argument)
+        => WrittenValueOf(argument) is VBUnaryOperatorExpressionNode
+        {
+            Token: OperatorSymbolNames.UnaryLetCoerceOp or OperatorSymbolNames.UnaryArithmeticPrecedenceOp
+        };
+
+    // what is in the parentheses, however many pairs there are; the node itself when it is in none.
+    private static BoundNode EnclosedBy(BoundNode node)
+    {
+        while (IsInParentheses(node))
+        {
+            node = ((BoundUnary)node).Operand;
+        }
+
+        return node;
+    }
+
+    // whether a call is given, as it is, the object an expression declared Variant holds in parentheses, where MS-VBAL §5.6.6 has its default member's value
+    // (MS-VBA, observed in Excel). A call bound late is, whatever its parameter. One bound early is, to a Variant parameter: to one passed by value, and to
+    // any when what is enclosed is a call, whose result is a value already, and not a variable - a function's own name in its body among them - an element
+    // of an array or a field of a record. What a ParamArray collects is given as to a Variant passed by reference (MS-VBAL §5.3.1.5). A library's parameter
+    // is passed by reference when its type library declares it so (Collection.Add's Item), whatever it is to the platform; one that reads the value of its
+    // argument (CStr's) is not a Variant there. With neither a parameter nor a call bound late, the default member is read.
+    private static bool GivesEnclosedObject(BoundNode enclosed, RuntimeEvaluationContext context, VBParameterSymbol? parameter, bool lateBound)
+    {
+        if (lateBound)
+        {
+            return true;
+        }
+
+        var isReturned = ArgumentOrder.IsCall(enclosed)
+            && !(enclosed is BoundName { Symbol: var function } && IsResultVariable(function, context));
+        if (parameter is ParamArrayParameterSymbol)
+        {
+            return isReturned;
+        }
+
+        return parameter is { ResolvedType: VBVariantType } && !parameter.TryGetProperty(SymbolProperties.ValueDestination, out _)
+            && (isReturned
+                || !BoundArgument.IsByRef(parameter) && !parameter.GetProperty(SymbolProperties.TypeLibraryByRef));
+    }
+
+    // an argument of a call, given to parameter when it is known, or the value a property reached late is assigned. In parentheses, an expression declared
+    // Variant gives the object it holds as it is, Nothing too, where GivesEnclosedObject says so; one declared Object or as a class gives its default member's
+    // value (MS-VBA, observed in Excel). The static evaluation of the declared type is only made for an object in parentheses.
+    private RuntimeSemanticsEvaluationResult EvaluateArgument(IRuntimeSession session, BoundNode node, RuntimeEvaluationContext context,
+        VBParameterSymbol? parameter, bool lateBound = false)
+    {
+        if (!IsInParentheses(node) || IsWide(node) || IsKnown(session, node))
+        {
+            return EvaluateBoundNode(session, node, context);
+        }
+
+        var enclosed = EnclosedBy(node);
+        var evaluated = EvaluateBoundNode(session, enclosed, context);
+        if (evaluated.IsSuccess && HeldObject(evaluated.Result) is not null && GivesEnclosedObject(enclosed, context, parameter, lateBound)
+            && DeclaredTypeOf(session, enclosed.Expression, context) is VBVariantType)
+        {
+            // the argument is a copy of what the variable holds: an argument evaluated after it may let go of the object. What a call returned is held already.
+            if (!ObjectReferences.IsLastTemporary(session, start: 0, evaluated.Result))
+            {
+                ObjectReferences.HoldTemporarily(session, evaluated.Result);
+            }
+
+            return evaluated;
+        }
+
+        return Parenthesized(node);
+
+        // each pair of parentheses, innermost first, of what they enclose.
+        RuntimeSemanticsEvaluationResult Parenthesized(BoundNode outer)
+        {
+            if (!IsInParentheses(outer))
+            {
+                return evaluated;
+            }
+
+            var pair = (BoundUnary)outer;
+            var operand = Parenthesized(pair.Operand);
+            return operand.IsSuccess ? OperatorProvider.EvaluateUnaryOperator(session, pair.Operation, operand.Result!) : operand;
         }
     }
 
@@ -421,9 +516,9 @@ public sealed partial class RuntimeExpressionEvaluator
         }
 
         // evaluates the node, and knows what it evaluated to until the call is bound; what was known of it already is not evaluated again. A whole
-        // argument gives the call what it evaluated to. An extended intermediate is known with its 80 bits too, which a call bound early converts. It is known
-        // by those alone when it was computed with no error but is past what its type holds, and what takes it holds it (Takes). Everywhere else its error is
-        // raised at once.
+        // argument gives the call what it evaluated to, as what takes it takes it (EvaluateArgument). An extended intermediate is known with its 80 bits too,
+        // which a call bound early converts. It is known by those alone when it was computed with no error but is past what its type holds, and what takes it
+        // holds it (Takes). Everywhere else its error is raised at once.
         public RuntimeSemanticsEvaluationResult? Know(RuntimeExpressionEvaluator evaluator, IRuntimeSession session, BoundNode node,
             RuntimeEvaluationContext context, bool whole = false, Taker taker = default)
         {
@@ -442,7 +537,7 @@ public sealed partial class RuntimeExpressionEvaluator
             }
             else
             {
-                result = evaluator.EvaluateBoundNode(session, node, context);
+                result = evaluator.EvaluateArgument(session, node, context, taker.Parameter, taker.IsLate);
             }
 
             // the value of 80 bits is the default one when computing it failed, which has no type.
@@ -466,7 +561,9 @@ public sealed partial class RuntimeExpressionEvaluator
                     Gives(value);
                 }
 
-                caller.Hoist(node.Expression, DataValues.Copy(value), extended);
+                // an array in parentheses, in a Variant or not, is a copy already, which nothing else holds (MS-VBAL §5.6.6, §5.5.1.2.7).
+                caller.Hoist(node.Expression, value.Unwrapped is VBArrayValue && IsInParentheses(node) ? value : DataValues.Copy(value),
+                    extended);
                 _hoisted.Add(node.Expression);
             }
 

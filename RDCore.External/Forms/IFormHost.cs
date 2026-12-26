@@ -97,6 +97,12 @@ public sealed record class FormDefinition(string Name, ReadOnlyMemory<byte> Stat
     public string? DesignerText { get; init; }
 
     /// <summary>
+    /// The code page of the texts in a Visual Basic 6.0 form's <see cref="State"/>: the environment's (<c>Environment.AnsiCodePage</c>). A UserForm's state
+    /// does not use it. Windows-1252 unless said otherwise.
+    /// </summary>
+    public int AnsiCodePage { get; init; } = SDK.Workspace.ModuleFileText.DefaultAnsiCodePage;
+
+    /// <summary>
     /// Whether the program that makes the form runs unattended, with nobody to see the form: a host that can make it where no screen shows it makes it there,
     /// so that the program can load it and use it on a machine with no display. Its <c>Show</c> fails before it reaches the host, as any dialog of such a
     /// program does. <see langword="false"/> unless said otherwise.

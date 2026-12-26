@@ -1,5 +1,8 @@
 ﻿using RDCore.External.Automation;
+using RDCore.Runtime.Execution.Frames;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.SDK.Model;
+using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -48,6 +51,9 @@ internal sealed class ServerEventRouter(
     Func<string, object?[], RuntimeSemanticsEvaluationResult?>? intercept = null, VBRuntimeObjectId? source = null) : IAutomationEventSink
 {
     private readonly ServerObjects _objects = new(session, server);
+
+    // whether the event is of a program: one that a host runs, whose stack is empty while it waits at its end, or one whose code made the call that raised it.
+    private bool IsOfAProgram => session.Turn.IsRunning || session.CallStack.Depth > 0;
 
     /// <summary>
     /// Routes the events of <paramref name="source"/> to the <c>WithEvents</c> variables that hold it.
@@ -114,14 +120,24 @@ internal sealed class ServerEventRouter(
     // hiding the forms of a program that the handler ended is part of the event, which the program's end waits for: the session is not wiped meanwhile.
     private void HandleToTheEnd(AutomationEvent raised)
     {
-        Handle(raised.Name, raised.Arguments, raised.DispatchId);
+        // taken first: a handler can leave another object in an argument.
+        var passed = AutomationMarshaller.ObjectsIn(raised.Arguments).ToList();
+        try
+        {
+            Handle(raised.Name, raised.Arguments, raised.DispatchId);
+        }
+        finally
+        {
+            _objects.DiscardUnheld(passed);
+        }
+
         Forms.SessionForms.Of(session).HideAllIfEnded(session);
     }
 
     private void Handle(string name, object?[] arguments, int? dispatchId)
     {
-        // a program that is ending runs no more of its code: what the server raises as it lets go of the program's objects included.
-        if (session.Halt.Pending is RuntimeHaltKind.End)
+        // a program that is ending, with an End or an error, runs no more of its code: what the server raises as it lets go of the program's objects included.
+        if (session.Halt.Pending is RuntimeHaltKind.End || IsOfAProgram && session.Errors.Untrappable is not null)
         {
             return;
         }
@@ -230,7 +246,7 @@ internal sealed class ServerEventRouter(
             }
 
             var ran = true;
-            using (session.CallStack is Frames.RuntimeCallStack stack ? stack.EventBegins() : null)
+            using (RuntimeCallStack.Begins(session.CallStack, StackFloorKind.ServerEvent))
             {
                 foreach (var (subscriber, handler) in handlers)
                 {
@@ -291,10 +307,10 @@ internal sealed class ServerEventRouter(
             : left.Unwrapped is not VBArrayValue && left.Unwrapped.Equals(given.Unwrapped);
 
     // a value the server cannot be given is told as a handler that fails is, but ends no program: the handlers did what they were
-    // written to do. A program that was stopped is told nothing, as Failed tells it nothing.
+    // written to do. A program that was stopped, or that an error of theirs ends, is told nothing, as Failed tells it nothing.
     private void NotGivenBack(VBParameterSymbol parameter, AutomationException failure)
     {
-        if (session.Halt.Pending is null)
+        if (session.Halt.Pending is null && session.Errors.Untrappable is null)
         {
             Report(RuntimeSemanticsEvaluationResult.Error(AutomationErrors.ToError(failure, default, $"Giving '{parameter.Name}' back to the server")));
         }
@@ -320,20 +336,36 @@ internal sealed class ServerEventRouter(
         ObjectReferences.FreeLocation(session, address);
     }
 
-    // a handler the program was stopped in (an End, a debugger that ended it, a call that ended with the run) did not fail: there is nothing to tell. A
-    // program that waits while a form is loaded ends with the error; otherwise it is only told.
+    // a handler the program was stopped in (an End, a debugger that ended it, a call that ended with the run) did not fail: there is nothing to tell. The
+    // program ends with the error of one that did, which is recorded where it was raised (ProcedureExecutor.InterceptError), and here when none of the
+    // handler's code ran: out of stack space, or no body to run. With no program to end, and for an event raised by what the debugger evaluates, it is told.
     private void Failed(RuntimeSemanticsEvaluationResult failed)
     {
-        if (session.Halt.Pending is null && !Forms.SessionForms.Of(session).TryFail(session, failed))
+        if (session.Halt.Pending is not null)
         {
-            Report(failed);
+            return;
+        }
+
+        var isOfAProgram = IsOfAProgram;
+        if (isOfAProgram && session.Callables is not RuntimeCallableBindingFactory { Invoker: RuntimeProcedureInvoker { RunsBesideTheProgram: true } })
+        {
+            session.Errors.RaiseUntrappable(failed.ErrorInfo ?? VBRuntimeErrorInfo.For(VBRuntimeErrorId.InternalError, default, NotRun));
+            return;
+        }
+
+        Report(failed);
+        if (!isOfAProgram)
+        {
+            session.Errors.ClearUntrappable();
         }
     }
+
+    private const string NotRun = "An event handler could not be run.";
 
     // a handler that fails has nobody to tell but the person who runs the program: what it printed goes where the program's output does.
     private void Report(RuntimeSemanticsEvaluationResult failed)
     {
-        var text = failed.ErrorInfo is { } error ? $"Run-time error '{error.AsErrorInfo.ErrorId}': {error.AsErrorInfo.Description}" : "An event handler could not be run.";
+        var text = failed.ErrorInfo is { } error ? $"Run-time error '{error.AsErrorInfo.ErrorId}': {error.AsErrorInfo.Description}" : NotRun;
         session.Output.Write(text);
         session.Output.WriteLine();
     }

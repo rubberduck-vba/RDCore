@@ -86,8 +86,12 @@ internal interface IReferencedProjectService
     /// The symbols of projects it references, by the name of each, that an edit would compose them of, in place of their modules as they are parsed; none
     /// composes each as it is.
     /// </param>
+    /// <param name="asItIs">
+    /// Whether <paramref name="modules"/> are the project as it is, with nothing changed for a request (such as a line taken out):
+    /// <paramref name="compositions"/> then keeps this composition in place of the previous such one of the same project.
+    /// </param>
     WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, WorkspaceCompositionCache? compositions = null,
-        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null);
+        CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null, bool asItIs = false);
 }
 
 /// <summary>
@@ -223,12 +227,13 @@ internal sealed class ReferencedProjectService(
 
     public WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules,
         WorkspaceCompositionCache? compositions = null, CancellationToken token = default,
-        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null)
+        IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null, bool asItIs = false)
         => Compose(workspaceRoot, projectRoot, modules,
-            LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token, referenced), compositions);
+            LibrariesOf(workspaceRoot, projectRoot, new HashSet<string>(StringComparer.OrdinalIgnoreCase), token, referenced), compositions, asItIs);
 
     private WorkspaceComposition Compose(
-        Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, IReadOnlyList<Symbol> symbols, WorkspaceCompositionCache? compositions)
+        Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, IReadOnlyList<Symbol> symbols, WorkspaceCompositionCache? compositions,
+        bool asItIs = false)
     {
         IReadOnlyList<(Uri, ModuleType, ModuleParseResult)> parsed = [.. modules.Select(module => (module.Uri, module.Kind, module.Parse))];
         var name = NameOf(projectRoot);
@@ -236,8 +241,8 @@ internal sealed class ReferencedProjectService(
         var is64Bit = options.Value.Environment.Is64Bit;
         var hosts = HostsOf(modules);
         var directives = ParsedModule.DirectivesOf(modules);
-        return compositions is null
-            ? WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
+        return compositions is null ? WorkspaceSymbolResolver.ComposeWithScopes(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
+            : asItIs ? compositions.GetOrComposeAsItIs(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives)
             : compositions.GetOrCompose(workspaceRoot, parsed, resolver, is64Bit, name, scope, symbols, hosts, directives);
     }
 

@@ -24,6 +24,9 @@
   <data name="RootNotForm" xml:space="preserve">
     <value>The designer of {0} is {1}, and only a form is ported to RDForms.</value>
   </data>
+  <data name="ControlsNotShown" xml:space="preserve">
+    <value>{0} is not ported: RDForms cannot show {1}.</value>
+  </data>
   <data name="Unreadable" xml:space="preserve">
     <value>{0} holds no form that can be read: {1}</value>
   </data>

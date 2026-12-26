@@ -136,7 +136,8 @@ public static class SymbolNavigation
         var sites = new List<SymbolSite>();
         foreach (var occurrence in occurrences)
         {
-            var declaration = occurrence.Kind is OccurrenceKind.Declaration || (byAccess && occurrence.Kind is OccurrenceKind.Attribute);
+            var declaration = occurrence.Kind is OccurrenceKind.Declaration or OccurrenceKind.ModuleName
+                || (byAccess && occurrence.Kind is OccurrenceKind.Attribute);
             if (declaration && !includeDeclaration)
             {
                 continue;
@@ -148,7 +149,7 @@ public static class SymbolNavigation
                 refers = occurrence.Kind switch
                 {
                     OccurrenceKind.Declaration => called is null || occurrence.Binding == accessor,
-                    OccurrenceKind.Attribute or OccurrenceKind.Type => true,
+                    OccurrenceKind.Attribute or OccurrenceKind.ModuleName or OccurrenceKind.Type => true,
                     // the result a Function or a Property Get assigns or reads is the procedure's own name, listed as its calls are; a property's is a read,
                     // so a use of its Property Get.
                     _ => AccessOf(occurrence.Module, occurrence.Document, occurrence.Range.Start) is var access

@@ -49,9 +49,8 @@ internal sealed class SessionForms
     // the form host's side of the pipeline that runs the session's program: what says whether a host can create a form, when a New makes one.
     private FormCallProvider? _creator;
 
-    // a program that waits for its forms (WaitWhileLoaded), and the error no handler of its forms caught, which ends it.
+    // whether a program waits for its forms (WaitWhileLoaded).
     private bool _waiting;
-    private RuntimeSemanticsEvaluationResult? _failed;
 
     /// <summary>
     /// Sets <paramref name="provider"/> as what says, from then on, whether a <c>New</c> of a form's class can make its form (<see cref="CreationFailure"/>):
@@ -308,18 +307,16 @@ internal sealed class SessionForms
     /// (<see cref="HoldWhileRunning"/>). Returns at once for a program that has no VB6 form.
     /// </summary>
     /// <remarks>
-    /// The wait is over when no VB6 form is loaded and no handler is running, when a handler ends or stops the program (<see cref="ISessionHalt.Pending"/>),
-    /// when a handler fails with an error nothing catches while a form is loaded (<see cref="TryFail"/>), or when <paramref name="end"/> is cancelled. When
-    /// <paramref name="end"/> is cancelled, the program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. A handler's
-    /// error that ends the wait ends the program with that error, and the forms are hidden as that handler's event ends, the same way. A program run
+    /// The wait is over when no VB6 form is loaded and no handler is running, when a handler ends or stops the program (<see cref="ISessionHalt.Pending"/>) or
+    /// leaves an error, which ends it too (<see cref="ISessionErrorState.Untrappable"/>), or when <paramref name="end"/> is cancelled. When
+    /// <paramref name="end"/> is cancelled, the program is ended as an <c>End</c> ends it, and its forms are hidden with none of its code run. A program run
     /// unattended (<see cref="IRuntimeSession.RunsUnattended"/>) waits for its handlers only: nobody is there to unload a form
     /// they leave loaded, which is an error.
     /// </remarks>
     /// <param name="session">The session the program runs in.</param>
     /// <param name="end">Ends the program, as the debugger's End or a cancelled run does.</param>
     /// <returns>
-    /// The error the program ends with: the one a handler failed with, or <c>VBR50001</c> for a program run unattended whose handlers left a form loaded;
-    /// <see langword="null"/> otherwise.
+    /// <c>VBR50001</c> for a program run unattended whose handlers left a form loaded; <see langword="null"/> otherwise, also when a handler ended the program.
     /// </returns>
     public RuntimeSemanticsEvaluationResult? WaitWhileLoaded(IRuntimeSession session, CancellationToken end)
     {
@@ -335,17 +332,11 @@ internal sealed class SessionForms
         }
 
         // an event can come between the end of a wait and the turn taken back: what it left is seen with the turn, when none can.
-        RuntimeSemanticsEvaluationResult? failed;
         do
         {
-            failed = WaitOnce(session, turn, end);
+            WaitOnce(session, turn, end);
         }
-        while (failed is null && GoesOnWaiting(session, turn, end));
-
-        if (failed is not null)
-        {
-            return failed;
-        }
+        while (GoesOnWaiting(session, turn, end));
 
         // a handler whose call the end cut asks for a break, before the program looks or after: it is ended all the same.
         if (end.IsCancellationRequested)
@@ -354,7 +345,7 @@ internal sealed class SessionForms
             HideAll(session);
         }
 
-        return session.RunsUnattended && session.Halt.Pending is null && LoadedVisualBasic6(session) is { } loaded
+        return session.RunsUnattended && session.Halt.Pending is null && session.Errors.Untrappable is null && LoadedVisualBasic6(session) is { } loaded
             ? RuntimeSemanticsEvaluationResult.Error(Unattended.NobodyToUnload(session, loaded))
             : null;
     }
@@ -365,21 +356,19 @@ internal sealed class SessionForms
         lock (_gate)
         {
             return ((_loadedVisualBasic6.Count > 0 && !session.RunsUnattended) || turn is { HasHandlers: true })
-                && session.Halt.Pending is null && _failed is null && !end.IsCancellationRequested;
+                && session.Halt.Pending is null && session.Errors.Untrappable is null && !end.IsCancellationRequested;
         }
     }
 
-    // gives the turn up until nothing of the program is left, or it is ended: the error of the handler that ended it, if one did.
-    private RuntimeSemanticsEvaluationResult? WaitOnce(IRuntimeSession session, SessionTurn? turn, CancellationToken end)
+    // gives the turn up until nothing of the program is left, or it is ended.
+    private void WaitOnce(IRuntimeSession session, SessionTurn? turn, CancellationToken end)
     {
         RDCore.External.Forms.IFormHost? host;
         lock (_gate)
         {
             host = _host;
-            (_waiting, _failed) = (true, null);
+            _waiting = true;
         }
-
-        RuntimeSemanticsEvaluationResult? failed;
 
         // a handler is counted until its event is over: the turn says when, and the program looks again then.
         if (turn is not null)
@@ -395,7 +384,6 @@ internal sealed class SessionForms
             using (session.Turn.Yield())
             {
                 host?.Hold(false);
-                bool hasFailed;
                 try
                 {
                     lock (_gate)
@@ -411,13 +399,7 @@ internal sealed class SessionForms
                     // the host can be one that a handler met during the wait, with the program's first form.
                     lock (_gate)
                     {
-                        (hasFailed, host) = (_failed is not null, _host);
-                    }
-
-                    // the forms are hidden as the event of the handler that failed ends, and a handler that shows one can't be done before.
-                    if (hasFailed)
-                    {
-                        turn?.EndTheProgram();
+                        host = _host;
                     }
 
                     host?.Hold(true);
@@ -431,41 +413,10 @@ internal sealed class SessionForms
                 turn.Changed -= Wake;
             }
 
-            // with the turn: a handler that ran before the program had it back can have failed too.
             lock (_gate)
             {
-                failed = _failed;
-                (_waiting, _failed) = (false, null);
+                _waiting = false;
             }
-        }
-
-        return failed;
-    }
-
-    /// <summary>
-    /// Ends a program that waits while a form is loaded (<see cref="WaitWhileLoaded"/>) with the error a handler of its forms failed with: an error nothing
-    /// catches ends a Visual Basic 6.0 program. From then on none of the program's code runs, as after an <c>End</c>: the session's halt
-    /// says so, until the program ends with the error (<see cref="RuntimeExecutionPipeline.RunProgram"/>).
-    /// </summary>
-    /// <param name="session">The session the program runs in.</param>
-    /// <param name="failed">What the handler failed with.</param>
-    /// <returns>
-    /// Whether a program waits while a form is loaded, and is ended with the error; <see langword="false"/> when no program waits, or no form is loaded, and
-    /// the error is only told.
-    /// </returns>
-    public bool TryFail(IRuntimeSession session, RuntimeSemanticsEvaluationResult failed)
-    {
-        lock (_gate)
-        {
-            if (!_waiting || _loadedVisualBasic6.Count == 0)
-            {
-                return false;
-            }
-
-            _failed ??= failed;
-            (session.Halt as SessionHalt)?.EndTheProgram();
-            Monitor.PulseAll(_gate);
-            return true;
         }
     }
 
@@ -515,13 +466,21 @@ internal sealed class SessionForms
     private RDCore.External.Forms.IFormHost? _host;
 
     /// <summary>
-    /// Hides the forms (<see cref="HideAll"/>) when the code a server called or raised an event for ended the program: an <c>End</c>, an error, or a debugger
-    /// that stopped it there. That ends the wait of the call the program is in, a modal form's <c>Show</c> (<strong>MS-VBAL §5.4.2.22</strong>).
+    /// Hides the forms (<see cref="HideAll"/>) when the code a server called or raised an event for ended the program: an <c>End</c>, an error, a <c>Stop</c>
+    /// with no debugger, or a debugger that stopped it there. That ends the wait of the call the program is in, a modal form's <c>Show</c>
+    /// (<strong>MS-VBAL §5.4.2.22</strong>). A program that an error ended waits for no other handler before it goes on to its end, as one that an
+    /// <c>End</c> ended (<see cref="SessionTurn.EndTheProgram"/>).
     /// </summary>
     /// <param name="session">The session whose forms they are.</param>
     public void HideAllIfEnded(IRuntimeSession session)
     {
-        if (session.Halt.Pending is RuntimeHaltKind.End)
+        var failed = session.Errors.Untrappable is not null && session.Turn.IsRunning;
+        if (failed)
+        {
+            (session.Turn as SessionTurn)?.EndTheProgram();
+        }
+
+        if (failed || session.Halt.Pending is RuntimeHaltKind.End || session.Halt.Pending is not null && session.Turn.IsRunning)
         {
             HideAll(session);
         }
@@ -907,11 +866,22 @@ internal static class FormHandlers
     /// <param name="session">The session.</param>
     /// <param name="bindings">What calls a procedure of the session's code.</param>
     /// <param name="form">The form's instance.</param>
-    /// <param name="name">The event: <c>Initialize</c>, <c>Terminate</c>.</param>
+    /// <param name="name">The event: <c>Initialize</c>, <c>Load</c>, <c>Terminate</c>.</param>
     public static RuntimeSemanticsEvaluationResult Raise(IRuntimeSession session, ICallableBindingFactory bindings, VBRuntimeObjectId form, string name)
         => session.Symbols.TryGetInstance(form, out var live) && CalledBy(live.ClassModule, $"{PrefixOf(session, live.ClassModule)}_{name}", given: 0) is { } handler
-            ? bindings.ForMember(handler).Call(session.Symbols.Resolver, [new VBObjectValue(form).RuntimeValue])
+            ? Handle(session, bindings, handler, name, [new VBObjectValue(form).RuntimeValue])
             : RuntimeSemanticsEvaluationResult.Success(VBVoidValue.Void);
+
+    // an error that leaves the handler of a form's event ends the program (MS-VBA, observed in Excel, and VB6). Not one of Initialize, which is the error of
+    // what made the form.
+    private static RuntimeSemanticsEvaluationResult Handle(
+        IRuntimeSession session, ICallableBindingFactory bindings, VBTypeMemberSymbol handler, string name, IRuntimeValue[] arguments)
+    {
+        using var raising = name is "Initialize"
+            ? default
+            : Frames.RuntimeCallStack.Begins(session.CallStack, Frames.StackFloorKind.Event);
+        return bindings.ForMember(handler).Call(session.Symbols.Resolver, arguments);
+    }
 
     /// <summary>
     /// Asks a form whether it may close (<c>UserForm_QueryClose(Cancel, CloseMode)</c>): the handler gets <c>Cancel</c> by reference, and a form whose handler
@@ -961,7 +931,7 @@ internal static class FormHandlers
                 }
             }
 
-            var handled = bindings.ForMember(handler).Call(session.Symbols.Resolver, [.. arguments]);
+            var handled = Handle(session, bindings, handler, name, [.. arguments]);
             if (!handled.IsSuccess)
             {
                 return handled;

@@ -172,7 +172,8 @@ public sealed class RDFormsFormHost(RDFormsAutomationServer server) : IFormHost
         }
         else
         {
-            var import = VB6FormReader.Read(text, form.State.IsEmpty ? null : form.State.ToArray());
+            var options = new VB6ImportOptions { Encoding = SDK.Runtime.CodePageEncoding.Of(form.AnsiCodePage) };
+            var import = VB6FormReader.Read(text, form.State.IsEmpty ? null : form.State.ToArray(), options);
             model = import.Form ?? throw new AutomationException(Failed,
                 $"{form.Name}: its designer cannot be read. {string.Join(" ", import.Diagnostics.Where(d => d.Severity == VB6ImportSeverity.Error))}");
         }
