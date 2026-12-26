@@ -40,17 +40,18 @@ After a change to the project in the VB6 IDE, import the `.vbp` again: `rdc impo
 name, the references, the files and the conditional compilation arguments. The `.rdproj` keeps the rest, such as its settings files. Without `--force`,
 `rdc import` keeps an existing `.rdproj`.
 
-### A project in another code page
+### Wrong letters: a project in another code page
 
-A file that VB6 saved holds its text in the ANSI code page of the computer that wrote it. RDCore does not detect it: it reads the code page of the
-`Environment.AnsiCodePage` setting, which is 1252 (Western European) unless you set another. With the wrong one, a form and the code show wrong letters,
-and no message says so. Set the one of the project's computer:
+A project written on a Russian, Polish or Japanese computer can show wrong letters, in its forms and in its code, with no message. A file that VB6 saved
+holds its text in the ANSI code page of the computer that wrote it. RDCore does not detect it: it reads the code page of the `Environment.AnsiCodePage`
+setting, which is 1252 (Western European) unless you set another. Set the one of the project's computer:
 
 ```
 rdc config Environment.AnsiCodePage 1251
 ```
 
-Common ones are 1250 (Central European), 1251 (Cyrillic), 932 (Japanese) and 936 (Simplified Chinese).
+In the shell, the command is `CONFIG Environment.AnsiCodePage 1251`. Common code pages are 1250 (Central European), 1251 (Cyrillic), 932 (Japanese) and
+936 (Simplified Chinese).
 
 The setting covers the module files that have no byte order mark and are not valid UTF-8, and the texts a VB6 form keeps in its `.frx`, such as a long
 text, a list's items and a tooltip. It takes effect the next time the platform starts. A program that `rdc build` made keeps the code page it was built
