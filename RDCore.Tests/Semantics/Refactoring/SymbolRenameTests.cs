@@ -957,6 +957,107 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(line, plan.Refusal.Position.Line);
     }
 
+    // MS-VBAL §5.6.10: a use of a name that several declarations claim refers to none of them, and a rename of one could miss it.
+    [TestMethod]
+    [DataRow("Public Sub Tell()", DisplayName = "asked at a declaration")]
+    [DataRow("    Tell", DisplayName = "asked at the call")]
+    public void AProcedureDeclaredTwice_IsNotRenamed_WhereTheCodeCallsIt(string line)
+    {
+        var context = Compose(("Main", Module("Main",
+            "Public Sub Tell()", "End Sub",
+            "Public Sub Tell()", "End Sub",
+            "Public Sub One()", "    Tell", "End Sub")));
+
+        var preparation = SymbolRename.Prepare(context, ModuleUri("Main"), At(context, "Main", line, "Tell"));
+        var refusal = preparation.Refusal ?? SymbolRename.Plan(context, preparation.Target!, "Say").Refusal;
+
+        AssertUnresolved(refusal, "Main", 6);
+    }
+
+    [TestMethod]
+    public void AVariableDeclaredTwice_IsNotRenamed_WhereTheCodeUsesIt()
+    {
+        var context = Compose(("Main", Module("Main", "Public Sub One()", "    Dim x As Long", "    Dim x As Long", "    x = 1", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Main", "Dim x", "x", "y").Refusal, "Main", 4);
+    }
+
+    [TestMethod]
+    public void AProcedureDeclaredTwice_IsNotRenamed_WhereAnotherModuleCallsItAsAMember()
+    {
+        var context = Compose(
+            ("Start", Module("Start", "Public Sub Tell()", "End Sub", "Public Sub Tell()", "End Sub")),
+            ("Main", Module("Main", "Public Sub One()", "    Start.Tell", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Start", "Public Sub Tell", "Tell", "Say").Refusal, "Main", 2);
+    }
+
+    [TestMethod]
+    [DataRow("    Debug.Print Red", DisplayName = "a value two modules declare")]
+    [DataRow("    Dim p As Point", DisplayName = "a type two modules declare")]
+    public void ANameTwoModulesDeclare_IsNotRenamed_WhereTheCodeWritesItAlone(string line)
+    {
+        static string Declaring(string name) => Module(name, "Public Const Red As Long = 1", "Public Type Point", "    X As Long", "End Type");
+        var context = Compose(("Colors", Declaring("Colors")), ("Wines", Declaring("Wines")),
+            ("Main", Module("Main", "Public Sub One()", line, "End Sub")));
+        var isType = line.Contains("Point", StringComparison.Ordinal);
+
+        var plan = Rename(context, "Colors", isType ? "Public Type" : "Public Const", isType ? "Point" : "Red", "Other1");
+
+        AssertUnresolved(plan.Refusal, "Main", 2);
+    }
+
+    [TestMethod]
+    public void AParameterOfAProcedureDeclaredTwice_IsNotRenamed_WhereACallNamesIt()
+    {
+        var context = Compose(("Main", Module("Main",
+            "Public Sub Tell(ByVal left As Long)", "End Sub",
+            "Public Sub Tell(ByVal left As Long)", "End Sub",
+            "Public Sub One()", "    Tell left:=1", "End Sub")));
+
+        AssertUnresolved(Rename(context, "Main", "Public Sub Tell", "left", "x").Refusal, "Main", 6);
+    }
+
+    [TestMethod]
+    public void ANameTwoModulesDeclare_IsRenamed_WhereTheCodeSaysWhichItMeans()
+    {
+        static string Declaring(string name, string red) => Module(name, $"Public Const {red} As Long = 1");
+        static string Main(string red) => Module("Main", "Public Sub One()", $"    Debug.Print Colors.{red}; Wines.Red", "End Sub");
+        var context = Compose(("Colors", Declaring("Colors", "Red")), ("Wines", Declaring("Wines", "Red")), ("Main", Main("Red")));
+
+        var plan = Rename(context, "Colors", "Public Const", "Red", "Crimson");
+
+        Assert.AreEqual(Declaring("Colors", "Crimson"), Renamed(context, plan, "Colors"));
+        Assert.AreEqual(Declaring("Wines", "Red"), Renamed(context, plan, "Wines"));
+        Assert.AreEqual(Main("Crimson"), Renamed(context, plan, "Main"));
+    }
+
+    [TestMethod]
+    public void OneNameThatIsNotAmbiguous_IsRenamed_WhereItIsDeclaredMoreThanOnce()
+    {
+        // a property's procedures, and a procedure in each branch of an #If, are one name.
+        static string Main(string value, string tell) => Module("Main",
+            $"Public Property Get {value}() As Long", "End Property",
+            $"Public Property Let {value}(ByVal v As Long)", "End Property",
+            "#If VBA7 Then",
+            $"Public Sub {tell}()", "End Sub",
+            "#Else",
+            $"Public Sub {tell}()", "End Sub",
+            "#End If",
+            "Public Sub One()", $"    {value} = 1", $"    {tell}", "End Sub");
+        var context = Compose(("Main", Main("Total", "Tell")));
+
+        Assert.AreEqual(Main("Sum1", "Tell"), Renamed(context, Rename(context, "Main", "Property Get", "Total", "Sum1"), "Main"));
+        Assert.AreEqual(Main("Total", "Say"), Renamed(context, Rename(context, "Main", $"    Tell", "Tell", "Say"), "Main"));
+    }
+
+    private static void AssertUnresolved(RenameRefusal? refusal, string module, int line)
+    {
+        Assert.AreEqual(RenameRefusalKind.Unresolved, refusal?.Kind, refusal?.ToString());
+        Assert.AreEqual(module, SymbolUri.ModuleNameOf(refusal!.Module!));
+        Assert.AreEqual(line, refusal.Position.Line);
+    }
+
     [TestMethod]
     [DataRow("IShape", "Public Sub Draw", "Draw", DisplayName = "at its declaration")]
     [DataRow("Square", "Private Sub IShape_Draw", "Draw", DisplayName = "at the part of an implementation's name that is the member's")]

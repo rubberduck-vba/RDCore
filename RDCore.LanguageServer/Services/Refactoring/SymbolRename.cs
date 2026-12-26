@@ -112,7 +112,10 @@ public static class SymbolRename
 
         if (here.Binding is not { } binding || NameOccurrences.SymbolOf(context, binding) is not { } symbol)
         {
-            return new(null, new RenameRefusal(RenameRefusalKind.NotDeclaredByWorkspace, name));
+            // a name that several declarations of the workspace claim is declared by it: what it refers to is not known.
+            return RenameBinding.ClaimantsOf(context, here, name).Any(claimant => NameOccurrences.IsDeclaredBy(context, claimant))
+                ? new(null, new RenameRefusal(RenameRefusalKind.Unresolved, name, Module: module, Position: position))
+                : new(null, new RenameRefusal(RenameRefusalKind.NotDeclaredByWorkspace, name));
         }
 
         // the default instance of a class (VB_PredeclaredId, MS-VBAL §5.2.4.1.2) is named by its class: renaming it renames the class.
@@ -301,6 +304,11 @@ public static class SymbolRename
             }
         }
 
+        if (ClaimedUseOf(context, symbols, old, target.Name) is { } claimed)
+        {
+            return Refused(claimed);
+        }
+
         var lateBound = old.Occurrences
             .Select(occurrence => (Occurrence: occurrence, Match: RenameBinding.LateBoundMatchOf(context, symbols, occurrence)))
             .Where(site => site.Match != RenameBinding.LateBoundMatch.None)
@@ -339,6 +347,12 @@ public static class SymbolRename
 
     private static RenamePlan Refused(RenameRefusal refusal) => new([], refusal);
 
+    // a use of the name that several declarations claim, one of the symbols among them: the rename could miss it.
+    private static RenameRefusal? ClaimedUseOf(RenameContext context, IReadOnlyList<Symbol> symbols, NameOccurrences found, string name)
+        => found.Occurrences.FirstOrDefault(occurrence => RenameBinding.CouldMean(context, symbols, occurrence)) is { Module: not null } use
+            ? new(RenameRefusalKind.Unresolved, name, Module: use.Module, Position: use.Range.Start) { Document = use.Document }
+            : null;
+
     // a type is named where it is declared, in an As clause, and where it qualifies a member of an Enum (MS-VBAL §5.6.16.7): its name is not a value's,
     // and is renamed where it means the type.
     private static RenamePlan PlanType(RenameContext context, Symbol type, string newName)
@@ -346,8 +360,14 @@ public static class SymbolRename
 
     private static RenamePlan PlanTypeNames(RenameContext context, Symbol type, string newName)
     {
+        var written = NameOccurrences.Find(context, type.Name, context.Modules);
+        if (ClaimedUseOf(context, [type], written, type.Name) is { } claimed)
+        {
+            return Refused(claimed);
+        }
+
         // a name written as the type's whose meaning is not known, where it could be the type: the rename could miss it.
-        if (NameOccurrences.Find(context, type.Name, context.Modules).Unknown
+        if (written.Unknown
             .FirstOrDefault(unknown => unknown.Kind is OccurrenceKind.Name && unknown.Scope is { } scope && RenameBinding.IsTheType(context, type, scope.Uri))
             is { Module: not null } unresolved)
         {

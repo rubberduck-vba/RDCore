@@ -140,6 +140,37 @@ public static class RenameBinding
     internal static IEnumerable<Symbol> DeclarationsOf(SymbolResolutionResult result)
         => result.Symbol is { } found ? [found] : result.Candidates.IsDefaultOrEmpty ? [] : result.Candidates;
 
+    // whether an occurrence that is bound to nothing could mean one of the symbols: what it refers to is not known, and a rename could miss it.
+    internal static bool CouldMean(RenameContext context, IReadOnlyList<Symbol> symbols, NameOccurrence occurrence)
+        => symbols.Count > 0
+            && ClaimantsOf(context, occurrence, symbols[0].Name).Any(claimant => symbols.Any(symbol => symbol.SemanticId == claimant.SemanticId));
+
+    // what claims the name of an occurrence that is bound to nothing: each declaration of a name that is ambiguous, or declared twice (MS-VBAL §5.6.10).
+    internal static IEnumerable<Symbol> ClaimantsOf(RenameContext context, NameOccurrence occurrence, string name)
+    {
+        // MS-VBAL §5.6.13.1: an argument named in a call of a name that several procedures claim names a parameter of one of them.
+        if (occurrence is { Kind: OccurrenceKind.NamedArgument, Binding: null, Callee: (SimpleNameExpressionNode callee, _) })
+        {
+            return context.Resolver.ResolveValue(callee.IdentifierName, ScopeKind.Local, occurrence.Scope.Uri).Candidates.SelectMany(procedure
+                => context.ScopeTree.TryGetScope(procedure.Uri, out var parameters) ? parameters.DeclaredAs(name).OfType<VBParameterSymbol>() : []);
+        }
+
+        if (occurrence is not { Binding: null, Type: null })
+        {
+            return [];
+        }
+
+        return occurrence.Kind switch
+        {
+            OccurrenceKind.Name => context.Resolver.ResolveValue(name, ScopeKind.Local, occurrence.Scope.Uri).Candidates,
+            OccurrenceKind.Type => context.Resolver.ResolveType(name, ScopeKind.Local, occurrence.Scope.Uri).Candidates,
+            OccurrenceKind.Member when occurrence.Owner is { } owner
+                && NameOccurrences.SymbolOf(context, owner) is { } space and (VBProjectSymbol or VBStandardModuleSymbol)
+                => context.Resolver.ResolveMember(space, name, occurrence.Scope.Uri).Candidates,
+            _ => [],
+        };
+    }
+
     // whether the type a name names where it is written is the symbol.
     internal static bool IsTheType(RenameContext context, Symbol type, Uri scope)
         => context.Resolver.ResolveType(type.Name, ScopeKind.Local, scope).Symbol is { } resolved && resolved.SemanticId == type.SemanticId;
