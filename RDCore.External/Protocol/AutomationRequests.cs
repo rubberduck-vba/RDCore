@@ -49,7 +49,7 @@ public static class ExternalProtocol
     public const string AutomationIsInstanceOf = "rdcore/external/automation/isInstanceOf";
 
     /// <summary>
-    /// <c>rdcore/external/automation/picture</c>: what a picture that the server holds pictures.
+    /// <c>rdcore/external/automation/picture</c>: the content of a picture that the server holds.
     /// </summary>
     public const string AutomationPicture = "rdcore/external/automation/picture";
 
@@ -415,7 +415,7 @@ public sealed record class AutomationPictureParams : AutomationRequest
 public sealed record class AutomationPictureResult : ExternalResult
 {
     /// <summary>
-    /// What the object pictures; <see langword="null"/> for an object that is not a picture the server holds.
+    /// The picture's content; <see langword="null"/> for an object that is not a picture the server holds.
     /// </summary>
     public SessionPicture? Picture { get; init; }
 }
