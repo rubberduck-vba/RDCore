@@ -32,7 +32,7 @@ public sealed class RDFormsPictureTests
     private static readonly byte[] Bitmap = TestPictureFiles.Bitmap(8, 8);
     private static readonly byte[] NoPicture = Encoding.ASCII.GetBytes("no picture");
 
-    // Image1 has a picture and two icons, Image2 a picture of the same bytes, Image3 none, Image4 a bitmap and Image5 bytes that are no picture; the form has
+    // Image1 has a picture and two icons, Image2 a picture of the same bytes, Image3 none, Image4 a bitmap and Image5 bytes that are not a picture; the form has
     // an icon and no picture.
     private static FormDefinition Definition(FormDesignerKind kind) => kind == FormDesignerKind.VisualBasic6 ? Designed() : Document();
 

@@ -163,7 +163,7 @@ internal sealed class RDFormsPicture(byte[] bytes)
     // the session's own pictures count their handles from 1: these start far from them, so that two pictures never read one Handle.
     private static int _lastHandle = 0x3FFFFFFF;
 
-    // null for bytes that are no picture, which a member of it says (481); the picture itself can still be given from one control to another.
+    // null for bytes that are not a picture, which a member of it says (481); the picture itself can still be given from one control to another.
     private readonly Lazy<StdPictureObject?> _picture = new(() => PictureFrom(bytes));
 
     // the array the model holds, not a copy; empty for the empty picture.

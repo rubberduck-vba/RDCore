@@ -48,7 +48,9 @@ public static class ExternalProtocol
     /// <summary><c>rdcore/external/automation/isInstanceOf</c>: whether an object answers to a class of its library.</summary>
     public const string AutomationIsInstanceOf = "rdcore/external/automation/isInstanceOf";
 
-    /// <summary><c>rdcore/external/automation/picture</c>: what a picture that the server holds pictures.</summary>
+    /// <summary>
+    /// <c>rdcore/external/automation/picture</c>: what a picture that the server holds pictures.
+    /// </summary>
     public const string AutomationPicture = "rdcore/external/automation/picture";
 
     /// <summary><c>rdcore/external/automation/moveNext</c>: moves an enumerator to its next member.</summary>
@@ -396,17 +398,25 @@ public sealed record class AutomationIsInstanceOfResult : ExternalResult
     public bool? IsInstance { get; init; }
 }
 
-/// <summary>Request for <see cref="ExternalProtocol.AutomationPicture"/>.</summary>
+/// <summary>
+/// Request for <see cref="ExternalProtocol.AutomationPicture"/>.
+/// </summary>
 public sealed record class AutomationPictureParams : AutomationRequest
 {
-    /// <summary>The handle of the object.</summary>
+    /// <summary>
+    /// The handle of the object.
+    /// </summary>
     public long Target { get; init; }
 }
 
-/// <summary>Response for <see cref="ExternalProtocol.AutomationPicture"/>.</summary>
+/// <summary>
+/// Response for <see cref="ExternalProtocol.AutomationPicture"/>.
+/// </summary>
 public sealed record class AutomationPictureResult : ExternalResult
 {
-    /// <summary>What the object pictures; <see langword="null"/> when it is no picture that the server holds.</summary>
+    /// <summary>
+    /// What the object pictures; <see langword="null"/> for an object that is not a picture the server holds.
+    /// </summary>
     public SessionPicture? Picture { get; init; }
 }
 

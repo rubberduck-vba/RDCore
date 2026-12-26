@@ -435,7 +435,9 @@ public sealed class ExternalAutomationService(IAutomationServer platform, Forms.
             IsInstance = platform.IsInstanceOf(_handles.ObjectOf(request.Target), request.Library, request.ClassName),
         }, Failed<AutomationIsInstanceOfResult>);
 
-    /// <summary>Answers <see cref="ExternalProtocol.AutomationPicture"/>.</summary>
+    /// <summary>
+    /// Answers <see cref="ExternalProtocol.AutomationPicture"/>.
+    /// </summary>
     public AutomationPictureResult Picture(AutomationPictureParams request)
         => Answer(request.HandlingEvent, () => new AutomationPictureResult { Picture = platform.PictureOf(_handles.ObjectOf(request.Target)) },
             Failed<AutomationPictureResult>);
