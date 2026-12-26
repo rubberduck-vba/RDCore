@@ -118,7 +118,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AmbiguousConcatenation_Message" xml:space="preserve">
-    <value>Les deux opérandes sont des 'String'; utiliser l'opérateur de concaténation '&amp;' rendrait l'intention plus explicite ici.</value>
+    <value>Ce '+' concatène : ses opérandes sont deux valeurs 'String', ou un 'String' et 'Empty'. Utiliser l'opérateur de concaténation '&amp;' rendrait l'intention plus explicite ici.</value>
   </data>
   <data name="BitwiseOperator_Message" xml:space="preserve">
     <value>Le résultat de cette opération est obtenu en utilisant une arithmétique sur la représentation binaire (en bits) des opérandes. Ceci peut produire des résultats surprenants si on s'attendait ici à une logique '{0}' conventionnelle. Si l'opération binaire n'est pas intentionnelle, elle pourrait cacher un bug.</value>
@@ -1034,5 +1034,8 @@
   </data>
   <data name="AnnotationArgumentKind_Expression" xml:space="preserve">
     <value>une expression constante</value>
+  </data>
+  <data name="UnhandledErrorInEventHandler_Message" xml:space="preserve">
+    <value>Rien dans &apos;{0}&apos; ne gère les erreurs : une erreur levée dans ce gestionnaire d&apos;événement, ou non gérée dans ce qu&apos;il appelle, met fin au programme.</value>
   </data>
 </root>

@@ -74,7 +74,7 @@ internal readonly record struct NameOccurrence(
     Uri Module, SourceRange Range, SemanticId? Binding, OccurrenceKind Kind, LexicalScope Scope, string? Qualifier = null,
     SyntaxNode? Node = null, ExpressionFact? Fact = null, SemanticId? Owner = null, Uri? Document = null)
 {
-    // what names the part of its module it is written in (RenameModule.Key): its range is a position of that part's document.
+    // what names the module it is written in (RenameModule.Key): its range is a position of that module's document.
     public string Key => RenameModule.KeyOf(Module, Document ?? Module);
 
     // the type the name names: where a type is named, and where a name means no value. It is the symbol itself, as no scope declares an intrinsic type.
@@ -350,7 +350,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
 
     public static string Describe(Symbol symbol) => SymbolUri.QualifiedNameOf(symbol.Uri) is { Length: > 0 } path ? path : symbol.Name;
 
-    // the facts of the modules asked about, by the key of each part, kept as long as their tree: a changed workspace is composed again, as another tree.
+    // the facts of the modules asked about, by the key of each, kept as long as their tree: a changed workspace is composed again, as another tree.
     private static readonly ConditionalWeakTable<ScopeTree, ConcurrentDictionary<string, ModuleFacts>> Kept = new();
 
     // what the static pass binds the expressions of each procedure of the module to: on a large-stack thread, which a caller that is on one already is.

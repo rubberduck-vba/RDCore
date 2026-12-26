@@ -10,6 +10,7 @@ using RDCore.Runtime.Semantics;
 using RDCore.SDK.Runtime;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
+using RDCore.Symbols;
 using RDCore.Tests.Runtime.Libraries;
 using RDCore.Tests.Workspace;
 
@@ -87,8 +88,8 @@ public sealed class PortCommandTests
 
     // how the command says where a warning is: the file, and the line of it that has the text.
     private static string At(MockFileSystem fileSystem, string file, string text)
-        => string.Format(CLI.Resources.Port_AtLine, Path.GetFileName(file),
-            Array.FindIndex(fileSystem.File.ReadAllLines(Path.Combine(Root, file)), line => line.Contains(text, StringComparison.Ordinal)) + 1, string.Empty);
+        => FormPorter.Format("AtLine", Path.GetFileName(file),
+            $"{Array.FindIndex(fileSystem.File.ReadAllLines(Path.Combine(Root, file)), line => line.Contains(text, StringComparison.Ordinal)) + 1}", string.Empty);
 
     private static string Done(int ported, int forms, int warnings) => string.Format(CLI.Resources.Port_Done, ported, forms, warnings);
 

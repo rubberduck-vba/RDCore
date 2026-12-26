@@ -259,14 +259,71 @@ public sealed class WorkspaceFileOperationServiceTests
             : $"{string.Join(",", saved.Single().ProjectInfo.OtherFiles.Select(file => file.RelativeUri))};{string.Join(",", saved.Single().ProjectInfo.Folders)}");
     }
 
-    [TestMethod]
-    public async Task ACompanionFileSetAside_KeepsItsEntry()
+    private void ListForm(string form, params string[] otherFiles) => _project = _project with
     {
-        _project = _project with { ProjectInfo = _project.ProjectInfo with { OtherFiles = [new RDCoreFile { RelativeUri = "Form1.frx" }] } };
+        ProjectInfo = _project.ProjectInfo with
+        {
+            Modules = [.. _project.ProjectInfo.Modules, Module(form)], OtherFiles = [.. otherFiles.Select(file => new RDCoreFile { RelativeUri = file })],
+        },
+    };
+
+    private string[] OtherFiles => [.. _project.ProjectInfo.OtherFiles.Select(file => file.RelativeUri)];
+
+    // as the rename of a UserForm's control replaces its .frx.
+    [TestMethod]
+    [DataRow("Form1.frx", DisplayName = "the project lists the .frx")]
+    [DataRow("", DisplayName = "it does not")]
+    public async Task ACompanionFileSetAside_AndTheOneInItsPlace_LeaveItsEntryAsItWas(string listed)
+    {
+        ListForm("Form1.frm", listed.Split(',', StringSplitOptions.RemoveEmptyEntries));
 
         await _sut.RenamedAsync([(UriOf("Form1.frx"), UriOf($"Form1.frx.{new string('a', 32)}.bak"))], CancellationToken.None);
+        await _sut.RenamedAsync([(UriOf($"Form1.frx.{new string('b', 32)}.new"), UriOf("Form1.frx"))], CancellationToken.None);
 
-        CollectionAssert.AreEqual(new[] { "Form1.frx" }, _project.ProjectInfo.OtherFiles.Select(file => file.RelativeUri).ToArray());
+        Assert.AreEqual(listed, string.Join(",", OtherFiles));
+    }
+
+    // what a client says of a port to RDForms, then of its undo: the project file is the one before.
+    [TestMethod]
+    [DataRow("Art.txt,Board.frx,README.md", DisplayName = "the project lists the .frx")]
+    [DataRow("Art.txt,README.md", DisplayName = "it does not")]
+    public async Task APortThatIsUndone_LeavesTheProjectFileAsItWas(string otherFiles)
+    {
+        ListForm("Board.frm", otherFiles.Split(','));
+        var before = await ProjectFileTextAsync();
+
+        await _sut.RenamedAsync([(UriOf("Board.frm"), UriOf("Board.rdform"))], CancellationToken.None);
+        await _sut.CreatedAsync([UriOf("Board.xaml")], CancellationToken.None);
+        await _sut.DeletedAsync([UriOf("Board.frx")], CancellationToken.None);
+        CollectionAssert.AreEqual(new[] { "Art.txt", "README.md" }, OtherFiles, "the port");
+        CollectionAssert.Contains(Modules, "Board.rdform");
+
+        await _sut.CreatedAsync([UriOf("Board.frx")], CancellationToken.None);
+        await _sut.DeletedAsync([UriOf("Board.xaml")], CancellationToken.None);
+        await _sut.RenamedAsync([(UriOf("Board.rdform"), UriOf("Board.frm"))], CancellationToken.None);
+
+        Assert.AreEqual(before, await ProjectFileTextAsync());
+    }
+
+    private async Task<string> ProjectFileTextAsync()
+    {
+        await new ProjectFileWriter(_files).SaveAsync(_project);
+        return _files.File.ReadAllText(Path.Combine(Root, ProjectFile.FileName));
+    }
+
+    // a file the service did not see deleted, as after the server started again.
+    [TestMethod]
+    [DataRow("Board.frm", "Board.frx", true, DisplayName = "the .frx of a form")]
+    [DataRow("Board.rdform", "Board.frx", true, DisplayName = "the .frx of a form whose port is being undone")]
+    [DataRow("Board.bas", "Board.frx", false, DisplayName = "a .frx with the name of a module that is no form")]
+    [DataRow("Board.rdform", "Board.xaml", false, DisplayName = "the .xaml of a port")]
+    public async Task ACreatedCompanionFile_IsListed_WhenItIsTheFrxOfAFormOfTheProject(string module, string created, bool listed)
+    {
+        ListForm(module);
+
+        await _sut.CreatedAsync([UriOf(created)], CancellationToken.None);
+
+        CollectionAssert.AreEqual(listed ? new[] { created } : [], OtherFiles);
     }
 
     [TestMethod]

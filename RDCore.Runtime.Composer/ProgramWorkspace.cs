@@ -112,7 +112,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
     /// The modules of the workspace as a built or composed program records them: each module of each file, as its source declares it.
     /// </summary>
     public BuiltModule[] BuiltModules => [.. Modules.SelectMany(module => module.Declared.Select(
-        declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind) { IsBlock = declared.IsBlock, IsPartial = declared.IsPartial }))];
+        declared => new BuiltModule(module.RelativePath, declared.Name, declared.Kind) { IsBlock = declared.IsBlock }))];
 
     /// <summary>
     /// The <c>file</c> URI of a module of the workspace: the document its parse, and the instructions made of it, say they are written in.

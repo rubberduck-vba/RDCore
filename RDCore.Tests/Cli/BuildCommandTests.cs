@@ -5,6 +5,7 @@ using RDCore.CLI;
 using RDCore.CLI.App.Bench;
 using RDCore.CLI.App.Build;
 using RDCore.Runtime.Composer;
+using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.CLI.App.Commands;
 using RDCore.CLI.ConsoleIO;
 using RDCore.CLI.ConsoleIO.Model;
@@ -884,75 +885,30 @@ public sealed class BuildCommandTests
         CollectionAssert.AreEqual(run.Output, built.Output, built.Error);
     }
 
-    // RD-VBAL §5.1: a Partial block of another file is a part of the module of its name, which rdc run runs as one module: a procedure of one part uses
-    // what is Private to another. Its built program runs it the same. The tests of parts below are of a workspace that allows blocks in a module file.
+    // a block whose header writes Partial is a syntax error of its file, and no part of any module: the run is refused. In a dead #If it is not compiled.
     [TestMethod]
-    [TestCategory(TestCategories.Slow)]
-    public async Task AModuleOfParts_RunsAsOneModule_AndItsBuiltProgramTheSame()
+    [DataRow(true, DisplayName = "a live block")]
+    [DataRow(false, DisplayName = "a block in a dead #If")]
+    public async Task APartialBlock_RefusesTheRun(bool live)
     {
-        var fileSystem = Files(
-            ("Program.bas", Module("Program", "Private count As Long", "Public Sub Main()", "    Add 20", "    Add 22", "    Debug.Print count", "End Sub")),
-            ("Extra.bas", string.Join("\r\n", "Attribute VB_Name = \"Extra\"",
-                "Partial Module Program", "Private Sub Add(ByVal n As Long)", "    count = count + n", "End Sub", "End Module") + "\r\n"));
-
-        var run = await RunWithBlocksAsync(fileSystem, Root);
-
-        Assert.AreEqual(0, run.Exit, run.Error);
-        CollectionAssert.AreEqual(new[] { "42" }, run.Output, run.Error);
-        CompiledExecutionTests.RequirePayloads();
-        var built = await BuildAndRunWithBlocksAsync(fileSystem, Path.Combine(Root, "bin", "Debug", AppHost.CurrentRuntime));
-        Assert.AreEqual(0, built.Exit, built.Error);
-        CollectionAssert.AreEqual(run.Output, built.Output, built.Error);
-    }
-
-    // a module its parts make invalid refuses the run, named by its name, and none of its parts runs.
-    [TestMethod]
-    public async Task AModuleItsPartsMakeInvalid_RefusesTheRun()
-    {
+        var block = string.Join("\r\n", "Partial Module Program", "Private Sub Add()", "End Sub", "End Module");
         var fileSystem = Files(
             ("Program.bas", Module("Program", "Public Sub Main()", "    Debug.Print \"ran\"", "End Sub")),
-            ("Extra.bas", string.Join("\r\n", "Attribute VB_Name = \"Extra\"", "Partial Class Program", "End Class") + "\r\n"));
+            ("Extra.bas", $"Attribute VB_Name = \"Extra\"\r\n{(live ? block : $"#If False Then\r\n{block}\r\n#End If")}\r\n"));
 
         var run = await RunWithBlocksAsync(fileSystem, Root);
+
+        if (!live)
+        {
+            Assert.AreEqual(0, run.Exit, run.Error);
+            CollectionAssert.AreEqual(new[] { "ran" }, run.Output, run.Error);
+            return;
+        }
 
         Assert.AreEqual(ProgramRunner.Refused, run.Exit, run.Error);
         Assert.IsEmpty(run.Output);
-        StringAssert.Contains(run.Error, "Program: ");
-    }
-
-    // a dead #If branch of one part is of its own file: the lines another part writes at the same positions are live, and run.
-    [TestMethod]
-    public async Task ADeadBranchOfOnePart_LeavesWhatAnotherPartWritesAtTheSameLinesLive()
-    {
-        var fileSystem = Files(
-            ("Program.bas", Module("Program", "#If False Then", "Private Const A As Long = 1", "Private Const B As Long = 2", "Private Const C As Long = 3",
-                "Private Const D As Long = 4", "#End If", "Public Sub Main()", "    Greet", "End Sub")),
-            ("Extra.bas", string.Join("\r\n", "Attribute VB_Name = \"Extra\"",
-                "Partial Module Program", "Private Sub Greet()", "    Debug.Print \"a\"", "    Debug.Print \"b\"", "End Sub", "End Module") + "\r\n"));
-
-        var run = await RunWithBlocksAsync(fileSystem, Root);
-
-        Assert.AreEqual(0, run.Exit, run.Error);
-        CollectionAssert.AreEqual(new[] { "a", "b" }, run.Output, run.Error);
-    }
-
-    // a name that two parts declare is declared twice in the module, wherever each part writes it: a declaration of one part is never an alternative of a
-    // #If branch of another, even at that branch's lines.
-    [TestMethod]
-    public async Task ANameTwoPartsDeclare_IsAmbiguous_EvenAtTheLinesOfTheOtherPartsBranch()
-    {
-        var fileSystem = Files(
-            ("Program.bas", Module("Program", "#If True Then", "Private total As Long", "#Else", "Private count As Long", "#End If",
-                "Public Sub Main()", "    Debug.Print \"ran\"", "End Sub")),
-            ("Extra.bas", string.Join("\r\n", "Attribute VB_Name = \"Extra\"",
-                "Partial Module Program", "Private first As Long", "Private second As Long", "Private third As Long", "Private total As Long",
-                "End Module") + "\r\n"));
-
-        var run = await RunWithBlocksAsync(fileSystem, Root);
-
-        Assert.AreEqual(ProgramRunner.Refused, run.Exit, run.Error);
-        Assert.IsEmpty(run.Output);
-        StringAssert.Contains(run.Error, RDCore.Runtime.LanguageCore.Exceptions.VBCompileError_AmbiguousName);
+        StringAssert.Contains(run.Error, RDCore.Parsing.Exceptions.VBCompileError_PartialNotSupported_Verbose);
+        Assert.IsFalse(run.Error.Contains(VBCompileErrorId.NameConflictsWithModuleProjectOrLibrary.ToCode().ToString()), run.Error);
     }
 
     // the workspace is not a folder on the disk the program runs on: the libraries its project references are in the program's folder, each with the

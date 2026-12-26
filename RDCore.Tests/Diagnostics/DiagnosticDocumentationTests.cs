@@ -147,6 +147,7 @@ public sealed class DiagnosticDocumentationTests
         (RDCoreDiagnosticId.UnreachableCase, 219),
         (RDCoreDiagnosticId.ParamArrayIgnoresOptionBase, 220),
         (RDCoreDiagnosticId.QualifiedArrayIgnoresOptionBase, 221),
+        (RDCoreDiagnosticId.UnhandledErrorInEventHandler, 222),
         (RDCoreDiagnosticId.ObsoleteCallStatement, 302),
         (RDCoreDiagnosticId.ObsoleteCommentSyntax, 303),
         (RDCoreDiagnosticId.ObsoleteErrorSyntax, 304),

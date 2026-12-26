@@ -147,4 +147,31 @@
   <data name="HistoryWeak" xml:space="preserve">
     <value>{0} of {1} is kept in {2}, under the {3} the port aims at for git to follow the rename. Commit the deletion of {1} and the addition of {2} together (git add -A): git follows a rename that keeps at least half of the file.</value>
   </data>
+  <data name="Title" xml:space="preserve">
+    <value>Port to RDForms</value>
+  </data>
+  <data name="AtLine" xml:space="preserve">
+    <value>{0}, line {1}: {2}</value>
+  </data>
+  <data name="ClientCannot" xml:space="preserve">
+    <value>This editor cannot make the changes of a port: it must create, rename and delete files, and tell the server about each rename. Port the form with rdc port.</value>
+  </data>
+  <data name="TextIsNotTheFiles" xml:space="preserve">
+    <value>{0} is not ported: its text in the editor is not the text of its file, read as {1}. If letters are wrong in the editor, reopen the file as {1} without saving it. Then port it.</value>
+  </data>
+  <data name="NotApplied" xml:space="preserve">
+    <value>{0} is not ported: the editor did not make all the changes. If it made some of them, undo them.</value>
+  </data>
+  <data name="NotAppliedBecause" xml:space="preserve">
+    <value>{0} is not ported: the editor did not make all the changes. If it made some of them, undo them. The editor's reason: {1}</value>
+  </data>
+  <data name="Ported" xml:space="preserve">
+    <value>{0} is ported to RDForms. Save any file that is still unsaved.</value>
+  </data>
+  <data name="PortedWithAWarning" xml:space="preserve">
+    <value>{0} is ported to RDForms, with 1 warning: see the RDCore output. Save any file that is still unsaved.</value>
+  </data>
+  <data name="PortedWithWarnings" xml:space="preserve">
+    <value>{0} is ported to RDForms, with {1} warnings: see the RDCore output. Save any file that is still unsaved.</value>
+  </data>
 </root>

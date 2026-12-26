@@ -951,7 +951,7 @@ public sealed partial class CompiledActivation : ILightActivation
             return _executor.Expressions.MemberOf(called.Site!, actual);
         }
 
-        return ReferenceEquals(actual, declared) || RuntimeExpressionEvaluator.IsLateBoundAsLibraryClass(actual, declared) ? called.Procedure
+        return ReferenceEquals(actual, declared) || RuntimeExpressionEvaluator.IsReachedThroughLibraryClass(actual, declared) ? called.Procedure
             : actual.ImplementedInterfaces.Any(implemented => implemented.Uri.AbsoluteUri == declared.Uri.AbsoluteUri) ? actual.FindImplementation(declared, called.Procedure)
             : null;
     }

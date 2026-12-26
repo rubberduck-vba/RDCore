@@ -355,6 +355,19 @@ Un formulaire refusé n'empêche pas de porter les autres. La dernière ligne do
 quand chaque formulaire a été porté, avec ou sans avertissement, et 1 sinon. Aucune commande ne ramène un formulaire porté à un `.frm` : validez d'abord le
 projet dans votre gestionnaire de versions.
 
+#### Depuis l'éditeur
+
+Dans un éditeur connecté à RDCore, ouvrez le `.frm` et choisissez l'action de source **Porter vers RDForms**. Elle porte ce seul formulaire, comme le fait
+`rdc port`. Enregistrez d'abord le formulaire : s'il a des modifications non enregistrées, il est refusé.
+
+Un message donne le nombre d'avertissements, et la sortie RDCore contient chacun d'eux, avec son fichier et sa ligne quand il a une ligne. Les modifications
+sont faites dans l'éditeur, qui peut enregistrer les fichiers lui-même : enregistrez ceux qui ne le sont pas encore.
+
+Un formulaire est aussi refusé quand son texte dans l'éditeur n'est pas celui de son fichier. Cela se produit quand l'éditeur lit le fichier dans un autre
+encodage : les lettres accentuées s'affichent mal. Rouvrez le fichier avec l'encodage que nomme le message, sans l'enregistrer, puis portez-le.
+
+Si l'éditeur ne fait qu'une partie des modifications, un message le dit : annulez cette partie.
+
 ### Installer la plateforme
 
 `rdc install` installe la plateforme d'où il est lancé, comme une archive de version que vous avez décompressée, pour votre compte d'utilisateur.

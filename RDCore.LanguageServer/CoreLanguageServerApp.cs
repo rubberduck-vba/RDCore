@@ -231,11 +231,12 @@ internal sealed class CoreLanguageServerApp(
 
         // the code actions, as textDocument/codeAction answers them, for the tools that fix code; the catalog holds those and the host's read tools.
         services.AddSingleton<CodeActionService>();
+        services.AddSingleton<Assistant.IClientEdits>(provider => new Assistant.ClientEdits(() => provider.GetService<ILanguageServerFacade>()));
         services.AddSingleton(provider => new Assistant.FixToolEdits(ExternalServices.GetRequiredService<Assistant.AssistantDocuments>(),
             ExternalServices.GetRequiredService<IDocumentDiagnosticsService>(), ExternalServices.GetRequiredService<IDocumentLifecycleService>(),
             provider.GetRequiredService<CodeActionService>(), ExternalServices.GetRequiredService<IWorkspaceDocumentService>(),
             ExternalServices.GetRequiredService<OpenFormDocuments>(),
-            ExternalServices.GetRequiredService<System.IO.Abstractions.IFileSystem>(), new Assistant.ClientEdits(() => provider.GetService<ILanguageServerFacade>())));
+            ExternalServices.GetRequiredService<System.IO.Abstractions.IFileSystem>(), provider.GetRequiredService<Assistant.IClientEdits>()));
         services.AddSingleton(provider =>
         {
             var fixes = provider.GetRequiredService<Assistant.FixToolEdits>();
@@ -251,6 +252,7 @@ internal sealed class CoreLanguageServerApp(
         services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, Workspace.ImportIndenterSettingsCommand>();
         services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, Workspace.ListSettingValueCommand>();
         services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, Workspace.ChangeProjectCommand>();
+        services.AddSingleton<RDCore.SDK.Server.Commands.IServerCommand, PortFormCommand>();
     }
 
     protected override void RegisterServerCapabilities(ILanguageServer server, ClientCapabilities clientCapabilities)

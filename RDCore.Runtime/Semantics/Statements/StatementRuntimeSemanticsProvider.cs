@@ -89,7 +89,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
             DebugAssertStatementNode assert => ExecuteAssert(session, context, assert),
             // MS-VBAL §5.4.5.1/.2: the statements that associate and disassociate a file number.
             OpenStatementNode open => OnFiles(_files.ExecuteOpen(session, context, open)),
-            KeywordStatementNode { Token: Tokens.Close or Tokens.Reset } close => OnFiles(_files.ExecuteClose(session, context, close)),
+            KeywordStatementNode { Token: Tokens.Close } close => OnFiles(_files.ExecuteClose(session, context, close)),
             // MS-VBAL §5.4.5.8: Print to a file channel. The channel exists now; writing to one does not yet,
             // and the bare object-relative form needs an enclosing form or report, which does not either.
             // MS-VBAL §5.4.5.8-9. The bare object-relative form prints on the Visual Basic 6.0 form whose code it is.
@@ -638,9 +638,7 @@ public sealed class StatementRuntimeSemanticsProvider : IStatementRuntimeSemanti
 
     // the Property Set of the property an accessor belongs to, which a Set statement of the property calls (MS-VBAL §5.4.3.9); none when it declares none.
     private static VBPropertySetMemberSymbol? SetAccessorOf(IRuntimeSession session, VBTypeMemberSymbol accessor)
-        => PropertyBinding.Bind(session.Symbols.MembersOf(accessor.ParentUri)
-            .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, accessor.Name, StringComparison.OrdinalIgnoreCase))
-            .Prepend(accessor), PropertyUse.SetTarget) as VBPropertySetMemberSymbol;
+        => LetAssignmentEvaluator.AccessorOf(session, accessor, isSet: true) as VBPropertySetMemberSymbol;
 
     // the Property Set invoked with the value, which it Set-coerces to its value parameter's type: on the object whose code this is when it is a class's, and
     // on nothing when it is a standard module's.

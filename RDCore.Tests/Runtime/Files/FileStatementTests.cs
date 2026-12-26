@@ -560,10 +560,9 @@ public sealed class FileStatementTests
     [TestMethod]
     public void Reset_ClosesEveryChannel()
     {
-        // the specification gives Close and Reset one section because they are one behaviour with two
-        // spellings; Reset takes no file number at all.
-        var (session, _) = Run(
-            WithFile($"{Root}/a.txt"),
+        // Reset is a Sub of the library (VBA.FileSystem.Reset), so the session needs the library's symbols.
+        var (session, _) = RuntimeSourceHarness.Run(
+            WithFile($"{Root}/a.txt"), [], output: null, standardLibrary: true,
             $"Open \"{Root}/a.txt\" For Input As #1",
             "Reset");
 

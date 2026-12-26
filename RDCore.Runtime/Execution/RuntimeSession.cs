@@ -1167,6 +1167,12 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
     // reference it was is dropped, once.
     private bool Replaced(Symbol existing, Symbol symbol, ScopeKind scope)
     {
+        if (existing is VBClassModuleSymbol && symbol.GetType() == existing.GetType())
+        {
+            table.Replace(symbol, scope);
+            return true;
+        }
+
         MemoryAddress address = default;
         var held = existing is ITypedSymbol && SessionBindings.TryGetAddress(existing, out address);
         if (held && LettingGo is { } letGo && SessionBindings.TryRead(address, out var cell) && cell is not null)
@@ -1496,7 +1502,9 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
         var composed = module with { Members = [.. MembersOf(module.Uri)], ImplementedInterfaceNames = implementedInterfaceNames,
             ImplementedInterfaceLocations = implementedInterfaceLocations.IsDefault ? [] : implementedInterfaceLocations,
         };
-        Replace(module, composed with { DefaultInterfaceMembers = VBClassType.FromClassModule(composed).Members });
+        composed = composed with { DefaultInterfaceMembers = VBClassType.FromClassModule(composed).Members };
+        Replace(module, composed);
+        table.Publish(composed);
 
         // every class that names an interface is resolved again, whichever it is that has just been composed: it may be the
         // interface another holds, as it was.
@@ -1536,14 +1544,9 @@ internal sealed class SessionSymbols(ISessionStorage storage, RuntimeCallStack c
 
     public ScopeTree Scopes => table.ScopeTree;
 
-    // a class module symbol holds no storage and is keyed by its identity, which the newer one shares.
-    private void Replace(Symbol existing, Symbol replacement)
-    {
-        if (TryUndefine(existing, existing.ScopeKind))
-        {
-            TryDefine(replacement, replacement.ScopeKind);
-        }
-    }
+    // a class module symbol holds no storage and is keyed by its identity, which the newer one shares: it takes the older one's place, and no type finds the
+    // class gone between the two.
+    private void Replace(Symbol existing, Symbol replacement) => table.Replace(replacement, existing.ScopeKind);
 
     public IRuntimeSymbolResolver Resolver => Bindings;
 

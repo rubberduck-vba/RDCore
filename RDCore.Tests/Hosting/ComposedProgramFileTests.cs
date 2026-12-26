@@ -103,6 +103,36 @@ public sealed class ComposedProgramFileTests
         StringAssert.Contains(error.Message, $"format {version}; this platform reads format 4. Compose the program again");
     }
 
+    // a composition from before says of each module a member that is read past, and may list one module twice.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(false, DisplayName = "IsPartial on each module")]
+    [DataRow(true, DisplayName = "a module listed twice")]
+    public async Task ACompositionThatSaysIsPartial_LoadsAndRuns(bool listedTwice)
+    {
+        var (_, file) = await WriteCompositionAsync();
+        var image = JsonNode.Parse(await File.ReadAllTextAsync(file))!.AsObject();
+        var modules = image["Modules"]!.AsArray();
+        foreach (var module in modules)
+        {
+            module!["IsPartial"] = false;
+        }
+
+        if (listedTwice)
+        {
+            var again = modules.Single(module => (string?)module!["Name"] == "Program")!.DeepClone();
+            again["IsPartial"] = true;
+            modules.Add(again);
+        }
+
+        await File.WriteAllTextAsync(file, image.ToJsonString());
+
+        await using var program = await ComposedProgramFile.LoadAsync(file);
+        await using var machine = await program.CreateMachineAsync(default);
+
+        AssertReturned("5", await Invoke(machine, "Total", """{ "A": 2, "B": 3 }"""));
+    }
+
     // what a host decides by: a line whose text is left over is not a clean one once it has been written to a composition and read back.
     [TestMethod]
     public async Task TheTextLeftOverAfterAnAnnotation_IsInTheComposition()

@@ -335,6 +335,19 @@ form cannot be read. An `MDIForm`, a `UserControl` and a `PropertyPage` are not 
 A refused form does not keep the others from being ported. The last line gives the number of forms ported and of warnings. The exit code is 0 when every form
 was ported, with or without warnings, and 1 otherwise. There is no command that takes a ported form back to a `.frm`: commit the project first.
 
+#### From the editor
+
+In an editor connected to RDCore, open the `.frm` and choose the source action **Port to RDForms**. It ports that one form as `rdc port` does. Save the form
+first: a form with unsaved changes is refused.
+
+A message gives the number of warnings, and the RDCore output has each one, with its file and line when it has a line. The changes are made in the editor,
+which may save the files itself: save any file that is still unsaved.
+
+A form is also refused when its text in the editor is not the text of its file. This happens when the editor reads the file in another encoding: accented
+letters look wrong. Reopen the file with the encoding the message names, without saving it, then port it.
+
+If the editor makes only a part of the changes, a message says so: undo that part.
+
 ### Installing the platform
 
 `rdc install` installs the platform it runs from, such as a release archive you unpacked, for your user account. The IDE add-in installs the

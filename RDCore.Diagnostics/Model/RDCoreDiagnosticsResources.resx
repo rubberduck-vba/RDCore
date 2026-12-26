@@ -118,7 +118,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="AmbiguousConcatenation_Message" xml:space="preserve">
-    <value>Both operands are `String` values; the `&amp;` string concatenation operator would make the intent explicit.</value>
+    <value>This `+` concatenates: its operands are two `String` values, or a `String` and `Empty`. The `&amp;` string concatenation operator would make the intent explicit.</value>
   </data>
   <data name="BitwiseOperator_Message" xml:space="preserve">
     <value>The result of this operation is resolved using bitwise arithmetic. This could produce unexpected results if the expectation is conventional '{0}' logic here. If this isn't intentional, it could be a bug.</value>
@@ -1036,5 +1036,8 @@
   </data>
   <data name="AnnotationArgumentKind_Expression" xml:space="preserve">
     <value>a constant expression</value>
+  </data>
+  <data name="UnhandledErrorInEventHandler_Message" xml:space="preserve">
+    <value>Nothing in &apos;{0}&apos; handles errors: an error raised in this event handler, or in what it calls and not handled there, ends the program.</value>
   </data>
 </root>

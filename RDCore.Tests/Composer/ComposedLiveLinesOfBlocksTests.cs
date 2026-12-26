@@ -49,21 +49,6 @@ public sealed class ComposedLiveLinesOfBlocksTests
         Assert.AreEqual(expected, AnnotationsOfTheBlock(Assert.ContainsSingle(documents)));
     }
 
-    // the class is written in two files: the dead branch is in the part of the second.
-    [TestMethod]
-    [DataRow("0", "", DisplayName = "dead")]
-    [DataRow("1", "AllowAnonymous", DisplayName = "live")]
-    public async Task ADeadBranchInAPartOfAClass_AnnotatesNothing(string constant, string expected)
-    {
-        var documents = await ComposeAsync(constant,
-            ("Orders.cls", ModuleWorkspace.ClassModule("Orders", "Public Function Count() As Long", "End Function")),
-            ("More.bas", ModuleWorkspace.StandardModule("More", "Public Sub Main()", "End Sub",
-                "Partial Class Orders", "#If DEBUGMODE Then", "'@AllowAnonymous", "#End If", "Public Function Total() As Long", "End Function", "End Class")));
-
-        Assert.AreEqual(expected, AnnotationsOfTheBlock(
-            documents.Single(document => document.File.AbsolutePath.EndsWith("/More.bas", StringComparison.Ordinal))));
-    }
-
     [TestMethod]
     [DataRow("0", 0, DisplayName = "dead")]
     [DataRow("1", 1, DisplayName = "live")]

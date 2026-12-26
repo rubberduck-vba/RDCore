@@ -152,11 +152,10 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[VBC09385](vbc09385.md)|Not a legal object name|A module is named with a keyword of the language, such as `Circle`|
 |[VBC09386](vbc09386.md)|Name conflicts with existing module, project, or object library|A module is named as a library or a project that the project references, such as `Excel`|
 |[VBC09387](vbc09387.md)|Duplicate Option statement|A module states an option directive more than once, such as `Option Explicit`|
-|[VBC09388](vbc09388.md)|Module part of another kind|A `Partial Class` block has the name of a standard module|
-|[VBC09389](vbc09389.md)|Module directive stated differently|Two parts of a module state its visibility differently|
 |[VBC09391](vbc09391.md)|ParamArray must be declared as an array of Variant|A parameter is declared `ParamArray values`, with neither `()` nor a type|
 |[VBC09392](vbc09392.md)|For Each control variable must be Variant or Object|A `For Each` loop over a `Collection` gives its items to a `String`|
 |[VBC09393](vbc09393.md)|Invalid use of Null|The condition of a `#If` is `Null`|
+|[VBC09394](vbc09394.md)|Invalid use of base class name|The code of a UserControl uses the name `UserControl` as a value|
 
 ### Runtime errors
 
@@ -309,6 +308,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC00219](rdc00219.md)|Unreachable Case|A `Case` or `Case Else` block that no value of the selector reaches|
 |[RDC00220](rdc00220.md)|ParamArray ignores Option Base|A `ParamArray` parameter in a module that states `Option Base 1`|
 |[RDC00221](rdc00221.md)|VBA.Array ignores Option Base|A call of `VBA.Array` in a module that states `Option Base 1`|
+|[RDC00222](rdc00222.md)|Unhandled error in an event handler|An event handler with no `On Error` statement that handles errors|
 |[RDC00302](rdc00302.md)|Obsolete Call statement|A call statement written with the Call keyword|
 |[RDC00303](rdc00303.md)|Obsolete comment syntax|A comment written with the Rem keyword|
 |[RDC00304](rdc00304.md)|Obsolete error syntax|An Error statement|
@@ -374,7 +374,7 @@ token, which literal, which type) are carried in the diagnostic's verbose detail
 |[RDC01027](rdc01027.md)|Trusted library called in the external host|A `Declare` of a trusted library that the program calls in the external host all the same|
 |[RDC01029](rdc01029.md)|LongPtr depends on the bitness|A returned `LongPtr` given to a `Long`, a `LongLong` or a `Variant`: a `LongLong` in 64-bit, a `Long` in 32-bit|
 |[RDC11005](rdc11005.md)|Bitwise operator|A logical operator given numbers, which works on their bits|
-|[RDC11006](rdc11006.md)|Ambiguous concatenation|Two String values joined with +|
+|[RDC11006](rdc11006.md)|Ambiguous concatenation|Two `String` values, or a `String` and `Empty`, joined with `+`|
 |[RDC11010](rdc11010.md)|Unresolved late-bound member access|A member of an `Object` that no class it can be of has: error 438 when it runs|
 |[RDC11011](rdc11011.md)|Variant number compared with a Variant String|The number is less, whatever the values|
 |[RDC11012](rdc11012.md)|Set of a call that always fails|A function whose default member has no Property Set, as the target of a Set|

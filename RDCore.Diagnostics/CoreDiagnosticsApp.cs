@@ -192,6 +192,7 @@ internal class CoreDiagnosticsApp(
         // what the host vouches for about a member, and the names a module chooses.
         services.AddSingleton<IModuleAnalyzer, ImplementationsShouldBePrivateAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, UnmatchedEventHandlerAnalyzer>();
+        services.AddSingleton<IModuleAnalyzer, UnhandledErrorInEventHandlerAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, EncapsulatePublicFieldAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, SuspiciousPredeclaredInstanceAccessAnalyzer>();
         services.AddSingleton<IModuleAnalyzer, ImplementedInterfaceMemberAnalyzer>();

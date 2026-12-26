@@ -514,9 +514,13 @@ public sealed class LetAssignmentEvaluator(
             ? property
             : null;
 
-    // the accessor of the module that declares the property which an assignment invokes: for a Let or, with isSet, a Set assignment.
+    // the accessor of the module that declares the property which an assignment invokes: for a Let or, with isSet, a Set assignment. The members of a library's
+    // class, which code names alone or through the class where it is its module's base class, are on the class: the session defines none by itself.
     internal static VBTypeMemberSymbol? AccessorOf(IRuntimeSession session, VBTypeMemberSymbol property, bool isSet)
-        => PropertyBinding.Bind(session.Symbols.MembersOf(property.ParentUri)
+        => PropertyBinding.Bind((session.Symbols.TryGetModule(property.ParentUri, out var module) && module is VBClassModuleSymbol declaring
+                && SymbolProperties.IsOfALibraryProject(declaring)
+                    ? declaring.DefaultInterfaceMembers
+                    : session.Symbols.MembersOf(property.ParentUri))
             .Where(candidate => candidate is IVBPropertyMemberSymbol && string.Equals(candidate.Name, property.Name, StringComparison.OrdinalIgnoreCase))
             .Prepend(property),
                 isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget) is (VBPropertyLetMemberSymbol or VBPropertySetMemberSymbol) and var accessor
@@ -987,7 +991,7 @@ public sealed class LetAssignmentEvaluator(
     {
         var assumedBefore = expressions.AssumedSoFar;
         var outcome = AssignMemberOf(session, context, statement, memberAccess, indexArguments, owner, source, value, isSet);
-        var given = !indexArguments.IsDefaultOrEmpty && TakesArguments(session, owner, memberAccess.Member.IdentifierName)
+        var given = !indexArguments.IsDefaultOrEmpty && TakesArguments(session, context, owner, memberAccess)
             ? MemberAccessOperationSemanticFlags.ArgumentList
             : 0;
         return ObservedAccess(session, context, memberAccess, owner, assumedBefore, outcome, kind | given);
@@ -996,14 +1000,15 @@ public sealed class LetAssignmentEvaluator(
     // whether the member of that name takes the arguments an assignment's target writes for it: the member that reads it (a Property Get, a Function)
     // declares parameters, or, where none reads it, the one that assigns it declares some besides the value. A public variable is indexed by them instead,
     // and a Property Get that declares none returns what they apply to.
-    private static bool TakesArguments(IRuntimeSession session, VBObjectValue owner, string name)
+    private static bool TakesArguments(IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess)
     {
-        if (!session.Symbols.TryGetInstance(owner.Value, out var instance))
+        if (ClassReached(session, context, owner, memberAccess) is not { } classModule)
         {
             return false;
         }
 
-        var named = instance.ClassModule.DefaultInterfaceMembers.Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
+        var name = memberAccess.Member.IdentifierName;
+        var named = classModule.DefaultInterfaceMembers.Where(member => string.Equals(member.Name, name, StringComparison.OrdinalIgnoreCase)).ToArray();
         return PropertyBinding.Bind(named, PropertyUse.Read) switch
         {
             (VBPropertyGetMemberSymbol or VBFunctionMemberSymbol) and var reader => OwnParameterCount(reader) > 0,
@@ -1350,11 +1355,19 @@ public sealed class LetAssignmentEvaluator(
             _ => false,
         };
 
+    // the class whose members the access names, of the object it is made on; null when the session has no such object.
+    private static VBClassModuleSymbol? ClassReached(
+        IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess)
+        => session.Symbols.TryGetInstance(owner.Value, out var instance)
+            ? RuntimeExpressionEvaluator.ClassReachedThrough(
+                session, context, RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context), instance.ClassModule, memberAccess.Member.IdentifierName)
+            : null;
+
     // the Function, Sub or Property Get of the name that a read of the member through the same expression invokes.
     private static VBTypeMemberSymbol? ReaderOf(
         IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess)
-        => session.Symbols.TryGetInstance(owner.Value, out var instance)
-            ? RuntimeExpressionEvaluator.InvocableMemberOf(session, context, instance.ClassModule, memberAccess.Member.IdentifierName,
+        => ClassReached(session, context, owner, memberAccess) is { } classModule
+            ? RuntimeExpressionEvaluator.InvocableMemberOf(session, context, classModule, memberAccess.Member.IdentifierName,
                 RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context))
             : null;
 
@@ -1469,9 +1482,9 @@ public sealed class LetAssignmentEvaluator(
     // whether the name is a property of the object that has only the accessor of the other assignment, and no Property Get.
     private static bool HasOnlyTheOtherAssignmentAccessor(
         IRuntimeSession session, RuntimeEvaluationContext context, VBObjectValue owner, MemberAccessExpressionNode memberAccess, bool isSet)
-        => session.Symbols.TryGetInstance(owner.Value, out var instance)
+        => ClassReached(session, context, owner, memberAccess) is { } classModule
             && PropertyBinding.HasOnlyTheOtherAccessor(
-                RuntimeExpressionEvaluator.MembersReached(session, context, instance.ClassModule, memberAccess.Member.IdentifierName,
+                RuntimeExpressionEvaluator.MembersReached(session, context, classModule, memberAccess.Member.IdentifierName,
                     RuntimeExpressionEvaluator.ReachedThrough(memberAccess, context)),
                 isSet ? PropertyUse.SetTarget : PropertyUse.LetTarget);
 
@@ -1876,8 +1889,8 @@ public sealed class LetAssignmentEvaluator(
         // default member of the class it is declared as, and nothing is assigned.
         if (owner.IsIndeterminate && !session.Symbols.TryGetInstance(owner.Value, out _))
         {
-            return expressions.DeclaredTypeOf(session, reachedThrough, context) is VBClassType { Symbol: { } declared }
-                && VBClassType.FromClassModule(declared).DefaultMember is { } assumed && (isSet || assumed is not VBFunctionMemberSymbol)
+            return expressions.DeclaredTypeOf(session, reachedThrough, context) is VBClassType declared
+                && CurrentTypes.Of(session.Symbols.Resolver, declared).DefaultMember is { } assumed && (isSet || assumed is not VBFunctionMemberSymbol)
                     ? ObservedAccess(session, context, DefaultMemberAccess(reachedThrough, assumed.Name), owner, expressions.AssumedSoFar,
                         RuntimeExecutionOutcome.Next, MemberAccessOperationSemanticFlags.Implicit)
                     : RuntimeExecutionOutcome.Next;

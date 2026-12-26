@@ -88,9 +88,9 @@ internal sealed class PortCommand(
         }
 
         // the port of a form can move the lines a warning of the one before is about: what has a line is written once they all are where they stay.
-        foreach (var warning in warnings.Where(HasALine))
+        foreach (var warning in warnings.Where(FormPortText.HasALine))
         {
-            writer.Message(MessageKind.Warning, Title, Placed(warning));
+            writer.Message(MessageKind.Warning, Title, FormPortText.Placed(warning));
         }
 
         writer.Message(MessageKind.Information, Title, string.Format(CultureInfo.CurrentCulture, Resources.Port_Done, ported, forms.Count, warnings.Count));
@@ -121,7 +121,7 @@ internal sealed class PortCommand(
         var form = workspace.Modules.First(module => WorkspacePaths.Same(workspace.DocumentOf(module).LocalPath, path));
         var port = FormPorter.Port(
             new FormPortRequest(SymbolUri.Module(workspace.RootUri, form.Name), workspace.DocumentOf(form), form.Source, Unsaved: false,
-                uri => IsTaken(uri.LocalPath),
+                uri => FormPorter.IsTaken(fileSystem, uri.LocalPath),
                 form.Companion.IsEmpty ? null : form.Companion.ToArray(), runner.Environment.AnsiCodePage),
             composed.Composition, composed.Own);
         if ((port.Refusal?.Message ?? await ApplyAsync(workspace, path, port, token)) is { } refused)
@@ -137,18 +137,18 @@ internal sealed class PortCommand(
         }
 
         // an earlier form's port may have warned about this one's code, which was a .frm then.
-        var left = warnings.Select(warning => HasALine(warning) ? port.After(warning) : warning).OfType<RefactorNotice>().ToList();
+        var left = warnings.Select(warning => FormPortText.HasALine(warning) ? port.After(warning) : warning).OfType<RefactorNotice>().ToList();
         warnings.Clear();
         warnings.AddRange(left);
         foreach (var finding in port.Findings)
         {
-            if (!HasALine(finding))
+            if (!FormPortText.HasALine(finding))
             {
                 writer.Message(MessageKind.Warning, Title, finding.Message);
                 warnings.Add(finding);
             }
             // each form is ported against the whole project, and finds the same line of another module again.
-            else if (!warnings.Any(warning => HasALine(warning) && Placed(warning) == Placed(finding)
+            else if (!warnings.Any(warning => FormPortText.HasALine(warning) && FormPortText.Placed(warning) == FormPortText.Placed(finding)
                 && WorkspacePaths.Same(warning.Location!.Value.Uri.LocalPath, finding.Location!.Value.Uri.LocalPath)))
             {
                 warnings.Add(finding);
@@ -157,9 +157,6 @@ internal sealed class PortCommand(
 
         return true;
     }
-
-    // a finding of a line of a file, not of the file as a whole.
-    private static bool HasALine(RefactorNotice finding) => finding.Location is { } at && at.Range != default;
 
     private Task<(ProgramWorkspace? Workspace, string? Failure)> LoadAsync(string folder, CancellationToken token)
         => ProgramWorkspace.TryLoadAsync(fileSystem, projects, folder, token, runner.Environment.AnsiCodePage, inItsProject: false, runner.Workspace);
@@ -195,11 +192,6 @@ internal sealed class PortCommand(
             ? WorkspacePaths.Same(path, file)
             : string.Equals(fileSystem.Path.GetExtension(path), FormExtension, StringComparison.OrdinalIgnoreCase)
                 && fileSystem.Path.GetRelativePath(folder, path) is var relative && !WorkspacePaths.Climbs(relative) && !fileSystem.Path.IsPathRooted(relative);
-
-    // a finding with its file and its line.
-    private string Placed(RefactorNotice finding)
-        => string.Format(CultureInfo.CurrentCulture, Resources.Port_AtLine, fileSystem.Path.GetFileName(finding.Location!.Value.Uri.LocalPath),
-            finding.Location.Value.Range.Start.Line + 1, finding.Message);
 
     // the project files that list the form, then the port's edit, which is made whole or not at all; the project files are put back when it is not. Why it
     // was not made, or null.
@@ -261,11 +253,6 @@ internal sealed class PortCommand(
 
         return listing;
     }
-
-    // whether the port cannot write a file, for its name is taken: a link to another machine takes it, and is not followed.
-    private bool IsTaken(string path)
-        => ProjectFilePaths.LeavesTheMachine(fileSystem, fileSystem.Path.GetDirectoryName(path)!, fileSystem.Path.GetFileName(path))
-            || fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path);
 
     // a listed path that leads to another machine is none of the files that are ported, and is not resolved.
     private bool IsAt(string folder, RDCoreFile listed, string path)

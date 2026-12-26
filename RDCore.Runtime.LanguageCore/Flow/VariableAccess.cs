@@ -1,5 +1,6 @@
 using RDCore.SDK.Model.AST.Abstract;
 using RDCore.SDK.Model.Symbols.Abstract;
+using System.Collections.Immutable;
 
 namespace RDCore.Runtime.LanguageCore.Flow;
 
@@ -77,7 +78,44 @@ public enum VariableDefinitionKind
 /// The target the instruction writes, the whole of it: <c>a(1).X</c> for a write to <c>a(1).X</c>, of which <see cref="Variable"/> is <c>a</c>. <see langword="null"/>
 /// for <see cref="VariableDefinitionKind.Entry"/>.
 /// </param>
-public sealed record class VariableDefinition(SemanticId Variable, int Offset, VariableDefinitionKind Kind, bool IsComplete, SyntaxNode? Expression);
+public sealed record class VariableDefinition(SemanticId Variable, int Offset, VariableDefinitionKind Kind, bool IsComplete, SyntaxNode? Expression)
+{
+    // which part of the variable is written (VariablePart.Path): none of it but the whole for a write to all of it.
+    internal ImmutableArray<string?> Path { get; init; } = [];
+
+    // whether that part is replaced every time the instruction completes, where IsComplete tells it of the whole variable.
+    internal bool ReplacesPart { get; init; }
+}
+
+/// <summary>
+/// A variable, or a part of one: an element of an array, a member of a <c>Type</c>, and a part of either.
+/// </summary>
+/// <param name="Variable">The variable.</param>
+/// <param name="Path">
+/// The way from the variable to the part: a member by its name, an element by its subscripts, <see langword="null"/> for an element whose subscripts are not
+/// all constants, which may be any. Empty for the whole variable.
+/// </param>
+public sealed record class VariablePart(SemanticId Variable, ImmutableArray<string?> Path)
+{
+    // whether what is written at a path may be, or hold, or be in, this part, and whether it surely holds all of it.
+    internal (bool MayOverlap, bool Covers) WrittenAt(ImmutableArray<string?> written)
+    {
+        var isSame = true;
+        for (var step = 0; step < Math.Min(written.Length, Path.Length); step++)
+        {
+            if (written[step] is not { } one || Path[step] is not { } other)
+            {
+                isSame = false;
+            }
+            else if (one != other)
+            {
+                return (false, false);
+            }
+        }
+
+        return (true, isSame && written.Length <= Path.Length);
+    }
+}
 
 /// <summary>
 /// A place where the value of a variable may be read.

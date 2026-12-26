@@ -875,4 +875,61 @@ public sealed class CodeActionHandlerTests
             + "procedure.",
             actions.Single(action => action.Kind == CodeActionHandler.RefactorMoveCloserToUsage).Disabled?.Reason);
     }
+
+    private const string BoardForm = "VERSION 5.00\r\nBegin VB.Form Board \r\n   Caption         =   \"Board\"\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\n";
+
+    private const string BoardUserForm
+        = "VERSION 5.00\r\nBegin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Board \r\n   Caption         =   \"Board\"\r\nEnd\r\nAttribute VB_Name = \"Board\"\r\n";
+
+    private async Task<CodeAction?> PortFormActionAsync(string file, string text, CodeActionKind? only = null)
+    {
+        Hold(new WorkspaceDocument(file, Root, text, version: 1));
+        CodeActionKind[]? kinds = only is { } kind ? [kind] : null;
+        return (await ActionsAsync(DocumentUri.From(Path.Combine(Root, file)), new Range(0, 0, 0, 0), kinds))
+            .SingleOrDefault(action => action.Kind == CodeActionHandler.SourcePortForm);
+    }
+
+    [TestMethod]
+    [DataRow("Board.frm", BoardForm, true, DisplayName = "a VB6 form")]
+    [DataRow("Board.frm", BoardUserForm, true, DisplayName = "a UserForm")]
+    [DataRow("Board.frm", "Attribute VB_Name = \"Board\"\r\n", false, DisplayName = "a .frm with no form in it")]
+    [DataRow("Board.cls", BoardForm, false, DisplayName = "a form's text in a class module")]
+    [DataRow("Board.rdform", "Attribute VB_Name = \"Board\"\r\n", false, DisplayName = "a form that is ported")]
+    public async Task AForm_IsOfferedItsPortToRDForms_AsACommandOfItsUri(string file, string text, bool offered)
+    {
+        _client = PortFormCommandTests.Client();
+
+        var action = await PortFormActionAsync(file, text);
+
+        Assert.AreEqual(offered, action is not null);
+        if (action is not null)
+        {
+            Assert.AreEqual("Port to RDForms", action.Title);
+            Assert.IsNull(action.Disabled);
+            Assert.AreEqual(ServerCommands.PortForm, action.Command!.Name);
+            Assert.AreEqual(DocumentUri.From(Path.Combine(Root, file)).ToString(), action.Command.Arguments!.Single().ToString());
+        }
+    }
+
+    [TestMethod]
+    public async Task ThePortOfAForm_IsASourceAction()
+    {
+        _client = PortFormCommandTests.Client();
+
+        Assert.IsNotNull(await PortFormActionAsync("Board.frm", BoardForm, CodeActionKind.Source));
+        Assert.IsNull(await PortFormActionAsync("Board.frm", BoardForm, CodeActionKind.QuickFix));
+    }
+
+    [TestMethod]
+    public async Task ThePortOfAForm_IsDisabledWithWhy_ToAClientThatCannotMakeItsEdit()
+    {
+        _client = PortFormCommandTests.Client(tellsOfRenames: false);
+        Assert.IsNull(await PortFormActionAsync("Board.frm", BoardForm), "a client that shows no disabled action is offered none");
+
+        _client.TextDocument = new TextDocumentClientCapabilities { CodeAction = new CodeActionCapability { DisabledSupport = true } };
+        var action = await PortFormActionAsync("Board.frm", BoardForm);
+
+        StringAssert.StartsWith(action!.Disabled!.Reason, "This editor cannot make the changes of a port");
+        Assert.IsNull(action.Command);
+    }
 }

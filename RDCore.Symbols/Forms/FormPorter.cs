@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.IO.Abstractions;
 using System.Resources;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
@@ -106,7 +107,8 @@ public sealed record FormPort(WorkspaceEdit Edit, RefactorNotice? Refusal, IRead
 /// <remarks>
 /// <para>
 /// The edit is one <see cref="WorkspaceEdit"/>, in this order: rename of the <c>.frm</c>, the edit of the <c>.rdform</c> that deletes the designer
-/// half, creation of the <c>.xaml</c>, the edit that writes it, deletion of the <c>.frx</c>. A client applies it whole or not at all.
+/// half, creation of the <c>.xaml</c>, the edit that writes it, the edits of the other modules, deletion of the <c>.frx</c>. A client that stops part of the way
+/// through has not deleted the <c>.frx</c>.
 /// </para>
 /// <para>
 /// The port is refused, with an empty edit, when the <c>.frm</c> has unsaved changes, when a
@@ -127,6 +129,29 @@ public static class FormPorter
     private static readonly ResourceManager Messages = new("RDCore.Symbols.Forms.FormPortMessages", typeof(FormPorter).Assembly);
 
     /// <summary>
+    /// Whether a file is a form the port is offered for: a <c>.frm</c> whose header is a Visual Basic 6.0 form's or a UserForm's.
+    /// </summary>
+    /// <param name="path">The path of the file.</param>
+    /// <param name="text">The file's text.</param>
+    /// <returns><see langword="true"/> when it is. The port may still refuse it, for what is in it.</returns>
+    public static bool IsAForm(string path, string text)
+        => string.Equals(Path.GetExtension(path), ".frm", StringComparison.OrdinalIgnoreCase)
+            && FormDesigner.KindOf(text) is FormDesignerKind.MSForms or FormDesignerKind.VisualBasic6;
+
+    /// <summary>
+    /// Whether the port cannot write a file, for its name is taken (<see cref="FormPortRequest.Exists"/>).
+    /// </summary>
+    /// <param name="fileSystem">The file system the file is on.</param>
+    /// <param name="path">The absolute path of the file.</param>
+    /// <returns><see langword="true"/> when a file or a folder has the name, or a link to another machine, which is not followed.</returns>
+    public static bool IsTaken(IFileSystem fileSystem, string path)
+    {
+        ArgumentNullException.ThrowIfNull(fileSystem);
+        return ProjectFilePaths.LeavesTheMachine(fileSystem, fileSystem.Path.GetDirectoryName(path)!, fileSystem.Path.GetFileName(path))
+            || fileSystem.File.Exists(path) || fileSystem.Directory.Exists(path);
+    }
+
+    /// <summary>
     /// Ports a form.
     /// </summary>
     /// <param name="request">The form and the files it reads.</param>
@@ -144,12 +169,12 @@ public static class FormPorter
 
         // the kind of designer is the .frm's own header's, as the platform reads a form's header: the composition's designer is null for a form it could
         // not read, and that form is refused for what is wrong with it, not for being no form.
-        var kind = FormDesigner.KindOf(request.Text);
-        if (!string.Equals(Path.GetExtension(frm), ".frm", StringComparison.OrdinalIgnoreCase)
-            || kind is not (FormDesignerKind.MSForms or FormDesignerKind.VisualBasic6))
+        if (!IsAForm(frm, request.Text))
         {
             return Refused("NotAForm", name);
         }
+
+        var kind = FormDesigner.KindOf(request.Text);
 
         if (request.Unsaved)
         {

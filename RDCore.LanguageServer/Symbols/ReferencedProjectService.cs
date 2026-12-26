@@ -75,11 +75,11 @@ internal interface IReferencedProjectService
 
     /// <summary>
     /// A project composed of its modules, as every service that binds its names composes it: among what it references (<see cref="LibrariesOf"/>), under its
-    /// name, each document module with the host document it is the code of, and each module of parts with the directives its parts state.
+    /// name, each document module with the host document it is the code of, and each module with the directives it states.
     /// </summary>
     /// <param name="workspaceRoot">The root the project's symbols are addressed under.</param>
     /// <param name="projectRoot">The folder of the project; empty for a document of no project's, which references what the server's project does.</param>
-    /// <param name="modules">The project's modules, each assembled from its parts (<see cref="ParsedModule.Assemble"/>).</param>
+    /// <param name="modules">The project's modules, each assembled (<see cref="ParsedModule.Assemble"/>).</param>
     /// <param name="compositions">Where the composition is taken from when it is made of the very same; none composes it anew.</param>
     /// <param name="token">Stops the collecting of the modules of a project referenced.</param>
     /// <param name="referenced">

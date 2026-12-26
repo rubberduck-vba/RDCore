@@ -219,7 +219,8 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
-            var targetResult = WithTarget(withStatement.WithExpression, ExpressionStaticSemanticsEvaluator.Evaluate(context, withStatement.WithExpression));
+            var targetResult = WithTarget(withStatement.WithExpression,
+                ExpressionStaticSemanticsEvaluator.EvaluateReceiver(context, withStatement.WithExpression));
             CollectError(targetResult, walk);
 
             // a target that is an error is reported once: the body is still in a With block, of a target whose type is not known, and its members are
@@ -254,7 +255,8 @@ public static class StatementStaticSemanticsEvaluator
             {
                 foreach (var expression in GraphicsStatementStaticSemantics.Expressions(graphics))
                 {
-                    CollectError(ExpressionStaticSemanticsEvaluator.Evaluate(context, expression), walk);
+                    CollectError(ReferenceEquals(expression, graphics.Target) ? ExpressionStaticSemanticsEvaluator.EvaluateReceiver(context, expression)
+                        : ExpressionStaticSemanticsEvaluator.Evaluate(context, expression), walk);
                 }
             }
 

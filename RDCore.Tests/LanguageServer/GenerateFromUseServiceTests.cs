@@ -752,12 +752,12 @@ public sealed class GenerateFromUseServiceTests
     [TestCategory(TestCategories.Slow)]
     public async Task AClassWithADefaultInstance_ServesNewInOneModuleAndAQualifierInAnother()
     {
-        var program = Program("    Dim p As Object", "    Set p = New Foo", "    p.Reset", "    Foo.Reset");
+        var program = Program("    Dim p As Object", "    Set p = New Foo", "    p.Clear", "    Foo.Clear");
         var (text, _, _) = await AssertCreatedAsync(
-            program, At(program, "Set p = New Foo", "Foo"), GeneratedModuleKind.PredeclaredClass, Helper("Public Sub Other()|    Foo.Reset|End Sub"));
+            program, At(program, "Set p = New Foo", "Foo"), GeneratedModuleKind.PredeclaredClass, Helper("Public Sub Other()|    Foo.Clear|End Sub"));
 
         StringAssert.Contains(text, "Attribute VB_PredeclaredId = True\r\n");
-        StringAssert.Contains(text, "\r\nPublic Sub Reset()\r\n");
+        StringAssert.Contains(text, "\r\nPublic Sub Clear()\r\n");
     }
 
     // without Option Explicit the name is an implicit local, which RDC00128 reports: the module's members bind once it is created, which a Variant's do not.

@@ -305,7 +305,7 @@ internal sealed class SymbolSyncService(
             var (workspaceRoot, modules) = CollectModules(token);
             collected = [.. modules.Select(module => module.Name)];
 
-            // a module its parts make invalid, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
+            // an invalid module, two modules of one name among them (MS-VBAL §4.2), is none of the program's: a run of it is refused, and says
             // why.
             foreach (var (name, error) in ProjectModules.Refused(documents, parsing, documents.WorkspaceRoot, token).Values.SelectMany(errors => errors))
             {
@@ -385,7 +385,7 @@ internal sealed class SymbolSyncService(
             // a document each of whose modules was defined and loaded holds what a sync of it would send again.
             bool Held(ParsedModule module) => loaded.Contains(module.Name) && !failed.ContainsKey(module.Name);
             Given(host, parsesBefore, parsesBefore.Keys.Where(file =>
-                modules.Any(module => module.Documents.Contains(file)) && modules.Where(module => module.Documents.Contains(file)).All(Held)));
+                modules.Any(module => module.Document == file) && modules.Where(module => module.Document == file).All(Held)));
 
             LogIfEnabled(LogLevel.Information, $"✅ Workspace symbols defined in the environment host ({totalDefined} total)");
             await SyncOtherProjectsAsync(host, token);
@@ -687,7 +687,7 @@ internal sealed class SymbolSyncService(
 
         var (workspaceRoot, modules) = CollectModules(token);
         var file = document.Id.Uri.ToUri();
-        var changed = modules.Where(module => module.Documents.Contains(file)).ToList();
+        var changed = modules.Where(module => module.Document == file).ToList();
 
         // the host holds this parse of the document, bound against the workspace as it is now: the document opened once the workspace was brought up with it.
         if (workspaceRoot is not null && changed.Count > 0 && !IsGiven(host, file, parseResult))
@@ -725,7 +725,7 @@ internal sealed class SymbolSyncService(
         {
             var root = SymbolUri.Root(other.Root);
             var (_, theirs) = CollectModules(other.Root, root, token);
-            var theirChanged = theirs.Where(module => module.Documents.Contains(file)).ToList();
+            var theirChanged = theirs.Where(module => module.Document == file).ToList();
             if (theirChanged.Count == 0)
             {
                 continue;
@@ -860,7 +860,7 @@ internal sealed class SymbolSyncService(
             return;
         }
 
-        var parsed = modules.SelectMany(module => module.Documents).ToHashSet();
+        var parsed = modules.Select(module => module.Document).OfType<Uri>().ToHashSet();
         var definedFrom = DefinedFrom(root);
         string[] gone;
         lock (definedFrom)

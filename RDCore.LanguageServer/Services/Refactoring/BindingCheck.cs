@@ -44,7 +44,7 @@ internal enum BindingChangeKind
 /// <param name="After">Where the name is after the edit; <see langword="null"/> for a name that is gone.</param>
 /// <param name="Was">What the name referred to before the edit; <see langword="null"/> when it was no reference.</param>
 /// <param name="Is">What the name refers to after the edit; <see langword="null"/> when it is no reference.</param>
-/// <param name="Document">The document of the part of the module the name is written in (RD-VBAL §5.1, <see cref="RenameModule.Document"/>).</param>
+/// <param name="Document">The document of the module the name is written in (<see cref="RenameModule.Document"/>).</param>
 internal sealed record class BindingChange(
     BindingChangeKind Kind, Uri Module, string Name, SourceRange? Before, SourceRange? After, SemanticId? Was, SemanticId? Is, Uri? Document = null);
 
@@ -65,7 +65,7 @@ internal static class BindingCheck
     /// </summary>
     /// <param name="before">The workspace before the edit.</param>
     /// <param name="after">The workspace after the edit: the same modules, the edited ones parsed from the text the edit leaves.</param>
-    /// <param name="edits">The edits of each edited module, by the key of the part it is (<see cref="RenameModule.Key"/>); they do not overlap.</param>
+    /// <param name="edits">The edits of each edited module, by its key (<see cref="RenameModule.Key"/>); they do not overlap.</param>
     public static IReadOnlyList<BindingChange> Changes(RenameContext before, RenameContext after, IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits)
         => Changes(before, after, edits, null);
 
@@ -158,7 +158,7 @@ internal static class BindingCheck
         }
     }
 
-    // where a range of a part of a module is after the edits; null when an edit replaced any of it. A part that is not edited is as it was.
+    // where a range of a module is after the edits; null when an edit replaced any of it. A module that is not edited is as it was.
     private static SourceRange? Moved(IReadOnlyDictionary<string, IReadOnlyList<RefactorTextEdit>> edits, string part, SourceRange range)
         => edits.TryGetValue(part, out var moduleEdits) ? DeclarationEdits.RangeAfter(range, moduleEdits) : range;
 }

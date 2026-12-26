@@ -109,6 +109,13 @@ namespace RDCore.Parsing {
             }
         }
 
+        /// <summary>Looks up a localized string similar to `Partial` is no longer supported: join the parts of a module in one place.</summary>
+        internal static string VBCompileError_PartialNotSupported_Verbose {
+            get {
+                return ResourceManager.GetString("VBCompileError_PartialNotSupported_Verbose", resourceCulture);
+            }
+        }
+
         /// <summary>
         /// Looks up a localized string similar to An Attribute line is not written in a block: its header states the module&apos;s name and whether other
         /// projects see it (Public Creatable Class), and its annotations state a default instance and a description

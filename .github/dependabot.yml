@@ -1,7 +1,8 @@
 # Dependabot opens pull requests each week for the packages and actions of RDCore that have a newer version: one per group below, and one per
 # package otherwise. An action is pinned by its commit, with its version in the comment beside it.
 # Left out: the RDCore.* packages, whose versions move with an RDCore release (Directory.Build.props), and ANTLR, which stays at 4.6.6: the parser is
-# generated with that version's tool, and the generated code builds on that version's runtime.
+# generated with that version's tool, and the generated code builds on that version's runtime. Microsoft.CodeAnalysis too: a source generator that needs a
+# newer compiler than the .NET SDK's doesn't run, so its version moves with the .NET SDK.
 version: 2
 updates:
   - package-ecosystem: nuget
@@ -11,6 +12,7 @@ updates:
     ignore:
       - dependency-name: "RDCore.*"
       - dependency-name: "Antlr4*"
+      - dependency-name: "Microsoft.CodeAnalysis*"
     groups:
       microsoft-extensions:
         patterns:

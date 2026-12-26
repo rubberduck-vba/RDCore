@@ -190,7 +190,6 @@ mainBlockStmt :
 // 5.4.5 File Statements
 fileStmt :
     openStmt
-    | resetStmt
     | closeStmt
     | seekStmt
     | lockStmt
@@ -232,9 +231,9 @@ markedFileNumber : HASH expression;
 unmarkedFileNumber : expression;
 
 
-// 5.4.5.2 Close and Reset Statements
+// 5.4.5.2 Close Statement
+// Reset is not a statement here: it is a Sub of the library (VBA.FileSystem.Reset), called by its name, which a procedure of the project hides.
 closeStmt : CLOSE (whiteSpace fileNumberList)?;
-resetStmt : RESET;
 fileNumberList : fileNumber (whiteSpace? COMMA whiteSpace? fileNumber)*;
 
 

@@ -1325,15 +1325,6 @@ namespace RDCore.CLI {
         }
 
         /// <summary>
-        ///   Looks up a localized string similar to {0}, line {1}: {2}
-        /// </summary>
-        public static string Port_AtLine {
-            get {
-                return ResourceManager.GetString("Port_AtLine", resourceCulture);
-            }
-        }
-
-        /// <summary>
         ///   Looks up a localized string similar to Forms ported: {0} of {1}. Warnings: {2}.
         /// </summary>
         public static string Port_Done {

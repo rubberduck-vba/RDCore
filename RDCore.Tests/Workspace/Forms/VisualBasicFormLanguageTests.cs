@@ -803,6 +803,22 @@ public sealed class VisualBasicFormLanguageTests
 
         CollectionAssert.IsSubsetOf(new[] { "BackColor", "hWnd", "Extender", "Refresh" }, labels);
         CollectionAssert.DoesNotContain(labels, "CanGetFocus", "a designer setting is no member of VB.UserControl");
+        CollectionAssert.Contains(labels, "UserControl", "the base class, which qualifies its members");
+    }
+
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow(new[] { "    UserControl.|" }, DisplayName = "UserControl.")]
+    [DataRow(new[] { "    With UserControl", "        .|", "    End With" }, DisplayName = "a dot in With UserControl")]
+    public async Task TheBaseClass_InAUserControl_OffersTheMembersOfTheClass_AndTheDesignersControls_AndNoEventOrMemberOfTheControl(string[] lines)
+    {
+        var labels = await CompletionAtAsync(
+            Designed("VB.UserControl", ["Public Property Get Answer() As Long", "End Property", "Private Sub Fill()", .. lines, "End Sub"]));
+
+        CollectionAssert.IsSubsetOf(new[] { "BackColor", "hWnd", "Extender", "Refresh" }, labels);
+        CollectionAssert.IsSubsetOf(new[] { "Text1", "Command2" }, labels, "the designer's controls");
+        CollectionAssert.DoesNotContain(labels, "Resize", "an event");
+        CollectionAssert.DoesNotContain(labels, "Answer", "a member of the control's own");
     }
 
     // ---- what RD-VBA adds to the VB library ----

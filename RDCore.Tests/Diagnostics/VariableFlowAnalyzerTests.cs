@@ -374,4 +374,33 @@ public sealed class VariableFlowAnalyzerTests
     }
 
     #endregion
+
+    #region RDC01021 a fixed-length String a Declare fills (RD-VBAL §5.2.3.5)
+
+    private static readonly string[] Declares =
+    [
+        "Option Explicit",
+        "Private Declare PtrSafe Function GetText Lib \"lib\" (ByVal Buffer As String, ByVal Size As Long) As Long",
+        "Private Declare PtrSafe Sub CopyText Lib \"lib\" (Target As Any, ByVal Source As String, ByVal Size As Long)",
+        "Public Sub Main()",
+    ];
+
+    // the read before the call finds nothing assigned; the call, and the read after it, are not reported.
+    [TestMethod]
+    [DataRow("    Debug.Print GetText(buffer, 260)", DisplayName = "in an expression")]
+    [DataRow("    GetText (buffer), 260", DisplayName = "in parentheses")]
+    [DataRow("    CopyText ByVal buffer, \"duck\", 5", DisplayName = "written ByVal for As Any")]
+    public async Task AFixedLengthStringADeclareFills_IsReadUnassigned_OnlyBeforeTheCall(string call)
+        => Assert.AreEqual("6:16", At(await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
+            [.. Declares, "    Dim buffer As String * 260", "    Debug.Print buffer", call, "    Debug.Print buffer", "End Sub"])));
+
+    // a String of variable length that nothing assigned has no room for the text: each read finds nothing assigned, the call's own too.
+    [TestMethod]
+    [DataRow("    GetText buffer, 260", DisplayName = "to a ByVal String")]
+    [DataRow("    CopyText ByVal buffer, \"duck\", 5", DisplayName = "written ByVal for As Any")]
+    public async Task AVariableLengthStringGivenToADeclare_IsReadUnassigned_AtTheCallAndAfterIt(string call)
+        => Assert.HasCount(2, await ProgramAsync(new UnassignedVariableUsageAnalyzer(),
+            [.. Declares, "    Dim buffer As String", call, "    Debug.Print buffer", "End Sub"]));
+
+    #endregion
 }

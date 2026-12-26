@@ -80,7 +80,7 @@ public static class InstructionListLowering
 
     // A dead branch's whole range was already reported by PrecompilerLiveBranchEvaluator - a child
     // lexically inside it (at any depth) is simply never lowered, so no instruction, label, or ByNode
-    // entry for it ever exists. A branch contains what is written in its own file only: a module of several files may have a branch of each at one range.
+    // entry for it ever exists. A branch contains what is written in its own file only.
     private static bool IsDead(SourceLocation location, ImmutableArray<SourceLocation> deadRanges)
     {
         foreach (var dead in deadRanges)

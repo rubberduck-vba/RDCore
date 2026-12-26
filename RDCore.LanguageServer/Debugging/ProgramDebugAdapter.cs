@@ -403,8 +403,7 @@ internal sealed class ProgramDebugAdapter(
         }
 
         // a client sets the breakpoints of a file, and the host those of a module in a file: each module of the file is given the ones on its lines, and one
-        // given none has its breakpoints in the file cleared; those a module of parts has in its other files stay. Each answers for its own, which are put
-        // back in the order they were asked for.
+        // given none has its breakpoints in the file cleared. Each answers for its own, which are put back in the order they were asked for.
         var set = new DebugBreakpoint[requested.Length];
         var modules = requested.Select(breakpoint => ModuleAt(file, breakpoint.Line)).ToArray();
         foreach (var module in file.ModuleUris.Select(address => file.NameOf(address)!))

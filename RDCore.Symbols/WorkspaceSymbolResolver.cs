@@ -68,7 +68,7 @@ public static class WorkspaceSymbolResolver
     /// class (<see cref="VBClassModuleSymbol.HostClass"/>). A document module it does not name is one of no host RD-VBA knows.
     /// </param>
     /// <param name="directives">
-    /// The directives of each module that its parts state (<c>ModuleAssembly</c>), by the module's name. A module it does not name has the directives its
+    /// The directives of each assembled module (<c>ModuleAssembly</c>), by the module's name. A module it does not name has the directives its
     /// tree states.
     /// </param>
     /// <param name="is64Bit">
@@ -165,8 +165,7 @@ public static class WorkspaceSymbolResolver
                     .With(SymbolProperties.PredeclaredId, directives.PredeclaredId)
                     .With(SymbolProperties.Extensible, directives.Extensible)
                 : new VBStandardModuleSymbol(workspaceRoot, workspaceRoot, moduleName) { Directives = directives };
-            // what the module says it is (its VB_Description attribute, else its '@ModuleDescription annotation), as the first of its parts that writes one
-            // has it: what a hover and a completion list show.
+            // what the module says it is (its VB_Description attribute, else its '@ModuleDescription annotation): what a hover and a completion list show.
             if (parseResult.GetModuleDescription() is { } description)
             {
                 module = (VBModuleSymbol)module.With(SymbolProperties.DocString, description);

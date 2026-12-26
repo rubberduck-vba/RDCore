@@ -321,7 +321,8 @@ public sealed class OperatorRuntimeSemanticsProvider : IOperatorRuntimeSemantics
 
         var type = member.ResolvedType;
         for (var depth = 0; depth < ObjectDefaultMember.DeepestDefaultMember
-            && type is VBClassType { Symbol: VBClassModuleSymbol next } && ObjectDefaultMember.TryFind(next, out var returned); depth++)
+            && type is VBClassType declared && CurrentTypes.Of(session.Symbols.Resolver, declared).Symbol is var next
+            && ObjectDefaultMember.TryFind(next, out var returned); depth++)
         {
             type = returned.ResolvedType;
         }

@@ -24,7 +24,7 @@ namespace RDCore.LanguageServer.Services.Refactoring;
 
 public sealed record class RenameRefusal(RenameRefusalKind Kind, string Name, string? Other = null, Uri? Module = null, SourcePosition Position = default)
 {
-    // the document of the part of the module the position is in (RenameModule.Document), which a locator names it by; null where it is not known.
+    // the document of the module the position is in (RenameModule.Document), which a locator names it by; null where it is not known.
     public Uri? Document { get; init; }
 
     public string ToMessage(Func<Uri, SourcePosition, string>? locate = null, CultureInfo? culture = null)
@@ -38,16 +38,16 @@ public sealed record class RenameRefusal(RenameRefusalKind Kind, string Name, st
 // a line label is no symbol: Symbols is empty, and the label is renamed in its procedure.
 public sealed record class RenameTarget(string Name, Uri Module, SourceRange Range, ImmutableArray<SemanticId> Symbols, bool IsLabel = false)
 {
-    // the document of the part of the module the range is in (RenameModule.Document); null where it is not known.
+    // the document of the module the range is in (RenameModule.Document); null where it is not known.
     public Uri? Document { get; init; }
 }
 
 // MS-VBAL §6.1.2.8.1.1, §5.6.12
-// the document is that of the part of the module the range is in (RenameModule.Document); null where it is not known.
+// the document is that of the module the range is in (RenameModule.Document); null where it is not known.
 public readonly record struct RenameEdit(
     Uri Module, SourceRange Range, string NewText, bool IsInString = false, bool IsLateBound = false, bool IsBacked = false, Uri? Document = null)
 {
-    // what names the part it edits (RenameModule.Key).
+    // what names the module it edits (RenameModule.Key).
     public string Key => RenameModule.KeyOf(Module, Document ?? Module);
 }
 
@@ -72,7 +72,7 @@ public sealed record class RenamePlan(ImmutableArray<RenameEdit> Edits, RenameRe
 // MS-VBAL §5.6.10, §5.6.12
 public static class SymbolRename
 {
-    // the document names the part of a module of parts (RD-VBAL §5.1) the position is in; null for the first part at the address. The target is of that part.
+    // the document names the module the position is in; null for the first module at the address. The target is of that module.
     public static RenamePreparation Prepare(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
     {
         var source = context.Modules.FirstOrDefault(candidate => candidate.Is(module, document));
@@ -204,7 +204,7 @@ public static class SymbolRename
     // a Type and an Enum are module members; a module is the type of its class (MS-VBAL §5.2.3.3, §5.2.3.4, §5.2.4.1).
     private static bool IsType(Symbol symbol) => symbol is VBModuleSymbol or VBUserDefinedTypeMemberSymbol or VBEnumMemberSymbol;
 
-    // the document names the part of a module of parts the range is in (RD-VBAL §5.1), as for Prepare.
+    // the document names the module the range is in, as for Prepare.
     public static IReadOnlyList<RenameTarget> TargetsIn(RenameContext context, Uri module, SourceRange range, Uri? document = null)
     {
         if (range.IsEmpty)

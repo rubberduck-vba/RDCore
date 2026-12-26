@@ -290,8 +290,7 @@ internal sealed class DefineSymbolsHandler(
             : PrecompilerLiveBranchEvaluator.Evaluate(target.Session, RuntimeExecutionPipeline.CreateForLoad(target.Session, target.Image, errorDetails).Expressions,
                 new RDCore.Runtime.Semantics.RuntimeEvaluationContext(module ?? StaticSymbol.GlobalUri), trivia).DeadBranches;
 
-    // whether a declaration is in a dead branch; null when no branch is dead. A module of several files may have a dead branch of each at the same range: a
-    // dead branch is of the file it is written in.
+    // whether a declaration is in a dead branch; null when no branch is dead. A dead branch is of the file it is written in.
     private static Func<SourceLocation, bool>? DeadTestOf(ImmutableArray<SourceLocation> dead)
         => dead.IsEmpty ? null : location => dead.Any(branch => branch.Uri == location.Uri
             && location.Range.Start.CompareTo(branch.Range.Start) >= 0 && location.Range.Start.CompareTo(branch.Range.End) <= 0);
@@ -412,6 +411,20 @@ internal sealed class DefineSymbolsHandler(
         return null;
     };
 
+    // a class defined again keeps what it was composed with until it is composed again: its members are bound after the types of every module are declared,
+    // and a type of the class is read from the class as the session has it (VBClassType).
+    private static Symbol AsComposed(IRuntimeSession session, Symbol name)
+        => name is VBClassModuleSymbol next && session.Symbols.TryGetModule(next.Uri, out var existing) && existing is VBClassModuleSymbol composed
+            ? next with
+            {
+                Members = composed.Members,
+                DefaultInterfaceMembers = composed.DefaultInterfaceMembers,
+                ImplementedInterfaces = composed.ImplementedInterfaces,
+                ImplementedInterfaceNames = composed.ImplementedInterfaceNames,
+                ImplementedInterfaceLocations = composed.ImplementedInterfaceLocations,
+            }
+            : name;
+
     // a module of a project the session's project references (DefineSymbolsParams.Library): every name it declares, under that project's root, beside the
     // session's own modules; a module of the session's own project with the same name keeps the name. Nothing is done by the module's name. Its types are
     // declared, then bound, as a module of the session's own project's are, and its code is loaded once every module is defined: the program calls into it.
@@ -506,7 +519,7 @@ internal sealed class DefineSymbolsHandler(
                 {
                     continue;
                 }
-                else if ((request.Replace || bindsTypes || name is VBModuleSymbol) && session.Symbols.TryRedefine(name, name.ScopeKind))
+                else if ((request.Replace || bindsTypes || name is VBModuleSymbol) && session.Symbols.TryRedefine(AsComposed(session, name), name.ScopeKind))
                 {
                     replaced++;
                 }

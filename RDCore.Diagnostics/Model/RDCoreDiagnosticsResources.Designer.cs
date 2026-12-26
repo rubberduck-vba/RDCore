@@ -61,7 +61,7 @@ namespace RDCore.Diagnostics.Model {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Both operands are `String` values; the `&amp;` string concatenation operator would make the intent explicit..
+        ///   Looks up a localized string similar to This `+` concatenates: its operands are two `String` values, or a `String` and `Empty`. The `&amp;` string concatenation operator would make the intent explicit..
         /// </summary>
         public static string AmbiguousConcatenation_Message {
             get {
@@ -2342,6 +2342,15 @@ namespace RDCore.Diagnostics.Model {
         public static string QualifiedArrayIgnoresOptionBase_Message {
             get {
                 return ResourceManager.GetString("QualifiedArrayIgnoresOptionBase_Message", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Nothing in &apos;{0}&apos; handles errors: an error raised in this event handler, or in what it calls and not handled there, ends the program..
+        /// </summary>
+        public static string UnhandledErrorInEventHandler_Message {
+            get {
+                return ResourceManager.GetString("UnhandledErrorInEventHandler_Message", resourceCulture);
             }
         }
 

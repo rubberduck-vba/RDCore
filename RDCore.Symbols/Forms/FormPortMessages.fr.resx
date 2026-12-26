@@ -147,4 +147,31 @@
   <data name="HistoryWeak" xml:space="preserve">
     <value>{0} de {1} est conservé dans {2}, sous les {3} que vise le portage pour que git suive le renommage. Validez ensemble la suppression de {1} et l'ajout de {2} (git add -A) : git suit un renommage qui garde au moins la moitié du fichier.</value>
   </data>
+  <data name="Title" xml:space="preserve">
+    <value>Porter vers RDForms</value>
+  </data>
+  <data name="AtLine" xml:space="preserve">
+    <value>{0}, ligne {1} : {2}</value>
+  </data>
+  <data name="ClientCannot" xml:space="preserve">
+    <value>Cet éditeur ne peut pas faire les modifications d'un portage : il doit créer, renommer et supprimer des fichiers, et signaler chaque renommage au serveur. Portez le formulaire avec rdc port.</value>
+  </data>
+  <data name="TextIsNotTheFiles" xml:space="preserve">
+    <value>{0} n'est pas porté : son texte dans l'éditeur n'est pas celui de son fichier, lu en {1}. Si des lettres sont fausses dans l'éditeur, rouvrez le fichier en {1} sans l'enregistrer. Portez-le ensuite.</value>
+  </data>
+  <data name="NotApplied" xml:space="preserve">
+    <value>{0} n'est pas porté : l'éditeur n'a pas fait toutes les modifications. S'il en a fait une partie, annulez-les.</value>
+  </data>
+  <data name="NotAppliedBecause" xml:space="preserve">
+    <value>{0} n'est pas porté : l'éditeur n'a pas fait toutes les modifications. S'il en a fait une partie, annulez-les. Raison donnée par l'éditeur : {1}</value>
+  </data>
+  <data name="Ported" xml:space="preserve">
+    <value>{0} est porté vers RDForms. Enregistrez les fichiers qui ne le sont pas encore.</value>
+  </data>
+  <data name="PortedWithAWarning" xml:space="preserve">
+    <value>{0} est porté vers RDForms, avec 1 avertissement : voir la sortie RDCore. Enregistrez les fichiers qui ne le sont pas encore.</value>
+  </data>
+  <data name="PortedWithWarnings" xml:space="preserve">
+    <value>{0} est porté vers RDForms, avec {1} avertissements : voir la sortie RDCore. Enregistrez les fichiers qui ne le sont pas encore.</value>
+  </data>
 </root>

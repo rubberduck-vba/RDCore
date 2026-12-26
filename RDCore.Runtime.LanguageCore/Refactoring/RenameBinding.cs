@@ -25,7 +25,7 @@ namespace RDCore.Runtime.LanguageCore.Refactoring;
 // how a rename binds a name: the reference index binds names the same way, so it finds what a rename renames.
 public static class RenameBinding
 {
-    // the document names the part of a module of parts (RD-VBAL §5.1) the position is in; null for the first part at the address.
+    // the document names the module the position is in; null for the first module at the address.
     public static (SourceRange Origin, Symbol Symbol)? SymbolAt(RenameContext context, Uri module, SourcePosition position, Uri? document = null)
     {
         if (context.Modules.FirstOrDefault(candidate => candidate.Is(module, document)) is not { } source)
@@ -223,21 +223,9 @@ public static class RenameBinding
         var query = new PossibleClassesQuery(new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment), receiver,
             context.ScopeTree, module.Module, module.Syntax);
         return PossibleClasses.Combine(
-            new[] { AssignedInEveryPart(context, query) }
+            new[] { AssignedClasses.Instance.ClassesOf(query) }
                 .Concat((context.ClassSources ?? []).Select(source => source.ClassesOf(query)))
                 .OfType<PossibleClasses>());
-    }
-
-    // AssignedClasses reads the Set statements of the one tree it is given, and a module of parts (RD-VBAL §5.1) has one for each part: the classes are those of
-    // every part, and are every class the object may be of only when each part's are.
-    private static PossibleClasses? AssignedInEveryPart(RenameContext context, PossibleClassesQuery query)
-    {
-        var answers = context.Modules.Where(part => part.Is(query.ModuleUri, null))
-            .Select(part => AssignedClasses.Instance.ClassesOf(query with { Module = part.Syntax }))
-            .ToList();
-        return answers.All(answer => answer is not null)
-            ? PossibleClasses.Combine(answers.OfType<PossibleClasses>()) with { IsComplete = answers.All(answer => answer!.IsComplete) }
-            : null;
     }
 
     // the object a member is accessed on: the expression before the '.', or the object of the With block the access is in.

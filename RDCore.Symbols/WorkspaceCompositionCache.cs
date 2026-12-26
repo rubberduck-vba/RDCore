@@ -65,7 +65,7 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
     /// <param name="implicitScope">Where a name that is not declared is declared.</param>
     /// <param name="libraries">The symbols of the libraries the project references.</param>
     /// <param name="documentHosts">What host document each document module is the code of, by its name.</param>
-    /// <param name="directives">The directives of each module of parts, by its name, which its tree does not state.</param>
+    /// <param name="directives">The directives of each assembled module, by its name, which its tree does not state.</param>
     /// <param name="is64Bit">The pointer width of the environment the workspace is composed for.</param>
     public WorkspaceComposition GetOrCompose(
         Uri workspaceRoot, IReadOnlyList<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> modules, ISymbolResolver fallback,

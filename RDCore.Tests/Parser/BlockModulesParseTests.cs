@@ -270,31 +270,31 @@ public sealed class BlockModulesParseTests
     }
 
     [TestMethod]
-    public void EachBlock_IsAsPartialAndCreatable_AndAsVisible_AsItsHeaderWrites()
+    public void EachBlock_IsAsCreatable_AndAsVisible_AsItsHeaderWrites()
     {
         var parse = Parse(Module,
             "Class Plain",
             "End Class",
-            "Public Partial Creatable Class Account",
+            "Public Creatable Class Account",
             "    Public Balance As Currency",
             "End Class",
-            "Private Partial Module Helpers",
+            "Private Module Helpers",
             "End Module",
-            "partial module Logger",
+            "module Logger",
             "End Module",
             "Public Class Shown",
             "End Class");
 
         Assert.IsEmpty(parse.SyntaxErrors, Errors(parse));
-        CollectionAssert.AreEqual(new (string, bool, bool, AccessModifier?)[]
+        CollectionAssert.AreEqual(new (string, bool, AccessModifier?)[]
             {
-                ("Plain", false, false, null),
-                ("Account", true, true, AccessModifier.Public),
-                ("Helpers", true, false, AccessModifier.Private),
-                ("Logger", true, false, null),
-                ("Shown", false, false, AccessModifier.Public),
+                ("Plain", false, null),
+                ("Account", true, AccessModifier.Public),
+                ("Helpers", false, AccessModifier.Private),
+                ("Logger", false, null),
+                ("Shown", false, AccessModifier.Public),
             },
-            parse.BlockModules.Select(block => (block.Name, block.IsPartial, block.IsCreatable, block.Visibility)).ToArray());
+            parse.BlockModules.Select(block => (block.Name, block.IsCreatable, block.Visibility)).ToArray());
     }
 
     // where a header writes each of its words, in the file's positions: where a finding about the part is reported.
@@ -302,18 +302,16 @@ public sealed class BlockModulesParseTests
     public void EachWordOfABlocksHeader_IsWhereTheFileWritesIt()
     {
         var parse = Parse(Module,
-            "Public Partial Creatable Class Account",
+            "Public Creatable Class Account",
             "End Class",
-            "partial module Logger",
+            "module Logger",
             "End Module");
 
         Assert.IsEmpty(parse.SyntaxErrors, Errors(parse));
         static SourceRange?[] WordsOf(BlockModule block)
-            => [block.VisibilityRange, block.PartialRange, block.CreatableRange, block.KindRange, block.NameRange];
-        CollectionAssert.AreEqual(
-            new SourceRange?[] { new(0, 0, 0, 6), new(0, 7, 0, 14), new(0, 15, 0, 24), new(0, 25, 0, 30), new(0, 31, 0, 38) },
-            WordsOf(parse.BlockModules[0]));
-        CollectionAssert.AreEqual(new SourceRange?[] { null, new(2, 0, 2, 7), null, new(2, 8, 2, 14), new(2, 15, 2, 21) }, WordsOf(parse.BlockModules[1]));
+            => [block.VisibilityRange, block.CreatableRange, block.KindRange, block.NameRange];
+        CollectionAssert.AreEqual(new SourceRange?[] { new(0, 0, 0, 6), new(0, 7, 0, 16), new(0, 17, 0, 22), new(0, 23, 0, 30) }, WordsOf(parse.BlockModules[0]));
+        CollectionAssert.AreEqual(new SourceRange?[] { null, null, new(2, 0, 2, 6), new(2, 7, 2, 13) }, WordsOf(parse.BlockModules[1]));
     }
 
     // the columns of an indented header, with a comment after it, are the file's: the name starts after the indent and ends before the comment.
@@ -323,10 +321,10 @@ public sealed class BlockModulesParseTests
         var parse = Parse(Module,
             "  Class Account ",
             "End Class",
-            "Private Partial Module Helpers ' tools",
+            "Private Module Helpers ' tools",
             "End Module");
 
-        CollectionAssert.AreEqual(new SourceRange?[] { new SourceRange(new(0, 8), new(0, 15)), new SourceRange(new(2, 23), new(2, 30)) },
+        CollectionAssert.AreEqual(new SourceRange?[] { new SourceRange(new(0, 8), new(0, 15)), new SourceRange(new(2, 15), new(2, 22)) },
             parse.BlockModules.Select(block => block.NameRange).ToArray());
     }
 
@@ -368,6 +366,21 @@ public sealed class BlockModulesParseTests
 
         Assert.IsEmpty(parse.SyntaxErrors, Errors(parse));
         Assert.HasCount(1, parse.BlockModules);
+    }
+
+    [TestMethod]
+    [DataRow("Partial Class Account", "End Class", 0, 7, DisplayName = "a class")]
+    [DataRow("Public Partial Creatable Class Account", "End Class", 7, 14, DisplayName = "after a visibility")]
+    [DataRow("private partial module Helpers", "End Module", 8, 15, DisplayName = "in lower case")]
+    public void AHeaderThatWritesPartial_IsASyntaxErrorOnTheWord(string header, string end, int from, int to)
+    {
+        var parse = Parse(Module, header, "Public Sub Deposit()", "End Sub", end, "Module Logger", "End Module");
+
+        var error = Assert.ContainsSingle(parse.SyntaxErrors);
+        Assert.AreEqual(((int)VBCompileErrorId.SyntaxError, new SourceRange(0, from, 0, to)), (error.ErrorId, error.Location.Range), Errors(parse));
+        Assert.AreEqual(RDCore.Parsing.Exceptions.VBCompileError_PartialNotSupported_Verbose, error.Verbose);
+        CollectionAssert.AreEqual(new[] { "Logger" }, parse.BlockModules.Select(block => block.Name).ToArray());
+        CollectionAssert.DoesNotContain(Members(parse.SyntaxTree!), "Deposit", "the block's code is not the file's own");
     }
 
     // a Partial that is not written first, or after a visibility, makes the line no header: it stays in the file's own module, with its end.

@@ -102,7 +102,7 @@ public sealed class StdInteractionTests
     [TestMethod]
     public async Task DoEventsAndBeep_AreStatementsOfTheShellToo_NotVariablesItDeclares()
     {
-        var result = await RDCore.Tests.Cli.ShellHost.Compose().RunAsync([(10, "DOEVENTS"), (20, "BEEP"), (30, "PRINT DOEVENTS")]);
+        var result = await RDCore.Tests.Cli.ShellHost.Compose().RunAsync([(10, "DOEVENTS"), (20, "BEEP"), (25, "RESET"), (30, "PRINT DOEVENTS")]);
 
         Assert.AreEqual(RDCore.SDK.Platform.Protocol.ExecutionOutcome.Completed, result.Outcome, result.ErrorMessage);
         CollectionAssert.AreEqual(new[] { "0" }, result.Output.Select(line => line.Trim()).ToArray());

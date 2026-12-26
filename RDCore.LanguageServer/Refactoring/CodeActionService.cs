@@ -13,6 +13,7 @@ using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Semantics.Refactoring;
 using RDCore.SDK.Server.ProtocolExtensions;
 using RDCore.SDK.Workspace;
+using RDCore.Symbols;
 using System.IO.Abstractions;
 using RDCore.SDK.Extensibility.Diagnostics;
 using RDCore.SDK.Model.Source;
@@ -96,6 +97,11 @@ internal sealed class CodeActionService(
 /// <para>
 /// A workspace whose folder has a VB6 project and no project file of its own is offered, in every document, a source action that imports each VB6 project
 /// (<c>rdcore.importProject</c>, <see cref="Workspace.ImportProjectCommand"/>).
+/// </para>
+/// <para>
+/// A <c>.frm</c> that is a VB6 form or a UserForm is offered, whatever the range, a source action that ports it to RDForms (<c>rdcore.portForm</c>,
+/// <see cref="PortFormCommand"/>). To a client that cannot make the port's edit, it is offered disabled, with why, when the client shows it so. What else
+/// refuses the port, the command says.
 /// </para>
 /// <para>
 /// The procedure a range is in is offered as refactorings that move it above the procedure before it and below the one after it
@@ -438,6 +444,10 @@ internal sealed class CodeActions(
 
         actions.AddRange(DisableActions(request.Context.Diagnostics, documentUri));
         actions.AddRange(ImportProjectActions());
+        if (IsAsked(CodeActionHandler.SourcePortForm) && PortFormAction(held) is { } port)
+        {
+            actions.Add(port);
+        }
 
         var range = new SourceRange(request.Range.Start.Line, request.Range.Start.Character, request.Range.End.Line, request.Range.End.Character);
         // the routine to convert: the one at the position of an empty range, or the first one a selection is refused for, for a GoSub to it or its Return.
@@ -1389,6 +1399,26 @@ internal sealed class CodeActions(
                 },
             };
         });
+    }
+
+    // a form is offered its port to RDForms, which a client that cannot make its edit is only told of.
+    private CodeAction? PortFormAction(Workspace.WorkspaceDocument? document)
+    {
+        if (document is not { IsFile: true } || !FormPorter.IsAForm(document.Id.Uri.GetFileSystemPath(), document.Text))
+        {
+            return null;
+        }
+
+        var action = new CodeAction { Title = FormPortText.Title, Kind = CodeActionHandler.SourcePortForm };
+        if (!PortFormCommand.CanApply(client))
+        {
+            return ShowsDisabled ? action with { Disabled = new CodeActionDisabled { Reason = FormPortText.ClientCannot } } : null;
+        }
+
+        return action with
+        {
+            Command = new Command { Name = ServerCommands.PortForm, Title = FormPortText.Title, Arguments = new JArray(document.Id.Uri.ToString()) },
+        };
     }
 
     public async Task<CodeAction> ResolveAsync(CodeAction request, CancellationToken cancellationToken)

@@ -37,7 +37,7 @@ public static class ReferenceQuery
         var found = NameOccurrences.Find(context, symbol.Name, context.Modules);
 
         var indexes = new Dictionary<string, ModuleIndex>(StringComparer.Ordinal);
-        // the index of the part of its module an occurrence is written in (RenameModule.Key): a module of parts (RD-VBAL §5.1) has a tree for each.
+        // the index of the module an occurrence is written in (RenameModule.Key).
         ModuleIndex IndexOf(NameOccurrence occurrence)
         {
             if (!indexes.TryGetValue(occurrence.Key, out var index))
@@ -77,7 +77,7 @@ public static class ReferenceQuery
     }
 
 
-    // one reference per place, a place being a range of a part of a module (RD-VBAL §5.1): two parts may write a name at the same line and column.
+    // one reference per place, a place being a range of a module in one document: two modules of one name may write it at the same line and column.
     private static IReadOnlyList<SymbolReference> Ordered(IEnumerable<SymbolReference> references)
         => [.. references
             .DistinctBy(reference => (KeyOf(reference), reference.Range))
@@ -176,7 +176,7 @@ public static class ReferenceQuery
         }
 
         var evaluation = WithBlocksOf(index, expression).Aggregate(new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment),
-            (outer, with) => outer with { EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.Evaluate(outer, with.WithExpression).Result });
+            (outer, with) => outer with { EnclosingWithTargetType = ExpressionStaticSemanticsEvaluator.EvaluateReceiver(outer, with.WithExpression).Result });
         if (ObjectVariableArgumentStaticSemantics.IsPassedAsACopy(evaluation, argument.Callee, argument.Position, argument.Name, expression))
         {
             return false;
