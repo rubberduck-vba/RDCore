@@ -13,16 +13,20 @@ using RDCore.Parsing;
 using RDCore.SDK.Client;
 using RDCore.SDK.Extensibility;
 using RDCore.SDK.Extensibility.Diagnostics;
+using RDCore.SDK.Model.AST;
 using RDCore.SDK.Model.AST.Declarations;
+using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
 using Range = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
+using OmniSharp.Extensions.LanguageServer.Protocol.Serialization;
 
 namespace RDCore.Tests.LanguageServer;
 
 /// <summary>
 /// The analyzers of an extension that read every module of a project at once (<c>rdcore/diagnostics/projectModules</c>) are sent every module of the project
-/// in one request, each with its version and its kind, and each finding is one of the module it is in. The project is asked again once any module of it
+/// in one request, each with its version and its kind, and each finding is one of the module it is in. The request has the syntax trees alone; the semantics
+/// follow only to an extension that asks for them, or that does not say (one built on an older SDK). The project is asked again once any module of it
 /// changed, and a module whose findings changed though it did not is told again: published to a client that is pushed to, refreshed for one that pulls.
 /// </summary>
 [TestClass]
@@ -39,17 +43,26 @@ public sealed class ProjectModulesDiagnosticsTests
     private readonly IPlatformOrchestrationService _orchestration = Substitute.For<IPlatformOrchestrationService>();
     private readonly WorkspaceRefresh _refresh = new(TimeSpan.Zero);
     private readonly List<DiagnoseProjectModulesPayload> _sent = [];
+    private readonly List<DiagnoseProjectModulesPayload> _sentToOther = [];
 
     // what the provider answers of each payload: by default, nothing.
     private Func<DiagnoseProjectModulesPayload, IEnumerable<ModuleDiagnostics>> _answer = _ => [];
+
+    // the phases it says it wants the semantics in: by default none; null is an extension that does not say.
+    private AnalysisPhase? _semanticsFor = 0;
+
+    // whether a request of its payload fails.
+    private Func<DiagnoseProjectModulesPayload, bool> _fails = _ => false;
+
+    private IRDCoreClientApp _provider = default!;
 
     private WorkspaceDocument Orders { get; set; } = new("src/Orders.cls", Root, OrdersText);
 
     private WorkspaceDocument Helpers { get; set; } = new("src/Helpers.bas", Root, HelpersText);
 
-    private DocumentDiagnosticsService Sut(IDiagnosticsPublisher? publisher = null)
+    private DocumentDiagnosticsService Sut(IDiagnosticsPublisher? publisher = null, IDisabledDiagnostics? disabled = null)
         => new(_documents, _parsing, _orchestration, Substitute.For<ISymbolSyncService>(), _refresh, NullLogger<DocumentDiagnosticsService>.Instance,
-            publisher: publisher);
+            disabled: disabled, publisher: publisher);
 
     [TestInitialize]
     public void Setup()
@@ -57,11 +70,24 @@ public sealed class ProjectModulesDiagnosticsTests
         _parsing.ParseDocumentAsync(Arg.Any<Uri>(), Arg.Any<CancellationToken>())
             .Returns(call => new ModuleParser().Parse(call.Arg<Uri>(), call.Arg<Uri>() == Orders.Id.Uri.ToUri() ? OrdersText : HelpersText));
 
+        _provider = Provider("Web", payload =>
+        {
+            _sent.Add(payload);
+            return _fails(payload)
+                ? throw new InvalidOperationException("the extension failed")
+                : new DiagnoseProjectModulesResult { Modules = new(_answer(payload)), SemanticsFor = _semanticsFor };
+        });
+        _orchestration.Extensions.Returns([_provider]);
+        WorkspaceHas(Orders, Helpers);
+    }
+
+    private static IRDCoreClientApp Provider(string title, Func<DiagnoseProjectModulesPayload, DiagnoseProjectModulesResult> answer)
+    {
         var provider = Substitute.For<IRDCoreClientApp>();
         provider.ExtensionInfo.Returns(new ExtensionInfo
         {
-            Name = "Web.exe",
-            Title = "Web",
+            Name = $"{title}.exe",
+            Title = title,
             Version = new Version(1, 0),
             Publisher = "publisher",
             PublisherWebUrl = "https://example.test",
@@ -73,14 +99,8 @@ public sealed class ProjectModulesDiagnosticsTests
         provider.WaitForReadyAsync(Arg.Any<CancellationToken>()).Returns(Task.CompletedTask);
         provider.SendRequestAsync<DiagnoseProjectModulesParams, DiagnoseProjectModulesResult>(
                 Arg.Any<DiagnoseProjectModulesParams>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                var payload = PlatformJson.Deserialize<DiagnoseProjectModulesPayload>(call.Arg<DiagnoseProjectModulesParams>().Json);
-                _sent.Add(payload);
-                return new DiagnoseProjectModulesResult { Modules = new(_answer(payload)) };
-            });
-        _orchestration.Extensions.Returns([provider]);
-        WorkspaceHas(Orders, Helpers);
+            .Returns(call => answer(PlatformJson.Deserialize<DiagnoseProjectModulesPayload>(call.Arg<DiagnoseProjectModulesParams>().Json)));
+        return provider;
     }
 
     private void WorkspaceHas(params WorkspaceDocument[] documents)
@@ -94,7 +114,7 @@ public sealed class ProjectModulesDiagnosticsTests
 
     // the provider's finding at a line of each module named, in the static phase, at the version the module was sent at.
     private static Func<DiagnoseProjectModulesPayload, IEnumerable<ModuleDiagnostics>> FindsIn(params (WorkspaceDocument Module, int Line)[] findings)
-        => payload => payload.Phase != AnalysisPhase.Static ? [] : findings.Select(finding => new ModuleDiagnostics
+        => payload => !payload.Phase.HasFlag(AnalysisPhase.Static) ? [] : findings.Select(finding => new ModuleDiagnostics
         {
             Document = finding.Module.Id.Uri.ToUri(),
             SourceVersion = payload.Modules.Single(module => module.DocumentUri == finding.Module.Id.Uri.ToUri()).SourceVersion,
@@ -132,7 +152,7 @@ public sealed class ProjectModulesDiagnosticsTests
 
         var sent = _sent.Single();
         // the project file is named on the wire the way its modules are: an absolute file: URI on every platform.
-        Assert.AreEqual((DocumentUri.FromFileSystemPath(Path.Combine(Root, ProjectFile.FileName)).ToUri(), AnalysisPhase.Static), (sent.ProjectFile, sent.Phase));
+        Assert.AreEqual((DocumentUri.FromFileSystemPath(Path.Combine(Root, ProjectFile.FileName)).ToUri(), AnalysisPhase.All), (sent.ProjectFile, sent.Phase));
         Assert.IsTrue(sent.ProjectFile.IsAbsoluteUri);
         CollectionAssert.AreEquivalent(
             new[] { (Orders.Id.Uri.ToUri(), 1, ModuleType.ClassModule, "OrderService"), (Helpers.Id.Uri.ToUri(), 3, ModuleType.StdModule, "Helpers") },
@@ -259,7 +279,7 @@ public sealed class ProjectModulesDiagnosticsTests
         CollectionAssert.AreEquivalent(new[] { Orders.Id.Uri.ToUri(), Helpers.Id.Uri.ToUri() }, published.Select(each => each.Document).ToArray());
         CollectionAssert.AreEqual(new[] { 4 }, published.Single(each => each.Document == Orders.Id.Uri.ToUri()).Lines);
         CollectionAssert.AreEqual(new[] { 0 }, published.Single(each => each.Document == Helpers.Id.Uri.ToUri()).Lines);
-        CollectionAssert.AreEqual(new[] { AnalysisPhase.Static, AnalysisPhase.Runtime }, _sent.Select(sent => sent.Phase).ToArray(), "analyzed once");
+        CollectionAssert.AreEqual(new[] { AnalysisPhase.All }, _sent.Select(sent => sent.Phase).ToArray(), "analyzed once");
     }
 
     // a client that pulls has its projects analyzed by its first pull: the load asks nothing of a provider.
@@ -290,4 +310,344 @@ public sealed class ProjectModulesDiagnosticsTests
         Assert.HasCount(1, _sent);
         Assert.IsFalse(_published.Reader.TryRead(out _));
     }
+
+    // ---- what is sent, and to whom ----
+
+    [TestMethod]
+    public async Task AfterAnEdit_EachTreeIsSentOnce_WithoutSemantics_AndTheHostIsAskedOfTheEditedModuleAlone()
+    {
+        var (third, fourth) = FourModules();
+        var host = HostThatProvidesSemantics();
+        var sut = Sut();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        _sent.Clear();
+        host.ClearReceivedCalls();
+
+        Orders = Orders with { Version = 2 };
+        WorkspaceHas(Orders, Helpers, third, fourth);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        var sent = _sent.Single();
+        Assert.AreEqual((false, AnalysisPhase.All, 4), (sent.HasSemantics, sent.Phase, sent.Modules.Count));
+        Assert.IsTrue(sent.Modules.All(module => module.Semantics is null));
+        Assert.HasCount(1, host.ReceivedCalls().Where(call => call.GetMethodInfo().Name == nameof(IRDCoreClientApp.SendRequestAsync)).ToArray());
+    }
+
+    // one extension of two asks for the semantics of one phase; it has a check of each kind, and each finding is reported once.
+    [TestMethod]
+    public async Task OnlyTheExtensionThatAsks_IsSentTheSemantics_OfThePhaseItAsksFor()
+    {
+        _ = HostThatProvidesSemantics();
+        var other = Provider("Other", payload =>
+        {
+            _sentToOther.Add(payload);
+            return new DiagnoseProjectModulesResult
+            {
+                Modules = new(FindsIn((Orders, payload.HasSemantics == true ? 4 : 1))(payload)),
+                SemanticsFor = payload.HasSemantics == false ? AnalysisPhase.Static : 0,
+            };
+        });
+        _orchestration.Extensions.Returns([_provider, other]);
+
+        var result = await Sut().GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new (bool?, AnalysisPhase)[] { (false, AnalysisPhase.All) }, Said(_sent));
+        CollectionAssert.AreEqual(new (bool?, AnalysisPhase)[] { (false, AnalysisPhase.All), (true, AnalysisPhase.Static) }, Said(_sentToOther));
+        Assert.IsTrue(_sentToOther[1].Modules.All(module => module.Semantics is not null));
+        CollectionAssert.AreEqual(new[] { 1, 4 }, LinesOf(result.Diagnostics));
+    }
+
+    // an extension built on an older SDK runs every check on whatever it is sent, and answers without saying what it reads.
+    [TestMethod]
+    public async Task AnOlderExtension_IsSentTheProjectAsBefore_AndWhatItFindsInTheTreesAloneIsNotReported()
+    {
+        _ = HostThatProvidesSemantics();
+        var older = OlderExtension(_sent);
+        _orchestration.Extensions.Returns([older]);
+        var sut = Sut();
+
+        var first = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        CollectionAssert.AreEqual(
+            new (bool?, AnalysisPhase)[] { (false, AnalysisPhase.All), (null, AnalysisPhase.Static), (null, AnalysisPhase.Runtime) }, Said(_sent));
+        Assert.IsTrue(_sent.Skip(1).All(payload => payload.Modules.All(module => module.Semantics is not null)));
+        _sent.Clear();
+
+        Orders = Orders with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        var edited = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new (bool?, AnalysisPhase)[] { (null, AnalysisPhase.Static), (null, AnalysisPhase.Runtime) }, Said(_sent));
+        CollectionAssert.AreEqual(new[] { 4 }, LinesOf(first.Diagnostics));
+        CollectionAssert.AreEqual(new[] { 4 }, LinesOf(edited.Diagnostics));
+    }
+
+    // a handler of an older extension may fail on a module with no semantics: what it reads is not known.
+    [TestMethod]
+    public async Task AnExtensionWhoseTreesRequestFails_StillHasWhatItFindsInTheSemantics_AndIsNotSentTheTreesAgain()
+    {
+        _ = HostThatProvidesSemantics();
+        _semanticsFor = null;
+        _fails = payload => payload.HasSemantics == false;
+        _answer = FindsIn((Orders, 4));
+        var sut = Sut();
+
+        var result = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        _sent.Clear();
+        Orders = Orders with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { 4 }, LinesOf(result.Diagnostics));
+        CollectionAssert.AreEqual(new (bool?, AnalysisPhase)[] { (null, AnalysisPhase.Static), (null, AnalysisPhase.Runtime) }, Said(_sent));
+    }
+
+    // what it was last sent with the semantics ran the checks that read them alone: once it is no longer sent the trees, it is asked for every check again.
+    [TestMethod]
+    public async Task AnExtensionWhoseTreesRequestFailsTwice_IsAskedForEveryCheckWithTheSemantics()
+    {
+        _ = HostThatProvidesSemantics();
+        _semanticsFor = AnalysisPhase.Static;
+        // the check of the trees finds line 1, the check of the semantics line 4: a request that says nothing of the semantics runs both.
+        _answer = payload => payload.HasSemantics switch
+        {
+            false => FindsIn((Orders, 1))(payload),
+            true => FindsIn((Orders, 4))(payload),
+            null => FindsIn((Orders, 1), (Orders, 4))(payload),
+        };
+        var sut = Sut();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        _fails = payload => payload.HasSemantics == false;
+        Helpers = Helpers with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        var result = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEquivalent(new[] { 1, 4 }, LinesOf(result.Diagnostics));
+    }
+
+    // a client that is pushed to asks for the runtime phase after the static one, and what the trees say may have changed in between.
+    [TestMethod]
+    public async Task ARuntimePhaseThatFindsSomethingNewInTheTrees_PublishesTheDocumentAgain()
+    {
+        _answer = FindsIn((Orders, 4));
+
+        await Pushing().GetPhaseAsync(Orders.Id.Uri.ToUri(), AnalysisPhase.Runtime, CancellationToken.None);
+        var published = await PublishedAsync();
+
+        Assert.AreEqual(Orders.Id.Uri.ToUri(), published.Document);
+        CollectionAssert.AreEqual(new[] { 4 }, published.Lines);
+    }
+
+    [TestMethod]
+    public async Task AnExtensionThatWasRebuilt_IsSentTheTreesAlone_FromTheNextEditOn()
+    {
+        _semanticsFor = null;
+        var sut = Sut();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        // the newer build answers the next request, which says nothing of the semantics: the one after an edit of this kind.
+        _semanticsFor = 0;
+        Orders = Orders with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        _sent.Clear();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        Assert.IsEmpty(_sent, "nothing is asked again until something changes");
+
+        Orders = Orders with { Version = 3 };
+        WorkspaceHas(Orders, Helpers);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new (bool?, AnalysisPhase)[] { (false, AnalysisPhase.All) }, Said(_sent));
+    }
+
+    // a client that is pushed to adds what the runtime phase finds to what the static phase found.
+    [TestMethod]
+    public async Task ThePhasesAskedApart_SendTheTreesOnce_AndTheirFindingIsOfTheStaticPhase()
+    {
+        _answer = FindsIn((Orders, 4));
+        var sut = Sut();
+
+        var statically = await sut.GetPhaseAsync(Orders.Id.Uri.ToUri(), AnalysisPhase.Static, CancellationToken.None);
+        var running = await sut.GetPhaseAsync(Orders.Id.Uri.ToUri(), AnalysisPhase.Runtime, CancellationToken.None);
+
+        Assert.HasCount(1, _sent);
+        CollectionAssert.AreEqual(new[] { 4 }, LinesOf(statically.Diagnostics));
+        Assert.IsEmpty(LinesOf(running.Diagnostics));
+    }
+
+    // a check that was disabled asks for nothing, and what it found goes.
+    [TestMethod]
+    public async Task AnExtensionThatStopsAskingForTheSemantics_HasWhatItFoundInThemCleared()
+    {
+        _semanticsFor = AnalysisPhase.Static;
+        _answer = payload => payload.HasSemantics == true ? FindsIn((Orders, 4))(payload) : [];
+        var sut = Sut();
+        var before = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        _semanticsFor = 0;
+        Orders = Orders with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        var after = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { 4 }, LinesOf(before.Diagnostics));
+        Assert.IsEmpty(LinesOf(after.Diagnostics));
+    }
+
+    // what every module of a project is looked at for, the modules the project refuses, is looked for once for the project and not once for each.
+    [TestMethod]
+    public async Task TheModulesOfAProject_ReadEachCachedParseOnce()
+    {
+        _ = FourModules();
+        _parsing.TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>()).Returns(call =>
+        {
+            call[1] = new ModuleParser().Parse(call.Arg<Uri>(), HelpersText);
+            return true;
+        });
+
+        await Sut().ProjectModulesAsync(AnalysisPhase.Static, CancellationToken.None);
+
+        _parsing.Received(4).TryGetCached(Arg.Any<Uri>(), out Arg.Any<ModuleParseResult>());
+    }
+
+    // ---- requests that fail ----
+
+    [TestMethod]
+    public async Task ARequestThatFailsOnce_KeepsWhatWasFound_AndIsAskedAgain()
+    {
+        _answer = FindsIn((Orders, 4));
+        var sut = Sut();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        _fails = _ => true;
+        Helpers = Helpers with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        var failed = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        _fails = _ => false;
+        _sent.Clear();
+        var again = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        CollectionAssert.AreEqual(new[] { 4 }, LinesOf(failed.Diagnostics));
+        Assert.HasCount(1, _sent);
+        CollectionAssert.AreEqual(new[] { 4 }, LinesOf(again.Diagnostics));
+    }
+
+    [TestMethod]
+    public async Task RequestsThatKeepFailing_LoseTheFinding_AndAreNotAskedWithoutEnd()
+    {
+        _answer = FindsIn((Orders, 4));
+        var sut = Sut();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        _fails = _ => true;
+        Helpers = Helpers with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+
+        var pulls = new List<(int[] Lines, int Asked)>();
+        for (var pull = 0; pull < 4; pull++)
+        {
+            _sent.Clear();
+            var result = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+            pulls.Add((LinesOf(result.Diagnostics), _sent.Count));
+        }
+
+        CollectionAssert.AreEqual(new[] { 4 }, pulls[0].Lines);
+        Assert.IsEmpty(pulls[1].Lines);
+        Assert.AreEqual(0, pulls[3].Asked);
+    }
+
+    [TestMethod]
+    public async Task AFindingOfACodeDisabledSince_IsNotKept_WhenTheRequestFails()
+    {
+        _answer = FindsIn((Orders, 4));
+        var disabled = Substitute.For<IDisabledDiagnostics>();
+        disabled.Codes.Returns(new HashSet<RDCoreDiagnosticCode>());
+        var sut = Sut(disabled: disabled);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        disabled.Codes.Returns(new HashSet<RDCoreDiagnosticCode> { new("XYZ", 5) });
+        _fails = _ => true;
+        _refresh.Changed();
+        var result = await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        Assert.IsEmpty(LinesOf(result.Diagnostics));
+    }
+
+    [TestMethod]
+    public async Task OnlyTheExtensionThatFailed_IsAskedAgain()
+    {
+        var other = Provider("Other", payload =>
+        {
+            _sentToOther.Add(payload);
+            return _sentToOther.Count == 2 ? throw new InvalidOperationException("boom") : new DiagnoseProjectModulesResult { SemanticsFor = 0 };
+        });
+        _orchestration.Extensions.Returns([_provider, other]);
+        var sut = Sut();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        Orders = Orders with { Version = 2 };
+        WorkspaceHas(Orders, Helpers);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        Assert.HasCount(2, _sent);
+        Assert.HasCount(3, _sentToOther);
+    }
+
+    [TestMethod]
+    public async Task AProjectThatWasClosed_IsAskedAgain_WhenItIsOpenedAsItWas()
+    {
+        var other = new WorkspaceDocument("src/Other.bas", OtherRoot, HelpersText);
+        // a document of no project is open beside them, which has no folder.
+        var untitled = new WorkspaceDocument(new Uri("untitled:Untitled-1"), HelpersText);
+        WorkspaceHas(Orders, Helpers, other, untitled);
+        var sut = Sut();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        WorkspaceHas(other, untitled);
+        await sut.GetAsync(other.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+        WorkspaceHas(Orders, Helpers, other, untitled);
+        _sent.Clear();
+        await sut.GetAsync(Orders.Id.Uri.ToUri(), previousResultId: null, CancellationToken.None);
+
+        Assert.HasCount(1, _sent);
+    }
+
+    private static (bool?, AnalysisPhase)[] Said(List<DiagnoseProjectModulesPayload> sent)
+        => [.. sent.Select(payload => (payload.HasSemantics, payload.Phase))];
+
+    private (WorkspaceDocument Third, WorkspaceDocument Fourth) FourModules()
+    {
+        var third = new WorkspaceDocument("src/Third.bas", Root, HelpersText);
+        var fourth = new WorkspaceDocument("src/Fourth.bas", Root, HelpersText);
+        WorkspaceHas(Orders, Helpers, third, fourth);
+        _documents.GetProjectDocuments(Root).Returns([Orders, Helpers, third, fourth]);
+        return (third, fourth);
+    }
+
+    private IRDCoreClientApp HostThatProvidesSemantics()
+    {
+        var host = Substitute.For<IRDCoreClientApp>();
+        host.PlatformInfo.Returns(new PlatformInitializeResult { Provided = [nameof(SemanticAnalysis)] });
+        var module = new ModuleSemanticsDto(new Uri("file://rdcore-test#Mod1"), true, [], [], []);
+        host.SendRequestAsync<HostSemanticsParams, HostSemanticsResult>(Arg.Any<HostSemanticsParams>(), Arg.Any<CancellationToken>())
+            .Returns(new HostSemanticsResult { Json = PlatformJson.Serialize(new SemanticsPayload([module])) });
+        _orchestration.RuntimeEnvironment.Returns(host);
+        return host;
+    }
+
+    // what RDCore.SDK 0.6.1-alpha writes: the result it had then, which had the modules alone.
+    private sealed record OlderResult
+    {
+        public Container<ModuleDiagnostics> Modules { get; init; } = new();
+    }
+
+    // it finds something at line 4 of a module it has the semantics of, and at line 9 of one it has not.
+    private IRDCoreClientApp OlderExtension(List<DiagnoseProjectModulesPayload> sent) => Provider("Older", payload =>
+    {
+        sent.Add(payload);
+        var line = payload.Modules.All(module => module.Semantics is not null) ? 4 : 9;
+        var json = LspSerializer.Instance.SerializeObject(new OlderResult { Modules = new(FindsIn((Orders, line))(payload)) });
+        return LspSerializer.Instance.DeserializeObject<DiagnoseProjectModulesResult>(json);
+    });
 }

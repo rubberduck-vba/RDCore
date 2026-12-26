@@ -405,7 +405,7 @@ internal sealed class DocumentDiagnosticsService(
         // that is no file is no module the host has - one of the workspace may have its name - and is analyzed for its syntax alone.
         progress?.Report(new WorkProgressStep(ProgressMessages.SemanticModel, ParsedShare));
         var refused = RefusedOf(document, token);
-        var payloads = await ModulesOfAsync(document, parseResult, refused, phase, token);
+        var payloads = await ModulesOfAsync(document, parseResult, refused, phase, semantics: true, token);
 
         var reports = await ProvidersAsync(providers, documentUri, payloads, ReferencesOf(document), token, progress);
 
@@ -428,9 +428,10 @@ internal sealed class DocumentDiagnosticsService(
         return DocumentDiagnosticsResult.Fresh(version, InTheTextOf(document, found), generation);
     }
 
-    // each module of the document as a provider is sent it, at the version the document is at.
+    // each module of the document as a provider is sent it, at the version the document is at; with what the host found out about it, when asked for.
     private async Task<IReadOnlyList<DiagnoseDocumentPayload>> ModulesOfAsync(WorkspaceDocument document, ModuleParseResult parseResult,
-        IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> refused, AnalysisPhase phase, CancellationToken token)
+        IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>> refused, AnalysisPhase phase, bool semantics,
+        CancellationToken token)
     {
         // the module is named the way the workspace sync names it when it defines it in the host. The host answers a request for the static phase at once, and
         // one for the runtime phase when it has evaluated the code: the phases are asked for apart so that what is ready is not kept waiting for what is not. A
@@ -459,14 +460,14 @@ internal sealed class DocumentDiagnosticsService(
         var belongsToNoProject = document.IsLone || BasicProgramText.IsProgram(document.Id.Uri.GetFileSystemPath());
         return await Task.WhenAll(modules.Select(async module =>
         {
-            var semantics = refused.Values.Any(errors => errors.Any(each => string.Equals(each.ModuleName, module.Name, StringComparison.OrdinalIgnoreCase)))
+            var found = !semantics || refused.Values.Any(errors => errors.Any(each => string.Equals(each.ModuleName, module.Name, StringComparison.OrdinalIgnoreCase)))
                 ? null
                 : root is not null ? await SemanticsOfAsync(module.Name, SymbolUri.Module(root, module.Name), phase, token)
                 : isHostModule ? await SemanticsOfAsync(module.Name, null, phase, token)
                 : null;
-            return new DiagnoseDocumentPayload(module.Uri, document.Version, file.ParseOf(module.Uri)!, semantics, phase)
+            return new DiagnoseDocumentPayload(module.Uri, document.Version, file.ParseOf(module.Uri)!, found, phase)
             {
-                DisabledCodes = DisabledFor(semantics),
+                DisabledCodes = DisabledFor(found),
                 ModuleKind = module.Kind,
                 ModuleName = module.Name,
                 BelongsToNoProject = belongsToNoProject,
@@ -768,43 +769,37 @@ internal sealed class DocumentDiagnosticsService(
         => documents.TryGetDocument(documentUri, out var document) ? document : null;
 
     // what the analyzers that read every module of a project at once find (rdcore/diagnostics/projectModules, RD-VBAL §2.6.4) is a finding of one module that
-    // comes of another, which an edit of either changes. What the providers found of a project at a phase the last time they were asked: of the workspace as it
-    // was then (Stamp), by the document each is in.
+    // comes of another, which an edit of either changes. What the providers answered of a project the last time they were asked, by the extension's title,
+    // and what that makes of each document. A project has a run of the syntax trees alone, and one of the semantics for each phase.
     private sealed class ProjectRun
     {
         public SemaphoreSlim Gate { get; } = new(1, 1);
 
-        public string? Stamp { get; set; }
+        public IReadOnlyDictionary<string, ProviderAnswer> Answers { get; set; } = new Dictionary<string, ProviderAnswer>();
 
         public IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>> Found { get; set; } = new Dictionary<Uri, IReadOnlyList<Diagnostic>>();
     }
 
-    // each project's runs, by its folder and the phase.
+    // Stamp: of the workspace as it was when asked; null for an extension that does not say which analyzers read semantics (one built on an SDK before
+    // RDCore.SDK 0.6.2-alpha), which is not sent the trees again. Sent: the HasSemantics of the payload it answered. Failures: the requests that failed since
+    // the last that did not. SemanticsFor: the phases it wants to be sent with semantics.
+    private sealed record ProviderAnswer(string? Stamp, bool? Sent, int Failures, AnalysisPhase? SemanticsFor,
+        IReadOnlyList<(Uri Document, int SourceVersion, IReadOnlyList<Diagnostic> Diagnostics)> Modules);
+
+    // each project's runs, by its folder and the phase; All is the run of the syntax trees.
     private readonly Dictionary<AnalysisPhase, Dictionary<string, ProjectRun>> _projectRuns = [];
 
     // the extensions that have analyzers of every module of a project.
     private IRDCoreClientApp[] ProjectModulesProviders() => [.. orchestration.Extensions
         .Where(extension => extension.ExtensionInfo?.Provides<DiagnoseProjectModules>() == true)];
 
-    // what the analyzers of every module of the document's project find in the document, at each phase asked for: none for a document of no project.
+    // what the analyzers of every module of the document's project find in the document, in the phases asked for: none for a document of no project.
     private async Task<IReadOnlyList<Diagnostic>> ProjectModulesFindingsAsync(WorkspaceDocument document, AnalysisPhase phase, CancellationToken token)
     {
         var providers = ProjectModulesProviders();
-        if (providers.Length == 0 || document.WorkspaceRoot.Length == 0)
-        {
-            return [];
-        }
-
-        // each phase is asked for apart, as a module's are, and each is kept apart: a pull of every phase is what the phases found, each asked for once.
-        var documentUri = document.Id.Uri.ToUri();
-        var found = new List<Diagnostic>();
-        foreach (var each in new[] { AnalysisPhase.Static, AnalysisPhase.Runtime }.Where(each => phase.HasFlag(each)))
-        {
-            var ofProject = await ProjectRunAsync(document.WorkspaceRoot, each, providers, documentUri, token);
-            found.AddRange(ofProject.GetValueOrDefault(documentUri) ?? []);
-        }
-
-        return found;
+        return providers.Length == 0 || document.WorkspaceRoot.Length == 0
+            ? []
+            : await ProjectFindingsAsync(document.WorkspaceRoot, phase, providers, document.Id.Uri.ToUri(), CancellationToken.None, token);
     }
 
     public async Task TellProjectFindingsAsync(CancellationToken token)
@@ -820,15 +815,78 @@ internal sealed class DocumentDiagnosticsService(
             var roots = documents.GetAllDocuments().Select(document => document.WorkspaceRoot).Where(root => root.Length > 0).Distinct(WorkspacePaths.Comparer);
             foreach (var root in roots.ToList())
             {
-                foreach (var phase in new[] { AnalysisPhase.Static, AnalysisPhase.Runtime }.Where(each => PhaseNow(AnalysisPhase.All).HasFlag(each)))
-                {
-                    _ = await ProjectRunAsync(root, phase, providers, asking: null, token);
-                }
+                _ = await ProjectFindingsAsync(root, PhaseNow(AnalysisPhase.All), providers, asking: null, retelling: token, token);
             }
         }
         catch (Exception exception) when (!token.IsCancellationRequested)
         {
             logger.LogWarning(exception, "❌ The projects of the workspace could not be analyzed once it was loaded.");
+        }
+    }
+
+    // what the providers find of a project in the phases asked for, in the document asked about. Every provider is sent the syntax trees, once for a change;
+    // the semantics of a phase only to those whose answer asks for them, and to those that do not say (ProviderAnswer.SemanticsFor).
+    private async Task<IReadOnlyList<Diagnostic>> ProjectFindingsAsync(
+        string root, AnalysisPhase phase, IRDCoreClientApp[] providers, Uri? asking, CancellationToken retelling, CancellationToken token)
+    {
+        // the findings of the trees are the static phase's: without it they are not in this answer, so the document asked about is told of a change too.
+        var isStatic = phase.HasFlag(AnalysisPhase.Static);
+        var trees = await ProjectRunAsync(
+            root, AnalysisPhase.All, [.. providers.Select(provider => (provider, (bool?)false))], isStatic ? asking : null, retelling, token);
+
+        var found = new List<Diagnostic>();
+        if (isStatic && asking is not null)
+        {
+            found.AddRange(trees.Found.GetValueOrDefault(asking) ?? []);
+        }
+
+        foreach (var each in new[] { AnalysisPhase.Static, AnalysisPhase.Runtime }.Where(each => phase.HasFlag(each)))
+        {
+            // asked even of nobody: what a check found before it stopped asking for the semantics goes then.
+            var asked = providers
+                .Select(provider => (provider, wants: trees.Answers[TitleOf(provider)].SemanticsFor))
+                .Where(one => one.wants is null || one.wants.Value.HasFlag(each))
+                .Select(one => (one.provider, (bool?)(one.wants is null ? null : true)))
+                .ToList();
+            var ofPhase = await ProjectRunAsync(root, each, asked, asking, retelling, token);
+            if (asking is not null)
+            {
+                found.AddRange(ofPhase.Found.GetValueOrDefault(asking) ?? []);
+            }
+
+            await SayingNowAsync(trees.Run, ofPhase.Answers, token);
+        }
+
+        return found;
+    }
+
+    // an extension that did not say what its analyzers read, and now answers a request that does not say either: it was rebuilt. Its answer to the trees is
+    // taken as of that request's, so that nothing is asked again until something changes, and it is sent the trees then.
+    private static async Task SayingNowAsync(ProjectRun trees, IReadOnlyDictionary<string, ProviderAnswer> answers, CancellationToken token)
+    {
+        var saying = answers.Where(answer => answer.Value is { Sent: null, SemanticsFor: not null }).ToList();
+        if (saying.Count == 0)
+        {
+            return;
+        }
+
+        await trees.Gate.WaitAsync(token);
+        try
+        {
+            var updated = new Dictionary<string, ProviderAnswer>(trees.Answers);
+            foreach (var (title, answer) in saying)
+            {
+                if (updated.TryGetValue(title, out var older))
+                {
+                    updated[title] = older with { Stamp = answer.Stamp };
+                }
+            }
+
+            trees.Answers = updated;
+        }
+        finally
+        {
+            trees.Gate.Release();
         }
     }
 
@@ -840,7 +898,7 @@ internal sealed class DocumentDiagnosticsService(
         var payloads = new List<DiagnoseProjectModulesPayload>();
         foreach (var root in roots.Distinct(WorkspacePaths.Comparer))
         {
-            payloads.Add(await ProjectPayloadAsync(root, ModulesOfProject(root), phase, token));
+            payloads.Add(await ProjectPayloadAsync(root, ModulesOfProject(root), phase, semantics: true, token));
         }
 
         return payloads;
@@ -854,13 +912,28 @@ internal sealed class DocumentDiagnosticsService(
 
     // the project's modules as a provider is sent them, each at the version it is at.
     private async Task<DiagnoseProjectModulesPayload> ProjectPayloadAsync(string root, IReadOnlyList<WorkspaceDocument> modules, AnalysisPhase phase,
-        CancellationToken token)
+        bool semantics, CancellationToken token)
     {
-        var payloads = new List<DiagnoseDocumentPayload>();
+        // every module is parsed before any is looked at for the modules its project refuses, which the parses there are decide.
+        var parsed = new List<(WorkspaceDocument Module, ModuleParseResult Parse)>();
         foreach (var module in modules)
         {
-            var parse = await parsing.ParseDocumentAsync(module.Id.Uri.ToUri(), token);
-            payloads.AddRange(await ModulesOfAsync(module, parse, RefusedOf(module, token), phase, token));
+            parsed.Add((module, await parsing.ParseDocumentAsync(module.Id.Uri.ToUri(), token)));
+        }
+
+        // a refused module's semantics are left out, so nothing is looked for without them; once for each project the modules are of.
+        var none = new Dictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>();
+        var refused = new Dictionary<string, IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>>(WorkspacePaths.Comparer);
+        var payloads = new List<DiagnoseDocumentPayload>();
+        foreach (var (module, parse) in parsed)
+        {
+            IReadOnlyDictionary<string, IReadOnlyList<(string ModuleName, VBCompileErrorInfo Error)>>? ofItsProject = none;
+            if (semantics && !refused.TryGetValue(module.WorkspaceRoot, out ofItsProject))
+            {
+                ofItsProject = refused[module.WorkspaceRoot] = RefusedOf(module, token);
+            }
+
+            payloads.AddRange(await ModulesOfAsync(module, parse, ofItsProject!, phase, semantics, token));
         }
 
         var project = projects?.Projects.FirstOrDefault(each => WorkspacePaths.Same(each.Root, root))?.Project.ProjectInfo ?? new RDCoreProject();
@@ -870,46 +943,64 @@ internal sealed class DocumentDiagnosticsService(
         };
     }
 
-    // what the providers find of a project at a phase: what they found before, when no module of it changed since and the workspace did not; otherwise they
-    // are asked again, and a module whose findings changed is told again, though it did not: all but the one whose findings are being asked for, if one is.
-    private async Task<IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>>> ProjectRunAsync(
-        string root, AnalysisPhase phase, IRDCoreClientApp[] providers, Uri? asking, CancellationToken token)
+    // what the providers find of a project at a phase: what each answered before, when no module of it changed since and the workspace did not, unless the
+    // request failed once or what it is to be sent changed; otherwise it is asked again, and a module whose findings changed is told again, though it did not:
+    // all but the one whose findings are being asked for, if one is. Each provider comes with the HasSemantics of what it is sent.
+    private async Task<(ProjectRun Run, IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>> Found, IReadOnlyDictionary<string, ProviderAnswer> Answers)>
+        ProjectRunAsync(string root, AnalysisPhase phase, IReadOnlyList<(IRDCoreClientApp Provider, bool? HasSemantics)> providers, Uri? asking,
+            CancellationToken retelling, CancellationToken token)
     {
-        ProjectRun run;
-        lock (_projectRuns)
-        {
-            var ofPhase = _projectRuns.TryGetValue(phase, out var runs) ? runs : _projectRuns[phase] = new(WorkspacePaths.Comparer);
-            var folder = Path.GetFullPath(root);
-            run = ofPhase.TryGetValue(folder, out var known) ? known : ofPhase[folder] = new ProjectRun();
-        }
+        var run = RunOf(root, phase);
 
         IReadOnlyList<Uri> changed;
+        IReadOnlyDictionary<Uri, IReadOnlyList<Diagnostic>> found;
+        IReadOnlyDictionary<string, ProviderAnswer> answers;
         await run.Gate.WaitAsync(token);
         try
         {
             var modules = ModulesOfProject(root);
             var stamp = $"{refresh.Generation}|{string.Join("|", modules.Select(module => $"{module.Id.Uri.ToUri().AbsoluteUri}@{module.Version}"))}";
-            if (stamp == run.Stamp)
+            var before = run.Answers;
+            var asked = providers.Where(each => !before.TryGetValue(TitleOf(each.Provider), out var last)
+                || (last.Stamp is not null && (last.Stamp != stamp || last.Failures == 1 || last.Sent != each.HasSemantics))).ToList();
+            if (asked.Count == 0 && before.Count == providers.Count)
             {
-                return run.Found;
+                return (run, run.Found, before);
             }
 
-            var json = PlatformJson.Serialize(await ProjectPayloadAsync(root, modules, phase, token));
-            var reports = await Task.WhenAll(providers.Select(provider => ProjectModulesOfAsync(provider, root, json, token)));
+            // built once, and written once for each thing said of the semantics.
+            var sent = new Dictionary<string, ProviderAnswer>();
+            if (asked.Count > 0)
+            {
+                var payload = await ProjectPayloadAsync(root, modules, phase, semantics: phase != AnalysisPhase.All, token);
+                var written = asked.Select(each => each.HasSemantics).Distinct()
+                    .Select(has => (Has: has, Json: PlatformJson.Serialize(payload with { HasSemantics = has })))
+                    .ToList();
+                var reports = await Task.WhenAll(asked.Select(each => ProjectModulesOfAsync(each.Provider, root,
+                    written.First(one => one.Has == each.HasSemantics).Json, stamp, each.HasSemantics, before.GetValueOrDefault(TitleOf(each.Provider)), token)));
+                for (var index = 0; index < asked.Count; index++)
+                {
+                    sent[TitleOf(asked[index].Provider)] = reports[index];
+                }
+            }
+
+            answers = providers.Select(each => TitleOf(each.Provider))
+                .ToDictionary(title => title, title => sent.TryGetValue(title, out var now) ? now : before[title]);
 
             // a finding is kept in the document its module is of, at the version it was found of, when the document's diagnostics are this project's.
             var versions = modules.Where(module => WorkspacePaths.Same(module.WorkspaceRoot, root))
                 .ToDictionary(module => module.Id.Uri.ToUri(), module => module.Version);
-            var found = reports.SelectMany(report => report)
+            found = providers.SelectMany(each => answers[TitleOf(each.Provider)].Modules)
                 .Select(module => (Document: RDCoreDocument.FileOf(module.Document), Module: module))
                 .Where(each => versions.TryGetValue(each.Document, out var version) && version == each.Module.SourceVersion)
                 .GroupBy(each => each.Document)
                 .ToDictionary(group => group.Key, group => Aggregate(group.Select(each => each.Module.Diagnostics)));
 
-            var before = run.Found;
-            changed = [.. found.Keys.Union(before.Keys)
-                .Where(document => !SameFindings(before.GetValueOrDefault(document), found.GetValueOrDefault(document)))];
-            (run.Stamp, run.Found) = (stamp, found);
+            var previous = run.Found;
+            var now = found;
+            changed = [.. now.Keys.Union(previous.Keys)
+                .Where(document => !SameFindings(previous.GetValueOrDefault(document), now.GetValueOrDefault(document)))];
+            (run.Answers, run.Found) = (answers, found);
         }
         finally
         {
@@ -917,22 +1008,56 @@ internal sealed class DocumentDiagnosticsService(
         }
 
         // the others are told whatever becomes of the request that found it.
-        Retell([.. changed.Where(document => document != asking)], asking is null ? token : CancellationToken.None);
-        return run.Found;
+        Retell([.. changed.Where(document => document != asking)], retelling);
+        return (run, found, answers);
     }
 
-    private async Task<IReadOnlyList<(Uri Document, int SourceVersion, IReadOnlyList<Diagnostic> Diagnostics)>> ProjectModulesOfAsync(
-        IRDCoreClientApp provider, string root, string json, CancellationToken token)
+    // the run of a project at a phase. A project that is closed (no document is of it) has its runs let go of, so that it is analyzed again if it is opened
+    // again as it was.
+    private ProjectRun RunOf(string root, AnalysisPhase phase)
+    {
+        var folder = Path.GetFullPath(root);
+        lock (_projectRuns)
+        {
+            var open = documents.GetAllDocuments().Select(document => document.WorkspaceRoot).Where(each => each.Length > 0).Distinct()
+                .Select(Path.GetFullPath).ToHashSet(WorkspacePaths.Comparer);
+            foreach (var runs in _projectRuns.Values)
+            {
+                foreach (var closed in runs.Keys.Where(each => !open.Contains(each)).ToList())
+                {
+                    runs.Remove(closed);
+                }
+            }
+
+            var ofPhase = _projectRuns.TryGetValue(phase, out var known) ? known : _projectRuns[phase] = new(WorkspacePaths.Comparer);
+            return ofPhase.TryGetValue(folder, out var run) ? run : ofPhase[folder] = new ProjectRun();
+        }
+    }
+
+    // a title is one extension's: each is run from the folder of its name.
+    private static string TitleOf(IRDCoreClientApp provider) => provider.ExtensionInfo?.Title ?? "extension";
+
+    // what a provider answers to what it is sent of a project, given what it answered last.
+    private async Task<ProviderAnswer> ProjectModulesOfAsync(
+        IRDCoreClientApp provider, string root, string json, string stamp, bool? hasSemantics, ProviderAnswer? last, CancellationToken token)
     {
         try
         {
             await provider.WaitForReadyAsync(token);
             var response = await provider.SendRequestAsync<DiagnoseProjectModulesParams, DiagnoseProjectModulesResult>(
                 new DiagnoseProjectModulesParams { Json = json }, token);
-            return response?.Modules is { } modules
-                ? [.. modules.Select(module =>
-                    (module.Document, module.SourceVersion, ExtensionFindings.Admit(provider.ExtensionInfo, [.. module.Diagnostics], logger)))]
-                : [];
+
+            // an extension that does not say ran every analyzer on the trees alone: nothing it found is taken, it is found again with the semantics.
+            if (hasSemantics == false && response?.SemanticsFor is null)
+            {
+                return Unsaid;
+            }
+
+            return new ProviderAnswer(stamp, hasSemantics, 0, response?.SemanticsFor,
+                response?.Modules is { } modules
+                    ? [.. modules.Select(module =>
+                        (module.Document, module.SourceVersion, ExtensionFindings.Admit(provider.ExtensionInfo, [.. module.Diagnostics], logger)))]
+                    : []);
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
@@ -942,8 +1067,26 @@ internal sealed class DocumentDiagnosticsService(
         {
             // one provider failing must not sink the others' diagnostics.
             logger.LogWarning(exception, "❌ {provider} project modules diagnostics failed for {root}.", provider.ExtensionInfo?.Title ?? "extension", root);
-            return [];
+
+            // the first failure keeps what was found before, of the modules that did not change since and the codes still enabled, and is asked again.
+            if (last is { Failures: 0 })
+            {
+                return last with { Stamp = stamp, Failures = 1, Modules = [.. last.Modules.Select(EnabledOf)] };
+            }
+
+            // what it reads is not known: served as one that does not say.
+            return hasSemantics == false ? Unsaid : new ProviderAnswer(stamp, hasSemantics, (last?.Failures ?? 0) + 1, null, []);
         }
+    }
+
+    private static readonly ProviderAnswer Unsaid = new(null, false, 0, null, []);
+
+    private (Uri Document, int SourceVersion, IReadOnlyList<Diagnostic> Diagnostics) EnabledOf(
+        (Uri Document, int SourceVersion, IReadOnlyList<Diagnostic> Diagnostics) module)
+    {
+        var codes = Disabled;
+        return (module.Document, module.SourceVersion, [.. module.Diagnostics.Where(diagnostic =>
+            !(diagnostic.Code is { IsString: true, String: var text } && RDCoreDiagnosticCode.TryParse(text, out var code) && codes.Contains(code)))]);
     }
 
     private static bool SameFindings(IReadOnlyList<Diagnostic>? before, IReadOnlyList<Diagnostic>? now)

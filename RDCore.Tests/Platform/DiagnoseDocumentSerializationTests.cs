@@ -123,7 +123,7 @@ public sealed class DiagnoseDocumentSerializationTests
             new DiagnoseDocumentPayload(orders, 3, new ModuleParser().Parse(orders, CleanModule)) { ModuleKind = ModuleType.ClassModule },
             new DiagnoseDocumentPayload(helpers, 5, new ModuleParser().Parse(helpers, SplitConditionalModule)) { ModuleKind = ModuleType.StdModule },
         ], AnalysisPhase.Static)
-        { DisabledCodes = [new RDCoreDiagnosticCode("XYZ", 5)] };
+        { DisabledCodes = [new RDCoreDiagnosticCode("XYZ", 5)], HasSemantics = false };
 
         var once = PlatformJson.Deserialize<DiagnoseProjectModulesPayload>(PlatformJson.Serialize(original));
 
@@ -135,7 +135,24 @@ public sealed class DiagnoseDocumentSerializationTests
                 .Select(module => (object)(module.DocumentUri, module.SourceVersion, module.ModuleKind!.Value, module.ParseResult.IsSuccess))
                 .ToArray());
         Assert.IsNotNull(once.Modules[1].ParseResult.SyntaxTree, "the polymorphic AST of each module must survive the round trip");
+        Assert.AreEqual(false, once.HasSemantics);
     }
+
+    // none, some phases, and not said are three answers: what is not said is what an extension built on an older SDK writes.
+    [TestMethod]
+    [DataRow(null)]
+    [DataRow((AnalysisPhase)0)]
+    [DataRow(AnalysisPhase.Runtime)]
+    public void ThePhasesAnExtensionWantsTheSemanticsIn_RoundTripThroughTheLspSerializer(AnalysisPhase? phases)
+    {
+        var json = LspSerializer.Instance.SerializeObject(new DiagnoseProjectModulesResult { SemanticsFor = phases });
+
+        Assert.AreEqual(phases, LspSerializer.Instance.DeserializeObject<DiagnoseProjectModulesResult>(json).SemanticsFor);
+    }
+
+    [TestMethod]
+    public void AResultThatDoesNotNameThePhases_ReadsAsNotSaid()
+        => Assert.IsNull(LspSerializer.Instance.DeserializeObject<DiagnoseProjectModulesResult>("""{"modules":[]}""").SemanticsFor);
 
     [TestMethod]
     public void DiagnoseProjectModulesResult_RoundTripsThroughTheLspSerializer()
