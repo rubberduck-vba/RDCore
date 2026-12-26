@@ -674,7 +674,15 @@ public static class SymbolRename
 
         var line = ModuleHeader.AttributesLineOf(source.Source);
         var newLine = source.Source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), ModuleHeader.NameAttribute(newName, newLine), Document: source.Document);
+        var (start, text) = (new SourcePosition(line, 0), ModuleHeader.NameAttribute(newName, newLine));
+        // a header that reaches the end of a text with no last line break has no line after it: the attribute goes on a line of its own, at the end.
+        if (!source.Source.EndsWith('\n') && ModuleHeader.AttributesLineOf(source.Source + newLine) != line)
+        {
+            var last = source.Source[(source.Source.LastIndexOf('\n') + 1)..];
+            (start, text) = (new SourcePosition(source.Source.Count(character => character == '\n'), last.Length), newLine + text);
+        }
+
+        return new RenameEdit(source.Module, new SourceRange(start, start), text, Document: source.Document);
     }
 
     // MS-VBAL §5.4.1.1: a label is unique in its procedure, and is never named Randomize.

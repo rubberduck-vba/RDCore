@@ -1635,6 +1635,31 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Lines([.. header, "Attribute VB_Name = \"Kit\"", "Option Explicit", "Public Sub Go()", "End Sub"]), Renamed(named, again, "Helpers"));
     }
 
+    // a header that ends the text has no line after it for the attribute: it goes on a line of its own.
+    [TestMethod]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END", "\r\n", DisplayName = "the header, with CR LF")]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END", "\n", DisplayName = "the header, with LF")]
+    [DataRow("VERSION 1.0 CLASS", "\n", DisplayName = "the VERSION line alone, which has no line break to go by")]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END|", "\r\n", DisplayName = "the header with its line break")]
+    [DataRow("VERSION 1.0 CLASS|BEGIN|  MultiUse = -1  'True|END|Option Explicit", "\r\n", DisplayName = "a line of code last, with no line break")]
+    public void AModuleThatEndsWithItsHeader_GainsItsVBNameAfterIt(string lines, string newLine)
+    {
+        var source = lines.Replace("|", newLine, StringComparison.Ordinal);
+        var context = Compose(("Tools", source), ("Main", Module("Main", "Public Sub One()", "    Dim t As Tools", "End Sub")));
+
+        var plan = Rename(context, "Main", "Dim t", "Tools", "Helpers");
+
+        Assert.IsTrue(plan.IsValid, plan.Refusal?.ToMessage(culture: CultureInfo.InvariantCulture));
+        var edit = plan.Edits.Single(candidate => SymbolUri.ModuleNameOf(candidate.Module) == "Tools");
+        var starts = source.Split('\n').Take(edit.Range.Start.Line).Sum(line => line.Length + 1);
+        var written = source.Insert(starts + edit.Range.Start.Character, edit.NewText);
+        var attribute = "Attribute VB_Name = \"Helpers\"" + newLine;
+        var expected = lines.EndsWith("Option Explicit", StringComparison.Ordinal)
+            ? source.Replace("Option Explicit", attribute + "Option Explicit", StringComparison.Ordinal)
+            : source.EndsWith(newLine, StringComparison.Ordinal) ? source + attribute : source + newLine + attribute;
+        Assert.AreEqual(expected, written);
+    }
+
     [TestMethod]
     public void AClass_IsRenamedWhereItsNameIsWritten()
     {
