@@ -280,6 +280,11 @@ public static class StatementStaticSemanticsEvaluator
                 return;
             }
 
+            if (assignment.Kind is AssignmentKind.ImplicitLet or AssignmentKind.ExplicitLet)
+            {
+                context = context with { LetTarget = assignment.Target };
+            }
+
             if (LetThroughArgumentsOfAMemberThatTakesNone(context, assignment) is { } refusedLet)
             {
                 walk.Errors.Add(refusedLet);
@@ -400,7 +405,8 @@ public static class StatementStaticSemanticsEvaluator
             // MS-VBAL §5.4.3.8: a Let of an object is a Let of its default member, which is given the value Let-coerced to what it takes, as the
             // run-time pass coerces it. An Object's default member is found only when it runs; a class that has none raises 438 and takes no value.
             if (letsADefaultMember && valueResult.IsSuccess && (targetResult.Result is VBObjectType
-                || targetResult.Result is VBClassType targetClass && CurrentTypes.Of(context.Resolver, targetClass).DefaultMember is not null))
+                || targetResult.Result is VBClassType targetClass && CurrentTypes.Of(context.Resolver, targetClass) is { } assignedClass
+                    && (assignedClass.DefaultMember is not null || MemberFacts.DefaultLetOf(context, assignedClass) is not null)))
             {
                 ObjectValueStaticSemantics.MarkLetCoerced(context.Facts, assignment.Value);
             }

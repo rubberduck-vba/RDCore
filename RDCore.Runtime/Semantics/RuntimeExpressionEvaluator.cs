@@ -381,7 +381,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         }
         else if (declared is IVBMemberOwnerType { Members: var members })
         {
-            var defaultMember = (declared as VBClassType)?.DefaultMember;
+            // the default member is the one that is read or, where the class has none, the Property Let a Let of the object calls.
+            var defaultMember = declared is VBClassType { Symbol: var declaredAs }
+                ? ObjectDefaultMember.Of(declaredAs, RDCore.External.Automation.AutomationInvocation.Let)
+                : null;
             member = memberName is not null
                 ? PropertyBinding.Bind(
                     members.Where(candidate => string.Equals(candidate.Name, memberName, StringComparison.OrdinalIgnoreCase)), PropertyUse.Read)
@@ -1087,8 +1090,15 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
 
         if (TryResolveDefaultMember(session, context, indexExpression.Callee, indexed) is not { } defaultMember)
         {
+            // a default property that has only a Property Let is there, and cannot be read: 450, and 438 for a class that has none (MS-VBA, observed in Excel).
+            var isOnlyAssigned = session.Symbols.TryGetInstance(indexed.Value, out var assigned)
+                && !Execution.External.Automation.LateBinding.IsLateBound(assigned.ClassModule)
+                && ObjectDefaultMember.Of(assigned.ClassModule, RDCore.External.Automation.AutomationInvocation.Let) is not null;
             return ArgumentsBeforeReceiverError(session, context, indexExpression.Arguments, RuntimeSemanticsEvaluationResult.Error(VBRuntimeErrorInfo.For(
-                VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod, expression.SourceLocation, "The object has no default member to index.")));
+                isOnlyAssigned
+                    ? VBRuntimeErrorId.WrongNumberOfArgumentsOrInvalidPropertyAssignment
+                    : VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod,
+                expression.SourceLocation, "The object has no default member that can be read with arguments.")));
         }
 
         // MS-VBAL §5.4.2.1: a call statement calls no property, the default member of an object included: bound late it is error 450, and the Property Get
@@ -2983,11 +2993,14 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             var parameter = parameters[i];
             var boundArgument = given.IsDefault ? null : given[i];
 
+            // an object in parentheses is given to the parameter as MS-VBA gives it (EvaluateArgument); a Declare's is what the parentheses evaluate to.
+            var givenTo = external ? null : parameter;
+
             if (parameter is ParamArrayParameterSymbol)
             {
                 var collected = boundArgument is null
-                    ? CollectParamArrayArguments(session, context, parameter, borrowed, mapResult!.ParamArrayArguments)
-                    : CollectParamArrayArguments(session, context, parameter, borrowed, default, boundArgument.Elements);
+                    ? CollectParamArrayArguments(session, context, parameter, givenTo, borrowed, mapResult!.ParamArrayArguments)
+                    : CollectParamArrayArguments(session, context, parameter, givenTo, borrowed, default, boundArgument.Elements);
                 if (collected.Error is { } collectError)
                 {
                     return collectError;
@@ -3107,8 +3120,9 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             // an argument is evaluated once: what binding it by reference already evaluated is what is passed, and not evaluated again. A Single, Double or
             // Date expression is converted to the parameter's type from the extended format it is computed in (MS-VBAL §5.6.9.3).
             var argumentResult = evaluatedInstead
-                ?? (value is null ? EvaluateUnboundArgument(session, argumentNode, parameter.ResolvedType, context, takenThrough)
+                ?? (value is null ? EvaluateUnboundArgument(session, argumentNode, parameter.ResolvedType, context, takenThrough, givenTo)
                     : IsWide(value) ? EvaluateLetCoercedTo(session, value, parameter.ResolvedType, context)
+                    : IsInParentheses(value) ? EvaluateArgument(session, value, context, givenTo)
                     : EvaluateBoundArgument(session, value, context));
             if (argumentResult is { } evaluated && !evaluated.IsSuccess)
             {
@@ -3274,11 +3288,16 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         if (!coercionResult.IsSuccess)
         {
             // reached late bound, a value other than an object given to a parameter of a class or Object is a type mismatch, as the IDispatch the call
-            // goes through makes it, and not error 424; the member is not entered (observed in VB6: a class's method and PaintPicture's picture).
+            // goes through makes it, and not error 424; the member is not entered (observed in VB6: a class's method and PaintPicture's picture). So is an
+            // object with no default member given to a parameter of another type, and not error 438 (observed in Excel, of a member of the workspace's: a
+            // library's is not measured, and keeps 438).
             var error = coercionResult.ErrorInfo!;
             return RuntimeSemanticsEvaluationResult.Error(
                 error.ErrorId == (int)VBRuntimeErrorId.ObjectRequired && parameter.ResolvedType is VBObjectType or VBClassType
                     && HeldObject(value) is null && IsLateBound(session, context, reachedThrough)
+                    ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, error.Location, error.Verbose)
+                : error.ErrorId == (int)VBRuntimeErrorId.ObjectDoesntSupportThisPropertyOrMethod && HeldObject(value) is not null
+                    && called is not null && !RuntimeCallableBindingFactory.IsLibraryMember(called) && IsLateBound(session, context, reachedThrough)
                     ? VBRuntimeErrorInfo.For(VBRuntimeErrorId.TypeMismatch, error.Location, error.Verbose)
                     : AsDispatched(session, context, dispatchedThrough, error));
         }
@@ -3364,9 +3383,10 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // Variant": an argument that is a variable is passed by reference, and its element is the variable - its own cell for a Variant, and a Variant that
     // refers to it for a variable of another type (VariantReferenceBindingHandle), which what is assigned to the element is coerced to (MS-VBA, observed
     // in Excel). Any other argument - a value, an expression, a variable in parentheses - is a copy, Let-coerced to Variant.
-    // elementNodes: the arguments collected, bound with the call, in place of argumentNodes.
+    // elementNodes: the arguments collected, bound with the call, in place of argumentNodes. givenTo: what an object in parentheses is given to
+    // (EvaluateArgument), the parameter or none.
     private ParamArrayCollectResult CollectParamArrayArguments(
-        IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter, List<MemoryAddress> borrowed,
+        IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter, VBParameterSymbol? givenTo, List<MemoryAddress> borrowed,
         ImmutableArray<ExpressionNode> argumentNodes, ImmutableArray<BoundNode> elementNodes = default)
     {
         var count = elementNodes.IsDefault ? argumentNodes.Length : elementNodes.Length;
@@ -3394,9 +3414,13 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
 
             // an element whose subscripts were evaluated in trying it as a variable is what they selected: they are not evaluated again.
-            var argumentResult = evaluatedInstead ?? (elementNodes.IsDefault
-                ? EvaluateIndexArgument(session, argumentNode, context)
-                : EvaluateBoundArgument(session, elementNodes[i], context));
+            var argumentResult = evaluatedInstead
+                ?? (elementNodes.IsDefault
+                        ? IsWrittenInParentheses(argumentNode)
+                            ? EvaluateArgument(session, BoundTreeOf(session, WrittenValueOf(argumentNode), context), context, givenTo)
+                            : EvaluateIndexArgument(session, argumentNode, context)
+                    : IsInParentheses(elementNodes[i]) ? EvaluateArgument(session, elementNodes[i], context, givenTo)
+                    : EvaluateBoundArgument(session, elementNodes[i], context));
             if (argumentResult is { } evaluated && !evaluated.IsSuccess)
             {
                 return new ParamArrayCollectResult(null, evaluated);
@@ -4852,14 +4876,17 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         => session.CallStack.Current is { } current && current.TryGetReferencedType(symbol, out var referenced) ? referenced : declared;
 
     // an argument not bound with the call is converted as one that was is: from its 80 bits by a call bound early, from what it stores by one bound late.
+    // givenTo: what an object in parentheses is given to (EvaluateArgument), the parameter or none.
     private RuntimeSemanticsEvaluationResult? EvaluateUnboundArgument(
-        IRuntimeSession session, ExpressionNode argument, VBType destination, RuntimeEvaluationContext context, ExpressionNode? takenThrough)
+        IRuntimeSession session, ExpressionNode argument, VBType destination, RuntimeEvaluationContext context, ExpressionNode? takenThrough,
+        VBParameterSymbol? givenTo)
     {
         var written = argument is NamedArgumentNode named ? named.Value : argument;
         return written is not (MissingArgumentNode or AddressOfExpressionNode) && BoundTreeOf(session, written, context) is var node && IsWide(node)
             && !(takenThrough is not null && IsTakenLate(session, context, argument, takenThrough))
                 ? EvaluateLetCoercedTo(session, node, destination, context)
-                : EvaluateIndexArgument(session, argument, context);
+            : IsWrittenInParentheses(argument) ? EvaluateArgument(session, BoundTreeOf(session, WrittenValueOf(argument), context), context, givenTo)
+            : EvaluateIndexArgument(session, argument, context);
     }
 
     // MissingArgumentNode is a placeholder, not a value - element access needs every subscript, so it

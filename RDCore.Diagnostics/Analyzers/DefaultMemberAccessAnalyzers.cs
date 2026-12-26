@@ -48,12 +48,19 @@ internal static class DefaultMemberAccesses
             .OfType<ExpressionFactDto>();
         // the static facts state it of the code the runtime pass does not reach as well: an operand after an error raised before it (x = CLng("abc") + h),
         // or a procedure it does not analyze fully.
-        // an object of a class with no default member has no value to give: RDC11015 reports it.
+        // an object of a class with no default member, or whose default property has no Property Get, has no value to give: RDC11015 reports it.
         return converted.Concat(StaticObjectsReadAsValues(semantics))
             .Where(operand => !objectsAssignedToObjects.Contains(operand.Location.Range))
-            .Where(operand => operand is not { TypeKind: DeclaredTypeKind.Class, DefaultMember: null })
+            .Where(operand => operand is not { TypeKind: DeclaredTypeKind.Class, DefaultMember: null } && !HasOnlyAnAssignedDefault(operand))
             .DistinctBy(operand => operand.Location.Range);
     }
+
+    /// <summary>
+    /// Whether the default member of the expression's class is a property that a <c>Let</c> assigns and nothing reads: it has no <c>Property Get</c>.
+    /// </summary>
+    /// <param name="fact">The expression, as the host states it.</param>
+    public static bool HasOnlyAnAssignedDefault(ExpressionFactDto fact)
+        => fact.DefaultMember is { Accessors: not PropertyAccessors.None and var accessors } && !accessors.HasFlag(PropertyAccessors.Get);
 
     // the expressions the static facts say are let-coerced, of a class or of Object.
     private static IEnumerable<ExpressionFactDto> StaticObjectsReadAsValues(ModuleSemanticsDto semantics)
@@ -555,12 +562,12 @@ internal sealed class SuspiciousLetAssignmentAnalyzer : IModuleAnalyzer
     }
 
     // the Let as it is, with both default members named: h = h2 is h.Value = h2.Value. It keeps what the code does, and comes first. None for a target
-    // declared Object, whose default member is known only at run time, nor for a value whose default member requires an argument. Then the Let made a Set,
-    // which assigns the object and changes what the code does.
+    // declared Object, whose default member is known only at run time, nor for a value whose default member requires an argument, or can only be
+    // assigned. Then the Let made a Set, which assigns the object and changes what the code does.
     private static DiagnosticFixes? FixesOf(AssignmentStatementNode statement, ExpressionFactDto targetFact, string? target, ExpressionFactDto? value)
     {
         var named = DefaultMemberAccesses.Written(target) is { } writtenTarget && value?.DefaultMember is { RequiredParameters: 0 } member
-            && DefaultMemberAccesses.Written(member.Name) is { } writtenValue
+            && !DefaultMemberAccesses.HasOnlyAnAssignedDefault(value) && DefaultMemberAccesses.Written(member.Name) is { } writtenValue
             ? SyntaxEdits.Fix(
                 RDCoreDiagnosticsResources.SuspiciousLetAssignment_Fix,
                 SyntaxEdits.Insert(statement.Target.SourceLocation.Range.End, $".{writtenTarget}"),

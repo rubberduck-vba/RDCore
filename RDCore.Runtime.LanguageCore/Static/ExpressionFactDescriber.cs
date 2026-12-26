@@ -85,9 +85,21 @@ internal static class ExpressionFactDescriber
         // an object that is indexed is a call of its default member, and an object of no particular class has one that is found out when it runs.
         if (facts.TryGet(index.Callee.Identity, out var callee) && callee.DeclaredType is { } calleeType)
         {
-            if (calleeType is VBClassType declaredClass && CurrentTypes.Of(context.Resolver, declaredClass) is { DefaultMember: { } defaultMember })
+            if (calleeType is VBClassType declaredClass && CurrentTypes.Of(context.Resolver, declaredClass) is { } classType)
             {
-                return Fact(defaultMember, ValueExpressionSemanticFlags.DefaultMember | ValueExpressionSemanticFlags.ProcedureCall);
+                if (classType.DefaultMember is { } defaultMember)
+                {
+                    return Fact(defaultMember, ValueExpressionSemanticFlags.DefaultMember | ValueExpressionSemanticFlags.ProcedureCall);
+                }
+
+                // a default property that has no Property Get is called by the Let that assigns it, and by nothing else.
+                if (ReferenceEquals(context.LetTarget, index) && MemberFacts.DefaultLetOf(context, classType) is { } defaultLet)
+                {
+                    return Fact(defaultLet, ValueExpressionSemanticFlags.DefaultMember | ValueExpressionSemanticFlags.ProcedureCall) with
+                    {
+                        Accessors = PropertyAccessors.Let,
+                    };
+                }
             }
 
             if (calleeType is VBVariantType or VBObjectType)

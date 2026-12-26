@@ -5,6 +5,7 @@ using RDCore.SDK.Model.AST.Expressions;
 using RDCore.SDK.Model.Errors;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
+using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Types.Abstract;
 using RDCore.SDK.Model.Values.Abstract;
@@ -159,6 +160,17 @@ public sealed class IndeterminateOperandRuntimeTests : LetCoercionRuntimeSemanti
         // the subtype of the Variant decides the effective type, and so the type of the result.
         var result = Binary(Tokens.AdditionOp, Unknown(VBVariantType.TypeInfo), new VBLongValue(1));
 
+        Assert.IsTrue(result.Result!.IsIndeterminate);
+        Assert.IsInstanceOfType<VBVariantValue>(result.Result);
+    }
+
+    [TestMethod]
+    public void AVariantInParentheses_HoldingAnObjectNotKnown_RaisesNothing_AndYieldsAnIndeterminateVariant()
+    {
+        // the object it assumes is Nothing: error 91 is not known to happen.
+        var result = Unary(OperatorSymbolNames.UnaryLetCoerceOp, new VBVariantValue(VBObjectValue.Nothing).AsIndeterminate());
+
+        Assert.IsTrue(result.IsSuccess);
         Assert.IsTrue(result.Result!.IsIndeterminate);
         Assert.IsInstanceOfType<VBVariantValue>(result.Result);
     }

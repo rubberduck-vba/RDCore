@@ -14,12 +14,14 @@ namespace RDCore.Tests.Cli;
 public sealed class AccessorAssignmentOrderTests
 {
     private static readonly (string Name, string Source) Box = ("Box", ModuleWorkspace.ClassModule("Box",
+    [
         "Option Explicit",
         "Public Tag As String",
         "Public Value As Long",
         "Private mItems(1 To 3) As Long",
         "Private mKids(1 To 3) As Box",
         "Private mChild As Box",
+        "Private mSlots As Long",
         "Public Property Get Item(ByVal K As Long) As Long", "    Item = mItems(K)", "End Property",
         "Public Property Let Item(ByVal K As Long, ByVal V As Long)", "    Trail = Trail & \"let(\" & K & \",\" & V & \") \"", "    mItems(K) = V",
         "End Property",
@@ -30,7 +32,10 @@ public sealed class AccessorAssignmentOrderTests
         "Public Property Set Child(ByVal V As Box)", "    Trail = Trail & \"child(\" & V.Tag & \") \"", "    Set mChild = V", "End Property",
         "Public Property Get ChildTag() As String", "    If Not mChild Is Nothing Then ChildTag = mChild.Tag", "End Property",
         "Public Property Get KidL(ByVal K As Long) As Box", "    Trail = Trail & \"kid(\" & K & \") \"", "    Set KidL = mKids(K)", "End Property",
-        "Public Property Let Amount(ByVal V As Long)", "    Trail = Trail & \"amount(\" & V & \") \"", "End Property"));
+        "Public Property Let Amount(ByVal V As Long)", "    Trail = Trail & \"amount(\" & V & \") \"", "End Property",
+        .. SlotOf("mSlots"),
+        "Public Sub Fill()", "    Set Slot(mSlots + 1) = AddSlot()", "End Sub",
+    ]));
 
     private static readonly (string Name, string Source) Bag = ("Bag", ModuleWorkspace.ClassModule("Bag",
         "Option Explicit",
@@ -38,6 +43,14 @@ public sealed class AccessorAssignmentOrderTests
         "Public Property Get Item(ByVal K As Long) As Long", "Attribute Item.VB_UserMemId = 0", "    Item = mItems(K)", "End Property",
         "Public Property Let Item(ByVal K As Long, ByVal V As Long)", "Attribute Item.VB_UserMemId = 0",
         "    Trail = Trail & \"bag(\" & K & \",\" & V & \") \"", "    mItems(K) = V", "End Property"));
+
+    // a property declared Object with an index, and a function that changes what the index is computed from.
+    private static string[] SlotOf(string count) =>
+    [
+        "Private Property Get Slot(ByVal K As Long) As Object", "    Set Slot = Nothing", "End Property",
+        "Private Property Set Slot(ByVal K As Long, ByVal V As Object)", "    Trail = Trail & \"slot(\" & K & \") \"", "End Property",
+        "Private Function AddSlot() As Object", $"    {count} = {count} + 1", "    Set AddSlot = New Collection", "End Function",
+    ];
 
     private static readonly string[] Procedures =
     [
@@ -51,13 +64,15 @@ public sealed class AccessorAssignmentOrderTests
         "Private Function BumpI(ByRef I As Long) As Long", "    I = I + 1", "    BumpI = I", "End Function",
         "Private Function Swap(ByRef X As Box) As Long", "    Set X = Ob(\"b\")", "    Swap = 5", "End Function",
         "Private Function SwapO(ByRef X As Box) As Box", "    Set X = Ob(\"b\")", "    Set SwapO = Ob(\"c\")", "End Function",
+        .. SlotOf("slots"),
+        "Private Property Get Map() As Object", "    Set Map = kept", "End Property",
     ];
 
     // the body runs in a procedure of its own; Main prints what it collected.
     private static async Task<string> RunAsync(string body, VBExecutionEngine engine)
         => string.Join(" ", await ModuleWorkspace.RunAsync([Box, Bag], string.Join("\r\n",
-            ["Attribute VB_Name = \"Program\"", "Option Explicit", "Public Trail As String", "Private acc As String", .. Procedures,
-                "Private Sub Body()", .. body.Split(" ;; "), "End Sub",
+            ["Attribute VB_Name = \"Program\"", "Option Explicit", "Public Trail As String", "Private acc As String, slots As Long, kept As Object",
+                .. Procedures, "Private Sub Body()", .. body.Split(" ;; "), "End Sub",
                 "Public Sub Main()", "    Body", "    Debug.Print acc", "End Sub", ""]), engine));
 
     private static async Task AssertBothEnginesAsync(string body, string expected)
@@ -125,6 +140,17 @@ public sealed class AccessorAssignmentOrderTests
     [DataRow("Dim B As Box, K As Box ;; Set B = Ob(\"a\") ;; Set K = B ;; Set B.Child = SwapO(B) ;; P K.ChildTag & \",\" & B.ChildTag", ",c|",
         DisplayName = "a property of an object variable the value sets")]
     public async Task ASetOfATargetThatIsACall_IsCalledWithTheValueAsItsLastArgument(string body, string expected)
+        => await AssertBothEnginesAsync(body, expected);
+
+    // not measured in Excel: a property is called by its bare name as it is as a member of a class, but for one with no parameter, whose object's default
+    // member is given the index.
+    [TestMethod]
+    [TestCategory("MS-VBAL 5.4.3.9 Set Statement")]
+    [DataRow("Set Slot(slots + 1) = AddSlot() ;; P Trail", "slot(2) |", DisplayName = "a property of a module, its index changed by the value")]
+    [DataRow("Dim B As New Box ;; B.Fill ;; P Trail", "slot(2) |", DisplayName = "a property of a class in its own code, its index changed by the value")]
+    [DataRow("Set kept = New Bag ;; Map(Ix(\"i\", 1)) = Vl(\"v\", 5) ;; P Trail", "i v bag(1,5) |",
+        DisplayName = "the default member of what a property with no parameter returns")]
+    public async Task ATargetThatIsAPropertyByItsBareName_IsCalledWithTheValueAsItsLastArgument(string body, string expected)
         => await AssertBothEnginesAsync(body, expected);
 
     [TestMethod]

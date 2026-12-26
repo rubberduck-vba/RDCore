@@ -1414,6 +1414,15 @@ namespace RDCore.Diagnostics.Model {
                 return ResourceManager.GetString("ValueOfObjectWithNoDefaultMember_Message", resourceCulture);
             }
         }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to An object of class &apos;{0}&apos;, whose default property has no Property Get, is where a value is expected: it has no value to give, and this raises a run-time error every time it runs..
+        /// </summary>
+        public static string ValueOfObjectWithNoDefaultMember_NoGet_Message {
+            get {
+                return ResourceManager.GetString("ValueOfObjectWithNoDefaultMember_NoGet_Message", resourceCulture);
+            }
+        }
 
         /// <summary>
         ///   Looks up a localized string similar to {0} is assigned to an array: MS-VBAL allows it, {0} being a Variant, but the value it holds raises run-time error 13 (Type mismatch) whenever the assignment runs. Erase empties a dynamic array..
