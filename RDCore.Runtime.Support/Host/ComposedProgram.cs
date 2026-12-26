@@ -183,7 +183,7 @@ internal sealed class ComposedProgram(ProgramCompositionImage image, ProgramServ
         var profile = image.ProfileUnder(services.Policy);
         var provider = new EnvironmentSessionProvider(
             profile, services.FileSystem, services.Loggers.CreateLogger<EnvironmentSessionProvider>(), services.Libraries, services.Outside,
-            options: services.Options);
+            options: services.Options) { ComposedElsewhere = true };
         try
         {
             provider.Compose(image.Project, image.Root, image.Known, image.ReferencedProjects);
