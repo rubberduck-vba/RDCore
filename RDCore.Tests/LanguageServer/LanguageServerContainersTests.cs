@@ -67,6 +67,28 @@ public sealed class LanguageServerContainersTests
         Assert.IsFalse(files.File.Exists(path), "which deletes it as it is disposed");
     }
 
+    // the handlers, made in the server's container, keep the text of a form's document where the host's services read it: the rename's and the tools'.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task AFormDocumentTheClientOpens_IsKeptByTheHostsService()
+    {
+        var state = new ServerStateProvider(Options.Create(new SdkServerOptions()));
+        await using var host = HostServices(new MockFileSystem(), state);
+        var xaml = DocumentUri.FromFileSystemPath(Path.Combine(Root, "Board.xaml"));
+
+        // the server answers the client's shutdown after what the client sent before it.
+        await ServeAsync(host, state, (client, token) =>
+        {
+            client.SendNotification(new DidOpenTextDocumentParams
+            {
+                TextDocument = new TextDocumentItem { Uri = xaml, LanguageId = "xml", Version = 1, Text = "<Form />" },
+            });
+            return Task.CompletedTask;
+        });
+
+        Assert.AreEqual(("<Form />", 1), host.GetRequiredService<OpenFormDocuments>().Of(xaml.GetFileSystemPath()));
+    }
+
     // the host's container, as the language server's host makes it: the platform's services, over the test's file system and options.
     internal static ServiceProvider HostServices(IFileSystem files, IServerStateProvider state)
     {

@@ -70,7 +70,7 @@ public sealed class RenameServiceTests
         }
     }
 
-    private RenameService Sut(IWorkspaceProjects? projects = null)
+    private RenameService Sut(IWorkspaceProjects? projects = null, OpenFormDocuments? openForms = null)
     {
         var source = new InMemoryLibrarySource();
         var libraries = Substitute.For<IReferencedLibraryService>();
@@ -79,7 +79,7 @@ public sealed class RenameServiceTests
         var options = Options.Create(new SdkAppOptions { Workspace = new SdkWorkspaceOptions { WorkspaceUri = Root, Language = "vba" } });
         projects ??= OneProject.Registry();
         return new RenameService(_documents, _parsing, OneProject.Composer(_documents, _parsing, libraries, options, projects), libraries, options,
-            NullLogger<RenameService>.Instance, projects);
+            NullLogger<RenameService>.Instance, projects, openForms: openForms);
     }
 
     private static Uri Document(string fileName) => DocumentUri.From(Path.Combine(Root, fileName)).ToUri();
@@ -246,6 +246,83 @@ public sealed class RenameServiceTests
             .Single(change => change.TextDocument.Uri.ToUri().AbsoluteUri == Document("Board.xaml").AbsoluteUri).Edits.Single();
         var start = xaml.IndexOf("Name=\"Board", StringComparison.Ordinal) + "Name=\"".Length;
         Assert.AreEqual((new Range(0, start, 0, start + "Board".Length), "Panel"), (named.Range, named.NewText));
+    }
+
+    // the .xaml of the form Board as it is saved, and as the client has it: a comment line is added, and the name is further along its line.
+    private const string SavedXaml = "<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Name=\"Board\" Caption=\"Board\">\n</Form>\n";
+    private const string OpenXaml = "<!-- mine -->\n<Form xmlns=\"https://rubberduckvba.ca/schemas/rdforms\" FormatVersion=\"1\" Caption=\"Board game\" Name=\"Board\">\n</Form>\n";
+
+    // an RDForms form of a name, with the saved text of its .xaml, which the client may have open with another.
+    private OpenFormDocuments Form(string name, string saved, string? open)
+    {
+        var form = new WorkspaceDocument(name + ".rdform", Root, "Attribute VB_Name = \"" + name + "\"\r\nPublic Sub Go()\r\nEnd Sub\r\n", version: 1)
+        {
+            Companion = System.Text.Encoding.UTF8.GetBytes(saved),
+        };
+        var all = _documents.GetAllDocuments().ToList();
+        _documents.GetAllDocuments().Returns([.. all, form]);
+        var uri = form.Id.Uri.ToUri();
+        _documents.TryGetDocument(uri, out Arg.Any<WorkspaceDocument>()).Returns(call => { call[1] = form; return true; });
+        _parsing.ParseDocumentAsync(uri, Arg.Any<CancellationToken>()).Returns(Task.FromResult(new ModuleParser().Parse(uri, ParsingClientService.ModuleSourceOf(form))));
+
+        var openForms = new OpenFormDocuments(NullLogger<OpenFormDocuments>.Instance);
+        if (open is not null)
+        {
+            openForms.Opened(DocumentUri.From(Document(name + ".xaml")), open, 4);
+        }
+
+        return openForms;
+    }
+
+    // the one edit of the form's .xaml that a rename of the form makes, and the version it names.
+    private async Task<(Range Range, string NewText, int? Version)> XamlEditAsync(string name, string newName, OpenFormDocuments openForms)
+    {
+        var answer = await Sut(openForms: openForms).RenameAsync(Document(name + ".rdform"), new Position(0, 22), newName, CancellationToken.None);
+
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        var edit = answer.Value.DocumentChanges!.Where(change => change.IsTextDocumentEdit).Select(change => change.TextDocumentEdit!)
+            .Single(change => change.TextDocument.Uri.ToUri().AbsoluteUri == Document(name + ".xaml").AbsoluteUri);
+        var named = edit.Edits.Single();
+        return (named.Range, named.NewText, edit.TextDocument.Version);
+    }
+
+    // where the text writes the form's name, on the line given.
+    private static Range NameRange(string text, int line, string name)
+    {
+        var start = text.Split('\n')[line].IndexOf("Name=\"" + name, StringComparison.Ordinal) + "Name=\"".Length;
+        return new Range(line, start, line, start + name.Length);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsForm_IsRenamedInTheOpenTextOfItsDocument()
+    {
+        var openForms = Form("Board", SavedXaml, OpenXaml);
+
+        var edit = await XamlEditAsync("Board", "Panel", openForms);
+
+        Assert.AreEqual((NameRange(OpenXaml, 1, "Board"), "Panel", (int?)4), edit);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsForm_RenamedTwiceBeforeASave_IsRenamedInItsDocumentBothTimes()
+    {
+        var open = OpenXaml.Replace("Name=\"Board\"", "Name=\"Panel\"");
+        var openForms = Form("Panel", SavedXaml, open);
+
+        var edit = await XamlEditAsync("Panel", "Score", openForms);
+
+        Assert.AreEqual((NameRange(open, 1, "Panel"), "Score", (int?)4), edit);
+    }
+
+    [TestMethod]
+    public async Task AnRDFormsForm_WhoseDocumentWasClosed_IsRenamedInTheSavedText()
+    {
+        var openForms = Form("Board", SavedXaml, OpenXaml);
+        openForms.Closed(DocumentUri.From(Document("Board.xaml")));
+
+        var edit = await XamlEditAsync("Board", "Panel", openForms);
+
+        Assert.AreEqual((NameRange(SavedXaml, 0, "Board"), "Panel", (int?)null), edit);
     }
 
     [TestMethod]
