@@ -1100,12 +1100,12 @@ public sealed class SymbolRenameTests
     [TestMethod]
     public void APrivateMember_IsRenamed_BesideUsesThatAreNotOfIt()
     {
-        static string Declaring(string reset) => Gadget($"Private Sub {reset}()", "End Sub", "Public Sub Go()", $"    {reset}", "End Sub");
-        var other = Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Reset()", "End Sub");
-        var main = Module("Main", "Public Sub One(ByVal o As Object)", "    Dim x As Other", "    x.Reset", "    o.Reset", "End Sub");
-        var context = Compose(("Gadget", Declaring("Reset")), ("Other", other), ("Main", main));
+        static string Declaring(string wipe) => Gadget($"Private Sub {wipe}()", "End Sub", "Public Sub Go()", $"    {wipe}", "End Sub");
+        var other = Lines("VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Other\"", "Public Sub Wipe()", "End Sub");
+        var main = Module("Main", "Public Sub One(ByVal o As Object)", "    Dim x As Other", "    x.Wipe", "    o.Wipe", "End Sub");
+        var context = Compose(("Gadget", Declaring("Wipe")), ("Other", other), ("Main", main));
 
-        var plan = Rename(context, "Gadget", "Private Sub", "Reset", "Clear");
+        var plan = Rename(context, "Gadget", "Private Sub", "Wipe", "Clear");
 
         Assert.AreEqual(Declaring("Clear"), Renamed(context, plan, "Gadget"));
         Assert.AreEqual(other, Renamed(context, plan, "Other"));
