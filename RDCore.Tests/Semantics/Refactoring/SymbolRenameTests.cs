@@ -1661,6 +1661,36 @@ public sealed class SymbolRenameTests
     }
 
     [TestMethod]
+    [DataRow("VB.UserControl", DisplayName = "a UserControl")]
+    [DataRow("VB.PropertyPage", DisplayName = "a property page")]
+    public void TheFirstBeginLineOfADesigner_IsRenamedWithItsModule(string root)
+    {
+        string Designed(string name) => Lines(
+            "VERSION 5.00", $"Begin {root} {name}", "   ScaleHeight = 100", "End", $"Attribute VB_Name = \"{name}\"", "Public Sub Go()", "End Sub");
+        var context = Compose(("Gauge", Designed("Gauge")));
+
+        var plan = Rename(context, "Gauge", "VB_Name", "Gauge", "Meter");
+
+        Assert.AreEqual(Designed("Meter"), Renamed(context, plan, "Gauge"));
+    }
+
+    [TestMethod]
+    [Ignore("Not supported yet: an argument named in a late-bound call of a default member is not offered by the rename of the parameter it may name.")]
+    public void AnArgumentNamedInALateBoundCallOfADefaultMember_IsOfferedToConfirm()
+    {
+        var box = Lines(
+            "VERSION 1.0 CLASS", "BEGIN", "  MultiUse = -1  'True", "END", "Attribute VB_Name = \"Box\"",
+            "Public Function Move(ByVal left As Long) As Long", "Attribute Move.VB_UserMemId = 0", "    Move = left", "End Function");
+        static string Main(string name) => Module("Main", "Public Sub Bar(ByVal late As Object)", $"    Debug.Print late({name}:=1)", "End Sub");
+        var context = Compose(("Box", box), ("Main", Main("left")));
+
+        var plan = Rename(context, "Box", "Public Function Move", "left", "x");
+
+        Assert.AreEqual(Main("x"), Renamed(context, plan, "Main"));
+        Assert.IsTrue(plan.Edits.Where(edit => SymbolUri.ModuleNameOf(edit.Module) == "Main").All(edit => edit.IsLateBound));
+    }
+
+    [TestMethod]
     public void AClass_IsRenamedWhereItsNameIsWritten()
     {
         var context = Compose(("Class1", Class1), ("Main", Module("Main", "Public Sub One()", "    Dim c As Class1", "    Set c = New Class1", "End Sub")));
