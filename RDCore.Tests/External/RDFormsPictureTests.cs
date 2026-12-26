@@ -46,6 +46,7 @@ public sealed class RDFormsPictureTests
             "  <Image Name=\"Image3\" />\n" +
             "  <PictureBox Name=\"Picture1\" />\n" +
             "  <TextBox Name=\"Text1\" />\n" +
+            "  <ListBox Name=\"List1\" />\n" +
             "</Form>\n";
         return new FormDefinition("Form1", ReadOnlyMemory<byte>.Empty) { Kind = FormDesignerKind.RDForms, Caption = "Form1", DesignerText = document };
     }
@@ -91,6 +92,9 @@ public sealed class RDFormsPictureTests
             "   End\r\n" +
             "   Begin VB.TextBox Text1 \r\n" +
             "      TabIndex        =   1\r\n" +
+            "   End\r\n" +
+            "   Begin VB.ListBox List1 \r\n" +
+            "      TabIndex        =   2\r\n" +
             "   End\r\n" +
             "   Begin MSComctlLib.ImageList ImageList1 \r\n" +
             "      BeginProperty Images {2C247F25-8591-11D1-B16A-00C0F0283628} \r\n" +
@@ -337,6 +341,46 @@ public sealed class RDFormsPictureTests
             Read = read();
         }
     }
+
+    [TestMethod]
+    [DataRow(FormDesignerKind.VisualBasic6, false, DisplayName = "VB6: the program's empty picture, as LoadPicture() gives")]
+    [DataRow(FormDesignerKind.VisualBasic6, true, DisplayName = "VB6: the picture of an Image that has none")]
+    [DataRow(FormDesignerKind.RDForms, false, DisplayName = "RDForms: the program's empty picture")]
+    public void AnItemGivenAnEmptyPicture_ReadsNothing(FormDesignerKind kind, bool ofAnImage) => OnForm(kind, (host, form) =>
+    {
+        var list = Control(host, form, "List1");
+        _ = Invoke(host, list, "AddItem", AutomationInvocation.Method, "a");
+        _ = Invoke(host, list, "ItemIcon", AutomationInvocation.Set, 0, PictureOf(host, form, "Image1"));
+        var empty = ofAnImage ? PictureOf(host, form, "Image3") : ProgramsPicture([]);
+
+        _ = Invoke(host, list, "ItemIcon", AutomationInvocation.Set, 0, empty);
+
+        Assert.IsTrue(IsNothing(Get(host, list, "ItemIcon", 0)));
+    });
+
+    [TestMethod]
+    [DataRow(FormDesignerKind.VisualBasic6)]
+    [DataRow(FormDesignerKind.RDForms)]
+    public void APicturesPalette_IsReadAndAssigned_AndRefusedForAnIcon(FormDesignerKind kind) => OnForm(kind, (host, form) =>
+    {
+        // what MS-VBA raises for hPal on a picture with no palette (E_FAIL).
+        const int noPalette = unchecked((int)0x80004005);
+        var (bitmap, icon) = (PictureOf(host, form, "Image1"), PictureOf(host, form, "Image1", "MouseIcon"));
+        Assert.AreEqual("0", TextOf(Get(host, bitmap, "hPal")));
+
+        _ = Invoke(host, bitmap, "hPal", AutomationInvocation.Let, 5);
+
+        Assert.AreEqual("5", TextOf(Get(host, bitmap, "hPal")));
+        Assert.AreEqual(noPalette, ErrorOf(() => Get(host, icon, "hPal")));
+        Assert.AreEqual(noPalette, ErrorOf(() => Invoke(host, icon, "hPal", AutomationInvocation.Let, 5)));
+    });
+
+    [TestMethod]
+    [DataRow("StdPicture", true)]
+    [DataRow("Picture", true)]
+    [DataRow("IPicture", false)]
+    public void APictureOfTheFormsFile_IsOfStdolesPictureClasses(string className, bool expected) => OnForm(FormDesignerKind.VisualBasic6, (host, form) =>
+        Assert.AreEqual(expected, host.Server.IsInstanceOf(PictureOf(host, form, "Image1"), "stdole", className)));
 
     [TestMethod]
     public void AnImageListsPicture_OfTheFile_IsReadAndGivenToAnImage() => OnForm(FormDesignerKind.VisualBasic6, (host, form) =>

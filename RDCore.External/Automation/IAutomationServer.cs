@@ -218,7 +218,7 @@ public interface IAutomationServer : SDK.Runtime.Abstract.Execution.IExternalObj
     /// Gets what an object pictures, when it is a picture that this server holds: a picture of a form's file, which a form host makes for the program.
     /// </summary>
     /// <remarks>
-    /// What <c>SavePicture</c>, and another server that is given the picture, make a picture of their own from.
+    /// What <c>SavePicture</c> makes a picture of its own from.
     /// </remarks>
     /// <param name="target">The handle of the object.</param>
     /// <returns>The picture's file and the image of it; <see langword="null"/> for any other object, and for a server that cannot tell.</returns>

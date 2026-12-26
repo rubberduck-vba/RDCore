@@ -42,7 +42,7 @@ internal sealed class RDFormsPictures
     public void HoldItem(ComponentItem item, object? value, byte[]? bytes) => Hold((item.Identity, OfItem), value, bytes);
 
     // an item's picture, as the program reads it: its own, while the item has what it was given; Nothing for none.
-    public object ItemPictureOf(ComponentItem item, byte[]? stored) => Read((item.Identity, OfItem), stored, hasEmpty: false);
+    public object ItemPictureOf(ComponentItem item, byte[]? stored) => stored is null ? RDFormsValues.Nothing : Read((item.Identity, OfItem), stored, hasEmpty: false);
 
     // an item is gone, and what the program held of it.
     public void LetGo(ComponentItem item) => Release((item.Identity, OfItem));
@@ -55,12 +55,14 @@ internal sealed class RDFormsPictures
         (object, string) key = (component, property.Name);
         _ = _held.Remove(key, out var before);
         Hold(key, value, bytes);
+        var refused = false;
         try
         {
             assign(bytes);
         }
         catch (FormErrorException)
         {
+            refused = true;
             Release(key);
             if (before is not null)
             {
@@ -69,10 +71,13 @@ internal sealed class RDFormsPictures
 
             throw;
         }
-
-        if (before is not null)
+        finally
         {
-            Tell(before);
+            // after any other exception too: nothing else would tell the session of the one before.
+            if (!refused && before is not null)
+            {
+                Tell(before);
+            }
         }
     }
 

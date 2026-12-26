@@ -130,6 +130,8 @@ public sealed class VisualBasicFormPictureTests
     public async Task APictureSetInTheDesigner_IsReadAndGivenToAnotherControl()
     {
         var printed = await RunWithDesignerPicturesAsync(
+            "Set p = Form8.Image2.Picture",
+            "Debug.Print Err.Number & \" \" & (TypeOf p Is StdPicture) & \" \" & (TypeOf p Is Picture) & \" \" & (TypeOf p Is IPicture)",
             "Set Form8.Image1.Picture = Form8.Image2.Picture",
             "Debug.Print Err.Number & \" \" & (Form8.Image1.Picture Is Form8.Image2.Picture)",
             "Set Form8.Image3.DragIcon = Form8.Image2.Picture",
@@ -138,7 +140,7 @@ public sealed class VisualBasicFormPictureTests
             "Debug.Print (Form8.Image1.Picture Is Nothing) & \" \" & TypeName(Form8.Image1.Picture)",
             "Debug.Print Form8.Picture1.Picture = 0");
 
-        CollectionAssert.AreEqual(new[] { "0 True", "0 True", "0 3", "False Picture", "True" }, printed, string.Join(" | ", printed));
+        CollectionAssert.AreEqual(new[] { "0 True True False", "0 True", "0 True", "0 3", "False Picture", "True" }, printed, string.Join(" | ", printed));
     }
 
     [TestMethod]
