@@ -10,7 +10,8 @@ using RDCore.SDK.Workspace.Forms;
 namespace RDCore.LanguageServer.Server.Handlers.Document;
 
 // The handlers of the document lifecycle (LSP 3.17 §Text Document Synchronization). Each only says what the client said: what the server does about it is the
-// lifecycle service's, which keeps the protocol out of what it decides. An RDForms form's document (.xaml) is no module: what is said of it goes to OpenFormDocuments.
+// lifecycle service's, which keeps the protocol out of what it decides. An RDForms form's document (.xaml) is not a module: what is said of it goes to
+// OpenFormDocuments.
 
 // open, change and close also ask for the .xaml files of RDForms forms; a save says nothing the server reads of them.
 internal static class FormDocumentSelector
@@ -22,7 +23,9 @@ internal static class FormDocumentSelector
 /// <summary>
 /// <c>textDocument/didOpen</c>: the client opened a document, and from now on its text is the client's.
 /// </summary>
-internal sealed class DidOpenTextDocumentHandler(IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms) : DidOpenTextDocumentHandlerBase
+internal sealed class DidOpenTextDocumentHandler(
+    IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms)
+    : DidOpenTextDocumentHandlerBase
 {
     public override Task<Unit> Handle(DidOpenTextDocumentParams request, CancellationToken cancellationToken)
     {
@@ -51,7 +54,9 @@ internal sealed class DidOpenTextDocumentHandler(IDocumentLifecycleService lifec
 /// <summary>
 /// <c>textDocument/didChange</c>: the client edited a document it has open.
 /// </summary>
-internal sealed class DidChangeTextDocumentHandler(IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms) : DidChangeTextDocumentHandlerBase
+internal sealed class DidChangeTextDocumentHandler(
+    IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms)
+    : DidChangeTextDocumentHandlerBase
 {
     public override Task<Unit> Handle(DidChangeTextDocumentParams request, CancellationToken cancellationToken)
     {
@@ -123,7 +128,9 @@ internal sealed class DidSaveTextDocumentHandler(IDocumentLifecycleService lifec
 /// <summary>
 /// <c>textDocument/didClose</c>: the client closed a document, and its text is no longer the client's.
 /// </summary>
-internal sealed class DidCloseTextDocumentHandler(IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms) : DidCloseTextDocumentHandlerBase
+internal sealed class DidCloseTextDocumentHandler(
+    IDocumentLifecycleService lifecycle, TextDocumentSelector selector, IncomingDocumentChanges incoming, OpenFormDocuments openForms)
+    : DidCloseTextDocumentHandlerBase
 {
     public override async Task<Unit> Handle(DidCloseTextDocumentParams request, CancellationToken cancellationToken)
     {

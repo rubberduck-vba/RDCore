@@ -23,7 +23,8 @@ namespace RDCore.LanguageServer.Assistant;
 
 // what the tools do with the code actions of a document: the actions of a range, found again from an id, and their edits as each document's change.
 internal sealed class FixToolEdits(AssistantDocuments documents, IDocumentDiagnosticsService diagnostics,
-    IDocumentLifecycleService lifecycle, CodeActionService actions, IWorkspaceDocumentService texts, OpenFormDocuments openForms, IFileSystem fileSystem, IClientEdits client)
+    IDocumentLifecycleService lifecycle, CodeActionService actions, IWorkspaceDocumentService texts, OpenFormDocuments openForms,
+    IFileSystem fileSystem, IClientEdits client)
 {
     // what the client the edits are applied by said it can do.
     public ClientCapabilities? ClientCapabilities => client.Capabilities;

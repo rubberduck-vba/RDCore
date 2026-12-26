@@ -57,7 +57,7 @@ internal sealed class OpenFormDocuments(ILogger<OpenFormDocuments> logger)
     // by the path of the file; none for one the client does not have open.
     public (string Text, int Version)? Of(string path) => _documents.TryGetValue(path, out var document) ? document : null;
 
-    // a document that is no file (untitled:, git:) is no form's.
+    // a document that is no file (untitled:, git:) is not a form's.
     private static string? PathOf(DocumentUri uri)
         => string.Equals(uri.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase) ? uri.GetFileSystemPath() : null;
 }

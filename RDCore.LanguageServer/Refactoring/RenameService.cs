@@ -177,7 +177,8 @@ internal sealed class RenameService(
         var described = hasWorkspace ? SymbolUri.Root(documents.WorkspaceRoot) : lone[0].ProjectRoot;
         return new RenameWorkspace(parts)
         {
-            IsOpen = documents.IsOpen, OpenForm = path => openForms?.Of(path), ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
+            IsOpen = documents.IsOpen, OpenForm = path => openForms?.Of(path),
+            ProjectFileEdit = ProjectFileEditOf, Stage = stagedFiles is null ? null : stagedFiles.Stage,
             Libraries = librarySource,
             Described = library => referencedLibraries.DescribedSymbolsOf(described, library),
         };

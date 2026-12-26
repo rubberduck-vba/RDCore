@@ -100,7 +100,8 @@ public sealed class DocumentSynchronizationHandlerTests
     public async Task AXaml_IsKept_AndNeverOpenedAsAModule()
     {
         await new DidOpenTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms).Handle(
-            new DidOpenTextDocumentParams { TextDocument = new TextDocumentItem { Uri = Xaml, Text = "<Form />", Version = 1, LanguageId = "xml" } }, CancellationToken.None);
+            new DidOpenTextDocumentParams { TextDocument = new TextDocumentItem { Uri = Xaml, Text = "<Form />", Version = 1, LanguageId = "xml" } },
+            CancellationToken.None);
         var opened = _openForms.Of(Xaml.GetFileSystemPath());
 
         await new DidChangeTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms).Handle(
@@ -128,11 +129,15 @@ public sealed class DocumentSynchronizationHandlerTests
         var client = new ClientCapabilities();
         static string?[] Patterns(TextDocumentSelector selector) => selector.Select(filter => filter.Pattern).ToArray();
 
-        var open = Registered<TextDocumentOpenRegistrationOptions>(new DidOpenTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms)).DocumentSelector!;
-        var change = Registered<TextDocumentChangeRegistrationOptions>(new DidChangeTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms)).DocumentSelector!;
-        var close = Registered<TextDocumentCloseRegistrationOptions>(new DidCloseTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms)).DocumentSelector!;
+        var open = Registered<TextDocumentOpenRegistrationOptions>(
+            new DidOpenTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms)).DocumentSelector!;
+        var change = Registered<TextDocumentChangeRegistrationOptions>(
+            new DidChangeTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms)).DocumentSelector!;
+        var close = Registered<TextDocumentCloseRegistrationOptions>(
+            new DidCloseTextDocumentHandler(_lifecycle, _selector, _incoming, _openForms)).DocumentSelector!;
         var willSave = Registered<TextDocumenWillSaveRegistrationOptions>(new WillSaveTextDocumentHandler(_lifecycle, _selector)).DocumentSelector!;
-        var willSaveWaitUntil = Registered<TextDocumentWillSaveWaitUntilRegistrationOptions>(new WillSaveWaitUntilTextDocumentHandler(_lifecycle, _selector)).DocumentSelector!;
+        var willSaveWaitUntil = Registered<TextDocumentWillSaveWaitUntilRegistrationOptions>(
+            new WillSaveWaitUntilTextDocumentHandler(_lifecycle, _selector)).DocumentSelector!;
         var save = Registered<TextDocumentSaveRegistrationOptions>(new DidSaveTextDocumentHandler(_lifecycle, _selector)).DocumentSelector!;
 
         foreach (var selector in new[] { open, change, close })
