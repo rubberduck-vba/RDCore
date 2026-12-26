@@ -422,7 +422,7 @@ public static class SymbolRename
             .Select(site => new RenameEdit(site.Module, site.Range, newName, Document: site.Document))], null);
     }
 
-    // where the code writes the new name as a value already (a variable, a procedure), a module or an Enum must not become what it means. A Type is no value.
+    // where the code writes the new name as a value already (a variable, a procedure), a module or an Enum must not become what it means. A Type is not a value.
     private static RenameRefusal? TakenValueOf(RenameContext context, Symbol type, string newName)
     {
         var meanings = RenameBinding.DefinedTogether(context, type).Select(defined => defined.SemanticId).ToHashSet();
