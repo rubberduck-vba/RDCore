@@ -40,6 +40,22 @@ Après une modification du projet dans l'IDE de VB6, importez de nouveau le `.vb
 `.rdproj` dit du nom, des références, des fichiers et des arguments de compilation conditionnelle. Le `.rdproj` garde le reste, comme ses fichiers de
 paramètres. Sans `--force`, `rdc import` garde un `.rdproj` existant.
 
+### Un projet dans une autre page de codes
+
+Un fichier enregistré par VB6 contient son texte dans la page de codes ANSI de l'ordinateur qui l'a écrit. RDCore ne la détecte pas : il prend la page de
+codes du paramètre `Environment.AnsiCodePage`, qui vaut 1252 (Europe de l'Ouest) tant que vous n'en choisissez pas une autre. Avec la mauvaise, un
+formulaire et le code affichent de mauvaises lettres, sans aucun message. Choisissez celle de l'ordinateur du projet :
+
+```
+rdc config Environment.AnsiCodePage 1251
+```
+
+Les plus courantes sont 1250 (Europe centrale), 1251 (cyrillique), 932 (japonais) et 936 (chinois simplifié).
+
+Le paramètre vaut pour les fichiers de module qui n'ont pas de marque d'ordre des octets et ne sont pas en UTF-8 valide, et pour les textes qu'un
+formulaire VB6 garde dans son `.frx`, comme un long texte, les éléments d'une liste et une infobulle. Il prend effet au prochain démarrage de la
+plateforme. Un programme produit par `rdc build` garde la page de codes avec laquelle il a été construit : reconstruisez-le.
+
 ---
 ## Le langage
 
