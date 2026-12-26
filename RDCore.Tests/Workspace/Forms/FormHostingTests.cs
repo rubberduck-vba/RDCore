@@ -2,6 +2,7 @@
 using RDCore.External.Native;
 using RDCore.External.Windows.Automation;
 using RDCore.External.Windows.Forms;
+using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Runtime.Abstract.Execution;
 using RDCore.SDK.Runtime.Libraries;
 using RDCore.SDK.Workspace.Forms;
@@ -965,6 +966,35 @@ public sealed class FormHostingTests
         }, libraries: new ModuleWorkspace.WorkspaceLibraries(["MSForms"], Shipped, Outside: world), engine: engine, forms: [ExampleView(Resizes)]);
 
         CollectionAssert.AreEqual(new[] { "Resize", "after" }, printed, string.Join(" | ", printed));
+    }
+
+    // observed in Excel for a size set by Main: an error that UserForm_Resize leaves ends the program, whatever On Error the code that sets the size has. A
+    // form shown modal is hidden for it.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("ExampleView.Width = 300", "Resize", DisplayName = "a size set by Main")]
+    [DataRow("ExampleView.Show vbModal", "Activate | Resize", DisplayName = "a size set in UserForm_Activate, shown modal")]
+    [DataRow("ExampleView.Show vbModeless", "Activate | Resize", DisplayName = "a size set in UserForm_Activate, shown modeless")]
+    public async Task AnErrorInUserFormResize_EndsTheProgram(string raises, string expected)
+    {
+        RequireMicrosoftForms();
+        string[] code =
+        [
+            "Private Sub UserForm_Activate()", "    On Error Resume Next", "    Debug.Print \"Activate\"", "    Me.Width = 300", "    Debug.Print \"set\"",
+            "    Me.Hide", "End Sub",
+            "Private Sub UserForm_Resize()", "    Debug.Print \"Resize\"", "    Err.Raise 1000", "End Sub",
+        ];
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (world, apartment) = InProcess();
+            using var _ = apartment;
+            await ModuleWorkspace.InspectAsync([], Program("On Error Resume Next", raises, "Debug.Print \"after\""), (_, result, _) =>
+            {
+                Assert.AreEqual(expected, string.Join(" | ", result.Output.Select(line => line.Trim())), engine.ToString());
+                Assert.AreEqual((ExecutionOutcome.RuntimeError, 1000), (result.Outcome, result.ErrorNumber), $"{engine}: {result.ErrorMessage}");
+                return Task.CompletedTask;
+            }, libraries: new ModuleWorkspace.WorkspaceLibraries(["MSForms"], Shipped, Outside: world), engine: engine, forms: [ExampleView(code)]);
+        }
     }
 
     [TestMethod]

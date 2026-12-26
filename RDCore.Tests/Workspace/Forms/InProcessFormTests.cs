@@ -451,6 +451,24 @@ public sealed class InProcessFormTests
         }
     }
 
+    // the window raises its first Resize inside Show: the error of its handler ends the program there, and a modal form is hidden for it. The click only
+    // unloads the form of a program that goes on, so that its run is over.
+    [TestMethod]
+    [TestCategory(TestCategories.Slow)]
+    [DataRow("vbModal")]
+    [DataRow("vbModeless")]
+    public async Task AnErrorInFormResize_AsTheFormIsShown_EndsTheProgram(string modal)
+    {
+        var form = Form("Form1", Sub("Form_Resize()", "Debug.Print \"Resize\": Err.Raise 5"), Sub("Command1_Click()", "Unload Me"));
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            var (result, printed) = await RunAsync(engine, $"On Error Resume Next: Form1.Show {modal}: Debug.Print \"after\"",
+                [("Form1", form, FormDesigner.Read(form)!)], (_, shown) => Click(shown, ["Command1"]));
+
+            Assert.AreEqual((ExecutionOutcome.RuntimeError, 5, "Resize"), (result.Outcome, result.ErrorNumber, string.Join(" | ", printed)), engine.ToString());
+        }
+    }
+
     // a button of a modal form, which a handler of the other form shows, ends the program: none of the program's code runs after the Show (observed in
     // Excel, of an error).
     [TestMethod]
