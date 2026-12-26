@@ -215,8 +215,10 @@ public sealed class RefactoringWireTests
             TextDocument = new TextDocumentIdentifier(DocumentUri.From(uri)), Position = new Position(0, 22), NewName = "Panel",
         }, timeout.Token);
 
-        var edit = renamed!.DocumentChanges!.Where(change => change.IsTextDocumentEdit).Select(change => change.TextDocumentEdit!)
-            .Single(change => change.TextDocument.Uri.ToUri().AbsoluteUri == xaml.ToUri().AbsoluteUri);
+        // by path: an address that crossed the wire may be written otherwise (c%3A for C:).
+        var edits = renamed!.DocumentChanges!.Where(change => change.IsTextDocumentEdit).Select(change => change.TextDocumentEdit!).ToArray();
+        var edit = edits.SingleOrDefault(change => WorkspacePaths.Comparer.Equals(change.TextDocument.Uri.GetFileSystemPath(), xaml.GetFileSystemPath()));
+        Assert.IsNotNull(edit, $"no edit of {xaml}, only of: {string.Join(", ", edits.Select(change => change.TextDocument.Uri))}");
         Assert.AreEqual(2, edit.TextDocument.Version);
         var named = edit.Edits.Single();
         Assert.AreEqual(opened.Replace("Name=\"Board\"", "Name=\"Panel\""), DocumentText.Apply(opened, named.Range, named.NewText));
