@@ -1081,7 +1081,7 @@ public sealed class SymbolRenameTests
             "End Sub")));
 
         var plan = Rename(context, "Gadget", declaration, name, "Other1");
-        var prepared = SymbolRename.Prepare(context, ModuleUri("Gadget"), At(context, "Gadget", use, name));
+        var prepared = SymbolRename.Prepare(context, ModuleUri("Gadget"), At(context, "Gadget", use, $".{name}"));
 
         AssertUnresolved(plan.Refusal, "Gadget", 11);
         Assert.AreEqual(RenameRefusalKind.Unresolved, prepared.Refusal?.Kind, "asked at the use");
