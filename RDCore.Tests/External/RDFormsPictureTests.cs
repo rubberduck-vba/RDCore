@@ -302,6 +302,7 @@ public sealed class RDFormsPictureTests
     });
 
     [TestMethod]
+    [DoNotParallelize]
     [DataRow(FormDesignerKind.VisualBasic6, "Change")]
     [DataRow(FormDesignerKind.RDForms, "Changed")]
     public void APictureBoxsChange_ReadsTheProgramsOwnPicture(FormDesignerKind kind, string raised) => OnForm(kind, (host, form) =>
@@ -310,8 +311,11 @@ public sealed class RDFormsPictureTests
         var given = ProgramsPicture(Gif);
         var sink = new Reading(() => Get(host, box, "Picture"));
         host.Server.Advise(box, sink);
+        host.Show(form, modal: false);
+        host.DoEvents();
 
         Set(host, box, "Picture", given);
+        host.DoEvents();
 
         CollectionAssert.Contains(sink.Raised, raised);
         Assert.AreSame(given, sink.Read);
@@ -348,9 +352,12 @@ public sealed class RDFormsPictureTests
     });
 
     [TestMethod]
+    [DoNotParallelize]
     public void PaintPicture_DrawsAPictureOfTheFile_AndRefusesAnEmptyOne() => OnForm(FormDesignerKind.VisualBasic6, (host, form) =>
     {
         var box = Control(host, form, "Picture1");
+        host.Show(form, modal: false);
+        host.DoEvents();
         var point = () => TextOf(Get(host, box, "Point", 1f, 1f));
         Assert.AreEqual(TextOf(Grey), point());
 
