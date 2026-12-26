@@ -828,6 +828,135 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(RenameRefusalKind.Conflict, plan.Refusal?.Kind);
     }
 
+    // MS-VBAL §5.6.10: a name that two modules declare is ambiguous: it is declared, and a name is not given it anew.
+    [TestMethod]
+    [DataRow("Debug.Print Billing.Red", "Public Const Red", "Red", DisplayName = "a constant written after its project")]
+    [DataRow("Debug.Print Billing.Tint()", "Public Function Tint", "Tint", DisplayName = "a function written after its project")]
+    [DataRow("Debug.Print Tint()", "Public Function Tint", "Tint", DisplayName = "a function called with nothing before it")]
+    [DataRow("Debug.Print Tint", "Public Function Tint", "Tint", DisplayName = "a function read with no parentheses")]
+    public void ANameTwoModulesDeclare_IsNotGiven_WhereTheCodeWritesTheRenamedOne(string line, string declaration, string name)
+    {
+        var context = ComposeReferencing([],
+        [
+            ("Paints", Module("Paints", "Public Const Red As Long = 1", "Public Function Tint() As Long", "End Function")),
+            ("Ones", Module("Ones", "Public Function Blue() As Long", "End Function")),
+            ("Twos", Module("Twos", "Public Function Blue() As Long", "End Function")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Paints", declaration, name, "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    [TestMethod]
+    [DataRow("Debug.Print Color.Green", "Public Enum Color", "Color", DisplayName = "an Enum, before its member")]
+    [DataRow("Debug.Print Paints.Red", "VB_Name = \"Paints\"", "Paints", DisplayName = "a module, before its member")]
+    public void ANameTwoModulesDeclare_IsNotGivenTo_AnEnumOrAModule_TheCodeWrites(string line, string declaration, string name)
+    {
+        var context = Compose(
+            ("Paints", Module("Paints", "Public Const Red As Long = 1", "Public Enum Color", "    Green", "End Enum")),
+            ("Ones", Module("Ones", "Public Function Blue() As Long", "End Function")),
+            ("Twos", Module("Twos", "Public Function Blue() As Long", "End Function")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")));
+
+        var plan = Rename(context, "Paints", declaration, name, "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    [TestMethod]
+    public void OneOfTwoNamesakes_IsNotGiven_ANameTheCodeWritesAfterItsProject()
+    {
+        // MS-VBAL §5.6.12: after the project's name, Red is ambiguous already, and one of them renamed to Blue would make Billing.Blue so.
+        var context = ComposeReferencing([],
+        [
+            ("Colors", Module("Colors", "Public Const Red As Long = 1")),
+            ("Wines", Module("Wines", "Public Const Red As Long = 2")),
+            ("Shades", Module("Shades", "Public Const Blue As Long = 3")),
+            ("Main", Module("Main", "Public Sub One()", "    Debug.Print Billing.Blue", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Colors", "Const Red", "Red", "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    // MS-VBAL §5.6.10, §5.6.12: an Enum's or a module's new name is one value the code writes already: it would take its place, or be ambiguous with it.
+    [TestMethod]
+    [DataRow("Debug.Print Blue", "Public Enum Color", "Color", DisplayName = "an Enum, to a constant used bare")]
+    [DataRow("Debug.Print Billing.Blue", "Public Enum Color", "Color", DisplayName = "an Enum, to a constant used after its project")]
+    [DataRow("Debug.Print Billing.Blue", "VB_Name = \"Paints\"", "Paints", DisplayName = "a module, to a constant used after its project")]
+    public void AnEnumOrAModule_IsNotGivenTheNameOfAValueTheCodeWrites(string line, string declaration, string name)
+    {
+        var context = ComposeReferencing([],
+        [
+            ("Paints", Module("Paints", "Public Enum Color", "    Green", "End Enum")),
+            ("Shades", Module("Shades", "Public Const Blue As Long = 3")),
+            ("Main", Module("Main", "Public Sub One()", $"    {line}", "End Sub")),
+        ], projectName: "Billing");
+
+        var plan = Rename(context, "Paints", declaration, name, "Blue");
+
+        AssertConflict(plan, "Main", 2, "Blue");
+    }
+
+    [TestMethod]
+    public void ANameThatTwoModulesDeclarePrivately_OrThatOnlyTheRenamedOnesScopeSees_IsGiven()
+    {
+        var context = ComposeReferencing([],
+        [
+            ("Paints", Module("Paints",
+                "Private Const Red As Long = 1",
+                "Public Sub One()",
+                "    Dim Green As Long",
+                "    Green = Red",
+                "End Sub")),
+            ("Ones", Module("Ones", "Private Const Blue As Long = 1")),
+            ("Twos", Module("Twos", "Private Const Blue As Long = 2")),
+        ], projectName: "Billing");
+
+        Assert.IsTrue(Rename(context, "Paints", "Private Const Red", "Red", "Blue").IsValid);
+        Assert.IsTrue(Rename(context, "Paints", "Dim Green", "Green", "Blue").IsValid);
+    }
+
+    [TestMethod]
+    public void AnEnum_IsRenamedToTheNameOfAProcedureOfItsOwnModule()
+    {
+        // MS-VBAL §5.6.10: in a value, the name is the procedure's, and the Enum is a type only.
+        static string Paints(string type) => Module("Paints",
+            $"Public Enum {type}",
+            "    Small",
+            "End Enum",
+            $"Public Property Get Blue() As {type}",
+            "End Property");
+        var context = Compose(("Paints", Paints("Color")), ("Main", Module("Main", "Public Sub One()", "    Debug.Print Blue", "End Sub")));
+
+        var plan = Rename(context, "Paints", "Public Enum", "Color", "Blue");
+
+        Assert.AreEqual(Paints("Blue"), Renamed(context, plan, "Paints"));
+    }
+
+    [TestMethod]
+    public void AType_IsRenamedToTheNameOfAConstant()
+    {
+        var context = Compose(
+            ("Paints", Module("Paints", "Public Type Color", "    Red As Long", "End Type")),
+            ("Shades", Module("Shades", "Public Const Blue As Long = 3")),
+            ("Main", Module("Main", "Public Sub One()", "    Dim c As Color", "    Debug.Print Blue", "End Sub")));
+
+        Assert.IsTrue(Rename(context, "Paints", "Public Type", "Color", "Blue").IsValid);
+    }
+
+    // a rename refused for a name already taken: what has it, and where.
+    private static void AssertConflict(RenamePlan plan, string module, int line, string taken)
+    {
+        Assert.AreEqual(RenameRefusalKind.Conflict, plan.Refusal?.Kind, plan.Refusal?.ToString());
+        StringAssert.Contains(plan.Refusal!.Other, taken);
+        Assert.AreEqual(module, SymbolUri.ModuleNameOf(plan.Refusal.Module!));
+        Assert.AreEqual(line, plan.Refusal.Position.Line);
+    }
+
     [TestMethod]
     [DataRow("IShape", "Public Sub Draw", "Draw", DisplayName = "at its declaration")]
     [DataRow("Square", "Private Sub IShape_Draw", "Draw", DisplayName = "at the part of an implementation's name that is the member's")]
