@@ -114,25 +114,21 @@ internal sealed class ServerEventRouter(
     // hiding the forms of a program that the handler ended is part of the event, which the program's end waits for: the session is not wiped meanwhile.
     private void HandleToTheEnd(AutomationEvent raised)
     {
-        Handle(raised.Name, raised.Arguments, raised.DispatchId);
-        Forms.SessionForms.Of(session).HideAllIfEnded(session);
-    }
-
-    private void Handle(string name, object?[] arguments, int? dispatchId)
-    {
         // taken first: a handler can leave another object in an argument.
-        var passed = AutomationMarshaller.ObjectsIn(arguments).ToList();
+        var passed = AutomationMarshaller.ObjectsIn(raised.Arguments).ToList();
         try
         {
-            RunHandlers(name, arguments, dispatchId);
+            Handle(raised.Name, raised.Arguments, raised.DispatchId);
         }
         finally
         {
             _objects.DiscardUnheld(passed);
         }
+
+        Forms.SessionForms.Of(session).HideAllIfEnded(session);
     }
 
-    private void RunHandlers(string name, object?[] arguments, int? dispatchId)
+    private void Handle(string name, object?[] arguments, int? dispatchId)
     {
         // a program that is ending runs no more of its code: what the server raises as it lets go of the program's objects included.
         if (session.Halt.Pending is RuntimeHaltKind.End)
