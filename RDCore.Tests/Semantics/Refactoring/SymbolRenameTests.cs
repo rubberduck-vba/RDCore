@@ -1361,6 +1361,31 @@ public sealed class SymbolRenameTests
         Assert.AreEqual(Module("Main", "Public Sub One()", "    Dim c As Account", "    Set c = New Account", "End Sub"), Renamed(context, plan, "Main"));
     }
 
+    // the first line of a designer that names another form than the VB_Name does is not the module's name.
+    [TestMethod]
+    public void AForm_WhoseDesignerNamesAnother_IsRenamedInItsVBNameOnly()
+    {
+        string Picker(string name) => Lines(
+            "VERSION 5.00", "Begin VB.Form Older", "   Caption = \"Pick\"", "End", $"Attribute VB_Name = \"{name}\"", "Public Sub Go()", "End Sub");
+        var context = Compose(("Picker", Picker("Picker")));
+
+        var plan = Rename(context, "Picker", "VB_Name", "Picker", "Chooser");
+
+        Assert.AreEqual(Picker("Chooser"), Renamed(context, plan, "Picker"));
+    }
+
+    // a VB_Name that is empty names nothing: the module is named by its file until its rename writes the name there.
+    [TestMethod]
+    public void AModule_WhoseVBNameIsEmpty_IsGivenItsNewNameThere()
+    {
+        string Tools(string name) => Module(name, "Public Sub Go()", "End Sub");
+        var context = Compose(("Tools", Tools("")), ("Main", Module("Main", "Public Sub One()", "    Tools.Go", "End Sub")));
+
+        var plan = Rename(context, "Main", "Tools.Go", "Tools", "Size");
+
+        Assert.AreEqual(Tools("Size"), Renamed(context, plan, "Tools"));
+    }
+
     // MS-VBAL §5.2.3.4: a Private Enum of a module may have the module's name, which only names the module outside of it.
     [TestMethod]
     public void AModule_IsRenamedToTheNameOfItsOwnPrivateEnum()

@@ -48,9 +48,15 @@ public sealed class ModuleOfPartsAddressingTests
 
     private const string Circle = ClassHeader + "Attribute VB_Name = \"Circle\"\r\nOption Explicit\r\n";
 
+    // the Partial part comes before the module's own part, which its file names.
+    private const string PartOfTail = "Partial Module Tail\r\nEnd Module\r\n";
+
+    private const string Tail = "Public Sub Go()\r\nEnd Sub\r\n";
+
     private static readonly Dictionary<string, string> Texts = new()
     {
         ["Program.bas"] = PlainPart, ["Extra.bas"] = PartialPart, ["IShape.cls"] = IShape, ["Circle.cls"] = Circle,
+        ["Before.bas"] = PartOfTail, ["Tail.bas"] = Tail,
     };
 
     // every place count is written: its declaration and its reference in Program.bas, and the two references of Extra.bas.
@@ -145,6 +151,18 @@ public sealed class ModuleOfPartsAddressingTests
             TextOf(answer.Value),
             ("Extra.bas", PartialPart.Replace("Partial Module Program", "Partial Module Runner")),
             ("Program.bas", "Attribute VB_Name = \"Runner\"\r\n" + PlainPart));
+    }
+
+    [TestMethod]
+    public async Task TheRenameOfAModule_WhosePartialPartComesFirst_NamesItInItsOwnPartToo()
+    {
+        var answer = await Sut().RenameAsync(Document("Before.bas"), new Position(0, 16), "Runner", CancellationToken.None);
+
+        Assert.IsNotNull(answer.Value, answer.Refusal);
+        AssertEdited(
+            TextOf(answer.Value),
+            ("Before.bas", PartOfTail.Replace("Tail", "Runner")),
+            ("Tail.bas", "Attribute VB_Name = \"Runner\"\r\n" + Tail));
     }
 
     // the header of Extra.bas names Program at (0,15), where Program.bas writes the end of its Option Explicit.

@@ -96,8 +96,7 @@ internal static class BindingCheck
             var unknown = now.Unknown.Select(Key).ToHashSet();
             var kept = new HashSet<(string, SourcePosition)>();
 
-            // a module's own name refers to nothing an edit of its code changes.
-            foreach (var occurrence in was.Occurrences.Where(occurrence => occurrence.Kind is not OccurrenceKind.ModuleName))
+            foreach (var occurrence in was.Occurrences)
             {
                 // a name inside the text an edit replaced is not kept: what is written in its place is the edit's.
                 if (Moved(edits, occurrence.Key, occurrence.Range) is not { } moved)
@@ -125,8 +124,7 @@ internal static class BindingCheck
                 }
             }
 
-            foreach (var occurrence in now.Occurrences
-                .Where(occurrence => occurrence.Kind is not OccurrenceKind.ModuleName && !kept.Contains(Key(occurrence))))
+            foreach (var occurrence in now.Occurrences.Where(occurrence => !kept.Contains(Key(occurrence))))
             {
                 changes.Add(new(BindingChangeKind.Written, occurrence.Module, name, null, occurrence.Range, null, occurrence.Binding, occurrence.Document));
             }

@@ -128,6 +128,17 @@ public sealed class EncapsulateFieldTests
         Assert.AreEqual("Module2", refusal?.Name);
     }
 
+    // MS-VBAL §5.2.3: a module's own name is no name of its scope.
+    [TestMethod]
+    public void ABackingField_MayHaveTheNameOfItsOwnModule()
+    {
+        var module1 = "Attribute VB_Name = \"Module1\"\r\n" + Counter;
+
+        var text = Encapsulated(Compose(module1, UserHeader), "count", new EncapsulationOptions(BackingField: "Module1"));
+
+        StringAssert.Contains(text, "Private Module1 As Long");
+    }
+
     [TestMethod]
     public void AReadOnlyField_GetsAGetOnly_AndIsStillWrittenInsideItsModule()
     {
