@@ -120,7 +120,17 @@ internal sealed class ServerEventRouter(
     // hiding the forms of a program that the handler ended is part of the event, which the program's end waits for: the session is not wiped meanwhile.
     private void HandleToTheEnd(AutomationEvent raised)
     {
-        Handle(raised.Name, raised.Arguments, raised.DispatchId);
+        // taken first: a handler can leave another object in an argument.
+        var passed = AutomationMarshaller.ObjectsIn(raised.Arguments).ToList();
+        try
+        {
+            Handle(raised.Name, raised.Arguments, raised.DispatchId);
+        }
+        finally
+        {
+            _objects.DiscardUnheld(passed);
+        }
+
         Forms.SessionForms.Of(session).HideAllIfEnded(session);
     }
 

@@ -111,6 +111,25 @@ internal static class AutomationMarshaller
     }
 
     /// <summary>
+    /// The server's own objects in <paramref name="value"/>, alone or in an array: not an object of the session's that the server gives back.
+    /// </summary>
+    public static IEnumerable<object> ObjectsIn(object? value) => value switch
+    {
+        // CS0618: a CurrencyWrapper is how the automation servers' values tell a Currency from a Decimal.
+#pragma warning disable CS0618
+        null or Missing or DBNull or string or decimal or DateTime or ErrorWrapper or CurrencyWrapper or ISessionObjectStandIn => [],
+#pragma warning restore CS0618
+        // CA1416: reading a wrapper's object asks nothing of COM, whatever the platform.
+#pragma warning disable CA1416
+        DispatchWrapper wrapper => ObjectsIn(wrapper.WrappedObject),
+#pragma warning restore CA1416
+        UnknownWrapper wrapper => ObjectsIn(wrapper.WrappedObject),
+        object?[] elements => elements.SelectMany(ObjectsIn),
+        Array array => array.GetType().GetElementType() is { IsValueType: true } ? [] : array.Cast<object?>().SelectMany(ObjectsIn),
+        _ => value.GetType().IsPrimitive ? [] : [value],
+    };
+
+    /// <summary>
     /// The object <paramref name="value"/> refers to, alone or in a <c>Variant</c>; <see langword="null"/> for a value that is not a reference to one.
     /// </summary>
     public static VBRuntimeObjectId? ObjectIn(VBTypedValue value) => value switch
