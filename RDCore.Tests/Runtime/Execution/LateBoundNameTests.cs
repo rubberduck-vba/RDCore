@@ -5,6 +5,7 @@ using RDCore.External.Automation;
 using RDCore.Runtime.Execution.External;
 using RDCore.Runtime.Execution.External.Automation;
 using RDCore.Runtime.LanguageCore.Errors;
+using RDCore.SDK.Model.Errors.Abstract;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -254,6 +255,7 @@ public sealed class LateBoundNameTests
     {
         var session = Substitute.For<IRuntimeSession>();
         session.Environment.Returns(new RuntimeEnvironmentProfile(Is64Bit: true, 0, 1252, false));
+        session.Errors.Untrappable.Returns((IVBRaisableError?)null);
         return ExternalCallPipeline.For(session, [server], [server])
             .Invoke(request, Substitute.For<IRuntimeSymbolResolver>()).ErrorInfo?.ErrorId;
     }
