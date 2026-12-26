@@ -489,7 +489,9 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         using (session.Turn.Yield())
         {
             // a program run unattended shows no form (Show fails, above), and its host makes the form where no screen is needed to load it.
-            created = outside.Forms.Create(FormDefinition.Of(form, designer) with { Unattended = session.RunsUnattended });
+            // the texts of a Visual Basic 6.0 form's .frx are in the code page its module's file is read in.
+            var definition = FormDefinition.Of(form, designer) with { Unattended = session.RunsUnattended, AnsiCodePage = session.Environment.AnsiCodePage };
+            created = outside.Forms.Create(definition);
         }
 
         session.ExternalObjects.Bind(identity, outside.Automation, created);
