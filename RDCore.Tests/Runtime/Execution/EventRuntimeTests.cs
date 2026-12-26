@@ -266,7 +266,7 @@ public sealed class EventRuntimeTests
     }
 
     [TestMethod]
-    public void AnErrorAHandlerLeavesUnhandled_IsTheErrorOfRaiseEvent_AndStopsTheLaterHandlers()
+    public void AnErrorAHandlerLeavesUnhandled_EndsTheProgram_AndStopsTheLaterHandlers()
     {
         var world = Compose([("Src_Changed", ["Debug.Print Tag & \" before\"", "Debug.Print 1 / 0"])]);
 
@@ -274,6 +274,7 @@ public sealed class EventRuntimeTests
 
         Assert.IsTrue(outcome.IsError);
         Assert.AreEqual((int)VBRuntimeErrorId.DivisionByZero, outcome.ErrorInfo!.ErrorId);
+        Assert.AreEqual(outcome.ErrorInfo.ErrorId, world.Session.Errors.Untrappable?.ErrorId);
         CollectionAssert.AreEqual(new[] { "x before" }, Printed(world));
     }
 

@@ -534,6 +534,8 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
     }
 
     // a Visual Basic 6.0 form that is not loaded is loaded by the use of its form: it is one of the loaded forms from now on, and its Form_Load runs inside the use.
+    // An error Form_Load leaves unhandled ends the program, whatever handler the code that loaded the form has (measured in VB6); one in Form_Initialize is the
+    // caller's (FormHandlers.Handle).
     // A Load that unloads the form fails the use (364), and nothing loads it a second time to finish it (measured in VB6).
     private RuntimeSemanticsEvaluationResult Loading(VBRuntimeObjectId identity, ExternalCallRequest request)
     {
@@ -551,13 +553,6 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
         var loaded = FormHandlers.Raise(session, bindings, identity, "Load");
         if (!loaded.IsSuccess)
         {
-            // an error Form_Load leaves unhandled stops the run, whatever handler the code that loaded the form has (measured in VB6): it is recorded as one
-            // no handler of the program catches, as a Class_Terminate's is. An error in Form_Initialize stays the caller's.
-            if (loaded is { IsError: true, ErrorInfo: { } unhandled })
-            {
-                session.Errors.RaiseUntrappable(unhandled);
-            }
-
             return loaded;
         }
 

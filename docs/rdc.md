@@ -78,8 +78,8 @@ another session that holds one gets error 462 at its next use. A call another se
 as Excel, is left running, and may stay open with no window.
 
 A call that an event handler makes is ended the same way, also while the program waits at a stop, or for its forms once its own code is over. So is one in
-progress when another handler ends the program, with an `End` statement or with an error nothing handles while the program waits for its forms. The program is
-over once its handlers are.
+progress when another handler ends the program, with an `End` statement or with an error it doesn't handle itself. The program is over once its
+handlers are.
 
 A call that is only waiting for another session's call to be over is abandoned, and the process keeps running: it still makes the abandoned call in its turn.
 Some calls are not ended, and the program stops once they return:

@@ -2715,7 +2715,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     /// The arguments are evaluated once, whatever the number of handlers. A <c>ByRef</c> event parameter whose argument
     /// is a variable is aliased to it, which is what makes the value one handler leaves in it the one the next
     /// handler starts with, and the one the raiser finds afterwards. An error a handler leaves unhandled stops the
-    /// invocations and is the error of the <c>RaiseEvent</c>.
+    /// invocations and ends the program: no <c>On Error</c> of the raiser, or of what called it, handles it.
     /// <para>
     /// A <c>ByRef</c> parameter whose argument is not a variable is given a location of its own for the handlers of the one event, so the value one
     /// leaves in it is the next one's argument too.
@@ -2775,22 +2775,25 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             }
 
             // the subscribers are the list as the raise starts: a handler that attaches or detaches one changes what the next raise reads.
-            foreach (var subscription in session.Objects.EventSubscribers(source))
+            using (Execution.Frames.RuntimeCallStack.Begins(session.CallStack, Execution.Frames.StackFloorKind.Event))
             {
-                if (!session.Symbols.TryGetInstance(subscription.Subscriber, out var subscriber)
-                    || subscription.Variable is not VBTypeMemberSymbol variable
-                    || HandlerOf(subscriber.ClassModule, variable, raised) is not { } handler)
+                foreach (var subscription in session.Objects.EventSubscribers(source))
                 {
-                    continue;
-                }
+                    if (!session.Symbols.TryGetInstance(subscription.Subscriber, out var subscriber)
+                        || subscription.Variable is not VBTypeMemberSymbol variable
+                        || HandlerOf(subscriber.ClassModule, variable, raised) is not { } handler)
+                    {
+                        continue;
+                    }
 
-                IRuntimeValue[] callArguments = [new VBObjectValue(subscription.Subscriber).RuntimeValue, .. arguments];
-                var handled = Bindings is { } bindings
-                    ? bindings.ForMember(handler).Call(session.Symbols.Resolver, callArguments)
-                    : ProcedureInvoker.Invoke(handler, session.Symbols.Resolver, callArguments);
-                if (!handled.IsSuccess)
-                {
-                    return handled;
+                    IRuntimeValue[] callArguments = [new VBObjectValue(subscription.Subscriber).RuntimeValue, .. arguments];
+                    var handled = Bindings is { } bindings
+                        ? bindings.ForMember(handler).Call(session.Symbols.Resolver, callArguments)
+                        : ProcedureInvoker.Invoke(handler, session.Symbols.Resolver, callArguments);
+                    if (!handled.IsSuccess)
+                    {
+                        return handled;
+                    }
                 }
             }
 

@@ -1,4 +1,5 @@
 using RDCore.Runtime.Execution;
+using RDCore.Runtime.Execution.Frames;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.VBProject;
@@ -17,6 +18,9 @@ public sealed partial class CompiledActivation
     private VBEventMemberSymbol? _raised;
     private RaiseReceivers? _raising;
     private int _raiseSuspensions;
+
+    // the event's floor on the stack, from BeginRaise to EndRaise: an error that leaves a handler above it ends the program.
+    private RuntimeCallStack.FloorScope _raiseFloor;
 
     /// <summary>
     /// Begins the <c>RaiseEvent</c> compiled code makes of the event the call numbered <paramref name="callee"/> of the body stands for, once its arguments
@@ -59,6 +63,11 @@ public sealed partial class CompiledActivation
         }
 
         (_raised, _raising, _raiseSuspensions) = (raised, receivers, Suspensions);
+        if (subscribers.Count > 0)
+        {
+            _raiseFloor = RuntimeCallStack.Begins(_session.CallStack, StackFloorKind.Event);
+        }
+
         return subscribers.Count;
     }
 
@@ -119,5 +128,7 @@ public sealed partial class CompiledActivation
     {
         _suspensionsBeforeCall = _raiseSuspensions;
         (_raised, _raising) = (null, null);
+        _raiseFloor.Dispose();
+        _raiseFloor = default;
     }
 }
