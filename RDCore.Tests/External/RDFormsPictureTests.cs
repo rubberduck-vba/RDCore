@@ -204,6 +204,9 @@ public sealed class RDFormsPictureTests
         Assert.AreSame(first, PictureOf(host, form, "Image1"));
         Assert.AreNotSame(first, second);
         Assert.AreNotEqual(TextOf(Get(host, first, "Handle")), TextOf(Get(host, second, "Handle")));
+
+        // the session's own pictures count their handles from 1: the form host's start far from them.
+        Assert.IsGreaterThanOrEqualTo(0x40000000L, Convert.ToInt64(Get(host, first, "Handle"), CultureInfo.InvariantCulture));
     });
 
     [TestMethod]
