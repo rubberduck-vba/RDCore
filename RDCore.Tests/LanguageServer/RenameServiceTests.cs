@@ -326,6 +326,16 @@ public sealed class RenameServiceTests
     }
 
     [TestMethod]
+    public async Task AnRDFormsForm_WhoseDocumentIsOpenAndHasNoSavedFile_IsRenamedInTheOpenText()
+    {
+        var openForms = Form("Board", saved: string.Empty, OpenXaml);
+
+        var edit = await XamlEditAsync("Board", "Panel", openForms);
+
+        Assert.AreEqual((NameRange(OpenXaml, 1, "Board"), "Panel", (int?)4), edit);
+    }
+
+    [TestMethod]
     public async Task AProject_IsRenamedInItsQualifiers_AndInItsProjectFile()
     {
         const string text = "Attribute VB_Name = \"Caller\"\r\nPublic Sub Go()\r\n    Billing.Helpers.Show\r\nEnd Sub\r\n";
