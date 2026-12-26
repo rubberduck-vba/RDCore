@@ -261,7 +261,10 @@ internal sealed class RenameService(
         // the project is composed of the modules its parts assemble, as the host composes it: one module at each address, each symbol written in its part's
         // document (WorkspaceSymbol.DocumentUri), its names bound among what it references.
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, parts);
-        var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token);
+        // this is the project as it is, often before the sync of an edit composes it, and takes the place of the one composed so before. A split block is read
+        // as written here and by its live lines in the sync: two compositions of such a project, which would take each other's place at every request.
+        var asItIs = !modules.Any(module => module.Split);
+        var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token, asItIs: asItIs);
 
         // the project again, some of its parts parsed from other texts (by the key of each, RenameModule.Key), and parts it does not have added: what an edit
         // of them would be composed as, which the cache does not keep.

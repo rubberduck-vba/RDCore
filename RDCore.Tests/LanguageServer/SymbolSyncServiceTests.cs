@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
+using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer;
 using RDCore.LanguageServer.Completion;
@@ -23,6 +24,7 @@ using RDCore.SDK.Workspace.Forms;
 using RDCore.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.Tests.Runtime.Libraries;
+using RDCore.Tests.Symbols;
 
 namespace RDCore.Tests.LanguageServer;
 
@@ -448,6 +450,8 @@ public sealed class SymbolSyncServiceTests
         public readonly RenameService Rename;
         public readonly CompletionService Completion;
         public readonly Uri Mod1 = Address("Mod1");
+        // the symbols of the libraries the project references, none: a composition reads them as it is made.
+        private readonly WatchedSymbols _librarySymbols = new();
         // the fragments parsed last, the last first, as many as the parsing client keeps (ParsingClientService): a text among them is given its parse again.
         private readonly List<(string Source, ModuleParseResult Parse)> _fragments = [];
         private readonly Dictionary<string, ModuleParseResult> _parses = new(StringComparer.OrdinalIgnoreCase);
@@ -492,7 +496,10 @@ public sealed class SymbolSyncServiceTests
                 .Returns(call => Task.FromResult(Fragment((Uri)call[0], (string)call[1])));
 
             // the sync, the rename and the completion share the cache, as the server's services do.
-            var composer = Composer(documents, parsing);
+            var libraries = Substitute.For<IReferencedLibraryService>();
+            libraries.Libraries.Returns(RDCore.SDK.Runtime.Libraries.ReferencedLibraries.None);
+            libraries.SymbolsUnder(Arg.Any<Uri>()).Returns(_librarySymbols);
+            var composer = OneProject.Composer(documents, parsing, libraries, Options(), NoOtherProjects());
             Sut = new SymbolSyncService(orchestration, parsing, documents, new IntrinsicSymbolResolver(), Options(), NullLogger<SymbolSyncService>.Instance,
                 NoOtherProjects(), composer, compositions: Compositions);
             Rename = new RenameService(documents, parsing, composer, new NoLibraries(), Options(), NullLogger<RenameService>.Instance, NoOtherProjects(),
@@ -525,6 +532,42 @@ public sealed class SymbolSyncServiceTests
             var text = "Public Sub Mod1Go()\r\n    Mod\r\nEnd Sub\r\n" + string.Concat(Enumerable.Range(1, edits).Select(n => $"Public Sub Added{n}()\r\nEnd Sub\r\n"));
             _documents[0] = new WorkspaceDocument("src/Mod1.bas", Root, text);
             _parses["Mod1"] = new ModuleParser().Parse(Mod1, text);
+        }
+
+        // runs once, in the middle of the next composition that is made: it has missed the cache, and is not stored yet.
+        public void WhileComposing(Action meanwhile) => _librarySymbols.Meanwhile = meanwhile;
+
+        // Mod1 with a block that a #If splits, which the program reads by its live lines and the editor as written (MS-VBAL §3.4).
+        public void SplitABlock()
+        {
+            const string Split = "Public Sub Mod1Go()\r\n    Dim a As Long\r\n#If C Then\r\n    If a = 1 Then\r\n#Else\r\n    If a = 2 Then\r\n"
+                + "#End If\r\n        a = 3\r\n    End If\r\nEnd Sub\r\n";
+            var parser = new ModuleParser();
+            var first = parser.Parse(Mod1, Split);
+            var dead = TestDeadBranches.HoldingLine(first, Split, "If a = 1 Then");
+            var chosen = LiveParse.Of(first, Split, [.. dead], text => parser.Parse(Mod1, text));
+            Assert.IsNotNull(chosen.First, "the module is read from its live lines");
+            _documents[0] = new WorkspaceDocument("src/Mod1.bas", Root, Split);
+            _parses["Mod1"] = chosen;
+        }
+
+        private sealed class WatchedSymbols : IReadOnlyList<RDCore.SDK.Model.Symbols.Abstract.Symbol>
+        {
+            public Action? Meanwhile;
+
+            public int Count => 0;
+
+            public RDCore.SDK.Model.Symbols.Abstract.Symbol this[int index] => throw new ArgumentOutOfRangeException(nameof(index));
+
+            public IEnumerator<RDCore.SDK.Model.Symbols.Abstract.Symbol> GetEnumerator()
+            {
+                var meanwhile = Meanwhile;
+                Meanwhile = null;
+                meanwhile?.Invoke();
+                return Enumerable.Empty<RDCore.SDK.Model.Symbols.Abstract.Symbol>().GetEnumerator();
+            }
+
+            System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
         }
 
         private static Uri Address(string name) => new(Path.Combine(Root, "src", $"{name}.bas"));
@@ -662,9 +705,108 @@ public sealed class SymbolSyncServiceTests
             await CompleteAsync();
         }
 
-        // of 11 lists: 10 were composed while each sync's composition stayed in the cache beside the lists'.
-        Assert.IsTrue(composed <= 10, $"composed for {composed} lists");
-        Console.WriteLine($"composed for {composed} lists of 11");
+        // of 11 lists, the two undone states whose composition is still held are not composed again. When each sync's composition stayed too, 10 were.
+        Assert.AreEqual(9, composed);
+    }
+
+    // a client asks for hints as soon as it has the edit, before the sync of the edit, which waits for the typing to pause.
+    [TestMethod]
+    public async Task HintsAskedForAfterEachEdit_BeforeItIsSynced_LeaveOneCompositionHeld()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        var handler = new InlayHintHandler(workspace.Rename, Options());
+        var request = new InlayHintParams
+        {
+            TextDocument = new TextDocumentIdentifier(DocumentUri.From(workspace.Mod1)),
+            Range = new OmniSharp.Extensions.LanguageServer.Protocol.Models.Range(0, 0, 40, 0),
+        };
+        var edits = 0;
+
+        for (var pause = 0; pause < 4; pause++)
+        {
+            for (var key = 0; key < 3; key++)
+            {
+                workspace.Edit(++edits);
+                await handler.Handle(request, CancellationToken.None);
+                Assert.AreEqual(1, workspace.Compositions.Held, $"after edit {edits}");
+            }
+
+            await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+            await handler.Handle(request, CancellationToken.None);
+            Assert.AreEqual(1, workspace.Compositions.Held, $"after the sync of edit {edits}");
+        }
+
+        Assert.AreEqual(13, workspace.Compositions.Composed, "once as the workspace was loaded, and once for each edit");
+    }
+
+    // the outer of the two composes; the other runs whole in the middle of that, and so stores first.
+    [TestMethod]
+    [DataRow(true, DisplayName = "the sync stores first")]
+    [DataRow(false, DisplayName = "the request stores first")]
+    public async Task ARequestAndASync_ThatBothCompose_LeaveOneCompositionHeld(bool syncStoresFirst)
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        workspace.Edit(1);
+        Task Request() => workspace.Rename.ComposeAsync(CancellationToken.None);
+        Task Sync() => workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+        var (outer, inner) = syncStoresFirst ? ((Func<Task>)Request, (Func<Task>)Sync) : (Sync, Request);
+#pragma warning disable VSTHRD002
+        workspace.WhileComposing(() => inner().GetAwaiter().GetResult());
+#pragma warning restore VSTHRD002
+
+        await outer();
+
+        Assert.AreEqual(3, workspace.Compositions.Composed, "both composed the edited workspace");
+        Assert.AreEqual(1, workspace.Compositions.Held);
+    }
+
+    [TestMethod]
+    public async Task ARequestForAnOlderText_StoredAfterANewerSync_LeavesTheNextAnswerRight()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.Edit(0);
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+        workspace.Edit(1);
+#pragma warning disable VSTHRD002
+        workspace.WhileComposing(() =>
+        {
+            workspace.Edit(2);
+            workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None).GetAwaiter().GetResult();
+        });
+#pragma warning restore VSTHRD002
+
+        await workspace.Rename.ComposeAsync(CancellationToken.None);
+
+        Assert.AreEqual(1, workspace.Compositions.Held);
+        var next = await workspace.Rename.ComposeAsync(CancellationToken.None);
+        // the name of the procedure the second edit added.
+        Assert.IsNotNull(next!.Prepare(workspace.Mod1, new Position(5, 12)).Value);
+        Assert.AreEqual(4, workspace.Compositions.Composed, "load, the older text, the newer text, and the newer text again");
+
+        workspace.Edit(3);
+        await workspace.Sut.SyncDocumentAsync(workspace.Mod1, CancellationToken.None);
+        Assert.AreEqual(1, workspace.Compositions.Held);
+    }
+
+    [TestMethod]
+    public async Task WithABlockSplit_TheSyncAndARequest_DoNotTakeEachOthersPlace()
+    {
+        var workspace = new GivenWorkspace();
+        workspace.SplitABlock();
+        await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None);
+
+        for (var turn = 0; turn < 3; turn++)
+        {
+            await workspace.Rename.ComposeAsync(CancellationToken.None);
+            await workspace.Sut.SyncWorkspaceAsync(CancellationToken.None, replace: true);
+        }
+
+        Assert.AreEqual(2, workspace.Compositions.Composed, "one as the program reads the module, one as it is written");
+        Assert.AreEqual(2, workspace.Compositions.Held);
     }
 
     [TestMethod]
