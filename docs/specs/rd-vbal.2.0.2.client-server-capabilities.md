@@ -430,7 +430,7 @@ A standard module, a class module, a form or another module with a designer (a u
 - in the `Implements` directives of the classes that implement it (**MS-VBAL §5.2.4.2**);
 - in the procedures bound to its members as their implementations (`IShape_Draw`, **MS-VBAL §5.3.1.9**). Only the part of their name before the underscore is renamed, where each is declared and called.
 
-The module of a block of a file is renamed in the block's header, where a rename can start too, in place of a `VB_Name` ([**RD-VBAL §5.1**](rd-vbal.5.1.module-body-structure.md)). The file's `Attribute VB_Name` and the file's name are the file's own module's, and stay. A module written in several parts is renamed in each of them, wherever the rename starts: in the header of each `Partial` block, and in the `VB_Name` of the part that is a file's own module, which is given one when it has none.
+The module of a block of a file is renamed in the block's header, where a rename can start too, in place of a `VB_Name` ([**RD-VBAL §5.1**](rd-vbal.5.1.module-body-structure.md)). The file's `Attribute VB_Name` and the file's name are the file's own module's, and stay.
 
 The new name is at most 31 characters, and is not the name of another module of the project, of a `Public` `Type` or `Enum` of the project, of the project, or of a library the project references (**MS-VBAL §4.2**). A procedure that implements a member must not take the name of another member of its class.
 
@@ -552,7 +552,7 @@ symbol would rename (table above), and, for a class, a module, a `Type` or an `E
 `Implements`. For a class with a default instance, the names that mean the class and those that mean the instance are listed together. The names its
 declarations declare are references when the client asks for them (`context.includeDeclaration`), and so are the attributes of a member
 (`Attribute Foo.VB_Description`) and a module's own name: in its `VB_Name`, in the header of a block, on the first `Begin` line
-of a form's designer, in each part of the module. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
+of a form's designer. A member accessed late-bound (on an `Object` or a `Variant`) is not known to refer to it, and is not a reference.
 The result a `Function` or a `Property Get` assigns or reads in its own body (`Compute = n`) is a reference too: of the function, or of the
 `Property Get`.
 

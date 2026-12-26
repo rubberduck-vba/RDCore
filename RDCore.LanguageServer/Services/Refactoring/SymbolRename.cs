@@ -396,7 +396,7 @@ public static class SymbolRename
             .Select(site => new RenameEdit(site.Module, site.Range, newName, Document: site.Document))], null);
     }
 
-    // where a name means the type: its declaration, a module's own name in each of its parts, where a type is named, the qualifier of an Enum's member (a value's
+    // where a name means the type: its declaration, a module's own name, where a type is named, the qualifier of an Enum's member (a value's
     // place) and a class's default instance. With no type, every place the name names one.
     private static IEnumerable<(Uri Module, SourceRange Range, LexicalScope Scope, OccurrenceKind Kind, Uri? Document)> TypeSites(
         RenameContext context, Symbol? type, string name)
@@ -453,9 +453,8 @@ public static class SymbolRename
     // the longest name a module has (MS-VBAL §4.2).
     internal const int MaxModuleName = 31;
 
-    // a module is named where each of its parts writes its name (MS-VBAL §4.2), where its name means it, in the Implements directives of the classes that
-    // implement it, and in the procedures that implement its members, which are named after it (MS-VBAL §5.3.1.9): only the part before the underscore is
-    // renamed.
+    // a module is named where its text writes its name (MS-VBAL §4.2), where its name means it, in the Implements directives of the classes that implement
+    // it, and in the procedures that implement its members, which are named after it (MS-VBAL §5.3.1.9): only the part before the underscore is renamed.
     private static RenamePlan PlanModule(RenameContext context, VBModuleSymbol module, string newName)
     {
         if (newName.Length > MaxModuleName)
@@ -490,7 +489,10 @@ public static class SymbolRename
         }
 
         var edits = named.Edits.ToList();
-        edits.AddRange(VbNameInsertions(context, module, newName));
+        if (VbNameInsertion(context, module, newName) is { } inserted)
+        {
+            edits.Add(inserted);
+        }
 
         if (module is VBClassModuleSymbol && BindingEdits(context, [module], newName, edits) is { } refusal)
         {
@@ -610,16 +612,18 @@ public static class SymbolRename
     }
 
     // MS-VBAL §4.2: a document's own module whose source does not name it is named by its file. Its rename writes its VB_Name where its first attribute goes,
-    // after its header, in each part that has none. A block's module is named by its header, never by a VB_Name.
-    private static IEnumerable<RenameEdit> VbNameInsertions(RenameContext context, Symbol module, string newName)
+    // after its header. A block's module is named by its header, never by a VB_Name.
+    private static RenameEdit? VbNameInsertion(RenameContext context, Symbol module, string newName)
     {
         var at = NameOccurrences.ModuleOf(module.Uri);
-        foreach (var part in context.Modules.Where(part => !part.IsBlock && part.Is(at, null) && ModuleHeader.NameRangeOf(part.Source) is null))
+        if (context.Modules.FirstOrDefault(each => !each.IsBlock && each.Is(at, null)) is not { } source || ModuleHeader.NameRangeOf(source.Source) is not null)
         {
-            var line = ModuleHeader.AttributesLineOf(part.Source);
-            var newLine = part.Source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-            yield return new RenameEdit(part.Module, new SourceRange(line, 0, line, 0), ModuleHeader.NameAttribute(newName, newLine), Document: part.Document);
+            return null;
         }
+
+        var line = ModuleHeader.AttributesLineOf(source.Source);
+        var newLine = source.Source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        return new RenameEdit(source.Module, new SourceRange(line, 0, line, 0), ModuleHeader.NameAttribute(newName, newLine), Document: source.Document);
     }
 
     // MS-VBAL §5.4.1.1: a label is unique in its procedure, and is never named Randomize.

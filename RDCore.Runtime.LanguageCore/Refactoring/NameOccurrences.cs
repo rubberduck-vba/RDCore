@@ -48,7 +48,7 @@ internal enum OccurrenceKind
 
     Attribute,
 
-    // MS-VBAL §4.2: a module's own name, where each of its parts writes it: its VB_Name, a block's header, the first line of a form's designer.
+    // MS-VBAL §4.2: a module's own name, where its text writes it: its VB_Name, a block's header, the first line of a form's designer.
     ModuleName,
 
     // MS-VBAL §6.1.2.8.1.1
@@ -649,7 +649,7 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
     }
 
-    // where a part of a module writes the module's own name (MS-VBAL §4.2): a block, in its header; a document's own module, between the quotes of its VB_Name
+    // where a module writes its own name (MS-VBAL §4.2): a block, in its header; a document's own module, between the quotes of its VB_Name
     // and, for a form, on the first Begin line of its designer (Begin VB.Form Form1) when that names it. A module its file names writes none.
     private static IEnumerable<SourceRange> OwnNamesOf(RenameModule module)
     {
