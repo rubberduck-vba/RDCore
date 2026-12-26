@@ -121,6 +121,19 @@ public sealed class EncapsulateFieldServiceTests
         Assert.DoesNotContain("Public count As Long", text);
     }
 
+    // the block's own name is in its header, which the edited module, made again from its text, doesn't have.
+    [TestMethod]
+    public async Task AFieldOfABlock_ThatNamesItsOwnClass_IsEncapsulated()
+    {
+        const string Nodes = "Class Node\r\nPublic Value As Long\r\nPublic Follower As Node\r\nEnd Class\r\n";
+        var service = ServiceOf(new WorkspaceDocument("Nodes.bas", Root, Nodes, version: 1));
+
+        var answer = await service.ApplyAsync(Document("Nodes.bas"), new SourcePosition(1, 7), [], [], CancellationToken.None);
+
+        Assert.IsNull(answer.Refusal, answer.Refusal);
+        StringAssert.Contains(DeclarationEdits.ApplyTo(Nodes, answer.Edit!.Documents.Single().Edits), "Public Property Get Value() As Long");
+    }
+
     [TestMethod]
     public async Task AField_IsEncapsulatedInItsModule_WhenAskedFromAReferenceInAnotherModule()
     {
