@@ -127,12 +127,17 @@ public sealed class RuntimeCallStack : StackManager<CallStackFrame>, ICallStack
     }
 
     // the last one that began at the depth: the events of two threads can be over in another order than they began in. None is left of what the stack was
-    // unwound under (AbandonTo), or cleared of.
+    // unwound under (AbandonTo), or cleared of. A loop, since a lambda that is given the floor is an object made at each raise.
     private void Ends(int floor)
     {
         lock (_floors)
         {
-            var at = _floors.FindLastIndex(begun => begun.Depth == floor);
+            var at = _floors.Count - 1;
+            while (at >= 0 && _floors[at].Depth != floor)
+            {
+                at--;
+            }
+
             if (at >= 0)
             {
                 _floors.RemoveAt(at);
