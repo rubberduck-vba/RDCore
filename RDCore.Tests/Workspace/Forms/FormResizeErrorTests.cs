@@ -18,6 +18,7 @@ namespace RDCore.Tests.Workspace.Forms;
 /// <c>On Error</c> the code beneath it has (observed in Excel for a size set by code). A stand-in form host raises the event: these run on any platform.
 /// </summary>
 [TestClass]
+[TestCategory(TestCategories.Slow)]
 public sealed class FormResizeErrorTests
 {
     private static readonly string[] Attributes =
