@@ -2,6 +2,7 @@
 using RDCore.External.Automation;
 using RDCore.External.Forms;
 using RDCore.Runtime.Execution.External.Automation;
+using RDCore.Runtime.LanguageCore.Static;
 using RDCore.Runtime.LanguageCore.StdLib;
 using RDCore.Runtime.LanguageCore.StdLib.Abstract;
 using RDCore.Runtime.Semantics.Conversion;
@@ -96,7 +97,7 @@ public sealed class FormCallProvider(IRuntimeSession session, ExternalWorld outs
 
     // the VB library's global Forms, a Visual Basic 6.0 program's loaded forms: the session's one collection of them, answered here as UserForms is by the
     // standard library.
-    internal const string FormsKey = "VB.Global.Forms/get";
+    internal const string FormsKey = LoadedForms.VisualBasicFormsTarget;
 
     // RPC_E_SERVER_DIED_DNE, what MS-VBA reports for a member of a form that was unloaded: Err.Number -2147418105 (observed in Excel).
     private const int FormUnloaded = unchecked((int)0x80010007);

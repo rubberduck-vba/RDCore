@@ -8,6 +8,7 @@ using RDCore.SDK.Model.Source;
 using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Model.Symbols.Abstract;
 using RDCore.SDK.Model.Symbols.Completion;
+using RDCore.SDK.Model.Symbols.Operators;
 using RDCore.SDK.Model.Symbols.VBProject;
 using RDCore.SDK.Model.Types;
 using RDCore.SDK.Model.Values.Intrinsic;
@@ -54,7 +55,8 @@ internal enum OccurrenceKind
     // MS-VBAL §6.1.2.8.1.1
     String,
 
-    // MS-VBAL §5.6.13, §5.6.14: the text that finds a control in a collection of its form's: Controls("Text1"), Me!Text1. No scope is asked what it means.
+    // MS-VBAL §5.6.13, §5.6.14: the text that finds a control in a collection of its form's (Controls("Text1"), Me!Text1), or a form among the program's
+    // (UserForms.Add("UserForm1")). No scope is asked what it means.
     ControlKey,
 }
 
@@ -269,11 +271,18 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 var scope = ScopeAt(context, module, written.Range.Start);
                 if (written.Kind is OccurrenceKind.ControlKey)
                 {
-                    var (control, likely) = KeysIn(context, module, facts, scope).Of((ExpressionNode)node);
-                    if (control is not null || likely is not null)
+                    var form = node switch
                     {
-                        (control is not null ? occurrences : likelyKeys).Add(new NameOccurrence(
-                            module.Module, written.Range, control?.SemanticId, written.Kind, scope, Node: node, Document: module.Document)
+                        IndexExpressionNode index => FormAddedBy(context, module, index.Callee, written.Name, scope),
+                        CallStatementNode call => FormAddedBy(context, module, call.Callee, written.Name, scope),
+                        _ => null,
+                    };
+                    var (control, likely) = form is null && node is ExpressionNode key ? KeysIn(context, module, facts, scope).Of(key) : default;
+                    var keyed = form ?? control?.SemanticId;
+                    if (keyed is not null || likely is not null)
+                    {
+                        (keyed is not null ? occurrences : likelyKeys).Add(new NameOccurrence(
+                            module.Module, written.Range, keyed, written.Kind, scope, Node: node, Document: module.Document)
                         {
                             IsBracketed = IsBracketed(lines, written.Range.Start),
                             Likely = likely,
@@ -308,8 +317,8 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         return new(occurrences, unknown) { LikelyKeys = likelyKeys };
     }
 
-    // the constants whose text is the name and that a collection of controls is given (Controls(BOX)): the name in the constant's own string, which can be
-    // used for something else, with each place that gives it to one.
+    // the constants whose text is the name and that a collection of controls is given (Controls(BOX)), or the program's forms to add one
+    // (UserForms.Add(FORM_NAME)): the name in the constant's own string, which can be used for something else, with each place that gives it to one.
     public static IReadOnlyList<(NameOccurrence Text, NameOccurrence Key)> KeysInConstants(RenameContext context, string name)
     {
         if (!LargeStackThread.IsCurrent)
@@ -340,17 +349,21 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 foreach (var use in named.Where(occurrence => occurrence.Binding == declared && occurrence.Kind is OccurrenceKind.Name or OccurrenceKind.Member))
                 {
                     var user = context.Modules.First(candidate => candidate.Key == use.Key);
-                    if (user.Syntax.WrittenDescendants().OfType<IndexExpressionNode>().FirstOrDefault(index => index.Arguments is [var only]
+                    if (user.Syntax.WrittenDescendants().FirstOrDefault(node => SoleArgumentOf(node) is var (_, only)
                             && ReferenceEquals(only is NamedArgumentNode argument ? argument.Value : only, use.Node)) is not { } given)
                     {
                         continue;
                     }
 
-                    var (control, likely) = KeysIn(context, user, FactsOf(context, user), use.Scope).Of(given, name);
-                    if (control is not null || likely is not null)
+                    var form = FormAddedBy(context, user, SoleArgumentOf(given)!.Value.Callee, name, use.Scope);
+                    var (control, likely) = form is null && given is IndexExpressionNode index
+                        ? KeysIn(context, user, FactsOf(context, user), use.Scope).Of(index, name)
+                        : default;
+                    var keyed = form ?? control?.SemanticId;
+                    if (keyed is not null || likely is not null)
                     {
                         keys.Add((written, new NameOccurrence(
-                            use.Module, use.Range, control?.SemanticId, OccurrenceKind.ControlKey, use.Scope, Node: given, Document: use.Document)
+                            use.Module, use.Range, keyed, OccurrenceKind.ControlKey, use.Scope, Node: given, Document: use.Document)
                         {
                             Likely = likely,
                         }));
@@ -360,6 +373,34 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
         }
 
         return keys;
+    }
+
+    // what is called with one argument, and the argument: as an expression, or as a statement without Call.
+    private static (ExpressionNode Callee, ExpressionNode Argument)? SoleArgumentOf(SyntaxNode node) => node switch
+    {
+        IndexExpressionNode { Arguments: [var only] } index => (index.Callee, only),
+        CallStatementNode { Arguments: [var only] } call => (call.Callee, Ungrouped(only)),
+        _ => null,
+    };
+
+    // MS-VBAL §5.4.2.1: without Call, parentheses around the one argument of a statement are no argument list, but group the argument.
+    private static ExpressionNode Ungrouped(ExpressionNode argument)
+        => argument is VBUnaryOperatorExpressionNode { Token: OperatorSymbolNames.UnaryLetCoerceOp, Operand: var grouped } ? grouped : argument;
+
+    // the form that is added by its name (MS-VBAL §6.1.2.8.1.1): the callee is the program's forms' Add, and the name a form module of the project's.
+    private static SemanticId? FormAddedBy(RenameContext context, RenameModule module, ExpressionNode callee, string name, LexicalScope scope)
+    {
+        if (callee is not MemberAccessExpressionNode access || !LoadedForms.IsAdd(access)
+            || (access.Owner ?? module.Syntax.WithExpressionAround(access.SourceLocation)) is not { } forms
+            || !LoadedForms.IsGivenBy(new StaticEvaluationContext(context.Resolver, scope, Environment: context.Environment), forms))
+        {
+            return null;
+        }
+
+        var named = context.Modules.FirstOrDefault(candidate => string.Equals(SymbolUri.ModuleNameOf(candidate.Module), name, StringComparison.OrdinalIgnoreCase));
+        return named is not null && SymbolOf(context, new SemanticId(named.Module)) is VBClassModuleSymbol form && FormObject.IsFormClass(form)
+            ? form.SemanticId
+            : null;
     }
 
     private static ControlKeys KeysIn(
@@ -851,6 +892,11 @@ internal sealed record class NameOccurrences(IReadOnlyList<NameOccurrence> Occur
                 return (key.IdentifierName, NameRange(key.SourceLocation.Range.Start, key.IdentifierName), OccurrenceKind.ControlKey);
 
             case IndexExpressionNode { Arguments: [var only] } when NameWrittenIn(LiteralOf(only), lines) is var (text, within):
+                return (text, within, OccurrenceKind.ControlKey);
+
+            // MS-VBAL §5.4.2.1: written without Call, the string is the statement's own, in parentheses or not (UserForms.Add "UserForm1").
+            case CallStatementNode { Callee: MemberAccessExpressionNode member, Arguments: [var only] }
+                when LoadedForms.IsAdd(member) && NameWrittenIn(LiteralOf(Ungrouped(only)), lines) is var (text, within):
                 return (text, within, OccurrenceKind.ControlKey);
 
             // the clause's range runs from New, or a qualifier, to the name: the name is the last of what it writes.
