@@ -24,8 +24,8 @@ namespace RDCore.Symbols;
 /// tree, and stays with it (<see cref="ScopeTree"/>).
 /// </para>
 /// <para>
-/// Of the compositions of a project as its modules are, only the last is kept: nothing asks again for one made before a module changed. It is one of the few,
-/// and the compositions of a module with a line being typed keep their places.
+/// Of the compositions of a project as its modules are, only the last is kept: nothing asks again for one made before a module changed. It counts among the
+/// few, and replacing it pushes out no other composition, such as one of a module with a line being typed.
 /// </para>
 /// </remarks>
 /// <param name="capacity">How many compositions are kept: those used last.</param>
@@ -75,8 +75,8 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
         => GetOrCompose(workspaceRoot,
             new Key(workspaceRoot.AbsoluteUri, projectName, implicitScope, fallback, libraries, modules, documentHosts, directives, is64Bit), asItIs: false);
 
-    // the composition of the project as its modules are, not as a request would have them: it takes the place of the one asked for so before, of the same
-    // root and project name. The parameters are those of GetOrCompose.
+    // the composition of the project's modules as they are, with nothing changed for a request: it takes the place of the previous such one of the same root
+    // and project name. The parameters are those of GetOrCompose.
     internal WorkspaceComposition GetOrComposeAsItIs(
         Uri workspaceRoot, IReadOnlyList<(Uri ModuleUri, ModuleType ModuleType, ModuleParseResult Parse)> modules, ISymbolResolver fallback,
         bool is64Bit, string? projectName, ImplicitDeclarationScope implicitScope, IReadOnlyList<Symbol>? libraries,
@@ -115,8 +115,8 @@ public sealed class WorkspaceCompositionCache(int capacity = WorkspaceCompositio
         return composition;
     }
 
-    // puts a node that is not in the list at its head, under the lock. As the project as it is, the one that was so goes first: its place is free before the
-    // list is cut to its capacity.
+    // puts a node that is not in the list at its head, under the lock. With asItIs, the previous composition of the same project as it is is removed first,
+    // which frees its place before the list is cut to its capacity.
     private void KeepFirst(LinkedListNode<Kept> node, bool asItIs)
     {
         if (asItIs)

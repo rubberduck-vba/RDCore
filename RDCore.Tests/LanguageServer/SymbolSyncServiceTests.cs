@@ -705,11 +705,11 @@ public sealed class SymbolSyncServiceTests
             await CompleteAsync();
         }
 
-        // of 11 lists, the two undone states whose composition is still held are not composed again. When each sync's composition stayed too, 10 were.
+        // of 11 lists, two are of an undone state whose composition is still held, and are not composed again. With each sync's composition held too, only one.
         Assert.AreEqual(9, composed);
     }
 
-    // a client asks for hints as soon as it has the edit, before the sync of the edit, which waits for the typing to pause.
+    // a client can ask for hints before the sync of an edit, which waits for the typing to pause.
     [TestMethod]
     public async Task HintsAskedForAfterEachEdit_BeforeItIsSynced_LeaveOneCompositionHeld()
     {

@@ -87,8 +87,8 @@ internal interface IReferencedProjectService
     /// composes each as it is.
     /// </param>
     /// <param name="asItIs">
-    /// Whether <paramref name="modules"/> are the project as it is, and not as a request would have them: <paramref name="compositions"/> then keeps this
-    /// composition in the place of the last one asked for so.
+    /// Whether <paramref name="modules"/> are the project as it is, with nothing changed for a request (such as a line taken out):
+    /// <paramref name="compositions"/> then keeps this composition in place of the previous such one of the same project.
     /// </param>
     WorkspaceComposition Compose(Uri workspaceRoot, string projectRoot, IReadOnlyList<ParsedModule> modules, WorkspaceCompositionCache? compositions = null,
         CancellationToken token = default, IReadOnlyDictionary<string, IReadOnlyList<Symbol>>? referenced = null, bool asItIs = false);
