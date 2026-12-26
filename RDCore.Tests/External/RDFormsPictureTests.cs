@@ -410,7 +410,8 @@ public sealed class RDFormsPictureTests
 
         _ = Invoke(host, box, "PaintPicture", AutomationInvocation.Method, PictureOf(host, form, "Image4"), 0f, 0f);
 
-        Assert.AreEqual("0", point());
+        // the color of the bitmap's own pixel there, as TestPictureFiles writes it.
+        Assert.AreEqual(TextOf(0x636A71), point());
         var empty = PictureOf(host, form, "Image3");
         Assert.AreEqual(InvalidPicture, ErrorOf(() => Invoke(host, box, "PaintPicture", AutomationInvocation.Method, empty, 0f, 0f)));
     });
