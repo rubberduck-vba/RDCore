@@ -24,7 +24,7 @@ namespace RDCore.Runtime.StdLib;
 /// holds the objects in it as a collection's members do, each by a cell of its own (<see cref="ObjectReferences.Keep"/>): an object the loop is
 /// still to reach is kept alive by the enumerator, whatever became of the collection it came from, and let go of when the enumerator is destroyed.
 /// <para>
-/// One made over a <c>Collection</c> or a <c>Dictionary</c> lets go of them earlier when a jump leaves its loop (<see cref="LetGoOfMembers"/>): the loop goes on when the program
+/// One made over a <c>Collection</c>, a <c>Dictionary</c> or the loaded forms lets go of them earlier when a jump leaves its loop (<see cref="LetGoOfMembers"/>): the loop goes on when the program
 /// comes back, and from then on the members live only as long as something else holds them. The others keep theirs: some are the only holder of objects
 /// made for them.
 /// </para>
@@ -33,7 +33,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
 {
     private sealed class Position(IReadOnlyList<VBTypedValue> members, IReadOnlyList<IBindingHandle> cells, VBRuntimeObjectId? source)
     {
-        // the Collection or Dictionary the members are of; none when the enumerator is the only holder they may have.
+        // the object whose members they are (a Collection, a Dictionary, Forms, UserForms); none when the enumerator may be their only holder.
         public VBRuntimeObjectId? Source { get; } = source;
 
         // false once LetGoOfMembers has released the cells.
@@ -81,7 +81,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
     /// </summary>
     /// <param name="members">What it enumerates, as it is now: later changes to whatever they came from are not its.</param>
     /// <param name="source">
-    /// The <c>Collection</c> or <c>Dictionary</c> whose members they are, for an enumerator that may let go of them (<see cref="LetGoOfMembers"/>): <see langword="null"/> for any
+    /// The <c>Collection</c>, <c>Dictionary</c> or forms collection whose members they are, for an enumerator that may let go of them (<see cref="LetGoOfMembers"/>): <see langword="null"/> for any
     /// other, which holds them until it is destroyed.
     /// </param>
     /// <returns>The enumerator, or <see langword="null"/> when the library has no such class.</returns>
@@ -103,7 +103,7 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
     }
 
     /// <summary>
-    /// Lets go of the members of an enumerator of a <c>Collection</c> or a <c>Dictionary</c>, which goes on over what something else still holds: a member whose object was
+    /// Lets go of the members of an enumerator of a <c>Collection</c>, a <c>Dictionary</c> or the loaded forms, which goes on over what something else still holds: a member whose object was
     /// destroyed is passed over, and none is left once the collection itself is destroyed. Nothing for any other enumerator, or an object that is none.
     /// </summary>
     /// <param name="enumerator">The enumerator a jump leaves the loop of.</param>
@@ -170,7 +170,9 @@ internal sealed class StdEnumVariant : IStdEnumVariantClass, IStdLibReceiverBoun
     // an enumerator that holds nothing never gives out a destroyed object, and ends with the collection it is of.
     private void PassOverWhatIsGone(Position position)
     {
-        if (session.Objects.RefCount(position.Source!.Value) == 0)
+        // nothing counts references to a forms collection, which is never destroyed: only an object that is gone as well ends the loop.
+        var source = position.Source!.Value;
+        if (session.Objects.RefCount(source) == 0 && !session.Symbols.TryGetInstance(source, out _))
         {
             position.Index = position.Members.Count;
         }

@@ -43,7 +43,7 @@ internal sealed class StdForms(IRuntimeSession session, StdEnumVariant enumerato
 
     /// <inheritdoc/>
     public RuntimeSemanticsEvaluationResult<VBObjectValue> NewEnum()
-        => enumerators.Create([.. SessionForms.Of(session).Loaded.Select(form => new VBObjectValue(form))]) is { } enumerator
+        => enumerators.Create([.. SessionForms.Of(session).Loaded.Select(form => new VBObjectValue(form))], SessionForms.Of(session).FormsCollection) is { } enumerator
             ? RuntimeSemanticsEvaluationResult<VBObjectValue>.Success(enumerator)
             : RuntimeSemanticsEvaluationResult<VBObjectValue>.InternalError();
 }

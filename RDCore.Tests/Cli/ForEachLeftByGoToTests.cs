@@ -148,7 +148,7 @@ public sealed class ForEachLeftByGoToTests
         Assert.AreEqual(ExecutionOutcome.Completed, (await RunAsync(walk, VBExecutionEngine.Compiled)).Outcome, "compiled");
     }
 
-    // the matches are held by the enumerator alone: it keeps them, however its loop is left.
+    // an enumerator that names no collection keeps what it holds, however its loop is left.
     [TestMethod]
     public async Task ALoopOverMatches_GoesOnAfterAGoTo_WithEveryMatch()
         => await AssertPrintsAsync("1|2|3|over|returned", OutAndBack("r As New RegExp", "r.Global = True: r.Pattern = \"\\d\"", "r.Execute(\"123\")", "", "v.Value"));
