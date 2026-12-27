@@ -29,24 +29,13 @@ internal static class BareFunctionReferenceStaticSemantics
     {
         var notTaken = new HashSet<ExpressionNode>(NotTakenOperandsOf(statement), ReferenceEqualityComparer.Instance);
         var errors = new List<VBCompileErrorInfo>();
-        foreach (var operand in statement.Inputs.OfType<ExpressionNode>())
+        foreach (var operand in StatementStaticSemanticsEvaluator.OperandsOf(statement))
         {
             Visit(context, operand, !notTaken.Contains(operand), errors);
         }
 
-        // a ReDim's bounds are not operands of the statement, and are read all the same: only the name of a property with no value is looked for there.
-        foreach (var bound in BoundsOf(statement))
-        {
-            Visit(context, bound, isTaken: true, errors, onlyOwnProperty: true);
-        }
-
         return errors;
     }
-
-    private static IEnumerable<ExpressionNode> BoundsOf(StatementNode statement) => statement is RedimDeclarationNode redim
-        ? redim.Children.OfType<RedimBoundsNode>().SelectMany(bounds => bounds.Dimensions)
-            .SelectMany(dimension => new[] { dimension.LowerBound, dimension.UpperBound }).OfType<ExpressionNode>()
-        : [];
 
     // the operands of a statement that name what the statement does something to, rather than a value it takes.
     private static IEnumerable<ExpressionNode> NotTakenOperandsOf(StatementNode statement) => statement switch
@@ -63,8 +52,7 @@ internal static class BareFunctionReferenceStaticSemantics
         _ => StatementStaticSemanticsEvaluator.ReadIntoBy(statement),
     };
 
-    private static void Visit(
-        StaticEvaluationContext context, ExpressionNode expression, bool isTaken, List<VBCompileErrorInfo> errors, bool onlyOwnProperty = false)
+    private static void Visit(StaticEvaluationContext context, ExpressionNode expression, bool isTaken, List<VBCompileErrorInfo> errors)
     {
         // the callee of an index expression is not taken by itself: its value is read when the index expression's is.
         var read = expression is IndexExpressionNode indexed ? indexed.Callee : expression;
@@ -72,7 +60,7 @@ internal static class BareFunctionReferenceStaticSemantics
         {
             errors.Add(unreadable);
         }
-        else if (isTaken && !onlyOwnProperty && expression is SimpleNameExpressionNode or MemberAccessExpressionNode && ErrorOf(context, expression) is { } error)
+        else if (isTaken && expression is SimpleNameExpressionNode or MemberAccessExpressionNode && ErrorOf(context, expression) is { } error)
         {
             errors.Add(error);
         }
@@ -85,36 +73,36 @@ internal static class BareFunctionReferenceStaticSemantics
                 // qualifies the Enum there rather than reading the property. A module's name, or another module's Enum, is refused.
                 if (access.Owner is { } owner && !(OwnPropertyReadError(context, owner) is not null && NamesAnEnumOfTheModule(context, owner)))
                 {
-                    Visit(context, owner, isTaken: true, errors, onlyOwnProperty);
+                    Visit(context, owner, isTaken: true, errors);
                 }
                 break;
             // so is the name after the "!" of a dictionary access (MS-VBAL §5.6.14), which is the String the default member is given.
             case DictionaryAccessExpressionNode dictionary:
                 if (dictionary.Owner is { } dictionaryOwner)
                 {
-                    Visit(context, dictionaryOwner, isTaken: true, errors, onlyOwnProperty);
+                    Visit(context, dictionaryOwner, isTaken: true, errors);
                 }
                 break;
             case IndexExpressionNode index:
-                Visit(context, index.Callee, isTaken: false, errors, onlyOwnProperty);
+                Visit(context, index.Callee, isTaken: false, errors);
                 foreach (var argument in index.Arguments)
                 {
-                    Visit(context, argument, isTaken: true, errors, onlyOwnProperty);
+                    Visit(context, argument, isTaken: true, errors);
                 }
                 break;
             case AddressOfExpressionNode addressOf:
-                Visit(context, addressOf.Target, isTaken: false, errors, onlyOwnProperty);
+                Visit(context, addressOf.Target, isTaken: false, errors);
                 break;
             // the type a New or a TypeOf names is not evaluated.
             case NewExpressionNode:
                 break;
             case TypeOfIsExpressionNode typeOf:
-                Visit(context, typeOf.Operand, isTaken: true, errors, onlyOwnProperty);
+                Visit(context, typeOf.Operand, isTaken: true, errors);
                 break;
             default:
                 foreach (var operand in expression.Inputs.OfType<ExpressionNode>())
                 {
-                    Visit(context, operand, isTaken: true, errors, onlyOwnProperty);
+                    Visit(context, operand, isTaken: true, errors);
                 }
                 break;
         }

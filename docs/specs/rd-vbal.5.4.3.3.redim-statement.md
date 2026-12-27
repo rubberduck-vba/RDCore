@@ -84,6 +84,9 @@ expression node, and not the verbatim text a declared array bound keeps
 ([**RD-VBAL §5.4.3.1** Local Variable Declarations](rd-vbal.5.4.3.1.local-variable-declarations.md)). `ReDim
 Grid(1 To n)` is legal, and `n` is not knowable before the statement runs.
 
+What is wrong in a bound is found when the program compiles, as in any other expression: under `Option Explicit`, a name that
+nothing declares is [`VBC09302`](../diagnostics/vbc09302.md) _Variable not defined_.
+
 A dimension declared without a lower bound has no lower-bound node. The effective lower bound is the module's
 `Option Base` ([**RD-VBAL §5.2.1** Option Directives](rd-vbal.5.2.1.option-directives.md)), which is a run-time
 dial rather than something the statement wrote.
