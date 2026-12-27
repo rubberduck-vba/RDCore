@@ -140,16 +140,17 @@ public sealed class PortCommandTests
             string.Join(" || ", written));
     }
 
-    // the form compiles first: its code names a control of a container, both named with accents, and the control after them.
+    // the form compiles first: its code names a control of a container, both named with accents, one named with a symbol, and the control after them.
     [TestMethod]
     public async Task AFormAndItsControlsNamedWithAccents_Compile_AndArePorted_WithEachControl()
     {
         var frm = string.Join("\r\n",
         [
             "VERSION 5.00", "Begin VB.Form Étang ", "   Caption         =   \"Étang\"", "   Begin VB.Frame fraDonnées ", "      Caption         =   \"Données\"",
-            "      Begin VB.CommandButton cmdÉtat ", "         Caption         =   \"État\"", "      End", "   End", "   Begin VB.Label lblNote ",
+            "      Begin VB.CommandButton cmdÉtat ", "         Caption         =   \"État\"", "      End", "   End",
+            "   Begin VB.Label lblN° ", "      Caption         =   \"No\"", "   End", "   Begin VB.Label lblNote ",
             "      Caption         =   \"Note\"", "   End", "End", "Attribute VB_Name = \"Étang\"", "Attribute VB_PredeclaredId = True", "Option Explicit",
-            "Private Sub cmdÉtat_Click()", "    CMDéTAT.Caption = \"y\"", "    lblNote.Caption = fraDonnées.Caption", "End Sub", string.Empty,
+            "Private Sub cmdÉtat_Click()", "    CMDéTAT.Caption = \"y\"", "    lblN°.Caption = \"12\"", "    lblNote.Caption = fraDonnées.Caption", "End Sub", string.Empty,
         ]);
         var fileSystem = Files((".rdproj", Project("\"Étang.frm\"")), ("Étang.frm", frm));
         var runner = new BenchRunner(RuntimeEnvironmentProfile.Default, fileSystem, Substitute.For<IErrorDetailsRecorder>(), NullLoggerFactory.Instance,
@@ -163,7 +164,7 @@ public sealed class PortCommandTests
         CollectionAssert.AreEqual(new[] { ".rdproj", "Étang.rdform", "Étang.xaml" }, FilesOf(fileSystem));
         var ported = FormDesigner.Read(Path.Combine(Root, "Étang.rdform"), fileSystem.File.ReadAllText(Path.Combine(Root, "Étang.rdform")),
             fileSystem.File.ReadAllBytes(Path.Combine(Root, "Étang.xaml")))!;
-        CollectionAssert.AreEquivalent(new[] { "fraDonnées", "cmdÉtat", "lblNote" }, ported.AllControls().Select(control => control.Name).ToArray());
+        CollectionAssert.AreEquivalent(new[] { "fraDonnées", "cmdÉtat", "lblN°", "lblNote" }, ported.AllControls().Select(control => control.Name).ToArray());
     }
 
     // the .frx holds the items of a list: how many there are, a word that is not read, then each item after its 2-byte length.
