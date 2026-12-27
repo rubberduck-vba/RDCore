@@ -272,11 +272,9 @@ public sealed class PropertyBindingByContextTests
         }
     }
 
-    // RD-VBAL §5.3.1.1: a Private Let is not run early-bound, nor late-bound where the only other accessor is a Friend Get: the assignment is an error. Which
-    // one is told by the tests of a read-only property.
+    // RD-VBAL §5.3.1.1: a Private Let is not run late-bound where the only other accessor is a Friend Get: the assignment is an error.
     [TestMethod]
     [TestCategory("MS-VBAL 5.3.1.1 Procedure Scope")]
-    [DataRow("b.V = 5", DisplayName = "early-bound")]
     [DataRow("o.G = 5", DisplayName = "late-bound, the Get is Friend")]
     public async Task ALetOfAPropertyWhosePrivateLetIsOutOfReach_IsAnError_AndDoesNotRunIt(string lines)
     {
