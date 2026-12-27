@@ -205,8 +205,8 @@ public sealed class CompiledRecordArrayArgumentTests
     private const string Line = "Private Type TLine\r\n    Quantity As Long\r\n    Total As Long\r\nEnd Type\r\n";
 
     // the loop reads the last element and the bound of an array on each pass, after a call that lends it an element of another one and gives the first
-    // variable a longer array: in the callee, two calls down, or before an error the loop resumes past. The element lent is of a module's array, or of an
-    // array a record holds.
+    // variable a longer array, two calls down from the callee, in one row before an error the loop resumes past. The element lent is of a
+    // module's array, or of an array a record holds.
     [TestMethod]
     [DataRow("Lines(I)", "Grow N", "", DisplayName = "a call down")]
     [DataRow("Order.Items(I)", "Grow N", "", DisplayName = "an element of an array field")]

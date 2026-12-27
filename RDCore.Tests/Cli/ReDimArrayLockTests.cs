@@ -283,7 +283,7 @@ public sealed class ReDimArrayLockTests
             "5  2 | 6  0");
 
     // an object a variable of the callee holds ends while the array is still locked: as the callee returns, or at its Set to Nothing (both recorded in Excel),
-    // and as an error leaves it, which follows from the first. The caller's ReDim after the call finds the array locked no more.
+    // and as an error leaves it, which follows from the first. A ReDim after the call finds the array locked no more.
     [TestMethod]
     [DataRow("", DisplayName = "as the callee returns")]
     [DataRow("Set E = Nothing", DisplayName = "at Set to Nothing")]
