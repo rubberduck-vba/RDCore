@@ -575,8 +575,8 @@ public sealed partial class CompiledActivation : ILightActivation
     /// <summary>
     /// The cell holding the element of an array a call gives by reference to a callee that cannot tell it from a copy (MS-VBAL §5.3.1.11,
     /// <see cref="CompiledBody.CopyIsEnough"/>): the callee's parameter is a second name for the cell, as for a variable of the caller's, and the caller writes
-    /// what the cell holds to the element when the callee is done (<see cref="ArrayOperations.WriteBack"/>). A call site makes one cell and writes each element
-    /// into it, which a callee that calls nothing cannot tell from a new one. A cell that was given an address keeps what it holds, and another is made.
+    /// what the cell holds to the element when the callee is done (<see cref="ArrayOperations.WriteBack"/>). A call site keeps one cell for the argument and
+    /// writes each element into it: a callee that calls nothing cannot tell it from a new one. A cell that was given an address is left as it is, and another is made.
     /// </summary>
     /// <param name="kept">The cell the call site used before; <see langword="null"/> at its first call.</param>
     /// <param name="kind">The element's scalar kind.</param>
