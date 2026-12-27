@@ -394,13 +394,15 @@ public static class StatementStaticSemanticsEvaluator
 
             // RD-VBAL §5.4.3.8: the default Property Let of an object a variable holds refuses, as the property named does, a number, a String or a Boolean
             // where it takes an Object, and an array of numbers or a resizable array of Variants where it takes a number, but a Byte array (MS-VBA, recorded
-            // in Excel). Any other value is given to it when the statement runs.
+            // in Excel). A value written out that it could never take is refused too (LetCoercionStaticSemantics.NeverConverts). Any other value is given to
+            // it when the statement runs.
             if (letsADefaultMember && valueResult.IsSuccess && DefaultLetValueTypeOf(context, assignment.Target) is { } defaultTakes
                 && (defaultTakes is VBObjectType
                         && valueResult.Result is VBNumericType or VBBooleanType or (VBStringType and not VBFixedStringType)
                     || defaultTakes is VBNumericType
                         && valueResult.Result is VBResizableArrayType { ItemType: VBNumericType or VBVariantType }
-                            or VBFixedSizeArrayType { ItemType: VBNumericType and not VBByteType })
+                            or VBFixedSizeArrayType { ItemType: VBNumericType and not VBByteType }
+                    || LetCoercionStaticSemantics.NeverConverts(context, assignment.Value, defaultTakes) is not null)
                 && LetCoercionStaticSemantics.Instance.DetermineDeclaredType(context, assignment.Value, valueResult.Result!, defaultTakes) is { IsError: true } mismatch)
             {
                 CollectError(mismatch, walk);

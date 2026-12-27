@@ -322,7 +322,7 @@ public sealed class MsVbaErrorParityTests
     [DataRow("Dim v As Variant ;; v = 5 ;; Debug.Print LBound(v) ;; Debug.Print Err.Number", "13", DisplayName = "LBound of a Variant that holds a number")]
     [DataRow("Dim o As Object ;; Set o = New Point ;; Debug.Print o!X ;; Debug.Print Err.Number", "438", DisplayName = "a dictionary access of an object with no default member, late-bound")]
     [DataRow("Dim pt As Point ;; Set pt = New Collection ;; Debug.Print Err.Number", "13", DisplayName = "a Set of an object of another class")]
-    [DataRow("Dim r As Pair ;; r.X = \"x\" ;; Debug.Print Err.Number", "13", DisplayName = "a field of a record let a String that is no number")]
+    [DataRow("Dim r As Pair ;; Dim s As String ;; s = \"x\" ;; r.X = s ;; Debug.Print Err.Number", "13", DisplayName = "a field of a record let a String that is no number")]
     [DataRow("Dim v As Variant ;; v = 5 ;; LSet v = \"x\" ;; Debug.Print Err.Number", "0", DisplayName = "an LSet of a Variant that holds a number")]
     [DataRow("Dim pt As New Point ;; pt = 5 ;; Debug.Print Err.Number", "438", DisplayName = "a Let of an object whose class has no default member")]
     // vb6.exe: a Variant field that holds Empty has nothing to index, and so has a Variant variable that holds Empty.

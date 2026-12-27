@@ -83,8 +83,8 @@ public sealed class VisualBasicFormTextSelectionTests
     [DataRow(Hello + "t.SelStart = 3: t.SelLength = 2: t.Text = \"new\"", "new|0|0||0", DisplayName = "setting Text after a selection resets it")]
     [DataRow(Hello + "t.SelStart = 1.6", "Hello there|2|0||0", DisplayName = "SelStart rounds")]
     [DataRow(Hello + "t.SelStart = \"2\"", "Hello there|2|0||0", DisplayName = "SelStart from a String")]
-    [DataRow(Hello + "t.SelStart = 6: t.SelLength = 5: t.SelText = Null", "Hello there|6|5|there|94", DisplayName = "a Null SelText is 94")]
-    [DataRow(Hello + "t.SelStart = 6: t.SelStart = Null", "Hello there|6|0||94", DisplayName = "a Null SelStart is 94")]
+    [DataRow(Hello + "t.SelStart = 6: t.SelLength = 5: t.SelText = (Null)", "Hello there|6|5|there|94", DisplayName = "a Null SelText is 94")]
+    [DataRow(Hello + "t.SelStart = 6: t.SelStart = (Null)", "Hello there|6|0||94", DisplayName = "a Null SelStart is 94")]
     [DataRow(Hello + "Dim o As Object: Set o = t: o.SelStart = 6: o.SelLength = 5", "Hello there|6|5|there|0", DisplayName = "late-bound")]
     public Task TheSelection_OfASingleLineTextBox(string code, string expected) => PrintsAsync(RunAsync("Text1", code), expected);
 

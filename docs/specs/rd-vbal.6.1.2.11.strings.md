@@ -25,7 +25,8 @@ An argument has been through the call site before a member is given it
 ([**RD-VBAL §5.3.1.11** Procedure Invocation Argument Processing](rd-vbal.5.3.1.11.procedure-invocation-argument-processing.md#standard-library-calls)):
 
 - An argument to a typed parameter was Let-coerced to its type, so `Null` given for a `String` or a `Long` is error `94`
-  before any member is reached: `Asc(Null)`, `InStrRev(Null, "a")`, `StrReverse(Null)`, `String(Null, "a")`.
+  before any member is reached: `Asc(v)`, `InStrRev(v, "a")`, `StrReverse(v)`, `String(v, "a")`, where `v` is a `Variant` that holds
+  `Null`. The literal, as in `Asc(Null)`, is a compile error ([**RD-VBAL §5.5.1.1**](rd-vbal.5.5.1.1.static-semantics.md#a-value-written-out-that-never-converts)).
 - A typed optional argument left out is its declared default: `InStrRev`'s `Start` and `Replace`'s `Count` are `-1`,
   `Replace`'s `Start` is `1`, `Split`'s `Limit` is `-1`, `Filter`'s `Include` is `True`, the `NumDigitsAfterDecimal`
   of `FormatCurrency`, `FormatNumber` and `FormatPercent` is `-1`, and the `Abbreviate` of `MonthName` and `WeekdayName`

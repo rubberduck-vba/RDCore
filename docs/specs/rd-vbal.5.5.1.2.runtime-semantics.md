@@ -46,7 +46,7 @@ reached only by a direct call of the provider.
 `LetCoercionRuntimeSemanticsProvider.Analyze` asks the destination's strategy, which says nothing about a `Null`
 source. The provider itself flags a `Null` source whose coercion raises an error as
 [ConversionSemanticFlags](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Semantics.Flags.ConversionSemanticFlags.html)`.Failed`, whether the `Null`
-is the source or the value a `Variant` source holds: `L = Null` and `L = v`, with `v` a `Variant` holding `Null` and
+is the source or the value a `Variant` source holds: `L = (Null)` and `L = v`, with `v` a `Variant` holding `Null` and
 `L` a `Long`, are both a failed coercion. An `Error` source is not flagged `Failed`.
 
 
