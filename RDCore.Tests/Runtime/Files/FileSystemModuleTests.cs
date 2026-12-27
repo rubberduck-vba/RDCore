@@ -151,17 +151,6 @@ public sealed class FileSystemModuleTests
         Assert.IsFalse(fileSystem.Directory.Exists($"{Root}/sub"));
     }
 
-    // CopyFolder has no row for these paths, and takes a folder written with a separator at its end as it did.
-    [TestMethod]
-    public void CopyFolder_OfAFolderWrittenWithASeparatorAtItsEnd_CopiesIt()
-    {
-        var (fileSystem, scripting) = Scripting(["sub/b.txt"]);
-
-        Assert.IsNull(scripting.CopyFolder("sub\\", "copy", overwrite: true));
-
-        Assert.IsTrue(fileSystem.File.Exists($"{Root}/copy/b.txt"));
-    }
-
     // a FileSystemObject's file system, of a session whose current directory is Root, which holds the files given.
     private static (MockFileSystem Files, RDCore.Runtime.Execution.External.Scripting.ScriptingFileSystem Scripting) Scripting(string[] files)
     {

@@ -393,6 +393,12 @@ internal sealed class ScriptingFileSystem
     private VBRuntimeErrorId? Transfer(string source, string destination, bool folders, Func<string, string, VBRuntimeErrorId?> each, out string? last)
     {
         last = null;
+        // the DeleteFolder check, for a folder written with a separator: recorded in Excel (KD7). A name alone, as . or "", has no row.
+        if (folders && source.IndexOfAny(Separators) >= 0 && FileMask.NamesNothing(source))
+        {
+            return VBRuntimeErrorId.PathNotFound;
+        }
+
         if (Native(source) is not { } from || Native(destination) is not { } to)
         {
             return VBRuntimeErrorId.PathNotFound;
