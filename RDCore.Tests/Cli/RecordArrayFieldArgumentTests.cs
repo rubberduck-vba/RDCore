@@ -57,7 +57,8 @@ public sealed class RecordArrayFieldArgumentTests
         yield return ["record elements", "Dim R As TRec: ReDim R.P(0 To 2)", "R.P", "Dim Q() As TPt: ReDim Q(0 To 2)", "FillP @: Debug.Print @(1).X", "4"];
         yield return ["a Variant parameter, fixed field", "Dim R As TRec", "R.Fixed", CtlFixL, "Vp @: Debug.Print @(1)", null!];
         yield return ["a Variant parameter, resizable field", DynL, "R.Dyn", CtlDynL, "Vp @: Debug.Print @(1)", null!];
-        yield return ["a ParamArray element", DynL, "R.Dyn", CtlDynL, "Pa @: Debug.Print @(1)", null!];
+        yield return ["a ParamArray element", DynL, "R.Dyn", CtlDynL, "Pa @: Debug.Print @(1)", "0|5"];
+        yield return ["a ParamArray element, fixed field", "Dim R As TRec", "R.Fixed", CtlFixL, "Pa @: Debug.Print @(1)", "0|5"];
         yield return ["passed on", DynL, "R.Dyn", CtlDynL, "PassOn @: Debug.Print @(1)", "9"];
         yield return ["the same field twice in a call", "Dim R As TRec", "R.Fixed", CtlFixL, "Two @, @", "1"];
         yield return ["the field read in the statement", "Dim R As TRec", "R.Fixed", CtlFixL, "Debug.Print N(@) + @(0)", "5"];

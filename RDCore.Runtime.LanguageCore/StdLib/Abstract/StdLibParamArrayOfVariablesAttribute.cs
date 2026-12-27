@@ -7,8 +7,9 @@ namespace RDCore.Runtime.LanguageCore.StdLib.Abstract;
 /// </summary>
 /// <remarks>
 /// <strong>MS-VBAL §5.3.1.5</strong>: a param array "behaves as if it was an array whose elements were 'byref' &lt;positional-param&gt; elements whose
-/// declared types were Variant". A member that only reads its arguments, such as <c>Array</c> or <c>Choose</c>, is given values it can keep. A member that
-/// passes its arguments on to another, as <c>CallByName</c> does, is declared with this attribute: a <c>ByRef</c> parameter of the member it calls writes
+/// declared types were Variant". A member that only reads its arguments, such as <c>Array</c> or <c>Choose</c>, is given values, and copies the ones it
+/// keeps or returns, since an array is the caller's own. A member that passes its arguments on to another, as
+/// <c>CallByName</c> does, is declared with this attribute: a <c>ByRef</c> parameter of the member it calls writes
 /// back to the caller's variable.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Parameter)]

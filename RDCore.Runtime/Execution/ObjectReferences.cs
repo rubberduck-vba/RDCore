@@ -490,21 +490,37 @@ internal static class ObjectReferences
         session.Storage.TryDeallocate(address);
     }
 
-    // the cell a write lands in: a ByRef parameter's binding is the address of the variable it was given, which holds what is written through it. A record's
+    // the cell a write lands in: a ByRef parameter's binding is the address of the variable it was given, and an element of a param array refers to the
+    // variable it was given (MS-VBAL §5.3.1.5), or to what was kept of it (KeptArgument); the variable holds what is written through any of them. A record's
     // field given by reference (RecordFieldBinding) is no cell that holds: a write through it is counted in the field it writes, by the binding itself, and
     // counting the binding too would keep what it writes alive once the field lets go of it.
     private static IBindingHandle? CellOf(IRuntimeSession session, IBindingHandle holder)
     {
         var cell = holder;
         var hops = 0;
-        while (cell is ReferenceBindingHandle { Value: VBRuntimeReference reference })
+        while (cell is ReferenceBindingHandle or VariantReferenceBindingHandle or KeptArgument)
         {
-            if (++hops > 64 || !session.Symbols.Resolver.TryRead(reference.Value, out var bound) || bound is null)
+            if (++hops > 64)
             {
                 return null;
             }
 
-            cell = bound;
+            if (cell is VariantReferenceBindingHandle element)
+            {
+                cell = element.Variable;
+            }
+            else if (cell is KeptArgument kept)
+            {
+                cell = kept.Variable;
+            }
+            else if (cell.Value is VBRuntimeReference reference && session.Symbols.Resolver.TryRead(reference.Value, out var bound) && bound is not null)
+            {
+                cell = bound;
+            }
+            else
+            {
+                return null;
+            }
         }
 
         return cell is not RecordFieldBinding && IsReadable(cell) ? cell : null;

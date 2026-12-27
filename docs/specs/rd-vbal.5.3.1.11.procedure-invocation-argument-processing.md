@@ -314,16 +314,46 @@ An element given a variable keeps the variable's declared type, as MS-VBA does (
 |`Dim v As Variant`|`Set a(0) = New Collection`|`v` holds the collection.|
 |`Dim x(2) As Long`, `Bump 0, x(1)`|`a(1) = a(1) + 1`|`x(1)` is written.|
 |`n`, passed on as `Bump b(0)` from another `ParamArray b()`|`a(0) = a(0) + 1`|`n` is written.|
+|`Dim c As Box`, a class with a default property|`a(0) = 96`|The default property of the object is 96. Error 438 when the class has none, and 91 when `c` is `Nothing`.|
+|`Dim s As String * 3`|`a(0) = "abcd"`|`s` is `"abc"`.|
+|`Dim x() As Long`, or `Dim x(1) As Long`|`a(0)(0) = 88`|`x(0)` is 88: the element is the caller's array.|
 
 Read, the element is a `Variant` holding the variable's value as its declared type: `TypeName(a(0))` of a `Long` is
 `Long`. The element's cell is a [VariantReferenceBindingHandle](https://rubberduck-vba.github.io/RDCore.SDK/api/RDCore.SDK.Model.Values.Bindings.VariantReferenceBindingHandle.html)
 over the variable's own cell. An assignment to the element is coerced to the type it gives
 (`VariantReferenceBindingHandle.DeclaredTypeOf`), and an object the variable holds is the variable's to let go of, not the
-array's. A variable that is an array or a record is still given as a copy: MS-VBA's behaviour with one is not recorded yet.
+array's. A record is given as a copy.
+
+A field of a record, and an element of an array, are variables too. `Choose`, `Switch` and `VBA.Array` return a copy of an array they are given.
+
+An assignment to an element that is an array assigns the caller's whole array:
+
+|Assigned|To a resizable array|To an array with fixed bounds|
+|---|---|---|
+|An array of the same element type, or a `Variant` that holds one|The caller's array is a copy of it, with its bounds.|Error [458](../diagnostics/vbr00458.md)|
+|Anything else|Error 458|Error 458|
+|An object, with `Set`|Error 13|Error 13|
+
+The caller's array is unchanged when there is an error.
 
 > [!NOTE]
-> **Not implemented.** A fixed-length `String` given to a `ParamArray` is a copy: what the procedure assigns to the element does not reach the variable.
-> MS-VBA writes it back (observed in Excel).
+> MS-VBA raises no error for an array assigned to an element that is an array with fixed bounds, and leaves zeros in the caller's array (observed in Excel).
+> RD-VBA raises error 458.
+
+#### When a variable is read
+
+A later argument of the same call can assign a variable given before it: `Show c, Swap(c)`. What the element reads depends on the variable and on the
+procedure, as in MS-VBA (recorded in Excel):
+
+|Variable|Given to a procedure of a standard module, `VBA.Array`, `Choose` or `Switch`|Given to a member of a class, or through `CallByName`|
+|---|---|---|
+|Declared as a class, or a fixed-length `String`|What it held where the argument is written|What the later argument assigned|
+|Any other|What the later argument assigned|What the later argument assigned|
+
+What the procedure assigns to the element is assigned to the variable in every case. What the variable holds after the call otherwise is described in
+[**RD-VBAL §5.3.1.5** Parameter lists](rd-vbal.5.3.1.5.parameter-lists.md#a-variable-a-later-argument-changes).
+
+#### Elements given to a server
 
 A member of a server called late-bound takes its arguments as a `ParamArray` ([**RD-VBAL §6.0**](rd-vbal.6.0.standard-library.md#late-bound-calls)).
 An element that is a variable is given to the server by reference (`VT_BYREF`), as the type the variable is declared, and
@@ -336,6 +366,7 @@ A variable given to a by-reference parameter of a class a library declares is pa
 |A `Variant` that is `Empty`|By reference|The variable holds what the server wrote: a value, an object, `Nothing`, `Null` or an array.|
 |The same, to an `Optional` parameter|By reference: the argument is given, not left out|The same.|
 |A variable that holds an array or `Nothing`|By value|The variable is unchanged.|
+|A fixed-length `String`, to a `ParamArray`|By value|The variable is unchanged.|
 |A literal, an expression, `(v)`, a property's result, a public variable of an object (`o.V`)|By value|There is no variable to write.|
 
 An argument that is left out, or a variable that holds a missing argument, is still left out for the server.

@@ -1922,7 +1922,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // a Variant's own TypeInfo mirrors what it wraps while the instance stays a VBVariantValue, so a member
     // access on a Variant holding a UDT has to see past the wrapper - the same unwrapping EvaluateIndex does
     // for a Variant holding an array.
-    private static VBTypedValue UnwrappedOwner(VBTypedValue owner)
+    internal static VBTypedValue UnwrappedOwner(VBTypedValue owner)
     {
         while (owner is VBVariantValue { TypedValue: var wrapped } && wrapped is not null)
         {
@@ -3028,8 +3028,8 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             if (parameter is ParamArrayParameterSymbol)
             {
                 var collected = boundArgument is null
-                    ? CollectParamArrayArguments(session, context, parameter, givenTo, borrowed, mapResult!.ParamArrayArguments)
-                    : CollectParamArrayArguments(session, context, parameter, givenTo, borrowed, default, boundArgument.Elements);
+                    ? CollectParamArrayArguments(session, context, parameter, givenTo, called, borrowed, mapResult!.ParamArrayArguments)
+                    : CollectParamArrayArguments(session, context, parameter, givenTo, called, borrowed, default, boundArgument.Elements);
                 if (collected.Error is { } collectError)
                 {
                     return collectError;
@@ -3412,13 +3412,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // Variant": an argument that is a variable is passed by reference, and its element is the variable - its own cell for a Variant, and a Variant that
     // refers to it for a variable of another type (VariantReferenceBindingHandle), which what is assigned to the element is coerced to (MS-VBA, observed
     // in Excel). Any other argument - a value, an expression, a variable in parentheses - is a copy, Let-coerced to Variant.
+    // A variable declared as a class (not As Object) and a fixed-length String are read where the argument is written, and not once a later argument that
+    // calls something has replaced what they hold (MS-VBA, observed in Excel): the element keeps what the variable held (KeptArgument). A member of a class
+    // is given the variable as the later argument left it, and so is CallByName.
     // elementNodes: the arguments collected, bound with the call, in place of argumentNodes. givenTo: what an object in parentheses is given to
-    // (EvaluateArgument), the parameter or none.
+    // (EvaluateArgument), the parameter or none. called: the procedure, when it is known.
     private ParamArrayCollectResult CollectParamArrayArguments(
-        IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter, VBParameterSymbol? givenTo, List<MemoryAddress> borrowed,
-        ImmutableArray<ExpressionNode> argumentNodes, ImmutableArray<BoundNode> elementNodes = default)
+        IRuntimeSession session, RuntimeEvaluationContext context, VBParameterSymbol parameter, VBParameterSymbol? givenTo, VBTypeMemberSymbol? called,
+        List<MemoryAddress> borrowed, ImmutableArray<ExpressionNode> argumentNodes, ImmutableArray<BoundNode> elementNodes = default)
     {
         var count = elementNodes.IsDefault ? argumentNodes.Length : elementNodes.Length;
+        var keepsWhatVariablesHold = IsUnobserved && called is not null && !StdLib.StdLibDispatcher.HasReceiver(called)
+            && !parameter.GetProperty(SymbolProperties.TypeLibraryByRef);
+        int? lastToRunCode = null;
 
         // a ParamArray that collects nothing is still an array of one dimension, with no elements: UBound of it is -1 (whatever Option Base says,
         // it is 0-based), and IsMissing of it is True, as MS-VBA has it.
@@ -3438,6 +3444,19 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             if (TryReferenceVariable(session, context, argumentNode, elementNodes.IsDefault ? null : elementNodes[i], parameter, borrowed, out var variable,
                     out evaluatedInstead))
             {
+                if (keepsWhatVariablesHold
+                    && variable is VariantReferenceBindingHandle { DeclaredType: VBClassType or VBFixedStringType, Variable: IKnowledgeBinding held } reference
+                    && i < (lastToRunCode ??= LastElementToRunCode(session, context, argumentNodes, elementNodes)))
+                {
+                    // the later call can let go of every other reference to the object: the statement holds it.
+                    if (reference.DeclaredType is VBClassType)
+                    {
+                        ObjectReferences.HoldTemporarily(session, held.Value);
+                    }
+
+                    variable = reference with { Variable = new KeptArgument(held) };
+                }
+
                 array.TrySetElement(variable, i);
                 continue;
             }
@@ -3492,13 +3511,31 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
         return new ParamArrayCollectResult(new VBRuntimeValue<VBRuntimeArrayValue>(new VBRuntimeArrayValue(array)), null);
     }
 
+    // the index of the last element of a param array whose argument makes a call or an object with New, or -1: what BoundArray.LastToRunCode is of the Array
+    // keyword's elements.
+    private int LastElementToRunCode(
+        IRuntimeSession session, RuntimeEvaluationContext context, ImmutableArray<ExpressionNode> argumentNodes, ImmutableArray<BoundNode> elementNodes)
+    {
+        var written = elementNodes.IsDefault ? WrittenValues(session, context, argumentNodes) : default;
+        for (var index = (elementNodes.IsDefault ? written.Length : elementNodes.Length) - 1; index >= 0; index--)
+        {
+            var node = elementNodes.IsDefault ? written[index] : elementNodes[index];
+            if (node is not null && (ArgumentOrder.ContainsCall(node) || ArgumentOrder.ContainsNew(node)))
+            {
+                return index;
+            }
+        }
+
+        return -1;
+    }
+
     // the element a param array collects a copy of an argument in: a Variant's cell, as an element of a Variant array is (ElementCells).
     private static IBindingHandle CollectedCopy(VBTypedValue copy)
         => copy is VBVariantValue variant ? ElementCells.OfVariant(variant) : BindingKnowledge.NewCell(copy);
 
     // the cell an element of a param array is when its argument is a variable, passed by reference as one is to a ByRef Variant parameter: a Variant that
-    // refers to the variable, as the type it is declared. An array and a record are given as a copy: MS-VBA's behaviour with one is not recorded yet. So
-    // is a fixed-length String, which MS-VBA writes back (observed in Excel): not implemented. bound: the argument's node, bound with the call; null binds it here.
+    // refers to the variable, as the type it is declared. An array is the caller's own, and a fixed-length String is written back (MS-VBA, observed in Excel).
+    // A record is given as a copy: MS-VBA refuses one of a project's own at compile time. bound: the argument's node, bound with the call; null binds it here.
     private bool TryReferenceVariable(
         IRuntimeSession session, RuntimeEvaluationContext context, ExpressionNode argument, BoundNode? bound, VBParameterSymbol paramArray,
         List<MemoryAddress> borrowed, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IBindingHandle? cell, out RuntimeSemanticsEvaluationResult? evaluated)
@@ -3518,7 +3555,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             && named.Variable is ITypedSymbol { ResolvedType: var declaredAs } && BindingOf(session, named) is (var variableCell, null)
             && variableCell.BindingCapabilities.HasFlag(BindingCapabilities.SetValue))
         {
-            if (declaredAs is VBArrayType or VBUserDefinedType or VBFixedStringType)
+            if (declaredAs is VBUserDefinedType)
             {
                 return false;
             }
@@ -3541,7 +3578,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
             return false;
         }
 
-        if (reference.DeclaredType is VBArrayType or VBUserDefinedType or VBFixedStringType)
+        if (reference.DeclaredType is VBUserDefinedType)
         {
             evaluated = IsUnobserved ? RuntimeSemanticsEvaluationResult.Success(reference.DeclaredType.CreateValue(variable)) : null;
             return false;
@@ -4965,7 +5002,7 @@ public sealed partial class RuntimeExpressionEvaluator(IOperatorRuntimeSemantics
     // `A() As Long` parameter by reference, as a resizable one is. The element types match as they are, but that the arrays of two Enums are lent to each
     // other, and an Enum's array to a Long() parameter and a Long() to an Enum's, the last two late bound (observed in Excel: bound early, the module refuses
     // them before this is asked). A Declare's (external) array of Long is not lent an Enum's, nor its Enum's array a Long() (not recorded in Excel).
-    private static bool IsOfDeclaredType(VBParameterSymbol parameter, VBType variableType, bool external = false)
+    internal static bool IsOfDeclaredType(VBParameterSymbol parameter, VBType variableType, bool external = false)
         => (parameter.ResolvedType, variableType) is (VBArrayType parameterArray, VBArrayType variableArray)
             ? IsSameDeclaredType(parameterArray.ItemType, variableArray.ItemType)
                 || parameterArray.ItemType is VBEnumType && variableArray.ItemType is VBEnumType

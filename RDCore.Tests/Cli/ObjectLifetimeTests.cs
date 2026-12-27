@@ -1,3 +1,4 @@
+using RDCore.SDK.Runtime.Abstract.Execution;
 using static RDCore.Tests.Cli.ModuleWorkspace;
 
 namespace RDCore.Tests.Cli;
@@ -161,6 +162,42 @@ public sealed class ObjectLifetimeTests
             "Set c = Nothing",
             "x = Empty",
             "Debug.Print \"after\""));
+
+    // MS-VBAL §5.3.1.5: the element is the variable, so what it is Set to is held by the variable, and what the variable held is let go of there.
+    [TestMethod]
+    [DataRow("c", DisplayName = "a local variable")]
+    [DataRow("v", DisplayName = "a local Variant")]
+    [DataRow("g", DisplayName = "a variable of the module")]
+    [DataRow("m.O", DisplayName = "a field of a record")]
+    [DataRow("m.V", DisplayName = "a Variant field of a record")]
+    public async Task AnElementOfAParamArray_SetToAnotherObject_LetsTheVariablesObjectGo_AndTheVariableHoldsTheOther(string variable)
+    {
+        var program = string.Join("\r\n",
+            "Attribute VB_Name = \"Program\"",
+            "Private Type Holder", "    O As Widget", "    V As Variant", "End Type",
+            "Private g As Widget",
+            "Private m As Holder",
+            "Private Sub Swap(ParamArray a() As Variant)",
+            "    Set a(0) = New Widget",
+            "    a(0).Name = \"new\"",
+            "    Debug.Print \"set\"",
+            "End Sub",
+            "Public Sub Main()",
+            "    Dim c As Widget, v As Variant",
+            $"    Set {variable} = New Widget",
+            $"    {variable}.Name = \"old\"",
+            $"    Swap {variable}",
+            "    Debug.Print \"returned\"",
+            $"    Set {variable} = Nothing",
+            "    Debug.Print \"after\"",
+            "End Sub",
+            string.Empty);
+
+        foreach (var engine in new[] { VBExecutionEngine.Interpreter, VBExecutionEngine.Compiled })
+        {
+            CollectionAssert.AreEqual(new[] { "terminated old", "set", "returned", "terminated new", "after" }, await RunAsync([Widget], program, engine), $"{engine}");
+        }
+    }
 
     #endregion
 }

@@ -527,12 +527,15 @@ public sealed partial class RuntimeExpressionEvaluator
                         && TryReferenceVariable(session, context, node.Expression, node, ArrayKeywordArguments, borrowed!, out var variable, out evaluated))
                     {
                         value.TrySetElement(variable, lower + index);
-                        if (variable is VariantReferenceBindingHandle { DeclaredType: VBClassType })
+                        if (variable is VariantReferenceBindingHandle { DeclaredType: (VBClassType or VBFixedStringType or VBArrayType) and var declared })
                         {
-                            // the later call can let go of every other reference to the object: the statement holds it until the array is assigned. What is
-                            // held is the element's copy, which the call does not change: held as a view of the variable, it would let go of another.
                             SetArrayElement(value, lower + index, value.ElementAt(index)!);
-                            Execution.ObjectReferences.HoldTemporarily(session, value.ElementAt(index)!);
+                            if (declared is VBClassType)
+                            {
+                                // the later call can let go of every other reference to the object: the statement holds it until the array is assigned. What
+                                // is held is the element's copy, which the call does not change: held as a view of the variable, it would let go of another.
+                                Execution.ObjectReferences.HoldTemporarily(session, value.ElementAt(index)!);
+                            }
                         }
                         else
                         {
