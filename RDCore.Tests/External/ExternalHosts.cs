@@ -82,8 +82,9 @@ internal static class ExternalHosts
     /// <param name="servers">Its automation servers.</param>
     /// <param name="forms">Its form host.</param>
     /// <param name="dialogs">Its dialogs; <see langword="null"/> for none.</param>
-    public static ExternalHost InThisProcess(IAutomationServer servers, IFormHost forms, IUserInteraction? dialogs = null)
-        => new(() => new InProcessExternalHost(servers, forms, dialogs), NullLogger<ExternalHost>.Instance);
+    /// <param name="clock">What times the grace of a stop; the system's when <see langword="null"/>.</param>
+    public static ExternalHost InThisProcess(IAutomationServer servers, IFormHost forms, IUserInteraction? dialogs = null, TimeProvider? clock = null)
+        => new(() => new InProcessExternalHost(servers, forms, dialogs), NullLogger<ExternalHost>.Instance, clock);
 
     // the lines the host writes, which the server process logs as they come, written to the standard error of the test that started it.
     private sealed class ChildOutput : ILogger<RDCoreServerProcess>
