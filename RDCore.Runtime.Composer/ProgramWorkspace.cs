@@ -5,6 +5,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Workspace.Forms;
+using RDCore.Symbols;
 using System.Globalization;
 using System.IO.Abstractions;
 
@@ -238,7 +239,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         }
     }
 
-    // the projects of the workspace the project references (WorkspaceProjects.ReferencedAsync): a reference that names no project, or more than one, refuses
+    // the projects of the workspace the project references (ProjectReferenceTree.ReferencedAsync): a reference that names no project, or more than one, refuses
     // the load, naming it.
     // Each referenced project reads its own references in turn (the language server composes it with them, ReferencedProjectService), except those that
     // are being read, which close a circle; one of its references that names no project is no refusal of the load: the language server says it.
@@ -246,7 +247,7 @@ internal sealed record class ProgramWorkspace(string Root, RDCoreProject Project
         IFileSystem fileSystem, IProjectFileLoader projects, string root, RDCoreProject project, int ansiCodePage, SdkWorkspaceOptions options,
         CancellationToken token)
     {
-        return [.. (await WorkspaceProjects.ReferencedTreeAsync(fileSystem, projects, root, project, token)).Select(Workspace)];
+        return [.. (await ProjectReferenceTree.ReferencedTreeAsync(fileSystem, projects, root, project, token)).Select(Workspace)];
 
         ReferencedProgramWorkspace Workspace(ReferencedNode node)
             => new(node.Name, Compose(fileSystem, node.Root, node.Project, ModulesOf(fileSystem, node.Root, node.Project), ansiCodePage, options) with

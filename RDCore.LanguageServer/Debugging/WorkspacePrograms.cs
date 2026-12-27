@@ -9,6 +9,7 @@ using RDCore.SDK.Model.Symbols;
 using RDCore.SDK.Platform.Components;
 using RDCore.SDK.Platform.Protocol;
 using RDCore.SDK.Workspace;
+using RDCore.SDK.Workspace.Forms;
 using System.Diagnostics.CodeAnalysis;
 
 namespace RDCore.LanguageServer.Debugging;
@@ -26,14 +27,18 @@ internal sealed class WorkspacePrograms(
     IWorkspaceReloadService reload,
     System.IO.Abstractions.IFileSystem fileSystem,
     Microsoft.Extensions.Options.IOptions<RDCore.SDK.Server.Configuration.SdkAppOptions> options,
-    IReferencedLibraryService libraries)
+    IReferencedLibraryService libraries,
+    IReferencedProjectService referencedProjects)
 {
     // which file is which module, and which module is which file: made anew, and swapped whole, as the program goes on - the requests of a client
     // that read them meanwhile read one or the other, never half of each. A file of blocks is several modules, each addressed in its document
     // (RDCoreDocument).
-    private sealed record class Maps(IReadOnlyDictionary<string, RDCoreDocument> ByPath, IReadOnlyDictionary<string, (string Path, Uri Address)> ByModule);
+    private sealed record class Maps(IReadOnlyDictionary<string, RDCoreDocument> ByPath, IReadOnlyDictionary<string, ModuleSource> ByModule);
 
-    private Maps _maps = new(new Dictionary<string, RDCoreDocument>(), new Dictionary<string, (string, Uri)>());
+    // the file a module is written in, and its address; and whether it is a module of the project that runs, and not of one that project references.
+    private readonly record struct ModuleSource(string Path, Uri Address, bool IsOfTheProgram);
+
+    private Maps _maps = new(new Dictionary<string, RDCoreDocument>(), new Dictionary<string, ModuleSource>());
 
     // the paths of the files of a Windows workspace are not case-sensitive, and a client is no more careful than the file system is about which case it uses.
     private static StringComparer PathComparer => WorkspacePaths.Comparer;
@@ -49,13 +54,16 @@ internal sealed class WorkspacePrograms(
     }
 
     // a module is named as RD-VBA names it (RDCoreDocument.NameOf), as the symbols of the workspace are defined: by its source's Attribute VB_Name, the
-    // name of the file when the source does not say, and a block's by its header.
+    // name of the file when the source does not say, and a block's by its header. The project that runs is mapped first: a module of a project it references
+    // takes no name one of its own has, for the program starts in the module the name is mapped to.
     private void MapDocuments()
     {
         var byPath = new Dictionary<string, RDCoreDocument>(PathComparer);
-        var byModule = new Dictionary<string, (string Path, Uri Address)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var document in documents.GetAllDocuments())
+        var byModule = new Dictionary<string, ModuleSource>(StringComparer.OrdinalIgnoreCase);
+        var ofTheProgram = documents.GetProjectDocuments(documents.WorkspaceRoot).Select(document => document.Id.Uri).ToHashSet();
+        foreach (var document in documents.GetAllDocuments().OrderByDescending(document => ofTheProgram.Contains(document.Id.Uri)))
         {
+            var own = ofTheProgram.Contains(document.Id.Uri);
             var uri = document.Id.Uri.ToUri();
             if (!parsing.TryGetCached(uri, out var parse) || parse.SyntaxTree is null)
             {
@@ -65,17 +73,26 @@ internal sealed class WorkspacePrograms(
             var path = Path.GetFullPath(document.Id.Uri.GetFileSystemPath());
             var file = new RDCoreDocument(uri, parse);
             byPath[path] = file;
-            byModule[file.NameOf(uri)!] = (path, uri);
+            var source = new ModuleSource(path, uri, own);
+            if (own)
+            {
+                byModule[file.NameOf(uri)!] = source;
+            }
+            else
+            {
+                byModule.TryAdd(file.NameOf(uri)!, source);
+            }
+
             foreach (var block in parse.BlockModules)
             {
-                byModule.TryAdd(block.Name, (path, block.Uri));
+                byModule.TryAdd(block.Name, new ModuleSource(path, block.Uri, own));
             }
         }
 
         if (Volatile.Read(ref _program) is { Lone: true } lone)
         {
             byPath[lone.Path] = lone.File;
-            byModule[lone.Modules[0]] = (lone.Path, lone.File.File);
+            byModule[lone.Modules[0]] = new ModuleSource(lone.Path, lone.File.File, IsOfTheProgram: true);
         }
 
         _ = Interlocked.Exchange(ref _maps, new Maps(byPath, byModule));
@@ -91,7 +108,7 @@ internal sealed class WorkspacePrograms(
     public async Task<string?> OpenProgramFileAsync(string path, CancellationToken token)
     {
         var full = Path.GetFullPath(path);
-        if (TryGetFile(full, out var listed))
+        if (TryGetFile(full, out var listed) && ProgramFiles().Any(file => PathComparer.Equals(FullPath(file), full)))
         {
             Volatile.Write(ref _program, new ProgramFile(full, listed, [.. listed.ModuleUris.Select(module => listed.NameOf(module)!)], Lone: false));
             return null;
@@ -185,6 +202,43 @@ internal sealed class WorkspacePrograms(
         return unloaded;
     }
 
+    // why the program can't go on with what is saved in the projects it references, or null when it can: their files are loaded as the program is launched and
+    // not again, so a file that is not what was loaded is code the program does not have until it is launched again. One put back as it was is no edit.
+    private async Task<string?> ReferencedEditsAsync(CancellationToken token)
+    {
+        var edited = new List<string>();
+        foreach (var project in referencedProjects.ProjectsReferencedAtAnyDepth(documents.WorkspaceRoot))
+        {
+            foreach (var file in documents.GetProjectDocuments(project.Project.Root))
+            {
+                if (Unreadable(file) is { } why)
+                {
+                    // one that could not be read as the program was launched is none of its code.
+                    if (file.Text.Length > 0)
+                    {
+                        return string.Format(DebuggerMessages.ResumeRefusedForUnreadable, file.FileName, why);
+                    }
+                }
+                else if (await IsEditedAsync(file, token))
+                {
+                    edited.Add(project.Name);
+                    break;
+                }
+            }
+        }
+
+        return edited.Count == 0 ? null : string.Format(DebuggerMessages.ResumeRefusedForReferencedProject, string.Join(", ", edited));
+    }
+
+    // whether a file on disk, or its companion file, is not what its document was loaded with.
+    private async Task<bool> IsEditedAsync(WorkspaceDocument file, CancellationToken token)
+    {
+        var path = file.Id.Uri.GetFileSystemPath();
+        var text = ModuleFileText.Decode(await fileSystem.File.ReadAllBytesAsync(path, token), options.Value.Environment.AnsiCodePage).Text;
+        return !string.Equals(text, file.Text, StringComparison.Ordinal)
+            || !FormDesigner.ReadCompanion(fileSystem, path, text, out _).Span.SequenceEqual(file.Companion.Span);
+    }
+
     private Baseline BaselineOf(Maps maps, IReadOnlyDictionary<string, RDCoreDocument>? names = null)
     {
         var files = ProgramFiles();
@@ -231,7 +285,7 @@ internal sealed class WorkspacePrograms(
     public async Task<ExecuteResult> StartAsync(string moduleName, string entryPoint, CancellationToken token)
     {
         var maps = Volatile.Read(ref _maps);
-        if (!maps.ByModule.TryGetValue(moduleName, out var module) || !maps.ByPath.TryGetValue(module.Path, out var entry)
+        if (!maps.ByModule.TryGetValue(moduleName, out var module) || !module.IsOfTheProgram || !maps.ByPath.TryGetValue(module.Path, out var entry)
             || ParseOf(entry, module.Address) is not { } parse)
         {
             return new ExecuteResult
@@ -310,6 +364,12 @@ internal sealed class WorkspacePrograms(
     /// <inheritdoc cref="IDebugWorkspace.ReloadChangedAsync"/>
     public async Task<string?> ReloadChangedAsync(CancellationToken token)
     {
+        // asked before anything is loaded: a file the program shares with a project it references stays what the program was launched with.
+        if (await ReferencedEditsAsync(token) is { } refused)
+        {
+            return refused;
+        }
+
         var baseline = Volatile.Read(ref _baseline);
         var files = new List<WorkspaceDocument>();
 

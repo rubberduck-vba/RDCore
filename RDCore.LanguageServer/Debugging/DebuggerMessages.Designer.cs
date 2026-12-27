@@ -554,5 +554,14 @@ namespace RDCore.LanguageServer.Debugging {
                 return ResourceManager.GetString("ResumeRefusedForReload", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to The program can't go on: edits to {0} are taken at the next run; restart the program to use them..
+        /// </summary>
+        internal static string ResumeRefusedForReferencedProject {
+            get {
+                return ResourceManager.GetString("ResumeRefusedForReferencedProject", resourceCulture);
+            }
+        }
     }
 }

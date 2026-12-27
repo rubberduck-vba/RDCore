@@ -86,6 +86,10 @@ pour l'avoir.
 **Du code qui ne compile pas :** une faute de frappe, une procédure renommée que quelque chose appelle encore, une variable non déclarée sous
 `Option Explicit`. Il n'y a pas de programme à poursuivre tant qu'il ne compile pas de nouveau. Corrigez-le, et **Continuer** poursuit.
 
+**Les fichiers d'un projet référencé**, dans un débogueur : le programme charge les fichiers des projets que votre projet référence quand il démarre, et pas
+de nouveau. Après une modification enregistrée dans l'un d'eux, **Continuer**, un pas et la définition de l'instruction suivante sont refusés, et la sortie
+du débogueur dit pourquoi. Annulez la modification et poursuivez, ou relancez le programme pour en tenir compte.
+
 ## Où vous le voyez
 
 ### Dans l'éditeur

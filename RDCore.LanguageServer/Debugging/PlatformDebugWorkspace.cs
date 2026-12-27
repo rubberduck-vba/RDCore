@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using RDCore.LanguageServer.Parsing;
+using RDCore.LanguageServer.Services.Workspace;
 using RDCore.LanguageServer.Symbols;
 using RDCore.LanguageServer.Workspace.Services;
 using RDCore.SDK.Client;
@@ -10,7 +11,9 @@ using RDCore.SDK.Server.Configuration;
 using RDCore.SDK.Server.Services.States;
 using RDCore.SDK.Workspace;
 using RDCore.SDK.Platform.Components;
+using RDCore.Symbols;
 using System.Diagnostics.CodeAnalysis;
+using System.IO.Abstractions;
 
 namespace RDCore.LanguageServer.Debugging;
 
@@ -28,6 +31,8 @@ internal sealed class PlatformDebugWorkspace(
     WorkspacePrograms programs,
     IOptions<SdkAppOptions> options,
     WorkspaceSettled settled,
+    IFileSystem fileSystem,
+    IProjectFileLoader projects,
     ILogger<PlatformDebugWorkspace> logger) : IDebugWorkspace
 {
     private readonly TaskCompletionSource<string> _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -46,7 +51,8 @@ internal sealed class PlatformDebugWorkspace(
             serverState.OnInitialize();
 
             // a debug adapter's client names no language: the project file's is taken, as a language server takes it, before the components are started with it.
-            await workspace.LoadAsync(root, [root], ask: null, token, CoreLanguageServerApp.ProjectLanguageTaker(options.Value.Workspace));
+            var folders = await FoldersOfTheProgramAsync(root, token);
+            await workspace.LoadAsync(root, folders, ask: null, token, CoreLanguageServerApp.ProjectLanguageTaker(options.Value.Workspace));
             // a debug adapter's client is not a language client, and asks for no trace of its messages.
             serverState.OnInitialized(InitializeTrace.Off);
         }
@@ -72,6 +78,36 @@ internal sealed class PlatformDebugWorkspace(
         await parsing.ParseWorkspaceAsync(token);
         await symbols.SyncWorkspaceAsync(token);
         programs.Map();
+    }
+
+    // the folders the program is made of, as rdc run reads them: the project's, those of the projects it references at any depth, and each other folder of the
+    // workspace that holds a file one of them lists. The workspace's other projects are no part of the program: each would be parsed and analyzed, and one that
+    // can't be read would refuse the launch. The folders of files come last: a folder with no project file is told by what the projects before it list
+    // (WorkspaceFolderRoles).
+    private async Task<IReadOnlyList<string>> FoldersOfTheProgramAsync(string root, CancellationToken token)
+    {
+        if (!projects.TryLocate(root, out _))
+        {
+            return [root];
+        }
+
+        var project = (await projects.LoadAsync(root, token)).ProjectInfo;
+        var referenced = ReferencedNode.AtAnyDepth(await ProjectReferenceTree.ReferencedTreeAsync(fileSystem, projects, root, project, token));
+        List<string> folders = [root, .. referenced.Select(each => each.Root)];
+
+        // a project imported from a .vbp has its files wherever they are, and needs no folder for them.
+        var elsewhere = referenced.Select(each => (each.Root, each.Project)).Prepend((Root: root, Project: project))
+            .Where(each => !each.Project.IsImported)
+            .SelectMany(each => new WorkspaceProject(each.Root, new ProjectFile(each.Root, each.Project)).ListedFiles(fileSystem))
+            .Where(file => !folders.Any(folder => WorkspaceFolders.Holds(folder, file)))
+            .ToArray();
+        if (elsewhere.Length > 0)
+        {
+            folders.AddRange((WorkspaceFolderList.Read(fileSystem, root)?.Folders ?? []).Select(folder => folder.Path)
+                .Where(folder => elsewhere.Any(file => WorkspaceFolders.Holds(folder, file))));
+        }
+
+        return folders;
     }
 
     // the component is started and waited for; a component that is lost for good afterwards ends the debugging, since a program cannot be debugged without it.

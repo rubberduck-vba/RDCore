@@ -199,7 +199,7 @@ public sealed class ReferencedProjectRunTests
         var root = Path.Combine(Root, "NavalConsole");
         var project = await TestProjectFileLoader.Of(fileSystem).LoadAsync(root, CancellationToken.None);
 
-        var referenced = await RDCore.Runtime.Support.Host.WorkspaceProjects.OfHostAsync(
+        var referenced = await RDCore.Symbols.ProjectReferenceTree.OfHostAsync(
             fileSystem, TestProjectFileLoader.Of(fileSystem), root, project.ProjectInfo, NullLogger.Instance);
 
         CollectionAssert.AreEqual(new[] { "NavalLib", "NavalCharts" }, referenced.Select(each => each.Name).ToArray());
@@ -350,6 +350,23 @@ public sealed class ReferencedProjectRunTests
         Assert.AreEqual(ProgramRunner.Refused, exit);
         Assert.IsEmpty(output);
         StringAssert.Contains(error, "The project NavalConsole references the project NavalLib: no project of the workspace has that name.");
+    }
+
+    // a project file that cannot be read refuses the run of a program that references it, and says which file it is; it is nothing to a program that does not.
+    [TestMethod]
+    [DataRow("OldNavalLib", false, DisplayName = "a project the program does not reference")]
+    [DataRow("NavalLib", true, DisplayName = "the project it references")]
+    public async Task AProjectFileThatCannotBeRead_RefusesTheRun_OnlyOfAProgramThatReferencesIt(string folder, bool isRefused)
+    {
+        var fileSystem = Naval(("OldNavalLib", "OldNavalLib", [], []));
+        var unreadable = Path.Combine(Root, folder, ProjectFile.FileName);
+        fileSystem.File.WriteAllText(unreadable, "no project");
+
+        var (exit, output, error) = await RunAsync(fileSystem);
+
+        Assert.AreEqual(isRefused ? ProgramRunner.Refused : 0, exit, error);
+        CollectionAssert.AreEqual(isRefused ? [] : Printed, output, string.Join("|", output));
+        Assert.AreEqual(isRefused, error.Contains(unreadable, StringComparison.OrdinalIgnoreCase), error);
     }
 
     [TestMethod]
