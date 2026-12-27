@@ -89,8 +89,8 @@ internal static class RDFormsArrayMembers
     private const int VisualBasicError = unchecked((int)0x800A0000);
 
     // DISPID_VALUE and DISPID_NEWENUM, as a late-bound call names them.
-    private const string DefaultMember = "[DISPID=0]";
-    private const string EnumerationMember = "[DISPID=-4]";
+    public const string DefaultMember = "[DISPID=0]";
+    public const string EnumerationMember = "[DISPID=-4]";
 
     public static object? Invoke(RDFormsArray array, string member, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
     {
@@ -144,13 +144,13 @@ internal static class RDFormsArrayMembers
         }
     }
 
-    private static void Takes(RDFormsArray array, string member, object?[] arguments, int count)
+    public static void Takes(object target, string member, object?[] arguments, int count)
     {
         if (arguments.Length != count || arguments.Any(argument => argument is System.Reflection.Missing))
         {
-            throw new AutomationException(BadParameterCount, $"{array}.{member} takes {count} argument(s).");
+            throw new AutomationException(BadParameterCount, $"{target}.{member} takes {count} argument(s).");
         }
     }
 
-    private static int IndexOf(object? index, CultureInfo culture) => (int)RDFormsValues.FromNeutral(index, typeof(int), culture)!;
+    public static int IndexOf(object? index, CultureInfo culture) => (int)RDFormsValues.FromNeutral(index, typeof(int), culture)!;
 }

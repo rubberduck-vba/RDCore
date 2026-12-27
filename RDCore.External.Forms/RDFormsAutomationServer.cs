@@ -1,6 +1,7 @@
-using Avalonia.Threading;
 using RDCore.External.Automation;
+using RDCore.External.Protocol;
 using RDCore.Forms.Avalonia.Rendering;
+using RDCore.Forms.Libraries;
 using RDCore.Forms.Menus;
 using RDCore.Forms.Model;
 using RDCore.Forms.Porting;
@@ -11,7 +12,7 @@ namespace RDCore.External.Forms.RDForms;
 /// <summary>
 /// The automation server of the RDForms forms a <see cref="RDFormsFormHost"/> hosts: a form and each of its controls are objects of it. An object's properties are
 /// those of its RDForms component, and a form's controls are reached by their names. A Visual Basic 6.0 form's code also reaches, by VB's name and values, a
-/// member that VB values otherwise than the component, such as an Image's <c>Stretch</c>.
+/// member that VB names or values otherwise than the component, such as a ListBox's <c>ListIndex</c> or an Image's <c>Stretch</c>.
 /// </summary>
 /// <remarks>
 /// It creates nothing by name: a form is created by its form host, and its controls with it. Every call on its objects is made on the RDForms UI thread, inline
@@ -21,9 +22,14 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 {
     private const int ClassNotRegistered = unchecked((int)0x80040154);
     private const int UnknownName = unchecked((int)0x80020006);
+    private const int MemberNotFound = unchecked((int)0x80020003);
+    private const int TypeMismatch = unchecked((int)0x80020005);
     private const int BadParameterCount = unchecked((int)0x8002000E);
     private const int NotImplemented = unchecked((int)0x80004001);
     private const int VisualBasicError = unchecked((int)0x800A0000);
+    private const int ArgumentNotOptional = VisualBasicError | 449;
+    private const int WrongNumberOfArguments = VisualBasicError | 450;
+    private const int ParameterNotOptional = unchecked((int)0x8002000F);
     private const string VisualBasicLibrary = "VB";
     private const string RDFormsLibrary = "RDForms";
     private const string PopupMenuMember = "PopupMenu";
@@ -39,12 +45,12 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     // a control's font is a StdFont, and of the interfaces it implements, as TypeOf reads them in VB6.
     private static readonly string[] FontClasses = ["StdFont", "Font", "IFontDisp", "IFont"];
 
-    // the forms are Visual Basic 6.0 forms, whose code knows a component by its class of the VB library (VB.TextBox): the class each RDForms class
-    // (RDForms.TextBox) ports from, by the RDForms class's name.
-    private static readonly Dictionary<string, TypePort> VisualBasicClasses = FormsPortMap.VB6.Types
-        .Where(type => type.Kind == TypePortKind.Class)
-        .GroupBy(type => type.RDFormsName, StringComparer.OrdinalIgnoreCase)
-        .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+    // the names of the members each class of the VB library declares, RD-VBA's additions included.
+    private static readonly Lazy<Dictionary<string, HashSet<string>>> VisualBasicMembers = new(() =>
+        RDFormsLibraries.Instance.TryGet(RDFormsLibraries.VB, out var library)
+            ? library.Classes.ToDictionary(declared => declared.Name,
+                declared => declared.Members.Select(member => member.Name).ToHashSet(StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase)
+            : []);
 
     // a control's font is also an RDForms.Font: one font object serves as both, as a UserForm control's is a StdFont and an MSForms Font in Excel.
     private static bool? IsFontClass(string library, string className)
@@ -55,7 +61,16 @@ public sealed class RDFormsAutomationServer : IAutomationServer
                 : null;
 
     private const string DefaultMemberName = "_Default";
-    private const string DefaultMemberDispatchName = "[DISPID=0]";
+
+    // DISPID_VALUE: the default member of an object of the program's.
+    private const int DefaultDispatchId = 0;
+
+    // how many objects deep a default member that returns an object is followed, as the session follows one.
+    private const int DeepestDefaultMember = 64;
+
+    private const string NoEnumerator = "The object is no enumerator of RDForms'.";
+
+    private readonly IAutomationServer? _others;
 
     /// <summary>
     /// Creates the server of the forms of a process, whose windows are on <paramref name="platform"/>.
@@ -64,9 +79,14 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     /// Where the windows are. The process's first form starts the RDForms UI thread on it, once per process: a server of the same process that asks for the other
     /// platform cannot create a form.
     /// </param>
-    public RDFormsAutomationServer(RDFormsPlatform platform)
+    /// <param name="others">
+    /// The server of the objects that are not RDForms', which reads the value of one a program gives a control's property; <see langword="null"/> when there
+    /// is none.
+    /// </param>
+    public RDFormsAutomationServer(RDFormsPlatform platform, IAutomationServer? others = null)
     {
         Platform = platform;
+        _others = others;
     }
 
     /// <summary>
@@ -75,10 +95,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     public RDFormsPlatform Platform { get; }
 
     /// <summary>
-    /// Whether an object is one of this server's: a form, one of its controls, or a font one of them hands out.
+    /// Whether an object is one of this server's: a form, one of its controls, or what one of them hands out, a font or an item of a list.
     /// </summary>
     /// <param name="handle">The handle of the object.</param>
-    public bool Owns(object handle) => handle is RDFormsObject or RDFormsControls or RDFormsControlsEnumerator or RDFormsArray or RDFormsFont;
+    public bool Owns(object handle) => handle is RDFormsObject or RDFormsControls or RDFormsControlsEnumerator or RDFormsArray or RDFormsFont
+        or RDFormsItemObject;
 
     /// <inheritdoc/>
     public bool IsAvailable => true;
@@ -107,10 +128,16 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             });
         }
 
+        if (target is RDFormsItemObject items)
+        {
+            return RDFormsUI.Run(Program, () => RDFormsItemsMembers.Invoke(this, items, member, invocation, arguments, culture));
+        }
+
         // a font is read after its control's form is gone, as VB6 reads it.
         if (target is RDFormsFont font)
         {
-            return RDFormsUI.Run(Program, () => RDFormsFontMembers.Invoke(font, member, invocation, arguments, culture));
+            return RDFormsUI.Run(Program, () => RDFormsFontMembers.Invoke(
+                font, member, invocation, WithValueOf(null, invocation, arguments, culture), culture));
         }
 
         var handle = HandleOf(target);
@@ -123,44 +150,184 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             if (component.Class.Property(member) is null && RDFormsFontMembers.TryShorthand(member, out var fontMember)
                 && component.Class.Property(FontProperty) is { } fontProperty && RDFormsFonts.IsFont(fontProperty))
             {
-                return RDFormsFontMembers.Invoke(handle.Form.Fonts.FontOf(component, fontProperty), fontMember, invocation, arguments, culture);
+                return RDFormsFontMembers.Invoke(handle.Form.Fonts.FontOf(component, fontProperty), fontMember, invocation,
+                    WithValueOf(handle, invocation, arguments, culture), culture);
             }
 
-            // a control's default member (_Default early bound, DISPID 0 late bound) is the member its class names for it, reached as if the program named it.
+            // on a VB6 form, a name that only RDForms' class has is a control of the form, or nothing: error 438.
+            if (handle.Form.IsVisualBasic && IsRDFormsAlone(handle, member))
+            {
+                var control = Control(handle, member) ?? throw new AutomationException(UnknownName, $"{handle} has no member named {member}.");
+                return invocation is AutomationInvocation.Get or AutomationInvocation.Method && arguments.Length == 0
+                    ? control
+                    : Invoke(control, DefaultMemberName, invocation, arguments, byReference, culture);
+            }
+
+            // a control's default member (_Default early bound, DISPID 0 late bound) is the member its class names for it, reached as if the program named it:
+            // by VB's name on a VB6 form.
             if (IsDefaultMember(member) && component.Class.DefaultMember is { } named)
             {
-                member = named;
+                member = handle.Form.IsVisualBasic ? VisualBasicNameOf(handle, named) : named;
             }
 
-            return handle.Form.IsVisualBasic && LegacyMemberOf(component, member) is { } port
-                ? InvokeLegacy(handle, port, invocation, arguments, byReference, culture)
+            return handle.Form.IsVisualBasic && LegacyMemberOf(handle, member) is { } port
+                ? InvokeLegacy(handle, port, member, invocation, arguments, byReference, culture)
                 : InvokeMember(handle, member, invocation, arguments, byReference, culture);
         });
     }
 
-    // a member whose values a VB6 form's code knows otherwise than the model holds them, as the port map's row says: a form that is not ported keeps its code.
-    // Every other member, a length among them, is the model's own.
-    private static MemberPort? LegacyMemberOf(ComponentInstance component, string member)
-        => VisualBasicClasses.TryGetValue(component.Class.TypeName, out var ported)
-            && FormsPortMap.VB6.MemberOf(ported.LegacyName, member) is { Value: not null } port
+    // the value of what a program assigns to a text, number or Boolean property, or gives a parameter of one of those types: an object stands for the value of
+    // its default member (MS-VBAL §5.5.1.2.13), which the server reads, since it is the one that knows the type; anything else is as it was given. It is called
+    // before the first coercion of a value, so that a Property Get of the program's runs once, and its object is let go of once. `assigned` is what the
+    // value is for, which the program's code can have destroyed meanwhile; none for a font, which outlives its form.
+    internal object? ValueOf(RDFormsObject? assigned, object? given, CultureInfo culture)
+    {
+        if (given is null or IConvertible)
+        {
+            return given;
+        }
+
+        var value = DefaultValueOf(given, crossed: true, depth: 0, culture);
+        if (assigned is not null && !ReferenceEquals(value, given))
+        {
+            Alive(assigned);
+        }
+
+        return value;
+    }
+
+    // what has no default member to read here (Nothing, a control array, a form's Controls, an item) is as it was, for the coercion to refuse. An object of the
+    // program's that was handed over for this read, which `crossed` says, is let go of once it is read; one a control holds, a PictureBox's Picture, is not.
+    // Nor is an object of another server's, given or returned: the program can hold it too, and a Release would take it from the program. The process lets
+    // go of one that nothing holds.
+    private object? DefaultValueOf(object? value, bool crossed, int depth, CultureInfo culture)
+    {
+        var program = value as SessionObjectReference;
+        var ours = value is RDFormsObject or RDFormsFont;
+        if (program is null && !ours && !IsOfOthers(value))
+        {
+            return value;
+        }
+
+        object? read;
+        try
+        {
+            read = depth == DeepestDefaultMember ? throw new AutomationException(VisualBasicError | 28, "Out of stack space")
+                : program is not null ? RDFormsUI.Call(program, null, DefaultDispatchId, AutomationInvocation.Get, [])
+                : ours ? Invoke(value!, DefaultMemberName, AutomationInvocation.Get, [], [], culture)
+                : RDFormsUI.Handle(() => _others!.Invoke(value!, RDFormsArrayMembers.DefaultMember, AutomationInvocation.Get, [], [], culture));
+        }
+        // no default member, or one that needs an argument (a Collection's Item: 449, or 450): the object has no value. Any other error is the member's own.
+        catch (AutomationException exception) when (exception.HResult is UnknownName or MemberNotFound or BadParameterCount
+            or ParameterNotOptional or ArgumentNotOptional or WrongNumberOfArguments)
+        {
+            throw new AutomationException(TypeMismatch, "Type mismatch");
+        }
+        finally
+        {
+            if (crossed)
+            {
+                program?.Host.Release(program.SessionObject, 1);
+            }
+        }
+
+        return DefaultValueOf(read, crossed: program is not null, depth + 1, culture);
+    }
+
+    // whether a value is an object of the other server's. A platform with no servers has none, whatever the value is.
+    private bool IsOfOthers(object? value) => RDFormsValues.IsServerObject(value) && !Owns(value!) && _others is { IsAvailable: true };
+
+    // the arguments of a call of a member that takes a text, a number or a Boolean, with the value a Let assigns read (ValueOf). They are copied when it is an
+    // object: the caller writes the array it gave back into the variables passed by reference. A Set gives the object itself.
+    private object?[] WithValueOf(RDFormsObject? assigned, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
+    {
+        if (invocation is not AutomationInvocation.Let || arguments.Length == 0)
+        {
+            return arguments;
+        }
+
+        var value = ValueOf(assigned, arguments[^1], culture);
+        return ReferenceEquals(value, arguments[^1]) ? arguments : [.. arguments[..^1], value];
+    }
+
+    // what a program assigns to a property that `taken` describes, read when the property takes a text, a number or a Boolean. One that takes a Variant (an
+    // item's Value, SelectedValue, ItemsSource), a picture or an object is given the object.
+    internal object? AssignedValueOf(RDFormsObject assigned, AutomationInvocation invocation, MethodParameter? taken, object? given, CultureInfo culture)
+        => invocation is AutomationInvocation.Let && taken?.TypeName is "String" or "Boolean" or "Single" or "Double" or "Integer" or "Long"
+            ? ValueOf(assigned, given, culture)
+            : given;
+
+    // a member a program reaches on RDForms' class, and that the component's class of VB does not declare: a ListBox's SelectedIndex and Items, a scroll bar's
+    // Orientation. What the server answers for by itself, such as Name, is not of the model's class, and what no program reads, a Timer's Left, is error 393.
+    private static bool IsRDFormsAlone(RDFormsObject handle, string member)
+        => handle is { VisualBasicClass: { LegacyLibrary: VisualBasicLibrary, LegacyName: var className }, Component.Class: var modelled }
+            && (modelled.Method(member) is not null || modelled.Property(member) is { } property && !modelled.IsNotAvailableAtRunTime(property))
+            && VisualBasicMembers.Value.TryGetValue(className, out var declared) && !declared.Contains(member);
+
+    // the name VB has for a member the port map renames, a TextBox's Text for RDForms' Value, which an error gives the program; else the model's.
+    private static string VisualBasicNameOf(RDFormsObject handle, string member)
+        => FormsPortMap.VB6.Members.FirstOrDefault(port => port.IsRenamed
+            && string.Equals(port.LegacyClass, handle.VisualBasicClass?.LegacyName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(port.RDFormsName, member, StringComparison.OrdinalIgnoreCase))?.LegacyName ?? member;
+
+    // a member a VB6 form's code knows by another name, or with other values, than the model's, as the port map's row says: a form that is not ported keeps its
+    // code. Every other member, a length among them, is the model's own.
+    private static MemberPort? LegacyMemberOf(RDFormsObject handle, string member)
+        => handle is { VisualBasicClass: { } ported, Component.Class: var modelled }
+            && FormsPortMap.VB6.MemberOf(ported.LegacyName, member) is { } port
+            && (port.Value is not null || port.IsRenamed && modelled.Method(member) is null && modelled.Property(member) is null)
                 ? port
                 : null;
 
-    // the model's member the row names, its values converted both ways. The row's name is not looked up again: CheckBox.Value ports to Value.
-    private object? InvokeLegacy(RDFormsObject handle, MemberPort port, AutomationInvocation invocation, object?[] arguments, bool[] byReference,
-        CultureInfo culture)
+    // the model's member the row names, its values converted both ways. The row's name is not looked up again: CheckBox.Value ports to Value. An error that
+    // names the member names it as the program wrote it.
+    private object? InvokeLegacy(RDFormsObject handle, MemberPort port, string member, AutomationInvocation invocation, object?[] arguments,
+        bool[] byReference, CultureInfo culture)
     {
-        var values = port.Value!;
         var assigns = invocation is AutomationInvocation.Let or AutomationInvocation.Set;
         if (assigns && arguments.Length > 0)
         {
-            // a copy: the caller writes the array it gave back into the variables passed by reference.
-            arguments = [.. arguments];
-            arguments[^1] = port.LegacyClass == CheckBoxClass ? CheckStateOf(values, arguments[^1], culture) : ModelValueOf(values, arguments[^1], culture);
+            if (port.Value is { } values)
+            {
+                // a copy: the caller writes the array it gave back into the variables passed by reference.
+                arguments = [.. WithValueOf(handle, invocation, arguments, culture)];
+                arguments[^1] = port.LegacyClass == CheckBoxClass ? CheckStateOf(values, arguments[^1], culture) : ModelValueOf(values, arguments[^1], culture);
+            }
+            else if (handle.Component.Class.Method(port.RDFormsName) is { Value.TypeName: "Long" })
+            {
+                arguments = WithValueOf(handle, invocation, arguments, culture);
+                RequireInteger(arguments[^1], culture);
+            }
         }
 
-        var result = InvokeMember(handle, port.RDFormsName, invocation, arguments, byReference, culture);
-        return assigns ? result : LegacyResultOf(values, result);
+        object? result;
+        try
+        {
+            result = InvokeMember(handle, port.RDFormsName, invocation, arguments, byReference, culture);
+        }
+        catch (AutomationException exception) when (exception.HResult == (VisualBasicError | FormError.PropertyIsReadOnly(member).Number))
+        {
+            throw FormFailure(FormError.PropertyIsReadOnly(member));
+        }
+
+        return assigns ? result : LegacyResultOf(port.Value, result);
+    }
+
+    // VB's member is an Integer where the model's is a Long, as a ListBox's ListIndex is: a number no Integer holds is error 6. What is no number is the model's
+    // to refuse.
+    private static void RequireInteger(object? given, CultureInfo culture)
+    {
+        try
+        {
+            _ = RDFormsValues.LetCoerced(given, typeof(short), culture);
+        }
+        catch (AutomationException exception)
+        {
+            if (exception.HResult == RDFormsValues.Overflow)
+            {
+                throw FormFailure(FormError.Overflow);
+            }
+        }
     }
 
     // a CheckBox's Value as VB6 takes it: an Integer first, converted as for any other Integer member, then 0, 1 or 2; any other number, True (-1) among them,
@@ -190,18 +357,22 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     }
 
     // what a program reads for the model's value: VB's value of it, and an Integer where VB's member is one.
-    private static object? LegacyResultOf(ValuePort values, object? result)
+    private static object? LegacyResultOf(ValuePort? values, object? result)
     {
-        foreach (var (legacy, model) in values.Values)
+        if (values is not null)
         {
-            if (Equals(model, result))
+            foreach (var (legacy, model) in values.Values)
             {
-                result = legacy;
-                break;
+                if (Equals(model, result))
+                {
+                    result = legacy;
+                    break;
+                }
             }
         }
 
-        return result is int number ? (short)number : result;
+        // a count past an Integer's range stays a Long.
+        return result is int number and >= short.MinValue and <= short.MaxValue ? (short)number : result;
     }
 
     // a member of a form or a control, by the name its model has for it; on the UI thread.
@@ -220,9 +391,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         if (invocation is AutomationInvocation.Let && arguments.Length == 1 && !handle.Form.IsVisualBasic && component != handle.Form.Model.Root
             && component.Class.Property(member) is null && string.Equals(member, NameMember, StringComparison.OrdinalIgnoreCase))
         {
+            var name = ValueOf(handle, arguments[0], culture);
             try
             {
-                handle.Form.Model.RenameControl(component, (string)RDFormsValues.FromNeutral(arguments[0], typeof(string), culture)!);
+                handle.Form.Model.RenameControl(component, (string)RDFormsValues.FromNeutral(name, typeof(string), culture)!);
                 return null;
             }
             catch (FormErrorException exception)
@@ -236,11 +408,11 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         if (component.Class.Method(member) is { IsProperty: true } answered)
         {
             return invocation is AutomationInvocation.Let or AutomationInvocation.Set
-                ? AssignThroughWindow(handle, answered, arguments, culture)
+                ? AssignThroughWindow(handle, answered, invocation, arguments, culture)
                 : Call(handle, answered, arguments, culture);
         }
 
-        if (RDFormsGraphics.TryInvoke(component, member, invocation, arguments, culture, out var drawn))
+        if (RDFormsGraphics.TryInvoke(this, handle, member, invocation, arguments, culture, out var drawn))
         {
             return drawn;
         }
@@ -265,7 +437,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
             return invocation switch
             {
-                AutomationInvocation.Let or AutomationInvocation.Set => Assign(handle.Form, component, property, arguments, culture),
+                AutomationInvocation.Let or AutomationInvocation.Set => Assign(handle, property, invocation, arguments, culture),
                 _ when arguments.Length == 0 => Read(handle.Form, component, property),
                 _ => throw new AutomationException(BadParameterCount, $"{handle}.{member} takes no argument."),
             };
@@ -325,7 +497,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         // an array, given arguments, is its default member, as a late-bound call reaches an element (f.mnuRecent(2), f.picCell(0)) in one call.
         if (invocation is AutomationInvocation.Get or AutomationInvocation.Method && handle.IsForm && handle.Form.ArrayOf(member) is { } indexed)
         {
-            return RDFormsArrayMembers.Invoke(indexed, DefaultMemberDispatchName, invocation, arguments, culture);
+            return RDFormsArrayMembers.Invoke(indexed, RDFormsArrayMembers.DefaultMember, invocation, arguments, culture);
         }
 
         if (invocation is AutomationInvocation.Get or AutomationInvocation.Method && handle.IsForm
@@ -341,19 +513,55 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     // a method runs on the form's window, which checks the arguments as VB6 does and raises what the method raises. An argument left out is none, and one for a
     // typed parameter is let-coerced to its type first, as a typed parameter's argument is before the call. A property the window answers is read the same way,
     // and returns its value.
-    private static object? Call(RDFormsObject handle, MethodDefinition method, object?[] arguments, CultureInfo culture)
+    private object? Call(RDFormsObject handle, MethodDefinition method, object?[] arguments, CultureInfo culture)
     {
-        var given = ArgumentsOf(method, arguments, arguments.Length, culture);
+        // a control's items, given arguments, give them to their default member: o.Items(0), late bound in one call.
+        if (method is { IsProperty: true, Parameters.Count: 0 } && arguments.Length > 0 && Call(handle, method, [], culture) is RDFormsItems read)
+        {
+            return RDFormsItemsMembers.Invoke(this, read, RDFormsArrayMembers.DefaultMember, AutomationInvocation.Get, arguments, culture);
+        }
+
+        var given = ArgumentsOf(handle, method, arguments, arguments.Length, culture);
         try
         {
-            var result = handle.Form.Window.Invoke(handle.Component, method, given, handle.Form.Unit);
-            KeepItemPictures(handle);
-            return RDFormsPictures.IsPicture(method) ? ItemPicture(handle, method, result) : RDFormsValues.ToNeutral(result, handle.Form.HandleOf);
+            if (ReferenceEquals(handle.Component.Class, ComponentClasses.CommonDialog) && !method.IsProperty)
+            {
+                return ShowDialog(handle, method, given);
+            }
+
+            FormValue result = default;
+            void Make() => result = handle.Form.Window.Invoke(handle.Component, method, given, handle.Form.Unit);
+            var clears = ReferenceEquals(method, Methods.Clear);
+            if ((clears || ReferenceEquals(method, Methods.RemoveItem)) && ItemsOf(handle) is { } items)
+            {
+                handle.Form.Items.TakeOut(items, clears ? RDFormsItemHandles.All(items)
+                    : RDFormsItemHandles.Found(() => items[RDFormsArrayMembers.IndexOf(Given(arguments, 0), culture)]), Make);
+            }
+            else
+            {
+                Make();
+            }
+
+            return RDFormsPictures.IsPicture(method.Value)
+                ? handle.Form.Pictures.ItemPictureOf(ItemOf(handle, arguments[0], culture), result.AsObject() as byte[], $"{handle}.{method.Name}")
+                : RDFormsValues.ToNeutral(result, handle.Form, handle.Component);
         }
         catch (FormErrorException exception)
         {
             throw FormFailure(exception.Error);
         }
+    }
+
+    // a CommonDialog's ShowOpen or ShowSave: the system's dialog, over the form's window, which no code closes. The call waits until its user does, and answers
+    // whether they chose a file. ShowPrinter shows nothing, and fails.
+    private bool ShowDialog(RDFormsObject handle, MethodDefinition method, FormValue?[] given)
+    {
+        if (handle.Form.IsUnattended && !ReferenceEquals(method, Methods.ShowPrinter))
+        {
+            throw new AutomationException(ExternalProtocol.NoDialogs, $"{handle}.{method.Name}: nobody is there to answer the dialog.");
+        }
+
+        return WhileOthersWait(handle.Form, () => RDFormsUI.WaitFor(handle.Form.ShowCommonDialog(handle.Component, method, given)));
     }
 
     // Set Control.Container: the form places the control and its window moves it. Nothing, an object other than one of the same form's, and what the form
@@ -377,25 +585,24 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     }
 
     // a property the form's window answers, assigned: its arguments come first, and the value last, let-coerced to the property's type (List(0) = 5 assigns "5").
-    private static object? AssignThroughWindow(RDFormsObject handle, MethodDefinition property, object?[] arguments, CultureInfo culture)
+    private object? AssignThroughWindow(
+        RDFormsObject handle, MethodDefinition property, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
     {
         if (arguments.Length == 0)
         {
             throw new AutomationException(BadParameterCount, $"{handle}.{property.Name} is assigned no value.");
         }
 
-        var given = ArgumentsOf(property, arguments, arguments.Length - 1, culture);
-        var picture = RDFormsPictures.IsPicture(property) ? RDFormsPictures.BytesOf(handle.Component, property, arguments[^1]) : null;
-        var value = RDFormsPictures.IsPicture(property) ? FormValue.FromObject(picture) : RDFormsValues.ArgumentOf(arguments[^1], property.Value, culture);
+        var given = ArgumentsOf(handle, property, arguments, arguments.Length - 1, culture);
+        var value = RDFormsValues.ArgumentOf(AssignedValueOf(handle, invocation, property.Value, arguments[^1], culture), property.Value, culture);
         try
         {
             handle.Form.Window.Assign(handle.Component, property, given, value);
-            if (RDFormsPictures.IsPicture(property))
+            if (RDFormsPictures.IsPicture(property.Value))
             {
-                handle.Form.Pictures.HoldItem(handle.Component, arguments[^1], picture);
+                handle.Form.Pictures.HoldItem(ItemOf(handle, arguments[0], culture), arguments[^1], value.AsObject() as byte[]);
             }
 
-            KeepItemPictures(handle);
             return null;
         }
         catch (FormErrorException exception)
@@ -404,36 +611,21 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         }
     }
 
-    // an item's picture, as the program reads it: its own picture, while the item has what it was given; Nothing for none. One the item has from the
-    // form's file is not given to a program, as a picture property's is not.
-    private static object? ItemPicture(RDFormsObject handle, MethodDefinition property, FormValue result)
-    {
-        var stored = result.AsObject() as byte[];
-        if (handle.Form.Pictures.ItemPictureOf(handle.Component, stored) is { } picture)
-        {
-            return picture;
-        }
+    // the items a control's own members work on; none for a control that has no Items.
+    private static ItemCollection? ItemsOf(RDFormsObject handle)
+        => handle.Component.Class.Method(Methods.Items.Name) is { } items
+            ? handle.Form.Window.Invoke(handle.Component, items, [], handle.Form.Unit).AsObject() as ItemCollection
+            : null;
 
-        // CA1416: a wrapper of no object asks nothing of COM, whatever the platform.
-#pragma warning disable CA1416
-        return stored is null
-            ? new System.Runtime.InteropServices.DispatchWrapper(null)
-            : throw new AutomationException(NotImplemented, $"{handle}.{property.Name}: a picture of the form's file cannot be given to a program.");
-#pragma warning restore CA1416
-    }
+    // the item at the index the program gave a member of the control, which the control has taken.
+    private static ComponentItem ItemOf(RDFormsObject handle, object? index, CultureInfo culture)
+        => ItemsOf(handle)![RDFormsArrayMembers.IndexOf(index, culture)];
 
-    // a list's items changed, or may have: the program's pictures that no item has any more are let go of.
-    private static void KeepItemPictures(RDFormsObject handle)
-    {
-        if (handle.Component.Class.Has(Properties.ItemIcon))
-        {
-            handle.Form.Pictures.KeepItems(handle.Component, handle.Component.Get(Properties.ItemIcon));
-        }
-    }
-
-    // the arguments a call or an assignment gives. The last ones, left out, are none: an early-bound call gives each parameter of the class, and RDForms' library
-    // declares some that the window has none for, the Layout of a control's Move and the column of a list's List.
-    private static FormValue?[] ArgumentsOf(MethodDefinition method, object?[] arguments, int count, CultureInfo culture)
+    // what a program gives a method of `handle`, as each of its parameters takes it; none for an argument left out. An object given to one that is let-coerced
+    // to a type (RDFormsValues.ArgumentOf) is read for its value; an index is not.
+    // The last ones, left out, are none: an early-bound call gives each parameter of the class, and RDForms' library declares some that the window has none for,
+    // the Layout of a control's Move and the column of a list's List.
+    internal FormValue?[] ArgumentsOf(RDFormsObject handle, MethodDefinition method, object?[] arguments, int count, CultureInfo culture)
     {
         while (count > 0 && arguments[count - 1] is System.Reflection.Missing)
         {
@@ -443,9 +635,14 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         var given = new FormValue?[count];
         for (var index = 0; index < count; index++)
         {
-            given[index] = arguments[index] is System.Reflection.Missing
-                ? null
-                : RDFormsValues.ArgumentOf(arguments[index], index < method.Parameters.Count ? method.Parameters[index] : null, culture);
+            if (arguments[index] is System.Reflection.Missing)
+            {
+                continue;
+            }
+
+            var parameter = index < method.Parameters.Count ? method.Parameters[index] : null;
+            var argument = parameter?.TypeName is "String" or "Boolean" or "Single" or "Double" ? ValueOf(handle, arguments[index], culture) : arguments[index];
+            given[index] = RDFormsValues.ArgumentOf(argument, parameter, culture);
         }
 
         return given;
@@ -473,18 +670,8 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        var closed = host.PopupMenu(menu, x, y, alignment, bold);
-        if (!closed.IsCompleted)
-        {
-            var frame = new DispatcherFrame();
-            _ = closed.ContinueWith(_ => Dispatcher.UIThread.Post(() => frame.Continue = false, DispatcherPriority.Send), TaskScheduler.Default);
-            Dispatcher.UIThread.PushFrame(frame);
-        }
-
         // what the menu raised as it closed fails the call.
-#pragma warning disable VSTHRD002
-        closed.GetAwaiter().GetResult();
-#pragma warning restore VSTHRD002
+        RDFormsUI.WaitFor(host.PopupMenu(menu, x, y, alignment, bold));
     }
 
     // an argument given: none past the last one, and none for one left out.
@@ -523,13 +710,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         }
 
         // a picture property that holds none is Nothing, which a late-bound read (a Label's Picture, RDForms' own) takes as Nothing too.
-        // CA1416: a wrapper of no object asks nothing of COM, whatever the platform.
-#pragma warning disable CA1416
         if (RDFormsPictures.IsPicture(property) && stored is null)
         {
-            return new System.Runtime.InteropServices.DispatchWrapper(null);
+            return RDFormsValues.Nothing;
         }
-#pragma warning restore CA1416
 
         if (CodeUnits.IsExtent(property))
         {
@@ -550,8 +734,9 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             : throw new AutomationException(NotImplemented, $"{component}.{property.Name}: a value of type {property.ValueType.Name} cannot be given to a program.");
     }
 
-    private static object? Assign(RDFormsForm form, ComponentInstance component, PropertyDefinition property, object?[] arguments, CultureInfo culture)
+    private object? Assign(RDFormsObject handle, PropertyDefinition property, AutomationInvocation invocation, object?[] arguments, CultureInfo culture)
     {
+        var (form, component) = (handle.Form, handle.Component);
         if (arguments.Length != 1)
         {
             throw new AutomationException(BadParameterCount, $"{component}.{property.Name} takes no argument.");
@@ -565,7 +750,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
         var value = RDFormsPictures.IsPicture(property)
             ? form.Pictures.Assign(component, property, arguments[0])
-            : RDFormsValues.LetCoerced(arguments[0], property.ValueType, culture);
+            : RDFormsValues.LetCoerced(WithValueOf(handle, invocation, arguments, culture)[0], property.ValueType, culture);
         // RDForms' rules for a running program's assignment decide it, a VB6 form's or an RDForms form's: what is refused, and what is dropped, such as a
         // transparent Label's BackColor. A form's own position and size are its whole window's, which moves or is sized.
         try
@@ -606,10 +791,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
                 form.Fonts.Share(component, property, program, values);
                 return;
 
-            // CA1416: a wrapper of no object asks nothing of COM, whatever the platform.
-#pragma warning disable CA1416
-            case null or System.Runtime.InteropServices.DispatchWrapper { WrappedObject: null }:
-#pragma warning restore CA1416
+            case var none when none is null || RDFormsValues.IsNothing(none):
                 throw FormFailure(FormError.InvalidPropertyValue);
 
             case string or bool or byte or short or int or long or float or double or decimal or DateTime:
@@ -625,8 +807,9 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     public string? ClassNameOf(object target)
         // the Controls collection and a control array are not of a library's class: a late-bound Object.
         => target is RDFormsFont ? StdFontClass
+            : target is RDFormsItemObject items ? $"{RDFormsLibrary}.{items.ClassName}"
             : target is RDFormsControls or RDFormsArray ? null
-            : HandleOf(target) is { Form.IsVisualBasic: true } handle && VisualBasicClasses.TryGetValue(handle.Component.Class.TypeName, out var ported)
+            : HandleOf(target) is { Form.IsVisualBasic: true, VisualBasicClass: { } ported }
                 ? $"{ported.LegacyLibrary}.{ported.LegacyName}"
                 : HandleOf(target).Component.Class.TypeName;
 
@@ -647,17 +830,30 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return null;
         }
 
+        if (target is RDFormsItemObject items)
+        {
+            return string.Equals(library, RDFormsLibrary, StringComparison.OrdinalIgnoreCase)
+                ? string.Equals(className, items.ClassName, StringComparison.OrdinalIgnoreCase)
+                : null;
+        }
+
         var handle = HandleOf(target);
         var typeName = handle.Component.Class.TypeName;
         if (handle.Form.IsVisualBasic)
         {
+            // a common control's class is of a library of its own (MSComctlLib.ProgressBar), and of each version of it that ports to the component's class.
+            if (!string.Equals(library, VisualBasicLibrary, StringComparison.OrdinalIgnoreCase))
+            {
+                return FormsPortMap.VB6.TypeOf($"{library}.{className}") is { } common
+                    ? string.Equals(common.RDFormsName, typeName, StringComparison.OrdinalIgnoreCase)
+                    : null;
+            }
+
             // VB's Control is the class of every control of a form, a menu included, and not of the form itself (measured in VB6).
-            return string.Equals(library, VisualBasicLibrary, StringComparison.OrdinalIgnoreCase)
-                ? string.Equals(className, ControlClass, StringComparison.OrdinalIgnoreCase)
-                    ? !handle.IsForm
-                    : VisualBasicClasses.TryGetValue(typeName, out var ported)
-                        && string.Equals(ported.LegacyName, className, StringComparison.OrdinalIgnoreCase)
-                : null;
+            return string.Equals(className, ControlClass, StringComparison.OrdinalIgnoreCase)
+                ? !handle.IsForm
+                : handle.VisualBasicClass is { LegacyLibrary: VisualBasicLibrary } ported
+                    && string.Equals(ported.LegacyName, className, StringComparison.OrdinalIgnoreCase);
         }
 
         return string.Equals(library, RDFormsLibrary, StringComparison.OrdinalIgnoreCase)
@@ -669,14 +865,14 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     public bool MoveNext(object enumerator, out object? current)
         => enumerator is RDFormsControlsEnumerator controls
             ? controls.MoveNext(out current)
-            : throw new AutomationException(NotImplemented, "Only a form's Controls collection has an enumerator.");
+            : throw new AutomationException(NotImplemented, NoEnumerator);
 
     /// <inheritdoc/>
     public void Reset(object enumerator)
     {
         if (enumerator is not RDFormsControlsEnumerator controls)
         {
-            throw new AutomationException(NotImplemented, "Only a form's Controls collection has an enumerator.");
+            throw new AutomationException(NotImplemented, NoEnumerator);
         }
 
         controls.Reset();
@@ -692,7 +888,9 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        var handle = source is RDFormsControls ? throw new AutomationException(NotImplemented, "A form's Controls collection raises no events.") : HandleOf(source);
+        var handle = source is RDFormsControls or RDFormsItemObject
+            ? throw new AutomationException(NotImplemented, "A form's Controls collection, and the items of a control, raise no events.")
+            : HandleOf(source);
         RDFormsUI.Run(Program, () => handle.Form.Advise(handle.Component, sink));
     }
 
@@ -705,7 +903,7 @@ public sealed class RDFormsAutomationServer : IAutomationServer
             return;
         }
 
-        if (source is RDFormsControls)
+        if (source is RDFormsControls or RDFormsItemObject)
         {
             return;
         }
@@ -721,6 +919,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
         if (handle is RDFormsObject { IsForm: true } form)
         {
             Destroy(form.Form);
+        }
+        else if (handle is RDFormsItem item)
+        {
+            item.Form.Items.Release(item);
         }
     }
 
@@ -744,6 +946,28 @@ public sealed class RDFormsAutomationServer : IAutomationServer
 
     // the forms that are not destroyed, which a modal one keeps from being used. Touched on the UI thread only.
     internal List<RDFormsForm> Forms { get; } = [];
+
+    // makes a call that waits for a dialog over one of the forms, or over none, with the others disabled; on the UI thread.
+    internal T WhileOthersWait<T>(RDFormsForm? over, Func<T> wait)
+    {
+        var waiting = Forms.Where(form => !form.IsDestroyed && form.Window.IsEnabled && !ReferenceEquals(form, over)).ToList();
+        foreach (var form in waiting)
+        {
+            form.Window.IsEnabled = false;
+        }
+
+        try
+        {
+            return wait();
+        }
+        finally
+        {
+            foreach (var form in waiting.Where(form => !form.IsDestroyed))
+            {
+                form.Window.IsEnabled = true;
+            }
+        }
+    }
 
     // the program the forms are of, as RDForms sees it: its windows share one active form, which another program's window taking the activation leaves alone,
     // and the calls the UI thread makes for it are the ones its forms' events answer (RDFormsUI.IsInCallOf).
@@ -773,10 +997,10 @@ public sealed class RDFormsAutomationServer : IAutomationServer
     }
 
     // what a form raises, as the program's Err has it.
-    private static AutomationException FormFailure(FormError error) => new(VisualBasicError | error.Number, error.Description);
+    internal static AutomationException FormFailure(FormError error) => new(VisualBasicError | error.Number, error.Description);
 
     private static bool IsDefaultMember(string member)
-        => string.Equals(member, DefaultMemberName, StringComparison.OrdinalIgnoreCase) || string.Equals(member, DefaultMemberDispatchName, StringComparison.Ordinal);
+        => string.Equals(member, DefaultMemberName, StringComparison.OrdinalIgnoreCase) || string.Equals(member, RDFormsArrayMembers.DefaultMember, StringComparison.Ordinal);
 
     // whether a control is in its form: its containers lead to the form's root.
     internal static bool IsPlaced(RDFormsObject handle)

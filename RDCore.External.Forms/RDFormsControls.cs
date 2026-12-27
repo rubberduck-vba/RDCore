@@ -13,16 +13,18 @@ internal sealed class RDFormsControls(RDFormsForm form)
     public override string ToString() => $"{Form.Model.Name}.Controls";
 }
 
-// the handle of an enumerator of a form's Controls collection: the controls the collection held when the enumerator was made, as handles, in its order.
-internal sealed class RDFormsControlsEnumerator(IReadOnlyList<RDFormsObject> controls)
+// the handle of an enumerator of a form's Controls collection, of a control array or of a collection of items: what it held when the enumerator was made, in its
+// order, as handles or as what each one's handle is made of when the loop comes to it.
+internal sealed class RDFormsControlsEnumerator(IReadOnlyList<object> members, Func<object, object>? handleOf = null)
 {
     private int _next;
 
     public bool MoveNext(out object? current)
     {
-        if (_next < controls.Count)
+        if (_next < members.Count)
         {
-            current = controls[_next++];
+            var member = members[_next++];
+            current = handleOf?.Invoke(member) ?? member;
             return true;
         }
 
@@ -42,10 +44,6 @@ internal static class RDFormsControlsMembers
     private const int BadIndex = unchecked((int)0x8002000B);
     private const int VisualBasicError = unchecked((int)0x800A0000);
     private const int TypeMismatch = VisualBasicError | 13;
-
-    // DISPID_VALUE and DISPID_NEWENUM, as a late-bound call names them.
-    private const string DefaultMember = "[DISPID=0]";
-    private const string EnumerationMember = "[DISPID=-4]";
 
     // the RDForms class of each class of the VB library, by its VB6 ProgID (VB.Menu). A Controls.Add literal names a control's ProgID only: VB6 refuses a
     // menu or a form as no control type (720), and the model raises that error once it is given the menu's or the form's RDForms class.
@@ -70,7 +68,7 @@ internal static class RDFormsControlsMembers
                     Takes(collection, member, arguments, 0, 0);
                     return form.Model.Controls.Count;
 
-                case "ITEM" or DefaultMember:
+                case "ITEM" or RDFormsArrayMembers.DefaultMember:
                     Takes(collection, member, arguments, 1, 1);
                     // the name of a control array is the array, as Form1.Command2 is, not its first element: an object with no Name (438), as in VB6.
                     return arguments[0] is string arrayName && form.ArrayOf(arrayName) is { } array
@@ -85,7 +83,14 @@ internal static class RDFormsControlsMembers
                     // the form is a Visual Basic 6.0 form, whose code names the control's class by its VB6 ProgID (VB.Label): the RDForms class it ports to
                     // (RDForms.Label). A ProgID the map has no class for is the model's to refuse (711).
                     var type = FormsPortMap.VB6.ProgIdOf(progId) ?? VisualBasicClasses.GetValueOrDefault(progId) ?? progId;
-                    return form.HandleOf(form.Model.AddControl(type, name, container));
+                    var added = form.Model.AddControl(type, name, container);
+                    // VB's two scroll bars are one class of RDForms: the ProgID says which way the bar goes.
+                    if (FormsPortMap.VB6.TypeOf(progId)?.Orientation is { } orientation)
+                    {
+                        added.Set(Properties.Orientation, orientation);
+                    }
+
+                    return form.HandleOf(added);
 
                 case "REMOVE":
                     Takes(collection, member, arguments, 1, 1);
@@ -100,7 +105,7 @@ internal static class RDFormsControlsMembers
 
                     return null;
 
-                case EnumerationMember:
+                case RDFormsArrayMembers.EnumerationMember:
                     Takes(collection, member, arguments, 0, 0);
                     return new RDFormsControlsEnumerator([.. form.Model.Controls.Select(form.HandleOf)]);
 

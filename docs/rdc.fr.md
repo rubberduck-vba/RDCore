@@ -92,6 +92,8 @@ l'appel abandonné à son tour. Certains appels ne sont pas interrompus, et le p
 - Un appel qui agit sur la fenêtre d'un formulaire. Un formulaire modal est masqué, ce qui met fin à son `Show`.
 - Un appel à une procédure `Declare` d'une [bibliothèque approuvée](specs/rd-vbal.2.3.4.external-host.html#trusted-libraries) qui s'exécute dans le
   processus.
+- Un appel qui affiche la boîte de dialogue d'un `CommonDialog`, quand le formulaire est dans le processus du programme. Seul l'utilisateur ferme la boîte de
+  dialogue.
 - Un appel fait par un espion, ou par une instruction tapée lors d'un arrêt.
 - Un appel fait par une exécution de tests qu'on annule.
 
@@ -172,7 +174,7 @@ ne s'exécute pas non plus, pas plus qu'un projet dont un module ne se charge pa
 |Option|Ce qu'elle fait|
 |---|---|
 |`-c`, `--configuration`|`Debug` (par défaut) ou `Release`.|
-|`--unattended`|Personne ne répond aux boîtes de dialogue : un `MsgBox` ou un `InputBox` fait échouer l'exécution. Le programme le sait : l'option vient en premier dans `Command$` et dans les arguments de `Main`, comme pour un programme construit, sauf si la ligne de commande du programme l'a déjà.|
+|`--unattended`|Personne ne répond aux boîtes de dialogue : un `MsgBox`, un `InputBox` ou la boîte de dialogue d'un `CommonDialog` fait échouer l'exécution. Le programme le sait : l'option vient en premier dans `Command$` et dans les arguments de `Main`, comme pour un programme construit, sauf si la ligne de commande du programme l'a déjà.|
 
 Les options viennent avant le chemin. Tout ce qui suit le chemin est la ligne de commande du programme, options comprises :
 `rdc run --unattended .` s'exécute sans surveillance, et `rdc run . --unattended` ne fait que donner `--unattended` au programme. Un `--` juste après le
@@ -207,7 +209,7 @@ le programme s'exécute à partir de son propre dossier, où qu'il soit. Il lui 
 |`-c`, `--configuration`|`Debug` (par défaut) ou `Release`.|
 |`-r`, `--runtime`|La plateforme pour laquelle le programme est construit, comme `win-x64` ou `linux-x64`; celle où s'exécute `rdc` par défaut.|
 
-Le programme affiche ses boîtes de dialogue comme `rdc run`, et son code de sortie indique comment s'est passée son exécution, comme celui de `rdc run`. Exécuté avec `--unattended` parmi ses arguments, il échoue au premier `MsgBox`, `InputBox` ou formulaire qu'il affiche. L'option reste dans `Command$` et dans les arguments de `Main`.
+Le programme affiche ses boîtes de dialogue comme `rdc run`, et son code de sortie indique comment s'est passée son exécution, comme celui de `rdc run`. Exécuté avec `--unattended` parmi ses arguments, il échoue au premier `MsgBox`, `InputBox`, boîte de dialogue d'un `CommonDialog` ou formulaire qu'il affiche. L'option reste dans `Command$` et dans les arguments de `Main`.
 
 Un programme construit appelle le monde extérieur (une procédure déclarée par `Declare`, un objet d'un serveur d'automation) comme `rdc run`, par un
 second processus : son propre exécutable, relancé comme son hôte externe, qui se termine avec lui.
@@ -273,12 +275,16 @@ projet est celui du dossier le plus proche, en remontant à partir de là, qui a
 
 Un formulaire VB6 ou un UserForm qui contient un contrôle que RDForms ne peut pas afficher, comme un contrôle ActiveX, un contrôle `OLE` de VB6 ou un
 UserControl de votre projet, n'est pas porté. Le message nomme chacun de ces contrôles avec sa classe, mais pas les contrôles qu'ils contiennent, comme
-ceux des onglets d'un `SSTab`. Pour un contrôle ActiveX d'un UserForm, cette classe est son identifiant de classe. Une propriété que RDForms n'a pas
-n'empêche pas le portage : elle est conservée dans le `.xaml` sous forme de texte. Les données qu'une telle
-propriété a dans le `.frx` ne sont pas dans le `.xaml` : le `.frx` reste donc.
+ceux des onglets d'un `SSTab`. Pour un contrôle ActiveX d'un UserForm, cette classe est son identifiant de classe.
 
-Les classes d'un formulaire RDForms sont celles de RDForms, et son code lit les positions et les tailles en pixels, celui d'un formulaire VB6 en twips. Le portage
-réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées :
+Une propriété que RDForms n'a pas n'empêche pas le portage : elle est conservée dans le `.xaml` sous forme de texte. `rdc port` écrit un message pour chacune,
+avec sa ligne dans un formulaire VB6. Il n'en écrit aucun pour une propriété qui ne change rien, comme `_ExtentX` (utilisée seulement par le concepteur de
+Visual Basic), le `LinkTopic` d'un formulaire ou une propriété d'un UserForm laissée à sa valeur par défaut. Les données qu'une telle propriété a dans le
+`.frx` ne sont pas dans le `.xaml` : le `.frx` reste donc.
+
+Les classes d'un formulaire RDForms sont celles de RDForms, certains de leurs membres ont un autre nom ou d'autres valeurs, et son code lit les positions et les
+tailles en pixels, celui d'un formulaire VB6 en twips et celui d'un UserForm en points. Le portage réécrit le code pour tout cela, dans le module du formulaire
+et dans les autres qui l'utilisent, et liste les lignes qu'il a modifiées. Dans le code d'un formulaire VB6, où un pixel vaut 15 twips :
 
 |Code|Réécrit|
 |---|---|
@@ -288,6 +294,27 @@ réécrit le code d'un formulaire VB6 pour les deux, dans son module et dans les
 |`cmdOK.Move x, y`|`cmdOK.Move x / 15, y / 15`|
 |`Dim box As VB.Label`|`Dim box As RDForms.Label`|
 |`Controls.Add("VB.Label", "box")`|`Controls.Add("RDForms.Label", "box")`|
+|`Text1.Text = "x"`|`Text1.Value = "x"`|
+|`List1.ListIndex = 0`|`List1.SelectedIndex = 0`|
+|`Check1.Value = vbChecked`|`Check1.Value = True`|
+|`Image1.Stretch = True`|`Image1.PictureSizeMode = 1`|
+|`Text1.Parent.Caption`|`Me.Caption`|
+|`startX = X`, dans `Text1_MouseDown`|`startX = X * 15`|
+|`(Screen.Width - Me.Width) / 2`|`(VB.Screen.Width - CSng(Me.Width * 15)) / 2`|
+|`Me.Scale`|`Me.ScaleMode = 1`|
+
+Un formulaire VB6 porté et ses PictureBox gardent leur `ScaleMode`, les twips là où le fichier n'en donne aucun. Le dessin, les extrémités d'une Line, et `X` et
+`Y` dans les gestionnaires de la souris du formulaire et d'une PictureBox sont dans cette échelle, comme dans VB6 : ce code reste donc tel quel. Les
+gestionnaires de la souris de tout autre contrôle reçoivent `X` et `Y` en pixels de RDForms, et en twips de VB6. Un Frame n'a pas d'échelle : les extrémités
+d'une Line qu'il contient sont en pixels dans RDForms, et le portage les convertit.
+
+Dans le code d'un formulaire RDForms, `Screen` est celui de RDForms, dont `Width` et `Height` sont en pixels. Le portage écrit `VB.Screen`, où ils sont en
+twips. Dans les autres modules d'un projet VB6, `Screen` est toujours celui de VB. `TwipsPerPixelX` et `TwipsPerPixelY` valent `15` dans `VB.Screen` et `1`
+dans celui de RDForms. Dans un projet qui ne référence pas VB, il n'y a pas de `VB.Screen` : une ligne qui lit l'un de ces quatre membres de `Screen` a un
+avertissement.
+
+Une valeur est réécrite là où le code donne à un membre un nombre, True, False ou une constante de la bibliothèque du formulaire. Une ligne d'un
+formulaire VB6 qui lit un tel membre reste telle quelle, avec un avertissement, tout comme une ligne qui lui donne la valeur d'une variable.
 
 Un contrôle RDForms déclenche `Changed` quand sa valeur change, `SelectionChanged` quand l'élément choisi d'une liste change, et `Validate` et `Validated`
 quand le focus le quitte. Le portage déplace les gestionnaires de Change et de Click, et ceux de BeforeUpdate, AfterUpdate, Enter et Exit d'un UserForm, vers
@@ -298,7 +325,7 @@ ils le représentent :
 
 ```vb
 Private Sub Combo1_Changed()
-    If Combo1.ListIndex = -1 Then Combo1_Change_Legacy
+    If Combo1.SelectedIndex = -1 Then Combo1_Change_Legacy
 End Sub
 ```
 
@@ -309,32 +336,39 @@ n'est pas 0 est gardé de la même façon, sous son nom suivi de `_Legacy`, et r
 de VB6 garde son nom, car RDForms déclenche Click pour une ListBox comme VB6 le fait.
 
 Les gestionnaires des événements propres d'un formulaire RDForms commencent par `Form_`. Le portage renomme les gestionnaires d'un UserForm pour les événements
-que RDForms déclenche, avec chacun de leurs appels : `UserForm_Initialize` devient `Form_Initialize`, et `UserForm_QueryClose` devient `Form_QueryUnload`. Les
-gestionnaires du clavier, de la souris et de `DblClick`, du formulaire ou d'un contrôle, reçoivent les paramètres que RDForms leur donne, et `KeyCode.Value`
-devient `KeyCode`. RDForms donne `X` et `Y` à un gestionnaire de la souris en twips, 20 par point : le portage les divise donc par 20 là où le code les lit :
+que RDForms déclenche, sauf celui de `Scroll`, avec chacun de leurs appels : `UserForm_Initialize` devient `Form_Initialize`, et
+`UserForm_QueryClose` devient `Form_QueryUnload`. Les gestionnaires du clavier, de la souris et de `DblClick`, du formulaire ou d'un contrôle, reçoivent
+les paramètres que RDForms leur donne, et `KeyCode.Value` devient `KeyCode`. RDForms donne `X` et `Y` à un gestionnaire de la souris d'un UserForm
+en pixels, de 0,75 point chacun : le portage les multiplie donc par `0.75!` là où le code les lit. Le `!` leur garde le type Single :
 
 |Code d'un UserForm|Réécrit|
 |---|---|
 |`UserForm_Click()`|`Form_Click()`|
-|`UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)`|`Form_DblClick()`|
+|`UserForm_DblClick(ByVal Cancel As MSForms.ReturnBoolean)`|`Form_DblClick(Cancel As Boolean)`|
 |`TextBox1_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)`|`TextBox1_KeyDown(KeyCode As Integer, Shift As Integer)`|
-|`startX = X`|`startX = X / 20`|
+|`startX = X`|`startX = X * 0.75!`|
+|`Label1.Left = Label1.Left + X - startX`|`Label1.Left = (CSng(Label1.Left * 0.75) + (X * 0.75!) - startX) / 0.75`|
 
-Un gestionnaire reste tel quel, avec un avertissement, dans ces cas :
+Un gestionnaire du clavier ou de double-clic reste tel quel, avec un avertissement qui donne l'en-tête à écrire, là où son code utilise `KeyCode`, `KeyAscii`
+ou `Cancel` comme un objet, par exemple dans un bloc `With`, ou le passe à un paramètre qui n'est ni celui d'un autre gestionnaire ni un nombre, une String,
+un Boolean ou une Date passés `ByVal`. Il en va de même de celui que le code appelle en lui donnant autre chose qu'un tel paramètre d'un autre gestionnaire.
+Un gestionnaire de la souris reste tel quel, avec le même avertissement, là où son code affecte `X` ou `Y`, ou passe l'un d'eux à un paramètre par lequel
+il peut être affecté, et là où il en lit un et que le code l'appelle avec autre chose que le `X` ou le `Y` d'un autre gestionnaire : ces appels
+donnent des points. Un gestionnaire de la souris d'un contrôle d'un formulaire VB6 reste tel quel pour les mêmes raisons. Il compile, et son avertissement donne
+le facteur, 15.
 
-- RDForms ne déclenche pas l'événement : `Error`, `BeforeDragOver`, `BeforeDropOrPaste`, `Layout`, `Zoom`, `AddControl`, `RemoveControl` et `DropButtonClick`
-  de tout objet, `Scroll` du formulaire ou d'un MultiPage, `DblClick` d'un CommandButton ou d'une CheckBox, les événements de la souris d'une ComboBox, les
-  événements du clavier d'un Frame, et `Click` d'un MultiPage ou d'un TabStrip.
-- C'est le gestionnaire `Scroll` d'un Frame, dont les paramètres ont des types propres à RDForms.
-- Un gestionnaire du clavier ou de double-clic utilise `KeyCode`, `KeyAscii` ou `Cancel` comme un objet, par exemple dans un bloc `With`, ou le passe à un
-  paramètre qui n'est ni celui d'un autre gestionnaire ni un nombre, une String, un Boolean ou une Date passés `ByVal`. Il en va de même de celui que le code
-  appelle en lui donnant autre chose qu'un tel paramètre d'un autre gestionnaire.
-- `UserForm_DblClick` utilise `Cancel`, que RDForms ne donne pas au gestionnaire d'un formulaire.
-- Un gestionnaire de la souris affecte `X` ou `Y`, ou passe l'un d'eux à un paramètre qui n'est pas `ByVal`. Il en va de même de celui qui lit `X` ou `Y` et que
-  le code appelle avec autre chose que le `X` ou le `Y` d'un autre gestionnaire : ces appels donnent des points.
+`StartDrag X, Y` devient `StartDrag X * 0.75!, Y * 0.75!` là où chaque paramètre est `ByVal`, ou est un Single ou un Variant que sa procédure n'affecte jamais.
+Le portage cherche les affectations dans les procédures du formulaire et des modules standard, et dans celles du même module auxquelles elles passent le
+paramètre. Le gestionnaire reste aussi tel quel là où la procédure est celle d'un module de classe et le paramètre n'est pas `ByVal`, là où elle passe le paramètre par
+référence hors de son module, et là où le portage ne peut pas l'analyser en entier, par exemple quand elle emploie un nom que le projet ne résout pas.
+
+Le gestionnaire d'un événement que RDForms ne déclenche pas reste aussi tel quel, avec un avertissement : `Error`, `BeforeDragOver`, `BeforeDropOrPaste`,
+`Layout`, `Zoom`, `AddControl`, `RemoveControl` et `DropButtonClick` de tout objet, `Scroll` d'un MultiPage, `DblClick` d'un CommandButton ou d'une
+CheckBox, les événements de la souris d'une ComboBox, les événements du clavier d'un Frame, et `Click` d'un MultiPage ou d'un TabStrip. Il en va de même du
+gestionnaire `Scroll` du formulaire ou d'un Frame : RDForms nomme l'événement `ViewScroll`, et donne ses distances en pixels.
 
 Trois choses diffèrent quand ces gestionnaires s'exécutent dans RDForms. Mettre `KeyCode` à 0 dans le gestionnaire `KeyDown` d'un contrôle n'arrête pas la
-touche : le contrôle la reçoit quand même, alors qu'un `KeyAscii` de 0 dans son gestionnaire `KeyPress` n'écrit toujours rien.
+touche : le contrôle la reçoit quand même, sauf une ScrollBar. Un `KeyAscii` de 0 dans son gestionnaire `KeyPress` n'écrit toujours rien.
 `Form_Activate` ne s'exécute pas de nouveau quand un formulaire masqué est affiché de nouveau. `Unload` ne met pas fin à une instance du formulaire :
 `Form_Terminate` s'exécute quand aucune variable n'y fait plus référence, et `Form_Initialize` s'exécute une fois par instance. Un formulaire affiché à partir
 d'une instance explicite, `With New Board`, exécute les deux chaque fois.
@@ -346,10 +380,15 @@ disent ce que fait la ligne :
 
 |Avertissement|Exemple|
 |---|---|
-|`Ne compile pas`|`Me.InsideWidth` dans un UserForm.|
-|`Échoue à l'exécution`|`Image1.Stretch = True` : la propriété est `PictureSizeMode` dans RDForms.|
+|`Ne compile pas`|`InsideWidth`, dans une procédure d'un UserForm qui a une variable `ScaleWidth` : RDForms nomme ce membre `ScaleWidth`.|
+|`Échoue à l'exécution`|`x.Text = "a"`, où `x` est un `Object` qui peut être un contrôle du formulaire : le `Text` d'une TextBox est `Value` dans RDForms.|
 |`S'exécute, mais donne un autre résultat`|`x.Left = 120`, où `x` est un `Object` qui peut être un contrôle du formulaire : RDForms attend des pixels.|
-|`Ne s'exécute jamais`|`ComboBox1_DropButtonClick` : RDForms ne déclenche pas cet événement.|
+|`Ne s'exécute jamais`|`UserForm_Scroll` : le gestionnaire est `Form_ViewScroll` dans RDForms. `ComboBox1_DropButtonClick` : RDForms ne déclenche pas cet événement.|
+
+Dans un UserForm, le gestionnaire de clavier, de souris ou de double-clic d'un contrôle que le portage laisse tel quel ne compile pas s'il contient
+quoi que ce soit et garde son ancien en-tête : RDForms passe les paramètres par référence. L'avertissement donne l'en-tête à écrire.
+Un gestionnaire `BeforeDragOver`, `BeforeDropOrPaste` ou `Error` d'un contrôle qui contient quoi que ce soit ne compile pas non plus : RDForms ne déclenche
+jamais ces événements. Retirez le gestionnaire ou son contenu.
 
 Un formulaire RDForms a des membres que l'ancien n'a pas, comme `Zoom` dans un formulaire VB6 et `Refresh` dans un UserForm. Là où le code du formulaire
 utilise l'un de ces noms pour un élément qui n'appartient pas au formulaire, comme une procédure d'un module, le portage écrit devant le nom de ce qui le déclare,
@@ -360,15 +399,61 @@ déclenche, et a un avertissement. Il en va de même d'une procédure d'un UserF
 Voici les lignes à chercher dans un formulaire VB6 :
 
 - La `Value` d'une CheckBox est True, False ou Null, là où VB6 a 1, 0 et 2. `If Check1.Value = 1` n'est jamais vrai.
-- Un gestionnaire `DblClick` d'un contrôle prend `Cancel As Boolean`. Le portage l'ajoute, sauf si le gestionnaire n'est pas `Private`, si le code l'appelle ou
-  si `Cancel` y est déjà un nom : le gestionnaire a alors un avertissement.
+- Un gestionnaire `DblClick`, du formulaire ou d'un contrôle, prend `Cancel As Boolean`. Le portage l'écrit dans un gestionnaire `Private` qu'aucun code
+  n'appelle et qui n'a pas déjà un `Cancel`. Tout autre a un avertissement : tant que son en-tête n'est pas changé, il ne compile pas, ou ne s'exécute
+  jamais s'il ne contient rien.
+- Le `Parent` d'un contrôle est ce qui le contient directement, comme un Frame, là où VB6 donne le formulaire. Le portage écrit le formulaire là où il connaît le contrôle.
+- Une HScrollBar et une VScrollBar sont toutes deux une `RDForms.ScrollBar`. Le code qui les distingue par `TypeOf` ou `TypeName` teste plutôt
+  l'`Orientation` : 1 est horizontale, et 0 est verticale.
+- Un gestionnaire d'un événement que RDForms ne déclenche pas, comme `Text1_DragDrop` ou `List1_ItemCheck`, ne s'exécute jamais.
+- Une ProgressBar ne déclenche pas `Click`, et n'a pas de `Scrolling`.
 - La position et la taille d'un contrôle restent telles qu'elles sont écrites quand le formulaire ou son code choisit un `ScaleMode` autre que les twips.
   Elles sont justes quand chaque échelle est en pixels et qu'aucun code ne la change, et ont un avertissement sinon.
+- Une PictureBox que le code crée avec `Controls.Add` est en pixels dans RDForms, et en twips dans VB6. Le portage donne la valeur 1 à son `ScaleMode` sur la
+  même ligne, là où la PictureBox est donnée à une variable ou a un nom que le portage peut écrire de nouveau. Toute autre a un avertissement.
 - Une classe comme `VB.TextBox` dans un autre module n'accepte pas un contrôle du formulaire porté. Écrivez `RDForms.TextBox`.
 
 Dans un UserForm, le portage déplace les gestionnaires de Change, Click, BeforeUpdate, AfterUpdate, Enter et Exit, ceux du formulaire lui-même et ceux du
-clavier, de la souris et du double-clic, comme décrit plus haut. Il avertit pour les longueurs, qui étaient en points, pour les gestionnaires qu'il laisse tels
-quels, et pour les membres et les classes que RDForms traite autrement.
+clavier, de la souris et du double-clic comme décrit plus haut, et donne aux membres du formulaire et de ses contrôles les noms et les valeurs de RDForms.
+Un pixel vaut 0,75 point :
+
+|Code|Réécrit|
+|---|---|
+|`TextBox1.ControlTipText = "x"`|`TextBox1.ToolTipText = "x"`|
+|`TextBox1.Left = 120`|`TextBox1.Left = 160`|
+|`TextBox1.Left = margin`|`TextBox1.Left = margin / 0.75`|
+|`TextBox1.Width + 6`|`CSng(TextBox1.Width * 0.75) + 6`|
+|`TextBox1.Move 6, 6`|`TextBox1.Move 8, 8`|
+|`Me.InsideWidth`|`CSng(Me.ScaleWidth * 0.75)`|
+|`TextBox1.TextAlign = fmTextAlignRight`|`TextBox1.Alignment = 1`|
+|`If TextBox1.TextAlign = 3 Then`|`If TextBox1.Alignment = 1 Then`|
+|`ListBox1.ListStyle = fmListStyleOption`|`ListBox1.CheckBoxes = True`|
+|`Dim box As MSForms.TextBox`|`Dim box As RDForms.TextBox`|
+|`Controls.Add("Forms.Label.1", "box")`|`Controls.Add("RDForms.Label", "box")`, avec un avertissement|
+
+Dans un UserForm, le portage réécrit aussi les nombres et les constantes de MSForms auxquels le code compare un tel membre : avec `=`, avec `<>` ou dans un
+`Select Case`. La ligne reste telle quelle, avec un avertissement qui donne les anciennes et les nouvelles valeurs, là où le membre reçoit une variable, une
+constante du projet ou une expression, ou est comparé à l'une d'elles, là où il est comparé avec `<` ou `>` ou à un intervalle, et là où sa valeur va à une
+variable ou à une procédure. RDForms n'a que les effets plat et enfoncé, pas les effets en relief, gravé et bosselé : une ligne qui
+donne l'un de ceux-ci reste telle quelle, avec un avertissement, comme une ligne qui lit `SpecialEffect`, sauf
+pour une CheckBox ou un OptionButton, qui n'ont que les effets plat et enfoncé.
+
+Une variable ou un paramètre d'une classe de MSForms peut aussi contenir un contrôle d'une feuille de calcul, ou d'un UserForm qui n'est pas porté. Le portage
+réécrit sa classe là où le module du formulaire ne lui donne que le formulaire ou ses contrôles. Il garde la classe, avec un avertissement, pour une variable
+`Public` ou `As New`, pour un paramètre qui n'est pas `ByVal` ou dont la procédure n'est pas `Private`, pour ce qu'une fonction renvoie, et
+dans tout autre module. `MSForms.DataObject` reste tel quel.
+
+Une variable `WithEvents` du module du formulaire dont la classe est réécrite a aussi ses gestionnaires réécrits, comme ceux des contrôles du formulaire. Dans
+un module de classe, ils restent tels quels, car la classe peut aussi servir un formulaire qui n'est pas porté, et chacun de ceux que RDForms traite autrement a
+un avertissement.
+
+RDForms ajoute un contrôle masqué et ne lui donne pas de nom, et son `Controls.Add` prend le conteneur comme troisième argument, là où celui d'un UserForm prend
+`Visible`. Le portage réécrit le ProgID, et l'avertissement dit ce qui reste à faire : `Me.Controls.Add("Forms.Label.1")` a besoin d'un nom, puis de
+`Visible = True` sur le contrôle. Le `Controls` d'un formulaire RDForms contient aussi les contrôles de ses cadres et de ses pages, et un `Frame` ou une `Page`
+n'a pas de `Controls` : les longueurs et les ProgID qui passent par lui gardent leurs avertissements.
+
+Il avertit aussi pour l'`InsideWidth` et l'`InsideHeight` d'un Frame ou d'une Page, qui n'a ni l'un ni l'autre dans RDForms, pour le gestionnaire `Scroll` du
+formulaire ou d'un Frame, et pour tout autre membre que RDForms traite autrement.
 
 Le `Show` d'un UserForm attend que le formulaire soit fermé ou masqué, sauf si son `ShowModal` est à False. Le `Show` d'un formulaire RDForms n'attend pas. Pour
 que le code attende encore, le portage écrit `Board.Show` sous la forme `Board.Show vbModal`. Un `Show` avec un argument reste tel quel, comme le `Show` d'un
@@ -378,7 +463,7 @@ nouveau code, affichez un formulaire à partir d'une instance explicite : `With 
 Un gestionnaire que le portage ne peut pas déplacer, par exemple parce que le module utilise déjà son nouveau nom, reste tel quel, avec un avertissement.
 Une chaîne qui nomme un gestionnaire renommé, comme dans `CallByName Me, "Check1_Click", VbMethod`, reste aussi telle quelle, avec un avertissement.
 
-Un UserForm dont le `.frx` est introuvable est porté sans aucun contrôle, et un avertissement dit comment le porter de nouveau.
+Un UserForm dont le `.frx` est introuvable, illisible ou pas nommé est porté sans aucun contrôle, et un avertissement dit comment le porter de nouveau.
 
 Un formulaire est refusé, et rien n'y change, quand un module de son projet a une erreur de syntaxe, quand un `.rdform` ou un `.xaml` de son nom existe, ou
 quand le formulaire ne peut pas être lu. Un `MDIForm`, un `UserControl` et une `PropertyPage` ne sont pas portés.
