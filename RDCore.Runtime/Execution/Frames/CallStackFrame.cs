@@ -882,7 +882,8 @@ public sealed record class CallStackFrame(SyntaxNodeId NodeId, StaticSymbol Stat
     /// <summary>
     /// Takes away the holders of the <c>For Each</c> blocks that a jump from <paramref name="from"/> to <paramref name="to"/> leaves (an <c>Exit For</c>, a
     /// <c>GoTo</c>), for what they hold to be let go of. An <c>Exit For</c> ends the loop (MS-VBAL §5.4.2.5): its state goes too, so a <c>Next</c> reached from
-    /// then on finds no loop running. A loop a <c>GoTo</c> leaves is not over, and goes on when the program comes back.
+    /// then on finds no loop running. A loop a <c>GoTo</c> leaves is not over: one over an array goes on when the program comes back, and one over an object,
+    /// whose enumerator is let go of here, is error 438 at its <c>Next</c>.
     /// </summary>
     /// <param name="from">The offset of the jump.</param>
     /// <param name="to">The offset it goes to.</param>
