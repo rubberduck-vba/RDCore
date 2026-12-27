@@ -428,8 +428,80 @@ public sealed class SyntaxErrorRunRefusalTests
         CollectionAssert.AreEqual(new[] { "good", "after" }, resumed.Output.Select(line => line.Trim()).ToArray());
     }
 
+    private static readonly (string Name, ModuleType Type, string Source) RenamedOther = ("Renamed", ModuleType.StdModule,
+        GoodOther.Source.Replace("\"Other\"", "\"Renamed\""));
+
+    // the file of Other names its module Renamed in the client's buffer: the host is told of it, and then of the module.
+    private static async Task RenameOtherAsync(EnvironmentSessionProvider provider, string program)
+    {
+        Assert.IsTrue((await ProjectReloadedAsync(provider, new Dictionary<string, IReadOnlyList<DeclaredModule>>
+        {
+            ["Other.bas"] = [new DeclaredModule("Renamed", ModuleType.StdModule, IsBlock: false)],
+        }, "Other", "Program")).IsProgramRunning);
+        _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Renamed"], ("Program", ModuleType.StdModule, program), RenamedOther);
+    }
+
+    // a module renamed while the program waits at its Stop is a module the program does not have: it is not resumed without it, and the refusal names it.
+    [TestMethod]
+    public async Task AModuleRenamedAtAStop_IsNotResumedOn()
+    {
+        ExecuteResult? resumed = null;
+        await ModuleWorkspace.InspectWithModulesAsync([("Other", GoodOther.Source)], StoppedProgram(), async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            await RenameOtherAsync(provider, StoppedProgram());
+            resumed = await Resume(provider);
+        }, debug: true);
+
+        Assert.AreEqual(ExecutionOutcome.Refused, resumed!.Outcome, resumed.ErrorMessage);
+        StringAssert.Contains(resumed.ErrorMessage, "Renamed (" + RDCore.Runtime.Support.Resources.Host_Edit_ModuleAdded);
+        Assert.IsEmpty(resumed.Output, "nothing after the Stop runs");
+    }
+
+    // the module named back, the program goes on with it, as it ran.
+    [TestMethod]
+    public async Task AModuleRenamedAtAStop_AndNamedBack_IsResumedOn()
+    {
+        ExecuteResult? resumed = null;
+        await ModuleWorkspace.InspectWithModulesAsync([("Other", GoodOther.Source)], StoppedProgram(), async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            await RenameOtherAsync(provider, StoppedProgram());
+            Assert.IsTrue((await ProjectReloaded(provider, "Other", "Program")).IsProgramRunning);
+            _ = await ModuleWorkspace.ReloadOnlyAsync(provider, ["Other"], ("Program", ModuleType.StdModule, StoppedProgram()), GoodOther);
+            resumed = await Resume(provider);
+        }, debug: true);
+
+        Assert.AreEqual(ExecutionOutcome.Completed, resumed!.Outcome, resumed.ErrorMessage);
+        CollectionAssert.AreEqual(new[] { "good", "after" }, resumed.Output.Select(line => line.Trim()).ToArray());
+    }
+
+    // once the program is over, the module is one of the session by its new name, without the session being composed again.
+    [TestMethod]
+    public async Task AModuleRenamedAtAStop_IsAModule_OnceTheProgramIsOver()
+    {
+        var calls = StoppedProgram().Replace("Other.Good", "Renamed.Good");
+        var (atTheStop, once) = (true, false);
+        await ModuleWorkspace.InspectWithModulesAsync([("Other", GoodOther.Source)], StoppedProgram(), async (provider, stopped, runAgain) =>
+        {
+            Assert.AreEqual(ExecutionOutcome.Suspended, stopped.Outcome, stopped.ErrorMessage);
+            await RenameOtherAsync(provider, calls);
+            atTheStop = provider.Session.Symbols.TryGetModule("Renamed", out _);
+            _ = await new HostDebugTerminateHandler(provider).Handle(new HostDebugTerminateParams(), CancellationToken.None).WaitAsync(Patience);
+            once = provider.Session.Symbols.TryGetModule("Renamed", out _);
+        }, debug: true);
+
+        Assert.IsFalse(atTheStop, "the program that waits keeps the modules it runs with");
+        Assert.IsTrue(once);
+    }
+
     // the project file lists these modules now, as the language server tells the host of a change of the project.
-    private static async Task<HostProjectReloadResult> ProjectReloaded(EnvironmentSessionProvider provider, params string[] modules)
+    private static Task<HostProjectReloadResult> ProjectReloaded(EnvironmentSessionProvider provider, params string[] modules)
+        => ProjectReloadedAsync(provider, known: null, modules);
+
+    // known: the modules of the files the client has open, by the names in its buffers.
+    private static async Task<HostProjectReloadResult> ProjectReloadedAsync(EnvironmentSessionProvider provider,
+        IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known, params string[] modules)
     {
         var files = new System.IO.Abstractions.TestingHelpers.MockFileSystem();
         files.AddFile(Path.Combine(ModuleWorkspace.Root, ProjectFile.FileName), new(System.Text.Json.JsonSerializer.Serialize(new ProjectFile(ModuleWorkspace.Root,
@@ -437,7 +509,7 @@ public sealed class SyntaxErrorRunRefusalTests
         return await new HostProjectReloadHandler(provider, TestProjectFileLoader.Of(files),
                 Microsoft.Extensions.Options.Options.Create(new RDCore.SDK.Server.Configuration.SdkAppOptions()),
                 NullLogger<HostProjectReloadHandler>.Instance)
-            .Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root) }, CancellationToken.None).WaitAsync(Patience);
+            .Handle(new HostProjectReloadParams { WorkspaceRoot = Wire.FileUri(ModuleWorkspace.Root), KnownModules = known }, CancellationToken.None).WaitAsync(Patience);
     }
 
     // once the program is over, the module the project gained is part of the project, without the project file being saved again: the next run calls it.

@@ -63,7 +63,8 @@ public sealed record class RenamePlan(ImmutableArray<RenameEdit> Edits, RenameRe
     // the name of the workspace's project that is renamed, which its project file writes.
     public string? Project { get; init; }
 
-    // a UserForm's control that is renamed, whose name the form's .frx keeps: the form's module, and the control's name there.
+    // a control that is renamed, whose name its form keeps outside the module's text (a UserForm's .frx, an RDForms form's .xaml): the form's module, and
+    // the control's name there.
     public (Uri Form, string Name)? Control { get; init; }
 }
 
@@ -99,12 +100,19 @@ public static class SymbolRename
         }
 
         var found = NameOccurrences.Find(context, name, [source]);
+        var here = found.Occurrences.FirstOrDefault(occurrence => Contains(occurrence.Range, position));
+
+        // a string or a key is a name only when it is known to be a control's.
+        if (here.Binding is null && NameOccurrences.IsKeyAt(source, position))
+        {
+            return new(null, new RenameRefusal(RenameRefusalKind.NoName, string.Empty));
+        }
+
         if (found.Unknown.Any(occurrence => Contains(occurrence.Range, position)))
         {
             return new(null, new RenameRefusal(RenameRefusalKind.Unresolved, name, Module: module, Position: position));
         }
 
-        var here = found.Occurrences.FirstOrDefault(occurrence => Contains(occurrence.Range, position));
         if (here.Type is { } type)
         {
             return PrepareType(context, module, here.Range, type);
@@ -309,7 +317,15 @@ public static class SymbolRename
             return Refused(claimed);
         }
 
-        var lateBound = old.Occurrences
+        // a constant that a collection of the control's form is given: its string is the control's name there, and may be something else elsewhere.
+        if (symbols.Any(ControlKeys.IsControl))
+        {
+            inStrings.AddRange(NameOccurrences.KeysInConstants(context, target.Name)
+                .Where(given => given.Key.Binding is { } control ? targets.Contains(control) : RenameBinding.MayBeCalledLateBound(context, symbols, given.Key))
+                .Select(given => given.Text));
+        }
+
+        var lateBound = old.Occurrences.Concat(old.LikelyKeys)
             .Select(occurrence => (Occurrence: occurrence, Match: RenameBinding.LateBoundMatchOf(context, symbols, occurrence)))
             .Where(site => site.Match != RenameBinding.LateBoundMatch.None)
             .ToList();
@@ -342,7 +358,7 @@ public static class SymbolRename
             .DistinctBy(edit => (edit.Key, edit.Range))
             .OrderBy(edit => edit.Key, StringComparer.Ordinal)
             .ThenBy(edit => edit.Range.Start);
-        return new([.. edits], null) { Control = UserFormControlOf(context, symbols) };
+        return new([.. edits], null) { Control = ControlInCompanionOf(context, symbols) is { } kept ? (kept.Form.Module, kept.Name) : null };
     }
 
     private static RenamePlan Refused(RenameRefusal refusal) => new([], refusal);
@@ -751,8 +767,9 @@ public static class SymbolRename
     }
 
     // a control is named in its form's designer block too: a Visual Basic 6.0 form's is the module's text, where the rename edits it; a UserForm's
-    // designer keeps its controls' names in the form's .frx, which the rename's service writes (UserFormControlOf). A property of a Visual Basic 6.0 form
-    // that holds the control's name may name it (an UpDown's BuddyControl), and what renaming the control does to it is not known: that rename is refused.
+    // designer keeps its controls' names in the form's .frx, and an RDForms form keeps them in its .xaml, which the rename's service writes
+    // (ControlInCompanionOf). A property of a Visual Basic 6.0 form that holds the control's name may name it (an UpDown's BuddyControl), and what renaming
+    // the control does to it is not known: that rename is refused.
     private static RenameRefusal? ControlRefusalOf(RenameContext context, Symbol control)
     {
         return FormOf(context, control) switch
@@ -760,20 +777,21 @@ public static class SymbolRename
             { Designer.Kind: FormDesignerKind.VisualBasic6 } form => FormDesigner.PropertiesNaming(form.Source, control.Name) is [var naming, ..]
                 ? new(RenameRefusalKind.ControlNamedByProperty, control.Name, $"{naming.Owner}.{naming.Property}")
                 : null,
-            { Designer.Kind: FormDesignerKind.MSForms } => null,
+            { Designer.Kind: FormDesignerKind.MSForms or FormDesignerKind.RDForms } => null,
             _ => new(RenameRefusalKind.Control, control.Name),
         };
     }
 
     // whether what a rename renames is a UserForm's control, whose name its form's .frx keeps.
     internal static bool IsUserFormControl(RenameContext context, RenameTarget target)
-        => UserFormControlOf(context, [.. target.Symbols.Select(id => NameOccurrences.SymbolOf(context, id)).OfType<Symbol>()]) is not null;
+        => ControlInCompanionOf(context, [.. target.Symbols.Select(id => NameOccurrences.SymbolOf(context, id)).OfType<Symbol>()])
+            is { Form.Designer.Kind: FormDesignerKind.MSForms };
 
-    // the UserForm's control a rename renames, whose name its form's .frx keeps.
-    private static (Uri Form, string Name)? UserFormControlOf(RenameContext context, IReadOnlyList<Symbol> symbols)
+    // the control a rename renames whose name its form keeps outside the module's text: a UserForm's in its .frx, an RDForms form's in its .xaml.
+    private static (RenameModule Form, string Name)? ControlInCompanionOf(RenameContext context, IReadOnlyList<Symbol> symbols)
         => symbols.FirstOrDefault(symbol => symbol.GetProperty(SymbolProperties.DesignerControl)) is { } control
-            && FormOf(context, control) is { Designer.Kind: FormDesignerKind.MSForms } form
-            ? (form.Module, control.Name)
+            && FormOf(context, control) is { Designer.Kind: FormDesignerKind.MSForms or FormDesignerKind.RDForms } form
+            ? (form, control.Name)
             : null;
 
     private static RenameModule? FormOf(RenameContext context, Symbol control)

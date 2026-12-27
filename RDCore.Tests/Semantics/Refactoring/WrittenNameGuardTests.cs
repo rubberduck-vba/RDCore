@@ -48,6 +48,7 @@ public sealed class WrittenNameGuardTests
         ("ConstantDeclarationNode.Name", Declaration, "Const |zz = 1"),
         ("DebugAssertStatementNode.Condition", Name, "Debug.Assert |zz"),
         ("DebugPrintStatementNode.Items", Name, "Debug.Print |zz"),
+        ("DictionaryAccessExpressionNode.Member", nameof(OccurrenceKind.ControlKey), "x = a!|zz"),
         ("DictionaryAccessExpressionNode.Owner", Name, "x = |zz!key"),
         ("DoLoopUntilStatementNode.ConditionExpression", Name, "Do\nLoop Until |zz"),
         ("DoLoopWhileStatementNode.ConditionExpression", Name, "Do\nLoop While |zz"),
@@ -150,7 +151,6 @@ public sealed class WrittenNameGuardTests
         ["CaseExpressionStatementNode.RangeClauses"] = "clauses, whose nodes are answered on their own",
         ["CommentTriviaNode.Value"] = Text,
         ["ConstantDeclarationNode.TypeHint"] = TypeCharacter,
-        ["DictionaryAccessExpressionNode.Member"] = "a key, which is a string",
         ["DoLoopStatementNode.Body"] = Statements,
         ["DoLoopUntilStatementNode.Body"] = Statements,
         ["DoLoopWhileStatementNode.Body"] = Statements,
@@ -172,7 +172,7 @@ public sealed class WrittenNameGuardTests
         ["InlineIfStatementNode.ThenBody"] = Statements,
         ["KeywordStatementNode.Token"] = Keyword,
         ["LineContinuationTriviaNode.Keyword"] = Keyword,
-        ["LiteralExpressionNode.Spelling"] = "a literal: the name of a procedure in a string is read from its value, and is never certain",
+        ["LiteralExpressionNode.Spelling"] = "a literal: the name of a procedure or of a control in a string is read from its value",
         ["MemberDeclarationNode.HeaderAlternatives"] = "the member's other headers, whose nodes are answered on their own",
         ["MemberDeclarationNode.HeaderChildren"] = "the nodes of the member's header, answered on their own",
         ["MemberDeclarationNode.TypeHint"] = TypeCharacter,
@@ -253,7 +253,7 @@ public sealed class WrittenNameGuardTests
 
         Assert.AreEqual("zz", NameOccurrences.NameAt(module, position));
         var found = NameOccurrences.Find(context, "zz", context.Modules);
-        Assert.AreEqual(kind, found.Occurrences.Concat(found.Unknown).Single(occurrence => occurrence.Range.Start == position).Kind.ToString());
+        Assert.AreEqual(kind, found.Occurrences.Concat(found.Unknown).Concat(found.LikelyKeys).Single(occurrence => occurrence.Range.Start == position).Kind.ToString());
     }
 
     // a module's own name is written where no node of the tree holds it.

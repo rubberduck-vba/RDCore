@@ -72,11 +72,9 @@ internal sealed class RenameHandler(RenameService rename, ILanguageServerFacade 
         }
 
         // a module is named by its VB_Name: a client that does not rename files keeps the file's name, and is sent the rest of the edit. The edit of a file
-        // once it is renamed (a designer's text naming its renamed binary file) goes with the rename.
-        if (!_client.TakesResourceOperation(ResourceOperationKind.Rename))
-        {
-            edit = edit.WithoutFileRenames();
-        }
+        // once it is renamed (a designer's text naming its renamed binary file) goes with the rename. A client that renames files is sent the renames
+        // first: VS Code does not always undo whole a text edited before its file is renamed.
+        edit = _client.TakesResourceOperation(ResourceOperationKind.Rename) ? edit.WithFileRenamesFirst() : edit.WithoutFileRenames();
 
         // an edit the client can't apply is refused as any other rename is, with why: one it would apply none of would say nothing.
         try

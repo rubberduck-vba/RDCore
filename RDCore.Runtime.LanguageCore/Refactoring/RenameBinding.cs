@@ -18,6 +18,7 @@ using RDCore.SDK.Runtime.Shared;
 using RDCore.SDK.Platform;
 using RDCore.Runtime.LanguageCore.Errors;
 using RDCore.Runtime.LanguageCore.Static.Abstract;
+using RDCore.Runtime.LanguageCore.Static.Expressions;
 using RDCore.Runtime.LanguageCore.Static;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -211,9 +212,10 @@ public static class RenameBinding
                 || string.Equals(qualifier, module.Name, StringComparison.OrdinalIgnoreCase)
                 || !context.Modules.Any(candidate => string.Equals(SymbolUri.ModuleNameOf(candidate.Module), qualifier, StringComparison.OrdinalIgnoreCase))));
 
-    // a member accessed late-bound, on an Object or a Variant: what it refers to is found when the code runs.
+    // a member accessed late-bound, on an Object or a Variant, or a key given to an object that may be a form: what it refers to is found when the code runs.
     internal static bool IsLateBound(NameOccurrence occurrence)
-        => occurrence is { Binding: null, Kind: OccurrenceKind.Member, Fact: { } fact } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.LateBound);
+        => occurrence.Likely is not null
+            || occurrence is { Binding: null, Kind: OccurrenceKind.Member, Fact: { } fact } && fact.Flags.HasFlag(ValueExpressionSemanticFlags.LateBound);
 
     // MS-VBAL §5.6.13.1: an argument named in a late-bound call names a parameter of the member the run finds: the call's member, as Find has it where its own
     // name is searched; null for any other name.
@@ -249,6 +251,11 @@ public static class RenameBinding
             return LateBoundMatch.None;
         }
 
+        if (occurrence.Likely is { } likely)
+        {
+            return KeyMatchOf(context, symbols, occurrence, likely);
+        }
+
         var classes = symbols
             .Where(symbol => symbol is AccessibleTypedSymbol { AccessModifier: not AccessModifier.Private } or VBTypeMemberSymbol { AccessModifier: not AccessModifier.Private })
             .Select(symbol => NameOccurrences.SymbolOf(context, new SemanticId(symbol.ParentUri)))
@@ -260,10 +267,35 @@ public static class RenameBinding
             return LateBoundMatch.None;
         }
 
-        var possible = PossibleClassesOf(context, occurrence) ?? PossibleClasses.Unknown;
+        return MatchOf(classes, PossibleClassesOf(context, occurrence));
+    }
+
+    private static LateBoundMatch MatchOf(IReadOnlyList<SemanticId> classes, PossibleClasses? known)
+    {
+        var possible = known ?? PossibleClasses.Unknown;
         return classes.Any(possible.Classes.Contains) ? LateBoundMatch.Backed
             : classes.Any(possible.MayBe) ? LateBoundMatch.Open
             : LateBoundMatch.None;
+    }
+
+    // whether a key may be the name of one of the symbols, a control: the object may be the control's form, or a control of it that holds others, when the
+    // class of either has the member the key is given to. One declared as a class of a library may be any form.
+    private static LateBoundMatch KeyMatchOf(RenameContext context, IReadOnlyList<Symbol> symbols, NameOccurrence occurrence, LikelyControl likely)
+    {
+        var evaluation = new StaticEvaluationContext(context.Resolver, occurrence.Scope, Environment: context.Environment);
+        var classes = symbols
+            .Where(ControlKeys.IsControl)
+            .Select(control => NameOccurrences.SymbolOf(context, new SemanticId(control.ParentUri)))
+            .OfType<VBClassModuleSymbol>()
+            .Select(VBClassType.Of)
+            .SelectMany(form => MemberAccessExpressionStaticSemantics.CurrentMembersOf(evaluation, form)
+                .Where(ControlKeys.IsControl).Select(control => control.ResolvedType).OfType<VBClassType>().Prepend(form))
+            .Where(holder => MemberAccessExpressionStaticSemantics.CurrentMembersOf(evaluation, holder).Any(likely.IsReachedBy))
+            .Select(holder => holder.Symbol.SemanticId)
+            .ToList();
+        return classes.Count == 0 ? LateBoundMatch.None
+            : likely.IsLateBound ? MatchOf(classes, PossibleClassesOf(context, occurrence))
+            : LateBoundMatch.Open;
     }
 
     // how a late-bound access may call a symbol: not at all, with what is known of the object backing it, or with nothing known that rules it out.
@@ -274,12 +306,13 @@ public static class RenameBinding
         Backed,
     }
 
-    // what is known of the classes of the object a late-bound member is accessed on: the expression before the '.', or the object of the With block it is in.
+    // what is known of the classes of the object a late-bound member is accessed on, or a key is given to: the expression before the '.', or the object of the
+    // With block it is in.
     private static PossibleClasses? PossibleClassesOf(RenameContext context, NameOccurrence occurrence)
     {
-        if (occurrence.Node is not MemberAccessExpressionNode access
-            || context.Modules.FirstOrDefault(candidate => candidate.Is(occurrence.Module, occurrence.Document)) is not { } module
-            || ReceiverOf(module, access) is not { } receiver)
+        if (context.Modules.FirstOrDefault(candidate => candidate.Is(occurrence.Module, occurrence.Document)) is not { } module
+            || (occurrence.Likely is { } likely ? likely.Receiver
+                : occurrence.Node is MemberAccessExpressionNode access ? ReceiverOf(module, access) : null) is not { } receiver)
         {
             return null;
         }

@@ -219,6 +219,23 @@ internal sealed class RenameService(
             : null;
     }
 
+    // a form's controls are declared by its document, which the client may have open with another text than the saved one the parse read: the workspace is
+    // composed of the form as it is open. A text that cannot be read keeps the controls of the parse, and the rename of one then finds no place for it in the
+    // text.
+    private SDK.Model.AST.ModuleParseResult WithOpenForm(WorkspaceDocument document, SDK.Model.AST.ModuleParseResult parse)
+    {
+        var path = document.Id.Uri.GetFileSystemPath();
+        if (openForms is null || !ProjectModuleKinds.IsRDFormsModule(path))
+        {
+            return parse;
+        }
+
+        return openForms.ParseOf(FormDesigner.RDFormsDocumentOf(path), parse, text
+            => FormDesigner.Read(document.RelativePath, document.Text, System.Text.Encoding.UTF8.GetBytes(text), out _) is { } designer
+                ? parse with { Designer = designer }
+                : parse);
+    }
+
     private Task<RenameWorkspace.ProjectPart> ComposeProjectAsync(string root, CancellationToken token)
         => ComposeProjectAsync(SymbolUri.Root(root), root, documents.GetProjectDocuments(root), token);
 
@@ -230,12 +247,15 @@ internal sealed class RenameService(
         var modules = new List<RenameWorkspace.DocumentModule>();
         var parts = new List<ModulePart>();
         var unread = new List<ParsedModule>();
+        var asSaved = true;
         foreach (var document in projectDocuments)
         {
             var chosen = await parsing.ParseDocumentAsync(document.Id.Uri.ToUri(), token);
             // the editor reads the module as written; the one predicate of the split-block refusal is whether the program reads it otherwise
             // (MS-VBAL §3.4).
-            var parse = chosen.First ?? chosen;
+            var saved = chosen.First ?? chosen;
+            var parse = WithOpenForm(document, saved);
+            asSaved &= ReferenceEquals(parse, saved);
             if (parse.SyntaxTree is null)
             {
                 unread.Add(new ParsedModule(SymbolUri.Module(workspaceRoot, document.Name), document.Name, ParsingClientService.ModuleTypeOf(document), parse));
@@ -268,8 +288,9 @@ internal sealed class RenameService(
         // document (WorkspaceSymbol.DocumentUri), its names bound among what it references.
         var (assembled, _) = ParsedModule.Assemble(workspaceRoot, parts);
         // this is the project as it is, often before the sync of an edit composes it, so it takes the place of the previous such composition. Not with a split
-        // block, which is read as written here and by its live lines in the sync: the two compositions would replace each other at every turn.
-        var asItIs = !modules.Any(module => module.Split);
+        // block, which is read as written here and by its live lines in the sync, nor with a form's document that is open with another text than the saved one
+        // the sync reads: the two compositions would replace each other at every turn.
+        var asItIs = asSaved && !modules.Any(module => module.Split);
         var composition = referencedProjects.Compose(workspaceRoot, root, assembled, _compositions, token, asItIs: asItIs);
 
         // the project again, some of its modules parsed from other texts (by the key of each, RenameModule.Key), and modules it does not have added: what an edit
@@ -510,22 +531,42 @@ internal sealed class RenameWorkspace
             return new(null, partial.ToMessage(Locator()));
         }
 
-        // a UserForm's control is named in its form's .frx, which the edit replaces before it edits any text: the file is set aside, the new one staged beside
-        // it is put in its place, and the file set aside is deleted once every other change is made (StagedFile). No step renames a file over another, so a
-        // client that undoes a failed edit puts the .frx back.
+        // a control is named outside the module's text too. A UserForm's is in its form's .frx, which the edit replaces before it edits any text: the file is
+        // set aside, the new one staged beside it is put in its place, and the file set aside is deleted once every other change is made (StagedFile). No
+        // step renames a file over another, so a client that undoes a failed edit puts the .frx back. An RDForms form's is in its .xaml, a text that is
+        // edited as one.
         StagedFile? frx = null;
+        WorkspaceEditDocumentChange? xaml = null;
         if (plan.Control is { } control)
         {
-            var (staged, refusal) = ReplacedFrxOf(part, control.Form, control.Name, newName);
-            if (staged is null)
+            var form = part.Modules.First(candidate => candidate.Module.AbsoluteUri == control.Form.AbsoluteUri);
+            var path = form.Document.Id.Uri.GetFileSystemPath();
+            if (ProjectModuleKinds.IsRDFormsModule(path))
             {
-                return new(null, Say(part, refusal!));
+                xaml = ControlNameEditOf(form, control.Name, newName);
+                if (xaml is null)
+                {
+                    var document = Path.GetFileName(FormDesigner.RDFormsDocumentOf(path));
+                    return new(null, Say(part, new RenameRefusal(RenameRefusalKind.FormDocumentNotRead, control.Name, document)));
+                }
             }
+            else
+            {
+                var (staged, refusal) = ReplacedFrxOf(part, control.Form, control.Name, newName);
+                if (staged is null)
+                {
+                    return new(null, Say(part, refusal!));
+                }
 
-            frx = staged;
+                frx = staged;
+            }
         }
 
         var changes = frx is null ? DocumentChangesOf(part, plan.Edits) : frx.Installing().Concat(DocumentChangesOf(part, plan.Edits));
+        if (xaml is { } renamedInDocument)
+        {
+            changes = changes.Append(renamedInDocument);
+        }
 
         // the user confirms what a string says, and which member a late-bound access calls: a client that takes change annotations asks them; one that does
         // not is asked for, before it is sent the edit.
@@ -658,11 +699,12 @@ internal sealed class RenameWorkspace
             return null;
         }
 
+        // overwrite is left out: VS Code skips a rename onto a file that exists only when the edit does not say overwrite at all.
         return new RenameFile
         {
             OldUri = module.Document.Id.Uri,
             NewUri = Sibling(module.Document.Id.Uri, newName + Path.GetExtension(path)),
-            Options = new RenameFileOptions { Overwrite = false, IgnoreIfExists = true },
+            Options = new RenameFileOptions { IgnoreIfExists = true },
         };
     }
 
@@ -692,43 +734,71 @@ internal sealed class RenameWorkspace
             : (null, new(RenameRefusalKind.UserFormControl, name));
     }
 
-    // an RDForms form's document names the form it holds, which follows the module's name. Its root comes first of the places that name it. The edit is of the
-    // text the client has open, at its version; else of the saved file, and names none.
+    // an RDForms form's document names the form it holds, which follows the module's name. Its root comes first of the places that name it.
     private WorkspaceEditDocumentChange? DocumentNameEditOf(DocumentModule module, string oldName, string newName)
     {
-        var path = module.Document.Id.Uri.GetFileSystemPath();
-        if (!ProjectModuleKinds.IsRDFormsModule(path))
+        if (!ProjectModuleKinds.IsRDFormsModule(module.Document.Id.Uri.GetFileSystemPath())
+            || FormDocumentOf(module) is not { } document
+            || !string.Equals(FormXaml.Read(document.Text).Form?.Root.Name, oldName, StringComparison.OrdinalIgnoreCase))
         {
             return null;
         }
 
-        var open = OpenForm(FormDesigner.RDFormsDocumentOf(path));
-        if (open is null && module.Document.Companion.IsEmpty)
+        return FormDocumentEditOf(module, document.Version, [FormXaml.NameRangesOf(document.Text, oldName)[0]], newName);
+    }
+
+    // every place an RDForms form's document names a control of the form, renamed; none when the document cannot be read as it is, or names no such control.
+    // The root's name is the form's, which a control can have too: it stays.
+    private WorkspaceEditDocumentChange? ControlNameEditOf(DocumentModule module, string oldName, string newName)
+    {
+        if (FormDocumentOf(module) is not { } document)
         {
             return null;
         }
 
-        var text = open?.Text ?? ProjectModuleKinds.ReadText(module.Document.Companion.ToArray());
-        if (!string.Equals(FormXaml.Read(text).Form?.Root.Name, oldName, StringComparison.OrdinalIgnoreCase))
+        var root = FormXaml.Read(document.Text).Form?.Root.Name;
+        var names = FormXaml.NameRangesOf(document.Text, oldName)
+            .Skip(string.Equals(root, oldName, StringComparison.OrdinalIgnoreCase) ? 1 : 0)
+            .ToList();
+        if (names.Count == 0)
         {
             return null;
         }
 
-        var name = FormXaml.NameRangesOf(text, oldName)[0];
-        return new WorkspaceEditDocumentChange(new TextDocumentEdit
+        return FormDocumentEditOf(module, document.Version, names, newName);
+    }
+
+    // the text of an RDForms form's document: the one the client has open, at its version; else the saved file's, which has none. Null where there is neither.
+    private (string Text, int? Version)? FormDocumentOf(DocumentModule module)
+    {
+        if (OpenForm(FormDesigner.RDFormsDocumentOf(module.Document.Id.Uri.GetFileSystemPath())) is { } open)
+        {
+            return (open.Text, open.Version);
+        }
+
+        if (module.Document.Companion.IsEmpty)
+        {
+            return null;
+        }
+
+        return (ProjectModuleKinds.ReadText(module.Document.Companion.ToArray()), null);
+    }
+
+    private static WorkspaceEditDocumentChange FormDocumentEditOf(
+        DocumentModule module, int? version, IReadOnlyList<FormXamlNameRange> names, string newName)
+        => new(new TextDocumentEdit
         {
             TextDocument = new OptionalVersionedTextDocumentIdentifier
             {
-                Uri = Sibling(module.Document.Id.Uri, Path.GetFileName(FormDesigner.RDFormsDocumentOf(path))),
-                Version = open?.Version,
+                Uri = Sibling(module.Document.Id.Uri, Path.GetFileName(FormDesigner.RDFormsDocumentOf(module.Document.Id.Uri.GetFileSystemPath()))),
+                Version = version,
             },
-            Edits = new TextEditContainer(new TextEdit
+            Edits = new TextEditContainer(names.Select(name => new TextEdit
             {
                 Range = new LspRange(name.Line - 1, name.Column - 1, name.Line - 1, name.Column - 1 + name.Length),
                 NewText = newName,
-            }),
+            })),
         });
-    }
 
     // the companion file of a designer's file (a form's .frx, a user control's .ctx, an RDForms form's .xaml), when it is the file of the same name: its
     // rename, and where the text of the module names it (OleObjectBlob = "Dialog.frx":0000), which an RDForms form's does not.

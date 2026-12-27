@@ -1324,7 +1324,8 @@ internal sealed class CodeActions(
     {
         try
         {
-            return Sendable(edit);
+            // an edit that renames files renames them first, as a rename's does (RenameHandler); For refuses it to a client that renames none.
+            return Sendable(edit.WithFileRenamesFirst());
         }
         catch (WorkspaceEditNotSupportedException)
         {

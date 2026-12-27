@@ -89,8 +89,9 @@ public sealed class LanguageServerContainersTests
         Assert.AreEqual(("<Form />", 1), host.GetRequiredService<OpenFormDocuments>().Of(xaml.GetFileSystemPath()));
     }
 
-    // the host's container, as the language server's host makes it: the platform's services, over the test's file system and options.
-    internal static ServiceProvider HostServices(IFileSystem files, IServerStateProvider state)
+    // the host's container, as the language server's host makes it: the platform's services, over the test's file system and options, and the changes of the
+    // workspace a test gives in the place of the platform's.
+    internal static ServiceProvider HostServices(IFileSystem files, IServerStateProvider state, IWorkspaceReloadService? reload = null)
     {
         var services = new ServiceCollection()
             .AddLogging()
@@ -103,6 +104,11 @@ public sealed class LanguageServerContainersTests
         foreach (var type in SdkServicesTaken(services))
         {
             services.AddSingleton(type, Substitute.For([type], []));
+        }
+
+        if (reload is not null)
+        {
+            services.AddSingleton(reload);
         }
 
         return services.BuildServiceProvider();

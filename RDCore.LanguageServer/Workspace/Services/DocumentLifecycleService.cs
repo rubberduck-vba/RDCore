@@ -35,6 +35,10 @@ namespace RDCore.LanguageServer.Workspace.Services;
 /// refresh its code lenses (<see cref="IWorkspaceRefresh.ReferencesChanged"/>), and nothing is defined again. An edit that changes neither - of a literal, a
 /// comment, a statement that uses the same names - does nothing more.
 /// </para>
+/// <para>
+/// A document whose text names another module than it did has the host compose its session again first, and the workspace is defined in that session
+/// (<see cref="IWorkspaceReloadService.FollowNamesAsync"/>): a module the session was not composed of is none the host analyzes or runs.
+/// </para>
 /// </remarks>
 internal interface IDocumentLifecycleService
 {
@@ -115,7 +119,8 @@ internal interface IDocumentLifecycleService
 /// <param name="wait">How the refresh waits for that long; <see cref="Task.Delay(TimeSpan, CancellationToken)"/> when not said.</param>
 /// <param name="editStatus">What the program that waits does not have of the edits made while it waits: asked once the host has an edit, before what is found
 /// of the document is.</param>
-/// <param name="reload">The changes of the workspace's files and project, which what is loaded is waited for to include (<see cref="WhenAllLoadedAsync"/>).</param>
+/// <param name="reload">The changes of the workspace's files and project, which what is loaded is waited for to include (<see cref="WhenAllLoadedAsync"/>), and
+/// what has the host follow the names of the modules.</param>
 internal sealed class DocumentLifecycleService(
     IWorkspaceDocumentService documents,
     IParsingClientService parsing,
@@ -426,7 +431,24 @@ internal sealed class DocumentLifecycleService(
                 return;
             }
 
-            // the host is told what the text says now, so that what it found out is of it.
+            // the host is told what the text says now, so that what it found out is of it. A module the text names otherwise is a module of the host's session
+            // before it is told of the document; when the whole workspace was defined for it, this text's surface was part of it.
+            try
+            {
+                if (reload is not null && await reload.FollowNamesAsync(documentUri, token) && !IsSuperseded(documentUri, version, token))
+                {
+                    var defined = ModuleSurface.Of(documentUri, parse);
+                    lock (_surfaceGate)
+                    {
+                        _surfaces[documentUri] = (version, defined?.Declarations, defined?.References);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning(exception, "❌ The environment host could not be given the modules {uri} v{version} names.", documentUri, version);
+            }
+
             try
             {
                 await symbols.SyncDocumentAsync(documentUri, token);

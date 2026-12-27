@@ -63,7 +63,7 @@ internal sealed class HostProjectReloadHandler(
                 logger.LogInformation("📌 The project file changed while a program is {state}: the runtime session is kept.", sessionProvider.Execution.State);
             }
 
-            Gained(project);
+            Gained(project, request.KnownModules);
             return new HostProjectReloadResult { IsProgramRunning = true };
         }
 
@@ -92,11 +92,12 @@ internal sealed class HostProjectReloadHandler(
     }
 
     // a module the project gained while the program is in progress is not of the program, which is not resumed without it, and is defined once the program is
-    // over (HeldDefinitions.Added); one it gained and no longer lists is taken out again.
-    private void Gained(ProjectFile project)
+    // over (HeldDefinitions.Added); one it gained and no longer lists is taken out again. A module whose name changed is gained by its new name, which a file
+    // the client has not saved has in the client's buffer only.
+    private void Gained(ProjectFile project, IReadOnlyDictionary<string, IReadOnlyList<DeclaredModule>>? known)
     {
         var session = sessionProvider.Session;
-        var listed = sessionProvider.ModulesOf(project.ProjectInfo, SymbolUri.Root(project.Uri));
+        var listed = sessionProvider.ModulesOf(project.ProjectInfo, SymbolUri.Root(project.Uri), known);
         foreach (var module in listed.Where(module => !session.Symbols.TryGetModule(module.Uri, out _)))
         {
             HeldDefinitions.Added(session, module);

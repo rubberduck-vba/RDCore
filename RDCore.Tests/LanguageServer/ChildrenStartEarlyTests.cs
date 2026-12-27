@@ -88,6 +88,26 @@ public sealed class ChildrenStartEarlyTests
         Assert.AreEqual("workspace loaded", _order.ElementAt(2), "the children were started before the server was initialized");
     }
 
+    // the names a later change of a module's name is told from are taken once the workspace is loaded, before the client is answered and can open a document.
+    [TestMethod]
+    [Timeout(600_000, CooperativeCancellation = true)]
+    public async Task TheNamesOfTheModules_AreTakenOnceTheWorkspaceIsLoaded_BeforeTheServerIsInitialized()
+    {
+        var reload = Substitute.For<IWorkspaceReloadService>();
+        reload.When(service => service.WorkspaceLoaded()).Do(_ => _order.Enqueue("names taken"));
+        await using var host = LanguageServerContainersTests.HostServices(new MockFileSystem(), _state, reload);
+        string[] atInitialized = [];
+
+        await ServeAsync(host, async (pipe, token) =>
+        {
+            using var client = await LanguageClient.From(Client(pipe), token);
+            atInitialized = [.. _order];
+            await client.Shutdown();
+        });
+
+        CollectionAssert.AreEqual(new[] { "workspace loaded", "names taken" }, atInitialized.Where(step => !step.EndsWith("started", StringComparison.Ordinal)).ToArray());
+    }
+
     // a server whose initialize throws settled nothing: what its children wait for fails, with what failed, and none is initialized with values that were
     // never settled. The request is written as a client writes it and its answer is not waited for: OmniSharp answers no initialize whose handler throws.
     [TestMethod]

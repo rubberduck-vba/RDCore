@@ -131,14 +131,36 @@ internal interface IWorkspaceReloadService
     /// <summary>
     /// Makes the workspace what its folders are once a client added some or removed some (<strong>LSP 3.17</strong> <c>workspace/didChangeWorkspaceFolders</c>),
     /// and returns once the documents are what the projects list: the documents the projects gained are parsed, the modules the primary project no longer has are
-    /// taken out of the environment host, and the symbols follow, as for <see cref="BeginChangeAsync"/>. The host does not compose its session again: the project
-    /// file it composes it from is what it was.
+    /// taken out of the environment host, and the symbols follow, as for <see cref="BeginChangeAsync"/>. The project file is what it was: the host composes its
+    /// session again only when the files it lists name other modules than the host has, as a file no folder held until now does.
     /// </summary>
     /// <param name="change">Makes the projects and their documents what the folders are (<see cref="IWorkspaceService.ChangeFoldersAsync"/>), one change at a time
     /// with the others.</param>
     /// <param name="token">A token that cancels the change before the documents are made.</param>
     /// <returns>The change, and when it is done; <see langword="null"/> when the server is not running a workspace.</returns>
     Task<WorkspaceReloadStep?> BeginChangeFoldersAsync(Func<CancellationToken, Task<WorkspaceFoldersChange>> change, CancellationToken token);
+
+    /// <summary>
+    /// Says that the workspace was loaded, and that no client has a document of it open yet: the modules its files name now are those the environment host composes
+    /// its session of when it starts, which a later change of a name is told from.
+    /// </summary>
+    void WorkspaceLoaded();
+
+    /// <summary>
+    /// Has the environment host compose its session again, and the workspace defined in it, when the text of a document names other modules than the host was last
+    /// asked to compose its session of: the host makes a module of a session only as it composes it.
+    /// </summary>
+    /// <remarks>
+    /// A name that is empty, as it is while it is typed, is no other name. A session the host kept, a program being in progress, is composed again by the first
+    /// call once no program waits.
+    /// </remarks>
+    /// <param name="document">The document, whose text now is parsed.</param>
+    /// <param name="token">A token that cancels the wait, and not what was begun.</param>
+    /// <returns>
+    /// Whether the whole workspace was defined again, the document as it is among it; <see langword="false"/> when there was nothing to do, or when the
+    /// definition did not run to its end.
+    /// </returns>
+    Task<bool> FollowNamesAsync(Uri document, CancellationToken token);
 }
 
 /// <summary>
@@ -199,6 +221,18 @@ internal sealed class WorkspaceReloadService(
     private readonly List<Pending> _waiting = [];
     private bool _draining;
     private Task _drained = Task.CompletedTask;
+
+    // The modules the environment host was last asked to compose its session of, null until the workspace is loaded. The texts are read and what is asked is
+    // recorded in one step, under the lock: a document that changes meanwhile finds the name it had recorded, or has the one it has now read.
+    private readonly object _asking = new();
+    private HostModules? _hostModules;
+
+    // a file the project lists, as its text was: whether the client had it open, and the modules it declares (null for a file there is no document of).
+    private sealed record class FileModules(RDCoreModule File, bool IsOpen, IReadOnlyList<DeclaredModule>? Modules);
+
+    // Asked: what the host was last asked with; Composed: what the session it has was composed of; IsKept: it kept its session, which was composed of others.
+    private sealed record class HostModules(
+        IReadOnlyDictionary<TextDocumentIdentifier, FileModules> Asked, IReadOnlyDictionary<TextDocumentIdentifier, FileModules> Composed, bool IsKept);
 
     /// <inheritdoc/>
     public async Task WhenIdleAsync(CancellationToken token)
@@ -437,6 +471,93 @@ internal sealed class WorkspaceReloadService(
         }
     }
 
+    /// <inheritdoc/>
+    public void WorkspaceLoaded()
+    {
+        if (projectFiles.Project?.ProjectInfo is null)
+        {
+            return;
+        }
+
+        var listed = Opened(projectFiles.Project).Modules;
+        lock (_asking)
+        {
+            var loaded = ModulesNow(listed);
+            _hostModules = new HostModules(loaded, loaded, IsKept: false);
+        }
+    }
+
+    /// <inheritdoc/>
+    public async Task<bool> FollowNamesAsync(Uri document, CancellationToken token)
+    {
+        if (!IsRunningAWorkspace() || !IsNamedOtherwise(new TextDocumentIdentifier(document)))
+        {
+            return false;
+        }
+
+        // the bring-up defines the workspace in the session the host has: it is not composed again in the middle of it.
+        await symbols.WorkspaceDefinedAsync(token);
+
+        // the batch decides whether the host composes its session: a name changed back before it is done is the name the host has.
+        var defined = false;
+        WorkspaceReloadStep step;
+        await _reloading.WaitAsync(token);
+        try
+        {
+            step = Queued(new Applied(WorkspaceReloadResult.Unchanged, new FinishWork([], [], [], ComposeHost: false, (_, _) => WorkspaceReloadResult.Unchanged)
+            {
+                Defined = all => defined = all,
+            }));
+        }
+        finally
+        {
+            _reloading.Release();
+        }
+
+        await step.Completed.WaitAsync(token);
+        return defined;
+    }
+
+    // asked at each pause in typing: only the file that was edited is read. One the host was not asked with yet is of a change that is still to be done, which
+    // reads its text then.
+    private bool IsNamedOtherwise(TextDocumentIdentifier id)
+    {
+        lock (_asking)
+        {
+            return _hostModules is { } host && host.Asked.TryGetValue(id, out var asked) && (IsAskedAgain(host) || IsOther(asked, ModulesOf(id, asked.File)));
+        }
+    }
+
+    // a program that waits keeps the session it runs in, however often the host is asked: it is asked again once none does.
+    private bool IsAskedAgain(HostModules host) => host.IsKept && editStatus?.Current.Suspended != true;
+
+    // a file with no document says nothing of its modules, and neither does a name that is not typed yet. A name in another case is another name, which the
+    // session has it spelled as.
+    private static bool IsOther(FileModules? before, FileModules now)
+        => now.Modules is { } modules && modules.All(module => module.Name.Length > 0)
+            && before?.Modules?.Select(module => module.Name).SequenceEqual(modules.Select(module => module.Name), StringComparer.Ordinal) != true;
+
+    private static bool AreOther(IReadOnlyDictionary<TextDocumentIdentifier, FileModules> before, IReadOnlyDictionary<TextDocumentIdentifier, FileModules> now)
+        => now.Any(file => IsOther(before.GetValueOrDefault(file.Key), file.Value));
+
+    // the modules of each file the project lists, read from its text as the host reads them (ModuleKinds.ModulesOf).
+    private Dictionary<TextDocumentIdentifier, FileModules> ModulesNow(IEnumerable<RDCoreModule> listed)
+    {
+        var root = projectFiles.Project.Uri;
+        var now = new Dictionary<TextDocumentIdentifier, FileModules>();
+        foreach (var file in listed)
+        {
+            var id = IdOf(root, file.RelativeUri);
+            now[id] = ModulesOf(id, file);
+        }
+
+        return now;
+    }
+
+    private FileModules ModulesOf(TextDocumentIdentifier id, RDCoreModule file)
+        => new(file, documents.IsOpen(id),
+            documents.TryGetDocument(id.Uri.ToUri(), out var document) ? ModuleKinds.ModulesOf(file, document.Text, options.Value.Workspace) : null);
+
     // What is left to do is queued by whoever made the change, before the lock of the changes is released: the order of the queue is the order of the changes.
     private WorkspaceReloadStep Queued(Applied applied)
     {
@@ -551,23 +672,60 @@ internal sealed class WorkspaceReloadService(
                 continue;
             }
 
-            try
+            if (await ParseFailureAsync(id, stopping) is { } exception)
             {
-                await parsing.ParseDocumentAsync(id.Uri.ToUri(), stopping);
-            }
-            catch (Exception exception) when (!stopping.IsCancellationRequested)
-            {
-                logger.LogWarning(exception, "⚠️ '{uri}' could not be parsed; it is left out, and the workspace is defined without it.", id.Uri);
                 failed[id] = exception;
             }
         }
 
+        // the host makes the modules of its session as it composes it, by the names the files have then: it composes it again when they name others.
+        var compose = work.Any(each => each.ComposeHost);
+        var listed = Opened(projectFiles.Project).Modules;
+        HostModules? before, asked = null;
+        lock (_asking)
+        {
+            before = _hostModules;
+            var now = ModulesNow(listed);
+            if (!compose && before is not null && (IsAskedAgain(before) || AreOther(before.Asked, now)))
+            {
+                compose = true;
+                logger.LogInformation("🔄 The files of the project name other modules than the environment host has: it is asked to compose its session again.");
+            }
+
+            if (compose)
+            {
+                _hostModules = asked = new HostModules(now, before?.Composed ?? now, IsKept: false);
+            }
+        }
+
+        // the workspace is defined from the parse of each document: that of one the client has open is of the text its names were read from, or of a later one.
+        foreach (var id in asked?.Asked.Where(file => file.Value.IsOpen).Select(file => file.Key) ?? [])
+        {
+            stopping.ThrowIfCancellationRequested();
+            _ = await ParseFailureAsync(id, stopping);
+        }
+
         // the language the last of the changes made the workspace's, which a change after it that kept its language keeps.
         var language = work.Select(each => each.Language).LastOrDefault(id => id is not null);
-        var (composed, programRunning) = work.Any(each => each.ComposeHost) ? await ComposeHostAsync(language, stopping) : (false, false);
+        var (composed, programRunning) = asked is null ? (false, false) : await ComposeHostAsync(language, before, asked, stopping);
         if (composed)
         {
             symbols.SessionComposedAnew();
+        }
+
+        // a host asked again only for the names, with those it was asked with, and which still keeps the session its program runs in: the workspace is what it was
+        // when it was last defined, and is not defined again at each pause in typing until the program is over.
+        if (programRunning
+            && work.All(each => each.Defined is not null)
+            && before is not null && asked is not null && !AreOther(before.Asked, asked.Asked))
+        {
+            lock (_queue)
+            {
+                stopping.ThrowIfCancellationRequested();
+                batch.ForEach(pending => pending.Done.TrySetResult(pending.Work.Result(composed, programRunning)));
+            }
+
+            return;
         }
 
         foreach (var module in work.SelectMany(each => each.ToDiscard).Distinct())
@@ -588,7 +746,11 @@ internal sealed class WorkspaceReloadService(
         await parsing.RechooseAsync(stopping);
 
         // every module is defined again, in the three phases: a class the project gained is a type another module's declarations name.
-        await symbols.SyncWorkspaceAsync(stopping, progress: null, replace: true);
+        var defined = await symbols.SyncWorkspaceAsync(stopping, progress: null, replace: true);
+        foreach (var each in work)
+        {
+            each.Defined?.Invoke(defined);
+        }
 
         // the projects may reference one another differently now (RDC31001).
         if (projectFileDiagnostics is not null)
@@ -623,6 +785,21 @@ internal sealed class WorkspaceReloadService(
                     pending.Done.TrySetResult(pending.Work.Result(composed, programRunning));
                 }
             }
+        }
+    }
+
+    // what the parse of a document failed with, which is logged; null when it is parsed.
+    private async Task<Exception?> ParseFailureAsync(TextDocumentIdentifier id, CancellationToken stopping)
+    {
+        try
+        {
+            await parsing.ParseDocumentAsync(id.Uri.ToUri(), stopping);
+            return null;
+        }
+        catch (Exception exception) when (!stopping.IsCancellationRequested)
+        {
+            logger.LogWarning(exception, "⚠️ '{uri}' could not be parsed; it is left out, and the workspace is defined without it.", id.Uri);
+            return exception;
         }
     }
 
@@ -824,7 +1001,8 @@ internal sealed class WorkspaceReloadService(
 
     // What is left to do once the documents are what the project lists: the documents to parse, the modules the host forgets, whether the host composes its session
     // again, and what the change made of the workspace once that is done. Language is the identifier of the language the project's file made the
-    // workspace's, which the host composes its session in from then on; null when the workspace kept its language.
+    // workspace's, which the host composes its session in from then on; null when the workspace kept its language. Defined is told whether the definition of
+    // the workspace ran to its end: only work that is for the names alone has it (FollowNamesAsync).
     private sealed record class FinishWork(
         IReadOnlyList<TextDocumentIdentifier> ToParse,
         IReadOnlyList<string> ToDiscard,
@@ -833,6 +1011,8 @@ internal sealed class WorkspaceReloadService(
         Func<bool, bool, WorkspaceReloadResult> Result)
     {
         public string? Language { get; init; }
+
+        public Action<bool>? Defined { get; init; }
     }
 
     private sealed record class Applied(WorkspaceReloadResult Started, FinishWork? Work);
@@ -845,8 +1025,33 @@ internal sealed class WorkspaceReloadService(
     }
 
     // the environment host composes its session from the project file, and a class module's symbol is the project's: it composes it again, unless a program
-    // runs in it.
-    private async Task<(bool Composed, bool ProgramRunning)> ComposeHostAsync(string? language, CancellationToken token)
+    // runs in it. What it was asked with is recorded already: a host that could not be asked has what it was asked with before.
+    private async Task<(bool Composed, bool ProgramRunning)> ComposeHostAsync(string? language, HostModules? before, HostModules asked, CancellationToken token)
+    {
+        try
+        {
+            var (composed, programRunning) = await AskHostAsync(language, asked.Asked.Values, token);
+            lock (_asking)
+            {
+                _hostModules = programRunning
+                    ? asked with { IsKept = asked.Composed.Count != asked.Asked.Count || AreOther(asked.Composed, asked.Asked) }
+                    : asked with { Composed = asked.Asked };
+            }
+
+            return (composed, programRunning);
+        }
+        catch
+        {
+            lock (_asking)
+            {
+                _hostModules = before;
+            }
+
+            throw;
+        }
+    }
+
+    private async Task<(bool Composed, bool ProgramRunning)> AskHostAsync(string? language, IEnumerable<FileModules> files, CancellationToken token)
     {
         var host = orchestration.RuntimeEnvironment;
         if (host is null)
@@ -866,24 +1071,21 @@ internal sealed class WorkspaceReloadService(
             {
                 WorkspaceRoot = SymbolUri.Root(documents.WorkspaceRoot),
                 Language = language,
-                KnownModules = ModulesOfOpenDocuments(),
+                KnownModules = ModulesOfOpenDocuments(files),
             }, token);
         return (result.Composed, result.IsProgramRunning);
     }
 
     // a file that is open has its text in the client's buffer, which the host cannot read: a class created in an editor is an empty file on disk until it is
     // saved.
-    private Dictionary<string, IReadOnlyList<DeclaredModule>>? ModulesOfOpenDocuments()
+    private static Dictionary<string, IReadOnlyList<DeclaredModule>>? ModulesOfOpenDocuments(IEnumerable<FileModules> files)
     {
-        var root = projectFiles.Project.Uri;
-        var workspaceOptions = options.Value.Workspace;
         var known = new Dictionary<string, IReadOnlyList<DeclaredModule>>(StringComparer.OrdinalIgnoreCase);
-        foreach (var module in Opened(projectFiles.Project).Modules)
+        foreach (var file in files)
         {
-            var id = IdOf(root, module.RelativeUri);
-            if (documents.IsOpen(id) && documents.TryGetDocument(id.Uri.ToUri(), out var document))
+            if (file is { IsOpen: true, Modules: { } modules })
             {
-                known[module.RelativeUri] = ModuleKinds.ModulesOf(module, document.Text, workspaceOptions);
+                known[file.File.RelativeUri] = modules;
             }
         }
 
