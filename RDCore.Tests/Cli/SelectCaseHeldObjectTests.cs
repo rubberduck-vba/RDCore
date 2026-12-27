@@ -5,7 +5,8 @@ namespace RDCore.Tests.Cli;
 
 /// <summary>
 /// An object that only the statement using it holds - what a function or a property returned - is there for as long as its value is read: by the
-/// <c>Case</c> headers of a <c>Select Case</c>, which are statements of their own, and by the header of any other block. It is let go of once.
+/// <c>Select Case</c> statement itself, which reads it once, before the first <c>Case</c> (observed in Excel), and by the header of any other block. It is let
+/// go of once.
 /// </summary>
 [TestClass]
 [TestCategory("MS-VBAL 5.4.2.10 Select Case Statement")]
@@ -30,7 +31,7 @@ public sealed class SelectCaseHeldObjectTests
             "Public Sub Main()", "    Dim m As New Maker, i As Long, n As Long", .. lines, "End Sub",
         ]), engine);
 
-    // when the object is let go of is not known of MS-VBA: only that it was, once.
+    // observed in Excel: the object ends right after its value is read, before the first Case.
     [TestMethod]
     [DataRow("Make(5)", VBExecutionEngine.Interpreter)]
     [DataRow("Make(5)", VBExecutionEngine.Compiled)]
@@ -38,8 +39,8 @@ public sealed class SelectCaseHeldObjectTests
     [DataRow("m.Make(5)", VBExecutionEngine.Compiled)]
     [DataRow("m.Late", VBExecutionEngine.Interpreter)]
     [DataRow("m.Late", VBExecutionEngine.Compiled)]
-    public async Task ASelectorOnlyTheSelectCaseHolds_IsComparedWithEachCase_AndLetGoOfOnce(string selector, VBExecutionEngine engine)
-        => CollectionAssert.AreEquivalent(new[] { "matched", "terminated" }, await RunLinesAsync(engine,
+    public async Task ASelectorOnlyTheSelectCaseHolds_IsLetGoOfOnce_BeforeTheFirstCase(string selector, VBExecutionEngine engine)
+        => CollectionAssert.AreEqual(new[] { "terminated", "matched" }, await RunLinesAsync(engine,
             $"    Select Case {selector}",
             "    Case \"abc\", 1 To 3, Is > 9: Debug.Print \"wrong\"",
             "    Case 5: Debug.Print \"matched\"",
@@ -47,12 +48,12 @@ public sealed class SelectCaseHeldObjectTests
             "    End Select"));
 
     [TestMethod]
-    [DataRow("    Case Else: Debug.Print \"else\"", "else,else,terminated,terminated", VBExecutionEngine.Interpreter)]
-    [DataRow("    Case Else: Debug.Print \"else\"", "else,else,terminated,terminated", VBExecutionEngine.Compiled)]
+    [DataRow("    Case Else: Debug.Print \"else\"", "terminated,else,terminated,else", VBExecutionEngine.Interpreter)]
+    [DataRow("    Case Else: Debug.Print \"else\"", "terminated,else,terminated,else", VBExecutionEngine.Compiled)]
     [DataRow("", "terminated,terminated", VBExecutionEngine.Interpreter)]
     [DataRow("", "terminated,terminated", VBExecutionEngine.Compiled)]
     public async Task ASelectorNoCaseMatches_IsLetGoOfOnce_EachTimeTheSelectCaseRuns(string otherwise, string expected, VBExecutionEngine engine)
-        => CollectionAssert.AreEquivalent(expected.Split(','), await RunLinesAsync(engine,
+        => CollectionAssert.AreEqual(expected.Split(','), await RunLinesAsync(engine,
             "    For i = 1 To 2",
             "    Select Case Make(5)",
             "    Case 6: Debug.Print \"wrong\"",
@@ -63,8 +64,8 @@ public sealed class SelectCaseHeldObjectTests
 
     // no Case compares it: it is let go of before the statement after the block, not when the procedure returns.
     [TestMethod]
-    [DataRow("    Case Else: Debug.Print \"else\"", "else,terminated", VBExecutionEngine.Interpreter)]
-    [DataRow("    Case Else: Debug.Print \"else\"", "else,terminated", VBExecutionEngine.Compiled)]
+    [DataRow("    Case Else: Debug.Print \"else\"", "terminated,else", VBExecutionEngine.Interpreter)]
+    [DataRow("    Case Else: Debug.Print \"else\"", "terminated,else", VBExecutionEngine.Compiled)]
     [DataRow("", "terminated", VBExecutionEngine.Interpreter)]
     [DataRow("", "terminated", VBExecutionEngine.Compiled)]
     public async Task ASelectorNoCaseCompares_IsLetGoOfBeforeTheStatementAfterTheBlock(string otherwise, string before, VBExecutionEngine engine)
@@ -72,7 +73,7 @@ public sealed class SelectCaseHeldObjectTests
         var lines = await RunLinesAsync(engine, "    Select Case Make(5)", otherwise, "    End Select", "    Debug.Print \"after\"");
 
         Assert.AreEqual("after", lines[^1], string.Join(", ", lines));
-        CollectionAssert.AreEquivalent(before.Split(','), lines[..^1]);
+        CollectionAssert.AreEqual(before.Split(','), lines[..^1]);
     }
 
     // each row is the block and what surrounds it, a statement between bars, how many objects it makes, and the line each is let go of before: the
@@ -150,14 +151,14 @@ public sealed class SelectCaseHeldObjectTests
             "    Next",
             "    Debug.Print i"));
 
-    // the first object is let go of when the Select Case is over, and the one the variable is set to when the procedure returns.
+    // the first object is let go of when the Case sets the variable, and the one it is set to when the procedure returns.
     [TestMethod]
     [DataRow("As Object", "SwapObject", VBExecutionEngine.Interpreter)]
     [DataRow("As Object", "SwapObject", VBExecutionEngine.Compiled)]
     [DataRow("As Num", "SwapNum", VBExecutionEngine.Interpreter)]
     [DataRow("As Num", "SwapNum", VBExecutionEngine.Compiled)]
     public async Task ACaseValueThatSetsTheSelectorsVariable_LetsGoOfBothObjects(string declared, string swap, VBExecutionEngine engine)
-        => CollectionAssert.AreEquivalent(new[] { "matched", "terminated", "terminated" }, await RunLinesAsync(engine,
+        => CollectionAssert.AreEqual(new[] { "terminated", "matched", "terminated" }, await RunLinesAsync(engine,
             $"    Dim o {declared}",
             "    Set o = Make(5)",
             "    Select Case o",

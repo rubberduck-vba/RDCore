@@ -32,7 +32,8 @@ See [**RD-VBAL §3.4.1** Block Statements](rd-vbal.3.4.1.block-statements.md) an
 
 1. Evaluate the header expression (the selector) once.
 2. Store the selector on the activation, keyed by the `Select` instruction's own offset: the value it has then, copied
-   out of the variable, field or element it was read from. An object, or a `Variant` that holds one, is not copied.
+   out of the variable, field or element it was read from. Of an object, or a `Variant` that holds one, the selector is the value its default member
+   returns ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)), read here.
 3. Fall through into the body, to the first `Case` header.
 
 **MS-VBAL §5.4.2.10** says "the select-expression is immediately evaluated": the selector is evaluated once, ahead
@@ -41,11 +42,16 @@ of every case-clause. RD-VBA passes the evaluated selector to every clause compa
 A `Case` expression that changes the variable does not change the selector: with `t` = `"1"`, a first `Case` that sets `t` to `"2"` without matching
 leaves `Case "1"` to match, as in MS-VBA.
 
-An object selector is read at each comparison: its default member is called each time, and a `Case` that sets the object
-variable to another object changes what is compared from then on.
+The default member of an object selector is called once, at the `Select`, also when there is only a `Case Else` or no `Case` at all. An error reading
+it is the `Select`'s: the error the member raises, 91 for `Nothing`, 438 for an object with no default member, 450 for one whose default member takes an
+argument. Under `On Error Resume Next`, execution goes on after `End Select`. A `Case` that sets the object variable to another object, or changes what the
+default member would return, does not change the selector.
 
-An object nothing else holds is held until a `Case` matches or none is left to compare: `Select Case Make()`, where the function `Make` returns a
-new object, compares the value of that object.
+Observed in Excel: the member is called once, also with only a `Case Else`; for `Nothing`, for a member that raises and for an `Object` that holds a
+`Collection`, execution goes on after `End Select`.
+
+The `Select` doesn't hold the object: with `Select Case Make()`, where the function `Make` returns a new object, its `Class_Terminate` runs after the
+value is read, before the first `Case` (observed in Excel).
 
 ### Case Header
 
@@ -59,8 +65,7 @@ condition.
 3. Otherwise, match the header's range clauses against the selector, as a comparison or logical expression, with
    the value of each clause converted to the declared type of the selector (see
    [The Value of a Clause Is Converted to the Selector's Type](#the-value-of-a-clause-is-converted-to-the-selectors-type)).
-   A `Variant` selector is compared as the `Variant` it is, and an object as the value its default member returns
-   ([**RD-VBAL §5.6.9.2**](rd-vbal.5.6.9.2.simple-data-operators.md#runtime-semantics)).
+   A `Variant` selector is compared as the `Variant` it is, and an object selector as the value read at the `Select`.
 4. On a match, fall through into the branch's body. Otherwise, go to the header's `Else` offset: the next header in
    the chain, the first instruction of the `Case Else` body, or the `End Select` closer.
 5. After the branch's body runs, the synthesized trailing `Jump` goes to the `End Select` closer, where a step or a

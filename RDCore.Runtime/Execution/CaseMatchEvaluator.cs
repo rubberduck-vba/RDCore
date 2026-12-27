@@ -49,8 +49,9 @@ public sealed class CaseMatchEvaluator(
     /// </summary>
     /// <remarks>
     /// The selector is the value it had when it was evaluated, copied out of the variable, field or element it was read from
-    /// (<see cref="DataValues.Copy"/>): a <c>Case</c> that changes the variable does not change the selector (RD-VBAL §5.4.2.10). An object, or a
-    /// <c>Variant</c> that holds one, is not copied: its default member is read at each comparison.
+    /// (<see cref="DataValues.Copy"/>): a <c>Case</c> that changes the variable does not change the selector (RD-VBAL §5.4.2.10). Of an object, or a
+    /// <c>Variant</c> that holds one, the selector is its value: the default member is read here, once, and its error is the <c>Select</c>'s. An analysis
+    /// is given the object, whose conversion each comparison states.
     /// </remarks>
     public RuntimeSemanticsEvaluationResult EvaluateSelector(IRuntimeSession session, ExpressionNode controlExpression, RuntimeEvaluationContext context)
     {
@@ -60,9 +61,9 @@ public sealed class CaseMatchEvaluator(
             return selector;
         }
 
-        // a value read from a variable is a view of its cell, which a Case can write. An object is not copied: a copy of the reference does not hold the
-        // object, which a Case may release.
-        if (HeldValueOf(value) is not VBObjectValue)
+        // a value read from a variable is a view of its cell, which a Case can write. An object is not copied: its value is read right here.
+        var isObject = HeldValueOf(value) is VBObjectValue;
+        if (!isObject)
         {
             value = DataValues.Copy(value);
         }
@@ -74,8 +75,24 @@ public sealed class CaseMatchEvaluator(
         }
         else
         {
-            // an object is held as it is reached: each comparison reads its value.
+            // an object is read for its value as it is reached.
             value = expressionEvaluator.AsReached(session, controlExpression, value, context);
+        }
+
+        if (!isObject)
+        {
+            return selector with { Result = value };
+        }
+
+        // the selector is the value of the object: a Variant when it is a Variant's, and otherwise of the type its default member is declared to return, as
+        // a variable of that type is. With h of a class whose default member is the String "20", Case 1 To 9 matches h, and does not match an Object that
+        // holds it (observed in Excel). An analysis states the conversion of the object, which each comparison makes. The token matters to no error of a
+        // Select Case.
+        if (expressionEvaluator.Observation is null
+            && OperatorRuntimeSemanticsProvider.SimpleDataValueOf(session, Tokens.CompareEqualOp, ConversionSite.CaseTest, controlExpression, value) is { } read)
+        {
+            // the default member may be a variable, read as a view a Case can write.
+            return read.IsSuccess ? read with { Result = DataValues.Copy(read.Result!) } : read;
         }
 
         return selector with { Result = value };
@@ -196,20 +213,6 @@ public sealed class CaseMatchEvaluator(
         if (!operandResult.IsSuccess)
         {
             return operandResult;
-        }
-
-        // an object selector is compared as its value is: as a Variant when it is a Variant's, and otherwise in the type its default member is declared to
-        // return, as a variable of that type is. With h of a class whose default member is the String "20", Case 1 To 9 matches h, and does not match an
-        // Object that holds it (observed in Excel). An analysis states the conversion of the object, which the comparison makes.
-        if (expressionEvaluator.Observation is null
-            && OperatorRuntimeSemanticsProvider.SimpleDataValueOf(session, comparisonOperator, ConversionSite.CaseTest, operand, selector) is { } read)
-        {
-            if (!read.IsSuccess)
-            {
-                return read;
-            }
-
-            selector = read.Result!;
         }
 
         var value = AsCompared(session, selector, operand, operandResult.Result!, context);
