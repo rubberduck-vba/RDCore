@@ -239,6 +239,10 @@ its own type is converted from its 80 bits where the type that takes it holds it
 > - a `With` block nested in another whose own expression starts with a dot, on an object (`With .Child`);
 > - an indexed `Property Let` with no `Get`, named without its object (`Di(1) = x`).
 
+`Null` given late-bound to a value parameter or an index parameter that is not a `Variant`, of a default property or of one named, is run-time error 13,
+where early-bound it is error 94, and the `Property Let` does not run (observed in Excel). A method's argument is the same, in a class of the project as
+in one of a library ([**RD-VBAL §6.0** Late-Bound Calls](rd-vbal.6.0.standard-library.md#late-bound-calls)).
+
 #### An object as the value of a property
 
 **RD-VBA differs from MS-VBAL:** an object given to a `Property Let` (or a property of a library object) whose value parameter is a `Variant`, a
