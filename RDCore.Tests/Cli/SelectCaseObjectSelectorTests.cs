@@ -46,7 +46,7 @@ public sealed class SelectCaseObjectSelectorTests
         }
     }
 
-    // observed in Excel: execution goes on after End Select, in no Case.
+    // execution goes on after End Select, in no Case. Observed in Excel for Nothing, for a default member that raises and for a Collection held by an Object.
     [TestMethod]
     [DataRow("Dim o As Counter", "91", DisplayName = "Nothing, declared as its class")]
     [DataRow("Dim o As Object", "91", DisplayName = "Nothing, an Object")]
@@ -66,7 +66,8 @@ public sealed class SelectCaseObjectSelectorTests
             "    End Select",
             "    Debug.Print Er()");
 
-    // observed in Excel: one read, however many Cases compare it, and when none does.
+    // one read, however many Cases compare it, and when none does. Observed in Excel, also with only a Case Else; the Select with no Case follows the same
+    // rule.
     [TestMethod]
     [DataRow("Dim o As Counter: Set o = c", DisplayName = "declared as its class")]
     [DataRow("Dim o As Object: Set o = c", DisplayName = "an Object")]

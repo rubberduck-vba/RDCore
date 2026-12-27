@@ -45,7 +45,10 @@ leaves `Case "1"` to match, as in MS-VBA.
 The default member of an object selector is called once, at the `Select`, also when there is only a `Case Else` or no `Case` at all. An error reading
 it is the `Select`'s: the error the member raises, 91 for `Nothing`, 438 for an object with no default member, 450 for one whose default member takes an
 argument. Under `On Error Resume Next`, execution goes on after `End Select`. A `Case` that sets the object variable to another object, or changes what the
-default member would return, does not change the selector. MS-VBA does the same (observed in Excel).
+default member would return, does not change the selector.
+
+Observed in Excel: the member is called once, also with only a `Case Else`; for `Nothing`, for a member that raises and for an `Object` that holds a
+`Collection`, execution goes on after `End Select`.
 
 The `Select` doesn't hold the object: with `Select Case Make()`, where the function `Make` returns a new object, its `Class_Terminate` runs after the
 value is read, before the first `Case` (observed in Excel).
