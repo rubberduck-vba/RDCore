@@ -77,8 +77,9 @@ internal sealed partial class ProcedureEmitter
 
     // whether nothing a step does can give an array slot or a Variant another array: a Let of a scalar, a String, an element or a field of a record of one of
     // these types, or of a whole record of a type that holds no object (letting go of one can run Class_Terminate, which can ReDim a module's array), a
-    // condition, a jump that leaves no For Each, a For and its Next, none of which calls anything. Such a step keeps the arrays kept before it, and the ones
-    // it finds. What fails in one, the interpreter runs, after which every variable is read back (EmitReload), and no array is kept.
+    // condition, a jump that leaves no For Each, a For and its Next, the With and the End With of a block of a record, none of which calls anything. Such a step
+    // keeps the arrays kept before it, and the ones it finds. What fails in one, the interpreter runs, after which every variable is read back (EmitReload),
+    // and no array is kept.
     private bool KeepsArrays(CompiledStep step) => step switch
     {
         LetStep or TextLetStep or TextAppendStep or ElementLetStep or VariantElementLetStep or TextElementLetStep or VariantElementTextLetStep or FieldLetStep
@@ -86,6 +87,10 @@ internal sealed partial class ProcedureEmitter
                 => !ProcedureAnalysis.MakesACall(step),
         JumpStep jump => !_analysis.LeavesForEach(jump.Offset, jump.Target),
         ForNextStep => true,
+
+        // the block of a record holds nothing to let go of; the End With of an object's can run Class_Terminate.
+        WithStep with => with.Element is not null || with.Record is { IsBlock: false },
+        EndWithStep end => _deferredBlocks.ContainsKey(end.Opener),
         _ => false,
     };
 
